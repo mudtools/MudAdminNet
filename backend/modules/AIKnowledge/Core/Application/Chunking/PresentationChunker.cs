@@ -26,6 +26,31 @@ internal static partial class PresentationChunker
             var body = text[region.Start..region.End];
             if (string.IsNullOrWhiteSpace(body))
             {
+                // 图片页上下文：纯图区域本身没有可索引正文，按配置携带相邻正文作为前缀，
+                // 让以图为主的页面也能被召回（默认 0 不改变既有跳过行为）。
+                // 已有视觉描述的区域交给出口的区域语义占位块（关键词通道），不再叠一块零长分段，
+                // 否则同一坐标会出现两块、召回时互为噪声。
+                if (options.ImageContextSize > 0 && region.Kind == DocumentSectionKind.Figure
+                    && string.IsNullOrWhiteSpace(region.SemanticDescription))
+                {
+                    var context = PrecedingText.Resolve(text, region.Start, options.ImageContextSize);
+                    if (context.Length > 0)
+                    {
+                        result.Add(new TextChunk
+                        {
+                            Text = context,
+                            PrefixText = context,
+                            ChunkIndex = result.Count,
+                            StartPosition = region.Start,
+                            EndPosition = region.Start,
+                            Heading = region.Heading,
+                            Page = region.Page,
+                            SemanticDescription = region.SemanticDescription,
+                            RegionLabel = region.RegionLabel
+                        });
+                    }
+                }
+
                 continue;
             }
 
@@ -39,7 +64,7 @@ internal static partial class PresentationChunker
                 }
             }
 
-            var regionOptions = options with { OverlapChars = 0 };
+            var regionOptions = options with { OverlapChars = 0, OverlappedPercent = null };
             foreach (var chunk in recursive.Chunk(body, regionOptions))
             {
                 result.Add(chunk with

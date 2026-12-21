@@ -181,7 +181,7 @@ public sealed class IndexDocumentPreparerTests
             Document = document,
             Knowledge = knowledge,
             Lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, fileName, "text/plain", 10, 1, 1,
-                Now.AddMinutes(5))
+                Now.AddMinutes(5), "run-1")
         };
     }
 }

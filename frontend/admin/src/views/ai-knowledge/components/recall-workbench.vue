@@ -101,6 +101,19 @@ const canExpandQuery = computed(() =>
 const previewEnableQueryExpansion = ref(false);
 /** 结果视图：平铺按分数降序；分组视图组间按组内最高分、组内仍按分数 */
 const groupedView = ref(false);
+/** Knn 二段融合的词项相似度明细（键为分段 ID），仅轨迹请求时返回。 */
+const termSimilarityEntries = computed(() => {
+  const source = previewTrace.value?.termSimilarities;
+  if (!source) {
+    return [] as Array<{ id: string; value: string }>;
+  }
+  return Object.entries(source)
+    .map(([id, value]) => ({
+      id,
+      value: Number.isFinite(value) ? value.toFixed(3) : String(value),
+    }))
+    .sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1));
+});
 /** 本地兜底默认值：/limits 拉取失败时初始值与输入框 placeholder 共用，消除「显示为空、提交却按默认执行」的口径差。 */
 const FallbackTopK = 5;
 const FallbackThreshold = 0.2;
@@ -649,7 +662,11 @@ function handlePick(item: AiKnowledgePreviewItem) {
       <div
         v-if="
           previewTrace &&
-          (previewTrace.channels.length > 0 || previewTrace.stages.length > 0)
+          (previewTrace.channels.length > 0 ||
+            previewTrace.stages.length > 0 ||
+            previewTrace.coarseTopK != null ||
+            previewTrace.knnSecondPassIds != null ||
+            termSimilarityEntries.length > 0)
         "
         class="bg-card flex flex-col gap-2 rounded-lg px-3 py-2"
       >
@@ -680,6 +697,35 @@ function handlePick(item: AiKnowledgePreviewItem) {
               {{ stage.stage }} {{ stage.before }} → {{ stage.after }}
             </Tag>
           </Tooltip>
+        </div>
+        <div
+          v-if="
+            previewTrace.coarseTopK != null ||
+            previewTrace.knnSecondPassIds != null ||
+            termSimilarityEntries.length > 0
+          "
+          class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+        >
+          <span v-if="previewTrace.coarseTopK != null">
+            {{ $t('pages.ai.knowledge.coarseTopKLabel') }}：{{
+              previewTrace.coarseTopK
+            }}
+          </span>
+          <span v-if="previewTrace.knnSecondPassIds != null">
+            {{ $t('pages.ai.knowledge.knnSecondPassIdsLabel') }}：{{
+              previewTrace.knnSecondPassIds
+            }}
+          </span>
+          <template v-if="termSimilarityEntries.length > 0">
+            <span>{{ $t('pages.ai.knowledge.termSimilaritiesLabel') }}</span>
+            <Tag
+              v-for="entry in termSimilarityEntries"
+              :key="entry.id"
+              color="default"
+            >
+              {{ entry.id }} · {{ entry.value }}
+            </Tag>
+          </template>
         </div>
       </div>
     </div>

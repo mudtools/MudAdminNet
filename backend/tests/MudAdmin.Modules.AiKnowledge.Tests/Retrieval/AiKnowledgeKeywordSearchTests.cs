@@ -50,6 +50,18 @@ public sealed class AiKnowledgeKeywordSearchTests
     }
 
     [Fact]
+    public void 打分上限不再被内部硬钳到一百()
+    {
+        var candidates = Enumerable.Range(1, 150)
+            .Select(index => new AiKnowledgeKeywordChunk(index, 100, 200, "知识库"))
+            .ToArray();
+
+        var ranked = AiKnowledgeKeywordSearch.Rank(candidates, ["知识库"], 150);
+
+        Assert.Equal(150, ranked.Count);
+    }
+
+    [Fact]
     public void 打分应优先完整短语并归一化到零到一()
     {
         var candidates = new[]

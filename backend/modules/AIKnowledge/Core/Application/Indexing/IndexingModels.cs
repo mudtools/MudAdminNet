@@ -103,6 +103,42 @@ internal static class IndexFailureClassifier
     }
 }
 
+/// <summary>
+/// 按异常链消息识别「输入超出模型窗口」类故障（端口未定义专用异常类型，只能按上游文案判定）。
+/// 命中后索引侧按递减预算截断重发；判据集中在此，避免关键字散落各处。
+/// </summary>
+internal static class EmbeddingFailureClassifier
+{
+    private static readonly string[] OversizeKeywords =
+    [
+        "context length",
+        "maximum context",
+        "max context",
+        "input is too long",
+        "input too long",
+        "too many tokens",
+        "tokens exceed",
+        "exceeds the maximum",
+        "reduce the length",
+        "请求体过大",
+        "输入过长",
+        "超出模型窗口"
+    ];
+
+    public static bool IsInputTooLong(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var message = current.Message;
+            if (OversizeKeywords.Any(keyword => message.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
 /// <summary>用户主动取消的控制流异常：只用于跳出索引流程，绝不写文档失败。</summary>
 internal sealed class IndexCanceledException : Exception
 {

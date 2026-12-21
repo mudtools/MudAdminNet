@@ -13,12 +13,12 @@ public interface IAiKnowledgeIndexLeaseStore
     Task<bool> FailAsync(AiKnowledgeIndexLease lease, string errorMessage,
         DocumentOcrFailureKind ocrFailureKind = DocumentOcrFailureKind.None, CancellationToken ct = default);
 
-    /// <summary>写索引阶段/进度（仅当前租约持有者）；不推进版本、不改租约。</summary>
-    Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, int stage, int progress,
-        CancellationToken ct = default);
+    /// <summary>写索引阶段/进度（仅当前租约与运行标识持有者）；不推进版本、不改租约。</summary>
+    Task ReportIndexProgressAsync(long documentId, int generation, DateTime leaseUntil, string runId, int stage,
+        int progress, CancellationToken ct = default);
 
-    /// <summary>批次边界检查取消标志；旧代次返回 false。</summary>
-    Task<bool> IsCancelRequestedAsync(long documentId, int generation, CancellationToken ct = default);
+    /// <summary>批次边界检查取消标志；旧代次或旧运行标识返回 false。</summary>
+    Task<bool> IsCancelRequestedAsync(long documentId, int generation, string runId, CancellationToken ct = default);
 
     /// <summary>用户请求取消：待处理/失败直接转 Cancelled；处理中只置标志，等索引器收口。</summary>
     Task<bool> RequestCancelAsync(long knowledgeId, long documentId, DateTime nowUtc,

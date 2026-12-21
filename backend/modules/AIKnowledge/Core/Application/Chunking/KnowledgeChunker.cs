@@ -39,6 +39,13 @@ public sealed partial class KnowledgeChunker(
             throw new DomainException("文档未包含可索引文本");
         }
 
+        // manual/dsl 依赖切块管线快照，本期仅留枚举位：显式拒绝，避免静默按全局策略误切。
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Manual)
+            || IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Dsl))
+        {
+            throw new DomainException($"预设「{policy.Preset}」需绑定切块管线后启用");
+        }
+
         var options = BuildOptions(policy.Sizing, policy.OverlapPercent) with
         {
             SentenceVectors = request.SentenceVectors
@@ -94,6 +101,7 @@ public sealed partial class KnowledgeChunker(
         }
 
         var chunks = IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Presentation)
+                     || IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Picture)
             ? PresentationChunker.Chunk(request.Sections, text, options, notes,
                 ragOptions.Value.PageChunkSoftLimit, logger)
             : parentChildEnabled
@@ -118,8 +126,8 @@ public sealed partial class KnowledgeChunker(
         };
     }
 
-    /// <summary>当前策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
-    public bool RequiresSentenceEmbeddings => Resolve(null).RequiresSentenceEmbeddings;
+    /// <summary>指定预设/策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
+    public bool RequiresSentenceEmbeddings(string? preset) => Resolve(preset).RequiresSentenceEmbeddings;
 
     /// <summary>
     /// 语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。
@@ -142,10 +150,17 @@ public sealed partial class KnowledgeChunker(
         {
             AiKnowledgeChunkingPresets.Paper => new HierarchicalMergerChunkingStrategy(),
             AiKnowledgeChunkingPresets.Laws => new HierarchicalMergerChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Outline => new HierarchicalMergerChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Summary => new SemanticChunkingStrategy(logger),
+            AiKnowledgeChunkingPresets.Enriched => new SemanticChunkingStrategy(logger),
             AiKnowledgeChunkingPresets.Table => new RecursiveChunkingStrategy(),
             AiKnowledgeChunkingPresets.Presentation => new RecursiveChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Picture => new RecursiveChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Email => new RecursiveChunkingStrategy(),
             AiKnowledgeChunkingPresets.One => new RecursiveChunkingStrategy(),
             AiKnowledgeChunkingPresets.Qa => new RecursiveChunkingStrategy(),
+            AiKnowledgeChunkingPresets.Manual or AiKnowledgeChunkingPresets.Dsl => throw new DomainException(
+                $"预设「{preset}」需绑定切块管线后启用"),
             _ => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger),
         };
     }
@@ -168,11 +183,12 @@ public sealed partial class KnowledgeChunker(
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
             rag.ChunkTargetChars, rag.ChunkOverlapChars);
         var overlapTokens = rag.ChunkOverlapTokens;
-        // B4：百分比优先（写入侧已限定 0–50，落到这里必然 ≤ 目标一半，无需再钳位）。
-        if (overlapPercent is >= 0 and <= 50)
+        // B4：库级百分比优先于全局默认，再优先于固定重叠值；限定 0–50，落到这里必然 ≤ 目标一半。
+        var effectivePercent = overlapPercent ?? rag.ChunkOverlappedPercent;
+        if (effectivePercent is >= 0 and <= 50)
         {
-            overlapChars = Math.Max(0, (int)Math.Round(targetChars * overlapPercent.Value / 100d));
-            overlapTokens = Math.Max(0, (int)Math.Round(rag.ChunkTargetTokens * overlapPercent.Value / 100d));
+            overlapChars = Math.Max(0, (int)Math.Round(targetChars * effectivePercent.Value / 100d));
+            overlapTokens = Math.Max(0, (int)Math.Round(rag.ChunkTargetTokens * effectivePercent.Value / 100d));
         }
         return new ChunkingOptions
         {
@@ -180,6 +196,11 @@ public sealed partial class KnowledgeChunker(
             OverlapChars = overlapChars,
             TargetTokens = rag.ChunkTargetTokens,
             OverlapTokens = overlapTokens,
+            Delimiters = rag.ChunkDelimiters,
+            OverlappedPercent = effectivePercent,
+            ChildrenDelimiters = rag.ChunkChildrenDelimiters,
+            TableContextSize = rag.TableContextSize,
+            ImageContextSize = rag.ImageContextSize,
             TokenizerModel = rag.ChunkTokenizerModel,
             BreakpointPercentile = rag.SemanticBreakpointPercentile,
             CrossSectionBreak = rag.SemanticCrossSectionBreak

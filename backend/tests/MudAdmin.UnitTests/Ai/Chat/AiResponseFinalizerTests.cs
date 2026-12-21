@@ -91,6 +91,97 @@ public sealed class AiResponseFinalizerTests
         Assert.Null(on.PersistableReasoning(null));
     }
 
+    [Fact]
+    public async Task 句级归因先于引用绑定且绑定层只处理标注后答案()
+    {
+        var annotator = Substitute.For<IAiSentenceCitationAnnotator>();
+        annotator.AnnotateAsync(Arg.Any<AiSentenceCitationRequest>(), Arg.Any<CancellationToken>())
+            .Returns("掩码后[ID:1]");
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AiCitationBindResult(
+                callInfo.Arg<AiCitationBindRequest>().Answer, []));
+        var masker = Substitute.For<IAiContentMasker>();
+        masker.MaskAsync("原文", Arg.Any<CancellationToken>()).Returns("掩码后");
+        var finalizer = Create(masker, [binder], sentenceAnnotators: [annotator]);
+
+        var (answer, _) = await finalizer.FinalizeAnswerAsync(Preparation(citations: true), "原文", default);
+
+        Assert.Equal("掩码后[ID:1]", answer);
+        await annotator.Received(1).AnnotateAsync(Arg.Is<AiSentenceCitationRequest>(request =>
+            request.Answer == "掩码后" && request.Injected.Count == 1), Arg.Any<CancellationToken>());
+        await binder.Received(1).BindAsync(Arg.Is<AiCitationBindRequest>(request =>
+            request.Answer == "掩码后[ID:1]"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 句级归因失败应降级为原文并继续绑定()
+    {
+        var annotator = Substitute.For<IAiSentenceCitationAnnotator>();
+        annotator.AnnotateAsync(Arg.Any<AiSentenceCitationRequest>(), Arg.Any<CancellationToken>())
+            .Returns<string>(_ => throw new InvalidOperationException("annotate down"));
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AiCitationBindResult(
+                callInfo.Arg<AiCitationBindRequest>().Answer, []));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], sentenceAnnotators: [annotator]);
+
+        var (answer, _) = await finalizer.FinalizeAnswerAsync(Preparation(citations: true), "原文", default);
+
+        Assert.Equal("原文", answer);
+        await binder.Received(1).BindAsync(Arg.Is<AiCitationBindRequest>(request =>
+            request.Answer == "原文"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 句级Claim过滤先于句级归因且绑定层只处理过滤后答案()
+    {
+        var claimFilter = Substitute.For<IAiClaimFilter>();
+        claimFilter.FilterAsync(Arg.Any<AiClaimFilterRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiClaimFilterResult("过滤后", 2, 1, false));
+        var annotator = Substitute.For<IAiSentenceCitationAnnotator>();
+        annotator.AnnotateAsync(Arg.Any<AiSentenceCitationRequest>(), Arg.Any<CancellationToken>())
+            .Returns("过滤后[ID:1]");
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AiCitationBindResult(
+                callInfo.Arg<AiCitationBindRequest>().Answer, []));
+        var masker = Substitute.For<IAiContentMasker>();
+        masker.MaskAsync("原文", Arg.Any<CancellationToken>()).Returns("掩码后");
+        var finalizer = Create(masker, [binder], sentenceAnnotators: [annotator], claimFilters: [claimFilter]);
+
+        var (answer, _) = await finalizer.FinalizeAnswerAsync(Preparation(citations: true), "原文", default);
+
+        Assert.Equal("过滤后[ID:1]", answer);
+        await claimFilter.Received(1).FilterAsync(Arg.Is<AiClaimFilterRequest>(request =>
+            request.Answer == "掩码后" && request.Evidence.Count == 1), Arg.Any<CancellationToken>());
+        await annotator.Received(1).AnnotateAsync(Arg.Is<AiSentenceCitationRequest>(request =>
+            request.Answer == "过滤后"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 句级Claim过滤失败应降级为原文并继续归因绑定()
+    {
+        var claimFilter = Substitute.For<IAiClaimFilter>();
+        claimFilter.FilterAsync(Arg.Any<AiClaimFilterRequest>(), Arg.Any<CancellationToken>())
+            .Returns<AiClaimFilterResult>(_ => throw new InvalidOperationException("claim down"));
+        var annotator = Substitute.For<IAiSentenceCitationAnnotator>();
+        annotator.AnnotateAsync(Arg.Any<AiSentenceCitationRequest>(), Arg.Any<CancellationToken>())
+            .Returns("原文[ID:1]");
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AiCitationBindResult(
+                callInfo.Arg<AiCitationBindRequest>().Answer, []));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], sentenceAnnotators: [annotator],
+            claimFilters: [claimFilter]);
+
+        var (answer, _) = await finalizer.FinalizeAnswerAsync(Preparation(citations: true), "原文", default);
+
+        Assert.Equal("原文[ID:1]", answer);
+        await annotator.Received(1).AnnotateAsync(Arg.Is<AiSentenceCitationRequest>(request =>
+            request.Answer == "原文"), Arg.Any<CancellationToken>());
+    }
+
     private static AiTurnPreparation Preparation(AiPublishedAgent? agentOverride = null,
         bool citations = false, string? noHitReply = null, IReadOnlyList<AiChatCitation>? citationsOverride = null)
     {
@@ -117,7 +208,9 @@ public sealed class AiResponseFinalizerTests
 
     private static AiResponseFinalizer Create(IAiContentMasker? masker = null,
         IEnumerable<IAiCitationBinder>? binders = null, IEnumerable<IAiQuestionRecommender>? recommenders = null,
-        bool enabled = true, bool persist = true, int maxPersistChars = 8_000)
+        bool enabled = true, bool persist = true, int maxPersistChars = 8_000,
+        IEnumerable<IAiSentenceCitationAnnotator>? sentenceAnnotators = null,
+        IEnumerable<IAiClaimFilter>? claimFilters = null)
     {
         var options = Substitute.For<IOptionsMonitor<AiOptions>>();
         options.CurrentValue.Returns(new AiOptions
@@ -133,7 +226,9 @@ public sealed class AiResponseFinalizerTests
             recommenders ?? [],
             options,
             user,
-            NullLogger<AiResponseFinalizer>.Instance);
+            NullLogger<AiResponseFinalizer>.Instance,
+            sentenceAnnotators ?? [],
+            claimFilters ?? []);
     }
 
     private sealed class PassthroughMasker : IAiContentMasker

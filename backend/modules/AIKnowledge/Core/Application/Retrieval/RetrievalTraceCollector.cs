@@ -23,6 +23,9 @@ internal sealed class RetrievalTraceCollector : IRetrievalTraceSink
 
     private readonly List<AiKnowledgePreviewChannel> _channels = [];
     private readonly List<AiKnowledgePreviewStage> _stages = [];
+    private int? _coarseTopK;
+    private int? _knnSecondPassIds;
+    private IReadOnlyDictionary<string, double>? _termSimilarities;
 
     public void AddChannel(string channel, int hitCount, string? fallbackReason = null)
         => _channels.Add(new AiKnowledgePreviewChannel(channel, hitCount, fallbackReason));
@@ -30,5 +33,14 @@ internal sealed class RetrievalTraceCollector : IRetrievalTraceSink
     public void AddStage(string stage, int before, int after, string? note = null)
         => _stages.Add(new AiKnowledgePreviewStage(stage, before, after, note));
 
-    public AiKnowledgePreviewTrace Build() => new(_channels, _stages);
+    public void SetCoarsePoolSize(int size) => _coarseTopK = size;
+
+    public void SetKnnSecondPass(int idCount, IReadOnlyDictionary<string, double> termSimilarities)
+    {
+        _knnSecondPassIds = idCount;
+        _termSimilarities = termSimilarities;
+    }
+
+    public AiKnowledgePreviewTrace Build() => new(_channels, _stages, _coarseTopK, _knnSecondPassIds,
+        _termSimilarities);
 }

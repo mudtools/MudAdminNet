@@ -328,7 +328,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = string.Concat(Enumerable.Repeat("语义分块退化用例。", 20));
 
-        Assert.True(chunker.RequiresSentenceEmbeddings);
+        Assert.True(chunker.RequiresSentenceEmbeddings("semantic"));
         var chunks = chunker.Chunk(new ChunkRequest([], text));
 
         Assert.NotEmpty(chunks);

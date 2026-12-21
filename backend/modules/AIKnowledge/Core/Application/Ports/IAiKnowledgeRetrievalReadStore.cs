@@ -54,7 +54,7 @@ public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string Embeddi
 
 /// <summary>库级检索口径：<see cref="VectorSimilarityWeight"/> 为 null 时沿用全局；<see cref="VectorOnly"/> 为 null 时按全局混合检索开关。</summary>
 public sealed record AiKnowledgeRetrievalSetting(long KnowledgeId, double? VectorSimilarityWeight, bool? VectorOnly,
-    bool RankFeatureEnabled = false, string? MetadataSchemaJson = null);
+    bool RankFeatureEnabled = false, string? MetadataSchemaJson = null, bool? ClaimFilterEnabled = null);
 
 /// <summary>库级查询增强口径：<see cref="Enabled"/> 关闭时预览端不展示该选项，<see cref="ModelKey"/> 留空表示按默认 Chat 模型。</summary>
 public sealed record AiKnowledgeQueryExpansionSetting(long KnowledgeId, bool Enabled, string? ModelKey);

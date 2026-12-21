@@ -61,7 +61,7 @@ public sealed class AiKnowledgeFileNameWeightTests
             .Returns(DocumentTextResult.Ok(new string('文', 150)));
 
         var lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 150,
-            1, 1, Now.AddMinutes(5));
+            1, 1, Now.AddMinutes(5), "run-1");
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
             _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(lease));
@@ -90,7 +90,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 10,
+            EmbeddingBatchSize = 10,
             FileNameEmbdWeight = 0.25
         }).IndexAsync(DocumentId));
 
@@ -121,7 +121,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 10,
+            EmbeddingBatchSize = 10,
             FileNameEmbdWeight = 0
         }).IndexAsync(DocumentId));
 
@@ -152,7 +152,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 20,
-            IndexBatchSize = 10,
+            EmbeddingBatchSize = 10,
             FileNameEmbdWeight = 0.5
         }, cache).IndexAsync(DocumentId));
 

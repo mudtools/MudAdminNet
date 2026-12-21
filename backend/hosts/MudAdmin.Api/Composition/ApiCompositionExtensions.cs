@@ -89,6 +89,16 @@ public static class ApiCompositionExtensions
             DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly,
             typeof(AiAgentRunExecutor).Assembly);
 
+        // 单篇索引执行入口：Job 类型已随调度语义注册，任何形态都必须可解析。
+        services.AddMudAdminAiKnowledgeIndexRunner();
+        // 单进程形态（Scheduling:ManageOnly=false）下 Api 自行执行任务，才需要索引请求派发服务；
+        // 管理端形态由执行端消费，本端不注册，避免与 JobWorker 争抢同一文档的索引租约。
+        var schedulingOptions = configuration.GetSection("Scheduling").Get<SchedulingOptions>();
+        if (schedulingOptions is { ManageOnly: false })
+        {
+            services.AddMudAdminAiKnowledgeIndexDispatcher();
+        }
+
         // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
         services.AddMudAdminSchedulingMirror(configuration, "mudadmin-ai", "QRTZ_AI_");
 

@@ -164,6 +164,119 @@ public sealed class IndexEmbeddingServiceTests
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 批次因超窗被拒时应逐块收缩重发而非整批失败()
+    {
+        var longText = new string('长', 64);
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var inputs = call.ArgAt<IReadOnlyList<string>>(1);
+                if (inputs.Any(text => text.Length > 32))
+                {
+                    throw new ServiceException("input is too long for model context length");
+                }
+                return new AiEmbeddingResult(ModelKey, 2,
+                    inputs.Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray());
+            });
+        var service = CreateService();
+        var notes = new List<string>();
+
+        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", longText], 4, null,
+            CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
+            onDegraded: notes.Add);
+
+        Assert.False(vectors[0].IsEmpty);
+        Assert.False(vectors[1].IsEmpty);
+        var note = Assert.Single(notes);
+        Assert.Contains("截断", note);
+        // 第一次按原文重发被拒，第二次按减半后的文本成功，未继续收缩到四分之一
+        await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
+            inputs.Count == 1 && inputs[0].Length == longText.Length / 2), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
+        await _client.DidNotReceive().EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
+            inputs.Count == 1 && inputs[0].Length == longText.Length / 4), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 超窗收缩到下限仍失败应置空该块且不牵连文档()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns<Task<AiEmbeddingResult>>(_ => throw new ServiceException("请 reduce the length of the input"));
+        var service = CreateService();
+        var notes = new List<string>();
+
+        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
+            CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
+            onDegraded: notes.Add);
+
+        Assert.True(vectors[0].IsEmpty);
+        Assert.Contains(notes, note => note.Contains("置空"));
+    }
+
+    [Fact]
+    public async Task 嵌入块数预算耗尽后应停止派发并保留已完成向量()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 })
+                    .ToArray()));
+        var service = CreateService();
+        var notes = new List<string>();
+
+        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2, null,
+            CancellationToken.None, budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)),
+            onDegraded: notes.Add);
+
+        Assert.False(vectors[0].IsEmpty);
+        Assert.True(vectors[1].IsEmpty);
+        Assert.True(vectors[2].IsEmpty);
+        Assert.Contains(notes, note => note.Contains("预算"));
+        await _client.Received(1).EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 嵌入预算为零应视为不限制并完成全部向量()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 })
+                    .ToArray()));
+        var service = CreateService();
+        var notes = new List<string>();
+
+        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2, null,
+            CancellationToken.None, budget: new EmbeddingBudget(0, TimeSpan.Zero), onDegraded: notes.Add);
+
+        Assert.All(vectors, vector => Assert.False(vector.IsEmpty));
+        Assert.Empty(notes);
+        await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
+            inputs.Count == 2), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非超窗异常不应降级而应直接抛出()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns<Task<AiEmbeddingResult>>(_ => throw new ServiceException("上游服务返回 500"));
+        var service = CreateService();
+        var notes = new List<string>();
+
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2, null,
+                CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
+                onDegraded: notes.Add));
+
+        Assert.Empty(notes);
+    }
+
     private IndexEmbeddingService CreateService(IEmbeddingCache? cache = null, AiRagOptions? rag = null)
         => new(_client, _modelCatalog, cache is null ? [] : [cache], Options.Create(rag ?? new AiRagOptions()),
             NullLogger<IndexEmbeddingService>.Instance);

@@ -6,4 +6,14 @@ public interface IRetrievalTraceSink
     void AddChannel(string channel, int hitCount, string? fallbackReason = null);
 
     void AddStage(string stage, int before, int after, string? note = null);
+
+    /// <summary>记录粗排池大小；空实现无需覆盖。</summary>
+    void SetCoarsePoolSize(int size)
+    {
+    }
+
+    /// <summary>记录两段融合的第二段 ID 数与词项相似度明细；空实现无需覆盖。</summary>
+    void SetKnnSecondPass(int idCount, IReadOnlyDictionary<string, double> termSimilarities)
+    {
+    }
 }

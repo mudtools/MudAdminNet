@@ -59,22 +59,43 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
 
         //：候选规模上限必须显式校验。历史上这两处配置被 Math.Clamp(..., 1, 100) 静默截断，
         // 运维把值写成 200 不报错、不告警、不生效——“配置写了等于没写”比缺失更难查。
-        // 超限直接拒绝启动；确需更大容量时抬 AiRagOptions.MaxRetrievalCandidates 常量并做容量评估。
+        // 超限直接拒绝启动；确需更大容量时抬 Ai:Rag:MaxRetrievalCandidates 并做容量评估。
+        var maxRetrievalCandidates = rag.GetValue("MaxRetrievalCandidates", ragDefaults.MaxRetrievalCandidates);
         var hybridSearchCandidateLimit = rag.GetValue("HybridSearchCandidateLimit",
             ragDefaults.HybridSearchCandidateLimit);
         var rerankCandidateLimit = rag.GetValue("RerankCandidateLimit", ragDefaults.RerankCandidateLimit);
+        if (maxRetrievalCandidates < 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:MaxRetrievalCandidates 必须为正数"));
+        }
         if (hybridSearchCandidateLimit < 1 || rerankCandidateLimit < 1)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:HybridSearchCandidateLimit 与 Ai:Rag:RerankCandidateLimit 必须为正数"));
         }
-        else if (hybridSearchCandidateLimit > AiRagOptions.MaxRetrievalCandidates
-                 || rerankCandidateLimit > AiRagOptions.MaxRetrievalCandidates)
+        else if (maxRetrievalCandidates >= 1
+                 && (hybridSearchCandidateLimit > maxRetrievalCandidates
+                     || rerankCandidateLimit > maxRetrievalCandidates))
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 $"Ai:Rag 的检索候选上限（当前 {Math.Max(hybridSearchCandidateLimit, rerankCandidateLimit)}）超出系统上限 " +
-                $"{AiRagOptions.MaxRetrievalCandidates}，请调小 HybridSearchCandidateLimit / RerankCandidateLimit " +
-                "或联系管理员评估后提高 AiRagOptions.MaxRetrievalCandidates"));
+                $"{maxRetrievalCandidates}，请调小 HybridSearchCandidateLimit / RerankCandidateLimit " +
+                "或联系管理员评估后提高 Ai:Rag:MaxRetrievalCandidates"));
+        }
+
+        // 粗排池必须至少覆盖用户可见 TopK 上限（100），否则分层召回会先于 TopK 截断导致召回率下降。
+        var coarseTopK = rag.GetValue("CoarseTopK", ragDefaults.CoarseTopK);
+        if (coarseTopK is < 64 or > 2000)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:CoarseTopK 必须在 64~2000 之间（粗排池过小会稀释召回，过大则拖慢检索）"));
+        }
+        else if (maxRetrievalCandidates >= 1 && coarseTopK < maxRetrievalCandidates)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:Rag:CoarseTopK（{coarseTopK}）不得小于 MaxRetrievalCandidates（{maxRetrievalCandidates}），" +
+                "粗排池必须先于精排候选截断"));
         }
 
         // F：区域语义描述预算。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，
@@ -99,6 +120,44 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Warning,
                 "Ai:Rag:RegionDescriptionEnabled=true 但 RegionDescribeMaxCount=0：不会产生任何区域语义描述，" +
                 "纯图形/空表区域只剩版面标签占位，确认这是刻意配置"));
+        }
+
+        //：嵌入批量与嵌入预算决定单篇文档的模型调用量；批量写 0 会被静默钳制，预算写负数语义不明。
+        if (rag.GetValue("EmbeddingBatchSize", ragDefaults.EmbeddingBatchSize) <= 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmbeddingBatchSize 必须为正数（单次 embedding 请求的最大输入条数）"));
+        }
+        if (rag.GetValue("EmbedBudgetBlocksPerDocument", ragDefaults.EmbedBudgetBlocksPerDocument) < 0
+            || rag.GetValue("EmbedBudgetTotalSeconds", ragDefaults.EmbedBudgetTotalSeconds) < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:EmbedBudgetBlocksPerDocument 与 EmbedBudgetTotalSeconds 不能为负数（0 表示不限制该维度预算）"));
+        }
+
+        // 分块参数模型。分隔符表决定切块边界、百分比/上下文字符数决定成本，配错会静默改变索引结果。
+        if (context.GetValueOrNull<int>("Ai:Rag:ChunkOverlappedPercent") is < 0 or > 50)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ChunkOverlappedPercent 必须是 0~50 的整数（null 表示沿用固定重叠值）"));
+        }
+        var tableContextSize = rag.GetValue("TableContextSize", ragDefaults.TableContextSize);
+        var imageContextSize = rag.GetValue("ImageContextSize", ragDefaults.ImageContextSize);
+        if (tableContextSize < 0 || imageContextSize < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:TableContextSize 与 ImageContextSize 不能为负数（0 表示不携带上下文）"));
+        }
+        foreach (var section in new[] { "ChunkDelimiters", "ChunkChildrenDelimiters" })
+        {
+            // 只拒绝“空字符串”：换行、空格这类纯空白是合法分隔符（默认表首位就是 "\n\n"）。
+            var delimiters = rag.GetSection(section).GetChildren()
+                .Select(child => child.Value ?? string.Empty).ToArray();
+            if (delimiters.Any(string.IsNullOrEmpty))
+            {
+                issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                    $"Ai:Rag:{section} 不能包含空项；留空数组或不配置表示使用默认分隔符表"));
+            }
         }
 
         var chunkingStrategy = rag.GetValue("ChunkingStrategy", ragDefaults.ChunkingStrategy);

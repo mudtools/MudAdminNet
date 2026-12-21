@@ -446,6 +446,13 @@ internal sealed partial class AiTurnEngine(
 
             plan = plan with { Preparation = plan.Preparation with { Citations = citations } };
 
+            // 引用补帧：最终引用在结束帧之前单独下发（FR-E.1），让前端不必等 done 才刷新引用面板。
+            // 无引用时不下发，避免给无召回轮次塞空帧；done 帧仍携带同一集合，旧客户端行为不变。
+            if (citations.Count > 0)
+            {
+                await sink.OnCitationsAsync(plan, citations, ct);
+            }
+
             var recommendations = await finalizer.RecommendAsync(preparation, plan.Model, answer.ToString(), ct);
             if (recommendations.Count > 0)
             {

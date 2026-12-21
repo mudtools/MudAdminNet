@@ -325,6 +325,72 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 全量重建应覆盖可见库全部文档且跳过索引中的文档()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(SecondVisibleKnowledgeId, "次可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "甲.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime);
+        await SeedDocumentAsync(VisibleKnowledgeId, 201, "乙.txt", "C-201", AiKnowledgeDocumentStatus.Failed,
+            AiKnowledgeVectorSyncStatus.Failed, BaseTime);
+        await SeedDocumentAsync(SecondVisibleKnowledgeId, 202, "丙.txt", "C-202", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime);
+        await SeedDocumentAsync(HiddenKnowledgeId, 203, "越权.txt", "C-203", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime);
+        await SeedDocumentAsync(VisibleKnowledgeId, 204, "丁.txt", "C-204", AiKnowledgeDocumentStatus.Processing,
+            AiKnowledgeVectorSyncStatus.Pending, BaseTime);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(document => document.LeaseUntil, DateTime.UtcNow.AddMinutes(10))
+            .Where(document => document.Id == 204)
+            .ExecuteAffrowsAsync();
+
+        var mediator = Substitute.For<IMediator>();
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                var command = call.Arg<BatchReprocessAiKnowledgeDocumentsCommand>();
+                return ValueTask.FromResult(new AiKnowledgeBatchResultVo(command.DocumentIds.Count, []));
+            });
+
+        var handler = new RebuildAllAiKnowledgeIndexesCommandHandler(_fsql, mediator,
+            Guard([VisibleKnowledgeId, SecondVisibleKnowledgeId]), TimeProvider.System);
+        var result = await handler.Handle(new RebuildAllAiKnowledgeIndexesCommand(), CancellationToken.None);
+
+        Assert.Equal(3, result.Succeeded);
+        Assert.Empty(result.Failures);
+        var dispatched = mediator.ReceivedCalls()
+            .Select(call => call.GetArguments().FirstOrDefault())
+            .OfType<BatchReprocessAiKnowledgeDocumentsCommand>()
+            .SelectMany(command => command.DocumentIds)
+            .ToHashSet();
+        // 两个可见库各自成组；隐藏库 203 不可见，处理中且租约有效的 204 交给当前运行自然结束。
+        Assert.Equal(3, dispatched.Count);
+        Assert.Contains(200L, dispatched);
+        Assert.Contains(201L, dispatched);
+        Assert.Contains(202L, dispatched);
+        Assert.DoesNotContain(203L, dispatched);
+        Assert.DoesNotContain(204L, dispatched);
+    }
+
+    [Fact]
+    public async Task 全量重建无可见文档时不应派发任何命令()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        var mediator = Substitute.For<IMediator>();
+        var handler = new RebuildAllAiKnowledgeIndexesCommandHandler(_fsql, mediator,
+            Guard([VisibleKnowledgeId]), TimeProvider.System);
+
+        var result = await handler.Handle(new RebuildAllAiKnowledgeIndexesCommand(), CancellationToken.None);
+
+        Assert.Equal(0, result.Succeeded);
+        Assert.Empty(result.Failures);
+        await mediator.DidNotReceive().Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 重新索引应清空上一代OCR诊断与失败分类()
     {
         await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");

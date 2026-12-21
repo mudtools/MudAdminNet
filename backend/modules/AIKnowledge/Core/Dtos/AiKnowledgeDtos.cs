@@ -94,6 +94,9 @@ public sealed class AiKnowledgeVo
 
     public string? QueryExpansionModelKey { get; set; }
 
+    /// <summary>库级 Claim Filter 开关；null=沿用全局默认。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -138,9 +141,15 @@ public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> 
     AiKnowledgePreviewTrace? Trace = null);
 
 /// <summary>召回调试：只含各通道/各阶段进出数量，不含明细；仅 IncludeTrace=true 时产生。</summary>
+/// <param name="CoarseTopK">粗排池大小（向量 KNN 首次取数上限）；未进入粗排链路时为 null。</param>
+/// <param name="KnnSecondPassIds">两段融合第二段的候选 ID 数；非 Knn 模式为 null。</param>
+/// <param name="TermSimilarities">两段融合第二段的词项相似度明细（键为分段 ID 字符串）；非 Knn 模式为 null。</param>
 public sealed record AiKnowledgePreviewTrace(
     IReadOnlyList<AiKnowledgePreviewChannel> Channels,
-    IReadOnlyList<AiKnowledgePreviewStage> Stages);
+    IReadOnlyList<AiKnowledgePreviewStage> Stages,
+    int? CoarseTopK = null,
+    int? KnnSecondPassIds = null,
+    IReadOnlyDictionary<string, double>? TermSimilarities = null);
 
 /// <summary>单条召回通道的命中数；<paramref name="FallbackReason"/> 非空表示该通道降级/未启用。</summary>
 public sealed record AiKnowledgePreviewChannel(string Channel, int HitCount, string? FallbackReason = null);
@@ -231,6 +240,12 @@ public sealed class AiKnowledgeBatchReprocessBo
     public string? OcrMode { get; set; }
 }
 
+/// <summary>全量重建索引：<c>ocrMode</c> 指定本次解析档位；留空表示取各库默认档位。</summary>
+public sealed class AiKnowledgeRebuildAllIndexesBo
+{
+    public string? OcrMode { get; set; }
+}
+
 /// <summary>批量操作结果：部分成功语义，失败明细逐条返回（不静默吞错）。</summary>
 public sealed record AiKnowledgeBatchResultVo(int Succeeded, IReadOnlyList<AiKnowledgeBatchFailure> Failures);
 
@@ -305,6 +320,9 @@ public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 
     /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
     public string? QueryExpansionModelKey { get; set; }
+
+    /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
@@ -362,6 +380,9 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 
     /// <summary>库级查询扩展模型键；留空表示取全局默认文本模型。</summary>
     public string? QueryExpansionModelKey { get; set; }
+
+    /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo

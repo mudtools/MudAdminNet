@@ -24,8 +24,12 @@ public interface IAiKnowledgeDocumentStore
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 扫描待索引文档；<paramref name="minPendingAgeSeconds"/> 非空时只返回停留超过该秒数的，
+    /// 供事件驱动即时派发之外的兜底任务过滤刚入队的文档。
+    /// </summary>
     Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
-        CancellationToken ct = default);
+        int? minPendingAgeSeconds = null, CancellationToken ct = default);
 
     /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
     Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,

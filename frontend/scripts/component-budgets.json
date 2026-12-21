@@ -50,7 +50,7 @@
     "admin/src/views/workflow/components/designer/mimic/MimicDesigner.vue": 338,
     "admin/src/views/ai/model/ai-model-drawer.vue": 250,
     "admin/src/views/ai-knowledge/workspace/documents-panel.vue": 334,
-    "admin/src/views/ai-knowledge/documents/index.vue": 293,
+    "admin/src/views/ai-knowledge/documents/index.vue": 334,
     "admin/src/views/workflow/components/designer/mimic/panels/ApprovalNodePanel.vue": 163,
     "admin/src/views/workflow/form/components/WorkflowFormDesigner.vue": 249,
     "admin/src/views/ai-knowledge/library/index.vue": 575

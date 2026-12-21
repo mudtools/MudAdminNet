@@ -326,10 +326,14 @@ public sealed class AiCompactionOptions
 /// <summary>知识库索引与检索护栏；所有上限在服务端强制执行</summary>
 public sealed class AiRagOptions
 {
-    /// <summary>检索候选规模硬上限；启动期 ConfigConsistencyValidator 拒绝超出它的配置</summary>
-    public const int MaxRetrievalCandidates = 100;
+    /// <summary>检索候选规模硬上限（默认 200）；启动期 ConfigConsistencyValidator 拒绝超出它的通道配置</summary>
+    public int MaxRetrievalCandidates { get; set; } = 200;
 
-    public int MaxDocumentBytes { get; set; } = 20 * 1024 * 1024;
+    /// <summary>向量粗排池大小（进入融合前的 KNN 取数），须不小于用户 TopK 上限</summary>
+    public int CoarseTopK { get; set; } = 512;
+
+    /// <summary>单篇知识文档大小上限（默认 128MB，与 Kestrel 请求体闸门同步生效）</summary>
+    public int MaxDocumentBytes { get; set; } = 128 * 1024 * 1024;
 
     /// <summary>单篇文档可索引字符上限；超出视为长度受限并失败，需拆分文档或调大上限</summary>
     public int MaxDocumentChars { get; set; } = 1_000_000;
@@ -379,6 +383,21 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>TokenAware 模式的重叠 token 数；必须小于 <see cref="ChunkTargetTokens"/></summary>
     public int ChunkOverlapTokens { get; set; } = 60;
+
+    /// <summary>递归回退分隔符表（覆盖内置默认表）；null/空表示用默认</summary>
+    public string[]? ChunkDelimiters { get; set; }
+
+    /// <summary>父子模式子块分隔符表；null 表示沿用 <see cref="ChunkDelimiters"/></summary>
+    public string[]? ChunkChildrenDelimiters { get; set; }
+
+    /// <summary>库级重叠百分比全局默认（0~50，按目标上限换算，优先于固定重叠值）</summary>
+    public int? ChunkOverlappedPercent { get; set; }
+
+    /// <summary>表格块携带的前置上下文字符数（0 不携带）</summary>
+    public int TableContextSize { get; set; }
+
+    /// <summary>图片页块携带的相邻上下文字符数（0 不携带）</summary>
+    public int ImageContextSize { get; set; }
 
     /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）</summary>
     public string ChunkTokenizerModel { get; set; } = "gpt-4";
@@ -441,6 +460,15 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     public int EmbeddingCacheTtlSeconds { get; set; } = 3600;
 
+    /// <summary>单次 embedding 请求的最大输入条数（供应商普遍限制批量 16）</summary>
+    public int EmbeddingBatchSize { get; set; } = 16;
+
+    /// <summary>单文档嵌入阶段最多处理块数；超出部分字段留空 + 注记，不整体失败</summary>
+    public int EmbedBudgetBlocksPerDocument { get; set; } = 400;
+
+    /// <summary>单文档嵌入阶段总时长预算（秒）；耗尽后停止派发，已完成结果保留</summary>
+    public int EmbedBudgetTotalSeconds { get; set; } = 600;
+
     /// <summary>向量写入瞬时错误的最大尝试次数（0 表示不重试）</summary>
     public int VectorSyncMaxRetries { get; set; } = 3;
 
@@ -467,6 +495,45 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>关键词/问题字段在关键词通道的权重（正文恒为 1，0~1）</summary>
     public double KeywordChannelWeight { get; set; } = 0.8;
+
+    /// <summary>句级引用归因总开关（ALG-5 / FR-E.1）：默认关闭；开启后答案按句与注入片段做向量比对并补候选 marker</summary>
+    public bool SentenceCitationEnabled { get; set; }
+
+    /// <summary>句级归因仅对长度不超过该字符数的答案启用（默认 8000）</summary>
+    public int SentenceCitationMaxAnswerChars { get; set; } = 8_000;
+
+    /// <summary>短于该字符数的句子不参与归因，避免给语气词/标题碎片挂引用</summary>
+    public int SentenceCitationMinSentenceChars { get; set; } = 8;
+
+    /// <summary>单句最多挂接的引用条数（1~8）</summary>
+    public int SentenceCitationMaxPerSentence { get; set; } = 4;
+
+    /// <summary>句级归因起始相似度阈值（0~1），每轮按衰减系数下探直到下限</summary>
+    public double SentenceCitationThreshold { get; set; } = 0.63;
+
+    /// <summary>阈值逐轮衰减系数（0~1）</summary>
+    public double SentenceCitationThresholdFactor { get; set; } = 0.8;
+
+    /// <summary>阈值下限（0~1），下探到该值后停止放宽</summary>
+    public double SentenceCitationMinThreshold { get; set; } = 0.3;
+
+    /// <summary>Claim Filter 总开关（FR-E.3 / ALG-9）：默认关闭；仅在智能体模式或库级开关开启时生效</summary>
+    public bool ClaimFilterEnabled { get; set; }
+
+    /// <summary>句子被判定「无证据支持」的 prob 阈值（0~1），默认 0.5</summary>
+    public double ClaimThreshold { get; set; } = 0.5;
+
+    /// <summary>阈值逐轮回落系数（0~1）：首轮删除比例过高时放宽判定，避免大面积误删</summary>
+    public double ClaimThresholdRelaxFactor { get; set; } = 0.8;
+
+    /// <summary>阈值回落下限（0~1）；仍超过删除比例护栏时整答案回退</summary>
+    public double ClaimThresholdFloor { get; set; } = 0.2;
+
+    /// <summary>删除比例护栏（0~1）：超过即整答案回退为「根据资料无法确认」</summary>
+    public double ClaimMaxRemovalRatio { get; set; } = 0.3;
+
+    /// <summary>Claim 判定的独立超时（秒）</summary>
+    public int ClaimTimeoutSeconds { get; set; } = 5;
 
     /// <summary>单文档最多增强块数；超出部分留空并注记</summary>
     public int MaxEnhanceBlocksPerDocument { get; set; } = 400;
@@ -557,17 +624,20 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
                     ? HybridSearchModePostgresTrigram
                     : HybridSearchModeAuto;
 
-    /// <summary>跨通道融合算法：WeightedSum（默认，归一化分加权求和）/ Rrf（名次融合）</summary>
+    /// <summary>跨通道融合算法：WeightedSum（默认，归一化分加权求和）/ Rrf（名次融合）/ Knn（两段式精确余弦融合）</summary>
     public string FusionMode { get; set; } = FusionModeWeightedSum;
 
     public const string FusionModeWeightedSum = "WeightedSum";
     public const string FusionModeRrf = "Rrf";
+    public const string FusionModeKnn = "Knn";
 
-    /// <summary>把配置值归一化为两种融合算法之一；未知值按 WeightedSum 处理</summary>
+    /// <summary>把配置值归一化为三种融合算法之一；未知值按 WeightedSum 处理</summary>
     public static string NormalizeFusionMode(string? mode)
         => string.Equals(mode, FusionModeRrf, StringComparison.OrdinalIgnoreCase)
             ? FusionModeRrf
-            : FusionModeWeightedSum;
+            : string.Equals(mode, FusionModeKnn, StringComparison.OrdinalIgnoreCase)
+                ? FusionModeKnn
+                : FusionModeWeightedSum;
 
     /// <summary>加权融合向量相似度权重 vw（0~1）：sim=(1-vw)·关键词分+vw·向量分</summary>
     public double VectorSimilarityWeight { get; set; } = 0.3;

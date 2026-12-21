@@ -75,7 +75,7 @@ public sealed class IndexRunIsolationTests
             {
                 var docId = call.Arg<ClaimAiKnowledgeDocumentCommand>().DocumentId;
                 return ValueTask.FromResult<AiKnowledgeIndexLease?>(new AiKnowledgeIndexLease(docId, KnowledgeId,
-                    docId + 100, $"文件{docId}.txt", "text/plain", 10, 1, 1, Now.AddMinutes(5)));
+                    docId + 100, $"文件{docId}.txt", "text/plain", 10, 1, 1, Now.AddMinutes(5), $"run-{docId}"));
             });
         var completed = new List<CompleteAiKnowledgeDocumentCommand>();
         ValueTaskStub.ReturnsFor(
@@ -92,7 +92,7 @@ public sealed class IndexRunIsolationTests
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 0,
-            IndexBatchSize = 1,
+            EmbeddingBatchSize = 1,
             FileNameEmbdWeight = 0
         });
         var indexer = AiKnowledgeComposition.CreateIndexer(store, documentStore, leaseStore, fileReader, extractor,

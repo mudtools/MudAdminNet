@@ -44,6 +44,11 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
             throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
         }
         var extension = Path.GetExtension(command.FileName);
+        // 音视频先特判：白名单校验前给出专用文案，避免笼统的「不支持的文档类型」。
+        if (DocumentMediaFormats.IsAudioVideo(extension))
+        {
+            throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
+        }
         if (string.IsNullOrEmpty(extension)
             || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
@@ -237,9 +242,10 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                          ?? throw new ServiceException("知识文档不存在");
         if (document.IndexGeneration != command.Lease.Generation
             || document.LeaseUntil != command.Lease.LeaseUntil
+            || document.LastRunId != command.Lease.RunId
             || document.Status != AiKnowledgeDocumentStatus.Processing)
         {
-            throw new ConcurrencyConflictException("文档索引租约或代次已变化");
+            throw new ConcurrencyConflictException("文档索引租约、代次或运行标识已变化");
         }
         var now = timeProvider.GetUtcNow().UtcDateTime;
         // 取消请求与收尾并发：完成命令让位，直接收口为 Cancelled，避免取消后仍发布分段。
@@ -255,7 +261,7 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray(),
-            command.Target, now, command.EnhanceNote,
+            command.Target, command.Lease.RunId, now, command.EnhanceNote,
             command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
         return true;
     }

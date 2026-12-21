@@ -15,6 +15,7 @@ import { DictEnum } from '@mud/foundation';
 import {
   AUTO_QUESTIONS_OPTIONS,
   CHUNKING_PRESET_ITEMS,
+  CLAIM_FILTER_OPTIONS,
   PARENT_CHILD_OPTIONS,
   VECTOR_ONLY_OPTIONS,
 } from './fields';
@@ -48,6 +49,12 @@ export function createKnowledgeOptions(t: KnowledgeTranslator) {
       value: item.value,
     })),
   );
+  const claimFilterOptions = computed<KnowledgeOption[]>(() =>
+    CLAIM_FILTER_OPTIONS.map((item) => ({
+      label: t(item.labelKey),
+      value: item.value,
+    })),
+  );
   // 解析档位取值与后端 AiKnowledgeOcrMode 一致，选项统一取自字典，避免文案双源
   const ocrModeOptions = computed<KnowledgeOption<AiKnowledgeOcrMode>[]>(
     () =>
@@ -57,6 +64,7 @@ export function createKnowledgeOptions(t: KnowledgeTranslator) {
   );
   return {
     autoQuestionsOptions,
+    claimFilterOptions,
     ocrModeOptions,
     parentChildOptions,
     presetOptions,

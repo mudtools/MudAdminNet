@@ -63,17 +63,20 @@ internal static class SysOssUploader
         ISysOssRepository repository, ICurrentUser currentUser, TimeProvider timeProvider, OssOptions ossOptions,
         Stream content, long length, string originalName, string? contentType, CancellationToken ct,
         Action<Exception, string, long?>? onCompensationFailure = null, string? objectKeyPrefix = null,
-        string? service = null, bool requirePrivate = false)
+        string? service = null, bool requirePrivate = false, long? maxFileSizeOverride = null)
     {
         if (length <= 0)
         {
             throw new ServiceException("上传文件不能为空");
         }
 
-        if (ossOptions.MaxFileSize > 0 && length > ossOptions.MaxFileSize)
+        // 知识库通道有独立上限（FR-A.6）：调用方显式放宽时以该值为准，其余入口仍走通用 OSS 上限。
+        var effectiveMaxFileSize = maxFileSizeOverride ?? ossOptions.MaxFileSize;
+        if (effectiveMaxFileSize > 0 && length > effectiveMaxFileSize)
         {
+            var effectiveText = $"{effectiveMaxFileSize / 1024d / 1024d:0.#}MB";
             throw new ServiceException(
-                $"上传文件大小 {length / 1024d / 1024d:0.#}MB 超过上限 {ossOptions.MaxFileSizeText}");
+                $"上传文件大小 {length / 1024d / 1024d:0.#}MB 超过上限 {effectiveText}");
         }
 
         // 上传默认走默认配置；文档中心显式指定专用配置并要求私有桶。

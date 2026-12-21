@@ -92,11 +92,14 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
                 "Ai:Rag:HybridSearchMode 仅支持 Auto、Like、SqliteFts、PostgresTrigram"));
         }
         var fusionMode = rag.GetValue("FusionMode", ragDefaults.FusionMode);
-        if (!new[] { AiRagOptions.FusionModeWeightedSum, AiRagOptions.FusionModeRrf }
+        if (!new[]
+            {
+                AiRagOptions.FusionModeWeightedSum, AiRagOptions.FusionModeRrf, AiRagOptions.FusionModeKnn
+            }
             .Contains(fusionMode, StringComparer.OrdinalIgnoreCase))
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Ai:Rag:FusionMode 仅支持 WeightedSum、Rrf"));
+                "Ai:Rag:FusionMode 仅支持 WeightedSum、Rrf、Knn"));
         }
         if (rag.GetValue("VectorSimilarityWeight", ragDefaults.VectorSimilarityWeight) is < 0 or > 1)
         {

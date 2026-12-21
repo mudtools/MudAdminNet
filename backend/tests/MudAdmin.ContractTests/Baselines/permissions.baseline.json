@@ -203,6 +203,9 @@
     "AiKnowledgeOpsController.Documents": [
       "ai:knowledge:document:list"
     ],
+    "AiKnowledgeOpsController.RebuildAllIndexes": [
+      "ai:knowledge:document:reprocess"
+    ],
     "AiKnowledgeOpsController.Status": [
       "ai:knowledge:document:list"
     ],

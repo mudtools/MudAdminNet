@@ -615,4 +615,48 @@ describe('召回工作台（跨库对比实现）', () => {
     const drawer = wrapper.findComponent({ name: 'KnowledgeChunksDrawer' });
     expect(drawer.props('open')).toBe(false);
   });
+
+  it('召回轨迹展示粗排池 / Knn 二段候选与词项相似度', async () => {
+    api.aiKnowledgePreview
+      .mockResolvedValueOnce({
+        elapsedMilliseconds: 8,
+        items: [makeItem(0.9, '1', '制度库', '11')],
+        trace: {
+          channels: [{ channel: 'vector', hitCount: 3 }],
+          stages: [{ after: 2, before: 3, stage: 'fusion' }],
+        },
+      })
+      .mockResolvedValueOnce({
+        elapsedMilliseconds: 8,
+        items: [makeItem(0.9, '1', '制度库', '11')],
+        trace: {
+          channels: [{ channel: 'vector', hitCount: 3 }],
+          coarseTopK: 512,
+          knnSecondPassIds: 2,
+          stages: [{ after: 2, before: 3, stage: 'fusion' }],
+          termSimilarities: {
+            900: 0.16666666666666666,
+            901: 0,
+          },
+        },
+      });
+    const wrapper = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+    ]);
+    await flushPromises();
+
+    // 未开启轨迹时只有通道/阶段，没有三段式元信息
+    await runQuery(wrapper);
+    expect(wrapper.text()).toContain('后处理阶段');
+    expect(wrapper.text()).not.toContain('粗排池');
+
+    await wrapper.find('.switch').trigger('click');
+    await runQuery(wrapper);
+    const text = wrapper.text();
+    expect(text).toContain('粗排池：512');
+    expect(text).toContain('Knn 二段候选：2');
+    expect(text).toContain('词项相似度');
+    expect(text).toContain('900 · 0.167');
+    expect(text).toContain('901 · 0.000');
+  });
 });

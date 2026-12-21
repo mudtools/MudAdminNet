@@ -76,6 +76,7 @@ builder.Services.AddMediator(options =>
 
 var moduleAssemblies = new[] { AiKnowledgeModule.Assembly };
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
+builder.Services.AddMudAdminAiKnowledgeIndexDispatcher();
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);

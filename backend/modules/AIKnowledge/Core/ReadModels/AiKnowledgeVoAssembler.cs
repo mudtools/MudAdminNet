@@ -106,6 +106,7 @@ public sealed class AiKnowledgeVoAssembler(
                 TableRowsPerChunk = row.TableRowsPerChunk,
                 QueryExpansionEnabled = row.QueryExpansionEnabled,
                 QueryExpansionModelKey = row.QueryExpansionModelKey,
+                ClaimFilterEnabled = row.ClaimFilterEnabled,
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime

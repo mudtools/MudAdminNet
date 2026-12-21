@@ -157,7 +157,8 @@ public sealed partial class AiKnowledgeVectorOutboxWriter(IFreeSql fsql)
             .Where(a => a.Id == lease.DocumentId
                         && a.Status == AiKnowledgeDocumentStatus.Processing
                         && a.IndexGeneration == lease.Generation
-                        && a.LeaseUntil == lease.LeaseUntil)
+                        && a.LeaseUntil == lease.LeaseUntil
+                        && a.LastRunId == lease.RunId)
             .ExecuteAffrowsAsync(ct);
         return affected > 0;
     }

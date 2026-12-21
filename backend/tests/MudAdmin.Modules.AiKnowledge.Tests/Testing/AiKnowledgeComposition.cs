@@ -85,9 +85,10 @@ internal static class AiKnowledgeComposition
         var recallOrchestrator = new AiKnowledgeRecallOrchestrator(recallService, ragOptions);
         var postRetrievalPipeline = new AiKnowledgePostRetrievalPipeline(readStore, rerankClient, ragOptions,
             NullLogger<AiKnowledgePostRetrievalPipeline>.Instance);
+        var knnRefiner = new AiKnowledgeKnnRefiner(readStore);
         var citationAssembler = new RetrievalCitationAssembler(readStore, ragOptions);
         return new AiKnowledgeRetrievalPipeline(targetPreparer, queryEmbeddingService, recallOrchestrator,
-            postRetrievalPipeline, citationAssembler);
+            postRetrievalPipeline, knnRefiner, citationAssembler);
     }
 
     public static AiKnowledgeRetriever CreateRetriever(

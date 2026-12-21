@@ -156,7 +156,10 @@ public sealed record AiMetadataFilter(
     IReadOnlyList<AiMetadataFilterCondition> Conditions,
     string Logic = "and");
 
-/// <summary>索引租约；完成和失败必须携带相同 LeaseUntil，以 fencing 过期抢占者的迟到写入。</summary>
+/// <summary>
+/// 索引租约；完成和失败必须携带相同 Generation + LeaseUntil + RunId，
+/// 以 fencing 过期抢占者与被取代尝试的迟到写入。
+/// </summary>
 public sealed record AiKnowledgeIndexLease(
     long DocumentId,
     long KnowledgeId,
@@ -166,4 +169,5 @@ public sealed record AiKnowledgeIndexLease(
     long FileSize,
     int Generation,
     int Attempts,
-    DateTime LeaseUntil);
+    DateTime LeaseUntil,
+    string RunId);
