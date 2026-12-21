@@ -2782,7 +2782,7 @@ public class AiTests
         var provider = new StubPromptSlotProvider { Result = "自定义记忆包装措辞" };
         var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
         memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
-            .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+            .Returns([new AiMemoryRecall(1, AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
 
         await Client(chat, promptSlotProvider: provider, memoryRetriever: memoryRetriever,
                 memory: new AiMemoryOptions { Enabled = true })
@@ -2801,7 +2801,7 @@ public class AiTests
         var chat = new RecordingChatClient();
         var memoryRetriever = Substitute.For<IAiAgentMemoryRetriever>();
         memoryRetriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
-            .Returns([new AiMemoryRecall(1, MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
+            .Returns([new AiMemoryRecall(1, AiMemoryTypes.Fact, "回答先给结论", 0.9)]);
 
         await Client(chat, promptSlotProvider: new StubPromptSlotProvider(), memoryRetriever: memoryRetriever,
                 memory: new AiMemoryOptions { Enabled = true })

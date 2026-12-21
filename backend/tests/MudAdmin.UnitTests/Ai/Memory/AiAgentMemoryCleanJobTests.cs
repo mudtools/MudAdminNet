@@ -17,6 +17,7 @@ using MudAdmin.Platform.Scheduling.Instances;
 using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.UnitTests.Testing;

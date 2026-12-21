@@ -1,5 +1,6 @@
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Ai.Memory;

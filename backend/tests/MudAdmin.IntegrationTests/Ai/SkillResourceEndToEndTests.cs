@@ -13,6 +13,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.AI;
 using MudAdmin.AI.Tools;
+using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
 

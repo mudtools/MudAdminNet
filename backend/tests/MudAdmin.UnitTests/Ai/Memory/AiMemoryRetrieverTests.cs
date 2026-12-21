@@ -7,6 +7,7 @@ using MudAdmin.AI.Memory;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -45,7 +46,7 @@ public sealed class AiMemoryRetrieverTests
         {
             Id = id,
             UserId = UserId,
-            MemoryType = MudAdmin.Api.Contracts.Ai.AiMemoryTypes.Fact,
+            MemoryType = AiMemoryTypes.Fact,
             Content = content,
             Keywords = keywords,
             Importance = importance,
