@@ -95,7 +95,7 @@ public sealed class SystemAuditEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_job_log_type_time", "log_type,start_time");
         });
 
-        // ── 自定义定时任务定义（docs/PRD/调度中心自定义定时任务方案.md）──
+        // ── 自定义定时任务定义（docs/需求说明-01-系统基础设施.md）──
         Map<SysJob>(fsql, "sys_job", ["DomainEvents"], a =>
         {
             a.Property(p => p.JobId).Name("job_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);

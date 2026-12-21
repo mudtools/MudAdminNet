@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Ai;
 
 /// <summary>
-/// 发起提案预检（docs/PRD/工作流AI工具与智能体改造方案.md T6）：
+/// 发起提案预检（docs/需求说明-03-工作流.md）：
 /// 只做「发起授权 + 表单字段可代填性 / 取值合法性」校验并产出待确认载荷，绝不创建流程实例。
 /// 通过后才由 AI 适配器暂存提案；确认执行仍由既有命令链再校验一次（双保险）。
 /// </summary>

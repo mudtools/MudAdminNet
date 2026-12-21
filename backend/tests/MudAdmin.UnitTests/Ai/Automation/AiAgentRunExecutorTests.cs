@@ -23,7 +23,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Automation;
 
 /// <summary>
-/// AI 自动运行触发器测试（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 自动运行触发器测试（docs/需求说明-05-AI.md）：
 /// 验证「校验 → 幂等落一行 Pending」的边界——总开关、任务/归属人失效、system 白名单拒绝、
 /// 同秒重复归并与补跑后缀递增；本执行器不得执行任何 AI 逻辑。
 /// </summary>

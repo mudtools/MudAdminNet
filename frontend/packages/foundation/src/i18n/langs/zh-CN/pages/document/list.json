@@ -66,6 +66,7 @@
   "uploadSizeHint": "单个文件不超过 {size}",
   "limitsUnavailable": "上传限制获取失败，将由服务端校验",
   "uploadMetaHint": "文档名称默认取文件名（不含扩展名），分类与标签对本次选择的全部文档生效，上传后进入草稿态。",
+  "uploadOssHint": "文件实体保存在对象存储（OSS）；系统级文件管理请前往「系统文件」。",
   "saveFailed": "文档保存失败",
   "selectCategoryPlaceholder": "请选择分类",
   "tagPlaceholder": "请选择标签，可输入关键字搜索",
@@ -108,5 +109,7 @@
   "previewTitle": "文档预览",
   "exportList": "导出清单",
   "exportFileName": "文档清单.xlsx",
-  "exportFailed": "文档清单导出失败"
+  "exportFailed": "文档清单导出失败",
+  "batchSkippedInoperable": "已跳过 {count} 个无操作权限的文档",
+  "confirmArchive": "确认归档该文档？归档将下线其全部有效分享。"
 }

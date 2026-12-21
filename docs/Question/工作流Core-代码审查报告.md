@@ -334,6 +334,6 @@ ExecuteFlowFormCommandHandler(
 | 退回到上游网关会把实例误置终态 | 同一白名单会放行网关祖先节点 | 由上一守卫一并覆盖，补 1 条回归断言 |
 | 设计期允许把子流程设为驳回目标，运行期才拒绝 | 前端 `node-validator.ts` 把子流程计入前置可选集合 | 子流程不再进入前置集合，与后端退回口径一致 |
 
-**文档同步**：`docs/PRD/配置治理专项整改方案.md` B-09 中已失效的 `FlowFormDataQueryHandlers.cs:279 / :256-285` 引用，更新为聚合拆分后的 `ReadModels/GetFlowFormDataExportQueryHandler.cs`。
+**文档同步**：`docs/需求说明-01-系统基础设施.md` B-09 中已失效的 `FlowFormDataQueryHandlers.cs:279 / :256-285` 引用，更新为聚合拆分后的 `ReadModels/GetFlowFormDataExportQueryHandler.cs`。
 
 **基线变化**：Workflow 1050 → 1051（新增子流程退回回归用例）；其余套件计数见 §6.5。

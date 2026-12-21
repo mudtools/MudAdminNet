@@ -28,13 +28,6 @@ public sealed class SysAiSkillRepository(IFreeSql fsql) : ISysAiSkillRepository
         return await select.Where(a => a.Name == normalized).FirstAsync(ct);
     }
 
-    public async Task<bool> ExistsByNameAsync(string name, CancellationToken ct = default)
-    {
-        var normalized = name.Trim();
-        return await fsql.Select<SysAiSkill>().DisableGlobalFilter()
-            .Where(a => a.Name == normalized).AnyAsync(ct);
-    }
-
     public async Task<IReadOnlyList<SysAiSkill>> GetByIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {

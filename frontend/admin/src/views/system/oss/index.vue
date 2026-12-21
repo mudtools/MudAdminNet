@@ -3,11 +3,15 @@ import type { PageQuery } from '@/api/common';
 import type { OssFile } from '@/api/system/oss/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, onMounted, ref, useTemplateRef } from 'vue';
+import { h, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { configInfoByKey } from '@/api/system/config';
-import { checkLoginBeforeDownload, ossList, ossRemove } from '@/api/system/oss';
+import {
+  ossDownload,
+  ossList,
+  ossPresignedUrl,
+  ossRemove,
+} from '@/api/system/oss';
 import { Page, useVbenModal } from '@/components';
 import {
   addSortParams,
@@ -15,18 +19,25 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { appConfig } from '@/hooks';
 import { $t } from '@/locales';
-import { useAccessStore } from '@/stores';
-import { downloadByUrl } from '@/utils/file/download';
+import { downloadByData, downloadByUrl } from '@/utils/file/download';
 import {
+  CloudUploadOutlined,
   DeleteOutlined,
+  PictureOutlined,
   SettingOutlined,
-  UploadOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Image, Popconfirm, Space, Spin, Switch, Tooltip } from 'antdv-next';
-import { stringify } from 'qs';
+import {
+  Empty,
+  Image,
+  message,
+  Modal,
+  Space,
+  Spin,
+  Switch,
+  Tooltip,
+} from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { supportImageList } from './constant';
@@ -117,60 +128,50 @@ const gridEvents: VxeGridListeners = {
   sortChange: () => query(),
 };
 
-// async function handleDownload(row: OssFile) {
-//   const downloadSize = ref($t('pages.common.downloadLoading'));
-//   const hideLoading = message.loading({
-//     content: () => downloadSize.value,
-//     duration: 0,
-//   });
-//   try {
-//     const data = await ossDownload(row.ossId, (e) => {
-//       // 计算下载进度
-//       const percent = Math.floor((e.loaded / e.total!) * 100);
-//       // 已经下载
-//       const current = calculateFileSize(e.loaded);
-//       // 总大小
-//       const total = calculateFileSize(e.total!);
-//       downloadSize.value = `已下载: ${current}/${total} (${percent}%)`;
-//     });
-//     downloadByData(data, row.originalName);
-//     message.success('下载完成');
-//   } finally {
-//     hideLoading();
-//   }
-// }
-
-const { apiURL, clientId } = appConfig;
-const accessStore = useAccessStore();
-
 /**
- * 浏览器直接接管下载 相较于axios请求 不会阻塞
+ * 优先走预签名短时直链（URL 不含用户令牌）；权限不足或直链不可用时回退 blob 下载。
  * @param row oss信息
  */
 async function handleDownload(row: OssFile) {
-  await checkLoginBeforeDownload();
-
-  const params = {
-    clientid: clientId,
-    Authorization: `Bearer ${accessStore.accessToken}`,
-  };
-
-  const downloadLink = `${apiURL}/resource/oss/download/${row.ossId}?${stringify(params)}`;
-  // fileName不设置也行 默认会取header里的名称
-  downloadByUrl({ fileName: row.fileName, url: downloadLink });
+  try {
+    const url = await ossPresignedUrl(row.ossId);
+    if (url) {
+      // fileName 不设置也行，默认取 header 里的名称
+      downloadByUrl({ fileName: row.originalName, url });
+      return;
+    }
+  } catch {
+    // 预签名不可用（无 query 权限 / 网络失败）时降级到 blob
+  }
+  try {
+    const blob = await ossDownload(row.ossId);
+    downloadByData(blob, row.originalName);
+  } catch (caught) {
+    message.error(
+      caught instanceof Error && caught.message
+        ? caught.message
+        : t('pages.system.oss.downloadFailed'),
+    );
+  }
 }
 
-async function handleDelete(row: OssFile) {
-  await ossRemove([row.ossId]);
-  // 取消该行选中状态，避免 reserve 记录残留
-  tableRef.value?.setCheckboxRow(row, false);
-  await query();
+function handleDelete(row: OssFile) {
+  Modal.confirm({
+    title: t('pages.common.deleteConfirm'),
+    okType: 'danger',
+    onOk: async () => {
+      await ossRemove([row.ossId]);
+      // 取消该行选中状态，避免 reserve 记录残留
+      tableRef.value?.setCheckboxRow(row, false);
+      await query();
+    },
+  });
 }
 
 function handleMultiDelete() {
   const rows = getCheckedRows();
   const ids = rows.map((row: OssFile) => row.ossId);
-  window.modal.confirm({
+  Modal.confirm({
     title: t('pages.common.tip'),
     okType: 'danger',
     content: t('pages.common.deleteSelected', { count: ids.length }),
@@ -189,28 +190,45 @@ function handleToSettings() {
   router.push('/system/oss/config');
 }
 
-const preview = ref(false);
-onMounted(async () => {
-  const previewStr = await configInfoByKey('sys.oss.previewListResource');
-  preview.value = previewStr === 'true';
+/**
+ * 图片/PDF 预览开关是纯前端 UI 偏好，与系统参数 sys.oss.previewListResource（列表可见范围）解耦。
+ * 默认开启，选择持久化在 localStorage。
+ */
+const PREVIEW_STORAGE_KEY = 'mud:admin:oss-preview-image';
+
+function readPreviewPreference(): boolean {
+  try {
+    return localStorage.getItem(PREVIEW_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+const preview = ref(readPreviewPreference());
+watch(preview, (value) => {
+  try {
+    localStorage.setItem(PREVIEW_STORAGE_KEY, String(value));
+  } catch {
+    // 隐私模式等场景写入失败不影响当前会话
+  }
 });
 
 /**
- * 根据拓展名判断是否是图片
- * @param ext 拓展名
+ * 根据文件后缀判断是否是图片
+ * @param suffix 文件后缀
  */
-function isImageFile(ext: string) {
+function isImageFile(suffix: string) {
   return supportImageList.some((item) =>
-    ext.toLocaleLowerCase().includes(item),
+    suffix.toLocaleLowerCase().includes(item),
   );
 }
 
 /**
- * 判断是否是pdf文件
- * @param ext 扩展名
+ * 判断是否是 pdf 文件
+ * @param suffix 文件后缀
  */
-function isPdfFile(ext: string) {
-  return ext.toLocaleLowerCase().includes('pdf');
+function isPdfFile(suffix: string) {
+  return suffix.toLocaleLowerCase().includes('pdf');
 }
 
 /**
@@ -278,14 +296,14 @@ function syncCheckedRows() {
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
-                :icon="h(UploadOutlined)"
+                :icon="h(CloudUploadOutlined)"
                 @click="fileUploadApi.open"
               >
                 {{ $t('pages.system.oss.fileUpload') }}
               </a-button>
               <a-button
                 v-access:code="['system:oss:upload']"
-                :icon="h(UploadOutlined)"
+                :icon="h(PictureOutlined)"
                 @click="imageUploadApi.open"
               >
                 {{ $t('pages.system.oss.imageUpload') }}
@@ -314,6 +332,9 @@ function syncCheckedRows() {
               <div class="text-[16px] font-medium">
                 {{ $t('pages.system.oss.list') }}
               </div>
+              <div class="text-muted-foreground text-xs">
+                {{ $t('pages.system.oss.entryHint') }}
+              </div>
             </template>
             <template #toolbar-right>
               <Space>
@@ -328,7 +349,7 @@ function syncCheckedRows() {
               <!-- 需要设置key属性 否则切换翻页会有延迟 -->
               <Image
                 :key="row.ossId"
-                v-if="preview && isImageFile(row.url)"
+                v-if="preview && isImageFile(row.fileSuffix)"
                 :src="row.url"
                 height="50px"
                 :fallback="fallbackImageBase64"
@@ -341,7 +362,7 @@ function syncCheckedRows() {
               </Image>
               <!-- pdf预览 使用浏览器开新窗口 -->
               <span
-                v-else-if="preview && isPdfFile(row.url)"
+                v-else-if="preview && isPdfFile(row.fileSuffix)"
                 class="icon-[vscode-icons--file-type-pdf2] size-10 cursor-pointer"
                 @click.stop="pdfPreview(row.url)"
               ></span>
@@ -355,20 +376,17 @@ function syncCheckedRows() {
                 >
                   {{ $t('pages.common.download') }}
                 </action-button>
-                <Popconfirm
-                  placement="left"
-                  :title="$t('pages.common.deleteConfirm')"
-                  @confirm="handleDelete(row)"
+                <action-button
+                  danger
+                  v-access:code="['system:oss:remove']"
+                  @click="handleDelete(row)"
                 >
-                  <action-button
-                    danger
-                    v-access:code="['system:oss:remove']"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </action-button>
-                </Popconfirm>
+                  {{ $t('pages.common.delete') }}
+                </action-button>
               </Space>
+            </template>
+            <template #empty>
+              <Empty :description="$t('pages.common.noData')" />
             </template>
             <template #loading>
               <Spin :spinning="true" size="large" />

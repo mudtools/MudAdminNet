@@ -177,4 +177,69 @@ public sealed class AiSkillMetadataValidationTests
             StringComparison.OrdinalIgnoreCase);
         await dependencies.ToolCatalog.DidNotReceiveWithAnyArgs().ListAsync(default);
     }
+
+    [Fact]
+    public async Task 诊断收集三类缺失且不拒绝()
+    {
+        var dependencies = new AiSkillDependencyValidatorDouble();
+        dependencies.ToolCatalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<MudAdmin.Application.Ai.Ports.AiToolDescriptor>>
+            ([new("a", "a", "a", "test", "business:exists", true)]));
+        dependencies.MenuRepository.ListPermissionsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "document:ok" }));
+        dependencies.McpDirectory.ListEnabledAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiMcpServerConnection>>
+            ([new(1, "主服务", "http://local", new Dictionary<string, string>(), 1)]));
+        var metadata = new AiSkillMetadata
+        {
+            BoundTools = ["business:exists", "business:missing"],
+            RequiredPermissions = ["document:missing"],
+            McpServerIds = ["999"]
+        };
+
+        var diagnostics = await dependencies.Validator.DiagnoseAsync(metadata, CancellationToken.None);
+
+        Assert.Equal(["business:missing"], diagnostics.MissingTools);
+        Assert.Equal(["document:missing"], diagnostics.MissingPermissions);
+        Assert.Equal(["999"], diagnostics.UnavailableMcpServers);
+    }
+
+    [Fact]
+    public async Task 诊断对空元数据不发起任何查询()
+    {
+        var dependencies = new AiSkillDependencyValidatorDouble();
+
+        var diagnostics = await dependencies.Validator.DiagnoseAsync(AiSkillMetadata.Empty, CancellationToken.None);
+
+        Assert.Empty(diagnostics.MissingTools);
+        Assert.Empty(diagnostics.MissingPermissions);
+        Assert.Empty(diagnostics.UnavailableMcpServers);
+        await dependencies.ToolCatalog.DidNotReceiveWithAnyArgs().ListAsync(default);
+    }
+
+    [Fact]
+    public async Task 依赖全部可用时诊断为空且不误报()
+    {
+        var dependencies = new AiSkillDependencyValidatorDouble();
+        dependencies.ToolCatalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<MudAdmin.Application.Ai.Ports.AiToolDescriptor>>
+            ([new("a", "a", "a", "test", "business:exists", true)]));
+        dependencies.MenuRepository.ListPermissionsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(new HashSet<string> { "document:ok" }));
+        dependencies.McpDirectory.ListEnabledAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiMcpServerConnection>>
+            ([new(1, "主服务", "http://local", new Dictionary<string, string>(), 1)]));
+        var metadata = new AiSkillMetadata
+        {
+            BoundTools = ["business:exists"],
+            RequiredPermissions = ["document:ok"],
+            McpServerIds = ["1"]
+        };
+
+        var diagnostics = await dependencies.Validator.DiagnoseAsync(metadata, CancellationToken.None);
+
+        Assert.Empty(diagnostics.MissingTools);
+        Assert.Empty(diagnostics.MissingPermissions);
+        Assert.Empty(diagnostics.UnavailableMcpServers);
+    }
 }

@@ -10,7 +10,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.Ai.Automation;
 
 /// <summary>
-/// AI 智能体自动运行触发器（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// AI 智能体自动运行触发器（docs/需求说明-05-AI.md）：
 /// 只做「校验 → 幂等落一行 Pending」，不执行任何 AI 逻辑——长时执行由常驻 Api 的运行时轮询消费。
 /// <para>
 /// 由实际执行端物化：自定义任务定义经 CustomJobSyncService 按 Cron 注册到执行端调度器，

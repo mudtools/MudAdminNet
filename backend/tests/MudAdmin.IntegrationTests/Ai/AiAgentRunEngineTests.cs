@@ -31,7 +31,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 自动运行执行引擎（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// 自动运行执行引擎（docs/需求说明-05-AI.md）：
 /// 用确定性假 IAiChatClient / 内存存储驱动，验证身份合成、白名单透传、提案裁决、
 /// 预算收敛、终态与投递解耦、租约丢失语义；不依赖真实大模型。
 /// </summary>

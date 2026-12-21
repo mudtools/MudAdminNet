@@ -42,5 +42,6 @@
   "deleteConfirm": "Delete this record?",
   "deleteSelected": "Delete the {count} selected records?",
   "adminDomain": "Admin",
-  "bizDomain": "Business / APP"
+  "bizDomain": "Business / APP",
+  "noData": "No data"
 }

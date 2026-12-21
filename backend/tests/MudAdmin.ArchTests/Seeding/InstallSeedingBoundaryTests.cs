@@ -5,7 +5,7 @@ using System.Xml.Linq;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 安装与种子程序集拆分后的边界门禁（docs/PRD/安装与种子程序集拆分方案.md G1–G10）：
+/// 安装与种子程序集拆分后的边界门禁（docs/需求说明-01-系统基础设施.md）：
 /// 守住「Seeding/Install 依赖面收窄」「安装能力仅 Web 宿主可达」「口令哈希走端口」「无旧程序集复活」
 /// 「Web 装配单一来源」「内部可见性不外溢」这些拆分收益，防止后续演进静默退化。
 /// </summary>

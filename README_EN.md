@@ -202,7 +202,7 @@ mudadmin/
 │   ├── internal/                       # Workspace-internal ESLint / Stylelint / TypeScript / Vite configuration
 │   └── scripts/                        # Gate scripts + deploy/ (Dockerfile / nginx.conf)
 ├── db/quartz/                          # Quartz DDL for five dialects (mysql / oracle / postgres / sqlite / sqlserver)
-├── docs/                               # Requirements 01~06 (by capability) + PRD / blueprint / contracts
+├── docs/                               # Requirements 01~06 (by capability, appendices carry the former process-design notes) + blueprint / contracts
 ├── images/                             # README screenshots
 └── .github/workflows/                  # backend-gate / frontend-gate / nightly / docker-images
 ```
@@ -404,7 +404,6 @@ Secrets are injected at deployment time only: `Jwt__IssuerSigningKey` (≥32 byt
 | [docs/需求说明-05-AI.md](docs/需求说明-05-AI.md) | Chat, agents, model configuration, tools and MCP, quotas and usage |
 | [docs/需求说明-06-AI知识库.md](docs/需求说明-06-AI知识库.md) | Knowledge base governance, indexing and retrieval, citations, permissions, agent integration |
 | [docs/系统部署运维手册-v1.0.md](docs/系统部署运维手册-v1.0.md) | Deployment topology, configuration injection, upgrades and troubleshooting |
-| [docs/PRD/](docs/PRD/) | Targeted designs: configuration governance remediation, permission model fixes, install/seed assembly split |
 | [docs/blueprint/system-blueprint-prd.html](docs/blueprint/system-blueprint-prd.html) | System blueprint PRD |
 | [docs/contracts/](docs/contracts/) | Shared frontend/backend contract fixtures (unit tests load them from this path — **do not move or delete**) |
 | [frontend/admin/README.md](frontend/admin/README.md) | Admin console notes and upstream credits |

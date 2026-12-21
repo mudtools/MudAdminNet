@@ -1,5 +1,6 @@
 {
   "list": "File List",
+  "entryHint": "System-level object storage files; for business documents, use Document Center.",
   "configManage": "Config Management",
   "fileUpload": "File Upload",
   "imageUpload": "Image Upload",
@@ -9,5 +10,6 @@
   "fileSuffix": "File Extension",
   "filePreview": "File Preview",
   "uploader": "Uploaded By",
-  "serviceProvider": "Provider"
+  "serviceProvider": "Provider",
+  "downloadFailed": "Download failed, please try again later"
 }

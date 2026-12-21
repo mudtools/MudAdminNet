@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -57,15 +58,18 @@ public sealed class SkillToolSourceTests
     }
 
     private static AiToolSourceContext TurnContext(long skillRef, AiTurnToolScope scope,
-        IReadOnlyList<long>? skillVersionIds = null, bool includeAllSkills = false)
-        => new(false, [],
+        IReadOnlyList<long>? skillVersionIds = null, bool includeAllSkills = false,
+        IReadOnlyCollection<long>? roleIds = null)
+        => new(false, roleIds ?? [],
             skillVersionIds is null ? null : new AiAgentSkillsConfig(null, null, skillVersionIds),
             false, skillRef > 0 ? [skillRef] : [], [], null, null, scope, false, includeAllSkills);
 
-    private static AiTurnToolScope Scope(long userId = 7, AiSkillGuidanceTracker? guidance = null) => new()
+    private static AiTurnToolScope Scope(long userId = 7, AiSkillGuidanceTracker? guidance = null,
+        bool preview = false) => new()
     {
         UserId = userId,
         SessionId = "session",
+        Preview = preview,
         Proposals = new AiToolProposalState(),
         DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
         SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
@@ -75,6 +79,20 @@ public sealed class SkillToolSourceTests
 
     private static async Task<string> InvokeAsync(AiToolFunction tool) =>
         (await tool.Function.InvokeAsync())?.ToString() ?? string.Empty;
+
+    /// <summary>捕获日志的最小实现：只记录级别与格式化后的消息，用于断言诊断口径。</summary>
+    private sealed class CapturingLogger : ILogger<SkillToolSource>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
+    }
 
     [Fact]
     public async Task 超数量预算时只装载优先级在前的技能()
@@ -189,6 +207,52 @@ public sealed class SkillToolSourceTests
             Arg.Is<AiSkillEventEntry>(entry => entry.EventType == SysAiSkillEvent.TypeGuidedTool
                 && entry.ToolName == "doc:search"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 预览轮与降级重投不重复计数且不带会话标识()
+    {
+        var low = Package(1, "低优先级", "低优先级正文", Metadata(priority: 1));
+        var high = Package(2, "高优先级", "高优先级正文", Metadata(priority: 9));
+        var recorder = Substitute.For<IAiSkillEventRecorder>();
+        var scope = Scope(guidance: new AiSkillGuidanceTracker(recorder, "session", 7), preview: true);
+        var source = new SkillToolSource([Catalog(low, high)], [], Options(maxSkills: 1),
+            NullLogger<SkillToolSource>.Instance, skillEventRecorders: [recorder]);
+
+        await source.GetFunctionsAsync(TurnContext(0, scope, includeAllSkills: true), CancellationToken.None);
+        // 同一轮第二次模型尝试（降级重投）复用同一作用域：装载 / 裁剪都不得再计一次
+        await source.GetFunctionsAsync(TurnContext(0, scope, includeAllSkills: true), CancellationToken.None);
+
+        await recorder.Received(1).RecordAsync(
+            Arg.Is<AiSkillEventEntry>(entry => entry.EventType == SysAiSkillEvent.TypeLoad
+                && entry.SkillVersionId == 2 && entry.SessionId == null),
+            Arg.Any<CancellationToken>());
+        await recorder.Received(1).RecordAsync(
+            Arg.Is<AiSkillEventEntry>(entry => entry.EventType == SysAiSkillEvent.TypeTrimmed
+                && entry.SkillVersionId == 1),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 声明依赖工具本轮不可用时记信息日志()
+    {
+        var package = Package(1, "demo", "正文", Metadata(boundTools: ["doc:search", "doc:read"]));
+        var granted = Substitute.For<IAiToolGrantProvider>();
+        granted.GetGrantedToolKeysAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlySet<string>>(
+                new HashSet<string>(["doc:search"], StringComparer.Ordinal)));
+        var logger = new CapturingLogger();
+        var source = new SkillToolSource([Catalog(package)], [], Options(), logger,
+            grantProvider: granted);
+
+        await source.GetFunctionsAsync(TurnContext(1, Scope(), roleIds: [9]), CancellationToken.None);
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("demo", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("doc:read", entry.Message, StringComparison.Ordinal);
+        // 已授权的 doc:search 不应列入不可用清单
+        Assert.DoesNotContain("doc:search", entry.Message, StringComparison.Ordinal);
     }
 
     [Fact]

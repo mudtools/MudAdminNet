@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 系统任务期望态对账回归（docs/PRD/调度中心自定义定时任务方案.md）：
+/// 系统任务期望态对账回归（docs/需求说明-01-系统基础设施.md）：
 /// custom 分组的触发器必须整体跳过，否则每次执行端启动都会把刚物化的自定义触发器删光；
 /// 系统分组内过期触发器仍按命名约定清理，期望集合内的触发器不动。
 /// </summary>

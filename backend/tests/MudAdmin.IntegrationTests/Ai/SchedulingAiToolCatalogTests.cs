@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 调度工具目录登记与可见性（docs/PRD/调度中心AI工具完善方案.md）：
+/// 调度工具目录登记与可见性（docs/需求说明-05-AI.md）：
 /// A/B/C 三层工具按业务键登记、默认需授权；动作类工具再按功能权限门控；ask 模式硬过滤写工具；
 /// 未装配调度端口时整个目录不出现；MCP 同名工具不得覆盖业务定义。
 /// </summary>

@@ -221,4 +221,30 @@ describe('useAiSessionNavigation', () => {
     await get().confirmSelectSession({ sessionId: 'other' } as never);
     expect(mocks.loadTurns).not.toHaveBeenCalled();
   });
+
+  it('流式中删除当前会话被拦截并提示', async () => {
+    const chat = makeChat();
+    chat.streaming.value = true;
+    chat.sessionId.value = 's1';
+    const { get } = mount(() => undefined, chat);
+    await expect(
+      get().removeSession({ sessionId: 's1', title: 'A' } as never),
+    ).resolves.toBe(false);
+    expect(mocks.toast).toHaveBeenCalledWith('生成中，暂不能删除当前会话');
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it('流式中删除非当前会话不受拦截', async () => {
+    const chat = makeChat();
+    chat.streaming.value = true;
+    chat.sessionId.value = 'now';
+    mocks.confirm.mockResolvedValueOnce(undefined);
+    mocks.remove.mockResolvedValueOnce(true);
+    const { get } = mount(() => undefined, chat);
+    await expect(
+      get().removeSession({ sessionId: 'other', title: 'B' } as never),
+    ).resolves.toBe(true);
+    expect(mocks.remove).toHaveBeenCalledWith('other');
+  });
 });

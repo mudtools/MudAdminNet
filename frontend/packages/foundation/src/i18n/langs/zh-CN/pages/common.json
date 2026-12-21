@@ -42,5 +42,6 @@
   "deleteConfirm": "确认删除？",
   "deleteSelected": "确认删除选中的 {count} 条记录吗？",
   "adminDomain": "管理端",
-  "bizDomain": "业务端 / APP"
+  "bizDomain": "业务端 / APP",
+  "noData": "暂无数据"
 }

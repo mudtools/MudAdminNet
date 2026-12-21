@@ -129,7 +129,7 @@ describe('AiChatMessageArea', () => {
     expect(toggle).toHaveBeenCalledWith(bubble);
   });
 
-  it('复制、保存为文档与重新生成按条件展示并抛事件', async () => {
+  it('操作仅最后一条常显，角色标识区分助手与我，按钮抛对应事件', async () => {
     const user = { attachments: [], content: '提问', id: 'u1', role: 'user' };
     const assistant = { content: '回答', id: 'a1', role: 'assistant' };
     const handlers = {
@@ -145,12 +145,22 @@ describe('AiChatMessageArea', () => {
       handlers,
     );
     const bubbles = [...root.querySelectorAll('.ai-bubble')];
-    const userBtns = [...must(bubbles[0]).querySelectorAll('.ai-bubble__btn')];
-    expect(must(userBtns[0]).getAttribute('aria-label')).toBe('复制提问');
+    expect(
+      must(bubbles[0]).querySelector('.ai-bubble__role')?.textContent?.trim(),
+    ).toBe('我');
+    // 最后一条用户消息仍保留复制与编辑入口（即使其后已有助手回复）
+    expect(
+      [...must(bubbles[0]).querySelectorAll('.ai-bubble__btn')].map((btn) =>
+        btn.getAttribute('aria-label'),
+      ),
+    ).toEqual(['复制提问', '编辑问题']);
     expect(
       must(bubbles[0]).querySelector('[aria-label="保存为文档"]'),
     ).toBeNull();
 
+    expect(
+      must(bubbles[1]).querySelector('.ai-bubble__role')?.textContent?.trim(),
+    ).toBe('AI 助手');
     const assistantBtns = [
       ...must(bubbles[1]).querySelectorAll('.ai-bubble__btn'),
     ];
@@ -165,6 +175,44 @@ describe('AiChatMessageArea', () => {
     expect(handlers.onCopy).toHaveBeenCalledWith(assistant);
     expect(handlers.onSaveDocument).toHaveBeenCalledWith(assistant);
     expect(handlers.onRegenerate).toHaveBeenCalled();
+  });
+
+  it('仅最后一条用户消息可编辑（助手回复后仍可编辑），保存后抛 editResend', async () => {
+    const user1 = { content: '第一问', id: 'u1', role: 'user' };
+    const user2 = { content: '第二问', id: 'u2', role: 'user' };
+    const assistant = { content: '回答', id: 'a1', role: 'assistant' };
+    const handlers = { onEditResend: vi.fn() };
+    const { root } = await mount(
+      { messages: [user1, user2, assistant] },
+      handlers,
+    );
+    const bubbles = [...root.querySelectorAll('.ai-bubble')];
+    expect(
+      must(bubbles[0]).querySelector('[aria-label="编辑问题"]'),
+    ).toBeNull();
+
+    must(
+      must(bubbles[1]).querySelector('[aria-label="编辑问题"]'),
+    ).dispatchEvent(new Event('click'));
+    await nextTick();
+    const textarea = must(
+      must(bubbles[1]).querySelector('.ai-bubble__edit'),
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('第二问');
+
+    textarea.value = '改写后的问题';
+    textarea.dispatchEvent(new Event('input'));
+    await nextTick();
+    must(
+      must(bubbles[1]).querySelector('.ai-bubble__btn--primary'),
+    ).dispatchEvent(new Event('click'));
+    expect(handlers.onEditResend).toHaveBeenCalledWith('u2', '改写后的问题');
+  });
+
+  it('流式中不展示编辑入口', async () => {
+    const bubble = { content: '提问', id: 'u1', role: 'user' };
+    const { root } = await mount({ messages: [bubble], streaming: true });
+    expect(root.querySelector('[aria-label="编辑问题"]')).toBeNull();
   });
 
   it('流式输出中不展示重新生成；停止生成后有 stopped 文案', async () => {

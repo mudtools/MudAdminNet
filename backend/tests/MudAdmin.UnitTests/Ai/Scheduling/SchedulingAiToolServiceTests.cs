@@ -23,7 +23,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Scheduling;
 
 /// <summary>
-/// 调度 AI 工具层（docs/PRD/调度中心AI工具完善方案.md）：
+/// 调度 AI 工具层（docs/需求说明-05-AI.md）：
 /// 端口可选装配、只读结果预算收敛与截断、异常摘要化，以及 C 层提案的预检落库与轮级槽位语义。
 /// </summary>
 public sealed class SchedulingAiToolServiceTests

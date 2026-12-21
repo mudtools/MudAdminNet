@@ -13,6 +13,7 @@ import { Card, Checkbox, Empty, Tag } from 'antdv-next';
 import DocumentCardActions from '../document-card-actions.vue';
 import DocumentFileBadge from '../document-file-badge.vue';
 import {
+  canBatchSelect,
   createCardPermissions,
   formatDocumentTime,
 } from '../document-list-model';
@@ -89,6 +90,7 @@ function isRowSelected(id: number | string) {
           <div class="flex items-start gap-2">
             <Checkbox
               :checked="isRowSelected(record.id)"
+              :disabled="!canBatchSelect(record)"
               @update:checked="
                 (checked) =>
                   emit('toggleSelect', String(record.id), Boolean(checked))
@@ -175,7 +177,6 @@ function isRowSelected(id: number | string) {
           <div class="mt-3 border-t pt-2">
             <DocumentCardActions
               v-bind="cardPermissions"
-              :allowed-actions="record.allowedActions"
               :record="record"
               @download="emit('download', $event)"
               @edit="emit('edit', $event)"

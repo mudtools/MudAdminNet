@@ -88,7 +88,7 @@ describe('AiChatComposer', () => {
       .mockImplementation(() => undefined);
     const { composer, root } = await mount({ attachmentEnabled: true });
     const attach = root.querySelector(
-      '[aria-label="选择附件"]',
+      '[aria-label="选择图片或文档附件"]',
     ) as HTMLButtonElement;
     expect(root.querySelector('.ai-file-input')?.getAttribute('accept')).toBe(
       '.png,.pdf',
@@ -104,8 +104,11 @@ describe('AiChatComposer', () => {
   it('上传中禁用附件按钮', async () => {
     const { root } = await mount({ attachmentEnabled: true, uploading: true });
     expect(
-      (root.querySelector('[aria-label="选择附件"]') as HTMLButtonElement)
-        .disabled,
+      (
+        root.querySelector(
+          '[aria-label="选择图片或文档附件"]',
+        ) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
   });
 
@@ -133,14 +136,17 @@ describe('AiChatComposer', () => {
     expect(picked).toHaveBeenCalledTimes(2);
   });
 
-  it('回车抛 enter 事件，供外层决定是否发送', async () => {
-    const enter = vi.fn();
-    const { root } = await mount({}, { onEnter: enter });
-    const event = new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' });
-    (root.querySelector('textarea') as HTMLTextAreaElement).dispatchEvent(
-      event,
-    );
-    expect(enter).toHaveBeenCalledWith(event);
+  it('回车保留换行路径，发送仅走按钮', async () => {
+    const { root } = await mount();
+    const field = root.querySelector('textarea') as HTMLTextAreaElement;
+    const event = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Enter',
+    });
+    field.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(field.placeholder).toContain('点击发送');
   });
 
   it('暴露的 field 指向真实 textarea', async () => {

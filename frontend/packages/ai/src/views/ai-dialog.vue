@@ -28,6 +28,7 @@ import DocumentSaveDialog from './components/document-save-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
 import { AI_VIEW_CONTEXT } from './provider';
+import { isQuotaLimited } from './quota';
 
 const props = withDefaults(defineProps<AiDialogProps>(), {
   embedded: false,
@@ -114,11 +115,8 @@ const {
   selectedModelKey,
 } = runtime;
 
-/** 今日额度受限：橙色警示标签的判定（0 = 不限的维度），不限时以中性标签常驻展示 */
-const quotaLimited = computed(
-  () =>
-    !!quota.value && (quota.value.callLimit > 0 || quota.value.tokenLimit > 0),
-);
+/** 今日额度告警：有限维度剩余不足 10% 才橙色；否则（含双不限）中性常驻 */
+const quotaLimited = computed(() => isQuotaLimited(quota.value));
 
 const {
   compactions,

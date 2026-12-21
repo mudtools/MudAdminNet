@@ -3,7 +3,7 @@ import type { MenuProps } from 'antdv-next';
 
 import type { ComputedRef } from 'vue';
 
-import type { DocumentTranslator } from './document-list-model';
+import type { BatchActionKey, DocumentTranslator } from './document-list-model';
 
 import { computed, h, ref } from 'vue';
 
@@ -17,6 +17,8 @@ import {
   SwapOutlined,
 } from '@antdv-next/icons';
 import { message, Modal } from 'antdv-next';
+
+import { BATCH_ROW_ACTION, isAllowed } from './document-list-model';
 
 export interface UseDocumentBatchActionsOptions {
   canDownload: boolean;
@@ -80,15 +82,36 @@ export function useDocumentBatchActions(
     },
   ]);
 
+  /**
+   * 提交前按行内 allowedActions 过滤不可操作行，避免整批请求因个别越权行失败。
+   * 返回 null 表示全部被过滤，调用方应直接拦截本次批量操作。
+   */
+  function selectOperableRows(key: BatchActionKey): DocumentItem[] | null {
+    const rows = options.getSelectedRows();
+    const action = BATCH_ROW_ACTION[key];
+    const operable = rows.filter((row) => isAllowed(row, action));
+    const skipped = rows.length - operable.length;
+    if (skipped > 0) {
+      message.warning(
+        t('pages.document.list.batchSkippedInoperable', { count: skipped }),
+      );
+    }
+    return operable.length ? operable : null;
+  }
+
   async function handleBatchRemove() {
     if (!options.hasSelection.value) {
       return;
     }
+    const operable = selectOperableRows('remove');
+    if (!operable) {
+      return;
+    }
     try {
-      await documentRemove(options.selectedKeys.value);
+      await documentRemove(operable.map((row) => row.id));
       message.success(
         t('pages.document.list.batchRemoveSuccess', {
-          count: options.selectedKeys.value.length,
+          count: operable.length,
         }),
       );
       options.clearSelection();
@@ -104,9 +127,13 @@ export function useDocumentBatchActions(
     if (!options.hasSelection.value) {
       return;
     }
+    const operable = selectOperableRows('download');
+    if (!operable) {
+      return;
+    }
     batchDownloading.value = true;
     try {
-      const blob = await documentBatchDownload(options.selectedKeys.value);
+      const blob = await documentBatchDownload(operable.map((row) => row.id));
       downloadFileFromBlob({ fileName: 'documents.zip', source: blob });
     } catch (caught) {
       message.error(
@@ -149,14 +176,20 @@ export function useDocumentBatchActions(
       ) {
         return;
       }
-      options.openShare(options.getSelectedRows());
+      const operable = selectOperableRows('share');
+      if (operable) {
+        options.openShare(operable);
+      }
       return;
     }
     if (key === 'move') {
       if (batchActionDisabled.value.move || !options.ensureBatchWithinLimit()) {
         return;
       }
-      options.openMove(options.selectedKeys.value);
+      const operable = selectOperableRows('move');
+      if (operable) {
+        options.openMove(operable.map((row) => row.id));
+      }
     }
   }
 

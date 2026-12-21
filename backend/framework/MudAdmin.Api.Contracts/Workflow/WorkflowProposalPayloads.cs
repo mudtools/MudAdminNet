@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Api.Contracts.Workflow;
 
 /// <summary>
-/// 工作流提案载荷与请求/结果契约（docs/PRD/工作流AI工具与智能体改造方案.md）：
+/// 工作流提案载荷与请求/结果契约（docs/需求说明-03-工作流.md）：
 /// 提案创建侧（AI 适配器）与执行侧（模块执行器）共用同一组 DTO 与序列化口径。
 /// </summary>
 

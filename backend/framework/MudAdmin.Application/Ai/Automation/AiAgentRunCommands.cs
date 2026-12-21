@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Application.Ai.Automation;
 
 /// <summary>
-/// 取消一次自动运行（docs/PRD/AI智能体自动任务运行时方案.md）：仅 Pending / Running 可取消，
+/// 取消一次自动运行（docs/需求说明-05-AI.md）：仅 Pending / Running 可取消，
 /// 存储层条件更新保证终态不可逆；非归属人且非超管按「不存在」处理（越权与不存在同语义）。
 /// </summary>
 public sealed record CancelAiAgentRunCommand(long Id) : ICommand<bool>;
@@ -58,7 +58,7 @@ public sealed class DeleteAiAgentRunCommandHandler(
 }
 
 /// <summary>
-/// 人工重跑（docs/PRD/AI智能体自动任务运行时方案.md P3）：仅 <c>Failed</c> / <c>NeedsAttention</c>
+/// 人工重跑（docs/需求说明-05-AI.md）：仅 <c>Failed</c> / <c>NeedsAttention</c>
 /// 终态可重跑；按当前任务策略新落一条 Pending，使用独立 run_key（后缀 -manual-{n}），不覆盖原记录。
 /// </summary>
 public sealed record RetryAiAgentRunCommand(long Id) : ICommand<long>;

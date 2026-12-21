@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Workflow;
 namespace MudAdmin.Modules.Workflow.Ai;
 
 /// <summary>
-/// 对话代填字段的类型白名单与取值归一（docs/PRD/工作流AI工具与智能体改造方案.md R-1）：
+/// 对话代填字段的类型白名单与取值归一（docs/需求说明-03-工作流.md）：
 /// 只放行文本/数字/布尔/日期时间/静态枚举；表格、子表单、级联、附件、富文本、人员部门、
 /// 字典与远程数据源一律不代填，由调用方返回 <c>process_requires_manual_form</c>。
 /// </summary>

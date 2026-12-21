@@ -8,10 +8,13 @@ import type { AiDialogSessionControls } from '../session-controls';
 
 import { computed, ref, watch } from 'vue';
 
-import { readActiveAiSession } from '@mud/core/ai';
+import {
+  findAgentBoundModelKey,
+  readActiveAiSession,
+  resolveEffectiveModelKey,
+} from '@mud/core/ai';
 
 import { buildModelOptions } from '../../model-options';
-import { findAgentBoundModelKey } from '../agent-model';
 import { createModelSwitch } from '../model-switch';
 import { createOverrideConfirm } from '../override-confirm';
 import { createQuotaState } from '../quota';
@@ -107,7 +110,8 @@ export function useAiDialogRuntime(
    * 库内问答与默认编排（未进入智能体）返回 null，模型按用户偏好/系统默认链解析。
    */
   const agentBoundModelKey = computed(
-    () => selectedAgent.value?.modelKey ?? null,
+    () =>
+      findAgentBoundModelKey(agentOptions.value, chat.agentId.value) ?? null,
   );
 
   /** 治理锁定：智能体发布快照禁止用户切换模型（快照缺失视为允许） */
@@ -143,14 +147,14 @@ export function useAiDialogRuntime(
    * 选中项：本地已选（会话绑定/用户切换）> 智能体绑定 > 用户上次选择 > 系统默认 > 列表首个。
    * 智能体绑定优先于用户偏好：个人偏好只影响"未进入智能体时"的初始选中。
    */
-  const selectedModelKey = computed(
-    () =>
-      chat.modelKey.value ||
-      agentBoundModelKey.value ||
-      config.value?.userDefaultModelKey ||
-      config.value?.defaultModelKey ||
-      config.value?.models[0]?.modelKey ||
-      undefined,
+  const selectedModelKey = computed(() =>
+    resolveEffectiveModelKey({
+      agentBoundModelKey: agentBoundModelKey.value,
+      chatModelKey: chat.modelKey.value,
+      defaultModelKey: config.value?.defaultModelKey,
+      models: config.value?.models ?? [],
+      userDefaultModelKey: config.value?.userDefaultModelKey,
+    }),
   );
 
   /** 当前模型是否支持图片输入（不支持时选图直接拦下，避免上传后才被服务端拒绝） */

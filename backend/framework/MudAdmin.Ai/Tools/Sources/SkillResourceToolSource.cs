@@ -129,7 +129,9 @@ internal sealed partial class SkillResourceToolSource(
             }
 
             var settings = options.CurrentValue.Skill;
-            var cacheKey = string.Create(CultureInfo.InvariantCulture, $"{skillVersionId}|{path}");
+            // 缓存键与 ZIP 条目读取共用同一套路径归一化，避免等价路径绕回源造成重复下载与重复计数
+            var normalizedPath = AiSkillZipValidator.NormalizeEntryPath(path.Trim());
+            var cacheKey = string.Create(CultureInfo.InvariantCulture, $"{skillVersionId}|{normalizedPath}");
             if (!turnScope.SkillResourceCache.TryGetValue(cacheKey, out var cached))
             {
                 var zipBytes = await packageReader.ReadZipAsync(package.ZipOssId, ct);

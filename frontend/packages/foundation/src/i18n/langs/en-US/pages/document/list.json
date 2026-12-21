@@ -66,6 +66,7 @@
   "uploadSizeHint": "Max file size: {size}",
   "limitsUnavailable": "Failed to load upload limits; the server will validate the files.",
   "uploadMetaHint": "Document names default to file names (without extension). Category and tags apply to all selected files; uploaded documents enter draft status.",
+  "uploadOssHint": "File contents are stored in object storage (OSS); for system-level file management, go to System Files.",
   "saveFailed": "Failed to save the document",
   "selectCategoryPlaceholder": "Please select a category",
   "tagPlaceholder": "Select tags or type to search",
@@ -108,5 +109,7 @@
   "previewTitle": "Document Preview",
   "exportList": "Export List",
   "exportFileName": "documents.xlsx",
-  "exportFailed": "Failed to export document list"
+  "exportFailed": "Failed to export document list",
+  "batchSkippedInoperable": "{count} document(s) without operation permission were skipped",
+  "confirmArchive": "Archive this document? Archiving takes all its active shares offline."
 }

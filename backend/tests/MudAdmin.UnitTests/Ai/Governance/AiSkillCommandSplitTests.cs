@@ -439,7 +439,7 @@ public sealed class AiSkillCommandSplitTests
     }
 
     [Fact]
-    public async Task 发布器_在线编辑重建校验失败时拒绝且不上传()
+    public async Task 发布器_在线编辑含引号与反斜杠的描述重建成功并逐字落库()
     {
         var fixture = new Fixture(Zip(), "source.zip");
         fixture.OssRepository.GetAsync(50, Arg.Any<CancellationToken>())
@@ -450,19 +450,33 @@ public sealed class AiSkillCommandSplitTests
         var baseVersion = Version(10, 3, 2);
         fixture.Skills.GetForUpdateAsync(3, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkill?>(Skill(3)));
+        fixture.Skills.UpdateAsync(Arg.Any<SysAiSkill>(), Arg.Any<CancellationToken>()).Returns(true);
         fixture.Versions.GetForUpdateAsync(10, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
         fixture.Versions.GetAsync(10, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
         fixture.Versions.GetLatestAsync(3, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<SysAiSkillVersion?>(baseVersion));
+        fixture.Versions.GetNextVersionNoAsync(3, Arg.Any<CancellationToken>()).Returns(3);
+        SysAiSkillVersion? added = null;
+        fixture.Versions.When(repository => repository.AddAsync(Arg.Any<SysAiSkillVersion>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                added = call.Arg<SysAiSkillVersion>();
+                added.Id = 33;
+            });
+        fixture.SkillStore.CountActiveReferencesAsync(33, Arg.Any<CancellationToken>()).Returns(2);
 
-        var exception = await Assert.ThrowsAsync<ServiceException>(
-            () => fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
-                new AiSkillEditInput("\"带引号描述\"", "新正文", null), _ => { }, CancellationToken.None));
+        const string description = "\"带引号\" 与 \\ 反斜杠";
+        var result = await fixture.Publisher.CreateVersionAsync(SkillOptions(), 3, 10,
+            new AiSkillEditInput(description, "新正文", null), _ => { }, CancellationToken.None);
 
-        Assert.Equal("技能 ZIP 重建校验失败，请刷新后重试", exception.Message);
-        Assert.Empty(fixture.Provider.Puts);
+        Assert.NotNull(added);
+        Assert.Equal(description, added!.Description);
+        Assert.Equal("新正文", added.SkillMd);
+        Assert.Equal(AiSkillVersionSources.Edit, added.Source);
+        Assert.Equal(3, result.VersionNo);
+        Assert.Single(fixture.Provider.Puts);
     }
 
     [Fact]

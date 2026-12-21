@@ -31,6 +31,15 @@ export {
   aiKnowledgeContentPath,
   createAiKnowledgeApi,
 } from './knowledge.js';
+export type {
+  AiModelChoiceItem,
+  BuildModelChoicesInput,
+} from './model-choices.js';
+export {
+  buildModelChoices,
+  findAgentBoundModelKey,
+  resolveEffectiveModelKey,
+} from './model-choices.js';
 export type { AiPendingActionRow } from './pending-actions.js';
 export {
   formatPendingValue,

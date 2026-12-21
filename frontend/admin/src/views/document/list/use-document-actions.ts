@@ -26,6 +26,9 @@ import documentMoveModal from './document-move-modal.vue';
 import documentPreviewModal from './document-preview-modal.vue';
 import documentShareModal from './document-share-modal.vue';
 
+/** 导出与列表同口径筛选，服务端按导出上限取全量，不跟随分页 */
+const EXPORT_PAGE_SIZE = 10000;
+
 export interface DocumentSearchHandle {
   getValues?: () => Record<string, any>;
 }
@@ -146,7 +149,7 @@ export function useDocumentActions(options: UseDocumentActionsOptions) {
     exporting.value = true;
     try {
       const blob = await documentExport(
-        buildDocumentQuery(values, { pageNum: 1, pageSize: 10000 }),
+        buildDocumentQuery(values, { pageNum: 1, pageSize: EXPORT_PAGE_SIZE }),
       );
       downloadFileFromBlob({
         fileName: t('pages.document.list.exportFileName'),
@@ -174,8 +177,20 @@ export function useDocumentActions(options: UseDocumentActionsOptions) {
     }
   }
 
-  /** 行内「更多」下拉的分发：状态切换 / 分享 / 授权 / 知识库导入 / 删除 */
+  /** 行动作统一分发：主操作（预览/下载/编辑）与「更多」下拉（状态/分享/授权/知识库/删除）共用。 */
   function handleRowAction(key: string, record: DocumentItem) {
+    if (key === 'preview') {
+      openPreview(record);
+      return;
+    }
+    if (key === 'download') {
+      void handleDownload(record);
+      return;
+    }
+    if (key === 'edit') {
+      openEdit(record);
+      return;
+    }
     if (key === 'status') {
       void handleStatusAction(record);
       return;
@@ -201,7 +216,20 @@ export function useDocumentActions(options: UseDocumentActionsOptions) {
     }
   }
 
-  async function handleStatusAction(record: DocumentItem) {
+  /** 归档会下线分享，二次确认；发布/重新发布保持轻量直执行。 */
+  function handleStatusAction(record: DocumentItem) {
+    if (record.status === 'Published') {
+      Modal.confirm({
+        title: t('pages.document.list.confirmArchive'),
+        okType: 'danger',
+        onOk: () => void runStatusAction(record),
+      });
+      return;
+    }
+    void runStatusAction(record);
+  }
+
+  async function runStatusAction(record: DocumentItem) {
     try {
       if (record.status === 'Draft') {
         await documentPublish(record.id, record.version);

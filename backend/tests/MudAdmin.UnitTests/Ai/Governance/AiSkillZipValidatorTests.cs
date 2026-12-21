@@ -275,6 +275,28 @@ public sealed class AiSkillZipValidatorTests
     }
 
     [Fact]
+    public async Task 重建ZIP对含引号与反斜杠的描述标签往返不损坏()
+    {
+        var sourceZip = Zip(("SKILL.md", SkillMd));
+        const string description = "报表技能，支持 \"双引号\" 与 \\ 反斜杠";
+        var metadata = new AiSkillMetadata
+        {
+            Tags = ["a, \"b\""],
+            Intents = ["C:\\路径"],
+            BoundTools = ["business:query_contract"]
+        };
+
+        var rebuiltBytes = AiSkillZipValidator.RebuildZip(sourceZip, "data-report", description, "正文",
+            Options(), metadata);
+        var (rebuilt, _) = await ValidateAsync(rebuiltBytes);
+
+        Assert.Equal(description, rebuilt.Description);
+        Assert.Equal(["a, \"b\""], rebuilt.Metadata.Tags);
+        Assert.Equal(["C:\\路径"], rebuilt.Metadata.Intents);
+        Assert.Equal(["business:query_contract"], rebuilt.Metadata.BoundTools);
+    }
+
+    [Fact]
     public void 读取单个文本资源支持包裹目录并拦截非法路径与不支持类型()
     {
         var zip = Zip(("pkg/SKILL.md", SkillMd), ("pkg/assets/template.csv", "a,b\n1,2"));

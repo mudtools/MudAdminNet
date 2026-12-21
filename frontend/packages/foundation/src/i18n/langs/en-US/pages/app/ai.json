@@ -5,8 +5,14 @@
     "history": "History",
     "fallbackTitle": "AI Chat",
     "switchModelAria": "Switch model",
+    "modelLocked": "Model Locked",
+    "modelLockedAria": "The agent has locked the model; switching is unavailable",
     "modelFallback": "Model",
+    "modelOverridden": "Model overridden",
+    "restoreDefault": "Restore default",
     "newSession": "New Session",
+    "clear": "Clear",
+    "clearAria": "Clear current session",
     "contextUsage": "Context {percent}%",
     "degraded": "Model call failed. Fallen back to {model}",
     "dismissDegradedAria": "Dismiss fallback notice"
@@ -20,9 +26,15 @@
     "imageAttachment": "Image attachment",
     "attachment": "Attachment",
     "stopped": "Generation stopped",
+    "roleAssistant": "Assistant",
+    "roleMe": "Me",
     "copyQuestionAria": "Copy question",
     "copyAnswerAria": "Copy answer",
     "copy": "Copy",
+    "edit": "Edit",
+    "editAria": "Edit question",
+    "editSave": "Save and Resend",
+    "editCancel": "Cancel",
     "saveAsDocumentAria": "Save as document",
     "saveAsDocument": "Save as Document",
     "regenerateAria": "Regenerate answer",
@@ -30,9 +42,9 @@
     "citation": "Citation: {name}"
   },
   "composer": {
-    "pickAttachmentAria": "Select attachment",
+    "pickAttachmentAria": "Select image or document attachment",
     "inputAria": "Enter your question",
-    "placeholder": "Enter your question...",
+    "placeholder": "Type your question, then tap Send...",
     "stop": "Stop",
     "send": "Send"
   },
@@ -45,7 +57,11 @@
   },
   "model": {
     "title": "Select Model",
-    "visionTag": "Vision"
+    "visionTag": "Vision",
+    "sourceAgent": "Agent Default",
+    "sourceUser": "My Default",
+    "sourceSystem": "System Default",
+    "unsupportedTools": "Tools Unsupported"
   },
   "pageState": {
     "description": "Please contact the administrator to add and enable a model in \"AI Model Configuration\".",
@@ -88,10 +104,11 @@
     "quotaUnlimited": "Today's quota: Unlimited",
     "quotaRemaining": "Remaining today: {calls} calls / {tokens} tokens",
     "fallbackModel": "Fallback Model",
+    "builtIn": "Built-in",
     "switchAgentTitle": "Switch Agent",
     "switchAgentConfirm": "Switching agents will clear the current conversation. Continue?",
     "switchModelTitle": "Switch Model",
-    "switchModelConfirm": "Switching models will start a new session. Previous sessions are kept in history."
+    "overrideModelConfirm": "Switch to \"{model}\" (the agent defaults to \"{bound}\") and start a new session? The current conversation context will be cleared. Continue?"
   },
   "attachments": {
     "consentTitle": "Confirm Before Sending Attachments",
@@ -111,9 +128,12 @@
     "askLibraryTitle": "Ask This Library",
     "askLibraryConfirm": "A new conversation with the current knowledge base will start. The current conversation is kept in history.",
     "stopGeneratingFirst": "Please stop the current generation first",
+    "deleteStreamingBlocked": "Cannot delete the current session while generating",
     "deleteTitle": "Delete Session",
     "deleteConfirm": "Delete \"{title}\"? This cannot be undone.",
     "deleteFailed": "Failed to delete session",
+    "clearTitle": "Clear Conversation",
+    "clearConfirm": "Clearing deletes this session's history and cannot be undone. To simply start a new chat, use \"New Session\". Continue?",
     "switchSessionTitle": "Switch Session",
     "switchSessionConfirm": "Opening a history session will leave the current conversation. Continue?",
     "scopeKnowledge": "Knowledge Base",

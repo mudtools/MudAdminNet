@@ -15,6 +15,7 @@ public sealed class AiSkillParameterInjectorTests
     private static readonly string[] ReportTitleVariable = ["report_title"];
     private static readonly string[] TenantNameVariable = ["tenant_name"];
     private static readonly string[] UnknownVariable = ["x"];
+    private static readonly string[] WhitelistMissingVariables = ["user_name", "current_date"];
 
     [Fact]
     public void 白名单变量全部替换为服务端取值()
@@ -54,6 +55,17 @@ public sealed class AiSkillParameterInjectorTests
             "{{x}} {{x}}", [], Values);
 
         Assert.Equal(UnknownVariable, unresolved);
+    }
+
+    [Fact]
+    public void 白名单缺失时视为未声明任何变量()
+    {
+        // 旧包无 variables 元数据：不得把 {{user_name}} 之类交给服务端取值静默改写
+        var (content, unresolved) = AiSkillParameterInjector.Replace(
+            "你好 {{user_name}}，今天 {{current_date}}", null, Values);
+
+        Assert.Equal("你好 {{user_name}}，今天 {{current_date}}", content);
+        Assert.Equal(WhitelistMissingVariables, unresolved);
     }
 
     [Fact]

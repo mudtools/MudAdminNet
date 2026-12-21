@@ -9,7 +9,7 @@ using MudAdmin.Application.System;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 自动运行宿主装配契约（docs/PRD/AI智能体自动任务运行时方案.md）：
+/// 自动运行宿主装配契约（docs/需求说明-05-AI.md）：
 /// Api 宿主必须注册常驻运行时与执行引擎，且结果投递端口走带原生推送旁路的站内消息实现；
 /// 缺注册会让「触发落行、无人消费」静默发生——任务一直 Pending 或残留 Running。
 /// </summary>

@@ -105,3 +105,27 @@ test('biz 允许共享在线表单运行时 chunk', (t) => {
 
   assert.deepEqual(checkArtifacts(root).errors, []);
 });
+
+test('i18n 语言包清单落入普通 chunk 时按内容特征跳过跨端扫描', (t) => {
+  const root = createFixture(t);
+  writeFileSync(
+    join(root, 'app/dist/assets/app.js'),
+    'const map = { "./langs/zh-CN/pages/tool/gen.json": 1, "./langs/en-US/pages/tool/gen.json": 1 };',
+  );
+
+  assert.deepEqual(checkArtifacts(root).errors, []);
+});
+
+test('非 i18n 清单文件携带 tool/gen 仍按跨端内容拦截', (t) => {
+  const root = createFixture(t);
+  writeFileSync(
+    join(root, 'app/dist/assets/app.js'),
+    'const api = "/tool/gen/list";',
+  );
+
+  const result = checkArtifacts(root);
+  assert.equal(result.checked, 4);
+  assert.ok(
+    result.errors.some((error) => error.includes('含跨端内容标记 tool/gen')),
+  );
+});

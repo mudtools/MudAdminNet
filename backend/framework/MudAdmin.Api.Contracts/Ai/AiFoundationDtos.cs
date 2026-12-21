@@ -103,6 +103,15 @@ public sealed record AiSkillVersionVo(
     int ActiveReferenceCount,
     int ResourceCount);
 
+/// <summary>
+/// 版本依赖诊断：声明依赖在当前环境中不可用的项（工具已下线、权限未登记、MCP 未启用）。
+/// 与发布校验不同，诊断只报告不拒绝，供详情页提示运行期可用性风险。
+/// </summary>
+public sealed record AiSkillDependencyDiagnosticsDto(
+    IReadOnlyList<string> MissingTools,
+    IReadOnlyList<string> MissingPermissions,
+    IReadOnlyList<string> UnavailableMcpServers);
+
 /// <summary>版本详情（含正文与资源明细）。</summary>
 public sealed record AiSkillVersionDetailVo(
     long Id,
@@ -120,7 +129,8 @@ public sealed record AiSkillVersionDetailVo(
     bool IsLatest,
     int ActiveReferenceCount,
     IReadOnlyList<AiSkillResourceSummary> ResourceDetails,
-    AiSkillMetadataDto? Metadata = null);
+    AiSkillMetadataDto? Metadata = null,
+    AiSkillDependencyDiagnosticsDto? Dependency = null);
 
 /// <summary>引用影响面条目（含智能体版本状态与绑定的技能版本号）。</summary>
 public sealed record AiSkillReferenceVo(

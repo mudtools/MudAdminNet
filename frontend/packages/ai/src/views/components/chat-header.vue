@@ -223,10 +223,13 @@ const clearDisabled = computed(
       </Tag>
 
       <div class="ml-auto flex shrink-0 items-center gap-1">
-        <!-- 额度常驻显性化：受限橙色警示，不限中性标签；额度不可用（空文案）时不出现 -->
+        <!--
+          额度常驻显性化：受限橙色警示，不限中性标签；额度不可用（空文案）时不出现。
+          窄屏隐藏（额度在「详情」Popover 内仍完整可见），避免头部单行拥挤换行。
+        -->
         <Tag
           v-if="quotaHint"
-          class="m-0"
+          class="m-0 hidden sm:inline-flex"
           :color="quotaLimited ? 'orange' : 'default'"
         >
           {{ quotaHint }}

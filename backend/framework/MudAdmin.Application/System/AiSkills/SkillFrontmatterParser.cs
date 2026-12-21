@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Domain.AI;
@@ -157,7 +158,7 @@ internal static class SkillFrontmatterParser
         return SplitInlineItems(value[1..^1]);
     }
 
-    /// <summary>按逗号切分行内列表，引号内的逗号不切分。</summary>
+    /// <summary>按逗号切分行内列表，引号内的逗号不切分；双引号内的反斜杠转义不终止引号。</summary>
     private static List<string> SplitInlineItems(string value)
     {
         var items = new List<string>();
@@ -168,6 +169,11 @@ internal static class SkillFrontmatterParser
             var character = value[i];
             if (quote != '\0')
             {
+                if (character == '\\' && quote == '"' && i + 1 < value.Length)
+                {
+                    i++;
+                    continue;
+                }
                 if (character == quote)
                 {
                     quote = '\0';
@@ -197,6 +203,11 @@ internal static class SkillFrontmatterParser
             var character = value[i];
             if (quote != '\0')
             {
+                if (character == '\\' && quote == '"' && i + 1 < value.Length)
+                {
+                    i++;
+                    continue;
+                }
                 if (character == quote)
                 {
                     quote = '\0';
@@ -216,14 +227,46 @@ internal static class SkillFrontmatterParser
         return value;
     }
 
+    /// <summary>
+    /// 去引号并还原写入口径的转义：双引号内 <c>\\</c> → <c>\</c>、<c>\"</c> → <c>"</c>，
+    /// 单引号内 <c>''</c> → <c>'</c>；无引号原样返回。与 <c>AiSkillZipValidator.YamlScalar</c> 配对，
+    /// 保证「重建 ZIP → 重新解析」往返后元数据逐字一致。
+    /// </summary>
     private static string Unquote(string value)
     {
         var trimmed = value.Trim();
-        if (trimmed.Length >= 2 && trimmed[0] == trimmed[^1] && trimmed[0] is '"' or '\'')
+        if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
         {
-            return trimmed[1..^1];
+            return UnescapeDoubleQuoted(trimmed[1..^1]);
+        }
+        if (trimmed.Length >= 2 && trimmed[0] == '\'' && trimmed[^1] == '\'')
+        {
+            return trimmed[1..^1].Replace("''", "'", StringComparison.Ordinal);
         }
         return trimmed;
+    }
+
+    private static string UnescapeDoubleQuoted(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var character = value[i];
+            if (character == '\\' && i + 1 < value.Length)
+            {
+                var next = value[i + 1];
+                // 写入口径只产生 \\ 与 \" 两种转义；其余保留反斜杠原貌，避免把内容改写成另一种语义
+                builder.Append(next is '\\' or '"' ? next : character);
+                if (next is not ('\\' or '"'))
+                {
+                    builder.Append(next);
+                }
+                i++;
+                continue;
+            }
+            builder.Append(character);
+        }
+        return builder.ToString();
     }
 
     private static string BodyOf(string[] lines, int end)

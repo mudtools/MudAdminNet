@@ -91,7 +91,7 @@ with a DDD + CQRS (Mediator) + FreeSql backend and a three-client pnpm workspace
 
 ### Documentation
 
-- `docs/需求说明-01~06` split by capability; `docs/PRD/配置治理专项整改方案.md` v2.0 records the validation conclusions and final implementation of the configuration governance work; `docs/contracts/*.json` holds shared frontend/backend contract fixtures.
+- `docs/需求说明-01~06` split by capability; the validation conclusions and final implementation of the configuration governance work are recorded in Appendix F of `docs/需求说明-01-系统基础设施.md`; `docs/contracts/*.json` holds shared frontend/backend contract fixtures.
 - `AGENTS.md` / `backend/AGENTS.md` / `frontend/README.md` provide hard constraints, commands and reading routes.
 
 [Unreleased]: https://gitee.com/mudtools/MudAdminNet/compare/v1.0.2...HEAD

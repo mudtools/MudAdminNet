@@ -5,27 +5,16 @@ import type { Component } from 'vue';
 
 import { computed, h, ref } from 'vue';
 
-import {
-  DeleteOutlined,
-  DownloadOutlined,
-  EditOutlined,
-  EyeOutlined,
-  ImportOutlined,
-  InboxOutlined,
-  MoreOutlined,
-  SafetyCertificateOutlined,
-  SendOutlined,
-  ShareAltOutlined,
-} from '@antdv-next/icons';
+import { MoreOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Modal, Popconfirm } from 'antdv-next';
 
+import { createDocumentActions } from './document-list-model';
 import { useToolbarOverflow } from './use-toolbar-overflow';
 
 defineOptions({ name: 'DocumentCardActions' });
 
 const props = defineProps<{
-  allowedActions?: string[];
   canArchive: boolean;
   canDownload: boolean;
   canEdit: boolean;
@@ -61,90 +50,67 @@ interface CardAction {
 }
 
 /**
- * 卡片操作按用户优先级排序：查看类主操作在前，管理类次操作居中，删除最后。
- * 超出卡片宽度的操作由 useToolbarOverflow 收纳进「更多」下拉。
+ * 动作列表与表格共用 createDocumentActions（单一来源）；超出卡片宽度的操作
+ * 由 useToolbarOverflow 收纳进「更多」下拉。
  */
 const actions = computed<CardAction[]>(() => {
   const record = props.record;
-  const allowed = (action: string) =>
-    props.allowedActions?.includes(action) ?? true;
-  const items: CardAction[] = [];
-  if (props.canPreview && allowed('view')) {
-    items.push({
-      icon: EyeOutlined,
-      key: 'preview',
-      label: t('pages.common.preview'),
-      run: () => emit('preview', record),
-    });
-  }
-  if (props.canDownload && allowed('download')) {
-    items.push({
-      icon: DownloadOutlined,
-      key: 'download',
-      label: t('pages.common.download'),
-      run: () => emit('download', record),
-    });
-  }
-  if (props.canEdit && allowed('edit')) {
-    items.push({
-      icon: EditOutlined,
-      key: 'edit',
-      label: t('pages.common.edit'),
-      run: () => emit('edit', record),
-    });
-  }
-  const canChangeStatus =
-    record.status === 'Published'
-      ? props.canArchive && allowed('archive')
-      : props.canPublish && allowed('publish');
-  if (canChangeStatus) {
-    items.push({
-      icon: record.status === 'Published' ? InboxOutlined : SendOutlined,
-      key: 'status',
-      label:
-        record.status === 'Draft'
-          ? t('pages.document.list.publish')
-          : record.status === 'Archived'
-            ? t('pages.document.list.republish')
-            : t('pages.document.list.archive'),
-      run: () => emit('status', record),
-    });
-  }
-  if (props.canShare && allowed('share')) {
-    items.push({
-      icon: ShareAltOutlined,
-      key: 'share',
-      label: t('pages.document.list.share'),
-      run: () => emit('share', record),
-    });
-  }
-  if (props.canSetPermission && allowed('grant')) {
-    items.push({
-      icon: SafetyCertificateOutlined,
-      key: 'permission',
-      label: t('pages.document.list.permission'),
-      run: () => emit('permission', record),
-    });
-  }
-  if (props.canEdit && allowed('edit')) {
-    items.push({
-      icon: ImportOutlined,
-      key: 'knowledge',
-      label: t('pages.document.list.knowledgeImport'),
-      run: () => emit('knowledge', record),
-    });
-  }
-  if (props.canRemove && allowed('delete')) {
-    items.push({
-      danger: true,
-      icon: DeleteOutlined,
-      key: 'remove',
-      label: t('pages.common.delete'),
-      run: () => emit('remove', record),
-    });
-  }
-  return items;
+  return createDocumentActions(
+    record,
+    {
+      canArchive: props.canArchive,
+      canDownload: props.canDownload,
+      canEdit: props.canEdit,
+      canPreview: props.canPreview,
+      canPublish: props.canPublish,
+      canRemove: props.canRemove,
+      canSetPermission: props.canSetPermission,
+      canShare: props.canShare,
+    },
+    t,
+  ).map((item) => ({ ...item, run: () => runAction(item.key) }));
 });
+
+function runAction(key: string) {
+  const record = props.record;
+  switch (key) {
+    case 'download': {
+      emit('download', record);
+      return;
+    }
+    case 'edit': {
+      emit('edit', record);
+      return;
+    }
+    case 'knowledge': {
+      emit('knowledge', record);
+      return;
+    }
+    case 'permission': {
+      emit('permission', record);
+      return;
+    }
+    case 'preview': {
+      emit('preview', record);
+      return;
+    }
+    case 'remove': {
+      emit('remove', record);
+      return;
+    }
+    case 'share': {
+      emit('share', record);
+      return;
+    }
+    case 'status': {
+      emit('status', record);
+      return;
+    }
+    default: {
+      return;
+    }
+  }
+}
 
 const containerRef = ref<HTMLElement>();
 const { hiddenKeys } = useToolbarOverflow(containerRef);

@@ -23,7 +23,8 @@ internal sealed partial class SkillToolSource(
     IOptionsMonitor<AiOptions> options,
     ILogger<SkillToolSource> logger,
     TimeProvider? timeProvider = null,
-    IEnumerable<IAiSkillEventRecorder>? skillEventRecorders = null) : IAiToolSource
+    IEnumerable<IAiSkillEventRecorder>? skillEventRecorders = null,
+    IAiToolGrantProvider? grantProvider = null) : IAiToolSource
 {
     public string Key => "skill";
 
@@ -77,7 +78,8 @@ internal sealed partial class SkillToolSource(
 
         var loaded = loadedIndexes.Select(index => contents[index]).ToList();
         LogConflicts(loaded);
-        await RecordEventsAsync(context, ordered, contents, loadedIndexes, trimmed, ct);
+        var granted = await ResolveGrantedKeysAsync(context, ct);
+        await RecordEventsAsync(context, contents, loadedIndexes, trimmed, granted, ct);
 
         return loaded
             .Select(item =>
@@ -93,41 +95,90 @@ internal sealed partial class SkillToolSource(
     }
 
     /// <summary>
-    /// 运行期埋点：装载 / 裁剪事件写入独立事件表，并把已装载技能的依赖工具登记进本轮引导归因器。
+    /// 运行期埋点：装载 / 裁剪事件写入独立事件表（按版本去重，降级重投不重复计数），
+    /// 并把已装载技能的依赖工具登记进本轮引导归因器；同时把声明了但本轮不可用的依赖工具记 Info 日志。
     /// 列举 / 授权页无轮级作用域，不产生事件。
     /// </summary>
     private async Task RecordEventsAsync(AiToolSourceContext context,
-        IReadOnlyList<AiPublishedSkill> ordered,
         List<(AiPublishedSkill Package, string Content)> contents,
-        IReadOnlyList<int> loadedIndexes, IReadOnlyList<AiSkillTrimmed> trimmed, CancellationToken ct)
+        IReadOnlyList<int> loadedIndexes, IReadOnlyList<AiSkillTrimmed> trimmed,
+        IReadOnlySet<string>? granted, CancellationToken ct)
     {
         var scope = context.TurnScope;
-        var recorder = skillEventRecorders?.FirstOrDefault();
-        if (scope is null || recorder is null)
+        if (scope is null)
         {
             return;
         }
+
+        var recorder = skillEventRecorders?.FirstOrDefault();
+        var guidance = scope.SkillGuidance;
+        // 预览轮的事件一律不带会话标识，避免调试预览的合成会话计入「涉及会话数」
+        var sessionId = scope.Preview ? null : scope.SessionId;
 
         foreach (var index in loadedIndexes)
         {
             var package = contents[index].Package;
             var metadata = AiSkillMetadataMapper.ToDomain(package.Metadata);
-            scope.SkillGuidance?.RegisterBoundTools(package.SkillId, package.Id, metadata.BoundTools);
-            await recorder.RecordAsync(new AiSkillEventEntry(package.SkillId, package.Id, scope.SessionId,
+            guidance?.RegisterBoundTools(package.SkillId, package.Id, metadata.BoundTools);
+            LogMissingBoundTools(package.Name, metadata.BoundTools, granted);
+            if (recorder is null || guidance is null || !guidance.TryMarkLoad(package.Id))
+            {
+                continue;
+            }
+            await recorder.RecordAsync(new AiSkillEventEntry(package.SkillId, package.Id, sessionId,
                 SysAiSkillEvent.TypeLoad, ToolName: null, contents[index].Content.Length, scope.UserId), ct);
         }
 
         // 裁剪事件记录被裁版本的计划字符数（技能名资产级唯一，不会跨条目歧义）
         var trimmedNames = trimmed.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
-        for (var i = 0; i < ordered.Count; i++)
+        for (var i = 0; i < contents.Count; i++)
         {
-            var package = ordered[i];
+            var package = contents[i].Package;
             if (!trimmedNames.Contains(package.Name))
             {
                 continue;
             }
-            await recorder.RecordAsync(new AiSkillEventEntry(package.SkillId, package.Id, scope.SessionId,
+            if (recorder is null || guidance is null || !guidance.TryMarkTrim(package.Id))
+            {
+                continue;
+            }
+            await recorder.RecordAsync(new AiSkillEventEntry(package.SkillId, package.Id, sessionId,
                 SysAiSkillEvent.TypeTrimmed, ToolName: null, contents[i].Content.Length, scope.UserId), ct);
+        }
+    }
+
+    /// <summary>非超管运行期读取角色授权键，用于诊断 bound_tools 缺失；其余场景返回 null 跳过诊断。</summary>
+    private async Task<IReadOnlySet<string>?> ResolveGrantedKeysAsync(AiToolSourceContext context,
+        CancellationToken ct)
+    {
+        var scope = context.TurnScope;
+        if (scope is null || context.IsSuperAdmin || grantProvider is null)
+        {
+            return null;
+        }
+
+        return context.RoleIds.Count == 0
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : await grantProvider.GetGrantedToolKeysAsync(context.RoleIds, ct);
+    }
+
+    /// <summary>
+    /// 声明依赖了本轮不可用（未授权）工具时记 Info：技能提示仍在引导模型调用它，
+    /// 静默失败会让排查成本全部落到用户侧。超管与无轮级作用域不检查。
+    /// </summary>
+    private void LogMissingBoundTools(string skillName, IReadOnlyList<string> boundTools,
+        IReadOnlySet<string>? granted)
+    {
+        if (granted is null)
+        {
+            return;
+        }
+
+        var missing = boundTools.Where(toolKey =>
+            !string.IsNullOrWhiteSpace(toolKey) && !granted.Contains(toolKey)).ToArray();
+        if (missing.Length > 0)
+        {
+            Log.LogBoundToolsUnavailable(logger, skillName, string.Join("、", missing));
         }
     }
 
@@ -214,5 +265,9 @@ internal sealed partial class SkillToolSource(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "本轮装载技能用途重叠（同时装载可能互相干扰，建议精简技能集）：{Conflicts}")]
         public static partial void LogSkillConflicts(ILogger logger, string conflicts);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "技能「{SkillName}」声明的依赖工具本轮不可用（未授权或未装配）：{ToolKeys}")]
+        public static partial void LogBoundToolsUnavailable(ILogger logger, string skillName, string toolKeys);
     }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  AiSkillDependencyDiagnostics,
   AiSkillMetadata,
   AiSkillVersionDetail,
 } from '@/api/ai/skill/model';
@@ -73,6 +74,7 @@ const info = ref<Awaited<ReturnType<typeof aiSkillInfo>> | null>(null);
 const versions = ref<Awaited<ReturnType<typeof aiSkillVersions>>>([]);
 const versionsLoading = ref(false);
 const overviewMetadata = ref<AiSkillMetadata | null>(null);
+const overviewDependency = ref<AiSkillDependencyDiagnostics | null>(null);
 const references = ref<Awaited<ReturnType<typeof aiSkillReferences>>>([]);
 const referencesLoading = ref(false);
 const referencesLoaded = ref(false);
@@ -109,6 +111,36 @@ function formatMetadataValues(values?: null | string[]): string {
   return values?.length ? values.join('、') : '-';
 }
 
+/** 依赖缺失提示文案；空数组表示该类别无缺失，全部为空则不展示提示块 */
+function dependencyIssues(dependency?: AiSkillDependencyDiagnostics | null) {
+  if (!dependency) {
+    return [];
+  }
+  const issues: string[] = [];
+  if (dependency.missingTools.length > 0) {
+    issues.push(
+      t('pages.ai.skill.dependencyMissingTools', {
+        tools: dependency.missingTools.join('、'),
+      }),
+    );
+  }
+  if (dependency.missingPermissions.length > 0) {
+    issues.push(
+      t('pages.ai.skill.dependencyMissingPermissions', {
+        permissions: dependency.missingPermissions.join('、'),
+      }),
+    );
+  }
+  if (dependency.unavailableMcpServers.length > 0) {
+    issues.push(
+      t('pages.ai.skill.dependencyUnavailableMcp', {
+        servers: dependency.unavailableMcpServers.join('、'),
+      }),
+    );
+  }
+  return issues;
+}
+
 function errorMessage(error: unknown, fallbackKey: string) {
   return error instanceof Error && error.message
     ? error.message
@@ -132,8 +164,10 @@ async function loadBase() {
     try {
       const latest = await aiSkillVersionDetail(skill.latestVersionId);
       overviewMetadata.value = latest.metadata ?? null;
+      overviewDependency.value = latest.dependency ?? null;
     } catch {
       overviewMetadata.value = null;
+      overviewDependency.value = null;
     }
   } catch (error) {
     window.message.error(
@@ -187,6 +221,7 @@ watch(
     info.value = null;
     versions.value = [];
     overviewMetadata.value = null;
+    overviewDependency.value = null;
     references.value = [];
     referencesLoaded.value = false;
     viewingVersion.value = null;
@@ -574,6 +609,20 @@ function jumpToAgent(reference: (typeof references.value)[number]) {
                 </dd>
               </div>
             </dl>
+            <div
+              v-if="dependencyIssues(overviewDependency).length > 0"
+              class="flex flex-col gap-1 rounded border border-amber-300 bg-amber-500/10 p-2 text-xs text-amber-700"
+            >
+              <span class="font-medium">
+                {{ $t('pages.ai.skill.dependencyMissingTitle') }}
+              </span>
+              <span
+                v-for="(issue, index) in dependencyIssues(overviewDependency)"
+                :key="index"
+              >
+                · {{ issue }}
+              </span>
+            </div>
           </div>
           <div v-else class="text-muted-foreground text-xs">
             {{ $t('pages.ai.skill.metaEmpty') }}
@@ -809,6 +858,22 @@ function jumpToAgent(reference: (typeof references.value)[number]) {
                 {{ viewingVersion.description }}
                 <span v-if="viewingVersion.remark">
                   · {{ viewingVersion.remark }}
+                </span>
+              </div>
+              <div
+                v-if="dependencyIssues(viewingVersion.dependency).length > 0"
+                class="flex flex-col gap-1 rounded border border-amber-300 bg-amber-500/10 p-2 text-xs text-amber-700"
+              >
+                <span class="font-medium">
+                  {{ $t('pages.ai.skill.dependencyMissingTitle') }}
+                </span>
+                <span
+                  v-for="(issue, index) in dependencyIssues(
+                    viewingVersion.dependency,
+                  )"
+                  :key="index"
+                >
+                  · {{ issue }}
                 </span>
               </div>
               <div

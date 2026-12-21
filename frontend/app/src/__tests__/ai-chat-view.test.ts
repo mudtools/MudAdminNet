@@ -82,7 +82,10 @@ vi.mock('@mud/core/ai', async () => {
     setModel: vi.fn(),
     stop: mocks.stop,
     streaming: ref(false),
-    switchAgent: mocks.switchAgent,
+    switchAgent: (value: ID | null) => {
+      mocks.switchAgent(value);
+      chatState.agentId.value = value;
+    },
     switchModel: mocks.switchModel,
     switchScope: mocks.switchScope,
   };
@@ -440,7 +443,7 @@ describe('APP AI 对话页', () => {
     expect(mocks.stop).toHaveBeenCalled();
   });
 
-  it('多智能体时展示切换标签，确认后调用 switchAgent', async () => {
+  it('多智能体时改用选择器入口，确认后调用 switchAgent', async () => {
     mocks.config.mockResolvedValue(
       config(true, [
         { agentId: '1', basic: {}, description: '', name: '知识助手' },
@@ -450,11 +453,19 @@ describe('APP AI 对话页', () => {
     mocks.confirm.mockResolvedValue(true);
     const root = mountView();
     await vi.waitFor(() =>
-      expect(root.querySelectorAll('.ai-agent-chip')).toHaveLength(2),
+      expect(root.querySelector('.ai-toolbar__agent')).not.toBeNull(),
     );
 
-    root.querySelectorAll<HTMLButtonElement>('.ai-agent-chip')[1]?.click();
+    root.querySelector('.ai-toolbar__agent')?.dispatchEvent(new Event('click'));
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.ai-agent-option')).toHaveLength(2),
+    );
+
+    root.querySelectorAll<HTMLButtonElement>('.ai-agent-option')[1]?.click();
     await vi.waitFor(() => expect(mocks.switchAgent).toHaveBeenCalledWith('2'));
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.ai-agent-option')).toHaveLength(0),
+    );
   });
 
   it('从知识库「就本库提问」进入时切到库作用域并展示库标题', async () => {
@@ -474,7 +485,7 @@ describe('APP AI 对话页', () => {
       expect(root.textContent).toContain('知识库 · 制度知识库'),
     );
     // 库作用域下不展示智能体切换：两个作用域同时存在会被服务端拒绝
-    expect(root.querySelectorAll('.ai-agent-chip')).toHaveLength(0);
+    expect(root.querySelectorAll('.ai-toolbar__agent')).toHaveLength(0);
     expect(root.textContent).toContain('回答会优先引用「制度知识库」');
   });
 
@@ -663,8 +674,9 @@ describe('APP AI 对话页', () => {
     ];
     const root = mountView();
 
-    await vi.waitFor(() =>
-      expect(root.querySelector('.ai-bubble__body table')).not.toBeNull(),
+    await vi.waitFor(
+      () => expect(root.querySelector('.ai-bubble__body table')).not.toBeNull(),
+      { timeout: 5000 },
     );
     expect(root.querySelector('.ai-bubble__body')?.textContent).toContain(
       '结论',
@@ -903,10 +915,10 @@ describe('APP AI 对话页', () => {
     };
     const root = mountView();
     await vi.waitFor(() =>
-      expect(root.querySelector('.ai-usage')?.textContent).toContain('82%'),
+      expect(root.querySelector('.ai-usage-bar')?.textContent).toContain('82%'),
     );
 
-    root.querySelector<HTMLButtonElement>('.ai-usage')?.click();
+    root.querySelector<HTMLButtonElement>('.ai-usage-bar')?.click();
     await vi.waitFor(() =>
       expect(root.querySelector('.ai-usage-detail')).not.toBeNull(),
     );
