@@ -15,6 +15,7 @@ using MudAdmin.AI.Automation;
 using MudAdmin.Api.Ai;
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Push;
+using MudAdmin.Api.OperLog;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Hosting.Observability;
@@ -133,6 +134,10 @@ public static class ApiCompositionExtensions
 
         services.AddScoped<AiAgentRunEngine>();
         services.AddHostedService<AiAgentRuntime>();
+
+        // 操作日志异步派发：中间件入队、后台服务在独立作用域落库，避免日志写库阻塞请求完成。
+        services.AddSingleton<IOperLogDispatcher, OperLogDispatcher>();
+        services.AddHostedService<OperLogDispatchService>();
 
         return services;
     }

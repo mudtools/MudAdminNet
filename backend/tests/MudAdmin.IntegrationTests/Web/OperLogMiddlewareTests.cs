@@ -97,7 +97,7 @@ public class OperLogMiddlewareTests
         var middleware = new OperLogMiddleware(next ?? (_ => Task.CompletedTask),
             NullLogger<OperLogMiddleware>.Instance);
         await middleware.InvokeAsync(context, new FakeCurrentUser(user), new FakeClientInfo("10.0.0.1", "Edge", "Windows"),
-            publisher, TimeProvider.System, Options.Create(options ?? new OperLogOptions()));
+            new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(options ?? new OperLogOptions()));
         return (context, publisher);
     }
 
@@ -213,7 +213,7 @@ public class OperLogMiddlewareTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
-                new FakeClientInfo(null, null, null), publisher, TimeProvider.System,
+                new FakeClientInfo(null, null, null), new TestOperLogDispatcher(publisher), TimeProvider.System,
                 Options.Create(new OperLogOptions())));
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
@@ -315,7 +315,7 @@ public class OperLogMiddlewareTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await middleware.InvokeAsync(context, new FakeCurrentUser(new LoginUser { UserId = 1, Username = "admin" }),
-                new FakeClientInfo(null, null, null), publisher, TimeProvider.System,
+                new FakeClientInfo(null, null, null), new TestOperLogDispatcher(publisher), TimeProvider.System,
                 Options.Create(new OperLogOptions())));
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
@@ -603,6 +603,21 @@ public class OperLogMiddlewareTests
 
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Null(evt.JsonResult);
+    }
+
+    [Fact]
+    public async Task 数字布尔空值型敏感字段应脱敏()
+    {
+        var context = BuildContext("POST", "/system/x",
+            "{\"userName\":\"admin\",\"apiKey\":123456,\"token\":true,\"secret\":null}",
+            new OperLogAttribute("用户管理", BusinessType.Insert));
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Contains("admin", evt.OperParam);
+        Assert.DoesNotContain("123456", evt.OperParam);
+        Assert.Contains("******", evt.OperParam);
     }
 
     #endregion

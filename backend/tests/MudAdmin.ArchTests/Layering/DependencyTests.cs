@@ -582,7 +582,8 @@ public class DependencyTests
                 "MudAdmin.Application",
                 "MudAdmin.Api.Controllers",
                 "MudAdmin.Api.Filters",
-                "MudAdmin.Api.Middleware"
+                "MudAdmin.Api.Middleware",
+                "MudAdmin.Api.OperLog"
             };
             // 三拆后同模块 Core/Api/Jobs 互引合法；只禁止跨模块依赖
             var family = ModuleFamily(module.GetName().Name!);

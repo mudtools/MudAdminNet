@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Events;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
@@ -20,8 +21,8 @@ namespace MudAdmin.Api.Middleware;
 /// <summary>
 /// 操作日志中间件
 /// 仅对标注 <see cref="OperLogAttribute"/> 的端点生效；记录请求参数（请求体或查询串，脱敏、截断）、响应结果（限量旁路）、
-/// 状态/异常/耗时，并在响应完成后发布 <see cref="OperLogEvent"/> 由消费者异步落库。
-/// 日志失败绝不影响业务响应（全链路兜底）。
+/// 状态/异常/耗时，并在响应完成后把 <see cref="OperLogEvent"/> 投入后台队列，由消费者异步落库。
+/// 日志失败绝不影响业务响应（全链路兜底；入队非阻塞，落库在后台独立作用域完成）。
 /// <para>
 /// 采集面规则：Action 级标注优先；类级标注只覆盖写操作，GET/HEAD/OPTIONS 查询不产生操作日志
 /// （源端仅对写接口标注 @Log；类级特性会被 MVC 合并进 endpoint metadata，因此必须显式反射区分来源）。
@@ -45,7 +46,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     private static readonly ConcurrentDictionary<Type, OperLogAttribute?> ControllerAttributeCache = new();
 
     public async Task InvokeAsync(HttpContext context, ICurrentUser currentUser, IClientInfo clientInfo,
-        IPublisher publisher, TimeProvider timeProvider, IOptions<OperLogOptions> options)
+        IOperLogDispatcher queue, TimeProvider timeProvider, IOptions<OperLogOptions> options)
     {
         var attribute = ResolveAttribute(context);
         if (attribute is null)
@@ -101,14 +102,15 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         {
             stopwatch.Stop();
             context.Response.Body = originalBody;
-            await PublishAsync(context, attribute, requestParam, capture, status, errorMsg, stopwatch.ElapsedMilliseconds,
-                currentUser, clientInfo, publisher, timeProvider, options.Value);
+            // 响应已写完：把采集结果投入后台队列即返回，落库在独立作用域异步完成，不再阻塞本次请求的完成时延。
+            Dispatch(context, attribute, requestParam, capture, status, errorMsg, stopwatch.ElapsedMilliseconds,
+                currentUser, clientInfo, queue, timeProvider, options.Value);
         }
     }
 
-    private async Task PublishAsync(HttpContext context, OperLogAttribute attribute, string? requestParam,
+    private void Dispatch(HttpContext context, OperLogAttribute attribute, string? requestParam,
         LimitCaptureStream capture, int status, string? errorMsg, long costTime, ICurrentUser currentUser,
-        IClientInfo clientInfo, IPublisher publisher, TimeProvider timeProvider, OperLogOptions options)
+        IClientInfo clientInfo, IOperLogDispatcher queue, TimeProvider timeProvider, OperLogOptions options)
     {
         try
         {
@@ -163,8 +165,12 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
                 LogFieldTruncator.Truncate(ResolveTargetId(context, attribute.TargetRouteKey), 128),
                 Activity.Current?.TraceId.ToString());
 
-            // 响应已完成，使用独立取消令牌保证日志不因客户端断开而丢失
-            await publisher.Publish(evt, CancellationToken.None);
+            // 入队即返回；落库由后台服务在独立作用域完成。队列满时丢弃并计入 skipped 指标（日志是旁路能力）。
+            if (!queue.TryEnqueue(evt))
+            {
+                OperLogMetrics.OnSkipped("queue-full");
+                Log.LogWarning3(logger, context.Request.Path);
+            }
         }
         catch (Exception ex)
         {
@@ -599,8 +605,11 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         [LoggerMessage(Level = LogLevel.Warning, Message = "操作日志采集失败：{Path}")]
         public static partial void LogWarning1(ILogger logger, Exception exception, Microsoft.AspNetCore.Http.PathString path);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "请求参数排除解析失败，按原文采集：{Path}")]
+        [LoggerMessage(Level = LogLevel.Warning, Message = "请求参数排除解析失败，已放弃采集：{Path}")]
         public static partial void LogWarning2(ILogger logger, JsonException exception, Microsoft.AspNetCore.Http.PathString path);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "操作日志队列已满，丢弃一条日志：{Path}")]
+        public static partial void LogWarning3(ILogger logger, Microsoft.AspNetCore.Http.PathString path);
 
     }
 }
