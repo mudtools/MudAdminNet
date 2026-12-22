@@ -1,18 +1,25 @@
 <!--
-  发现草稿三选弹层：继续填写 / 重新填写 / 删除。
-  仅当草稿的 formVersionId 与当前详情不一致时标注「旧版本表单」。
+  本地草稿弹层：prompt 模式（继续填写 / 重新填写 / 删除）；
+  confirm 模式用于草稿表单版本失配时二选一（按新版本继续 / 清空重填）。
 -->
 <script setup lang="ts">
 import { computed } from 'vue';
 
 import { Alert, Button, Modal } from 'antdv-next';
 
-const props = defineProps<{
-  open: boolean;
-  stale?: boolean;
-  title: string;
-  updatedAt: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    mode?: 'confirm' | 'prompt';
+    open: boolean;
+    stale?: boolean;
+    title: string;
+    updatedAt: number;
+  }>(),
+  {
+    mode: 'prompt',
+    stale: false,
+  },
+);
 
 const emit = defineEmits<{
   continue: [];
@@ -31,7 +38,7 @@ const timeText = computed(() =>
     :footer="null"
     :mask-closable="false"
     :open="open"
-    title="发现未提交的本地草稿"
+    :title="mode === 'confirm' ? '旧版本草稿处理' : '发现未提交的本地草稿'"
     width="420px"
     @update:open="emit('update:open', $event)"
   >
@@ -41,13 +48,22 @@ const timeText = computed(() =>
       class="mb-3"
       show-icon
     />
-    <p v-if="stale" class="text-muted-foreground mb-3 text-xs">
+    <p v-if="mode === 'confirm'" class="text-muted-foreground mb-3 text-xs">
+      该草稿基于旧版本表单，字段可能已变化；请选择按新版本继续或清空重填。
+    </p>
+    <p v-else-if="stale" class="text-muted-foreground mb-3 text-xs">
       该草稿基于旧版本表单，字段可能已变化；建议重新填写。
     </p>
     <div class="flex flex-wrap justify-end gap-2">
-      <Button danger @click="emit('discard')">删除草稿</Button>
-      <Button @click="emit('restart')">重新填写</Button>
-      <Button type="primary" @click="emit('continue')">继续填写</Button>
+      <template v-if="mode === 'confirm'">
+        <Button danger @click="emit('discard')">清空重填</Button>
+        <Button type="primary" @click="emit('continue')">按新版本继续</Button>
+      </template>
+      <template v-else>
+        <Button danger @click="emit('discard')">删除草稿</Button>
+        <Button @click="emit('restart')">重新填写</Button>
+        <Button type="primary" @click="emit('continue')">继续填写</Button>
+      </template>
     </div>
   </Modal>
 </template>

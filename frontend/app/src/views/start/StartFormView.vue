@@ -7,6 +7,7 @@ import type { WorkflowOnlineStartResult } from '@mud/workflow/core';
 
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   reactive,
@@ -34,8 +35,20 @@ import {
 } from '@/services/start-form';
 import { clearStartFormOptionCache } from '@/services/start-form-options';
 import { errorMessage } from '@/utils/errors';
-import { useAppEventBus, useMobileApi, useNetwork } from '@/utils/inject';
+import {
+  useAppEventBus,
+  useMobileApi,
+  useNetwork,
+  useRuntime,
+} from '@/utils/inject';
 import StartFormNodes from '@/views/start/components/StartFormNodes.vue';
+import {
+  isStartFormDraftStale,
+  readStartFormDraft,
+  removeStartFormDraft,
+  startFormDraftKey,
+  writeStartFormDraft,
+} from '@/views/start/start-form-draft';
 import {
   buildStartPayload,
   buildSubmitFormData,
@@ -50,12 +63,15 @@ import {
 
 /** 公式重算防抖：用户连续输入时不逐字符求值。 */
 const FORMULA_DEBOUNCE = 120;
+/** 草稿防抖：连续输入只在停顿后写入本地存储。 */
+const DRAFT_SAVE_DEBOUNCE = 300;
 
 const route = useRoute();
 const router = useRouter();
 const api = useMobileApi();
 const network = useNetwork();
 const events = useAppEventBus();
+const runtime = useRuntime();
 
 const definitionId = computed(() =>
   String(route.params.definitionId ?? '').trim(),
@@ -72,7 +88,11 @@ const permissions = ref<
 >();
 const revision = ref('');
 const formName = ref('');
+const formId = ref('');
+const formVersionId = ref('');
 const title = ref('');
+const restoredFromDraft = ref(false);
+const draftStale = ref(false);
 const unsupported = ref<string[]>([]);
 const formData = reactive<Record<string, unknown>>({});
 const errors = ref<Record<string, string>>({});
@@ -83,6 +103,8 @@ const success = ref<null | WorkflowOnlineStartResult>(null);
 let attemptId = createStartAttemptId();
 let loadSequence = 0;
 let formulaTimer: ReturnType<typeof setTimeout> | undefined;
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+let draftSaveSuppressed = false;
 
 const pageTitle = computed(
   () =>
@@ -90,6 +112,15 @@ const pageTitle = computed(
 );
 const ready = computed(
   () => !loading.value && !loadError.value && !businessHint.value,
+);
+const draftKey = computed(() =>
+  definitionId.value && formId.value
+    ? startFormDraftKey(
+        runtime.session.namespace,
+        definitionId.value,
+        formId.value,
+      )
+    : '',
 );
 
 function resetFormData(built: StartFormNode[]) {
@@ -110,14 +141,80 @@ function applyFormulas() {
   }
 }
 
+/** 提交前的数据快照：与提交口径一致地剥离隐藏字段并重算公式。 */
+function snapshotSubmitData() {
+  return buildSubmitFormData({
+    data: formData,
+    permissions: permissions.value,
+    rule: rule.value,
+  });
+}
+
+function saveDraft() {
+  const key = draftKey.value;
+  if (!key || !ready.value || success.value || !revision.value) return;
+  writeStartFormDraft(key, {
+    title: title.value,
+    formData: snapshotSubmitData(),
+    updatedAt: Date.now(),
+    ...(revision.value ? { designRevision: revision.value } : {}),
+    ...(formVersionId.value ? { formVersionId: formVersionId.value } : {}),
+  });
+}
+
+function scheduleDraftSave() {
+  if (draftSaveSuppressed || !ready.value || success.value || !draftKey.value) {
+    return;
+  }
+  if (draftTimer) clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, DRAFT_SAVE_DEBOUNCE);
+}
+
+/** 详情加载后恢复本地草稿：只回填当前表单仍存在的字段，版本失配仅提示。 */
+function restoreDraft() {
+  restoredFromDraft.value = false;
+  draftStale.value = false;
+  const key = draftKey.value;
+  if (!key) return;
+  const stored = readStartFormDraft(key);
+  if (!stored) return;
+  restoredFromDraft.value = true;
+  draftStale.value = isStartFormDraftStale(stored, formVersionId.value);
+  if (stored.title.trim()) title.value = stored.title;
+  for (const [field, value] of Object.entries(stored.formData)) {
+    if (field in formData) formData[field] = value;
+  }
+}
+
+/** 清空草稿并恢复表单初始值，避免随后 watcher 立即把空表单重新写回。 */
+async function clearDraft() {
+  const key = draftKey.value;
+  if (draftTimer) {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+  }
+  if (key) removeStartFormDraft(key);
+  draftSaveSuppressed = true;
+  restoredFromDraft.value = false;
+  draftStale.value = false;
+  title.value = flowName.value || formName.value || '';
+  resetFormData(nodes.value);
+  attemptId = createStartAttemptId();
+  await nextTick();
+  draftSaveSuppressed = false;
+}
+
 watch(
   formData,
   () => {
     if (formulaTimer) clearTimeout(formulaTimer);
     formulaTimer = setTimeout(applyFormulas, FORMULA_DEBOUNCE);
+    scheduleDraftSave();
   },
   { deep: true },
 );
+
+watch(title, scheduleDraftSave);
 
 async function load() {
   const sequence = ++loadSequence;
@@ -155,9 +252,18 @@ async function load() {
     unsupported.value = collectUnsupportedFields(built);
     revision.value = resolveExpectedRevision(form);
     formName.value = form.formName ?? '';
+    formId.value = String(form.id ?? '');
+    formVersionId.value = String(form.startContext?.formVersionId ?? '');
     title.value = flowName.value || form.formName || '';
-    resetFormData(built);
-    attemptId = createStartAttemptId();
+    draftSaveSuppressed = true;
+    try {
+      resetFormData(built);
+      restoreDraft();
+      attemptId = createStartAttemptId();
+      await nextTick();
+    } finally {
+      draftSaveSuppressed = false;
+    }
   } catch (reason) {
     if (sequence !== loadSequence) return;
     if (isBusinessFormRejection(reason)) {
@@ -214,7 +320,14 @@ async function submit() {
       idempotencyKey: createStartIdempotencyKey(definitionId.value, attemptId),
     });
     success.value = result;
-    // 成功后换新意图：再次发起同一流程不能复用上一单的幂等键。
+    // 成功后删除本地草稿并换新意图：再次发起同一流程不能复用上一单的幂等键。
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimer = undefined;
+    }
+    if (draftKey.value) removeStartFormDraft(draftKey.value);
+    restoredFromDraft.value = false;
+    draftStale.value = false;
     attemptId = createStartAttemptId();
     showToast(t('pages.app.start.form.submitSuccess'));
   } catch (reason) {
@@ -243,6 +356,11 @@ onMounted(() => void load());
 onBeforeUnmount(() => {
   loadSequence += 1;
   if (formulaTimer) clearTimeout(formulaTimer);
+  if (draftTimer) {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+    saveDraft();
+  }
   removeNetwork();
   removeSession();
   // 选项缓存按表单维度有效：离开页面即清，避免跨流程复用旧选项。
@@ -295,6 +413,19 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else class="start-form">
+      <div v-if="restoredFromDraft" class="start-form__draft" role="status">
+        <p class="start-form__draft-text">
+          {{
+            draftStale
+              ? t('pages.app.start.form.draftStale')
+              : t('pages.app.start.form.draftRestored')
+          }}
+        </p>
+        <Button plain :disabled="submitting" @click="clearDraft">
+          {{ t('pages.app.start.form.draftClear') }}
+        </Button>
+      </div>
+
       <MudCard
         v-if="unsupported.length"
         class="start-form__unsupported"
@@ -387,6 +518,23 @@ onBeforeUnmount(() => {
   margin: var(--mud-space-2) 0 0;
   font-size: var(--mud-font-size-xs);
   color: var(--mud-color-text-tertiary);
+}
+
+.start-form__draft {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mud-space-2) var(--mud-space-3);
+  background: var(--mud-color-info-soft);
+  border-radius: var(--mud-radius-md);
+}
+
+.start-form__draft-text {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
 }
 
 .start-form__error {

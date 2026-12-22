@@ -269,12 +269,43 @@ describe('共享发起中心（重构后）', () => {
 
     expect(state.renderer.waitForUploads).toHaveBeenCalledOnce();
     expect(state.renderer.validate).toHaveBeenCalledOnce();
-    expect(api.startOnline).toHaveBeenCalledWith({
-      businessTitle: expect.stringContaining('请假申请'),
-      definitionId: '9007199254740992',
-      expectedRevision: '7',
-      formData: { leaveDays: 1 },
-    });
+    expect(api.startOnline).toHaveBeenCalledWith(
+      {
+        businessTitle: expect.stringContaining('请假申请'),
+        definitionId: '9007199254740992',
+        expectedRevision: '7',
+        formData: { leaveDays: 1 },
+      },
+      {
+        idempotencyKey: expect.stringMatching(
+          /^mud-workflow:start:9007199254740992:.+$/,
+        ),
+      },
+    );
+  });
+
+  it('失败重试复用同一幂等键，成功后再发起换新键', async () => {
+    api.startOnline.mockRejectedValueOnce(new Error('网络断开'));
+    const wrapper = render([online]);
+    await flushPromises();
+    await openOnline(wrapper);
+
+    await exactButton(wrapper, '发起')?.trigger('click');
+    await flushPromises();
+    const firstKey = api.startOnline.mock.calls[0]?.[1]?.idempotencyKey;
+
+    await exactButton(wrapper, '发起')?.trigger('click');
+    await flushPromises();
+    const retryKey = api.startOnline.mock.calls[1]?.[1]?.idempotencyKey;
+    expect(retryKey).toBe(firstKey);
+
+    await exactButton(wrapper, '再发起一条')?.trigger('click');
+    await flushPromises();
+    await exactButton(wrapper, '发起')?.trigger('click');
+    await flushPromises();
+    const nextKey = api.startOnline.mock.calls[2]?.[1]?.idempotencyKey;
+    expect(nextKey).toBeTruthy();
+    expect(nextKey).not.toBe(firstKey);
   });
 
   it('成功后停留抽屉展示实例号，不硬编码跳转任何任务路由', async () => {
@@ -417,6 +448,64 @@ describe('共享发起中心（重构后）', () => {
     expect(
       wrapper.findComponent({ name: 'FormRender' }).props('modelValue'),
     ).toEqual({ leaveDays: 3 });
+  });
+
+  it('旧版本草稿先确认二选一，按新版本继续才恢复数据', async () => {
+    const draftKey = `workflow-test:start:draft:${online.definitionId}:${online.formId}`;
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        title: '旧版本草稿',
+        formData: { leaveDays: 4 },
+        updatedAt: Date.now(),
+        formVersionId: 'stale-version',
+      }),
+    );
+    const wrapper = render([online]);
+    await flushPromises();
+    await openOnline(wrapper);
+    expect(wrapper.text()).toContain('发现未提交的本地草稿');
+
+    await exactButton(wrapper, '继续填写')?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('旧版本草稿处理');
+    expect(exactButton(wrapper, '按新版本继续')).toBeTruthy();
+    expect(exactButton(wrapper, '清空重填')).toBeTruthy();
+    expect(
+      wrapper.findComponent({ name: 'FormRender' }).props('modelValue'),
+    ).toEqual({});
+
+    await exactButton(wrapper, '按新版本继续')?.trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.findComponent({ name: 'FormRender' }).props('modelValue'),
+    ).toEqual({ leaveDays: 4 });
+  });
+
+  it('旧版本草稿选择清空重填时删除草稿且不恢复旧数据', async () => {
+    const draftKey = `workflow-test:start:draft:${online.definitionId}:${online.formId}`;
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify({
+        title: '旧版本草稿',
+        formData: { leaveDays: 4 },
+        updatedAt: Date.now(),
+        formVersionId: 'stale-version',
+      }),
+    );
+    const wrapper = render([online]);
+    await flushPromises();
+    await openOnline(wrapper);
+    await exactButton(wrapper, '继续填写')?.trigger('click');
+    await flushPromises();
+    await exactButton(wrapper, '清空重填')?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('旧版本草稿处理');
+    expect(
+      wrapper.findComponent({ name: 'FormRender' }).props('modelValue'),
+    ).toEqual({});
+    expect(localStorage.getItem(draftKey)).toBeNull();
   });
 
   it('深链 definitionId 自动打开在线表单', async () => {

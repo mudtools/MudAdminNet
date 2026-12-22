@@ -179,6 +179,7 @@ vi.mock('@/utils/inject', () => ({
     startableForm: mocks.startableForm,
   }),
   useNetwork: () => mocks.network,
+  useRuntime: () => ({ session: { namespace: 'start-form-test' } }),
 }));
 
 vi.mock('vue-router', () => ({
@@ -219,7 +220,7 @@ function clickSubmit(root: HTMLElement) {
 /** 在线表单详情：formType=0 + 表单内容 + 发起上下文。 */
 function onlineForm(overrides: Partial<FlowFormVo> = {}): FlowFormVo {
   return {
-    formId: '9001',
+    id: '9001',
     formName: '请假表单',
     formType: 0,
     formContent: JSON.stringify({
@@ -237,8 +238,19 @@ function onlineForm(overrides: Partial<FlowFormVo> = {}): FlowFormVo {
   } as unknown as FlowFormVo;
 }
 
+const DRAFT_KEY = 'mud:start-form-test:start:draft:9007199254740993:9001';
+
+function buttonByText(root: HTMLElement, text: string) {
+  return [...root.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === text,
+  );
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
+  window.localStorage.clear();
+  mocks.route.params = { definitionId: '9007199254740993' };
+  mocks.route.query = { flowName: '请假申请' };
   mocks.network.online = true;
   mocks.startableForm.mockResolvedValue(onlineForm());
   mocks.startOnlineForm.mockResolvedValue({ instanceId: '77' });
@@ -492,6 +504,77 @@ describe('APP 在线表单发起页', () => {
     await flush();
 
     expect(submitButton(root)).toBeDefined();
+  });
+
+  it('进入表单恢复本地草稿，提交成功后清除草稿', async () => {
+    window.localStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        formData: { name: '张三', secret: '旧值' },
+        formVersionId: '7',
+        title: '草稿标题',
+        updatedAt: 1,
+      }),
+    );
+    const root = mountView();
+    await flush();
+
+    const titleInput = root.querySelector<HTMLInputElement>('input');
+    expect(titleInput?.value).toBe('草稿标题');
+    expect(root.textContent).toContain('已恢复上次填写的本地草稿');
+
+    clickSubmit(root);
+    await flush();
+
+    const [payload] = mocks.startOnlineForm.mock.calls[0] as [
+      { businessTitle: string; formData: Record<string, unknown> },
+    ];
+    expect(payload.businessTitle).toBe('草稿标题');
+    expect(payload.formData).toEqual({ name: '张三', secret: '旧值' });
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('草稿表单版本失配时给出旧版本提示，可清空草稿重填', async () => {
+    window.localStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        formData: { name: '旧版本值' },
+        formVersionId: '6',
+        title: '旧草稿',
+        updatedAt: 1,
+      }),
+    );
+    const root = mountView();
+    await flush();
+
+    expect(root.textContent).toContain('草稿基于旧版本表单');
+    buttonByText(root, '清空草稿')?.click();
+    await flush();
+
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+    expect(root.textContent).not.toContain('草稿基于旧版本表单');
+    expect(root.querySelector<HTMLInputElement>('input')?.value).toBe(
+      '请假申请',
+    );
+  });
+
+  it('输入变更后防抖写入本地草稿', async () => {
+    const root = mountView();
+    await flush();
+
+    const input = root.querySelector<HTMLInputElement>('input');
+    if (!input) throw new Error('未找到标题输入框');
+    input.value = '新草稿标题';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const stored = JSON.parse(
+      window.localStorage.getItem(DRAFT_KEY) ?? '{}',
+    ) as { formVersionId?: string; title?: string };
+    expect(stored.title).toBe('新草稿标题');
+    expect(stored.formVersionId).toBe('7');
   });
 
   it('缺少流程定义标识时不请求接口', async () => {

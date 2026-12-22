@@ -27,6 +27,8 @@ import {
 } from 'antdv-next';
 
 import {
+  createStartAttemptId,
+  createStartIdempotencyKey,
   normalizeFieldPermissions,
   recordWorkflowStartUsage,
 } from '../../../core/index.js';
@@ -76,6 +78,7 @@ const restoredFromDraft = ref(false);
 const draft = ref<StartDraft>();
 const draftOpen = ref(false);
 const draftStale = ref(false);
+const draftMode = ref<'confirm' | 'prompt'>('prompt');
 const previewOpen = ref(false);
 const success = ref<WorkflowOnlineStartResult>();
 const copyUsers = ref<WorkflowDirectoryUser[]>([]);
@@ -87,6 +90,8 @@ let dirty = false;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let inspectedKey = '';
 let token = 0;
+let startAttemptId = createStartAttemptId();
+let submitFailed = false;
 
 const formVo = computed(() => props.form?.form);
 const formVersionId = computed(() => formVersionIdOf(props.form));
@@ -117,6 +122,8 @@ function resetState() {
   copyUsers.value = [];
   files.value = [];
   dirty = false;
+  startAttemptId = createStartAttemptId();
+  submitFailed = false;
 }
 
 function saveDraft() {
@@ -139,12 +146,17 @@ function saveDraft() {
 
 function markDirty() {
   dirty = true;
+  if (submitFailed) {
+    submitFailed = false;
+    startAttemptId = createStartAttemptId();
+  }
   if (draftTimer) clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraft, 400);
 }
 
 function discardDraft() {
   dirty = false;
+  draftMode.value = 'prompt';
   if (props.definition) removeStartDraft(draftKey());
   draftOpen.value = false;
 }
@@ -159,12 +171,19 @@ function inspectDraft() {
   }
   draft.value = stored;
   draftStale.value = isStartDraftStale(stored, formVersionId.value);
+  draftMode.value = 'prompt';
   draftOpen.value = true;
 }
 
 function continueDraft() {
+  // 旧版本草稿不静默恢复：先进入确认模式，由用户选择按新版本继续或清空重填
+  if (draftStale.value && draftMode.value === 'prompt') {
+    draftMode.value = 'confirm';
+    return;
+  }
   const stored = draft.value;
   draftOpen.value = false;
+  draftMode.value = 'prompt';
   if (!stored) return;
   restoredFromDraft.value = true;
   title.value = stored.title || title.value;
@@ -199,19 +218,29 @@ async function submit() {
   submitting.value = true;
   const current = ++token;
   try {
-    const result = await context.api.start.startOnline({
-      definitionId: String(item.definitionId),
-      expectedRevision: revision.value,
-      businessTitle: title.value.trim(),
-      formData: renderer?.getData() ?? {},
-      ...(attachmentsRef.value?.fileId()
-        ? { fileId: attachmentsRef.value.fileId() }
-        : {}),
-      ...(attachmentsRef.value?.flowCopyList()
-        ? { flowCopyList: attachmentsRef.value.flowCopyList() }
-        : {}),
-    });
+    const result = await context.api.start.startOnline(
+      {
+        definitionId: String(item.definitionId),
+        expectedRevision: revision.value,
+        businessTitle: title.value.trim(),
+        formData: renderer?.getData() ?? {},
+        ...(attachmentsRef.value?.fileId()
+          ? { fileId: attachmentsRef.value.fileId() }
+          : {}),
+        ...(attachmentsRef.value?.flowCopyList()
+          ? { flowCopyList: attachmentsRef.value.flowCopyList() }
+          : {}),
+      },
+      {
+        idempotencyKey: createStartIdempotencyKey(
+          String(item.definitionId),
+          startAttemptId,
+        ),
+      },
+    );
     if (current !== token) return;
+    startAttemptId = createStartAttemptId();
+    submitFailed = false;
     success.value = result;
     dirty = false;
     if (props.definition) {
@@ -223,6 +252,7 @@ async function submit() {
     }
     emit('started', result);
   } catch (error) {
+    submitFailed = true;
     const kind = classifyStartFailure(error);
     if (kind === 'access') {
       emit('accessFailed', error);
@@ -402,6 +432,7 @@ onBeforeUnmount(() => {
     </Spin>
 
     <StartDraftPrompt
+      :mode="draftMode"
       :open="draftOpen"
       :stale="draftStale"
       :title="draft?.title || ''"
