@@ -13,7 +13,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
@@ -38,12 +37,12 @@ public sealed class AiKnowledgeFileNameWeightTests
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
-    private readonly AiKnowledgeRow _knowledge;
+    private readonly AiKnowledgeBase _knowledge;
     private readonly AiKnowledgeDocument _document;
 
     public AiKnowledgeFileNameWeightTests()
     {
-        _knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        _knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         _knowledge.Id = KnowledgeId;
         _document = AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1,
             $"T{Guid.NewGuid():N}");

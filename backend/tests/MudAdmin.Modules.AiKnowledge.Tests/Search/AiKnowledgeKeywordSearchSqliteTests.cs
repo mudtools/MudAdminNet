@@ -12,7 +12,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Search;
 
@@ -31,7 +30,7 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -211,7 +210,7 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
 
     private async Task SeedReadyDocumentAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
         var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7,

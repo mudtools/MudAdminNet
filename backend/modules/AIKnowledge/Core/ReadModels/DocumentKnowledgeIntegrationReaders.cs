@@ -2,7 +2,6 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
@@ -16,8 +15,8 @@ public sealed class AiKnowledgeDocumentImportReader(IFreeSql fsql) : IDocumentKn
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeDocument, AiKnowledgeEntity>()
-            .InnerJoin<AiKnowledgeEntity>((document, knowledge) => document.KnowledgeId == knowledge.Id)
+        return await fsql.Select<AiKnowledgeDocument, AiKnowledgeBase>()
+            .InnerJoin<AiKnowledgeBase>((document, knowledge) => document.KnowledgeId == knowledge.Id)
             // 直传文档的 SourceDocumentId 为 NULL，NULL > 0 / NULL = @id 都不成立，天然被排除。
             .Where((document, knowledge) => document.SourceDocumentId != null
                                            && documentIds.Contains(document.SourceDocumentId ?? 0))

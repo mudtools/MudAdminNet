@@ -13,11 +13,8 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
-using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
@@ -74,7 +71,7 @@ public sealed class AddAiKnowledgeCommandHandler(
         await EnsureAiRerankModelAsync.InvokeAsync(modelCatalog, command.Body.RerankModelKey, cancellationToken);
         var code = (await codeGenerator.NextAsync(
             new BillCodeRequest(SystemBillRuleCodes.AiKnowledge), cancellationToken)).Code;
-        var entity = AiKnowledgeRow.Create(command.Body.Name, command.Body.Description,
+        var entity = AiKnowledgeBase.Create(command.Body.Name, command.Body.Description,
             command.Body.EmbeddingModelKey, userId, code);
         entity.ChangeRerankModel(command.Body.RerankModelKey);
         // 与全局值一起校验，避免"重叠 ≥ 目标"这类组合落库后到索引期才失败。

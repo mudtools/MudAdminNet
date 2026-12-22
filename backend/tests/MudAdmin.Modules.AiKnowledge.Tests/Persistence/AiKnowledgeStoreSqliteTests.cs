@@ -25,7 +25,6 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
@@ -43,7 +42,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -158,7 +157,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         Assert.False(await store.DeleteAsync(hidden));
         Assert.False(await documentStore.ReprocessAsync(hidden.Id, document.Id, AiKnowledgeOcrMode.Default, _now));
         Assert.False(await documentStore.DeleteDocumentAsync(hidden.Id, document.Id));
-        Assert.NotNull(await _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == hidden.Id).FirstAsync());
+        Assert.NotNull(await _fsql.Select<AiKnowledgeBase>().Where(a => a.Id == hidden.Id).FirstAsync());
     }
 
     [Fact]
@@ -550,9 +549,9 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
             Options.Create(new AiRagOptions()));
     }
 
-    private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
+    private async Task<AiKnowledgeBase> AddKnowledgeAsync(long ownerId = 1)
     {
-        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
+        var row = AiKnowledgeBase.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         row.Id = 100 + Random.Shared.Next(10000);
         row.CreateDept = 100;
         await _store.AddAsync(row);

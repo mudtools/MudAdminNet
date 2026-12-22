@@ -3,7 +3,6 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -21,7 +20,7 @@ public sealed class AiKnowledgeCatalog(IFreeSql fsql, IAiModelCatalog modelCatal
             return [];
         }
 
-        var rows = await fsql.Select<AiKnowledgeEntity>()
+        var rows = await fsql.Select<AiKnowledgeBase>()
             .Where(a => ids.Contains(a.Id))
             .ToListAsync(a => new { a.Id, a.Name, a.Status, a.EmbeddingModelKey }, ct);
         var documents = await fsql.Select<AiKnowledgeDocument>()

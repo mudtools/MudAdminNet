@@ -3,7 +3,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using KnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing;
 
@@ -158,11 +157,11 @@ public sealed class AiKnowledgeIndexDigestTests
             new AiRagOptions { MediaRefsEnabled = true }));
     }
 
-    private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
+    private static string Digest(ReadOnlySpan<byte> content, AiKnowledgeBase knowledge, AiRagOptions rag,
         string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null)
         => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag,
             parseInputs ?? new IndexDigest.DocumentParseInputs("local", true));
 
-    private static KnowledgeRow Knowledge()
-        => KnowledgeRow.Create("测试库", null, "embedding-model", 1, "KB0001");
+    private static AiKnowledgeBase Knowledge()
+        => AiKnowledgeBase.Create("测试库", null, "embedding-model", 1, "KB0001");
 }

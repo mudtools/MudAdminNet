@@ -5,7 +5,6 @@ using FreeSql;
 
 using Microsoft.Extensions.Logging;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
@@ -131,9 +130,9 @@ public sealed partial class AiCitationBinder(
         {
             return new Dictionary<long, AiKnowledgeChunkPosition>();
         }
-        var rows = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow>()
+        var rows = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase>()
             .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
-            .InnerJoin<AiKnowledgeRow>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
+            .InnerJoin<AiKnowledgeBase>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
             // 正文为空的一律不可引用：纯图形/空表占位块的内容是机器描述，
             // 让它变成可核查引用等于把模型的话伪装成原文。与检索侧构建引用的过滤条件保持一致。
             .Where((chunk, document, knowledge) => chunkIds.Contains(chunk.Id)
