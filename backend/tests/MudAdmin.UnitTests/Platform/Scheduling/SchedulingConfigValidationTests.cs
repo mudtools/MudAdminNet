@@ -17,8 +17,8 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Attributes;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
-using JobScheduleOptions = MudAdmin.SharedKernel.Options.JobScheduleOptions;
+
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
@@ -33,7 +33,7 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 合法配置应通过校验()
     {
-        var result = _validator.Validate(null, new SchedulingOptions
+        var result = _validator.Validate(null, new MudAdmin.SharedKernel.Options.SchedulingOptions
         {
             Jobs =
             [
@@ -48,7 +48,7 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 非法Cron应拒绝启动()
     {
-        var result = _validator.Validate(null, new SchedulingOptions
+        var result = _validator.Validate(null, new MudAdmin.SharedKernel.Options.SchedulingOptions
         {
             Jobs = [new JobScheduleOptions { Name = "a", Type = "jobA", Cron = "每天三点半" }]
         });
@@ -60,7 +60,7 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 同一执行器重复注册应拒绝()
     {
-        var result = _validator.Validate(null, new SchedulingOptions
+        var result = _validator.Validate(null, new MudAdmin.SharedKernel.Options.SchedulingOptions
         {
             Jobs =
             [
@@ -76,7 +76,7 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 触发器键重复应拒绝()
     {
-        var result = _validator.Validate(null, new SchedulingOptions
+        var result = _validator.Validate(null, new MudAdmin.SharedKernel.Options.SchedulingOptions
         {
             Jobs =
             [
@@ -92,7 +92,7 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 负重试与零间隔应拒绝()
     {
-        var result = _validator.Validate(null, new SchedulingOptions
+        var result = _validator.Validate(null, new MudAdmin.SharedKernel.Options.SchedulingOptions
         {
             Jobs =
             [
@@ -111,17 +111,17 @@ public class SchedulingConfigValidationTests
     [Fact]
     public void 节级与任务级非法字段应逐条命中错误文案()
     {
-        var cases = new (string Label, SchedulingOptions Options, string Expected)[]
+        var cases = new (string Label, MudAdmin.SharedKernel.Options.SchedulingOptions Options, string Expected)[]
         {
-            ("InstanceId 缺失", new SchedulingOptions { InstanceId = "" }, "InstanceId"),
-            ("InstanceId 超长", new SchedulingOptions { InstanceId = new string('x', 129) }, "InstanceId"),
-            ("SchedulerName 缺失", new SchedulingOptions { SchedulerName = "" }, "SchedulerName"),
-            ("TablePrefix 非法", new SchedulingOptions { TablePrefix = "1abc" }, "TablePrefix"),
-            ("ThreadCount 越界", new SchedulingOptions { ThreadCount = 0 }, "ThreadCount=0"),
-            ("任务类型缺失", new SchedulingOptions { Jobs = [new JobScheduleOptions { Name = "n" }] }, ".Type"),
-            ("任务名缺失", new SchedulingOptions { Jobs = [new JobScheduleOptions { Type = "jobA" }] }, ".Name"),
+            ("InstanceId 缺失", new MudAdmin.SharedKernel.Options.SchedulingOptions { InstanceId = "" }, "InstanceId"),
+            ("InstanceId 超长", new MudAdmin.SharedKernel.Options.SchedulingOptions { InstanceId = new string('x', 129) }, "InstanceId"),
+            ("SchedulerName 缺失", new MudAdmin.SharedKernel.Options.SchedulingOptions { SchedulerName = "" }, "SchedulerName"),
+            ("TablePrefix 非法", new MudAdmin.SharedKernel.Options.SchedulingOptions { TablePrefix = "1abc" }, "TablePrefix"),
+            ("ThreadCount 越界", new MudAdmin.SharedKernel.Options.SchedulingOptions { ThreadCount = 0 }, "ThreadCount=0"),
+            ("任务类型缺失", new MudAdmin.SharedKernel.Options.SchedulingOptions { Jobs = [new JobScheduleOptions { Name = "n" }] }, ".Type"),
+            ("任务名缺失", new MudAdmin.SharedKernel.Options.SchedulingOptions { Jobs = [new JobScheduleOptions { Type = "jobA" }] }, ".Name"),
             ("名称超长",
-                new SchedulingOptions
+                new MudAdmin.SharedKernel.Options.SchedulingOptions
                 {
                     Jobs =
                     [

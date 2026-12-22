@@ -21,10 +21,11 @@ using MudAdmin.Domain.System;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Domain;
 
-using LoginUser = MudAdmin.Api.Contracts.Models.LoginUser;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.Domain.AI;
+
+using MudAdmin.Api.Contracts.Models;
 
 namespace MudAdmin.IntegrationTests.Ai;
 

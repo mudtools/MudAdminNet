@@ -28,9 +28,9 @@ using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
-using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
-
 using MudAdmin.UnitTests.Testing;
+using MudAdmin.SharedKernel.Options;
+
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
