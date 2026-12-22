@@ -141,6 +141,8 @@
   },
   "citation": {
     "title": "引用片段",
+    "label": "引用 {index} · {file}",
+    "labelWithoutFile": "引用 {index}",
     "meta": "{knowledge} · {file} · 第 {chunk} 段",
     "score": "原始相关度",
     "openFile": "打开原文",

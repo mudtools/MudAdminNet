@@ -30,16 +30,28 @@ function mountMarkdown(props: Record<string, unknown> = {}) {
 }
 
 describe('ChatMarkdown 引用角标', () => {
-  it('citations 到位后渲染角标，点击按 0 基下标上抛', async () => {
+  it('citations 到位后渲染角标，带编号+文件名的 aria-label，点击按 1 基编号上抛', async () => {
     const wrapper = mountMarkdown({ citations: [makeCitation()] });
     await flushPromises();
 
     const cite = wrapper.find('.mud-md-cite');
     expect(cite.exists()).toBe(true);
     expect(cite.text()).toBe('1');
+    expect(cite.attributes('aria-label')).toBe('引用 1 · 制度.txt');
 
     await cite.trigger('click');
-    expect(wrapper.emitted('citationClick')?.[0]).toEqual([0]);
+    expect(wrapper.emitted('citationClick')?.[0]).toEqual([1]);
+  });
+
+  it('文件名缺失时 aria-label 只保留编号', async () => {
+    const wrapper = mountMarkdown({
+      citations: [makeCitation({ fileName: '' })],
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.mud-md-cite').attributes('aria-label')).toBe(
+      '引用 1',
+    );
   });
 
   it('越界编号保持原文、不生成角标', async () => {
@@ -65,6 +77,18 @@ describe('ChatMarkdown 引用角标', () => {
 
     await wrapper.find('p').trigger('mouseover');
     expect(wrapper.find('.citation-hover-card').exists()).toBe(false);
+  });
+
+  it('悬浮卡「查看详情」按 1 基编号上抛', async () => {
+    const wrapper = mountMarkdown({ citations: [makeCitation()] });
+    await flushPromises();
+
+    await wrapper.find('.mud-md-cite').trigger('mouseover');
+    const detail = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('查看详情'));
+    await detail?.trigger('click');
+    expect(wrapper.emitted('citationClick')?.[0]).toEqual([1]);
   });
 
   it('Esc 关闭悬浮卡', async () => {

@@ -50,7 +50,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  /** 角标点击（index 为 0 基下标，对应 citations 数组元素） */
+  /** 角标点击（index 为 1 基编号 k，与正文 [k] 一致） */
   (event: 'citationClick', index: number): void;
 }>();
 
@@ -63,6 +63,7 @@ const html = ref('');
 
 interface HoverState {
   citation: AiChatCitation;
+  /** 1 基引用编号，与正文 [k] 一致 */
   index: number;
   rect: { bottom: number; left: number; top: number };
 }
@@ -73,6 +74,13 @@ const decorator = createMarkdownDecorator({
   copyText,
   // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
   citationCount: () => props.citations?.length ?? 0,
+  // aria-label 带出编号与文件名（FR-9.1）；文件名缺失时只保留编号。
+  citationLabel: (index) => {
+    const citation = resolveCitation(props.citations ?? [], index);
+    return citation?.fileName
+      ? `引用 ${index} · ${citation.fileName}`
+      : `引用 ${index}`;
+  },
   onCitationClick: (index) => emit('citationClick', index),
   highlight: (code, language) => {
     if (language && Prism.languages[language]) {
@@ -137,7 +145,7 @@ function showHover(el: HTMLElement) {
   const rect = el.getBoundingClientRect();
   hover.value = {
     citation,
-    index: raw - 1,
+    index: raw,
     rect: { bottom: rect.bottom, left: rect.left, top: rect.top },
   };
 }

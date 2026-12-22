@@ -141,6 +141,8 @@
   },
   "citation": {
     "title": "Citation Snippet",
+    "label": "Citation {index} · {file}",
+    "labelWithoutFile": "Citation {index}",
     "meta": "{knowledge} · {file} · Chunk {chunk}",
     "score": "Relevance",
     "openFile": "Open Original",

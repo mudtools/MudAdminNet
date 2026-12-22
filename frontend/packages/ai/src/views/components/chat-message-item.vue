@@ -96,9 +96,9 @@ function submitEdit() {
   emit('editResend', props.item.id, editDraft.value);
 }
 
-/** 正文角标点击（0 基下标）与底部引用列表统一汇总到 openCitation */
+/** 正文角标点击（index 为 1 基编号 k）与底部引用列表统一汇总到 openCitation */
 function openCitationByIndex(index: number) {
-  const citation = resolveCitation(props.item.citations, index + 1);
+  const citation = resolveCitation(props.item.citations, index);
   if (citation) {
     emit('openCitation', citation);
   }

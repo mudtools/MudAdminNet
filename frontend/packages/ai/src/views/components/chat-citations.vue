@@ -1,30 +1,37 @@
 <script setup lang="ts">
 import type { AiChatCitation } from '@mud/contracts/ai';
 
+import { computed } from 'vue';
+
 import { FileSearchOutlined, FileTextOutlined } from '@antdv-next/icons';
 import { formatCitationScore } from '@mud/core/ai';
 import { Button, Tag } from 'antdv-next';
 
 import HighlightedSnippet from './highlighted-snippet.vue';
 
-defineProps<{
+const props = defineProps<{
   citations: AiChatCitation[];
 }>();
 
 const emit = defineEmits<{
   open: [citation: AiChatCitation];
 }>();
+
+/** FR-8.4：空片段（后端已过滤，前端兜底）不渲染来源项 */
+const visibleCitations = computed(() =>
+  props.citations.filter((item) => item.snippet.trim().length > 0),
+);
 </script>
 
 <template>
-  <div class="mt-3 w-full">
+  <div v-if="visibleCitations.length" class="mt-3 w-full">
     <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">
       <FileSearchOutlined />
-      <span>引用来源 · {{ citations.length }}</span>
+      <span>引用来源 · {{ visibleCitations.length }}</span>
     </div>
     <div class="grid gap-2 sm:grid-cols-2">
       <Button
-        v-for="citation in citations"
+        v-for="citation in visibleCitations"
         :key="`${citation.knowledgeId}-${citation.documentId}-${citation.chunkId}`"
         class="h-auto! w-full! rounded-md! px-3! py-2! text-left!"
         :title="citation.snippet"

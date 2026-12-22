@@ -21,9 +21,17 @@ vi.mock('@/adapters/mobile-ui', () => ({
 
 vi.mock('@mud/markdown/vue', () => ({
   MarkdownContent: defineComponent({
-    props: ['citations', 'content'],
+    // citationLabel 是真实组件透传给装饰器的角标可读名称，测试需声明以免属性穿透告警
+    props: ['citationLabel', 'citations', 'content'],
     emits: ['citationClick'],
-    setup(props: { citations?: AiChatCitation[]; content: string }, { emit }) {
+    setup(
+      props: {
+        citationLabel?: (index: number) => string;
+        citations?: AiChatCitation[];
+        content: string;
+      },
+      { emit },
+    ) {
       return () =>
         h('div', { class: 'md-content' }, [
           props.content,
@@ -32,8 +40,9 @@ vi.mock('@mud/markdown/vue', () => ({
             h(
               'button',
               {
+                'aria-label': props.citationLabel?.(index + 1),
                 class: 'md-cite-stub',
-                onClick: () => emit('citationClick', index),
+                onClick: () => emit('citationClick', index + 1),
               },
               `[${index + 1}]`,
             ),
@@ -329,8 +338,34 @@ describe('AiChatMessageArea', () => {
       expect(root.querySelectorAll('.md-cite-stub')).toHaveLength(2),
     );
     const cites = [...root.querySelectorAll('.md-cite-stub')];
+    expect(must(cites[0]).getAttribute('aria-label')).toBe('引用 1 · 制度.pdf');
     must(cites[1]).dispatchEvent(new Event('click'));
     expect(handlers.onOpenCitation).toHaveBeenCalledWith(second);
+  });
+
+  it('空片段引用不渲染可点击来源', async () => {
+    const blank: AiChatCitation = {
+      chunkId: 'c1',
+      documentId: 7,
+      fileName: '占位.pdf',
+      knowledgeId: 3,
+      snippet: '   ',
+    } as unknown as AiChatCitation;
+    const { root } = await mount(
+      {
+        messages: [
+          {
+            citations: [blank],
+            content: '回答',
+            id: 'a1',
+            role: 'assistant',
+          },
+        ],
+      },
+      {},
+    );
+    expect(root.querySelector('.ai-citations')).toBeNull();
+    expect(root.querySelector('.ai-citation')).toBeNull();
   });
 
   it('暴露的滚动方法：非强制时尊重用户上翻，强制时拉到底', async () => {
