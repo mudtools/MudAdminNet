@@ -6,10 +6,12 @@
  */
 import type { AiChatCitation } from '@mud/contracts/ai';
 
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 
 import { formatCitationScore } from '@mud/core/ai';
+import { IconifyIcon } from '@mud/ui/icons';
 
+import { copyText } from '../clipboard';
 import HighlightedSnippet from './highlighted-snippet.vue';
 
 const props = defineProps<{
@@ -44,6 +46,32 @@ const style = computed(() => {
 });
 
 const scoreText = computed(() => formatCitationScore(props.citation.score));
+
+const copied = ref(false);
+let copyResetTimer: number | undefined;
+
+async function copySnippet() {
+  try {
+    await copyText(props.citation.snippet);
+    copied.value = true;
+  } catch {
+    copied.value = false;
+    return;
+  }
+  if (copyResetTimer !== undefined) {
+    window.clearTimeout(copyResetTimer);
+  }
+  copyResetTimer = window.setTimeout(() => {
+    copyResetTimer = undefined;
+    copied.value = false;
+  }, 1500);
+}
+
+onBeforeUnmount(() => {
+  if (copyResetTimer !== undefined) {
+    window.clearTimeout(copyResetTimer);
+  }
+});
 </script>
 
 <template>
@@ -64,20 +92,31 @@ const scoreText = computed(() => formatCitationScore(props.citation.score));
       片段 {{ citation.chunkNo }} · 原始相关度 {{ scoreText }}
     </div>
     <div
-      class="line-clamp-3 rounded border border-amber-200/60 bg-amber-50/60 p-2 text-xs leading-5 break-words dark:border-amber-500/30 dark:bg-amber-500/10"
+      class="max-h-[78px] overflow-y-auto rounded border border-amber-200/60 bg-amber-50/60 p-2 text-xs leading-5 break-words whitespace-pre-wrap dark:border-amber-500/30 dark:bg-amber-500/10"
     >
       <HighlightedSnippet
         :ranges="citation.highlightRanges"
         :text="citation.snippet"
       />
     </div>
-    <button
-      class="text-primary mt-1.5 cursor-pointer text-xs hover:underline"
-      type="button"
-      @click="emit('detail')"
-    >
-      查看详情
-    </button>
+    <div class="mt-1.5 flex items-center gap-3 text-xs">
+      <button
+        class="text-primary inline-flex cursor-pointer items-center gap-1 hover:underline"
+        type="button"
+        @click="emit('detail')"
+      >
+        <IconifyIcon class="size-3.5" icon="lucide:eye" />
+        查看详情
+      </button>
+      <button
+        class="text-primary inline-flex cursor-pointer items-center gap-1 hover:underline"
+        type="button"
+        @click="copySnippet"
+      >
+        <IconifyIcon :icon="copied ? 'lucide:check' : 'lucide:copy'" class="size-3.5" />
+        {{ copied ? '已复制' : '复制' }}
+      </button>
+    </div>
   </div>
 </template>
 

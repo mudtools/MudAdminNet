@@ -6,6 +6,20 @@ import { describe, expect, it, vi } from 'vitest';
 
 import ChatMarkdown from '../chat-markdown.vue';
 
+vi.mock('@mud/ui/icons', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    IconifyIcon: defineComponent({
+      name: 'IconifyIcon',
+      inheritAttrs: false,
+      props: { icon: String },
+      setup(props, { attrs }) {
+        return () => h('i', { ...attrs, 'data-icon': props.icon });
+      },
+    }),
+  };
+});
+
 function makeCitation(overrides: Partial<AiChatCitation> = {}): AiChatCitation {
   return {
     chunkId: 'c1',
