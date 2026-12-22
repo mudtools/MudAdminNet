@@ -56,6 +56,10 @@ const emit = defineEmits<{
 
 /** 角标选择器：与 @mud/markdown 装饰器输出的 class 保持一致 */
 const CITE_SELECTOR = '.mud-md-cite';
+/** 悬浮卡根节点选择器：焦点落入卡片内时不收起 */
+const HOVER_CARD_SELECTOR = '.citation-hover-card';
+/** 移出角标后的宽限期，覆盖移向卡片时的空隙与路径 */
+const HIDE_DELAY_MS = 180;
 
 const renderer = createChatMarkdown();
 const container = ref<HTMLElement>();
@@ -119,7 +123,26 @@ function resolveTruncatedFenceLine(): number | undefined {
   return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
 }
 
+let hideTimer: number | undefined;
+
+function cancelHide() {
+  if (hideTimer !== undefined) {
+    window.clearTimeout(hideTimer);
+    hideTimer = undefined;
+  }
+}
+
+/** 延迟收起：给指针从角标移到悬浮卡预留宽限期 */
+function scheduleHide() {
+  cancelHide();
+  hideTimer = window.setTimeout(() => {
+    hideTimer = undefined;
+    hideHover();
+  }, HIDE_DELAY_MS);
+}
+
 function hideHover() {
+  cancelHide();
   hover.value = null;
 }
 
@@ -153,24 +176,26 @@ function showHover(el: HTMLElement) {
 function handleMouseOver(event: MouseEvent) {
   const el = resolveHoverTarget(event);
   if (!el) {
-    hideHover();
+    scheduleHide();
     return;
   }
+  cancelHide();
   showHover(el);
 }
 
 function handleFocusIn(event: FocusEvent) {
   const el = resolveHoverTarget(event);
   if (el) {
+    cancelHide();
     showHover(el);
   }
 }
 
-/** 焦点仍在角标内（连续 Tab 多个角标）时不收起 */
+/** 焦点仍在角标或悬浮卡内（连续 Tab / 点「查看详情」）时不收起 */
 function handleFocusOut(event: FocusEvent) {
   const next =
     event.relatedTarget instanceof Element
-      ? event.relatedTarget.closest(CITE_SELECTOR)
+      ? event.relatedTarget.closest(`${CITE_SELECTOR}, ${HOVER_CARD_SELECTOR}`)
       : null;
   if (!next) {
     hideHover();
@@ -211,6 +236,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  cancelHide();
   scheduler.cancel();
   decorator.dispose();
   window.removeEventListener('keydown', handleKeyDown);
@@ -218,21 +244,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    ref="container"
-    class="chat-markdown min-w-0"
-    @focusin="handleFocusIn"
-    @focusout="handleFocusOut"
-    @mouseleave="hideHover"
-    @mouseover="handleMouseOver"
-    v-html="html"
-  ></div>
-  <CitationHoverCard
-    v-if="hover"
-    :citation="hover.citation"
-    :rect="hover.rect"
-    @detail="handleDetail"
-  />
+  <div>
+    <div
+      ref="container"
+      class="chat-markdown min-w-0"
+      @focusin="handleFocusIn"
+      @focusout="handleFocusOut"
+      @mouseleave="scheduleHide"
+      @mouseover="handleMouseOver"
+      v-html="html"
+    ></div>
+    <CitationHoverCard
+      v-if="hover"
+      :citation="hover.citation"
+      :rect="hover.rect"
+      @detail="handleDetail"
+      @focusin="cancelHide"
+      @mouseenter="cancelHide"
+      @mouseleave="scheduleHide"
+    />
+  </div>
 </template>
 
 <style scoped>

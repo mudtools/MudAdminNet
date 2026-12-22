@@ -2,9 +2,23 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import ChatMarkdown from '../chat-markdown.vue';
+
+vi.mock('@mud/ui/icons', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    IconifyIcon: defineComponent({
+      name: 'IconifyIcon',
+      inheritAttrs: false,
+      props: { icon: String },
+      setup(props, { attrs }) {
+        return () => h('i', { ...attrs, 'data-icon': props.icon });
+      },
+    }),
+  };
+});
 
 function makeCitation(overrides: Partial<AiChatCitation> = {}): AiChatCitation {
   return {
@@ -65,18 +79,48 @@ describe('ChatMarkdown 引用角标', () => {
     expect(wrapper.text()).toContain('[9]');
   });
 
-  it('悬浮角标显示预览卡，移出后收起', async () => {
-    const wrapper = mountMarkdown({ citations: [makeCitation()] });
-    await flushPromises();
+  it('悬浮角标显示预览卡，移出后延迟收起', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = mountMarkdown({ citations: [makeCitation()] });
+      await flushPromises();
 
-    await wrapper.find('.mud-md-cite').trigger('mouseover');
-    const card = wrapper.find('.citation-hover-card');
-    expect(card.exists()).toBe(true);
-    expect(card.text()).toContain('规章知识库');
-    expect(card.text()).toContain('0.8123');
+      await wrapper.find('.mud-md-cite').trigger('mouseover');
+      const card = wrapper.find('.citation-hover-card');
+      expect(card.exists()).toBe(true);
+      expect(card.text()).toContain('规章知识库');
+      expect(card.text()).toContain('0.8123');
 
-    await wrapper.find('p').trigger('mouseover');
-    expect(wrapper.find('.citation-hover-card').exists()).toBe(false);
+      await wrapper.find('p').trigger('mouseover');
+      // 宽限期内仍保留，给指针移入卡片预留时间
+      expect(wrapper.find('.citation-hover-card').exists()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wrapper.find('.citation-hover-card').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('指针移入悬浮卡不收起，离开卡片后延迟收起', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = mountMarkdown({ citations: [makeCitation()] });
+      await flushPromises();
+
+      await wrapper.find('.mud-md-cite').trigger('mouseover');
+      await wrapper.find('p').trigger('mouseover');
+      await wrapper.find('.citation-hover-card').trigger('mouseenter');
+
+      await vi.advanceTimersByTimeAsync(300);
+      expect(wrapper.find('.citation-hover-card').exists()).toBe(true);
+
+      await wrapper.find('.citation-hover-card').trigger('mouseleave');
+      await vi.advanceTimersByTimeAsync(200);
+      expect(wrapper.find('.citation-hover-card').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('悬浮卡「查看详情」按 1 基编号上抛', async () => {
