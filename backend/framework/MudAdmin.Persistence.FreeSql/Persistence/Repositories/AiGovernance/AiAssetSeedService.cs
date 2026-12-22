@@ -21,7 +21,7 @@ public sealed partial class AiAssetSeedService(
     ISysAiProviderModelPresetRepository presetRepository,
     IAiModelCatalog modelCatalog,
     IIdGenerator idGenerator,
-    IUnitOfWork unitOfWork,
+    MudAdmin.Api.Contracts.Persistence.IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     ILogger<AiAssetSeedService> logger)
 {

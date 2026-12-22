@@ -61,7 +61,7 @@ public static class PersistenceServiceCollectionExtensions
         }
 
         // 持久化端口：工作单元 + 唯一 id + 按聚合仓储
-        services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
+        services.AddScoped<MudAdmin.Api.Contracts.Persistence.IUnitOfWork, FreeSqlUnitOfWork>();
         services.AddSingleton<IIdGenerator, SnowflakeIdGenerator>();
         services.AddScoped<ISysConfigRepository, SysConfigRepository>();
         services.AddScoped<ISysDictTypeRepository, SysDictTypeRepository>();

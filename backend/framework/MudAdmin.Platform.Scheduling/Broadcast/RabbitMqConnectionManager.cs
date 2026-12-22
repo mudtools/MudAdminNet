@@ -9,10 +9,10 @@ namespace MudAdmin.Platform.Scheduling.Broadcast;
 /// 避免两条重连链路并存后静默漂移。
 /// </summary>
 public sealed partial class RabbitMqConnectionManager(
-    IOptions<SchedulingOptions> scheduling,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> scheduling,
     ILogger<RabbitMqConnectionManager> logger) : IDisposable
 {
-    /// <summary>广播连接参数：单一绑定点在 SchedulingOptions.Broadcast（配置节 Scheduling:Broadcast）</summary>
+    /// <summary>广播连接参数：单一绑定点在 MudAdmin.SharedKernel.Options.SchedulingOptions.Broadcast（配置节 Scheduling:Broadcast）</summary>
     private BroadcastRabbitMqOptions options => scheduling.Value.Broadcast;
 
     private readonly object _gate = new();

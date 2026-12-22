@@ -11,9 +11,9 @@ namespace MudAdmin.Platform.Scheduling.Composition;
 /// 只校验本节的取值范围与 JobKey/TriggerKey 唯一性；执行器名是否存在由 JobSchedulerBootstrap 记录警告并按契约跳过。
 /// 失败即拒绝启动（与 ConfigConsistencyValidator 的"宁可起不来也不静默失效"取向一致）。
 /// </summary>
-public sealed class SchedulingOptionsValidator : IValidateOptions<SchedulingOptions>
+public sealed class SchedulingOptionsValidator : IValidateOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>
 {
-    public ValidateOptionsResult Validate(string? name, SchedulingOptions options)
+    public ValidateOptionsResult Validate(string? name, MudAdmin.SharedKernel.Options.SchedulingOptions options)
     {
         var errors = new List<string>();
         // 具名选项（合并执行端按切片名注册）用切片名定位错误；非具名解析回落到 Scheduling
@@ -26,7 +26,7 @@ public sealed class SchedulingOptionsValidator : IValidateOptions<SchedulingOpti
     }
 
     /// <summary>节级字段校验：实例标识/调度器名/表前缀/线程池</summary>
-    private static void ValidateSection(SchedulingOptions options, string section, List<string> errors)
+    private static void ValidateSection(MudAdmin.SharedKernel.Options.SchedulingOptions options, string section, List<string> errors)
     {
         if (string.IsNullOrWhiteSpace(options.InstanceId) || options.InstanceId.Length > 128)
         {

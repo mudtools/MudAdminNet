@@ -13,7 +13,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 /// </summary>
 internal sealed partial class SchedulingInstanceHeartbeat(
     IInstanceRegistry registry,
-    IOptions<SchedulingOptions> options,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options,
     ILogger<SchedulingInstanceHeartbeat> logger) : InstanceHeartbeatLoop(registry)
 {
     // 管理端固定 api；执行端用 InstanceRole 区分（JobWorker=worker / AiWorker=ai-worker），未配置回落 worker

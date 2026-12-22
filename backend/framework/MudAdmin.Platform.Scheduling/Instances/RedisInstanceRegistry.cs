@@ -15,7 +15,7 @@ namespace MudAdmin.Platform.Scheduling.Instances;
 /// </summary>
 public sealed class RedisInstanceRegistry(
     ICacheStore cache,
-    IOptions<SchedulingOptions> options,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options,
     TimeProvider timeProvider) : IInstanceRegistry
 {
     /// <summary>实例全集集合键</summary>

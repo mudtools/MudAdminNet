@@ -18,7 +18,7 @@ public static class MultiSchedulerExtensions
         foreach (var runtime in runtimes)
         {
             var section = configuration.GetSection(runtime.SectionName);
-            var options = section.Get<SchedulingOptions>() ?? new SchedulingOptions();
+            var options = section.Get<MudAdmin.SharedKernel.Options.SchedulingOptions>() ?? new MudAdmin.SharedKernel.Options.SchedulingOptions();
             // 任务清单唯一来源：切片节
             var jobsSection = configuration.GetSection(runtime.JobsSection);
             if (!jobsSection.Exists())
@@ -58,10 +58,10 @@ public static class MultiSchedulerExtensions
         SchedulingCoreRegistrations.AddSemantics(services,
             registry.All.Values.Select(static descriptor => descriptor.JobType));
 
-        // 主切片：默认 IOptions<SchedulingOptions> 指向它（供 SchemaInitializer 与非命名解析）
+        // 主切片：默认 IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> 指向它（供 SchemaInitializer 与非命名解析）
         var primary = parsed[0];
-        services.Configure<SchedulingOptions>(configuration.GetSection(primary.Runtime.SectionName));
-        services.PostConfigure<SchedulingOptions>(configured =>
+        services.Configure<MudAdmin.SharedKernel.Options.SchedulingOptions>(configuration.GetSection(primary.Runtime.SectionName));
+        services.PostConfigure<MudAdmin.SharedKernel.Options.SchedulingOptions>(configured =>
         {
             configured.UseAdoStore = primary.UseAdoStore;
             configured.ConnectionString = primary.ConnectionString ?? string.Empty;
@@ -72,7 +72,7 @@ public static class MultiSchedulerExtensions
         if (primary.UseAdoStore)
         {
             services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
-                sp.GetRequiredService<IOptions<SchedulingOptions>>(),
+                sp.GetRequiredService<IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>>(),
                 configuration,
                 sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
                 sp.GetServices<SchedulerMirror>()));
@@ -80,7 +80,7 @@ public static class MultiSchedulerExtensions
 
         foreach (var p in parsed)
         {
-            services.Configure<SchedulingOptions>(p.Runtime.SectionName,
+            services.Configure<MudAdmin.SharedKernel.Options.SchedulingOptions>(p.Runtime.SectionName,
                 configuration.GetSection(p.Runtime.SectionName));
 
             services.AddQuartz(p.Options.SchedulerName, q => QuartzStoreConfigurator.Configure(
@@ -153,7 +153,7 @@ public static class MultiSchedulerExtensions
     }
 
     /// <summary>心跳装配：Redis 注册表下每切片各注册一条（worker / ai-worker），Single 下固定本机主切片。</summary>
-    private static void RegisterHeartbeat(IServiceCollection services, SchedulingOptions primary,
+    private static void RegisterHeartbeat(IServiceCollection services, MudAdmin.SharedKernel.Options.SchedulingOptions primary,
         IReadOnlyList<ParsedRuntime> parsed)
     {
         if (string.Equals(primary.InstanceRegistry, "Redis", StringComparison.OrdinalIgnoreCase))
@@ -178,7 +178,7 @@ public static class MultiSchedulerExtensions
 
     private sealed record ParsedRuntime(
         JobSchedulerRuntime Runtime,
-        SchedulingOptions Options,
+        MudAdmin.SharedKernel.Options.SchedulingOptions Options,
         string? ConnectionString,
         string Provider,
         bool UseAdoStore,

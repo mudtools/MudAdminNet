@@ -14,4 +14,3 @@ global using MudAdmin.SharedKernel.Attributes;
 global using MudAdmin.SharedKernel.Domain;
 global using MudAdmin.SharedKernel.Exceptions;
 global using MudAdmin.SharedKernel.Options;
-global using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;

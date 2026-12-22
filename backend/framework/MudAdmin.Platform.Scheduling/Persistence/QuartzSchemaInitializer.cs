@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling.Persistence;
 /// 因此镜像各前缀的表必须在此组件枚举补齐，不能靠更晚执行的 HostedService。
 /// </summary>
 public sealed partial class QuartzSchemaInitializer(
-    IOptions<SchedulingOptions> schedulingOptions,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> schedulingOptions,
     IConfiguration configuration,
     ILogger<QuartzSchemaInitializer> logger,
     IEnumerable<SchedulerMirror>? mirrors = null) : IHostedService
