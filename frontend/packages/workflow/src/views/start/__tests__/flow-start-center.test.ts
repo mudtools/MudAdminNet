@@ -78,7 +78,13 @@ vi.mock('@mud/ui/business', async () => {
   const { defineComponent, h } = await import('vue');
   const Page = defineComponent({
     name: 'MockPage',
-    props: ['title', 'description', 'icon', 'contentClass', 'autoContentHeight'],
+    props: [
+      'title',
+      'description',
+      'icon',
+      'contentClass',
+      'autoContentHeight',
+    ],
     setup(props: any, { slots }: any) {
       return () =>
         h('div', [
