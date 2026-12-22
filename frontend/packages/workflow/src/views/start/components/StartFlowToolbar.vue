@@ -1,6 +1,6 @@
 ﻿<!--
-  发起中心工具栏（纯展示）：搜索框与分类 Tab（超出折叠）。
-  状态统计入口已上移至页头 extra 区，由发起中心在 Page 中渲染。
+  发起中心工具栏（纯展示）：左侧分类 Tab（超出折叠），右侧搜索框与搜索按钮。
+  状态统计入口在页头 extra 区，由发起中心在 Page 中渲染。
 -->
 <script setup lang="ts">
 import type { StartCategoryTab } from '../composables/use-start-catalog.js';
@@ -26,21 +26,15 @@ const visibleTabs = computed(() =>
   expanded.value ? props.tabs : props.tabs.slice(0, 8),
 );
 const canExpand = computed(() => props.tabs.length > 8);
+
+/** 点击搜索按钮：应用当前输入过滤（过滤本身已随输入实时生效） */
+function onSearch() {
+  emit('update:keyword', props.keyword);
+}
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <Input
-      :value="keyword"
-      allow-clear
-      class="max-w-xs"
-      placeholder="搜索流程 / 表单 / 编码 / 分类"
-      @update:value="emit('update:keyword', $event)"
-    >
-      <template #prefix>
-        <SearchOutlined />
-      </template>
-    </Input>
+  <div class="flex flex-wrap items-center gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <button
         v-for="tab in visibleTabs"
@@ -61,6 +55,20 @@ const canExpand = computed(() => props.tabs.length > 8);
         {{ expanded ? '收起' : '更多' }}
         <DownOutlined />
       </Button>
+    </div>
+    <div class="ml-auto flex items-center gap-2">
+      <Input
+        :value="keyword"
+        allow-clear
+        class="w-64"
+        placeholder="搜索流程 / 表单 / 编码 / 分类"
+        @update:value="emit('update:keyword', $event)"
+      >
+        <template #prefix>
+          <SearchOutlined />
+        </template>
+      </Input>
+      <Button type="primary" @click="onSearch">搜索</Button>
     </div>
   </div>
 </template>
