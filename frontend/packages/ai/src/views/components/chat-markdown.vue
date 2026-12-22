@@ -52,6 +52,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 角标点击（index 为 1 基编号 k，与正文 [k] 一致） */
   (event: 'citationClick', index: number): void;
+  /** 悬浮卡「查看详情」（index 为 1 基编号 k） */
+  (event: 'citationDetail', index: number): void;
 }>();
 
 /** 角标选择器：与 @mud/markdown 装饰器输出的 class 保持一致 */
@@ -214,7 +216,7 @@ function handleDetail() {
     return;
   }
   hideHover();
-  emit('citationClick', current.index);
+  emit('citationDetail', current.index);
 }
 
 watch(

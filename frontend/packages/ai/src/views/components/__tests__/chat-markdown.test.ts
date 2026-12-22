@@ -132,7 +132,7 @@ describe('ChatMarkdown 引用角标', () => {
       .findAll('button')
       .find((button) => button.text().includes('查看详情'));
     await detail?.trigger('click');
-    expect(wrapper.emitted('citationClick')?.[0]).toEqual([1]);
+    expect(wrapper.emitted('citationDetail')?.[0]).toEqual([1]);
   });
 
   it('Esc 关闭悬浮卡', async () => {

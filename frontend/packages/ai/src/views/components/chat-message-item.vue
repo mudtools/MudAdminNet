@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiChatBubble } from '@mud/core/ai';
 
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 
 import {
   CheckOutlined,
@@ -49,6 +49,8 @@ const emit = defineEmits<{
 const copied = ref(false);
 const copyFailed = ref(false);
 const editing = ref(false);
+const rootRef = ref<HTMLElement>();
+const citationsRef = ref<{ focusCitation: (index: number) => void }>();
 const editDraft = ref('');
 const editRef = ref<{ focus: () => void }>();
 
@@ -96,8 +98,44 @@ function submitEdit() {
   emit('editResend', props.item.id, editDraft.value);
 }
 
-/** 正文角标点击（index 为 1 基编号 k）与底部引用列表统一汇总到 openCitation */
-function openCitationByIndex(index: number) {
+/** 正文角标点击：滚动定位到来源区的对应片段并高亮 */
+function focusCitationCard(index: number) {
+  citationsRef.value?.focusCitation(index);
+}
+
+let citeFlashTimer: number | undefined;
+let citeFlashEl: HTMLElement | null = null;
+
+/** 来源编号点击：回跳并高亮正文中的 [k] 角标 */
+function flashCiteInAnswer(index: number) {
+  const el = rootRef.value?.querySelector<HTMLElement>(
+    `.mud-md-cite[data-cite-index="${index}"]`,
+  );
+  if (!el) {
+    return;
+  }
+  if (citeFlashTimer !== undefined) {
+    window.clearTimeout(citeFlashTimer);
+  }
+  citeFlashEl?.classList.remove('mud-cite-flash');
+  citeFlashEl = el;
+  el.classList.add('mud-cite-flash');
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  citeFlashTimer = window.setTimeout(() => {
+    citeFlashTimer = undefined;
+    citeFlashEl?.classList.remove('mud-cite-flash');
+    citeFlashEl = null;
+  }, 1600);
+}
+
+onBeforeUnmount(() => {
+  if (citeFlashTimer !== undefined) {
+    window.clearTimeout(citeFlashTimer);
+  }
+});
+
+/** 悬浮卡「查看详情」按 1 基编号解析引用并打开详情 */
+function openCitationDetail(index: number) {
   const citation = resolveCitation(props.item.citations, index);
   if (citation) {
     emit('openCitation', citation);
@@ -116,6 +154,7 @@ function handleEditEnter(event: KeyboardEvent) {
 
 <template>
   <div
+    ref="rootRef"
     class="group flex gap-3"
     :class="item.role === 'user' ? 'justify-end' : 'justify-start'"
   >
@@ -226,7 +265,8 @@ function handleEditEnter(event: KeyboardEvent) {
               (item.error || item.reasoning || item.stopped ? '' : '…')
             "
             :streaming="streaming"
-            @citation-click="openCitationByIndex"
+            @citation-click="focusCitationCard"
+            @citation-detail="openCitationDetail"
           />
           <Tag v-if="item.stopped" class="mt-1">已停止生成</Tag>
           <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">
@@ -254,7 +294,9 @@ function handleEditEnter(event: KeyboardEvent) {
 
       <ChatCitations
         v-if="item.role === 'assistant' && item.citations?.length"
+        ref="citationsRef"
         :citations="item.citations"
+        @locate="flashCiteInAnswer"
         @open="(citation) => emit('openCitation', citation)"
       />
 
@@ -316,3 +358,13 @@ function handleEditEnter(event: KeyboardEvent) {
     </span>
   </div>
 </template>
+
+<style scoped>
+/* 来源编号回跳正文时，短暂高亮对应角标 */
+:deep(.mud-md-cite.mud-cite-flash) {
+  background-color: hsl(var(--primary) / 20%);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 20%);
+  transition: background-color 0.2s;
+}
+</style>
