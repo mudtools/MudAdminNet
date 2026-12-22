@@ -74,6 +74,23 @@ vi.mock('@mud/ui/icons', async () => {
     }),
   };
 });
+vi.mock('@mud/ui/business', async () => {
+  const { defineComponent, h } = await import('vue');
+  const Page = defineComponent({
+    name: 'MockPage',
+    props: ['title', 'description', 'icon', 'contentClass', 'autoContentHeight'],
+    setup(props: any, { slots }: any) {
+      return () =>
+        h('div', [
+          props.title,
+          props.description,
+          slots.default?.(),
+          slots.extra?.(),
+        ]);
+    },
+  });
+  return { Page };
+});
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string, props: string[] = []) => ({

@@ -16,6 +16,7 @@ import type { StartStatItem } from './components/StartFlowToolbar.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { Page } from '@mud/ui/business';
 import {
   openBusinessForm,
   readWorkflowStartUsage,
@@ -283,7 +284,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-4">
+  <Page
+    description="从可发起的流程中选择并提交申请，可按分类筛选或用关键词搜索。"
+    icon="icon-[lucide--rocket]"
+    title="发起流程"
+  >
     <Alert
       v-if="loadError"
       :message="loadError"
@@ -301,18 +306,20 @@ onMounted(() => {
       v-else-if="!loadError && items.length === 0"
       description="暂无可发起的流程，请联系管理员配置流程和发起范围"
     />
-    <template v-else-if="!loadError">
-      <StartFlowToolbar
-        v-model:keyword="keyword"
-        :active-tab="activeTab"
-        :stats="stats"
-        :tabs="tabs"
-        :task-list-enabled="Boolean(context.openTaskList)"
-        @select-tab="activeTab = $event"
-        @stat-click="context.openTaskList?.($event)"
-        @update:keyword="keyword = $event"
-      />
-      <div class="mt-4">
+    <div v-else-if="!loadError" class="flex flex-col gap-4">
+      <section class="bg-card border-border rounded-lg border p-4">
+        <StartFlowToolbar
+          v-model:keyword="keyword"
+          :active-tab="activeTab"
+          :stats="stats"
+          :tabs="tabs"
+          :task-list-enabled="Boolean(context.openTaskList)"
+          @select-tab="activeTab = $event"
+          @stat-click="context.openTaskList?.($event)"
+          @update:keyword="keyword = $event"
+        />
+      </section>
+      <section class="bg-card border-border rounded-lg border p-4">
         <StartFlowGrid
           :active-id="selected ? String(selected.definitionId) : undefined"
           :disabled-reason-of="disabledReasonOf"
@@ -320,8 +327,8 @@ onMounted(() => {
           :sections="sections"
           @select="openFlow"
         />
-      </div>
-    </template>
+      </section>
+    </div>
 
     <StartFormDrawer
       :definition="selected"
@@ -336,5 +343,5 @@ onMounted(() => {
       @restart="restartDetail"
       @started="usage = readWorkflowStartUsage(storageNamespace)"
     />
-  </div>
+  </Page>
 </template>
