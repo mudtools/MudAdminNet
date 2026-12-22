@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -51,6 +53,7 @@ internal sealed partial class AiMemoryAugmenter(
             return [];
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var recalls = await retriever.RecallAsync(new AiMemoryRecallRequest(
@@ -59,6 +62,8 @@ internal sealed partial class AiMemoryAugmenter(
                 input.UserContent,
                 Math.Max(1, settings.MaxRecall),
                 settings.MinScore), ct);
+            AiChatMetrics.OnMemoryRecall(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                recalls.Count > 0 ? "hit" : "miss");
             if (recalls.Count == 0)
             {
                 return [];
@@ -87,6 +92,7 @@ internal sealed partial class AiMemoryAugmenter(
         }
         catch (Exception ex)
         {
+            AiChatMetrics.OnMemoryRecall(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, "failed");
             Log.LogMemoryRecallFailed(logger, ex, agent.AgentId);
             return [];
         }

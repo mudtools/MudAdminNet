@@ -182,6 +182,61 @@ public sealed class AiTurnEngineTests
     }
 
     [Fact]
+    public async Task 流式首个非空正文增量只记录一次首token()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session(
+        [
+            new AiModelReasoningDelta("想"),
+            new AiModelTextDelta("你"),
+            new AiModelTextDelta("好")
+        ]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter());
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        var firstToken = Assert.Single(metrics.FirstTokens);
+        Assert.Equal("m1", firstToken.ModelKey);
+        Assert.False(firstToken.Degraded);
+        Assert.True(firstToken.ElapsedMs >= 0);
+    }
+
+    [Fact]
+    public async Task 纯推理流不产生首token样本()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session([new AiModelReasoningDelta("想")]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter());
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        Assert.Empty(sink.TextDeltas);
+        Assert.Empty(metrics.FirstTokens);
+    }
+
+    [Fact]
+    public async Task 降级后首token标签取实际产出模型且标记降级()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => new AiModelStreamSession(null, null, new InvalidOperationException("boom"));
+        runner.Stream["m2"] = () => Session([new AiModelTextDelta("降级回答")]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            fallbackKeys: ["m2"]);
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        var firstToken = Assert.Single(metrics.FirstTokens);
+        Assert.Equal("m2", firstToken.ModelKey);
+        Assert.True(firstToken.Degraded);
+    }
+
+    [Fact]
     public async Task 流式引用改写_下发整体重写帧并携带过滤引用()
     {
         var runner = new FakeRunner();

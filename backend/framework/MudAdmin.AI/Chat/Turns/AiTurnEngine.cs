@@ -250,6 +250,7 @@ internal sealed partial class AiTurnEngine(
         var usageRecorded = false;
         var quotaSettled = false;
         var served = false;
+        var firstTokenRecorded = false;
         IAsyncEnumerator<AiModelStreamEvent>? events = null;
         IAsyncDisposable? raw = null;
         AiTurnPreparation preparation = null!;
@@ -402,6 +403,14 @@ internal sealed partial class AiTurnEngine(
                                 {
                                     served = true;
                                 }
+
+                                // 首 token 口径：引擎入口到首个非空可见正文增量；整轮只记一次
+                                if (!firstTokenRecorded)
+                                {
+                                    AiChatMetrics.OnFirstToken(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                                        plan.Model.ModelKey, plan.DegradedFrom is not null);
+                                    firstTokenRecorded = true;
+                                }
                             }
 
                             break;
@@ -422,6 +431,13 @@ internal sealed partial class AiTurnEngine(
                 if (!ct.IsCancellationRequested)
                 {
                     served = true;
+                }
+
+                if (!firstTokenRecorded)
+                {
+                    AiChatMetrics.OnFirstToken(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                        plan.Model.ModelKey, plan.DegradedFrom is not null);
+                    firstTokenRecorded = true;
                 }
             }
 

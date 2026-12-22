@@ -113,4 +113,63 @@ public sealed class AiMemoryAugmenterTests
 
         Assert.Empty(result);
     }
+
+    [Fact]
+    public async Task 召回命中应记录hit指标()
+    {
+        var retriever = Substitute.For<IAiAgentMemoryRetriever>();
+        retriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+            .Returns([new AiMemoryRecall(1, "偏好", "秘密内容", 0.9)]);
+        var augmenter = Create(retrievers: [retriever]);
+        using var metrics = new AiChatMetricsRecorder();
+
+        await augmenter.AugmentAsync(Agent(), Input(), default);
+
+        var recall = Assert.Single(metrics.Recalls);
+        Assert.Equal("hit", recall.Result);
+        Assert.True(recall.ElapsedMs >= 0);
+    }
+
+    [Fact]
+    public async Task 召回为空应记录miss指标()
+    {
+        var retriever = Substitute.For<IAiAgentMemoryRetriever>();
+        retriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+            .Returns([]);
+        var augmenter = Create(retrievers: [retriever]);
+        using var metrics = new AiChatMetricsRecorder();
+
+        Assert.Empty(await augmenter.AugmentAsync(Agent(), Input(), default));
+
+        Assert.Equal("miss", Assert.Single(metrics.Recalls).Result);
+    }
+
+    [Fact]
+    public async Task 召回异常应记录failed指标并按无记忆继续()
+    {
+        var retriever = Substitute.For<IAiAgentMemoryRetriever>();
+        retriever.RecallAsync(Arg.Any<AiMemoryRecallRequest>(), Arg.Any<CancellationToken>())
+            .Returns<Task<IReadOnlyList<AiMemoryRecall>>>(_ => throw new InvalidOperationException("超时"));
+        var augmenter = Create(retrievers: [retriever]);
+        using var metrics = new AiChatMetricsRecorder();
+
+        Assert.Empty(await augmenter.AugmentAsync(Agent(), Input(), default));
+
+        Assert.Equal("failed", Assert.Single(metrics.Recalls).Result);
+    }
+
+    [Fact]
+    public async Task 预览与开关关闭不应产生召回指标()
+    {
+        var retriever = Substitute.For<IAiAgentMemoryRetriever>();
+        var preview = Create(retrievers: [retriever]);
+        var disabled = Create(retrievers: [retriever],
+            options: new AiOptions { Enabled = true, Memory = new AiMemoryOptions { Enabled = false } });
+        using var metrics = new AiChatMetricsRecorder();
+
+        Assert.Empty(await preview.AugmentAsync(Agent(), Input(preview: true), default));
+        Assert.Empty(await disabled.AugmentAsync(Agent(), Input(), default));
+
+        Assert.Empty(metrics.Recalls);
+    }
 }
