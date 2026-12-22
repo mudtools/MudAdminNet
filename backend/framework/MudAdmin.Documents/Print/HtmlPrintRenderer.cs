@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
-using MigraDocParagraphAlignment = MigraDoc.DocumentObjectModel.ParagraphAlignment;
 
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.SharedKernel.Exceptions;
@@ -82,7 +81,7 @@ internal sealed class HtmlPrintRenderer(
         }
         if (block.Center)
         {
-            paragraph.Format.Alignment = MigraDocParagraphAlignment.Center;
+            paragraph.Format.Alignment = MigraDoc.DocumentObjectModel.ParagraphAlignment.Center;
         }
     }
 
