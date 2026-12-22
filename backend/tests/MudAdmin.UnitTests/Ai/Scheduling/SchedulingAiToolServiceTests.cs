@@ -7,6 +7,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
@@ -621,7 +622,8 @@ public sealed class SchedulingAiToolServiceTests
             Proposals = state ?? new AiToolProposalState(),
             DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
             SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
-            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+            Retrieval = new AiRetrievalLedger()
         };
 
     private static JobInfoVo BuildJob(string name) => new(

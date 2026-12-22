@@ -182,13 +182,68 @@ public sealed class AiResponseFinalizerTests
             request.Answer == "原文"), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task agentic模式_用检索账本按编号重建injected交绑定层()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AiCitationBindRequest>();
+                return new AiCitationBindResult(request.Answer, request.Injected.ToArray());
+            });
+        var finalizer = Create(PassthroughMasker.Instance, [binder]);
+        var ledger = new AiRetrievalLedger();
+        var first = ledger.Register(
+            new AiChatCitation(10, "库A", 20, "甲.md", 30, 2, "片段一", 0.9, "CODE-A"), "片段一", "正文一");
+        var second = ledger.RegisterRead(31, 21, 11, "库B", 3, "乙.md", "CODE-B", "第3节", "正文二");
+
+        var (answer, citations) = await finalizer.FinalizeAnswerAsync(
+            Preparation(retrievalMode: AiRetrievalModes.Agentic), "答案[ID:2]", default, ledger);
+
+        Assert.Equal("答案[ID:2]", answer);
+        Assert.Equal([first.ChunkId, second.ChunkId], citations.Select(citation => citation.ChunkId));
+        Assert.Equal(["库A", "库B"], citations.Select(citation => citation.KnowledgeName));
+        await binder.Received(1).BindAsync(Arg.Is<AiCitationBindRequest>(request =>
+            request.Injected.Count == 2
+            && request.Injected[0].ChunkId == first.ChunkId
+            && request.Injected[1].ChunkId == second.ChunkId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task prefetch模式_忽略检索账本仍用注入引用()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AiCitationBindRequest>();
+                return new AiCitationBindResult(request.Answer, request.Injected.ToArray());
+            });
+        var finalizer = Create(PassthroughMasker.Instance, [binder]);
+        var ledger = new AiRetrievalLedger();
+        ledger.Register(new AiChatCitation(10, "库A", 20, "甲.md", 30, 2, "片段一", 0.9), "片段一", "正文一");
+        var injected = Citations();
+
+        var (_, citations) = await finalizer.FinalizeAnswerAsync(
+            Preparation(retrievalMode: AiRetrievalModes.Prefetch, citationsOverride: injected), "答案", default,
+            ledger);
+
+        Assert.Equal([injected[0].ChunkId], citations.Select(citation => citation.ChunkId));
+        await binder.Received(1).BindAsync(Arg.Is<AiCitationBindRequest>(request =>
+            request.Injected.Count == 1 && request.Injected[0].ChunkId == injected[0].ChunkId),
+            Arg.Any<CancellationToken>());
+    }
+
     private static AiTurnPreparation Preparation(AiPublishedAgent? agentOverride = null,
-        bool citations = false, string? noHitReply = null, IReadOnlyList<AiChatCitation>? citationsOverride = null)
+        bool citations = false, string? noHitReply = null, IReadOnlyList<AiChatCitation>? citationsOverride = null,
+        string? retrievalMode = null)
     {
         var agent = agentOverride ?? Agent();
         var citationList = citationsOverride ?? (citations ? Citations() : []);
         return new AiTurnPreparation("session-1", false, "你好", null, [], agent, null!, "default",
-            [], [], citationList, noHitReply);
+            [], [], citationList, noHitReply, RetrievalMode: retrievalMode ?? AiRetrievalModes.Prefetch);
     }
 
     private static AiPublishedAgent Agent(bool enabledRecommendation = true)

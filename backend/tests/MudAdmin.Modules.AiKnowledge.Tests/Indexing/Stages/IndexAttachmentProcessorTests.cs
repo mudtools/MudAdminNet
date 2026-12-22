@@ -52,7 +52,8 @@ public sealed class IndexAttachmentProcessorTests
         Assert.Equal(900, attachment.OssId);
         Assert.True(attachment.Indexed);
         Assert.Equal("合同.txt", attachment.FileName);
-        Assert.Equal("ai-knowledge-attachment/100/200", captured!.Args()[5]);
+        // WriteAsync(originalName, contentType, length, content, objectKeyPrefix, ct)：前缀在第 5 个实参（索引 4）
+        Assert.Equal("ai-knowledge-attachment/100/200", captured!.Args()[4]);
         Assert.Null(result.Note);
     }
 

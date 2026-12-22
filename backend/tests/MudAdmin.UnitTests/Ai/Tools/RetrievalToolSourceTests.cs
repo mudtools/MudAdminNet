@@ -1,0 +1,274 @@
+using System.Diagnostics.Metrics;
+
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
+
+using NSubstitute;
+
+namespace MudAdmin.UnitTests.Ai.Tools;
+
+/// <summary>
+/// Agentic 检索工具源：模式产出口径、快照裁剪、
+/// LoopGuard 重复调用拦截、字符预算耗尽信封与看门狗提示收敛。
+/// </summary>
+public sealed class RetrievalToolSourceTests
+{
+    private static readonly AiChatCitation Hit = new(1, "库A", 2, "甲.md", 3, 4, "摘要", 0.9, "CODE-A");
+
+    [Fact]
+    public async Task agentic模式_产出四个检索工具()
+    {
+        var source = Create();
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+
+        Assert.Equal(
+        [
+            AiToolCatalog.SearchKnowledgeToolName,
+            AiToolCatalog.ReadChunkToolName,
+            AiToolCatalog.ListDocumentsToolName,
+            AiToolCatalog.GetDocumentOutlineToolName
+        ], functions.Select(item => item.Descriptor.Name));
+    }
+
+    [Fact]
+    public async Task prefetch模式_不产出工具()
+    {
+        var source = Create();
+
+        var functions = await source.GetFunctionsAsync(Context(retrievalMode: AiRetrievalModes.Prefetch),
+            CancellationToken.None);
+
+        Assert.Empty(functions);
+    }
+
+    [Fact]
+    public async Task 部署总闸关闭_不产出工具()
+    {
+        var source = Create(enabled: false);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+
+        Assert.Empty(functions);
+    }
+
+    [Fact]
+    public async Task 未装配文档读取端口_精读与清单降级为不可用错误()
+    {
+        var source = Create(reader: null);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var read = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ReadChunkToolName);
+        var list = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ListDocumentsToolName);
+        var outline = functions.Single(item => item.Descriptor.Name == AiToolCatalog.GetDocumentOutlineToolName);
+
+        var readResult = await read.Function.InvokeAsync(
+            new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 101L });
+        var listResult = await list.Function.InvokeAsync(new AIFunctionArguments());
+        var outlineResult = await outline.Function.InvokeAsync(
+            new AIFunctionArguments { ["documentId"] = 11L });
+
+        Assert.Contains("知识文档读取服务当前不可用", readResult?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("知识文档读取服务当前不可用", listResult?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("知识文档读取服务当前不可用", outlineResult?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 快照裁剪_名单外检索工具不挂载()
+    {
+        var source = Create();
+        var skills = new AiAgentSkillsConfig(["search_knowledge"]);
+
+        var functions = await source.GetFunctionsAsync(Context(skills: skills), CancellationToken.None);
+
+        Assert.Equal([AiToolCatalog.SearchKnowledgeToolName], functions.Select(item => item.Descriptor.Name));
+    }
+
+    [Fact]
+    public async Task 相同问题重复检索_第二次被LoopGuard拦截且不执行()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var source = Create(retriever: retriever);
+        var scope = Scope();
+
+        var first = await InvokeSearchAsync(source, "报销标准", scope);
+        var second = await InvokeSearchAsync(source, "报销标准", scope);
+        var third = await InvokeSearchAsync(source, "报销标准", scope);
+
+        Assert.Contains("\"status\":\"ok\"", first, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"", second, StringComparison.Ordinal);
+        // MaxSameCall=2：同一问题第三次调用直接拦截，不执行检索
+        Assert.Contains("retrieval_repeat_blocked", third, StringComparison.Ordinal);
+        await retriever.Received(2).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 不同问题可多次检索直至轮次预算耗尽()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var source = Create(retriever: retriever);
+        var scope = Scope();
+
+        foreach (var question in new[] { "问题一", "问题二", "问题三", "问题四" })
+        {
+            Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, question, scope,
+                AiAgenticDepths.Low), StringComparison.Ordinal);
+        }
+
+        var blocked = await InvokeSearchAsync(source, "问题五", scope, AiAgenticDepths.Low);
+        Assert.Contains("retrieval_budget_exhausted", blocked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 精读累计字符达上限_后续检索被预算拦截()
+    {
+        var reader = Substitute.For<IAiKnowledgeDocumentReader>();
+        reader.ReadChunkAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiDocumentChunkReadResult?>(new AiDocumentChunkReadResult(
+                101, 11, 1, "库A", 5, "甲.md", "CODE-A", new string('字', 8_000), "第5节", 8, 1, 8_000)));
+        var source = Create(reader: reader);
+        var functions = await source.GetFunctionsAsync(Context(depth: AiAgenticDepths.Low), CancellationToken.None);
+        var read = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ReadChunkToolName);
+
+        var first = await read.Function.InvokeAsync(new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 101L });
+        var second = await read.Function.InvokeAsync(new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 102L });
+        var third = await read.Function.InvokeAsync(new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 103L });
+
+        Assert.Contains("\"status\":\"ok\"", first?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"", second?.ToString(), StringComparison.Ordinal);
+        // low 档 16k 字符预算：两次精读各入账 8k 后耗尽
+        Assert.Contains("retrieval_budget_exhausted", third?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 命中未精读_看门狗提示只出现一次()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var source = Create(retriever: retriever);
+        var scope = Scope();
+
+        var first = await InvokeSearchAsync(source, "问题一", scope);
+        var second = await InvokeSearchAsync(source, "问题二", scope);
+        var third = await InvokeSearchAsync(source, "问题三", scope);
+
+        Assert.Contains("尚未精读", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("尚未精读", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("尚未精读", third, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 完成一轮检索_记录轮次指标并按智能体与深度打标()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var source = Create(retriever: retriever);
+        var scope = Scope();
+        var measurements = new List<(long Value, KeyValuePair<string, object?>[] Tags)>();
+
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, current) =>
+        {
+            if (instrument.Meter.Name == AiKnowledgeMetrics.MeterName
+                && instrument.Name == "retrieval.agentic.round.count")
+            {
+                current.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) => measurements.Add((value, tags.ToArray())));
+        listener.Start();
+        // 仪器可能早于监听器创建（静态初始化顺序），显式启用保证可采集
+        listener.EnableMeasurementEvents(AiKnowledgeMetrics.AgenticRoundCount);
+
+        Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题一", scope));
+        Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题二", scope));
+        // MaxSameCall=2：同一问题第二次仍放行（完成第 2 轮）
+        Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题二", scope));
+        // 相同问题第三次被 LoopGuard 拦截：未完成检索，不得计轮次
+        Assert.Contains("retrieval_repeat_blocked", await InvokeSearchAsync(source, "问题二", scope));
+
+        var rounds = measurements
+            .Where(item => item.Tags.Any(tag => tag.Key == "agentId" && Equals(tag.Value, 1L)))
+            .ToList();
+        Assert.Equal(3, rounds.Count);
+        Assert.All(rounds, item =>
+        {
+            Assert.Equal(1L, item.Value);
+            Assert.Contains(item.Tags, tag => tag.Key == "depth" && Equals(tag.Value, AiAgenticDepths.Medium));
+        });
+    }
+
+    private static async Task<string> InvokeSearchAsync(RetrievalToolSource source, string question,
+        AiTurnToolScope? scope = null, string? depth = AiAgenticDepths.Medium)
+    {
+        var functions = await source.GetFunctionsAsync(Context(scope: scope, depth: depth), CancellationToken.None);
+        var search = functions.Single(item => item.Descriptor.Name == AiToolCatalog.SearchKnowledgeToolName);
+        var result = await search.Function.InvokeAsync(
+            new AIFunctionArguments { ["question"] = question, ["topK"] = null });
+        return result?.ToString() ?? string.Empty;
+    }
+
+    private static AiKnowledgeRetrievalResult Result() => new([], [Hit],
+        [new AiKnowledgeContextBlock(0, "正文")]);
+
+    private static AiToolSourceContext Context(AiTurnToolScope? scope = null,
+        string? retrievalMode = AiRetrievalModes.Agentic,
+        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium) =>
+        new(false, [], skills, false, null, [], null, null, scope ?? Scope(),
+            Knowledge: new AiAgentKnowledgeConfig { RecallEnabled = true },
+            KnowledgeIds: [1],
+            RetrievalMode: retrievalMode,
+            AgenticDepth: depth,
+            AgentId: 1,
+            AgentVersionId: 2);
+
+    private static AiTurnToolScope Scope() => new()
+    {
+        UserId = 7,
+        SessionId = "session",
+        Proposals = new AiToolProposalState(),
+        DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+        SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+        SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+        Retrieval = new AiRetrievalLedger()
+    };
+
+    private static RetrievalToolSource Create(IKnowledgeRetriever? retriever = null,
+        IAiKnowledgeDocumentReader? reader = null, bool enabled = true)
+    {
+        var options = Substitute.For<IOptionsMonitor<AiOptions>>();
+        options.CurrentValue.Returns(new AiOptions
+        {
+            Rag = new AiRagOptions
+            {
+                AgenticRetrievalEnabled = enabled,
+                AgenticMaxRounds = 10
+            },
+            Tools = new AiToolRuntimeOptions { MaxCallsPerTurn = 8 }
+        });
+        var masker = Substitute.For<IAiContentMasker>();
+        masker.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => Task.FromResult(callInfo.ArgAt<string>(0)));
+        return new RetrievalToolSource(
+            retriever is null ? [] : [retriever],
+            reader is null ? [] : [reader],
+            masker,
+            options,
+            NullLogger<RetrievalToolSource>.Instance);
+    }
+}

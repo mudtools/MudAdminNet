@@ -46,7 +46,8 @@ public sealed class AiTurnToolsetBuilderTests
         => new(Preparation().Agent, Preparation().Scope,
             new AiModelDescriptor(1, "m1", "模型", null, "https://example.com", "m1", null, 60, 20, null,
                 SupportsTools: SupportsTools, IsDefault: true),
-            null, AiChatModes.Default, new AiAgentModelParameters(), 8);
+            null, AiChatModes.Default, new AiAgentModelParameters(), 8,
+            AiRetrievalModes.Prefetch, AiAgenticDepths.Medium);
 
     private const bool SupportsTools = false;
 
