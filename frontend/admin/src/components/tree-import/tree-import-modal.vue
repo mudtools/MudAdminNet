@@ -26,13 +26,13 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    /** 导入通道集合：模板下载 + 两条解析 + 两条入库 */
-    api: TreeImportAdapter;
+    /** 导入通道集合：模板下载 + 两条解析 + 两条入库；经 connectedComponent + setData 打开时可不传 */
+    api?: TreeImportAdapter;
     /** 结构名，用于默认文件名 */
     name?: string;
-    title: string;
+    title?: string;
   }>(),
-  { name: '' },
+  { name: '', title: '' },
 );
 
 const emit = defineEmits<{ reload: [] }>();
@@ -53,20 +53,49 @@ let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 /** 单调递增的解析请求号：任何输入变化都会作废旧响应，避免旧预览覆盖新结果 */
 let parseRequestId = 0;
 
-const { exportBlob: exportTemplate, exportLoading: templateLoading } =
-  useBlobExport(() => props.api.downloadTemplate());
-const { exportBlob: exportTreeDraft, exportLoading: treeDraftLoading } =
-  useBlobExport(() =>
-    props.api.downloadTreeTemplate
-      ? props.api.downloadTreeTemplate()
-      : Promise.reject(new Error('tree template unsupported')),
-  );
+/** 经 connectedComponent + setData 打开时，通道与文案在弹窗打开瞬间注入 */
+const injected = ref<{
+  api?: TreeImportAdapter;
+  name?: string;
+  title?: string;
+}>({});
 
-const hasTreeDraft = computed(() => !!props.api.downloadTreeTemplate);
-const structureName = computed(() => props.name || props.title);
+const adapter = computed<TreeImportAdapter | undefined>(
+  () => injected.value.api ?? props.api,
+);
+const modalTitle = computed(() => injected.value.title || props.title);
+const structureName = computed(
+  () => injected.value.name || props.name || modalTitle.value,
+);
+
+const { exportBlob: exportTemplate, exportLoading: templateLoading } =
+  useBlobExport(() => {
+    const current = adapter.value;
+    return current
+      ? current.downloadTemplate()
+      : Promise.reject(new Error('导入通道未注入'));
+  });
+const { exportBlob: exportTreeDraft, exportLoading: treeDraftLoading } =
+  useBlobExport(() => {
+    const current = adapter.value;
+    return current?.downloadTreeTemplate
+      ? current.downloadTreeTemplate()
+      : Promise.reject(new Error('tree template unsupported'));
+  });
+
+const hasTreeDraft = computed(() => !!adapter.value?.downloadTreeTemplate);
 const errorFileName = computed(() =>
   $t('pages.common.treeImport.errorFileName', { name: structureName.value }),
 );
+
+/** 通道在弹窗打开时必然已注入；未注入时抛错走各自的失败分支，避免空引用 */
+function requireAdapter(): TreeImportAdapter {
+  const current = adapter.value;
+  if (!current) {
+    throw new Error('导入通道未注入');
+  }
+  return current;
+}
 
 const previewNodes = computed<TreeNodeDraftVo[]>(() => {
   // 按路径排序：父级必然排在子级之前，配合左侧缩进形成预览树
@@ -118,6 +147,17 @@ const [BasicModal, modalApi] = useVbenModal({
   showCancelButton: false,
   showConfirmButton: false,
   onClosed: resetState,
+  onOpenChange(isOpen) {
+    if (!isOpen) {
+      return null;
+    }
+    // 通道与文案来自页面 setData 注入的共享数据，页面挂载阶段不再要求必填 props
+    injected.value = modalApi.getData<{
+      api?: TreeImportAdapter;
+      name?: string;
+      title?: string;
+    }>();
+  },
 });
 
 function resetState() {
@@ -158,7 +198,7 @@ async function parseExcel() {
     message.warning($t('pages.common.treeImport.chooseFileFirst'));
     return;
   }
-  await runParse(() => props.api.parseExcel(file.value as File));
+  await runParse(() => requireAdapter().parseExcel(file.value as File));
 }
 
 // 文本通道要求边输入边出预览（防抖后调用）：输入变化立即清空旧预览并作废旧请求
@@ -171,7 +211,7 @@ watch(text, () => {
   const requestId = parseRequestId;
   debounceTimer = setTimeout(() => {
     debounceTimer = undefined;
-    void runParse(() => props.api.parseText(text.value), requestId);
+    void runParse(() => requireAdapter().parseText(text.value), requestId);
   }, 400);
 });
 
@@ -206,10 +246,11 @@ async function handleConfirm() {
   }
   importing.value = true;
   try {
+    const api = requireAdapter();
     const result =
       activeTab.value === 'excel'
-        ? await props.api.importExcel(file.value as File)
-        : await props.api.importText(text.value);
+        ? await api.importExcel(file.value as File)
+        : await api.importText(text.value);
     if (result.success) {
       message.success(
         $t('pages.common.treeImport.importSuccess', {
@@ -289,7 +330,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <BasicModal :title="title" :width="960">
+  <BasicModal :title="modalTitle" :width="960">
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <Button
