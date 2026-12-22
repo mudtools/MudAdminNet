@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
         </slot>
       </div>
 
-      <div v-if="$slots.extra">
+      <div v-if="$slots.extra" :class="extraClass">
         <slot name="extra"></slot>
       </div>
     </div>

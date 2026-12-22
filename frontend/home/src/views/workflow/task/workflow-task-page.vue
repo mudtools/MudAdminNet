@@ -116,14 +116,15 @@ function handleSubmit(
 <template>
   <Page
     :description="description"
+    extra-class="max-lg:basis-full max-lg:flex max-lg:justify-end"
     :icon="icon"
     :title="pageTitle"
     auto-content-height
     content-class="flex min-h-0 flex-col gap-3"
-    header-class="items-start"
+    header-class="flex-wrap gap-y-2"
   >
     <template #extra>
-      <div ref="filtersHost" class="min-w-0 pl-6"></div>
+      <div ref="filtersHost" class="min-w-0 pl-6 max-lg:pl-0"></div>
     </template>
     <component :is="view" @open-business="handleOpenBusiness">
       <template #filters="{ draft, reset, search }">
