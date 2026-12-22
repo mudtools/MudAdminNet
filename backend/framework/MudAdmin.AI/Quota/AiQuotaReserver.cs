@@ -25,8 +25,7 @@ public sealed partial class AiQuotaReserver(
     /// <summary>计数键 TTL：跨过日界仍有冗余，避免日切临界点读到空键</summary>
     private static readonly TimeSpan KeyTtl = TimeSpan.FromDays(2);
 
-    private const string ReserveScript =
-        """
+    internal static readonly RedisScript ReserveScript = new("ai-quota:reserve", """
         if ARGV[1] ~= '0' then
           local c = redis.call('INCR', KEYS[1])
           redis.call('EXPIRE', KEYS[1], ARGV[4])
@@ -45,23 +44,21 @@ public sealed partial class AiQuotaReserver(
           end
         end
         return 0
-        """;
+        """, 2);
 
-    private const string ReleaseScript =
-        """
+    internal static readonly RedisScript ReleaseScript = new("ai-quota:release", """
         local v = redis.call('DECR', KEYS[1]);
         if v < 0 then redis.call('INCR', KEYS[1]); end
         local t = redis.call('DECRBY', KEYS[2], ARGV[1]);
         if t < 0 then redis.call('INCRBY', KEYS[2], ARGV[1]); end
         return 0;
-        """;
+        """, 2);
 
-    private const string OutputScript =
-        """
+    internal static readonly RedisScript OutputScript = new("ai-quota:output", """
         redis.call('INCRBY', KEYS[1], ARGV[1]);
         redis.call('EXPIRE', KEYS[1], ARGV[2]);
         return 0;
-        """;
+        """, 1);
 
     public async Task<AiQuotaReserveResult> TryReserveAsync(long userId, string modelKey, AiQuotaLimit limit,
         int inputTokens, CancellationToken ct = default)

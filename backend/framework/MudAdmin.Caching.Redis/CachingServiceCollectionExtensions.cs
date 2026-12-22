@@ -22,7 +22,12 @@ public static class CachingServiceCollectionExtensions
         // 连接持有者：唯一实例由 RedisConnectionReloader 创建（懒连接），并作为热替换入口暴露给组合根。
         // 首次安装时缓存连接还没填：只在真正使用缓存能力时才抛可读提示，宿主仍可启动到安装向导。
         services.AddSingleton<RedisConnectionReloader>();
-        services.AddSingleton<IConnectionMultiplexer>(sp => sp.GetRequiredService<RedisConnectionReloader>().Connection);
+        // 懒访问桥：IConnectionSwappedHandler 实现者与 RedisConnectionReloader 互相依赖（后者构造注入处理器集合），
+        // 若处理器直接注入 IConnectionMultiplexer 会经本注册项回溯到持有者而形成构造环。
+        // 统一先解析 Lazy，由真正使用连接的代码在运行时取 Value（此刻持有者已构造完成）。
+        services.AddSingleton(sp => new Lazy<IConnectionMultiplexer>(
+            () => sp.GetRequiredService<RedisConnectionReloader>().Connection));
+        services.AddSingleton<IConnectionMultiplexer>(sp => sp.GetRequiredService<Lazy<IConnectionMultiplexer>>().Value);
         services.AddSingleton<IRedisConnectionReloader>(sp => sp.GetRequiredService<RedisConnectionReloader>());
         services.AddSingleton<RedisService>();
         services.AddSingleton<ICacheStore>(sp => sp.GetRequiredService<RedisService>());
@@ -32,7 +37,7 @@ public static class CachingServiceCollectionExtensions
         // 同时登记为连接重连处理器：换连接后按已登记频道重放订阅（订阅绑定在具体连接上）
         services.AddSingleton<RedisPubSub>();
         services.AddSingleton<IPubSubBus>(sp => sp.GetRequiredService<RedisPubSub>());
-        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<RedisPubSub>());
+        services.AddSingleton<IConnectionSwappedHandler>(sp => sp.GetRequiredService<RedisPubSub>());
         // 监控专用端口（键枚举/INFO/DBSIZE）；业务侧不注入，避免拿到键空间扫描能力
         services.AddSingleton<ICacheAdmin, RedisCacheAdmin>();
         services.AddMemoryCache();

@@ -193,7 +193,7 @@ public sealed class FreeSqlHandleTests
         var (monitor, apply) = CreateMonitor(SqliteOptions(currentDb));
         var configuration = new ConfigurationBuilder().Build();
         var redis = Substitute.For<IRedisConnectionReloader>();
-        redis.ReloadAsync(Arg.Any<CancellationToken>()).Returns(true);
+        redis.ReloadAsync(Arg.Any<CancellationToken>()).Returns(MudAdmin.Caching.Redis.RedisReloadOutcome.Ready);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);

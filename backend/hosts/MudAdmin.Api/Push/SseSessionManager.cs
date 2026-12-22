@@ -21,7 +21,7 @@ namespace MudAdmin.Api.Push;
 /// <item>启动时订阅 Redis 主题 global:message 与 session-revoked，主题不可用时降级为本节点投递；后台心跳（默认 60s 注释帧）维护活性，写失败即摘除失效连接并周期复验会话有效性。</item>
 /// </list>
 /// </summary>
-public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IRedisReconnectHandler, IDisposable
+public sealed partial class SseSessionManager : IPushSessionManager, IHostedService, IConnectionSwappedHandler, IDisposable
 {
     private const string TopicName = "global:message";
     private const string KickedPayload = """{"reason":"kicked"}""";
@@ -244,7 +244,7 @@ public sealed partial class SseSessionManager : IPushSessionManager, IHostedServ
         _started.TrySetResult();
     }
 
-    public Task OnRedisReconnectedAsync(CancellationToken ct)
+    public Task OnConnectionSwappedAsync(CancellationToken ct)
     {
         _busReady = false;
         return SubscribeBusAsync();

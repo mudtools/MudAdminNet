@@ -33,10 +33,13 @@ public sealed partial class InstallConfigPublisher(IOptions<InstallOptions> opti
         var vectorChanged = normalizer.VectorStoreChanged(spec.VectorStore);
         var secretsProvisioned = await WriteConfigFileAsync(spec, cancellationToken);
         var result = await reloader.ReloadAsync(cancellationToken);
-        return new InstallPublishResult(secretsProvisioned, vectorChanged, result.Success,
-            result.Success
-                ? "运行配置已写入并已热加载生效（数据库与缓存连接无需重启）"
-                : $"运行配置已写入，但热加载未生效（{result.Failure}），需重启服务");
+        // 缓存订阅处理器重放失败不等于连接失败：连接已切换时提示自愈，避免把可恢复状态说成需重启
+        var summary = result.Success
+            ? "运行配置已写入并已热加载生效（数据库与缓存连接无需重启）"
+            : result.CacheReady && !result.CacheHandlersReady
+                ? $"运行配置已写入，缓存连接已切换但订阅尚未重建（{result.Failure}）；系统会自动重试补齐订阅，如持续降级需重启服务"
+                : $"运行配置已写入，但热加载未生效（{result.Failure}），需重启服务";
+        return new InstallPublishResult(secretsProvisioned, vectorChanged, result.Success, summary);
     }
 
     /// <summary>

@@ -55,7 +55,7 @@ public sealed class MultiAliasDisposeTests
         {
             var reloader = new RedisConnectionReloader(
                 provider.GetRequiredService<IOptionsMonitor<RedisOptions>>(),
-                provider,
+                [],
                 NullLogger<RedisConnectionReloader>.Instance);
 
             reloader.Dispose();

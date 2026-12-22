@@ -17,7 +17,7 @@ public sealed partial class AiQuotaInvalidationService(
     AiQuotaResolver resolver,
     IPubSubBus bus,
     IOptions<RedisOptions> redisOptions,
-    ILogger<AiQuotaInvalidationService> logger) : IHostedService, IRedisReconnectHandler
+    ILogger<AiQuotaInvalidationService> logger) : IHostedService, IConnectionSwappedHandler
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -45,7 +45,7 @@ public sealed partial class AiQuotaInvalidationService(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task OnRedisReconnectedAsync(CancellationToken ct) => SubscribeAsync(ct);
+    public Task OnConnectionSwappedAsync(CancellationToken ct) => SubscribeAsync(ct);
 
     private async Task SubscribeAsync(CancellationToken cancellationToken)
     {

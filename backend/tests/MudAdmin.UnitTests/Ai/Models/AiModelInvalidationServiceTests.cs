@@ -30,7 +30,7 @@ public sealed class AiModelInvalidationServiceTests
 
         var service = provider.GetRequiredService<AiModelInvalidationService>();
         var hosted = Assert.Single(provider.GetServices<IHostedService>());
-        var handler = Assert.Single(provider.GetServices<IRedisReconnectHandler>());
+        var handler = Assert.Single(provider.GetServices<IConnectionSwappedHandler>());
 
         Assert.Same(service, hosted);
         Assert.Same(service, handler);
@@ -49,7 +49,7 @@ public sealed class AiModelInvalidationServiceTests
         await bus.DidNotReceive().SubscribeAsync(Arg.Any<string>(), Arg.Any<Func<string, CancellationToken, Task>>(),
             Arg.Any<CancellationToken>());
 
-        await service.OnRedisReconnectedAsync(CancellationToken.None);
+        await service.OnConnectionSwappedAsync(CancellationToken.None);
 
         await bus.Received(1).SubscribeAsync(AiModelRegistry.ChangedChannel,
             Arg.Any<Func<string, CancellationToken, Task>>(), Arg.Any<CancellationToken>());

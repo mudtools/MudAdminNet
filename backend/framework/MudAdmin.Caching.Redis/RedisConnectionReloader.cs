@@ -12,8 +12,11 @@ public interface IRedisConnectionReloader
     /// <summary>当前配置是否已具备连接串</summary>
     bool IsConfigured { get; }
 
-    /// <summary>按当前配置重建连接；返回 false 表示未配置或替换失败（调用方降级为"需重启"）。</summary>
-    Task<bool> ReloadAsync(CancellationToken ct = default);
+    /// <summary>
+    /// 按当前配置重建连接并驱动订阅处理器重放。
+    /// 返回三态结果：全部就绪 / 连接已切换但订阅待重建 / 未应用（调用方据此区分自愈与需重启）。
+    /// </summary>
+    Task<RedisReloadOutcome> ReloadAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -21,7 +24,7 @@ public interface IRedisConnectionReloader
 /// <list type="bullet">
 /// <item>连接串与库号每次从 <see cref="IOptionsMonitor{T}"/> 读取当前值，安装后重载配置即可生效；</item>
 /// <item>配置未变化时不做任何切换，避免无意义地打断现有订阅；</item>
-/// <item>切换成功后驱动 <see cref="IRedisReconnectHandler"/> 重新订阅。</item>
+/// <item>切换成功后驱动 <see cref="IConnectionSwappedHandler"/> 重新订阅，结果以 <see cref="RedisReloadPhase"/> 三态表达。</item>
 /// </list>
 /// </summary>
 public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, IDisposable
@@ -29,7 +32,7 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
     private static readonly TimeSpan DrainDelay = TimeSpan.FromSeconds(30);
 
     private readonly IOptionsMonitor<RedisOptions> _options;
-    private readonly IServiceProvider _services;
+    private readonly IEnumerable<IConnectionSwappedHandler> _handlers;
     private readonly ILogger<RedisConnectionReloader> _logger;
     private readonly Func<RedisOptions, IConnectionMultiplexer> _connect;
     private readonly object _gate = new();
@@ -43,17 +46,18 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
     /// <summary>重连处理器已全部就绪的连接目标</summary>
     private RedisTarget? _handlersApplied;
 
-    public RedisConnectionReloader(IOptionsMonitor<RedisOptions> options, IServiceProvider services,
-        ILogger<RedisConnectionReloader> logger)
-        : this(options, services, logger, Connect)
+    public RedisConnectionReloader(IOptionsMonitor<RedisOptions> options,
+        IEnumerable<IConnectionSwappedHandler> handlers, ILogger<RedisConnectionReloader> logger)
+        : this(options, handlers, logger, Connect)
     {
     }
 
-    internal RedisConnectionReloader(IOptionsMonitor<RedisOptions> options, IServiceProvider services,
-        ILogger<RedisConnectionReloader> logger, Func<RedisOptions, IConnectionMultiplexer> connect)
+    internal RedisConnectionReloader(IOptionsMonitor<RedisOptions> options,
+        IEnumerable<IConnectionSwappedHandler> handlers, ILogger<RedisConnectionReloader> logger,
+        Func<RedisOptions, IConnectionMultiplexer> connect)
     {
         _options = options;
-        _services = services;
+        _handlers = handlers;
         _logger = logger;
         _connect = connect;
         _connection = LazyConnection.Create(() => BuildTarget(_options.CurrentValue));
@@ -66,7 +70,7 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
     public bool IsConfigured => _options.CurrentValue.IsConfigured;
 
     /// <inheritdoc />
-    public async Task<bool> ReloadAsync(CancellationToken ct = default)
+    public async Task<RedisReloadOutcome> ReloadAsync(CancellationToken ct = default)
     {
         await _reloadGate.WaitAsync(ct);
         LazyConnection.LazyConnectionTarget? pending = null;
@@ -77,7 +81,7 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
             if (!current.IsConfigured)
             {
                 Log.LogWarning1(_logger);
-                return false;
+                return RedisReloadOutcome.Failed(RedisReloadPhase.NotApplied, "缓存连接未配置");
             }
 
             if (IsApplied(current))
@@ -85,22 +89,16 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
                 // 配置读取后又被改写时不能宣称当前目标已生效，交由下一次重试处理。
                 if (!SameTarget(current, _options.CurrentValue))
                 {
-                    return false;
+                    return RedisReloadOutcome.Failed(RedisReloadPhase.NotApplied, "配置在热加载期间变化");
                 }
 
                 // 连接已经切换但处理器失败过：只补处理器，避免轮询反复建连并延迟释放旧连接。
                 if (AreHandlersApplied(current))
                 {
-                    return true;
+                    return RedisReloadOutcome.Ready;
                 }
 
-                if (!await NotifyHandlersAsync(ct) || !SameTarget(current, _options.CurrentValue))
-                {
-                    return false;
-                }
-
-                RememberHandlers(current);
-                return true;
+                return await TryNotifyHandlersAsync(current, ct);
             }
 
             pending = BuildTarget(current);
@@ -110,24 +108,19 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
             if (!LazyConnection.TryReload(_connection, pending, DrainDelay))
             {
                 Log.LogWarning2(_logger);
-                return false;
+                return RedisReloadOutcome.Failed(RedisReloadPhase.NotApplied, "连接代理已释放，无法热替换");
             }
             swapped = true;
             RememberConnection(current);
             Log.LogInformation2(_logger, current.Database, (int)DrainDelay.TotalSeconds);
 
-            if (!await NotifyHandlersAsync(ct) || !SameTarget(current, _options.CurrentValue))
-            {
-                return false;
-            }
-
-            RememberHandlers(current);
-            return true;
+            return await TryNotifyHandlersAsync(current, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning4(_logger, ex);
-            return false;
+            return RedisReloadOutcome.Failed(
+                swapped ? RedisReloadPhase.ConnectionReady : RedisReloadPhase.NotApplied, "缓存连接热替换失败");
         }
         finally
         {
@@ -189,14 +182,32 @@ public sealed partial class RedisConnectionReloader : IRedisConnectionReloader, 
         }
     }
 
+    /// <summary>
+    /// 重放订阅处理器并登记状态。任一处理器失败时返回 <see cref="RedisReloadPhase.ConnectionReady"/>，
+    /// 让调用方知道连接已生效、只是订阅降级（下次调用会只补处理器）。
+    /// </summary>
+    private async Task<RedisReloadOutcome> TryNotifyHandlersAsync(RedisOptions current, CancellationToken ct)
+    {
+        if (await NotifyHandlersAsync(ct) && SameTarget(current, _options.CurrentValue))
+        {
+            RememberHandlers(current);
+            return RedisReloadOutcome.Ready;
+        }
+
+        var failure = SameTarget(current, _options.CurrentValue)
+            ? "缓存订阅重建失败，相关推送保持降级"
+            : "配置在热加载期间变化";
+        return RedisReloadOutcome.Failed(RedisReloadPhase.ConnectionReady, failure);
+    }
+
     private async Task<bool> NotifyHandlersAsync(CancellationToken ct)
     {
         var success = true;
-        foreach (var handler in _services.GetServices<IRedisReconnectHandler>())
+        foreach (var handler in _handlers)
         {
             try
             {
-                await handler.OnRedisReconnectedAsync(ct);
+                await handler.OnConnectionSwappedAsync(ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

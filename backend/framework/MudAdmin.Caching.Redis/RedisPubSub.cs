@@ -8,13 +8,13 @@ namespace MudAdmin.Caching.Redis;
 
 /// <summary>
 /// <see cref="IPubSubBus"/> 的 Redis 实现。
-/// 复用宿主单一 IConnectionMultiplexer；负载为字符串，序列化由调用方负责（camelCase JSON）。
+/// 复用宿主单一 IConnectionMultiplexer（经 Lazy 桥取用，避开与连接持有者的构造环）；负载为字符串，序列化由调用方负责（camelCase JSON）。
 /// 订阅回调在 Redis 订阅线程触发，内部转后台任务执行以支持异步处理机。
-/// 连接被热替换后由 <see cref="OnRedisReconnectedAsync"/> 重放已登记的订阅
+/// 连接被热替换后由 <see cref="OnConnectionSwappedAsync"/> 重放已登记的订阅
 /// （订阅绑定在具体连接上，换连接后旧订阅随旧连接一起失效）。
 /// </summary>
-public sealed partial class RedisPubSub(IConnectionMultiplexer connection, ILogger<RedisPubSub> logger)
-    : IPubSubBus, IRedisReconnectHandler
+public sealed partial class RedisPubSub(Lazy<IConnectionMultiplexer> connection, ILogger<RedisPubSub> logger)
+    : IPubSubBus, IConnectionSwappedHandler
 {
     /// <summary>已登记的订阅：重连后按此表重放（同频道重复登记覆盖为最新处理机）</summary>
     private readonly ConcurrentDictionary<string, Subscription> _subscriptions = new(StringComparer.Ordinal);
@@ -36,7 +36,7 @@ public sealed partial class RedisPubSub(IConnectionMultiplexer connection, ILogg
 
             lock (_gate)
             {
-                return _subscriber ??= connection.GetSubscriber();
+                return _subscriber ??= connection.Value.GetSubscriber();
             }
         }
     }
@@ -53,7 +53,7 @@ public sealed partial class RedisPubSub(IConnectionMultiplexer connection, ILogg
     }
 
     /// <summary>连接已替换：丢弃旧订阅器并按登记表重新订阅。</summary>
-    public Task OnRedisReconnectedAsync(CancellationToken ct)
+    public Task OnConnectionSwappedAsync(CancellationToken ct)
     {
         ISubscriber? previous;
         lock (_gate)

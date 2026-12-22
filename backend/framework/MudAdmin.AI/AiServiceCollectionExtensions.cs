@@ -202,7 +202,7 @@ public static class AiServiceCollectionExtensions
     {
         services.AddSingleton<AiModelInvalidationService>();
         services.AddHostedService(sp => sp.GetRequiredService<AiModelInvalidationService>());
-        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiModelInvalidationService>());
+        services.AddSingleton<IConnectionSwappedHandler>(sp => sp.GetRequiredService<AiModelInvalidationService>());
         return services;
     }
 
@@ -214,7 +214,7 @@ public static class AiServiceCollectionExtensions
     {
         services.AddSingleton<AiQuotaInvalidationService>();
         services.AddHostedService(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
-        services.AddSingleton<IRedisReconnectHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
+        services.AddSingleton<IConnectionSwappedHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         return services;
     }
 }

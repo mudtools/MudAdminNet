@@ -13,7 +13,6 @@ public sealed class ServiceProviderInjectionArchitectureTests
     private static readonly (string TypeName, string Reason)[] Whitelist =
     [
         ("MudAdmin.Persistence.FreeSql.Persistence.FreeSqlHandle", "构建期委托只解析单例 EncryptorManager"),
-        ("MudAdmin.Caching.Redis.RedisConnectionReloader", "运行期从根容器解析 IEnumerable<IRedisReconnectHandler>，处理器集合强制单例"),
         ("MudAdmin.Platform.Scheduling.Management.AggregatingJobScheduler", "调用期经 SchedulerLocator 按名称解析键控 ISchedulerFactory"),
         ("MudAdmin.Platform.Scheduling.Management.SchedulerLocator", "跨调度器定位唯一入口：按名称解析键控 ISchedulerFactory 并探测任务归属"),
         ("MudAdmin.Platform.Scheduling.Hosting.ProfileSchedulerBootstrap", "托管单例启动引导，解析键控 ISchedulerFactory"),

@@ -132,7 +132,7 @@ public static class ApiCompositionExtensions
         {
             services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Push.IPushSessionManager>(
                 sp => sp.GetRequiredService<SseSessionManager>()));
-            services.AddSingleton<MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler>(
+            services.AddSingleton<MudAdmin.Api.Contracts.Caching.IConnectionSwappedHandler>(
                 sp => sp.GetRequiredService<SseSessionManager>());
             services.AddHostedService(sp => sp.GetRequiredService<SseSessionManager>());
         }

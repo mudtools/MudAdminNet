@@ -16,13 +16,13 @@ namespace MudAdmin.Caching.Redis;
 public sealed partial class RedisRateLimiter(IAtomicScript script, ILogger<RedisRateLimiter> logger) : IRateLimiter
 {
     /// <summary>固定窗口计数脚本：KEYS[1]=计数键，ARGV[1]=窗口毫秒</summary>
-    private const string FixedWindowScript = """
+    internal static readonly RedisScript FixedWindowScript = new("ratelimit:fixed-window", """
         local current = redis.call('INCR', KEYS[1])
         if current == 1 then
             redis.call('PEXPIRE', KEYS[1], ARGV[1])
         end
         return current
-        """;
+        """, 1);
 
     /// <summary>降级告警最小间隔：Redis 不可用时每个请求都会失败，避免同一原因刷满日志</summary>
     private const long FailureLogIntervalMs = 60_000;

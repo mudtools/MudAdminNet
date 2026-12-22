@@ -46,12 +46,12 @@ public sealed class RedisConnectionReloadTests
     {
         var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
         monitor.CurrentValue.Returns(new RedisOptions());
-        using var services = new ServiceCollection().BuildServiceProvider();
-        using var reloader = new RedisConnectionReloader(monitor, services,
+        IEnumerable<IConnectionSwappedHandler> handlers = [];
+        using var reloader = new RedisConnectionReloader(monitor, handlers,
             NullLogger<RedisConnectionReloader>.Instance);
 
         Assert.False(reloader.IsConfigured);
-        Assert.False(await reloader.ReloadAsync());
+        Assert.False((await reloader.ReloadAsync()).Success);
     }
 
     [Fact]
@@ -60,17 +60,17 @@ public sealed class RedisConnectionReloadTests
         var current = new RedisOptions { Configuration = "first:6379", Database = 1 };
         var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
         monitor.CurrentValue.Returns(_ => current);
-        using var services = new ServiceCollection().BuildServiceProvider();
+        IEnumerable<IConnectionSwappedHandler> handlers = [];
         var connection = CreateConnection();
         RedisOptions? captured = null;
-        using var reloader = new RedisConnectionReloader(monitor, services,
+        using var reloader = new RedisConnectionReloader(monitor, handlers,
             NullLogger<RedisConnectionReloader>.Instance, options =>
             {
                 captured = options;
                 return connection.Connection;
             });
 
-        Assert.True(await reloader.ReloadAsync());
+        Assert.True((await reloader.ReloadAsync()).Success);
 
         Assert.NotNull(captured);
         Assert.Equal(1, captured.Database);
@@ -84,10 +84,10 @@ public sealed class RedisConnectionReloadTests
         var current = new RedisOptions { Configuration = "first:6379", Database = 1 };
         var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
         monitor.CurrentValue.Returns(_ => current);
-        using var services = new ServiceCollection().BuildServiceProvider();
+        IEnumerable<IConnectionSwappedHandler> handlers = [];
         var first = CreateConnection();
         var second = CreateConnection();
-        using var reloader = new RedisConnectionReloader(monitor, services,
+        using var reloader = new RedisConnectionReloader(monitor, handlers,
             NullLogger<RedisConnectionReloader>.Instance, options =>
             {
                 if (options.Database == 1)
@@ -99,11 +99,11 @@ public sealed class RedisConnectionReloadTests
                 return second.Connection;
             });
 
-        Assert.False(await reloader.ReloadAsync());
+        Assert.False((await reloader.ReloadAsync()).Success);
         Assert.Equal([1], first.State.PingedDatabases);
         Assert.Same(first.Database, LazyConnection.GetDatabase(reloader.Connection, 99));
 
-        Assert.True(await reloader.ReloadAsync());
+        Assert.True((await reloader.ReloadAsync()).Success);
         Assert.Equal([2], second.State.PingedDatabases);
         Assert.Same(second.Database, LazyConnection.GetDatabase(reloader.Connection, 99));
     }
@@ -114,18 +114,18 @@ public sealed class RedisConnectionReloadTests
         var current = new RedisOptions { Configuration = "first:6379", Database = 0 };
         var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
         monitor.CurrentValue.Returns(_ => current);
-        using var services = new ServiceCollection().BuildServiceProvider();
+        IEnumerable<IConnectionSwappedHandler> handlers = [];
         var first = CreateConnection();
         var second = CreateConnection();
         second.Database.PingAsync(Arg.Any<CommandFlags>())
             .Returns<Task<TimeSpan>>(_ => throw new InvalidOperationException("test"));
-        using var reloader = new RedisConnectionReloader(monitor, services,
+        using var reloader = new RedisConnectionReloader(monitor, handlers,
             NullLogger<RedisConnectionReloader>.Instance, options =>
                 options.Database == 0 ? first.Connection : second.Connection);
         _ = LazyConnection.GetDatabase(reloader.Connection, 0);
 
         current = new RedisOptions { Configuration = "second:6379", Database = 1 };
-        Assert.False(await reloader.ReloadAsync());
+        Assert.False((await reloader.ReloadAsync()).Success);
 
         Assert.Same(first.Database, LazyConnection.GetDatabase(reloader.Connection, 0));
         second.Connection.Received(1).Dispose();
@@ -137,36 +137,39 @@ public sealed class RedisConnectionReloadTests
         var current = new RedisOptions { Configuration = "first:6379", Database = 0 };
         var monitor = Substitute.For<IOptionsMonitor<RedisOptions>>();
         monitor.CurrentValue.Returns(_ => current);
-        var handler = Substitute.For<IRedisReconnectHandler>();
-        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+        var handler = Substitute.For<IConnectionSwappedHandler>();
+        handler.OnConnectionSwappedAsync(Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
-        using var services = new ServiceCollection().AddSingleton(handler).BuildServiceProvider();
+        IEnumerable<IConnectionSwappedHandler> handlers = [handler];
         var connections = new Queue<IConnectionMultiplexer>();
         for (var i = 0; i < 2; i++)
         {
             connections.Enqueue(CreateConnection().Connection);
         }
         var connectCalls = 0;
-        using var reloader = new RedisConnectionReloader(monitor, services,
+        using var reloader = new RedisConnectionReloader(monitor, handlers,
             NullLogger<RedisConnectionReloader>.Instance, _ =>
             {
                 connectCalls++;
                 return connections.Dequeue();
             });
 
-        Assert.True(await reloader.ReloadAsync());
+        Assert.True((await reloader.ReloadAsync()).Success);
         current = new RedisOptions { Configuration = "second:6379", Database = 1 };
-        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+        handler.OnConnectionSwappedAsync(Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new InvalidOperationException("test"));
-        Assert.False(await reloader.ReloadAsync());
-        handler.OnRedisReconnectedAsync(Arg.Any<CancellationToken>())
+        var degraded = await reloader.ReloadAsync();
+        Assert.False(degraded.Success);
+        // 连接已切换、只是订阅处理器未就绪：调用方应据此提示"自愈中"而不是"需重启"
+        Assert.Equal(RedisReloadPhase.ConnectionReady, degraded.Phase);
+        handler.OnConnectionSwappedAsync(Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
-        Assert.True(await reloader.ReloadAsync());
-        Assert.True(await reloader.ReloadAsync());
+        Assert.True((await reloader.ReloadAsync()).Success);
+        Assert.True((await reloader.ReloadAsync()).Success);
 
         Assert.Equal(2, connectCalls);
         Assert.Empty(connections);
-        await handler.Received(3).OnRedisReconnectedAsync(Arg.Any<CancellationToken>());
+        await handler.Received(3).OnConnectionSwappedAsync(Arg.Any<CancellationToken>());
     }
 
     private static (IConnectionMultiplexer Connection, IDatabase Database, ConnectionState State)

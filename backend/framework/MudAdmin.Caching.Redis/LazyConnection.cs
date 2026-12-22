@@ -167,31 +167,32 @@ public static class LazyConnection
                 return null;
             }
 
-            // 立即返回、不触发连接：释放语义 + 纯状态读取
+            // 立即返回、不触发连接：释放语义 + 纯状态读取。
+            // case 标签全部由 nameof 常量拼出，StackExchange.Redis 升级新增成员时会静默落入反射分支而非拼错名字。
             switch (targetMethod.Name)
             {
-                case "Dispose":
+                case nameof(IConnectionMultiplexer.Dispose):
                     DisposeInner();
                     return null;
-                case "DisposeAsync":
+                case nameof(IConnectionMultiplexer.DisposeAsync):
                     DisposeInner();
                     return ValueTask.CompletedTask;
-                case "get_IsConnected":
+                case "get_" + nameof(IConnectionMultiplexer.IsConnected):
                     return _inner?.IsConnected ?? false;
-                case "get_IsConnecting":
+                case "get_" + nameof(IConnectionMultiplexer.IsConnecting):
                     return _inner?.IsConnecting ?? false;
-                case "get_OperationCount":
+                case "get_" + nameof(IConnectionMultiplexer.OperationCount):
                     return _inner?.OperationCount ?? 0;
-                case "get_Configuration":
+                case "get_" + nameof(IConnectionMultiplexer.Configuration):
                     return _inner?.Configuration;
-                case "get_ClientName":
+                case "get_" + nameof(IConnectionMultiplexer.ClientName):
                     return _inner?.ClientName ?? string.Empty;
-                case "get_TimeoutMilliseconds":
+                case "get_" + nameof(IConnectionMultiplexer.TimeoutMilliseconds):
                     return _inner?.TimeoutMilliseconds ?? 5000;
-                case "get_PreserveAsyncOrder":
-                case "get_IncludeDetailInExceptions":
-                case "get_StormLogThreshold":
-                    return _inner is null ? null : targetMethod.Invoke(_inner, args);
+                case "get_" + nameof(IConnectionMultiplexer.StormLogThreshold):
+                    return _inner?.StormLogThreshold;
+                // PreserveAsyncOrder / IncludeDetailInExceptions 在 StackExchange.Redis 3.x 已标记 Obsolete
+                // （后者为 error 级），不再为其引入强类型绑定；如被读取会落入下方反射分支，行为与原实现一致。
             }
 
             try

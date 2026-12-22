@@ -115,7 +115,7 @@ public class HostCompositionDiTests
 
         Assert.All(services.Where(static d => d.ServiceType == typeof(INotificationPublisher)),
             d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
-        Assert.All(services.Where(static d => d.ServiceType == typeof(MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler)),
+        Assert.All(services.Where(static d => d.ServiceType == typeof(MudAdmin.Api.Contracts.Caching.IConnectionSwappedHandler)),
             d => Assert.Equal(ServiceLifetime.Singleton, d.Lifetime));
     }
 
@@ -143,5 +143,9 @@ public class HostCompositionDiTests
         // 调度聚合与连接代理均为本地单例：不触发真实建连，只验证工厂闭包能产出实例
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Scheduling.IJobScheduler>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Caching.Redis.IRedisConnectionReloader>());
+        // 热替换处理器集合必须可整体解析：持有者构造注入该集合，而处理器又回头消费连接代理，
+        // 两条注册互相经对方工厂回溯会形成构造环（表现为解析挂起而不是报错），这里显式钉住。
+        Assert.NotEmpty(sp.GetServices<MudAdmin.Api.Contracts.Caching.IConnectionSwappedHandler>());
+        Assert.NotNull(sp.GetRequiredService<StackExchange.Redis.IConnectionMultiplexer>());
     }
 }
