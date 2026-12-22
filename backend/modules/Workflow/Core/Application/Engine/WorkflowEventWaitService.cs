@@ -36,6 +36,19 @@ public sealed partial class WorkflowEventWaitService(
     public async Task<bool> FireAsync(long eventWaitId, string? payload, CancellationToken ct)
     {
         using var activity = WorkflowTelemetry.StartActivity("workflow.event.fire");
+        try
+        {
+            return await FireCoreAsync(eventWaitId, payload, ct);
+        }
+        catch (Exception ex)
+        {
+            WorkflowTelemetry.MarkFailed(activity, ex, ct);
+            throw;
+        }
+    }
+
+    private async Task<bool> FireCoreAsync(long eventWaitId, string? payload, CancellationToken ct)
+    {
         var wait = await runtime.GetEventWaitAsync(eventWaitId, ct)
                    ?? throw new DomainException("事件等待记录不存在!");
         // RUNNING 表示已被扫描侧抢占（lock_owner 持有租约），同样允许执行

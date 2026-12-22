@@ -6,15 +6,15 @@ using MudAdmin.SharedKernel.Diagnostics;
 namespace MudAdmin.Modules.Workflow.Application.Observability;
 
 /// <summary>
-/// 工作流可观测入口：ActivitySource/Meter 名统一取自 <see cref="WorkflowTelemetryNames"/>，
-/// 由基础设施 <c>AddMudAdminObservability</c> 订阅。指标只记计数与耗时，不携带业务字段值。
+/// 工作流可观测入口：ActivitySource/Meter 名统一取自 <see cref="TelemetryNames"/>，
+/// 由基础设施 <c>AddMudAdminObservability</c> 按注册表订阅。指标只记计数与耗时，不携带业务字段值。
 /// </summary>
 public static class WorkflowTelemetry
 {
     /// <summary>链路追踪源（发起 / 办理 / 触发器发起）</summary>
-    public static readonly ActivitySource ActivitySource = new(WorkflowTelemetryNames.ActivitySourceName, "1.0.0");
+    public static readonly ActivitySource ActivitySource = new(TelemetryNames.WorkflowActivitySource, "1.0.0");
 
-    private static readonly Meter Meter = new(WorkflowTelemetryNames.MeterName, "1.0.0");
+    private static readonly Meter Meter = new(TelemetryNames.WorkflowMeter, "1.0.0");
 
     private static readonly Counter<long> InstancesStarted = Meter.CreateCounter<long>(
         "workflow.instances.started", unit: "{instance}", description: "流程实例发起次数");
@@ -125,9 +125,22 @@ public static class WorkflowTelemetry
             new KeyValuePair<string, object?>("source", sourceType),
             new KeyValuePair<string, object?>("result", success ? "success" : "failed"));
 
-    /// <summary>标记当前链路失败（不吞异常，仅补标签）</summary>
+    /// <summary>按显式原因标记当前链路失败（不吞异常，仅补状态）。</summary>
     public static void MarkFailed(Activity? activity, string reason)
     {
         activity?.SetStatus(ActivityStatusCode.Error, reason);
+    }
+
+    /// <summary>
+    /// 异常边界统一入口：用户/宿主主动取消（<c>OperationCanceledException</c> 且令牌已请求取消）
+    /// 属正常控制流不标 Error，其余异常以类型名标记后由调用方原样抛出。
+    /// </summary>
+    public static void MarkFailed(Activity? activity, Exception exception, CancellationToken ct)
+    {
+        if (exception is OperationCanceledException && ct.IsCancellationRequested)
+        {
+            return;
+        }
+        MarkFailed(activity, exception.GetType().Name);
     }
 }
