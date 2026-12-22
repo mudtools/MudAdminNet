@@ -1,10 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
+using System.Text.Json;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+using MudAdmin.Api.Serialization.Json;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Authentication;
@@ -23,8 +25,8 @@ public static partial class AuthenticationExtensions
     private const string InstallPathPrefix = "/install";
 
     /// <summary>鉴权 challenge 错误体口径：与全局 JSON 管线一致（camelCase、忽略 null）。</summary>
-    private static readonly System.Text.Json.JsonSerializerOptions ChallengeJsonOptions =
-        MudAdmin.Api.Serialization.Json.MudAdminJsonOptions.Create();
+    private static readonly JsonSerializerOptions ChallengeJsonOptions =
+        MudAdminJsonOptions.Create();
 
     public static IServiceCollection AddMudAdminAuthentication(this IServiceCollection services,
         IConfiguration configuration)
@@ -153,9 +155,9 @@ public static partial class AuthenticationExtensions
                         var message = IsTokenExpired(context.AuthenticateFailure)
                             ? "登录已过期，请重新登录"
                             : "登录状态无效，请重新登录";
-                        var body = System.Text.Json.JsonSerializer.Serialize(
-                            MudAdmin.SharedKernel.Domain.R.Fail(
-                                MudAdmin.SharedKernel.Domain.HttpStatus.Unauthorized, message),
+                        var body = JsonSerializer.Serialize(
+                           R.Fail(
+                                HttpStatus.Unauthorized, message),
                             ChallengeJsonOptions);
                         await context.Response.WriteAsync(body);
                     }
