@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
- * PDF 单页渲染器（PRD-20 F5.2 / PRD-25 §4.6.2）：pdfjs-dist 懒加载（动态 import，避免首屏膨胀），
+ * PDF 单页渲染器：pdfjs-dist 懒加载（动态 import，避免首屏膨胀），
  * 只渲染目标页并支持翻页；命中坐标按 Page + Top/Left 在页内画定位框。
  */
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 import { onBeforeUnmount, ref, watch } from 'vue';
 
-import { useI18n } from '@mud/ui/locales';
 import { Spin } from 'antdv-next';
 
 import { resolvePdfMarkerStyle } from './pdf-marker';
@@ -18,7 +17,7 @@ const props = defineProps<{
    * PDF 用户空间原点在左下、y 向上，绘制前需翻转纵坐标。
    */
   focusPoint?: null | { left: number; top: number };
-  /** 目标页码（1 基）；由父组件按 chunk.Page 归一化后传入 */
+  /** 目标页码（1 基）；由父组件按引用 page 归一化后传入 */
   pageNumber: number;
   /** 原文二进制地址（objectURL / http 地址均可） */
   src: string;
@@ -27,10 +26,6 @@ const emit = defineEmits<{
   failed: [];
   ready: [totalPages: number];
 }>();
-
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const markerStyle = ref<null | {
@@ -135,7 +130,7 @@ onBeforeUnmount(() => {
       </div>
     </Spin>
     <div v-if="!loading" class="text-muted-foreground text-xs">
-      {{ t('pages.ai.knowledge.sourceViewPdfCanvasHint') }}
+      PDF 为画布渲染预览，命中位置以黄色框标注
     </div>
   </div>
 </template>

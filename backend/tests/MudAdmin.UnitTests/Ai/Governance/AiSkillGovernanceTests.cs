@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiSkills;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
@@ -513,11 +514,11 @@ public sealed class AiSkillGovernanceTests
             .Returns(Task.FromException(new IOException("存储不可用")));
         var resolver = Substitute.For<IOssProviderResolver>();
         resolver.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(provider);
-        var handler = new SysAiSkillHandlers.RecycleStorageHandler(
+        var recycler = new AiSkillStorageRecycler(
             versionRepository, ossRepository, resolver, new AiSkillReferenceGuard(skillStore), RetentionMonitor(),
-            TimeProvider.System, NullLogger<SysAiSkillHandlers.RecycleStorageHandler>.Instance);
+            TimeProvider.System, NullLogger<AiSkillStorageRecycler>.Instance);
 
-        var result = await handler.Handle(new RecycleAiSkillStorageCommand(100), default);
+        var result = await recycler.RecycleAsync(100, default);
 
         Assert.Equal(1, result.Recycled);
         Assert.Equal(1, result.SkippedReferenced);
@@ -536,16 +537,16 @@ public sealed class AiSkillGovernanceTests
     public async Task 回收宽限期关闭时不读取待回收行()
     {
         var versionRepository = Substitute.For<ISysAiSkillVersionRepository>();
-        var handler = new SysAiSkillHandlers.RecycleStorageHandler(
+        var recycler = new AiSkillStorageRecycler(
             versionRepository,
             Substitute.For<ISysOssRepository>(),
             Substitute.For<IOssProviderResolver>(),
             new AiSkillReferenceGuard(Substitute.For<IAiAgentSkillStore>()),
             RetentionMonitor(graceDays: 0),
             TimeProvider.System,
-            NullLogger<SysAiSkillHandlers.RecycleStorageHandler>.Instance);
+            NullLogger<AiSkillStorageRecycler>.Instance);
 
-        var result = await handler.Handle(new RecycleAiSkillStorageCommand(100), default);
+        var result = await recycler.RecycleAsync(100, default);
 
         Assert.Equal(0, result.Recycled);
         await versionRepository.DidNotReceiveWithAnyArgs().ListDeletedBeforeAsync(default, default, default);

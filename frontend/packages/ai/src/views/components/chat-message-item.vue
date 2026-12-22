@@ -19,6 +19,7 @@ import {
   SendOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
+import { resolveCitation } from '@mud/core/ai';
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
 
 import { copyText } from '../clipboard';
@@ -93,6 +94,14 @@ function cancelEdit() {
 function submitEdit() {
   editing.value = false;
   emit('editResend', props.item.id, editDraft.value);
+}
+
+/** 正文角标点击（0 基下标）与底部引用列表统一汇总到 openCitation */
+function openCitationByIndex(index: number) {
+  const citation = resolveCitation(props.item.citations, index + 1);
+  if (citation) {
+    emit('openCitation', citation);
+  }
 }
 
 /** 编辑态回车提交；输入法组字期间的回车交给输入法，避免中文选词被误提交 */
@@ -211,11 +220,13 @@ function handleEditEnter(event: KeyboardEvent) {
           <!-- 只有助手消息走 Markdown；用户消息是纯文本，不能再渲染一次（否则同句重复两行） -->
           <ChatMarkdown
             v-if="item.role === 'assistant'"
+            :citations="item.citations"
             :content="
               item.content ||
               (item.error || item.reasoning || item.stopped ? '' : '…')
             "
             :streaming="streaming"
+            @citation-click="openCitationByIndex"
           />
           <Tag v-if="item.stopped" class="mt-1">已停止生成</Tag>
           <div v-if="item.retrievalPhase === 'no_hit'" class="mt-2">

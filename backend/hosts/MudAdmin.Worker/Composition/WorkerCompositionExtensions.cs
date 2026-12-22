@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application;
+using MudAdmin.Application.System.AiSkills;
 using MudAdmin.Documents;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
@@ -61,6 +62,8 @@ public static class WorkerCompositionExtensions
         // AI 资产端口：回收任务/索引读模型依赖；执行端用空种子包
         services.AddMudAdminAiAssets(AiAssetSeedBundle.Empty);
         services.AddMudAdminStorage(configuration);
+        // 技能回收执行器直连回收服务（不经 Mediator）：依赖 AI 资产仓储与对象存储端口，须在本装配之后注册
+        services.AddScoped<AiSkillStorageRecycler>();
         services.AddMudAdminObservability(configuration, "mudadmin-worker");
         services.AddMudAdminSchedulingMulti(configuration, executorRuntimes);
 

@@ -21,9 +21,22 @@ export { buildChatRequest } from './chat-request.js';
  */
 export type { AiChatBubble, AiChatDeps } from './chat.js';
 export { useAiChat } from './chat.js';
+export { isCitationIndex, resolveCitation } from './citation-index.js';
+export type { CitationLocationParts } from './citation-location.js';
+export {
+  buildCitationLocationParts,
+  formatCitationLocation,
+  formatCitationScore,
+} from './citation-location.js';
 export type { AiApi, AiHttp, AiUploader } from './client.js';
 export { AiApiPath, createAiApi, createAiUpload } from './client.js';
 export { deriveDocumentTitle } from './document-title.js';
+export type { HighlightSegment } from './highlight-segments.js';
+export {
+  buildHighlightSegments,
+  buildTextRangeSegments,
+  clampRange,
+} from './highlight-segments.js';
 export type { AiKnowledgeApi, AiKnowledgePageQuery } from './knowledge.js';
 export {
   AiKnowledgeApiPath,
@@ -52,3 +65,4 @@ export { useSentAttachmentUrls } from './sent-attachments.js';
 export type { AiSessionScope } from './session-selectors.js';
 export { selectVisibleSessions } from './session-selectors.js';
 export { useAiSessions } from './sessions.js';
+export { isTextLikeFileName, resolvePdfPageNumber } from './source-view.js';

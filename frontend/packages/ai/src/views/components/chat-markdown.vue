@@ -4,8 +4,11 @@
  * 模板须保持单根（外层包裹 <transition>），故 v-html 的 eslint 禁用放在此处的文件级作用域。
  */
 /* eslint-disable vue/no-v-html */
+import type { AiChatCitation } from '@mud/contracts/ai';
+
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
+import { resolveCitation } from '@mud/core/ai';
 import {
   createChatMarkdown,
   createMarkdownDecorator,
@@ -17,6 +20,7 @@ import {
 import Prism from 'prismjs';
 
 import { copyText } from '../clipboard';
+import CitationHoverCard from './citation-hover-card.vue';
 
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-csharp';
@@ -33,19 +37,43 @@ import '@mud/markdown/style.css';
  * PC / 业务端对话 Markdown（PRD-08 §4.6 阶段二，PRD-15 完成装饰管线统一）：
  * 解析、安全策略、表格包裹、复制、Mermaid 调度统一由 `@mud/markdown` 提供，
  * 本组件只保留 PC 侧的 Prism 语法高亮与字号/配色覆盖。
+ *
+ * 引用角标：`[k]` 由装饰器渲染为 `.mud-md-cite`，本组件用事件委托接管
+ * 点击（上抛 citationClick）与悬浮/聚焦（本地弹悬浮卡），不再逐节点绑定。
  */
 const props = defineProps<{
+  /** 本轮引用列表；正文 [k] 据此渲染为角标并参与悬浮卡预览 */
+  citations?: null | readonly AiChatCitation[];
   content: string;
   /** 流式中：解析与高亮都节流到 80ms，结束后立即补一次 */
   streaming?: boolean;
 }>();
 
+const emit = defineEmits<{
+  /** 角标点击（index 为 0 基下标，对应 citations 数组元素） */
+  (event: 'citationClick', index: number): void;
+}>();
+
+/** 角标选择器：与 @mud/markdown 装饰器输出的 class 保持一致 */
+const CITE_SELECTOR = '.mud-md-cite';
+
 const renderer = createChatMarkdown();
 const container = ref<HTMLElement>();
 const html = ref('');
 
+interface HoverState {
+  citation: AiChatCitation;
+  index: number;
+  rect: { bottom: number; left: number; top: number };
+}
+
+const hover = ref<HoverState | null>(null);
+
 const decorator = createMarkdownDecorator({
   copyText,
+  // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
+  citationCount: () => props.citations?.length ?? 0,
+  onCitationClick: (index) => emit('citationClick', index),
   highlight: (code, language) => {
     if (language && Prism.languages[language]) {
       Prism.highlightElement(code);
@@ -83,8 +111,81 @@ function resolveTruncatedFenceLine(): number | undefined {
   return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
 }
 
+function hideHover() {
+  hover.value = null;
+}
+
+function resolveHoverTarget(event: Event): HTMLElement | null {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  const el = target.closest(CITE_SELECTOR);
+  if (!(el instanceof HTMLElement) || !container.value?.contains(el)) {
+    return null;
+  }
+  return el;
+}
+
+function showHover(el: HTMLElement) {
+  const raw = Number(el.dataset.citeIndex);
+  const citation = resolveCitation(props.citations ?? [], raw);
+  if (!citation) {
+    hideHover();
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  hover.value = {
+    citation,
+    index: raw - 1,
+    rect: { bottom: rect.bottom, left: rect.left, top: rect.top },
+  };
+}
+
+function handleMouseOver(event: MouseEvent) {
+  const el = resolveHoverTarget(event);
+  if (!el) {
+    hideHover();
+    return;
+  }
+  showHover(el);
+}
+
+function handleFocusIn(event: FocusEvent) {
+  const el = resolveHoverTarget(event);
+  if (el) {
+    showHover(el);
+  }
+}
+
+/** 焦点仍在角标内（连续 Tab 多个角标）时不收起 */
+function handleFocusOut(event: FocusEvent) {
+  const next =
+    event.relatedTarget instanceof Element
+      ? event.relatedTarget.closest(CITE_SELECTOR)
+      : null;
+  if (!next) {
+    hideHover();
+  }
+}
+
+function handleKeyDown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    hideHover();
+  }
+}
+
+function handleDetail() {
+  const current = hover.value;
+  if (!current) {
+    return;
+  }
+  hideHover();
+  emit('citationClick', current.index);
+}
+
 watch(
-  () => [props.content, props.streaming] as const,
+  () => [props.content, props.streaming, props.citations?.length] as const,
   ([, streaming]) => {
     if (streaming) {
       scheduler.schedule();
@@ -95,17 +196,35 @@ watch(
   },
 );
 
-onMounted(paint);
+onMounted(() => {
+  paint();
+  window.addEventListener('keydown', handleKeyDown);
+});
 
 onBeforeUnmount(() => {
   disposed = true;
   scheduler.cancel();
   decorator.dispose();
+  window.removeEventListener('keydown', handleKeyDown);
 });
 </script>
 
 <template>
-  <div ref="container" class="chat-markdown min-w-0" v-html="html"></div>
+  <div
+    ref="container"
+    class="chat-markdown min-w-0"
+    @focusin="handleFocusIn"
+    @focusout="handleFocusOut"
+    @mouseleave="hideHover"
+    @mouseover="handleMouseOver"
+    v-html="html"
+  ></div>
+  <CitationHoverCard
+    v-if="hover"
+    :citation="hover.citation"
+    :rect="hover.rect"
+    @detail="handleDetail"
+  />
 </template>
 
 <style scoped>

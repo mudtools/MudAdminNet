@@ -15,6 +15,7 @@ export function createAiViewContext(
       (props.platform.canDownloadCitation?.() ??
         props.platform.hasPermission('ai:knowledge:read')),
     downloadCitation: props.platform.downloadCitation,
+    loadCitationBlob: props.platform.loadCitationBlob,
     openCitationSource: props.platform.openCitationSource,
     confirm,
   };

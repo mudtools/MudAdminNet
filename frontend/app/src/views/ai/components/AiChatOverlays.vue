@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AiChatCitation } from '@mud/contracts/ai';
 import type { useAiChat, useAiSessions } from '@mud/core/ai';
 
 import type { useAiChatUi } from '../composables/use-ai-chat-ui';
@@ -24,6 +25,8 @@ type UiFlow = ReturnType<typeof useAiChatUi>;
 
 const props = defineProps<{
   chat: ChatFlow;
+  /** 读取引用原文二进制；无权限时缺省，引用详情隐藏打开原文入口 */
+  loadCitationBlob?: (citation: AiChatCitation) => Promise<Blob>;
   navigation: NavigationFlow;
   runtime: RuntimeFlow;
   sessions: SessionsFlow;
@@ -118,6 +121,7 @@ async function handleSelectAgent(
     v-model="citationOpen"
     :can-read-knowledge="canReadKnowledge"
     :citation="activeCitation"
+    :load-blob="loadCitationBlob"
     @copy="copyCitationSnippet"
     @open-source="openCitationSource(activeCitation!)"
   />

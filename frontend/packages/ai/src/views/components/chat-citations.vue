@@ -2,6 +2,7 @@
 import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { FileSearchOutlined, FileTextOutlined } from '@antdv-next/icons';
+import { formatCitationScore } from '@mud/core/ai';
 import { Button, Tag } from 'antdv-next';
 
 import HighlightedSnippet from './highlighted-snippet.vue';
@@ -45,9 +46,7 @@ const emit = defineEmits<{
           </div>
           <div class="text-muted-foreground text-xs">
             片段 {{ citation.chunkNo }} · 原始相关度
-            {{
-              Number.isFinite(citation.score) ? citation.score.toFixed(4) : '-'
-            }}
+            {{ formatCitationScore(citation.score) }}
           </div>
           <div class="line-clamp-2 text-xs break-words whitespace-normal">
             <HighlightedSnippet
