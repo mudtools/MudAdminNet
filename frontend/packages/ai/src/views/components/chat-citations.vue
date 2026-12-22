@@ -30,9 +30,6 @@ interface CitationGroup {
   knowledgeName: string;
 }
 
-/** 折叠态默认展示的来源条数 */
-const DEFAULT_VISIBLE = 3;
-
 const props = defineProps<{
   citations: AiChatCitation[];
 }>();
@@ -41,6 +38,9 @@ const emit = defineEmits<{
   locate: [index: number];
   open: [citation: AiChatCitation];
 }>();
+
+/** 折叠态默认展示的来源条数 */
+const DEFAULT_VISIBLE = 3;
 
 const expanded = ref(false);
 const copiedKey = ref<null | string>(null);
@@ -64,8 +64,7 @@ const documentCount = computed(
   () =>
     new Set(
       entries.value.map(
-        (entry) =>
-          `${entry.citation.knowledgeId}-${entry.citation.documentId}`,
+        (entry) => `${entry.citation.knowledgeId}-${entry.citation.documentId}`,
       ),
     ).size,
 );

@@ -397,9 +397,9 @@ defineExpose<SearchFormInstance>({
   max-width: calc(100vw - 32px);
   padding: 16px;
   margin-top: 0;
+  background: var(--ant-color-bg-elevated, var(--ant-color-bg-container));
   border: 1px solid var(--ant-color-border-secondary);
   border-radius: 8px;
-  background: var(--ant-color-bg-elevated, var(--ant-color-bg-container));
   box-shadow:
     0 6px 16px 0 rgb(0 0 0 / 8%),
     0 3px 6px -4px rgb(0 0 0 / 12%),

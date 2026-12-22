@@ -113,7 +113,10 @@ onBeforeUnmount(() => {
         type="button"
         @click="copySnippet"
       >
-        <IconifyIcon :icon="copied ? 'lucide:check' : 'lucide:copy'" class="size-3.5" />
+        <IconifyIcon
+          :icon="copied ? 'lucide:check' : 'lucide:copy'"
+          class="size-3.5"
+        />
         {{ copied ? '已复制' : '复制' }}
       </button>
     </div>

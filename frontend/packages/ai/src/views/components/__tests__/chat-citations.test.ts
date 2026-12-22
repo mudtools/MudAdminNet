@@ -31,7 +31,12 @@ describe('ChatCitations 引用来源列表', () => {
   it('保留与正文一致的来源编号，同文档归并到同一卡片', () => {
     const wrapper = mountCitations([
       makeCitation({ chunkId: 'c1', chunkNo: 1, documentId: 'd1' }),
-      makeCitation({ chunkId: 'c2', chunkNo: 2, documentId: 'd2', fileName: '手册.txt' }),
+      makeCitation({
+        chunkId: 'c2',
+        chunkNo: 2,
+        documentId: 'd2',
+        fileName: '手册.txt',
+      }),
       makeCitation({ chunkId: 'c3', chunkNo: 3, documentId: 'd1' }),
     ]);
 
@@ -43,7 +48,11 @@ describe('ChatCitations 引用来源列表', () => {
     const badges = wrapper
       .findAll('button')
       .filter((button) => button.text().startsWith('['));
-    expect(badges.map((button) => button.text())).toEqual(['[1]', '[3]', '[2]']);
+    expect(badges.map((button) => button.text())).toEqual([
+      '[1]',
+      '[3]',
+      '[2]',
+    ]);
   });
 
   it('超过默认条数时折叠，展开后可查看并触发来源编号回跳', async () => {
