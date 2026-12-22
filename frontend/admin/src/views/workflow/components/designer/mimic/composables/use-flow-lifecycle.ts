@@ -79,8 +79,9 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
             return;
           }
           if (!binding.formVersionId) {
-            // 非 blocking：仅降级字段目录，由 onlineVersionWarning 提示补选精确版本（D9）。
-            fieldDescriptors.value = [];
+            // 非 blocking：目录未就绪保持 undefined，由 onlineVersionWarning 提示补选精确版本（D9）。
+            // 只有「就绪且为空」才是 []，避免把未就绪误判成空目录而报字段未声明。
+            fieldDescriptors.value = undefined;
             return;
           }
           fieldCatalogLoading.value = true;
@@ -91,12 +92,13 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
           if (request !== fieldDescriptorsRequest) return;
           fieldDescriptors.value = fields ?? [];
         } else if (binding?.kind === 'BUSINESS') {
-          // 描述符非法时由文档校验报错并阻断保存；字段目录降级为空，不再抛错死锁（D1）。
+          // 缺描述符或描述符非法都属「未就绪」：保持 undefined 让字段相关校验降级，
+          // 由定义级校验给出软拦截/错误，不再把 formData.* 条件误报成「字段未声明」。
           const parsed = parseStoredBusinessDescriptor(
             document.value.startExt?.BusinessFormDescriptor,
             binding.route,
           );
-          fieldDescriptors.value = parsed.descriptor?.fields ?? [];
+          fieldDescriptors.value = parsed.descriptor?.fields;
         }
       } catch (error) {
         if (request !== fieldDescriptorsRequest) return;

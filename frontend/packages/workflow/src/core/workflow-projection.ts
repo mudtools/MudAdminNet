@@ -8,6 +8,7 @@ import type {
 } from './runtime-types.js';
 import type { WorkflowActionAvailability } from './task-actions.js';
 
+import { extractFormFields, parseFormRule } from './form-schema/index.js';
 import {
   buildFieldPermissionMap,
   parseFieldPermissions,
@@ -128,9 +129,30 @@ export function normalizeFieldPermissions(
   return buildFieldPermissionMap(rows);
 }
 
+/**
+ * 从执行表单的固化 Schema 提取 path→title，供只读投影回填字段标题。
+ * 解析失败返回空映射（回退技术 key），不抛错影响详情渲染。
+ */
+export function workflowFieldTitleMap(
+  formContent?: null | string,
+): Record<string, string> {
+  if (!formContent?.trim()) return {};
+  try {
+    const map: Record<string, string> = {};
+    for (const field of extractFormFields(parseFormRule(formContent))) {
+      const title = field.title?.trim();
+      if (title) map[field.path] = title;
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
 export function projectWorkflowForm(
   executionForm: null | undefined | WorkflowExecutionForm,
   fallbackValues?: null | Record<string, string>,
+  titleByPath?: null | Record<string, string>,
 ): WorkflowReadonlyFormProjection {
   const kind =
     executionForm?.form || executionForm?.data
@@ -148,7 +170,7 @@ export function projectWorkflowForm(
     .filter(([key]) => fieldPermissions[key] !== 'hidden')
     .map(([key, value]) => ({
       key,
-      label: key,
+      label: titleByPath?.[key]?.trim() || key,
       mode: fieldPermissions[key] ?? 'readonly',
       value,
     }));
@@ -186,12 +208,18 @@ export function projectWorkflowDetail(source: {
   item: WorkflowListItem;
   panel: WorkflowTaskPanel;
   taskDetail?: FlowTaskInfo | null;
+  titleByPath?: null | Record<string, string>;
 }): WorkflowDetailProjection {
   const { item, panel, taskDetail = null } = source;
   const task = panel === 'waiting' ? taskDetail : null;
   const formInvalidReason = getFormInvalidReason(item, source.executionForm);
+  // 标题映射默认从执行表单的固化 Schema 解析，调用方可显式覆盖。
+  const titleByPath =
+    source.titleByPath !== undefined
+      ? source.titleByPath
+      : workflowFieldTitleMap(source.executionForm?.form?.formContent ?? null);
   const form = {
-    ...projectWorkflowForm(source.executionForm, task?.varList),
+    ...projectWorkflowForm(source.executionForm, task?.varList, titleByPath),
     ...(formInvalidReason ? { invalidReason: formInvalidReason } : {}),
   };
 

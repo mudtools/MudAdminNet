@@ -153,6 +153,38 @@ public sealed class FlowDefinitionCommandRevisionTests
     }
 
     [Fact]
+    public async Task 设计器保存_已绑定在线表单携带结构时拒绝且不写库()
+    {
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(Definition("leave", 0)));
+        var (nodes, skips) = FlowSkeleton.Build(DefinitionId);
+        var handler = new SaveDesignerDefinitionCommandHandler(repository,
+            Substitute.For<IWorkflowDefinitionSemanticValidator>(),
+            new WorkflowSubProcessGraphValidator(repository),
+            new WorkflowDesignerFormService(Substitute.For<IFlowFormRepository>(), []),
+            Substitute.For<ICurrentUser>(), TimeProvider.System);
+
+        var error = await Assert.ThrowsAsync<DomainException>(() => handler.Handle(
+            new SaveDesignerDefinitionCommand(new DesignerSaveBo
+            {
+                ExpectedRevision = "0",
+                Definition = ToDesignerJson(nodes, skips, DefinitionId, "leave"),
+                Form = new DesignerSaveFormBo
+                {
+                    Mode = "ONLINE",
+                    FormId = "form-1",
+                    FormVersionId = "ver-1",
+                    Schema = "{\"rule\":[]}"
+                }
+            }), CancellationToken.None).AsTask());
+
+        Assert.Contains("表单库", error.Message, StringComparison.Ordinal);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
+        await repository.DidNotReceive().DeleteNodesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 设计器保存_新增定义响应返回落库修订号()
     {
         var repository = Substitute.For<IFlowDefinitionRepository>();

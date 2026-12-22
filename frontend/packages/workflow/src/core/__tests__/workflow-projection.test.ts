@@ -10,7 +10,9 @@ import {
   parseAttachmentIds,
   parseWorkflowFormData,
   projectWorkflowDetail,
+  projectWorkflowForm,
   projectWorkflowTaskCard,
+  workflowFieldTitleMap,
 } from '../workflow-projection.js';
 
 const item: FlowTaskInfo = {
@@ -131,5 +133,64 @@ describe('工作流只读投影', () => {
     });
     expect(projection.timeline[0]?.attachmentIds).toEqual(['file-1', 'file-2']);
     expect(parseAttachmentIds(null)).toEqual([]);
+  });
+
+  it('只读投影回填字段标题，缺失或空标题回退技术 key', () => {
+    const formContent = JSON.stringify({
+      schemaVersion: 1,
+      engine: 'form-create',
+      engineVersion: '3.3.6',
+      rule: [
+        { type: 'inputNumber', field: 'days', title: '请假天数' },
+        { type: 'input', field: 'reason', title: '' },
+      ],
+      option: {},
+    });
+    expect(workflowFieldTitleMap(formContent)).toEqual({
+      days: '请假天数',
+    });
+    expect(workflowFieldTitleMap('{bad')).toEqual({});
+    expect(workflowFieldTitleMap(null)).toEqual({});
+
+    const withTitle = projectWorkflowForm(executionForm, null, {
+      days: '请假天数',
+    });
+    expect(withTitle.fields.find((field) => field.key === 'days')?.label).toBe(
+      '请假天数',
+    );
+    // 未命中与空标题都回退 key
+    expect(
+      withTitle.fields.find((field) => field.key === 'reason')?.label,
+    ).toBe('reason');
+    expect(
+      projectWorkflowForm(executionForm, null, { days: '   ' }).fields.find(
+        (field) => field.key === 'days',
+      )?.label,
+    ).toBe('days');
+  });
+
+  it('任务详情从执行表单固化 Schema 注入标题映射', () => {
+    const form = executionForm.form;
+    if (!form) throw new Error('夹具缺少执行表单');
+    const projection = projectWorkflowDetail({
+      executionForm: {
+        ...executionForm,
+        form: {
+          ...form,
+          formContent: JSON.stringify({
+            schemaVersion: 1,
+            engine: 'form-create',
+            engineVersion: '3.3.6',
+            rule: [{ type: 'inputNumber', field: 'days', title: '请假天数' }],
+            option: {},
+          }),
+        },
+      },
+      item,
+      panel: 'finished',
+    });
+    expect(
+      projection.form.fields.find((field) => field.key === 'days')?.label,
+    ).toBe('请假天数');
   });
 });

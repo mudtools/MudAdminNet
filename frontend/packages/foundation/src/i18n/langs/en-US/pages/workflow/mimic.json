@@ -122,6 +122,27 @@
     "conditions": "Conditions",
     "section": "{label} ({count})"
   },
+  "fieldRefs": {
+    "title": "Form fields",
+    "notReady": "The field catalog is not ready yet.",
+    "empty": "No form is bound or no fields are declared.",
+    "searchPlaceholder": "Search title or path",
+    "conditionable": "Conditionable",
+    "permissionable": "Permissionable"
+  },
+  "staleRefs": {
+    "title": "Stale field references",
+    "summary": "{count} stale references",
+    "fix": "Fix stale references",
+    "empty": "No stale field references.",
+    "map": "Map",
+    "remove": "Remove",
+    "removeAll": "Remove all",
+    "mapPlaceholder": "Select target field",
+    "kindCondition": "Condition",
+    "kindAssignment": "Assignment",
+    "kindPermission": "Field permission"
+  },
   "personRule": {
     "common": "Common approvers",
     "manager": "Supervisor",
@@ -294,6 +315,8 @@
     "designVersion": "Design version: {value}",
     "goLibrary": "Go to form library",
     "needVersion": "Select the exact version or working draft of the online form in basic settings first",
+    "boundNeedVersion": "A library form is bound: its content and version live in the form library. Select an exact version there or edit the content in the library.",
+    "goEditInLibrary": "Edit in form library",
     "loadFailed": "Failed to load the online form design payload",
     "newFormCodeRequired": "A form code is required for a new online form",
     "newFormNameRequired": "A form name is required for a new online form"

@@ -122,6 +122,27 @@
     "conditions": "条件",
     "section": "{label}（{count}）"
   },
+  "fieldRefs": {
+    "title": "表单字段",
+    "notReady": "字段目录未就绪，暂无法对照。",
+    "empty": "当前未绑定表单或暂无可声明字段。",
+    "searchPlaceholder": "搜索标题或路径",
+    "conditionable": "可条件",
+    "permissionable": "可权限"
+  },
+  "staleRefs": {
+    "title": "失效字段引用",
+    "summary": "失效引用 {count} 条",
+    "fix": "修复失效引用",
+    "empty": "没有失效的字段引用。",
+    "map": "映射",
+    "remove": "删除",
+    "removeAll": "全部删除",
+    "mapPlaceholder": "选择目标字段",
+    "kindCondition": "条件",
+    "kindAssignment": "赋值",
+    "kindPermission": "字段权限"
+  },
   "personRule": {
     "common": "常用审批人",
     "manager": "主管",
@@ -294,6 +315,8 @@
     "designVersion": "设计版本：{value}",
     "goLibrary": "前往表单库",
     "needVersion": "请先在基础设置中选择在线表单的精确版本或工作草稿",
+    "boundNeedVersion": "已绑定在线表单：内容与版本唯一真源在表单库，请前往表单库补选精确版本或编辑内容。",
+    "goEditInLibrary": "去表单库编辑",
     "loadFailed": "在线表单设计载荷加载失败",
     "newFormCodeRequired": "新增在线表单必须填写表单编码",
     "newFormNameRequired": "新增在线表单必须填写表单名称"

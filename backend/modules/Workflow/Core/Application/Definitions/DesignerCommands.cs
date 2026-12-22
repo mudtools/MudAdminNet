@@ -70,41 +70,8 @@ public sealed class SaveDesignerDefinitionCommandHandler(
         FlowDefinitionRules.Structure(definition, nodes, skips);
         WorkflowNodeTimeout.EnsureNodesValid(nodes);
         var applyNode = WorkflowPath.ResolveApplyNode(nodes, skips);
-        PreparedDesignerForm? prepared = null;
-        WorkflowFormBinding binding;
-        switch (body.Form.Mode.Trim().ToUpperInvariant())
-        {
-            case "ONLINE":
-                if (!string.IsNullOrWhiteSpace(body.Form.Schema))
-                {
-                    RequirePermission(currentUser, "workflow:form:edit");
-                }
-                prepared = await formService.PrepareOnlineAsync(body.Form, cancellationToken);
-                binding = WorkflowFormBindingMapper.Parse(prepared.Binding);
-                applyNode.FormBinding = binding.ToStorageJson();
-                WorkflowBusinessFormDescriptorValidator.Remove(applyNode);
-                break;
-            case "BUSINESS":
-                if (string.IsNullOrWhiteSpace(body.Form.Route))
-                {
-                    throw new DomainException("业务表单必须指定路由");
-                }
-                if (body.Form.Descriptor is not { } descriptor)
-                {
-                    throw new DomainException("业务表单必须提供字段描述符");
-                }
-                binding = WorkflowFormBinding.Business(body.Form.Route);
-                applyNode.FormBinding = binding.ToStorageJson();
-                WorkflowBusinessFormDescriptorValidator.Apply(applyNode, descriptor, binding.Route!);
-                break;
-            case "NONE":
-                binding = WorkflowFormBinding.None;
-                applyNode.FormBinding = null;
-                WorkflowBusinessFormDescriptorValidator.Remove(applyNode);
-                break;
-            default:
-                throw new DomainException("表单模式必须为 online、business 或 none");
-        }
+        var (binding, prepared) = await PrepareFormAsync(
+            body.Form, applyNode, cancellationToken);
 
         WorkflowFormBinding.EnsureDefinitionOnlineForm(nodes, skips);
         await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
@@ -149,6 +116,57 @@ public sealed class SaveDesignerDefinitionCommandHandler(
             FormContentHash = prepared?.ContentHash,
             SavedAt = timeProvider.GetUtcNow().UtcDateTime
         };
+    }
+
+    /// <summary>按表单模式准备绑定：在线表单只接受精确引用，业务表单落描述符，无表单清空。</summary>
+    private async Task<(WorkflowFormBinding Binding, PreparedDesignerForm? Prepared)> PrepareFormAsync(
+        DesignerSaveFormBo form,
+        FlowNode applyNode,
+        CancellationToken cancellationToken)
+    {
+        switch (form.Mode.Trim().ToUpperInvariant())
+        {
+            case "ONLINE":
+                // 已绑定在线表单的内容与版本唯一真源在表单库；流程保存只允许回传精确引用（WP2）。
+                if (
+                    !string.IsNullOrWhiteSpace(form.FormId)
+                    && !string.IsNullOrWhiteSpace(form.Schema)
+                )
+                {
+                    throw new DomainException(
+                        "已绑定在线表单不可通过流程保存修改内容，请前往表单库编辑"
+                    );
+                }
+                if (!string.IsNullOrWhiteSpace(form.Schema))
+                {
+                    RequirePermission(currentUser, "workflow:form:edit");
+                }
+                var preparedForm = await formService.PrepareOnlineAsync(form, cancellationToken);
+                var onlineBinding = WorkflowFormBindingMapper.Parse(preparedForm.Binding);
+                applyNode.FormBinding = onlineBinding.ToStorageJson();
+                WorkflowBusinessFormDescriptorValidator.Remove(applyNode);
+                return (onlineBinding, preparedForm);
+            case "BUSINESS":
+                if (string.IsNullOrWhiteSpace(form.Route))
+                {
+                    throw new DomainException("业务表单必须指定路由");
+                }
+                if (form.Descriptor is not { } descriptor)
+                {
+                    throw new DomainException("业务表单必须提供字段描述符");
+                }
+                var businessBinding = WorkflowFormBinding.Business(form.Route);
+                applyNode.FormBinding = businessBinding.ToStorageJson();
+                WorkflowBusinessFormDescriptorValidator.Apply(
+                    applyNode, descriptor, businessBinding.Route!);
+                return (businessBinding, null);
+            case "NONE":
+                applyNode.FormBinding = null;
+                WorkflowBusinessFormDescriptorValidator.Remove(applyNode);
+                return (WorkflowFormBinding.None, null);
+            default:
+                throw new DomainException("表单模式必须为 online、business 或 none");
+        }
     }
 
     internal static void RequirePermission(ICurrentUser currentUser, string permission)

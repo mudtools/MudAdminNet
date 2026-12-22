@@ -111,6 +111,34 @@ describe('流程生命周期：字段目录、草稿与离开确认', () => {
     expect(failed.api.fieldCatalogError.value).toContain('目录不可用');
   });
 
+  it('ONLINE 未选精确版本时字段目录保持未就绪，不误判为空目录', async () => {
+    vi.useRealTimers();
+    const { api, refs } = lifecycleSetup();
+    refs.document.value.formBinding = {
+      kind: 'ONLINE',
+      formId: 'form-1',
+      formVersionId: '',
+    };
+    await flushPromises();
+    expect(api.fieldDescriptors.value).toBeUndefined();
+    expect(api.fieldCatalogLoading.value).toBe(false);
+  });
+
+  it('BUSINESS 缺描述符或描述符非法时字段目录保持未就绪', async () => {
+    vi.useRealTimers();
+    const { api, refs } = lifecycleSetup();
+    refs.document.value.formBinding = {
+      kind: 'BUSINESS',
+      route: '/workflow/leave',
+    };
+    await flushPromises();
+    expect(api.fieldDescriptors.value).toBeUndefined();
+
+    refs.document.value.startExt = { BusinessFormDescriptor: '{bad' };
+    await flushPromises();
+    expect(api.fieldDescriptors.value).toBeUndefined();
+  });
+
   it('模式切换后清理残留业务描述符', async () => {
     vi.useRealTimers();
     const { refs } = lifecycleSetup();
