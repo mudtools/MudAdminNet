@@ -36,11 +36,25 @@ public sealed record AiToolSourceContext(
     AiTurnToolScope? TurnScope,
     bool IncludeAllSubAgents = false,
     bool IncludeAllSkills = false,
-    IReadOnlySet<string>? AutoExecutableWriteTools = null)
+    IReadOnlySet<string>? AutoExecutableWriteTools = null,
+    /// <summary>知识配置快照（含检索模式/深度）；授权页为 null。</summary>
+    AiAgentKnowledgeConfig? Knowledge = null,
+    /// <summary>本轮已解析的知识库白名单；授权页为 null。</summary>
+    IReadOnlyList<long>? KnowledgeIds = null,
+    /// <summary>有效检索模式 prefetch/agentic（已受部署总闸约束）。</summary>
+    string? RetrievalMode = null,
+    /// <summary>有效检索深度 low/medium/high。</summary>
+    string? AgenticDepth = null,
+    /// <summary>智能体主键（检索请求与作用域断言需要）；授权页为 0。</summary>
+    long AgentId = 0,
+    /// <summary>智能体发布版本主键；授权页为 0。</summary>
+    long AgentVersionId = 0)
 {
     /// <summary>授权页列举口径：超管视角、无轮级作用域、不做 ask 写过滤，子智能体与技能按当前端全量列出。</summary>
     public static AiToolSourceContext Listing()
-        => new(true, [], null, false, null, [], null, null, null, true, true);
+        => new(true, [], null, false, null, [], null, null, null, true, true,
+            RetrievalMode: AiRetrievalModes.Prefetch,
+            AgenticDepth: AiAgenticDepths.Medium);
 }
 
 /// <summary>
@@ -86,4 +100,16 @@ public sealed record AiTurnToolsetRequest(
     AiTurnToolScope? TurnScope,
     bool IncludeAllSubAgents = false,
     bool IncludeAllSkills = false,
-    IReadOnlySet<string>? AutoExecutableWriteTools = null);
+    IReadOnlySet<string>? AutoExecutableWriteTools = null,
+    /// <summary>知识配置快照（含检索模式/深度）。</summary>
+    AiAgentKnowledgeConfig? Knowledge = null,
+    /// <summary>本轮已解析的知识库白名单。</summary>
+    IReadOnlyList<long>? KnowledgeIds = null,
+    /// <summary>有效检索模式 prefetch/agentic。</summary>
+    string? RetrievalMode = null,
+    /// <summary>有效检索深度 low/medium/high。</summary>
+    string? AgenticDepth = null,
+    /// <summary>智能体主键。</summary>
+    long AgentId = 0,
+    /// <summary>智能体发布版本主键。</summary>
+    long AgentVersionId = 0);
