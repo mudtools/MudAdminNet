@@ -87,10 +87,11 @@ export const agentTemplates: AiAgentTemplate[] = [
       nameKey: `${prefix}.extract.name`,
       contentKey: `${prefix}.extract.content`,
     },
-    // 结构化抽取走预注入即可；如资料分散可改「多步检索 · 低」
+    // 结构化抽取走预注入即可（PRD §8.5：prefetch 或 agentic·low，工具 read_chunk）；
+    // 如资料分散可改「多步检索 · 低」，此时 read_chunk 会随 agentic 挂载生效
     retrievalMode: 'prefetch',
     agenticDepth: 'low',
-    toolNames: [],
+    toolNames: ['read_chunk'],
     sampling: { temperature: 0.1 },
     modelHintKey: 'pages.ai.agent.templateModelHint',
   },

@@ -39,7 +39,7 @@ describe('预置智能体模板（前端资产）', () => {
     expect(byId['structured-extract']).toMatchObject({
       agenticDepth: 'low',
       retrievalMode: 'prefetch',
-      toolNames: [],
+      toolNames: ['read_chunk'],
     });
     expect(byId['customer-service']).toMatchObject({
       agenticDepth: 'low',
