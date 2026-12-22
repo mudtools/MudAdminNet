@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiChatCitation } from '@mud/contracts/ai';
+
 import type { AiChatComposerHandle } from './composables/use-ai-chat-ui';
 import type { AiMessageAreaHandle } from './composables/use-ai-session-navigation';
 
@@ -14,6 +16,7 @@ import {
   useSession,
 } from '@/utils/inject';
 import {
+  aiKnowledgeContentPath,
   createAiApi,
   useAiAttachments as createAttachmentStore,
   useAiChat,
@@ -91,6 +94,14 @@ const attachmentsFlow = useAiAttachments(
 
 const offlineGuard = () => ensureOnline(network);
 
+/** 读取引用原文二进制：与知识库详情下载共用同一条内容链路，供引用抽屉预览/下载 */
+async function loadCitationBlob(citation: AiChatCitation) {
+  return runtime.http.get<Blob>(
+    aiKnowledgeContentPath(citation.knowledgeId, citation.documentId),
+    { isTransformResponse: false, responseType: 'blob' },
+  );
+}
+
 const pendingActions = useAiPendingActions(chat, router, { network });
 const documentSave = useAiDocumentSave(api, session, {
   askOpenDocument: pendingActions.askOpenDocument,
@@ -158,6 +169,7 @@ const {
 } = attachmentsFlow;
 const { messages, streaming, recommendedQuestions } = chat;
 const {
+  canReadKnowledge,
   canSaveDocument,
   canSend,
   citationOpen,
@@ -285,6 +297,7 @@ const {
         v-model:save-open="saveOpen"
         v-model:usage-open="usageOpen"
         :chat="chat"
+        :load-citation-blob="canReadKnowledge ? loadCitationBlob : undefined"
         :navigation="navigation"
         :runtime="runtimeFlow"
         :sessions="sessions"

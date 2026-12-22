@@ -21,9 +21,24 @@ vi.mock('@/adapters/mobile-ui', () => ({
 
 vi.mock('@mud/markdown/vue', () => ({
   MarkdownContent: defineComponent({
-    props: ['content'],
-    setup(props: { content: string }) {
-      return () => h('div', { class: 'md-content' }, props.content);
+    props: ['citations', 'content'],
+    emits: ['citationClick'],
+    setup(props: { citations?: AiChatCitation[]; content: string }, { emit }) {
+      return () =>
+        h('div', { class: 'md-content' }, [
+          props.content,
+          // 真实装饰器只在命中 [k] 时渲染角标，这里按引用数量等价模拟
+          ...(props.citations ?? []).map((_, index) =>
+            h(
+              'button',
+              {
+                class: 'md-cite-stub',
+                onClick: () => emit('citationClick', index),
+              },
+              `[${index + 1}]`,
+            ),
+          ),
+        ]);
     },
   }),
 }));
@@ -278,6 +293,44 @@ describe('AiChatMessageArea', () => {
     expect(citeBtn?.textContent).toContain('引用：制度.pdf');
     citeBtn?.dispatchEvent(new Event('click'));
     expect(handlers.onOpenCitation).toHaveBeenCalledWith(citation);
+  });
+
+  it('角标点击按 1 基编号还原引用并抛 openCitation', async () => {
+    const first: AiChatCitation = {
+      chunkId: 'c1',
+      documentId: 7,
+      fileName: '制度.pdf',
+      knowledgeId: 3,
+      snippet: '片段一',
+    } as unknown as AiChatCitation;
+    const second: AiChatCitation = {
+      chunkId: 'c2',
+      documentId: 8,
+      fileName: '手册.pdf',
+      knowledgeId: 3,
+      snippet: '片段二',
+    } as unknown as AiChatCitation;
+    const handlers = { onOpenCitation: vi.fn() };
+    const { root } = await mount(
+      {
+        messages: [
+          {
+            citations: [first, second],
+            content: '回答[1][2]',
+            id: 'a1',
+            role: 'assistant',
+          },
+        ],
+      },
+      handlers,
+    );
+    // MarkdownContent 是异步组件，等它解析完再断言角标
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.md-cite-stub')).toHaveLength(2),
+    );
+    const cites = [...root.querySelectorAll('.md-cite-stub')];
+    must(cites[1]).dispatchEvent(new Event('click'));
+    expect(handlers.onOpenCitation).toHaveBeenCalledWith(second);
   });
 
   it('暴露的滚动方法：非强制时尊重用户上翻，强制时拉到底', async () => {

@@ -6,6 +6,7 @@ import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
+import { resolveCitation } from '@mud/core/ai';
 
 const props = defineProps<{
   attachmentUrl: (ossId: string) => string | undefined;
@@ -37,6 +38,12 @@ const MarkdownContent = defineAsyncComponent(
 );
 
 const scrollEl = ref<HTMLElement>();
+
+/** 角标点击：把装饰器回调的 0 基序号还原为 1 基引用编号，再交给上层打开详情 */
+function openCitationByIndex(bubble: AiChatBubble, index: number) {
+  const citation = resolveCitation(bubble.citations, index + 1);
+  if (citation) emit('openCitation', citation);
+}
 
 function isLastMessage(bubble: AiChatBubble) {
   return props.messages.at(-1)?.id === bubble.id;
@@ -209,8 +216,12 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         </template>
         <MarkdownContent
           v-else
+          :citations="bubble.citations"
           :content="bubble.content"
           :streaming="streaming && isLastMessage(bubble)"
+          @citation-click="
+            (index: number) => openCitationByIndex(bubble, index)
+          "
         />
         <span
           v-if="
