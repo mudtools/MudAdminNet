@@ -84,7 +84,7 @@ public sealed class AiKnowledgeDocumentGuardTests
 
         Assert.Contains("已停用", error.Message, StringComparison.Ordinal);
         await fileWriter.DidNotReceive().WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(),
-            Arg.Any<Stream>(), Arg.Any<CancellationToken>());
+            Arg.Any<Stream>(), ct: Arg.Any<CancellationToken>());
         await documentStore.DidNotReceive().AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
             Arg.Any<CancellationToken>());
     }
@@ -96,7 +96,7 @@ public sealed class AiKnowledgeDocumentGuardTests
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>())
+              ct: Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
         var handler = UploadHandler(store, documentStore, fileWriter);
 
@@ -148,7 +148,7 @@ public sealed class AiKnowledgeDocumentGuardTests
             .Returns(Task.FromException(new ServiceException("落库失败")));
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>())
+               ct: Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
         var fileStore = Substitute.For<IKnowledgeFileStore>();
         var currentUser = Substitute.For<ICurrentUser>();

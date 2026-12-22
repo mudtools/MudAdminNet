@@ -8,7 +8,7 @@ public interface IKnowledgeFileWriter
 {
     /// <param name="objectKeyPrefix">对象键前缀（如附件目录）；为空走通用 yyyy/MM/dd 命名</param>
     Task<AiStoredFileRef> WriteAsync(string originalName, string? contentType, long length, Stream content,
-        CancellationToken ct = default, string? objectKeyPrefix = null);
+         string? objectKeyPrefix = null, CancellationToken ct = default);
 }
 
 /// <summary>

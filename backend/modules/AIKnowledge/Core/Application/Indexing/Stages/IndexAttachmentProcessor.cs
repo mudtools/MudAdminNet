@@ -134,7 +134,7 @@ public sealed partial class IndexAttachmentProcessor(
         var prefix = $"{ObjectKeyPrefixDirectory}/{document.KnowledgeId}/{document.Id}";
         using var stream = new MemoryStream(attachment.Content, writable: false);
         var stored = await fileWriter.WriteAsync(attachment.FileName, attachment.ContentType,
-            attachment.Content.LongLength, stream, ct, objectKeyPrefix: prefix);
+            attachment.Content.LongLength, stream, ct: ct, objectKeyPrefix: prefix);
         return stored.OssId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 

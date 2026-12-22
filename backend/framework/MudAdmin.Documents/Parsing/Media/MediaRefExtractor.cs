@@ -94,8 +94,8 @@ internal sealed partial class MediaRefExtractor(
         using var stream = new MemoryStream(png, writable: false);
         var name = $"{(section.Page ?? 0)}-{anchorStart}.png";
         var prefix = $"{ObjectKeyPrefixDirectory}/{request.KnowledgeId}/{request.DocumentId}";
-        var stored = await fileWriter.WriteAsync(name, "image/png", stream.Length, stream, ct,
-            objectKeyPrefix: prefix);
+        var stored = await fileWriter.WriteAsync(name, "image/png", stream.Length, stream,
+            objectKeyPrefix: prefix, ct);
         return stored.OssId;
     }
 

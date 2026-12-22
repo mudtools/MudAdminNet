@@ -25,7 +25,7 @@ public sealed class MediaRefExtractorTests
     public MediaRefExtractorTests()
     {
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+                 Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 using var memory = new MemoryStream();
@@ -121,7 +121,7 @@ public sealed class MediaRefExtractorTests
     public async Task 缩略图上传失败应保留原图引用并注记()
     {
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+                Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns<Task<AiStoredFileRef>>(_ => throw new InvalidOperationException("OSS 不可用"));
         var request = Request(new DocumentTextResult("图形说明", false, null)
         {

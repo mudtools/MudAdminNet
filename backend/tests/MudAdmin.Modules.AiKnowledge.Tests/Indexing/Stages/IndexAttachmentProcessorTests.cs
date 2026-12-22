@@ -32,7 +32,7 @@ public sealed class IndexAttachmentProcessorTests
             "合同内容"u8.ToArray()));
         CallInfo? captured = null;
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+               Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 captured = call;
@@ -63,7 +63,7 @@ public sealed class IndexAttachmentProcessorTests
         var extracted = ExtractedWith(new DocumentAttachment("合同.txt", 5, "text/plain",
             "合同内容"u8.ToArray()));
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+               Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(900, "合同.txt", "text/plain", 5));
 
         var result = await CreateProcessor().ProcessAsync(document, extracted, Limits, CancellationToken.None);
@@ -83,7 +83,7 @@ public sealed class IndexAttachmentProcessorTests
         var extracted = ExtractedWith(new DocumentAttachment("架构图.png", 5, "image/png",
             new byte[] { 1, 2, 3 }));
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+                 Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(901, "架构图.png", "image/png", 3));
 
         var result = await CreateProcessor().ProcessAsync(document, extracted, Limits, CancellationToken.None);
@@ -103,7 +103,7 @@ public sealed class IndexAttachmentProcessorTests
             new DocumentAttachment("坏附件.txt", 5, "text/plain", "内容"u8.ToArray()),
             new DocumentAttachment("好附件.txt", 5, "text/plain", "内容"u8.ToArray()));
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+               Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call => (string)call.Args()[0]! == "坏附件.txt"
                 ? throw new InvalidOperationException("OSS 不可用")
                 : new AiStoredFileRef(902, "好附件.txt", "text/plain", 5));
@@ -126,7 +126,7 @@ public sealed class IndexAttachmentProcessorTests
         var extracted = ExtractedWith(new DocumentAttachment("长附件.txt", 5, "text/plain",
             "内容"u8.ToArray()));
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+               Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(903, "长附件.txt", "text/plain", 5));
         _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<DocumentExtractionLimits>(),
                 Arg.Any<CancellationToken>())
@@ -198,7 +198,7 @@ public sealed class IndexAttachmentProcessorTests
         var extracted = ExtractedWith(attachments);
         var ossId = 900;
         _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>(), Arg.Any<string?>())
+                 Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(call => new AiStoredFileRef(++ossId, (string)call.Args()[0]!, "text/plain", 5));
         _extractor.ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(), Arg.Any<DocumentExtractionLimits>(),
                 Arg.Any<CancellationToken>())

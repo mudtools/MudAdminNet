@@ -65,7 +65,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
             throw new ServiceException("知识库已停用，请先启用后再上传文档");
         }
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
-            command.Content, cancellationToken);
+            command.Content, ct: cancellationToken);
         try
         {
             var code = (await codeGenerator.NextAsync(
