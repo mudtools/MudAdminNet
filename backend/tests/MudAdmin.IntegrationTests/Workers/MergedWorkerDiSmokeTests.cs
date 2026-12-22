@@ -41,6 +41,9 @@ public class MergedWorkerDiSmokeTests
         };
         // 基线 Shared 配置 Encryption:Enabled=true 且不含密钥（密钥只走部署注入）：注入合法长度的开发口令
         psi.Environment["Encryption__Password"] = "0123456789abcdef";
+        // 冒烟不连库：两切片显式同值回落 RAMJobStore（Ai 切片基线为 AdoJobStore，未覆盖会被一致性自检拒绝启动）
+        psi.Environment["Scheduling__UseAdoStore"] = "false";
+        psi.Environment["SchedulingAi__UseAdoStore"] = "false";
         using var process = Process.Start(psi);
         Assert.NotNull(process);
 

@@ -11,6 +11,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiSkills;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
@@ -754,7 +755,7 @@ public sealed class AiSkillCommandSplitTests
             typeof(SysAiSkillHandlers.DeleteVersionHandler).GetConstructors().Single()
                 .GetParameters()[2].ParameterType);
         Assert.Equal(typeof(AiSkillReferenceGuard),
-            typeof(SysAiSkillHandlers.RecycleStorageHandler).GetConstructors().Single()
+            typeof(AiSkillStorageRecycler).GetConstructors().Single()
                 .GetParameters()[3].ParameterType);
     }
 
@@ -816,7 +817,7 @@ public sealed class AiSkillCommandSplitTests
         Assert.NotNull(ActivatorUtilities.CreateInstance<SysAiSkillHandlers.SetStatusHandler>(scope.ServiceProvider));
         Assert.NotNull(ActivatorUtilities.CreateInstance<SysAiSkillHandlers.DeleteSkillHandler>(scope.ServiceProvider));
         Assert.NotNull(ActivatorUtilities.CreateInstance<SysAiSkillHandlers.DeleteVersionHandler>(scope.ServiceProvider));
-        Assert.NotNull(ActivatorUtilities.CreateInstance<SysAiSkillHandlers.RecycleStorageHandler>(scope.ServiceProvider));
+        Assert.NotNull(ActivatorUtilities.CreateInstance<AiSkillStorageRecycler>(scope.ServiceProvider));
 
         var skill = Skill(3);
         var version = Version(8, 3, 2, "描述", "正文");
