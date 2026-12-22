@@ -129,4 +129,21 @@ describe('设计器 api 参数序列化', () => {
       { params: { taskId: '9' } },
     );
   });
+
+  it('execute/handle 透传幂等键与期望版本', () => {
+    executeHandle(
+      { taskId: '9', skipType: 'PASS' },
+      { formData: { day: 3 } },
+      { expectedVersion: 4, idempotencyKey: 'mud-workflow:approve:9:a' },
+    );
+    expect(postWithMsg).toHaveBeenCalledWith(
+      '/workflow/designer/execute/handle',
+      { formData: { day: 3 } },
+      {
+        expectedVersion: 4,
+        idempotencyKey: 'mud-workflow:approve:9:a',
+        params: { taskId: '9', skipType: 'PASS' },
+      },
+    );
+  });
 });

@@ -74,6 +74,7 @@ describe('业务端工作流 API resolver', () => {
     expect(http.post).toHaveBeenCalledWith(
       '/workflow/task/startWorkFlow',
       data,
+      {},
     );
     expect(typeof businessId).toBe('string');
   });

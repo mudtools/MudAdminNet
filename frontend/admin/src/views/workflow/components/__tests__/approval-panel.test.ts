@@ -40,7 +40,7 @@ vi.mock('@vueuse/core', () => ({
 vi.mock('@/views/workflow/components/actions', () => ({
   FlowActions: {
     name: 'FlowActions',
-    props: ['onlineForm'],
+    props: ['onlineForm', 'taskVersion'],
     render: () => null,
   },
 }));
@@ -159,4 +159,35 @@ describe('ApprovalPanel 任务切换', () => {
       expect(execute).toHaveBeenNthCalledWith(2, newId);
     },
   );
+
+  it('审批类型把任务详情中的 taskVersion 透传给 FlowActions', async () => {
+    api.getTaskByTaskId.mockImplementation(() =>
+      abortable(Promise.resolve({ buttonList: [], taskVersion: 12 })),
+    );
+    api.flowInfo.mockImplementation(() =>
+      abortable(Promise.resolve({ instanceId: 'instance-1', list: [] })),
+    );
+    const businessTask = { ...createTask('task-version'), formCustom: 'N' };
+    const wrapper = shallowMount(ApprovalPanel, {
+      props: { task: businessTask, type: 'approve' },
+      global: { stubs: { ATabs: TabsStub } },
+    });
+    await flushPromises();
+
+    const actions = wrapper.findComponent({ name: 'FlowActions' });
+    expect(actions.exists()).toBe(true);
+    expect(actions.props('taskVersion')).toBe(12);
+
+    api.flowInfo.mockImplementation(() =>
+      abortable(Promise.resolve({ instanceId: 'instance-2', list: [] })),
+    );
+    const other = shallowMount(ApprovalPanel, {
+      props: { task: createTask('myself-version'), type: 'myself' },
+      global: { stubs: { ATabs: TabsStub } },
+    });
+    await flushPromises();
+    expect(
+      other.findComponent({ name: 'FlowActions' }).props('taskVersion'),
+    ).toBeUndefined();
+  });
 });

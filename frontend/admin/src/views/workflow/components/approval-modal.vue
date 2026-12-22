@@ -22,6 +22,10 @@ import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
 import { CopyComponent } from '.';
+import {
+  completeApprovalWrite,
+  createApprovalWriteMeta,
+} from './approval-write';
 
 const emit = defineEmits<{ complete: [] }>();
 
@@ -31,6 +35,7 @@ const { t } = useI18n() as unknown as {
 
 interface ModalProps {
   taskId: string;
+  taskVersion?: null | number;
   copyPermission: boolean;
   assignPermission: boolean;
   onlineForm?: OnlineFormHandle;
@@ -59,6 +64,8 @@ const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 const assignPermission = ref(false);
 const onlineForm = ref<OnlineFormHandle>();
+const taskVersion = ref<null | number>();
+const submitting = ref(false);
 const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 const nextNodeInfo = ref<(NextNodeInfo & { selectUserList: User[] })[]>([]);
@@ -81,6 +88,7 @@ const [BasicModal, modalApi] = useVbenModal({
       copyPermission.value = data.copyPermission;
       assignPermission.value = data.assignPermission;
       onlineForm.value = data.onlineForm;
+      taskVersion.value = data.taskVersion;
       formData.value.taskId = taskId;
 
       if (assignPermission.value) {
@@ -102,12 +110,16 @@ const [BasicModal, modalApi] = useVbenModal({
 });
 
 async function handleSubmit() {
+  if (submitting.value) {
+    return;
+  }
   if (openError.value) {
     window.message.warning(
       t('pages.workflow.components.approvalModal.nextNodeLoadFailedRetry'),
     );
     return;
   }
+  submitting.value = true;
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
@@ -145,6 +157,11 @@ async function handleSubmit() {
       );
     }
 
+    const meta = createApprovalWriteMeta(
+      data.taskId,
+      'approve',
+      taskVersion.value,
+    );
     if (onlineForm.value) {
       await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
@@ -168,10 +185,12 @@ async function handleSubmit() {
           messageType: ['1'],
           notice: data.message,
         },
+        meta,
       );
     } else {
-      await completeTask(requestData);
+      await completeTask(requestData, meta);
     }
+    completeApprovalWrite(data.taskId, 'approve');
     modalApi.close();
     emit('complete');
   } catch (error) {
@@ -181,6 +200,7 @@ async function handleSubmit() {
         : t('pages.workflow.components.approvalModal.submitFailed'),
     );
   } finally {
+    submitting.value = false;
     modalApi.modalLoading(false);
   }
 }
@@ -190,6 +210,7 @@ function handleReset() {
   copyPermission.value = false;
   assignPermission.value = false;
   onlineForm.value = undefined;
+  taskVersion.value = undefined;
   openError.value = '';
   nextNodeInfo.value = [];
   formInstance.value?.resetFields();

@@ -93,4 +93,39 @@ describe('工作流 API 解析器', () => {
       meta,
     );
   });
+
+  it('发起写入透传幂等键到请求配置', async () => {
+    const { client, http } = createClient();
+    const resolver = createWorkflowApiResolver({ client });
+    const meta = { idempotencyKey: 'mud-workflow:start:7:a1' };
+
+    http.post.mockResolvedValueOnce({
+      processInstanceId: '1001',
+      taskId: '2002',
+    });
+    await resolver.start.startOnline(
+      { definitionId: '7', expectedRevision: '0', formData: { days: 2 } },
+      meta,
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      '/workflow/form/start',
+      expect.objectContaining({ definitionId: '7' }),
+      meta,
+    );
+
+    http.post.mockClear();
+    http.post.mockResolvedValueOnce({
+      processInstanceId: '1002',
+      taskId: '2003',
+    });
+    await resolver.task.startWorkflow(
+      { businessId: 'b-1', expectedRevision: '0', variables: { days: 2 } },
+      meta,
+    );
+    expect(http.post).toHaveBeenCalledWith(
+      '/workflow/task/startWorkFlow',
+      expect.objectContaining({ businessId: 'b-1' }),
+      meta,
+    );
+  });
 });

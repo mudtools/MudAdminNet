@@ -26,9 +26,14 @@ function createContext() {
     ...data,
     applyCode: 'LEAVE-1',
   }));
-  const startWorkflow = vi.fn(async (_request: StartWorkFlowReqData) => ({
-    taskId: 'task-1',
-  }));
+  const startWorkflow = vi.fn(
+    async (
+      _request: StartWorkFlowReqData,
+      _meta?: { idempotencyKey: string },
+    ) => ({
+      taskId: 'task-1',
+    }),
+  );
   let definitionId = '9007199254740992';
   const startContext = vi.fn(async (flowCode: string) => ({
     definitionId,
@@ -84,6 +89,9 @@ describe('共享请假发起组合式函数', () => {
         expectedRevision: '0',
       }),
     ]);
+    expect(fakes.startWorkflow.mock.calls[0]?.[1]?.idempotencyKey).toMatch(
+      /^mud-workflow:start:9007199254740992:.+$/,
+    );
     expect(fakes.add).toHaveBeenCalledOnce();
     expect(fakes.update).toHaveBeenCalledOnce();
     expect(
@@ -107,5 +115,25 @@ describe('共享请假发起组合式函数', () => {
     );
     expect(localStorage.getItem('biz-test:start:usage')).toBeNull();
     expect(state.error.value).toBe('无权发起该流程');
+  });
+
+  it('同值重试复用同一发起幂等键，表单值变化后换新键', async () => {
+    const fakes = createContext();
+    fakes.startWorkflow.mockRejectedValueOnce(new Error('网络超时'));
+    const state = useWorkflowLeave({
+      context: fakes.context,
+      definitionId: () => '9007199254740992',
+    });
+
+    await expect(state.submitAndStart(values)).rejects.toThrow('网络超时');
+    await state.submitAndStart(values);
+    await state.submitAndStart({ ...values, leaveDays: 5 });
+
+    const keys = fakes.startWorkflow.mock.calls.map(
+      ([, meta]) => meta?.idempotencyKey,
+    );
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
   });
 });

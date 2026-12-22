@@ -15,6 +15,10 @@ import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
 import { CopyComponent } from '.';
+import {
+  completeApprovalWrite,
+  createApprovalWriteMeta,
+} from './approval-write';
 
 interface Emits {
   complete: [];
@@ -49,6 +53,8 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const copyPermission = ref(false);
 const defaultVariables = ref<Record<string, string>>({});
+const taskVersion = ref<null | number>();
+const submitting = ref(false);
 const openError = ref('');
 
 // 引擎当前只投递站内信（messageType 固定含 "1"）；邮件/短信属后续通道能力，
@@ -79,6 +85,7 @@ const [BasicModal, modalApi] = useVbenModal({
       );
       copyPermission.value = buttonPermissions.copy === true;
       defaultVariables.value = { ...(resp.varList ?? {}) };
+      taskVersion.value = resp.taskVersion ?? undefined;
     } catch (error) {
       openError.value =
         error instanceof Error
@@ -91,12 +98,16 @@ const [BasicModal, modalApi] = useVbenModal({
 });
 
 async function handleSubmit() {
+  if (submitting.value) {
+    return;
+  }
   if (openError.value) {
     window.message.warning(
       t('pages.workflow.components.applyModal.openLoadFailedRetry'),
     );
     return;
   }
+  submitting.value = true;
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
@@ -113,7 +124,9 @@ async function handleSubmit() {
       })),
       variables: { ...defaultVariables.value, ...variables },
     };
-    await completeTask(requestData);
+    const meta = createApprovalWriteMeta(taskId, 'approve', taskVersion.value);
+    await completeTask(requestData, meta);
+    completeApprovalWrite(taskId, 'approve');
     modalApi.close();
     emit('complete');
   } catch (error) {
@@ -123,6 +136,7 @@ async function handleSubmit() {
         : t('pages.workflow.components.applyModal.submitFailed'),
     );
   } finally {
+    submitting.value = false;
     modalApi.modalLoading(false);
   }
 }
@@ -131,6 +145,7 @@ function handleReset() {
   formData.value = getDefaultValues();
   copyPermission.value = false;
   defaultVariables.value = {};
+  taskVersion.value = undefined;
   openError.value = '';
   formInstance.value?.resetFields();
 }

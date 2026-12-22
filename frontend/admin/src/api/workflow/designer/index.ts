@@ -1,4 +1,5 @@
 import type { ID } from '@/api/common';
+import type { WorkflowWriteMeta } from '@/api/workflow/task/model';
 
 import type {
   DefJson,
@@ -138,10 +139,20 @@ export function executeInstance(instanceId: ID) {
 export function executeHandle(
   query: ExecuteHandleQuery,
   body?: ExecuteHandleBody,
+  meta?: WorkflowWriteMeta,
 ) {
+  const config = meta
+    ? {
+        params: query,
+        idempotencyKey: meta.idempotencyKey,
+        ...(meta.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: meta.expectedVersion }),
+      }
+    : { params: query };
   return runtime.http.postWithMsg<void>(
     '/workflow/designer/execute/handle',
     body ?? {},
-    { params: query },
+    config,
   );
 }

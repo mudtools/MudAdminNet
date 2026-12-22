@@ -21,6 +21,11 @@ import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
+import {
+  completeApprovalWrite,
+  createApprovalWriteMeta,
+} from './approval-write';
+
 const emit = defineEmits<{ complete: [] }>();
 
 const { t } = useI18n() as unknown as {
@@ -29,6 +34,7 @@ const { t } = useI18n() as unknown as {
 
 interface ModalProps {
   taskId: string;
+  taskVersion?: null | number;
   nodeCode: string;
   onlineForm?: OnlineFormHandle;
 }
@@ -53,6 +59,8 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const nodeOptions = ref<{ label: string; value: string }[]>([]);
 const onlineForm = ref<OnlineFormHandle>();
+const taskVersion = ref<null | number>();
+const submitting = ref(false);
 const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
@@ -81,9 +89,11 @@ const [BasicModal, modalApi] = useVbenModal({
       const {
         taskId,
         nodeCode,
+        taskVersion: version,
         onlineForm: formHandle,
       } = modalApi.getData() as ModalProps;
       formData.value.taskId = taskId;
+      taskVersion.value = version;
       onlineForm.value = formHandle;
       const resp = await getBackTaskNode(taskId, nodeCode);
       nodeOptions.value = resp.map((item) => ({
@@ -105,16 +115,25 @@ const [BasicModal, modalApi] = useVbenModal({
 });
 
 async function handleSubmit() {
+  if (submitting.value) {
+    return;
+  }
   if (openError.value) {
     window.message.warning(
       t('pages.workflow.components.approvalRejection.nodesLoadFailedRetry'),
     );
     return;
   }
+  submitting.value = true;
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
     const data = formData.value;
+    const meta = createApprovalWriteMeta(
+      data.taskId,
+      'reject',
+      taskVersion.value,
+    );
     if (onlineForm.value) {
       await onlineForm.value.waitForUploads?.();
       const valid = await onlineForm.value.validate();
@@ -135,6 +154,7 @@ async function handleSubmit() {
           formData: onlineForm.value.getData(),
           fileId: data.attachment || undefined,
         },
+        meta,
       );
     } else {
       const request: BackProcessReqData = {
@@ -143,8 +163,9 @@ async function handleSubmit() {
         message: data.message,
         fileId: data.attachment || undefined,
       };
-      await backProcess(request);
+      await backProcess(request, meta);
     }
+    completeApprovalWrite(data.taskId, 'reject');
     modalApi.close();
     emit('complete');
   } catch (error) {
@@ -154,6 +175,7 @@ async function handleSubmit() {
         : t('pages.workflow.components.approvalRejection.submitFailed'),
     );
   } finally {
+    submitting.value = false;
     modalApi.modalLoading(false);
   }
 }
@@ -162,6 +184,7 @@ function handleReset() {
   formData.value = getDefaultValues();
   nodeOptions.value = [];
   onlineForm.value = undefined;
+  taskVersion.value = undefined;
   openError.value = '';
   formInstance.value?.resetFields();
 }

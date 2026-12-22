@@ -4,6 +4,7 @@ import type {
   LeaveFormData,
   LeaveFormValues,
   LeaveVO,
+  StartWorkFlowReqData,
   WorkflowStartResult,
 } from '../../core/index.js';
 import type {
@@ -17,8 +18,10 @@ import { ref } from 'vue';
 import {
   buildLeaveStartRequest,
   calculateLeaveDays,
+  createStartAttemptId,
+  createStartIdempotencyKey,
   LEAVE_FLOW_CODE,
-} from '../../core/leave.js';
+} from '../../core/index.js';
 import { recordWorkflowStartUsage } from '../../core/start-history.js';
 import { useWorkflowContext } from '../context.js';
 
@@ -43,6 +46,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   const error = ref('');
   const leave = ref<LeaveVO | null>(options.initialValue ?? null);
   let loadToken = 0;
+  let startIntent: null | { attemptId: string; signature: string } = null;
 
   function leaveApi(): WorkflowLeaveApi {
     if (!api.leave) {
@@ -109,9 +113,22 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
       const definitionId = options.definitionId?.();
       const saved = await save(values);
       const startContext = await api.task.startContext(LEAVE_FLOW_CODE);
-      const workflow = await api.task.startWorkflow(
-        buildLeaveStartRequest(saved, startContext),
-      );
+      const request = buildLeaveStartRequest(saved, startContext);
+      const signature = startIntentSignature(request);
+      if (!startIntent || startIntent.signature !== signature) {
+        startIntent = { attemptId: createStartAttemptId(), signature };
+      }
+      const scopeId =
+        String(request.definitionId ?? '').trim() ||
+        request.flowCode ||
+        LEAVE_FLOW_CODE;
+      const workflow = await api.task.startWorkflow(request, {
+        idempotencyKey: createStartIdempotencyKey(
+          scopeId,
+          startIntent.attemptId,
+        ),
+      });
+      startIntent = null;
       if (definitionId) {
         recordWorkflowStartUsage(
           context.namespace?.trim() || 'workflow',
@@ -131,6 +148,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     leave.value = null;
     error.value = '';
     loadToken += 1;
+    startIntent = null;
   }
 
   return {
@@ -147,4 +165,16 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
 
 function toErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** 发起意图签名：流程编码、定义、修订号、标题、业务单与变量任一变化都视为新意图。 */
+function startIntentSignature(request: StartWorkFlowReqData): string {
+  return JSON.stringify([
+    request.flowCode ?? LEAVE_FLOW_CODE,
+    request.definitionId ?? '',
+    request.expectedRevision ?? '',
+    request.businessId ?? '',
+    request.businessTitle ?? '',
+    request.variables ?? null,
+  ]);
 }

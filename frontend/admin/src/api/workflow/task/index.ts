@@ -12,9 +12,20 @@ import type {
   StartWorkFlowReqData,
   TaskOperationData,
   TaskOperationType,
+  WorkflowWriteMeta,
 } from './model';
 
 import { runtime } from '@/runtime';
+
+function toWriteConfig(meta?: WorkflowWriteMeta) {
+  if (!meta) return undefined;
+  return {
+    idempotencyKey: meta.idempotencyKey,
+    ...(meta.expectedVersion === undefined
+      ? {}
+      : { expectedVersion: meta.expectedVersion }),
+  };
+}
 
 export function getStartContext(flowCode: string) {
   return runtime.http.get<FlowStartContextVo>(
@@ -26,19 +37,37 @@ export function getStartContext(flowCode: string) {
  * 启动任务
  * @param data
  */
-export function startWorkFlow(data: StartWorkFlowReqData) {
-  return runtime.http.post<{
-    processInstanceId: string;
-    taskId: string;
-  }>('/workflow/task/startWorkFlow', data);
+export function startWorkFlow(
+  data: StartWorkFlowReqData,
+  meta?: WorkflowWriteMeta,
+) {
+  return meta
+    ? runtime.http.post<{
+        processInstanceId: string;
+        taskId: string;
+      }>('/workflow/task/startWorkFlow', data, toWriteConfig(meta))
+    : runtime.http.post<{
+        processInstanceId: string;
+        taskId: string;
+      }>('/workflow/task/startWorkFlow', data);
 }
 
 /**
  * 办理任务
  * @param data
+ * @param meta 幂等键与期望版本
  */
-export function completeTask(data: CompleteTaskReqData) {
-  return runtime.http.postWithMsg<void>('/workflow/task/completeTask', data);
+export function completeTask(
+  data: CompleteTaskReqData,
+  meta?: WorkflowWriteMeta,
+) {
+  return meta
+    ? runtime.http.postWithMsg<void>(
+        '/workflow/task/completeTask',
+        data,
+        toWriteConfig(meta),
+      )
+    : runtime.http.postWithMsg<void>('/workflow/task/completeTask', data);
 }
 
 /**
@@ -131,11 +160,16 @@ export function terminationTask(data: { comment?: string; taskId: string }) {
 export function taskOperation(
   taskOperationData: TaskOperationData,
   taskOperation: TaskOperationType,
+  meta?: WorkflowWriteMeta,
 ) {
-  return runtime.http.postWithMsg<void>(
-    `/workflow/task/taskOperation/${taskOperation}`,
-    taskOperationData,
-  );
+  const path = `/workflow/task/taskOperation/${taskOperation}`;
+  return meta
+    ? runtime.http.postWithMsg<void>(
+        path,
+        taskOperationData,
+        toWriteConfig(meta),
+      )
+    : runtime.http.postWithMsg<void>(path, taskOperationData);
 }
 
 /**
@@ -154,18 +188,29 @@ export function updateAssignee(taskIdList: IDS, userId: ID) {
  * 驳回审批
  * @param data 参数
  */
-export function backProcess(data: BackProcessReqData) {
-  return runtime.http.postWithMsg<void>('/workflow/task/backProcess', data);
+export function backProcess(
+  data: BackProcessReqData,
+  meta?: WorkflowWriteMeta,
+) {
+  return meta
+    ? runtime.http.postWithMsg<void>(
+        '/workflow/task/backProcess',
+        data,
+        toWriteConfig(meta),
+      )
+    : runtime.http.postWithMsg<void>('/workflow/task/backProcess', data);
 }
 
 /**
  * 认领候选池任务（节点无人可审、兜底为 candidate 时生成的无办理人待办）
  * @param taskId 任务id
+ * @param meta 幂等键与期望版本
  */
-export function claimTask(taskId: ID) {
-  return runtime.http.postWithMsg<boolean>(
-    `/workflow/task/claimTask/${taskId}`,
-  );
+export function claimTask(taskId: ID, meta?: WorkflowWriteMeta) {
+  const path = `/workflow/task/claimTask/${taskId}`;
+  return meta
+    ? runtime.http.postWithMsg<boolean>(path, undefined, toWriteConfig(meta))
+    : runtime.http.postWithMsg<boolean>(path);
 }
 
 /**

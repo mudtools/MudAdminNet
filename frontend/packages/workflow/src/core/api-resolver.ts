@@ -120,7 +120,10 @@ export interface WorkflowTaskApi {
     meta?: WorkflowWriteMeta,
   ): Promise<unknown>;
   startContext(flowCode: string): Promise<WorkflowStartContext>;
-  startWorkflow(data: StartWorkFlowReqData): Promise<WorkflowStartResult>;
+  startWorkflow(
+    data: StartWorkFlowReqData,
+    meta?: WorkflowWriteMeta,
+  ): Promise<WorkflowStartResult>;
   transferTask(
     data: TaskOperationData,
     meta?: WorkflowWriteMeta,
@@ -149,6 +152,7 @@ export interface WorkflowStartApi {
   loadOnlineForm(definitionId: string): Promise<null | WorkflowExecutionForm>;
   startOnline(
     data: WorkflowOnlineStartRequest,
+    meta?: WorkflowWriteMeta,
   ): Promise<WorkflowOnlineStartResult>;
   /** 发起前流程预览：只读脱敏 DefJson。 */
   preview(definitionId: string): Promise<DefJson>;
@@ -343,13 +347,14 @@ export function createWorkflowApiResolver(
       return { form };
     },
 
-    async startOnline(data) {
+    async startOnline(data, meta) {
       const result = await client.post<WorkflowStartResponse>(
         '/workflow/form/start',
         {
           ...data,
           definitionId: toId(data.definitionId),
         },
+        createWriteConfig(meta),
       );
       if (
         result.processInstanceId === undefined ||
@@ -561,7 +566,7 @@ export function createWorkflowApiResolver(
       );
     },
 
-    async startWorkflow(data) {
+    async startWorkflow(data, meta) {
       const request = {
         ...data,
         ...(data.businessId === undefined
@@ -574,6 +579,7 @@ export function createWorkflowApiResolver(
       const result = await client.post<WorkflowStartResponse>(
         '/workflow/task/startWorkFlow',
         request,
+        createWriteConfig(meta),
       );
       if (result.taskId === undefined || result.taskId === null) {
         throw new Error('发起流程响应缺少任务 ID。');

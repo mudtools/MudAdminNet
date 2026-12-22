@@ -430,6 +430,7 @@ const tabItems = computed<TabsProps['items']>(() => {
         :task="task"
         :button-permissions="buttonPermissions"
         :online-form="onlineForm?.form ? onlineFormHandle : undefined"
+        :task-version="onlyForBtnPermissionTask?.taskVersion"
         @reload="$emit('reload')"
       />
     </Card>

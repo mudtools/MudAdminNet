@@ -49,6 +49,10 @@ import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Space } from 'antdv-next';
 
 import { approvalModal, approvalRejectionModal, flowInterfereModal } from '..';
+import {
+  completeApprovalWrite,
+  createApprovalWriteMeta,
+} from '../approval-write';
 import { approveWithReasonModal } from '../helper';
 
 interface Props {
@@ -68,6 +72,10 @@ interface Props {
    * 在线表单句柄（节点 formCustom=Y 时由审批面板传入；存在即走 execute/handle）
    */
   onlineForm?: OnlineFormHandle;
+  /**
+   * 任务乐观锁版本（来自 getTaskByTaskId 详情）；缺失时仅携带幂等键
+   */
+  taskVersion?: null | number;
 }
 const props = defineProps<Props>();
 
@@ -294,6 +302,7 @@ function handleRejection() {
     taskId: props.task?.id,
     nodeCode: props.task?.nodeCode,
     onlineForm: props.onlineForm,
+    taskVersion: props.taskVersion,
   });
   rejectionModalApi.open();
 }
@@ -329,6 +338,7 @@ function handleApproval() {
     copyPermission,
     assignPermission,
     onlineForm: props.onlineForm,
+    taskVersion: props.taskVersion,
   });
   approvalModalApi.open();
 }
@@ -345,10 +355,18 @@ function handleDelegation(userList: User[]) {
       name: current?.nickName,
     }),
     onOk: async (reason) => {
-      await taskOperation(
-        { taskId: props.task!.id, userId: current!.userId, message: reason },
+      const taskId = props.task!.id;
+      const meta = createApprovalWriteMeta(
+        taskId,
         'delegateTask',
+        props.taskVersion,
       );
+      await taskOperation(
+        { taskId, userId: current!.userId, message: reason },
+        'delegateTask',
+        meta,
+      );
+      completeApprovalWrite(taskId, 'delegateTask');
       emit('reload');
     },
   });
@@ -366,10 +384,18 @@ function handleTransfer(userList: User[]) {
       name: current?.nickName,
     }),
     onOk: async (reason) => {
-      await taskOperation(
-        { taskId: props.task!.id, userId: current!.userId, message: reason },
+      const taskId = props.task!.id;
+      const meta = createApprovalWriteMeta(
+        taskId,
         'transferTask',
+        props.taskVersion,
       );
+      await taskOperation(
+        { taskId, userId: current!.userId, message: reason },
+        'transferTask',
+        meta,
+      );
+      completeApprovalWrite(taskId, 'transferTask');
       emit('reload');
     },
   });
@@ -383,7 +409,14 @@ function handleAddSignature(userList: User[]) {
     content: t('pages.workflow.components.common.addSignConfirm'),
     centered: true,
     onOk: async () => {
-      await taskOperation({ taskId: props.task!.id, userIds }, 'addSignature');
+      const taskId = props.task!.id;
+      const meta = createApprovalWriteMeta(
+        taskId,
+        'addSignature',
+        props.taskVersion,
+      );
+      await taskOperation({ taskId, userIds }, 'addSignature', meta);
+      completeApprovalWrite(taskId, 'addSignature');
       emit('reload');
     },
   });
@@ -397,10 +430,14 @@ function handleReductionSignature(userList: User[]) {
     content: t('pages.workflow.components.common.reduceSignConfirm'),
     centered: true,
     onOk: async () => {
-      await taskOperation(
-        { taskId: props.task!.id, userIds },
+      const taskId = props.task!.id;
+      const meta = createApprovalWriteMeta(
+        taskId,
         'reductionSignature',
+        props.taskVersion,
       );
+      await taskOperation({ taskId, userIds }, 'reductionSignature', meta);
+      completeApprovalWrite(taskId, 'reductionSignature');
       emit('reload');
     },
   });
@@ -443,7 +480,10 @@ function handleClaim() {
     content: t('pages.workflow.components.flowActions.claimConfirm'),
     centered: true,
     onOk: async () => {
-      await claimTask(props.task!.id);
+      const taskId = props.task!.id;
+      const meta = createApprovalWriteMeta(taskId, 'claim', props.taskVersion);
+      await claimTask(taskId, meta);
+      completeApprovalWrite(taskId, 'claim');
       emit('reload');
     },
   });
