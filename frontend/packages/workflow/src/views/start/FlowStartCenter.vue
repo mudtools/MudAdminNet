@@ -11,7 +11,6 @@ import type {
 } from '@mud/workflow/core';
 
 import type { WorkflowTaskListKind } from '../api.js';
-import type { StartStatItem } from './components/StartFlowToolbar.vue';
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -35,6 +34,12 @@ import {
 } from './composables/use-start-catalog.js';
 import { classifyStartFailure } from './composables/use-start-submit.js';
 
+interface StartStatItem {
+  count: number;
+  kind: WorkflowTaskListKind;
+  label: string;
+}
+
 const context = useWorkflowContext();
 const storageNamespace = context.namespace?.trim() || 'workflow';
 const route = useRoute();
@@ -47,6 +52,21 @@ const keyword = ref('');
 const activeTab = ref(START_ALL_TAB);
 const usage = ref(readWorkflowStartUsage(storageNamespace));
 const stats = ref<StartStatItem[]>([]);
+
+const STAT_ICONS: Record<WorkflowTaskListKind, string> = {
+  waiting: 'icon-[lucide--inbox]',
+  finished: 'icon-[lucide--circle-check]',
+  copy: 'icon-[lucide--send]',
+  started: 'icon-[lucide--file-text]',
+};
+
+function statIcon(kind: WorkflowTaskListKind) {
+  return STAT_ICONS[kind] ?? 'icon-[lucide--dot]';
+}
+
+function onStatClick(kind: WorkflowTaskListKind) {
+  context.openTaskList?.(kind);
+}
 
 const drawerOpen = ref(false);
 const selected = ref<null | StartableDefinition>(null);
@@ -285,16 +305,44 @@ onMounted(() => {
 
 <template>
   <Page
+    auto-content-height
+    content-class="flex min-h-0 flex-col gap-3"
     description="从可发起的流程中选择并提交申请，可按分类筛选或用关键词搜索。"
     icon="icon-[lucide--rocket]"
     title="发起流程"
   >
+    <template #extra>
+      <div
+        v-if="stats.length > 0"
+        class="flex flex-wrap items-center justify-end gap-2"
+      >
+        <button
+          v-for="stat in stats"
+          :key="stat.kind"
+          type="button"
+          class="start-stat-chip"
+          :class="{
+            clickable: Boolean(context.openTaskList) && stat.count > 0,
+          }"
+          @click="onStatClick(stat.kind)"
+        >
+          <span
+            aria-hidden="true"
+            class="start-stat-chip__icon"
+            :class="statIcon(stat.kind)"
+          ></span>
+          <span>{{ stat.label }}</span>
+          <span class="start-stat-chip__count">{{ stat.count }}</span>
+        </button>
+      </div>
+    </template>
+
     <Alert
       v-if="loadError"
       :message="loadError"
       show-icon
       type="error"
-      class="mb-4"
+      class="mb-3 shrink-0"
     >
       <template #action>
         <Button size="small" @click="load">重试</Button>
@@ -306,27 +354,28 @@ onMounted(() => {
       v-else-if="!loadError && items.length === 0"
       description="暂无可发起的流程，请联系管理员配置流程和发起范围"
     />
-    <div v-else-if="!loadError" class="flex flex-col gap-4">
-      <section class="bg-card border-border rounded-lg border p-4">
+    <div v-else-if="!loadError" class="flex min-h-0 flex-1 flex-col gap-3">
+      <section class="bg-card border-border shrink-0 rounded-lg border p-4">
         <StartFlowToolbar
           v-model:keyword="keyword"
           :active-tab="activeTab"
-          :stats="stats"
           :tabs="tabs"
-          :task-list-enabled="Boolean(context.openTaskList)"
           @select-tab="activeTab = $event"
-          @stat-click="context.openTaskList?.($event)"
           @update:keyword="keyword = $event"
         />
       </section>
-      <section class="bg-card border-border rounded-lg border p-4">
-        <StartFlowGrid
-          :active-id="selected ? String(selected.definitionId) : undefined"
-          :disabled-reason-of="disabledReasonOf"
-          :keyword="keyword"
-          :sections="sections"
-          @select="openFlow"
-        />
+      <section
+        class="bg-card border-border flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border p-4"
+      >
+        <div class="min-h-0 flex-1 overflow-auto pr-1">
+          <StartFlowGrid
+            :active-id="selected ? String(selected.definitionId) : undefined"
+            :disabled-reason-of="disabledReasonOf"
+            :keyword="keyword"
+            :sections="sections"
+            @select="openFlow"
+          />
+        </div>
       </section>
     </div>
 
@@ -345,3 +394,39 @@ onMounted(() => {
     />
   </Page>
 </template>
+
+<style scoped>
+.start-stat-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: var(--ant-color-text-secondary, #6b7280);
+  cursor: default;
+  background: var(--ant-color-fill-tertiary, #f3f4f6);
+  border: 1px solid transparent;
+  border-radius: 999px;
+}
+
+.start-stat-chip.clickable {
+  cursor: pointer;
+}
+
+.start-stat-chip.clickable:hover {
+  color: var(--ant-color-primary, #1677ff);
+  background: var(--ant-color-primary-bg, #e6f4ff);
+  border-color: var(--ant-color-primary-border, #91caff);
+}
+
+.start-stat-chip__icon {
+  width: 14px;
+  height: 14px;
+  color: var(--ant-color-primary, #1677ff);
+}
+
+.start-stat-chip__count {
+  font-weight: 600;
+  color: var(--ant-color-text, #1f2329);
+}
+</style>

@@ -1,33 +1,23 @@
 ﻿<!--
-  发起中心工具栏（纯展示）：搜索、快捷统计徽标、分类 Tab（超出折叠）。
-  统计跳转由宿主 openTaskList 决定，未注入时只读。
+  发起中心工具栏（纯展示）：搜索框与分类 Tab（超出折叠）。
+  状态统计入口已上移至页头 extra 区，由发起中心在 Page 中渲染。
 -->
 <script setup lang="ts">
-import type { WorkflowTaskListKind } from '../../api.js';
 import type { StartCategoryTab } from '../composables/use-start-catalog.js';
 
 import { computed, ref } from 'vue';
 
 import { DownOutlined, SearchOutlined } from '@antdv-next/icons';
-import { Badge, Button, Input } from 'antdv-next';
-
-export interface StartStatItem {
-  count: number;
-  kind: WorkflowTaskListKind;
-  label: string;
-}
+import { Button, Input } from 'antdv-next';
 
 const props = defineProps<{
   activeTab: string;
   keyword: string;
-  stats: StartStatItem[];
   tabs: StartCategoryTab[];
-  taskListEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
   selectTab: [key: string];
-  statClick: [kind: WorkflowTaskListKind];
   'update:keyword': [value: string];
 }>();
 
@@ -36,44 +26,21 @@ const visibleTabs = computed(() =>
   expanded.value ? props.tabs : props.tabs.slice(0, 8),
 );
 const canExpand = computed(() => props.tabs.length > 8);
-
-function statClick(kind: WorkflowTaskListKind) {
-  if (props.taskListEnabled) {
-    emit('statClick', kind);
-  }
-}
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-center gap-3">
-      <Input
-        :value="keyword"
-        allow-clear
-        class="max-w-xs"
-        placeholder="搜索流程 / 表单 / 编码 / 分类"
-        @update:value="emit('update:keyword', $event)"
-      >
-        <template #prefix>
-          <SearchOutlined />
-        </template>
-      </Input>
-      <div class="flex flex-wrap items-center gap-3 text-xs">
-        <button
-          v-for="stat in stats"
-          :key="stat.kind"
-          type="button"
-          class="start-stat"
-          :class="{ clickable: taskListEnabled && stat.count > 0 }"
-          @click="statClick(stat.kind)"
-        >
-          <Badge :count="stat.count" :show-zero="false" :offset="[6, -2]">
-            <span class="px-2 py-1">{{ stat.label }}</span>
-          </Badge>
-        </button>
-      </div>
-      <div class="flex-1" />
-    </div>
+    <Input
+      :value="keyword"
+      allow-clear
+      class="max-w-xs"
+      placeholder="搜索流程 / 表单 / 编码 / 分类"
+      @update:value="emit('update:keyword', $event)"
+    >
+      <template #prefix>
+        <SearchOutlined />
+      </template>
+    </Input>
     <div class="flex flex-wrap items-center gap-2">
       <button
         v-for="tab in visibleTabs"
@@ -117,19 +84,5 @@ function statClick(kind: WorkflowTaskListKind) {
   font-weight: 600;
   color: var(--ant-color-primary, #1677ff);
   background: var(--ant-color-primary-bg, #e6f4ff);
-}
-
-.start-stat {
-  color: var(--ant-color-text-secondary, #6b7280);
-  background: transparent;
-  border: none;
-}
-
-.start-stat.clickable {
-  cursor: pointer;
-}
-
-.start-stat.clickable:hover {
-  color: var(--ant-color-primary, #1677ff);
 }
 </style>
