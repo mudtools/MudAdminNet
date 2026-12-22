@@ -16,6 +16,7 @@ import type { AiApi } from './client.js';
 
 import { computed, reactive, ref } from 'vue';
 
+import { AI_RETRIEVAL_TOOL_DISPLAY_NAMES } from '@mud/contracts/ai';
 import { UNAUTHORIZED_CODE } from '@mud/foundation';
 
 import { postSseStream, SseStreamError } from '../sse/index.js';
@@ -75,6 +76,20 @@ function isAbort(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError';
 }
 
+/** 检索工具展示名集合：阶段帧只带展示名（不带工具名），据此识别 Agentic 检索轮次。 */
+const retrievalToolDisplayNames = new Set<string>(
+  AI_RETRIEVAL_TOOL_DISPLAY_NAMES,
+);
+
+/** 从 tool_call 阶段文案中取「」内的工具展示名；无包裹时回退原文。 */
+function resolveToolDisplayName(phaseText: string) {
+  return phaseText.match(/「([^」]+)」/)?.[1] ?? phaseText;
+}
+
+function isRetrievalToolCall(text: string) {
+  return retrievalToolDisplayNames.has(resolveToolDisplayName(text));
+}
+
 /**
  * AI 对话组合式函数（docs/需求说明-01-系统基础设施.md + docs/需求说明-05-AI.md）：
  * - 流式走 POST + fetch，不复用推送 SSE（推送会自动重连，对话不能重放请求）；
@@ -117,6 +132,11 @@ export function useAiChat(deps: AiChatDeps) {
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
   const phases = ref<string[]>([]);
+  /**
+   * 本轮 Agentic 检索轮次（实时计数器，每轮重置）；由检索工具调用帧累加，
+   * 供状态条展示「检索中（第 N 轮）」，不暴露内部工具入参。
+   */
+  let retrievalRound = 0;
   /** 文档生成提案（M4 提议 + 确认）：流式 pendingAction 帧下发，确认/取消后清空 */
   const pendingAction = ref<AiPendingAction | null>(null);
   /** 提案确认/取消进行中（防重复点击） */
@@ -202,6 +222,7 @@ export function useAiChat(deps: AiChatDeps) {
     error.value = '';
     notice.value = '';
     phases.value = [];
+    retrievalRound = 0;
     effectiveParameters.value = null;
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
@@ -296,14 +317,22 @@ export function useAiChat(deps: AiChatDeps) {
               if (chunk.phase === 'no_hit') {
                 assistant.retrievalPhase = chunk.phase;
               }
-              // 工具调用阶段只进时间线；放进一次性提示会让横幅一直挂着上一轮的工具文案
-              if (
+              pushPhase(text);
+              // Agentic 检索轮次：tool_call 帧只带展示名，按已知检索工具识别后累加
+              // 实时计数器并叠加「检索中（第 N 轮）」；同一文案写 notice，供无阶段条
+              // 的 app 端复用（不新增私有字段）。耗时由后续 tool_result 帧携带。
+              if (chunk.phase === 'tool_call' && isRetrievalToolCall(text)) {
+                retrievalRound += 1;
+                const roundText = `检索中（第 ${retrievalRound} 轮）`;
+                pushPhase(roundText);
+                notice.value = roundText;
+              } else if (
+                // 工具调用阶段只进时间线；放进一次性提示会让横幅一直挂着上一轮的工具文案
                 chunk.phase !== 'tool_call' &&
                 chunk.phase !== 'tool_result'
               ) {
                 notice.value = text;
               }
-              pushPhase(text);
             }
             // 兼容不带 phase 的推荐帧
             if (chunk.recommendations?.length && recommendationEnabled.value) {

@@ -13,7 +13,6 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
@@ -37,7 +36,7 @@ public sealed class AiCitationBinderTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
         }), _dbPath, overwrite: true);
@@ -120,8 +119,8 @@ public sealed class AiCitationBinderTests : IDisposable
     public async Task 停用知识库的引用应被过滤且marker删除()
     {
         await SeedAsync();
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { Status = AiKnowledgeStatus.Disabled })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { Status = AiKnowledgeStatus.Disabled })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
         var result = await _binder.BindAsync(new AiCitationBindRequest(
@@ -153,7 +152,7 @@ public sealed class AiCitationBinderTests : IDisposable
         // 可见性收敛到空集：模拟无授权用户
         var hiddenGuard = Substitute.For<IAiKnowledgeAccessGuard>();
         hiddenGuard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>())
-            .Returns(_fsql.Select<AiKnowledgeRow>().Where(a => false));
+            .Returns(_fsql.Select<AiKnowledgeBase>().Where(a => false));
         var binder = new AiCitationBinder(_fsql, hiddenGuard, NullLogger<AiCitationBinder>.Instance);
 
         var result = await binder.BindAsync(new AiCitationBindRequest(
@@ -234,7 +233,7 @@ public sealed class AiCitationBinderTests : IDisposable
 
     private async Task SeedAsync(int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null)
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
         var document = AiKnowledgeDocument.Create(KnowledgeId, DocumentId + 1, "文件.txt", "text/plain", 10, 7,
@@ -253,7 +252,7 @@ public sealed class AiCitationBinderTests : IDisposable
 
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
         guard.ApplyVisibilityAsync(AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>())
-            .Returns(_fsql.Select<AiKnowledgeRow>());
+            .Returns(_fsql.Select<AiKnowledgeBase>());
         _binder = new AiCitationBinder(_fsql, guard, NullLogger<AiCitationBinder>.Instance);
     }
 

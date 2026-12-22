@@ -20,7 +20,6 @@ using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
@@ -38,7 +37,7 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -72,7 +71,7 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
     {
         var enabled = await AddKnowledgeAsync();
         var disabled = await AddKnowledgeAsync();
-        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
+        await _fsql.Update<AiKnowledgeBase>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
             .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
         var guard = Substitute.For<IDocumentKnowledgeImportGuard>();
         guard.LockAvailableAsync(900, Arg.Any<CancellationToken>()).Returns(true);
@@ -113,9 +112,9 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         var enabled = await AddKnowledgeAsync();
         var disabled = await AddKnowledgeAsync();
         var deleted = await AddKnowledgeAsync();
-        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
+        await _fsql.Update<AiKnowledgeBase>().Set(a => a.Status, AiKnowledgeStatus.Disabled)
             .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
-        await _fsql.Update<AiKnowledgeRow>().Set(a => a.DelFlag, "1")
+        await _fsql.Update<AiKnowledgeBase>().Set(a => a.DelFlag, "1")
             .Where(a => a.Id == deleted.Id).ExecuteAffrowsAsync();
         var enabledDocument = await AddDocumentAsync(enabled.Id);
         var disabledDocument = await AddDocumentAsync(disabled.Id);
@@ -128,7 +127,7 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         Assert.DoesNotContain(deletedDocument.Id, scanned);
 
         // 重新启用后无需人工重试：停用期间保留的 Pending 行自动回到扫描结果。
-        await _fsql.Update<AiKnowledgeRow>().Set(a => a.Status, AiKnowledgeStatus.Enabled)
+        await _fsql.Update<AiKnowledgeBase>().Set(a => a.Status, AiKnowledgeStatus.Enabled)
             .Where(a => a.Id == disabled.Id).ExecuteAffrowsAsync();
         Assert.Contains(disabledDocument.Id, await _documentStore.GetPendingDocumentIdsAsync(100, _now));
     }
@@ -378,9 +377,9 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         Assert.Equal(1, await documentStore.ImportDocumentAsync(request, TestCodeAsync, _now));
     }
 
-    private async Task<AiKnowledgeRow> AddKnowledgeAsync(long ownerId = 1)
+    private async Task<AiKnowledgeBase> AddKnowledgeAsync(long ownerId = 1)
     {
-        var row = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
+        var row = AiKnowledgeBase.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         row.Id = 100 + Random.Shared.Next(10000);
         row.CreateDept = 100;
         await _fsql.Insert(row).ExecuteAffrowsAsync();

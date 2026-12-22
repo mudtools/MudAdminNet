@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.SharedKernel.Exceptions;
-using FormValidationContext = MudAdmin.Modules.Workflow.Application.WorkflowFormRuleValidator.FormValidationContext;
+using static MudAdmin.Modules.Workflow.Application.WorkflowFormRuleValidator;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 

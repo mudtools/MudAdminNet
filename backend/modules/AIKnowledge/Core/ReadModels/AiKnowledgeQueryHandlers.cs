@@ -21,7 +21,6 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
@@ -43,7 +42,7 @@ public sealed class GetAiKnowledgePageQueryHandler(
             .WhereIf(query.Ids is { Count: > 0 }, a => query.Ids!.Contains(a.Id));
         var page = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
-        foreach (var order in OrderByMapper.Map<AiKnowledgeEntity>(page))
+        foreach (var order in OrderByMapper.Map<AiKnowledgeBase>(page))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }

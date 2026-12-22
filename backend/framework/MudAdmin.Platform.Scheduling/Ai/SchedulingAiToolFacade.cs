@@ -25,7 +25,7 @@ public sealed class SchedulingAiToolFacade(
     IJobExecutorRegistry registry,
     ISchedulePlanExplainer planExplainer,
     SchedulingMutationPrecheck mutationPrecheck,
-    IOptions<SchedulingOptions> schedulingOptions,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> schedulingOptions,
     IOptions<DeploymentOptions> deploymentOptions) : ISchedulingAiToolFacade
 {
     /// <summary>执行日志单页最大条数</summary>

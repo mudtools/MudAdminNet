@@ -165,4 +165,12 @@ public static class AiKnowledgeMetrics
     /// <summary>记录一次向量同步转入死信（operation：delete）</summary>
     public static void OnVectorSyncDeadLetter(string operation)
         => VectorSyncDeadLetterCount.Add(1, new KeyValuePair<string, object?>("operation", operation));
+
+    /// <summary>
+    /// Agentic 多步检索轮次（标签 <c>agentId</c> / <c>depth</c>）：标识多步检索强度。
+    /// 每完成一次 <c>search_knowledge</c> 计一轮（含零命中轮）；精读/列举不计轮次，与账本口径一致。
+    /// </summary>
+    public static readonly Counter<long> AgenticRoundCount =
+        Meter.CreateCounter<long>("retrieval.agentic.round.count", "{round}",
+            "Agentic 多步检索轮次（按智能体/深度档位打标）");
 }

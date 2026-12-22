@@ -1,6 +1,8 @@
 import type {
   AiAgentConfigSchema,
   AiAgentDraftConfig,
+  AiAgenticDepth,
+  AiRetrievalMode,
 } from '@/api/ai/agent/model';
 import type { AiSkill, AiSkillBindInfo } from '@/api/ai/skill/model';
 import type { ID } from '@/api/common';
@@ -28,6 +30,8 @@ export type AgentDraftSkillSubTab = 'mcp' | 'skills' | 'tools';
 /** 草稿扁平表单：与后端 AiAgentDraftConfig 互转，关系字段全程保持字符串 ID */
 export interface AgentDraftForm {
   agentKey: string;
+  /** Agentic 检索深度 low/medium/high；仅 retrievalMode=agentic 生效 */
+  agenticDepth: AiAgenticDepth;
   /** 治理配置：是否允许用户在对话页切换模型（默认允许） */
   allowModelOverride: boolean;
   backgroundImg: string;
@@ -64,6 +68,8 @@ export interface AgentDraftForm {
   recallEnabled: boolean;
   /** 重排模型标识；空 = 不启用重排，直接使用融合顺序 */
   rerankModelKey: string;
+  /** 检索模式：prefetch 预注入 / agentic 多步检索（默认 prefetch） */
+  retrievalMode: AiRetrievalMode;
   /** 技能版本 ID（运行期按引用版本注入 skill_{name} 工具） */
   skillVersionIds: ID[];
   status: string;

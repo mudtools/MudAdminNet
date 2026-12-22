@@ -9,7 +9,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
@@ -112,7 +111,7 @@ public sealed class RetrievalTargetPreparerTests
 
     private static async Task<IAiKnowledgeAccessGuard> CreateGuardAsync(TestSqliteDatabase db, long ownerId)
     {
-        var row = AiKnowledgeRow.Create("可见库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
+        var row = AiKnowledgeBase.Create("可见库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         row.Id = KnowledgeId;
         await db.Fsql.Insert(row).ExecuteAffrowsAsync();
         return AiKnowledgeAccessGuardFactory.Create(db.Fsql, new FixedAiUser(ownerId));

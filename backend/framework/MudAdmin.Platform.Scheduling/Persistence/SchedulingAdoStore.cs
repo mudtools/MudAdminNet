@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling.Persistence;
 internal static class SchedulingAdoStore
 {
     public static (string? ConnectionString, string Provider) Resolve(
-        SchedulingOptions scheduling, IConfiguration configuration)
+        MudAdmin.SharedKernel.Options.SchedulingOptions scheduling, IConfiguration configuration)
     {
         if (!string.IsNullOrWhiteSpace(scheduling.ConnectionString))
         {

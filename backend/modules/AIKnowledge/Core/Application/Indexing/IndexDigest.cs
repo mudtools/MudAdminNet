@@ -48,7 +48,7 @@ internal static class IndexDigest
     }
 
     internal static string ComputeIndexDigest(ReadOnlySpan<byte> content,
-        MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge knowledge, string ocrMode, AiRagOptions rag,
+        MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeBase knowledge, string ocrMode, AiRagOptions rag,
         DocumentParseInputs parseInputs)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,

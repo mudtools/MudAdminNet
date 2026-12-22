@@ -3,7 +3,7 @@ using System.Globalization;
 
 using MudAdmin.SharedKernel.Domain;
 
-using TokenKind = MudAdmin.Modules.Workflow.Domain.Conditions.WorkflowConditionExpressionLexer.TokenKind;
+using static MudAdmin.Modules.Workflow.Domain.Conditions.WorkflowConditionExpressionLexer;
 
 namespace MudAdmin.Modules.Workflow.Domain.Conditions;
 

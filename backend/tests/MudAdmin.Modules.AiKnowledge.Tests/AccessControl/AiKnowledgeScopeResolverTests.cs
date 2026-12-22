@@ -4,7 +4,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.AccessControl;
 
@@ -102,7 +101,7 @@ public sealed class AiKnowledgeScopeResolverTests
         Assert.Equal(AiChatErrorCodes.ScopeUnavailable, error.ErrorCode);
     }
 
-    private static AiKnowledgeScopeResolver Build(AiKnowledgeRow? knowledge, bool canRead)
+    private static AiKnowledgeScopeResolver Build(AiKnowledgeBase? knowledge, bool canRead)
     {
         var store = Substitute.For<IAiKnowledgeStore>();
         store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -112,9 +111,9 @@ public sealed class AiKnowledgeScopeResolverTests
         return new AiKnowledgeScopeResolver(store, guard);
     }
 
-    private static AiKnowledgeRow Knowledge(long id, string status)
+    private static AiKnowledgeBase Knowledge(long id, string status)
     {
-        var knowledge = AiKnowledgeRow.Create("制度库", "说明", "embedding", 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("制度库", "说明", "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = id;
         knowledge.Status = status;
         return knowledge;

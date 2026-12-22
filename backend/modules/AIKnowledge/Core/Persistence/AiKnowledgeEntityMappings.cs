@@ -1,7 +1,6 @@
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -12,18 +11,18 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
 {
     public void Configure(IEntityMappingContext mappings)
     {
-        mappings.Map<AiKnowledgeEntity>("ai_knowledge", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeBase>("ai_knowledge", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(AiKnowledgeEntity.MaxNameLength).Position(2);
-            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(AiKnowledgeEntity.MaxDescriptionLength).Position(3);
-            a.Property(p => p.EmbeddingModelKey).Name("embedding_model_key").IsNullable(false).StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(4);
+            a.Property(p => p.Name).Name("name").IsNullable(false).StringLength(AiKnowledgeBase.MaxNameLength).Position(2);
+            a.Property(p => p.Description).Name("description").IsNullable(true).StringLength(AiKnowledgeBase.MaxDescriptionLength).Position(3);
+            a.Property(p => p.EmbeddingModelKey).Name("embedding_model_key").IsNullable(false).StringLength(AiKnowledgeBase.MaxModelKeyLength).Position(4);
             // 知识库级分块数值覆盖；可空表示"沿用全局值"（不写默认值，避免把"未配置"和"配置成 0"混为一谈）。
             a.Property(p => p.ChunkTargetChars).Name("chunk_target_chars").IsNullable(true).Position(14);
             a.Property(p => p.ChunkOverlapChars).Name("chunk_overlap_chars").IsNullable(true).Position(15);
             // 库级重排模型：查询期策略，可空 = 不启用；变更不触发重建索引。
             a.Property(p => p.RerankModelKey).Name("rerank_model_key").IsNullable(true)
-                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(16);
+                .StringLength(AiKnowledgeBase.MaxModelKeyLength).Position(16);
             // 库级文档元数据 schema；NULL = 未声明，索引期不抽取元数据。
             a.Property(p => p.MetadataSchemaJson).Name("metadata_schema_json").IsNullable(true)
                 .StringLength(-1).Position(17);
@@ -34,13 +33,13 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.AutoQuestions).Name("auto_questions").IsNullable(true).Position(20);
             // 业务编码（纯展示）：由系统内置编号规则生成，库内编码全局唯一。
             a.Property(p => p.Code).Name("code").IsNullable(false)
-                .StringLength(AiKnowledgeEntity.MaxCodeLength).Position(21);
+                .StringLength(AiKnowledgeBase.MaxCodeLength).Position(21);
             // 库级默认解析档位：只影响此后新上传文档与显式重置，不触发整库重索引。
             a.Property(p => p.DefaultOcrMode).Name("default_ocr_mode").IsNullable(false)
                 .StringLength(16).Position(22);
             // 库级视觉模型：NULL = 取全局默认视觉模型；只影响 Vision 档的后续重跑。
             a.Property(p => p.VisualModelKey).Name("visual_model_key").IsNullable(true)
-                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(23);
+                .StringLength(AiKnowledgeBase.MaxModelKeyLength).Position(23);
             // 库级父子分块开关；NULL = 沿用全局配置。
             a.Property(p => p.ParentChild).Name("parent_child").IsNullable(true).Position(24);
             // 查询期加权融合口径；NULL = 沿用全局权重，纯向量开关 NULL = 按全局混合检索开关。
@@ -53,7 +52,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 库级查询增强开关与扩展模型键；查询期策略，不进索引 digest。
             a.Property(p => p.QueryExpansionEnabled).Name("query_expansion_enabled").IsNullable(false).Position(29);
             a.Property(p => p.QueryExpansionModelKey).Name("query_expansion_model_key").IsNullable(true)
-                .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(30);
+                .StringLength(AiKnowledgeBase.MaxModelKeyLength).Position(30);
             // 库级 Claim Filter 开关；NULL = 沿用全局默认，纯问答期策略。
             a.Property(p => p.ClaimFilterEnabled).Name("claim_filter_enabled").IsNullable(true).Position(31);
             // 上次全量重建时间（UTC）：仅诊断展示，不进索引 digest。

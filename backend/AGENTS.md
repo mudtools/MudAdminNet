@@ -78,7 +78,7 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 - `Demo`：模块样板。
 - `Workflow`：流程定义/实例/任务、AI 编排集成、`EventTimerJob` / `RetentionCleanJob` / `TriggerJob`。
 - `DocumentLibrary`：文档、分类、标签、授权、分享、回收站与清理任务。
-- `AIKnowledge`：知识库、索引分发/构建、向量同步与删除。
+- `AIKnowledge`：知识库（聚合实体 `AiKnowledgeBase`，表 `ai_knowledge`）、索引分发/构建、向量同步与删除。
 
 接线方式：宿主 `Program.cs` 或组合根将模块 `Core` 程序集加入 `ModuleAssemblies` 清单（实体映射、Mediator、调度、ApplicationPart 共用），再调用 `AddMudAdmin{Module}Module(configuration)` 注册模块私有服务；`Api` 程序集通过 `AddApplicationPart` 接入控制器，`Jobs` 程序集按执行端切片加入调度清单。`Jobs` 程序集不得定义消息与 Handler（`EventOwnershipArchitectureTests`）。模块必需有配套测试工程（`TestSuiteManifestArchitectureTests`）。
 
@@ -223,7 +223,7 @@ Kestrel 上传上限取 `Oss.MaxFileSize`、`DocumentLibrary.MaxUploadBytes`、`
 - AI 用例层不得把可选端口声明为可空或保留缺失分支；Null 实现就位且必须失败的场景抛业务异常（`AiAssetOptionalPortNullArchitectureTests`）。
 - 编排类显式构造依赖受限（`Turns` 依赖 ≤ 10、`Chat` ≤ 4、无默认值/可空）；Chat/Tools 生产代码禁服务定位；写命令与关键调用单一实现点；MAF 类型只在执行器与工厂；旧入口类名清除；技能工具描述符显式要求授权；技能资源读取不落盘（`AiChatArchitectureTests`）。
 - 旧多智能体与专家路由符号不得回流（`AiOrchestrationArchitectureTests`）。
-- 知识库索引/向量任务只在执行端（JobWorker/AiWorker/Worker）运行；Web 宿主在 `ManageOnly=false` 时才注册 IndexDispatcher，并镜像 AI 调度器。
+- 知识库聚合实体为 `AiKnowledgeBase`（表名 `ai_knowledge` 不变）；索引/向量任务只在执行端（JobWorker/AiWorker/Worker）运行；Web 宿主在 `ManageOnly=false` 时才注册 IndexDispatcher，并镜像 AI 调度器。
 - 文档处理与解析适配在 `MudAdmin.Documents`；JobWorker 只经 `AddMudAdminAiKnowledgeDocumentReaders()` 读取知识库文档引用，不引入完整 Documents 适配器。
 
 ### 10.5 工作流模块结构
@@ -330,6 +330,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 | `SourceHygiene/BrandNamingArchitectureTests` | 无旧品牌残留；工程名 MudAdmin 前缀 |
 | `SourceHygiene/CommentHygieneArchitectureTests` | 注释门禁 G-1~G-5（见 §14.3） |
 | `SourceHygiene/IdentifierNamingArchitectureTests` | 常量/`static readonly` 非私有字段/枚举成员 PascalCase，禁 SCREAMING_SNAKE；私有 `_camelCase` 允许 |
+| `SourceHygiene/UsingAliasArchitectureTests` | 后端零 `using` / `global using` 类型别名；领域类型不得与模块命名空间段同名；扫描文件数自检 |
 | `SourceHygiene/GodClassArchitectureTests` | 安装/文档/缓存/工作流/知识库/系统应用与宿主切片构造依赖预算、有效代码行预算、新增类型必须登记、禁服务定位与运行态可变字段 |
 | `Workflow/WorkflowStructureArchitectureTests` | 工作流文件 ≤ 600 行白名单只减不增；`WorkflowEngine.cs` ≤ 300 行且无流程控制；表单用例不注入 `WorkflowEngine`；Handler/方法长度预算 |
 | `Workflow/WorkflowNamingArchitectureTests` | 无上游自有标识残留（溯源注释除外） |
@@ -355,6 +356,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 ### 14.3 命名与注释
 
 - 常量（`const` / `static readonly` 非私有字段）与枚举成员一律 PascalCase，禁止 Java 源端 SCREAMING_SNAKE；私有 `_camelCase` `static readonly` 允许；导入源端常量只改符号名，缓存键/状态值/字典类型等值保持原样（`CA1707` + `IdentifierNamingArchitectureTests`）。
+- 禁止 `using X = Y;` 与 `global using X = Y;` 类型别名，零豁免（`UsingAliasArchitectureTests`）；第三方同名冲突用使用点全限定名，嵌套类型用 `using static` 导入；领域类型不得与所属模块命名空间段同名（如知识库聚合为 `AiKnowledgeBase`）。
 - 注释门禁（`CommentHygieneArchitectureTests`，扫描 `framework` / `modules` / `hosts` / `tests` / `tools`，跳过 `bin`/`obj` 与测试自身，原始字符串 `"""` 内整行不计）：
   - G-1：禁止工单号/里程碑号/章节号（`BUG-\d+`、`PRD-\d+`、`迭代 [A-Z]`、`M\d-\d+`、`§\s*\d`）。
   - G-2：禁止装饰线（`// ——`、`// ===`、`// ***`）。

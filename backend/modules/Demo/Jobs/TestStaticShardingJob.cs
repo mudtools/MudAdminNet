@@ -7,7 +7,6 @@ using Quartz;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 
-using SchedulingOptions = MudAdmin.SharedKernel.Options.SchedulingOptions;
 
 namespace MudAdmin.Modules.Demo.Jobs;
 
@@ -21,7 +20,7 @@ public sealed partial class TestStaticShardingJob(
     IJobRetryPolicy retryPolicy,
     IJobLogWriter jobLogWriter,
     IInstanceRegistry instanceRegistry,
-    IOptions<SchedulingOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options) : MudAdminJob(logger, retryPolicy, jobLogWriter)
 {
     protected override async Task<JobExecutionResult> ExecuteCoreAsync(IJobExecutionContext context, CancellationToken ct)
     {

@@ -13,7 +13,7 @@ public sealed class AggregatingJobScheduler : IJobScheduler
 
     /// <summary>镜像调度器场景：主调度器（IOptions 默认名）+ 全部 SchedulerMirror。</summary>
     public AggregatingJobScheduler(IServiceProvider services, IJobExecutorRegistry registry,
-        IOptions<SchedulingOptions> options, IEnumerable<SchedulerMirror> mirrors)
+        IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options, IEnumerable<SchedulerMirror> mirrors)
         : this(services, registry,
             [options.Value.SchedulerName, .. mirrors.Select(mirror => mirror.Name).Distinct(StringComparer.Ordinal)],
             options.Value.UseAdoStore || !options.Value.ManageOnly)

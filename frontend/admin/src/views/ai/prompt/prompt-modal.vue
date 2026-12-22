@@ -148,8 +148,14 @@ const [BasicModal, modalApi] = useVbenModal({
     modalApi.modalLoading(true);
     try {
       slots.value = await loadPromptSlots();
-      const { id, templateId } = modalApi.getData() as {
+      const { id, prefill, templateId } = modalApi.getData() as {
         id?: ID;
+        /** 外部（如智能体模板）直接给定的预填内容，优先于内置模板 */
+        prefill?: null | {
+          content?: null | string;
+          name?: null | string;
+          promptKey?: null | string;
+        };
         templateId?: string;
       };
       isUpdate.value = !!id;
@@ -164,6 +170,14 @@ const [BasicModal, modalApi] = useVbenModal({
           promptKey: record.promptKey,
           remark: record.remark ?? '',
           version: record.version ?? undefined,
+        };
+      } else if (prefill) {
+        // 外部预填：正文/名称/标识均可选，缺省保持默认值，用户仍可自由修改
+        formData.value = {
+          ...getDefaultValues(),
+          content: prefill.content ?? '',
+          name: prefill.name ?? '',
+          promptKey: prefill.promptKey ?? '',
         };
       } else {
         formData.value = getDefaultValues();

@@ -4,7 +4,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
@@ -17,7 +16,7 @@ public sealed class AiKnowledgeIndexRunContext(long documentId, CancellationToke
 
     public AiKnowledgeDocument Document { get; set; } = null!;
 
-    public AiKnowledgeRow Knowledge { get; set; } = null!;
+    public AiKnowledgeBase Knowledge { get; set; } = null!;
 
     public AiKnowledgeIndexLease Lease { get; set; } = null!;
 
@@ -31,7 +30,7 @@ public sealed class AiKnowledgeIndexRunContext(long documentId, CancellationToke
 /// <summary>租约协调结果：抢占成功带文档/知识库/租约，抢占失败带可选的终态失败通知。</summary>
 public sealed record IndexClaimOutcome(
     AiKnowledgeDocument? Document,
-    AiKnowledgeRow? Knowledge,
+    AiKnowledgeBase? Knowledge,
     AiKnowledgeIndexLease? Lease,
     IndexFailureNotice? FailureNotice)
 {
@@ -39,7 +38,7 @@ public sealed record IndexClaimOutcome(
 }
 
 /// <summary>重试耗尽后的失败通知载荷（仅已确定 Failed 时产生）。</summary>
-public sealed record IndexFailureNotice(AiKnowledgeDocument Document, AiKnowledgeRow Knowledge, string Reason);
+public sealed record IndexFailureNotice(AiKnowledgeDocument Document, AiKnowledgeBase Knowledge, string Reason);
 
 /// <summary>文档准备结果：复用命中时 <see cref="Extracted"/> 为空且携带上一代分段；<see cref="MediaMetaJson"/> 为本代媒体元数据（复用时为 null）。</summary>
 public sealed record PreparedDocument(

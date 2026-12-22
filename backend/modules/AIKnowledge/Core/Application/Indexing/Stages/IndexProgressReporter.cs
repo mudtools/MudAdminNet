@@ -6,7 +6,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
@@ -58,7 +57,7 @@ public sealed partial class IndexProgressReporter(
         }
     }
 
-    public async Task NotifyFailureAsync(AiKnowledgeDocument document, AiKnowledgeRow knowledge, string reason,
+    public async Task NotifyFailureAsync(AiKnowledgeDocument document, AiKnowledgeBase knowledge, string reason,
         CancellationToken ct)
     {
         var messages = messageServices.FirstOrDefault();

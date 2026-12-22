@@ -18,7 +18,15 @@ internal sealed class KnowledgePublishRule(
         var knowledgeIds = context.KnowledgeIds;
         if (knowledgeIds.Count == 0)
         {
-            return AiAgentPublishRuleResult.Empty;
+            // FR-7.3：Agentic 模式下未绑定知识库不阻断发布，但必须提示——否则模型会拿到检索工具却无库可查
+            if (string.Equals(AiRetrievalModes.Normalize(context.Draft.Knowledge?.RetrievalMode),
+                    AiRetrievalModes.Agentic, StringComparison.Ordinal))
+            {
+                issues.Add(AiAgentPublishIssues.Warning("knowledge_bindings_empty",
+                    "智能体配置为 Agentic 检索模式但未绑定任何知识库，运行期将无资料可检索；"
+                        + "请绑定知识库或改用普通检索模式"));
+            }
+            return AiAgentPublishRuleResult.WithIssues(issues);
         }
 
         var knowledgeCatalog = _knowledgeCatalog;

@@ -1,11 +1,9 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.SharedKernel.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Domain;
 
 /// <summary>知识库聚合：持有一组文档及其检索/分块等库级策略。</summary>
-public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
+public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
 {
     /// <summary>知识库名称最大长度。</summary>
     public const int MaxNameLength = 100;
@@ -97,7 +95,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     public DateTime? LastFullRebuildAt { get; set; }
 
     /// <summary>新建知识库；校验名称、描述、模型标识与编码，初始版本为 1。</summary>
-    public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
+    public static AiKnowledgeBase Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length > MaxCodeLength)
@@ -116,7 +114,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         {
             throw new DomainException("请选择有效的 Embedding 模型");
         }
-        return new AiKnowledge
+        return new AiKnowledgeBase
         {
             Code = code.Trim(),
             Name = name.Trim(),

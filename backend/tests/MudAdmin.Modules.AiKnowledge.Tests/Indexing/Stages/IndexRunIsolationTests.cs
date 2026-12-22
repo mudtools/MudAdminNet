@@ -16,7 +16,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
@@ -42,7 +41,7 @@ public sealed class IndexRunIsolationTests
         var ids = Substitute.For<IIdGenerator>();
         long nextId = 900;
         ids.NextId().Returns(_ => Interlocked.Increment(ref nextId));
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         AiKnowledgeDocument NewDocument(long id)
         {

@@ -9,7 +9,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 
@@ -268,7 +267,7 @@ public sealed class IndexDocumentPreparerTests
     private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt",
         string? profile = null)
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         var document = AiKnowledgeDocument.Create(KnowledgeId, 300, fileName, "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}", ocrMode: ocrMode);

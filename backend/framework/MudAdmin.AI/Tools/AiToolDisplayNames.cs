@@ -48,6 +48,10 @@ public static class AiToolDisplayNames
             [AiToolCatalog.ProposeResumeJobToolName] = "恢复任务提案",
             [AiToolCatalog.ProposeAddCustomJobToolName] = "新建任务提案",
             [AiToolCatalog.ProposeUpdateCustomJobToolName] = "修改任务提案",
+            [AiToolCatalog.SearchKnowledgeToolName] = "知识检索",
+            [AiToolCatalog.ReadChunkToolName] = "知识精读",
+            [AiToolCatalog.ListDocumentsToolName] = "知识文档清单",
+            [AiToolCatalog.GetDocumentOutlineToolName] = "知识文档大纲",
         };
 
     /// <summary>取工具显示名；未登记时回退为工具名。</summary>

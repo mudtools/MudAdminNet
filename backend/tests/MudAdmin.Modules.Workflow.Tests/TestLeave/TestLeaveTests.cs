@@ -9,7 +9,6 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
@@ -297,7 +296,7 @@ public class TestLeaveTests
                 new WorkflowStartInstanceWriter(runtime, taskWriter, planner, null!, advancements, notifier),
                 new WorkflowAutoStartService(runtime, definitions, new WorkflowDefinitionStartGuard(definitions),
                     null!, null!, null!, user, timeProvider),
-                Substitute.For<IUnitOfWork>()));
+                Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>()));
     }
 
     [Fact]

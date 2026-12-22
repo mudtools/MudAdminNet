@@ -1,9 +1,6 @@
 using Microsoft.Extensions.Options;
 
 using MigraDoc.DocumentObjectModel;
-using MigraDocDocument = MigraDoc.DocumentObjectModel.Document;
-using MigraDocParagraphAlignment = MigraDoc.DocumentObjectModel.ParagraphAlignment;
-using NpoiParagraphAlignment = NPOI.XWPF.UserModel.ParagraphAlignment;
 using MigraDoc.DocumentObjectModel.Tables;
 
 using NPOI.XWPF.UserModel;
@@ -53,10 +50,10 @@ internal sealed class WordPdfLayoutConverter(
         var paragraph = section.AddParagraph(text);
         var alignment = source.Alignment switch
         {
-            NpoiParagraphAlignment.CENTER => MigraDocParagraphAlignment.Center,
-            NpoiParagraphAlignment.RIGHT => MigraDocParagraphAlignment.Right,
-            NpoiParagraphAlignment.BOTH => MigraDocParagraphAlignment.Justify,
-            _ => MigraDocParagraphAlignment.Left
+            NPOI.XWPF.UserModel.ParagraphAlignment.CENTER => MigraDoc.DocumentObjectModel.ParagraphAlignment.Center,
+            NPOI.XWPF.UserModel.ParagraphAlignment.RIGHT => MigraDoc.DocumentObjectModel.ParagraphAlignment.Right,
+            NPOI.XWPF.UserModel.ParagraphAlignment.BOTH => MigraDoc.DocumentObjectModel.ParagraphAlignment.Justify,
+            _ => MigraDoc.DocumentObjectModel.ParagraphAlignment.Left
         };
         paragraph.Format.Alignment = alignment;
         paragraph.Format.SpaceAfter = Unit.FromMillimeter(2);

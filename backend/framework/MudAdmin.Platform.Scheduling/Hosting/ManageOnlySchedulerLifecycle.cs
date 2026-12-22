@@ -10,7 +10,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 /// </summary>
 internal sealed partial class ManageOnlySchedulerLifecycle(
     IServiceProvider services,
-    IOptions<SchedulingOptions> options,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options,
     IEnumerable<SchedulerMirror> mirrors,
     ILogger<ManageOnlySchedulerLifecycle> logger) : IHostedService
 {

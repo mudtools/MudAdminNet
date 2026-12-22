@@ -1,10 +1,9 @@
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Utils;
-
-using FreeSqlUow = FreeSql.IUnitOfWork;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 
@@ -21,9 +20,9 @@ public sealed partial class FreeSqlUnitOfWork(
     AggregateEventRegistry registry,
     DomainEventOutboxWriter outbox,
     OutboxDispatcher dispatcher,
-    ILogger<FreeSqlUnitOfWork> logger) : IUnitOfWork, IDisposable
+    ILogger<FreeSqlUnitOfWork> logger) : MudAdmin.Api.Contracts.Persistence.IUnitOfWork, IDisposable
 {
-    private FreeSqlUow? _rootUow;
+    private global::FreeSql.IUnitOfWork? _rootUow;
     private AggregateEventRegistry? _previousAmbient;
     private bool _ambientInstalled;
     private int _depth;
@@ -104,7 +103,7 @@ public sealed partial class FreeSqlUnitOfWork(
         return outboxIds.Length == 0 ? Task.CompletedTask : dispatcher.DispatchAsync(outboxIds, CancellationToken.None);
     }
 
-    private void RollbackAfterCommitFailure(FreeSqlUow uow)
+    private void RollbackAfterCommitFailure(global::FreeSql.IUnitOfWork uow)
     {
         try
         {

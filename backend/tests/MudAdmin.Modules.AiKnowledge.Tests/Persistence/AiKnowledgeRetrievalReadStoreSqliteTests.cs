@@ -19,7 +19,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 
@@ -36,7 +35,7 @@ public sealed class AiKnowledgeRetrievalReadStoreSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -92,7 +91,7 @@ public sealed class AiKnowledgeRetrievalReadStoreSqliteTests : IDisposable
 
     private async Task SeedAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
 

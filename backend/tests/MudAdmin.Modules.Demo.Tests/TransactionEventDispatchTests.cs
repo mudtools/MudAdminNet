@@ -23,7 +23,6 @@ using MudAdmin.Modules.Demo.Application.Ports;
 using MudAdmin.Modules.Demo.Domain;
 using MudAdmin.Modules.Demo.Dtos;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
 namespace MudAdmin.Modules.Demo.Tests;
 
@@ -185,7 +184,7 @@ services.AddMudAdminStorage(configuration);
             TestKey = "rollback", Value = "v1", OrderNum = 1
         }));
 
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var repository = scope.ServiceProvider.GetRequiredService<ITestDemoRepository>();
         await uow.BeginAsync();
         var entity = await repository.GetAsync(id);

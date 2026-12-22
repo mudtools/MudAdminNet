@@ -40,9 +40,23 @@ internal sealed partial class AiAgentTurnResolver(
         // 顶层请求的深度上限取发布快照编排值（子轮由调用上下文保持父链路的值）。
         var maxReferenceDepth = publishedAgent.Config.Orchestration?.MaxReferenceDepth
             ?? AiTurnCallContext.DefaultMaxReferenceDepth;
+        var (retrievalMode, agenticDepth) = ResolveRetrieval(publishedAgent.Config.Knowledge);
 
         return new AiAgentTurnResolution(publishedAgent, scope, model, instructions, chatMode,
-            effectiveParameters, maxReferenceDepth);
+            effectiveParameters, maxReferenceDepth, retrievalMode, agenticDepth);
+    }
+
+    /// <summary>
+    /// 解析有效检索模式与深度：快照归一后受部署总闸降级——<c>Ai:Rag:AgenticRetrievalEnabled=false</c>
+    /// 时一律按 prefetch 执行（深度档位保留原值，仅 agentic 生效）。
+    /// </summary>
+    internal (string RetrievalMode, string AgenticDepth) ResolveRetrieval(AiAgentKnowledgeConfig? knowledge)
+    {
+        var mode = AiRetrievalModes.Normalize(knowledge?.RetrievalMode);
+        var depth = AiAgenticDepths.Normalize(knowledge?.AgenticDepth);
+        return options.CurrentValue.Rag.AgenticRetrievalEnabled
+            ? (mode, depth)
+            : (AiRetrievalModes.Prefetch, depth);
     }
 
     /// <summary>解析本轮智能体：草稿预览取草稿快照，其余走已发布口径。</summary>

@@ -21,7 +21,6 @@ using MudAdmin.Modules.Workflow.Controllers;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Persistence;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -109,7 +108,7 @@ public sealed partial class FlowEngineSqliteTests
                 services.GetRequiredService<ICurrentUser>()),
             services.GetRequiredService<WorkflowStartInstanceWriter>(),
             services.GetRequiredService<WorkflowAutoStartService>(),
-            services.GetRequiredService<IUnitOfWork>());
+            services.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
         var definition = await services.GetRequiredService<IFlowDefinitionRepository>()
             .GetAsync(TriggerDefinitionId, CancellationToken.None);
 
@@ -139,7 +138,7 @@ public sealed partial class FlowEngineSqliteTests
                 services.GetRequiredService<ICurrentUser>()),
             services.GetRequiredService<WorkflowStartInstanceWriter>(),
             services.GetRequiredService<WorkflowAutoStartService>(),
-            services.GetRequiredService<IUnitOfWork>());
+            services.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
         var wait = new FlowEventWait
         {
             Id = 9200,

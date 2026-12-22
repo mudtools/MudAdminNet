@@ -6,7 +6,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 /// </summary>
 internal sealed partial class ProfileSchedulerBootstrap(
     IServiceProvider services,
-    SchedulingOptions scheduling,
+    MudAdmin.SharedKernel.Options.SchedulingOptions scheduling,
     IJobExecutorRegistry registry,
     DisplayOptions display,
     IReadOnlyCollection<string> scopeExecutorNames,

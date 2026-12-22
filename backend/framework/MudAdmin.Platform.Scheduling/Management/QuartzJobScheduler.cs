@@ -8,7 +8,7 @@ namespace MudAdmin.Platform.Scheduling.Management;
 public sealed class QuartzJobScheduler(
     ISchedulerFactory schedulerFactory,
     IJobExecutorRegistry registry,
-    IOptions<SchedulingOptions> options) : IJobScheduler
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options) : IJobScheduler
 {
     /// <summary>管理面可写：共享 AdoJobStore，或本宿主就是执行端（RAM 模式下单机自洽）</summary>
     public bool Manageable => options.Value.UseAdoStore || !options.Value.ManageOnly;

@@ -18,7 +18,6 @@ using Testcontainers.MySql;
 
 using Xunit.Abstractions;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
 namespace MudAdmin.IntegrationTests.Transactions;
 
@@ -118,7 +117,7 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         Skip.If(_provider is null || _raw is null, _skipReason ?? "事务在线集成测试初始化失败");
 
         using var scope = _provider.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var repository = scope.ServiceProvider.GetRequiredService<ISysConfigRepository>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 

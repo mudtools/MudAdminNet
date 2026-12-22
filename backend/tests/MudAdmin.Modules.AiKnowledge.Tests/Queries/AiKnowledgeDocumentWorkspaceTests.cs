@@ -17,7 +17,6 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
 
@@ -41,7 +40,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<ResourceGrant>();
         }), _dbPath, overwrite: true);
@@ -81,7 +80,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     public async Task 知识库列表Ids过滤应只返回指定库()
     {
         await SeedKnowledgeAsync();
-        var other = AiKnowledgeRow.Create("其他知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
+        var other = AiKnowledgeBase.Create("其他知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
         other.Id = KnowledgeId + 1;
         await _fsql.Insert(other).ExecuteAffrowsAsync();
 
@@ -333,7 +332,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
 
     private async Task SeedKnowledgeAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", OwnerId, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
     }
@@ -422,7 +421,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
 
         var guard = AllowGuard();
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(_fsql.Select<AiKnowledgeRow>()));
+            .Returns(Task.FromResult(_fsql.Select<AiKnowledgeBase>()));
         var handler = new GetAiKnowledgePageQueryHandler(guard,
             new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory));
         var page = await handler.Handle(
@@ -446,9 +445,9 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     private Application.Ports.IAiKnowledgeStore Repository(long knowledgeId)
     {
         var store = Substitute.For<Application.Ports.IAiKnowledgeStore>();
-        var knowledge = _fsql.Select<AiKnowledgeRow>().Where(a => a.Id == knowledgeId).First();
+        var knowledge = _fsql.Select<AiKnowledgeBase>().Where(a => a.Id == knowledgeId).First();
         store.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<AiKnowledgeRow?>(knowledge));
+            .Returns(Task.FromResult<AiKnowledgeBase?>(knowledge));
         return store;
     }
 }

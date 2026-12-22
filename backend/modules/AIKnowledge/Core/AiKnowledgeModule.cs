@@ -108,6 +108,8 @@ services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, LikeKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
+        // Agentic 检索只读端口：列文档 / 读分段 / 取大纲（ReadBit ∩ 库启用 ∩ 文档 Ready）
+        services.AddScoped<IAiKnowledgeDocumentReader, AiKnowledgeDocumentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();

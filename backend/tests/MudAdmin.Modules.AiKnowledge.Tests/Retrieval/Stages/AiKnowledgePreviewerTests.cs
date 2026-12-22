@@ -10,7 +10,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
@@ -90,7 +89,7 @@ public sealed class AiKnowledgePreviewerTests
     private static async Task<PreviewSetup> CreateSetupAsync(TestSqliteDatabase db, long userId,
         bool enableExpansion)
     {
-        var row = AiKnowledgeRow.Create("测试知识库", null, ModelKey, userId, $"T{Guid.NewGuid():N}");
+        var row = AiKnowledgeBase.Create("测试知识库", null, ModelKey, userId, $"T{Guid.NewGuid():N}");
         row.Id = KnowledgeId;
         await db.Fsql.Insert(row).ExecuteAffrowsAsync();
         var currentUser = new FixedAiUser(userId);

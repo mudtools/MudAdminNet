@@ -17,7 +17,7 @@ public sealed partial class BroadcastSubscriptionService(
     IBroadcastRouter router,
     IJobExecutorRegistry registry,
     ISchedulerFactory schedulerFactory,
-    IOptions<SchedulingOptions> options,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options,
     ILogger<BroadcastSubscriptionService> logger) : IHostedService
 {
     private IDisposable? _subscription;

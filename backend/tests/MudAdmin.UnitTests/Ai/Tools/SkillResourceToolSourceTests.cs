@@ -14,6 +14,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
@@ -218,7 +219,8 @@ public sealed class SkillResourceToolSourceTests
             Proposals = new AiToolProposalState(),
             DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
             SkillResourceBudget = new AiSkillResourceTurnBudget(options?.Skill ?? new AiSkillOptions()),
-            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+            Retrieval = new AiRetrievalLedger()
         };
 
     private static (SkillResourceToolSource Source, AiTurnToolScope Scope, FakeSkillPackageReader Reader) CreateSource(
