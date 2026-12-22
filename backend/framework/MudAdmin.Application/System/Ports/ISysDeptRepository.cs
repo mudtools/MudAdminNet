@@ -16,6 +16,9 @@ public interface ISysDeptRepository
     /// <summary>按主键批量加载（不叠加数据权限）</summary>
     Task<IReadOnlyList<SysDept>> GetByIdsAsync(IReadOnlyCollection<long> deptIds, CancellationToken ct = default);
 
+    /// <summary>全量加载（不叠加数据权限；批量导入解析与数据范围判定的基础数据）</summary>
+    Task<IReadOnlyList<SysDept>> ListAsync(CancellationToken ct = default);
+
     /// <summary>按祖先链批量加载后代部门（祖先列表包含 deptId 的所有层级）</summary>
     Task<IReadOnlyList<SysDept>> GetDescendantsAsync(long deptId, CancellationToken ct = default);
 
@@ -29,6 +32,12 @@ public interface ISysDeptRepository
 
     /// <summary>目标部门在当前用户数据范围内是否可见</summary>
     Task<bool> IsVisibleAsync(long deptId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 目标部门是否可用：数据范围可见且未停用。
+    /// 用于「归属 / 上级」类写场景，一次查询同时判定可见性与状态。
+    /// </summary>
+    Task<bool> IsUsableAsync(long deptId, CancellationToken ct = default);
 
     /// <summary>新增部门</summary>
     Task AddAsync(SysDept entity, CancellationToken ct = default);

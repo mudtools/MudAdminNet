@@ -1,5 +1,6 @@
 using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.UnitTests.Ai.Tools;
 
@@ -16,7 +17,7 @@ public sealed class AiSkillTurnPlannerTests
 
     private static AiPublishedSkill Package(long id, string name, int version, int priority = 0) =>
         new(id, id, name, version, $"{name} 描述", $"{name} 正文", [],
-            Metadata: new AiSkillMetadataDto(null, [], [], priority, [], [], [], []));
+            Metadata: new AiSkillMetadata { Priority = priority });
 
     [Fact]
     public void 显式引用优先且保持引用给出的顺序()

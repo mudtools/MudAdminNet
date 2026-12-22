@@ -12,6 +12,7 @@
   "leaderPlaceholderUpdate": "仅在更新时可选部门负责人",
   "leaderPlaceholderEmpty": "该部门暂无用户",
   "leaderPlaceholderSelect": "请选择部门负责人",
+  "parentDeptPlaceholder": "不选择上级即为顶级部门",
   "emailInvalid": "请输入正确的邮箱",
   "phoneInvalid": "请输入正确的手机号"
 }

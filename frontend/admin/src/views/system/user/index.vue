@@ -32,6 +32,7 @@ import { EnableStatus, SUPERADMIN_USER_ID } from '@mud/foundation';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import authRolePanel from './auth-role-panel.vue';
 import { columns } from './data';
 import userImportModal from './user-import-modal.vue';
 import userInfoModal from './user-info-modal.vue';
@@ -191,6 +192,15 @@ const [UserResetPwdModal, userResetPwdModalApi] = useVbenModal({
   connectedComponent: userResetPwdModal,
 });
 
+const [AuthRoleModal, authRoleModalApi] = useVbenModal({
+  connectedComponent: authRolePanel,
+});
+
+function handleAuthRole(record: User) {
+  authRoleModalApi.setData({ userId: record.userId });
+  authRoleModalApi.open();
+}
+
 function handleResetPwd(record: User) {
   userResetPwdModalApi.setData({ record });
   userResetPwdModalApi.open();
@@ -207,11 +217,21 @@ const menuItems = computed(() => {
       label: $t('pages.system.user.resetPwdMenu'),
     });
   }
+  if (hasAccessByCodes(['system:user:edit'])) {
+    items.push({
+      key: 'authRole',
+      label: $t('pages.system.user.authRoleTitle'),
+    });
+  }
   return items;
 });
 
 function handleMenuClick(key: string, row: any) {
   switch (key) {
+    case 'authRole': {
+      handleAuthRole(row);
+      break;
+    }
     case 'info': {
       handleUserInfo(row);
       break;
@@ -412,5 +432,6 @@ function syncCheckedRows() {
     <UserDrawer @reload="() => query()" />
     <UserInfoModal />
     <UserResetPwdModal />
+    <AuthRoleModal />
   </Page>
 </template>

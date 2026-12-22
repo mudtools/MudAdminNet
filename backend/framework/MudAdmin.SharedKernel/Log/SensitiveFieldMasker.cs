@@ -45,9 +45,10 @@ public static class SensitiveFieldMasker
 
             var regexes = Cache.GetOrAdd(field, static name => BuildRegexes(name));
 
-            // JSON：字符串值与对象/数组值
+            // JSON：字符串值、对象/数组值、数字/布尔/null 标量
             text = regexes[0].Replace(text, static m => m.Groups[1].Value + MaskedValue);
             text = regexes[1].Replace(text, static m => m.Groups[1].Value + MaskedValue);
+            text = regexes[3].Replace(text, static m => m.Groups[1].Value + MaskedValue);
 
             // 表单 / 查询串：key=value
             text = regexes[2].Replace(text, static m => m.Groups[1].Value + m.Groups[2].Value + "******");
@@ -91,6 +92,8 @@ public static class SensitiveFieldMasker
             new Regex($"(\"{escaped}\"\\s*:\\s*)(?:\\{{[^{{}}]*\\}}|\\[[^\\[\\]]*\\])", options),
             // key=value（表单/查询串）
             new Regex($"(^|[?&;])({escaped}=)([^&;\\s]*)", options),
+            // "key":null|true|false|数字（无引号标量值，避免数字/布尔/null 型敏感值漏脱敏）
+            new Regex($"(\"{escaped}\"\\s*:\\s*)(?:null|true|false|-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)", options),
         ];
     }
 }

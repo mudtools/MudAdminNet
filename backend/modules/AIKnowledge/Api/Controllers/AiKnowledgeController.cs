@@ -45,6 +45,7 @@ public sealed class AiKnowledgeController(
     public R<AiKnowledgeLimitsVo> Limits()
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
+            DocumentMediaFormats.All,
             AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold,
             AiKnowledgePreviewDefaults.MaxPreviewTargets));
 
@@ -202,11 +203,11 @@ public sealed class AiKnowledgeController(
     [RequirePermission("ai:knowledge:document:upload")]
     [OperLog("上传知识文档", BusinessType.Import, Action = "上传", Target = "知识文档")]
     public async Task<R<AiKnowledgeDocumentVo>> Upload(long id, IFormFile file, [FromQuery] string? ocrMode,
-        CancellationToken ct)
+        [FromQuery] string? parseProfile, [FromQuery] bool? attachIndexEnabled, CancellationToken ct)
     {
         await using var content = file.OpenReadStream();
         var document = await mediator.Send(new UploadAiKnowledgeDocumentCommand(id, file.FileName, file.ContentType,
-            file.Length, content, ocrMode), ct);
+            file.Length, content, ocrMode, parseProfile, attachIndexEnabled), ct);
         return R.Ok(document);
     }
 
@@ -216,7 +217,7 @@ public sealed class AiKnowledgeController(
     public async Task<R<bool>> Reprocess(long id, long documentId, [FromBody] AiKnowledgeReprocessBo? body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId,
-            body?.OcrMode), ct));
+            body?.OcrMode, body?.ParseProfile), ct));
 
     [HttpPost("{id:long}/documents/{documentId:long}/cancel")]
     [RequirePermission("ai:knowledge:document:reprocess")]

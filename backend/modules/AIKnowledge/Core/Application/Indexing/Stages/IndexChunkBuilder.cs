@@ -18,7 +18,7 @@ public sealed partial class IndexChunkBuilder(
     IOptions<AiVectorStoreOptions> vectorOptions,
     ILogger<IndexChunkBuilder> logger)
 {
-    public bool RequiresSentenceEmbeddings => chunker.RequiresSentenceEmbeddings;
+    public bool RequiresSentenceEmbeddings(string? preset) => chunker.RequiresSentenceEmbeddings(preset);
 
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride sizing)
         => chunker.SplitSentences(text, sizing);
@@ -125,7 +125,7 @@ public sealed partial class IndexChunkBuilder(
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
                 MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                 chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
-                enriched?.Summary);
+                enriched?.Summary, MediaRefsJson: chunk.MediaRefsJson);
         }
         return chunks;
     }

@@ -107,6 +107,17 @@ public sealed class BatchReprocessAiKnowledgeDocumentsCommandValidator
     }
 }
 
+public sealed class RebuildAllAiKnowledgeIndexesCommandValidator
+    : AbstractValidator<RebuildAllAiKnowledgeIndexesCommand>
+{
+    public RebuildAllAiKnowledgeIndexesCommandValidator()
+    {
+        RuleFor(x => x.OcrMode)
+            .Must(mode => string.IsNullOrWhiteSpace(mode) || AiKnowledgeOcrMode.IsValid(mode))
+            .WithMessage("解析档位只能是 Basic、Enhanced 或 Vision");
+    }
+}
+
 public sealed class DeleteAiKnowledgeDocumentCommandValidator : AbstractValidator<DeleteAiKnowledgeDocumentCommand>
 {
     public DeleteAiKnowledgeDocumentCommandValidator()

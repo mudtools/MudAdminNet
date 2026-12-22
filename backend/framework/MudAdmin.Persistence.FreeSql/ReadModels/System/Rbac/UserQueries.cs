@@ -71,10 +71,15 @@ internal static class UserQueries
         var entities = await select.OrderBy(a => a.RoleSort).OrderBy(a => a.CreateTime).ToListAsync(cancellationToken);
         var roles = entities.Select(ToRoleVo).ToList();
 
-        return targetUserId == SystemConstants.SuperAdminUserId
-            ? roles
-            : roles.Where(r => !r.SuperAdmin).ToList();
+        return FilterGrantableRoles(roles, targetUserId == SystemConstants.SuperAdminUserId);
     }
+
+    /// <summary>
+    /// 可授予角色口径：仅超管主体可见/可授超管角色，其余一律剔除。
+    /// optionselect（按当前用户）与授权回显（按目标用户）共用同一份判定。
+    /// </summary>
+    public static List<SysRoleVo> FilterGrantableRoles(List<SysRoleVo> roles, bool canGrantSuperAdmin)
+        => canGrantSuperAdmin ? roles : roles.Where(r => !r.SuperAdmin).ToList();
 
     /// <summary>角色用户分页（已分配/未分配共用；限定模式由 <see cref="UserRestrictMode"/> 显式表达）</summary>
     public static async Task<PageResult<SysUserVo>> PageAssignedAsync(ReadScope scope, UserPageCriteria criteria,

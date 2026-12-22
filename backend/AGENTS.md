@@ -185,8 +185,8 @@ MudAdmin.slnx
 
 ### 认证与会话
 
-- JWT（JwtBearer）+ Redis 会话双重校验：`OnTokenValidated` 加载会话并写 `CurrentUserAmbient`（AsyncLocal 契约层），
-  `CurrentUserScopeMiddleware` 请求结束清理；业务代码注入 `ICurrentUser`。
+- JWT（JwtBearer）+ Redis 会话双重校验：`OnTokenValidated` 经 `IRequestUserResolver`（Identity）加载会话并交接 `LoginUser`，
+  `CurrentUserScopeMiddleware` 写 `CurrentUserAmbient`（AsyncLocal 契约层）并在请求结束清理；业务代码注入 `ICurrentUser`。
 - `ITokenService` 只签发；refresh 单次使用 + 兑换轮换；`RevokeAsync` 同时清会话与 refresh（登出唯一入口）。
 - 密码 `IPasswordVerifier`（BCrypt，兼容 hutool 存量）；不使用 ASP.NET Core Identity 管线。
 - 第三方登录 `ISocialAuthProvider`（Identity/Social）：OAuth2 声明式平台目录 + 通用标准流程兜底，配置节 `JustAuth`。

@@ -79,6 +79,23 @@ internal static class SysUserGuards
     }
 
     /// <summary>
+    /// 部门可用性校验（可见且未停用）。与 <see cref="EnsureDeptDataScopeAsync"/> 不同，不对超管早退：
+    /// 归属 / 上级场景要求「可用」，超管同样受停用约束；一次查询同时判定可见性与状态。
+    /// </summary>
+    public static async Task EnsureDeptUsableAsync(ISysDeptRepository deptRepository,
+        long? deptId, CancellationToken ct)
+    {
+        if (deptId is not { } id)
+        {
+            return;
+        }
+        if (!await deptRepository.IsUsableAsync(id, ct))
+        {
+            throw new ServiceException("部门停用，不允许选择");
+        }
+    }
+
+    /// <summary>
     /// 角色授权校验（源 insertUserRole）：非超管用户不可含超管角色；角色必须在当前用户数据范围内。
     /// 返回过滤后的角色集合。
     /// </summary>
@@ -170,14 +187,13 @@ public sealed class AddSysUserCommandHandler(
     ISysRoleRepository roleRepository,
     ISysPostReader postReader,
     ISysConfigRepository configRepository,
-    IPasswordVerifier passwordVerifier,
-    ICurrentUser currentUser)
+    IPasswordVerifier passwordVerifier)
     : ICommandHandler<AddSysUserCommand, object?>
 {
     public async ValueTask<object?> Handle(AddSysUserCommand command, CancellationToken cancellationToken)
     {
         var body = command.Body;
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+        await SysUserGuards.EnsureDeptUsableAsync(deptRepository, body.DeptId, cancellationToken);
 
         if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, null, cancellationToken))
         {
@@ -243,7 +259,7 @@ public sealed class UpdateSysUserCommandHandler(
 
         SysUserGuards.EnsureAllowed(userId);
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, body.DeptId, cancellationToken);
+        await SysUserGuards.EnsureDeptUsableAsync(deptRepository, body.DeptId, cancellationToken);
 
         if (body.UserName is not null && await repository.ExistsByUserNameAsync(body.UserName, userId, cancellationToken))
         {
@@ -259,6 +275,19 @@ public sealed class UpdateSysUserCommandHandler(
             throw new ServiceException($"修改用户'{body.UserName}'失败，邮箱账号已存在");
         }
 
+        var entity = await repository.GetAsync(userId, cancellationToken)
+                     ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
+
+        // 自我授权防护：非超管不得改本人角色/状态；昵称、邮箱、手机等资料字段不受限
+        if (!currentUser.IsAdmin && userId == currentUser.UserId)
+        {
+            var statusChanged = body.Status is not null && body.Status != entity.Status;
+            if (body.RoleIds is not null || statusChanged)
+            {
+                throw new ServiceException("不允许修改本人的角色或状态");
+            }
+        }
+
         // 源 insertUserRole/insertUserPost 在集合为空时直接返回：未提交表示"不改动关联"
         if (body.RoleIds is not null)
         {
@@ -271,8 +300,6 @@ public sealed class UpdateSysUserCommandHandler(
             await repository.ReplacePostsAsync(userId, posts, cancellationToken);
         }
 
-        var entity = await repository.GetAsync(userId, cancellationToken)
-                     ?? throw new ServiceException($"修改用户{body.UserName}信息失败");
         await SysUserGuards.EnsureManagerAsync(repository, userId, body.ManagerId, cancellationToken);
         // 编辑主链强 CAS——期望版本来自客户端提交，检测表单停留期间他人修改
         entity.MarkExpectedVersion(body.Version);
@@ -380,6 +407,12 @@ public sealed class ChangeSysUserStatusCommandHandler(ISysUserRepository reposit
         SysUserGuards.EnsureAllowed(userId);
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, userId, cancellationToken);
 
+        // 自我状态防护：非超管不得改本人状态（停用后无自助恢复入口）
+        if (!currentUser.IsAdmin && userId == currentUser.UserId)
+        {
+            throw new ServiceException("不允许修改本人的状态");
+        }
+
         var entity = await repository.GetAsync(userId, cancellationToken) ?? throw new ServiceException("用户不存在");
         entity.ChangeStatus(body.Status);
 
@@ -408,6 +441,13 @@ public sealed class InsertSysUserAuthCommandHandler(
     public async ValueTask<object?> Handle(InsertSysUserAuthCommand command, CancellationToken cancellationToken)
     {
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, command.UserId, cancellationToken);
+
+        // 自我授权防护：非超管不得修改本人角色
+        if (!currentUser.IsAdmin && command.UserId == currentUser.UserId)
+        {
+            throw new ServiceException("不允许修改本人的角色");
+        }
+
         var roles = await SysUserGuards.FilterRolesAsync(roleRepository, command.UserId, command.RoleIds, cancellationToken);
         await repository.ReplaceRolesAsync(command.UserId, roles, cancellationToken);
         await sessionManager.RefreshByUserAsync(command.UserId, cancellationToken);

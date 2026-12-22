@@ -51,6 +51,7 @@ public static class DocumentExtractionLimitsFactory
             UnwarpEnabled = rag.UnwarpEnabled,
             SealRecognitionEnabled = rag.SealRecognitionEnabled,
             RegionDescriptionEnabled = rag.RegionDescriptionEnabled,
+            MediaRefsEnabled = rag.MediaRefsEnabled,
             RegionDescribeModel = rag.RegionDescribeModel,
             RegionDescribeMaxCount = rag.RegionDescribeMaxCount,
             RegionDescribeBudgetSeconds = rag.RegionDescribeBudgetSeconds,

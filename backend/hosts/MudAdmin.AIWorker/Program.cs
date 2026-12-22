@@ -76,9 +76,15 @@ builder.Services.AddMediator(options =>
 
 var moduleAssemblies = new[] { AiKnowledgeModule.Assembly };
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
+builder.Services.AddMudAdminAiKnowledgeIndexDispatcher();
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);
+// 多模态引用抽取：依赖知识文件写入端口，未装配的执行端保留模块 Null 兜底
+builder.Services.AddMudAdminMediaRefs();
+// 外部解析器（MinerU/Docling）：仅 Web 宿主与 AiWorker 装配，其他执行端按本地档降级；
+// 每次调用按 scene=index 转发到 sys_ai_usage，未装配记录器时自动跳过
+builder.Services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
 
 // 执行端组合根；Outbox 中继关闭（Api 独占），未装配端口由 Hosting Null 兜底
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);

@@ -1,5 +1,23 @@
+<script setup lang="ts">
+import type { ID } from '@/api/common';
+
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+
+import { Page } from '@/components';
+
+import AuthRolePanel from './auth-role-panel.vue';
+
+const route = useRoute();
+
+const userId = computed<ID | undefined>(() => {
+  const raw = route.params.userId;
+  return raw ? String(Array.isArray(raw) ? raw[0] : raw) : undefined;
+});
+</script>
+
 <template>
-  <div>
-    <!-- ele 版本占位组件：仅为避免「未找到对应组件」报错，无实际意义 -->
-  </div>
+  <Page :auto-content-height="true">
+    <AuthRolePanel v-if="userId" :user-id="userId" />
+  </Page>
 </template>

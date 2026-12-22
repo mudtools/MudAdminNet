@@ -100,8 +100,8 @@ public sealed class ImportSysUserCommandHandler(
     private async Task InsertAsync(SysUserImportVo row, long? deptId, string? gender, string? status,
         string passwordHash, CancellationToken ct)
     {
-        // W9-C4：新增分支与 AddSysUserCommand 同标准——部门须落在当前用户数据范围内
-        await SysUserGuards.EnsureDeptDataScopeAsync(deptRepository, currentUser, deptId, ct);
+        // 新增 / 更新均要求部门可见且未停用，与 AddSysUserCommand / UpdateSysUserCommand 同口径
+        await SysUserGuards.EnsureDeptUsableAsync(deptRepository, deptId, ct);
 
         if (!string.IsNullOrEmpty(row.PhoneNumber) && await repository.ExistsByPhoneAsync(row.PhoneNumber, null, ct))
         {
@@ -122,6 +122,8 @@ public sealed class ImportSysUserCommandHandler(
     {
         SysUserGuards.EnsureAllowed(existing.UserId);
         await SysUserGuards.EnsureDataScopeAsync(repository, currentUser, existing.UserId, ct);
+        // 更新分支同样校验部门可用性（原仅新增分支校验，存在“改名同时改到停用部门”的缺口）
+        await SysUserGuards.EnsureDeptUsableAsync(deptRepository, deptId, ct);
 
         if (!string.IsNullOrEmpty(row.PhoneNumber)
             && await repository.ExistsByPhoneAsync(row.PhoneNumber, existing.UserId, ct))

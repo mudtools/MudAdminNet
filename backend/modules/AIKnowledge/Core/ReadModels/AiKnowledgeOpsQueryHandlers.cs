@@ -321,6 +321,13 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             ? Math.Round(maxChunks / (double)vectorOptions.BuiltInMaxChunks, 4)
             : 0d;
 
+        // 外部档可用性只看部署是否注入 URL；未装配对应服务时按本地引擎解析（FR-G.2）。
+        var externalParser = rag.ExternalParser;
+        var lastFullRebuildAt = await fsql.Select<AiKnowledgeEntity>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeEntity>(fsql, visibility,
+                knowledge => knowledge.Id))
+            .MaxAsync(knowledge => knowledge.LastFullRebuildAt, cancellationToken);
+
         return new AiKnowledgeOpsStatusVo(
             store.Provider,
             healthy,
@@ -343,6 +350,16 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             rag.EnhanceConcurrency,
             rag.VectorSyncMaxRetries,
             rag.RetrievalTimeoutSeconds,
+            rag.ParseProfile,
+            !string.IsNullOrWhiteSpace(externalParser.MinerUUrl),
+            !string.IsNullOrWhiteSpace(externalParser.DoclingUrl),
+            rag.CoarseTopK,
+            rag.MaxRetrievalCandidates,
+            vectorOptions.MaxSearchResults,
+            rag.AgenticRetrievalEnabled,
+            rag.AgenticMaxRounds,
+            rag.ClaimFilterEnabled,
+            lastFullRebuildAt,
             RestartRequired: true);
     }
 }

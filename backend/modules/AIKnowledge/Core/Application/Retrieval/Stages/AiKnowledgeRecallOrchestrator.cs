@@ -16,7 +16,10 @@ public sealed class AiKnowledgeRecallOrchestrator(
         var rag = ragOptions.Value;
         var rankings = new List<IReadOnlyList<AiVectorMatch>>();
         var keywordMatches = new List<AiVectorMatch>();
-        var keywordLimit = Math.Clamp(rag.HybridSearchCandidateLimit, 1, AiRagOptions.MaxRetrievalCandidates);
+        var keywordLimit = Math.Clamp(rag.HybridSearchCandidateLimit, 1, rag.MaxRetrievalCandidates);
+        // 粗排池：向量召回先取到 CoarseTopK，融合与精排再从中选；启动校验保证它不小于用户 TopK 上限。
+        var coarseTopK = Math.Max(plan.TopK, rag.CoarseTopK);
+        trace.SetCoarsePoolSize(coarseTopK);
         var keywordEnabled = rag.HybridSearchEnabled && plan.KeywordKnowledgeIds.Count > 0;
         var vectorDebugScores = new Dictionary<long, double>();
         var termDebugScores = new Dictionary<long, double>();
@@ -36,8 +39,8 @@ public sealed class AiKnowledgeRecallOrchestrator(
             }
         }
 
-        await recallService.SearchVectorsAsync(plan, embedding, plan.Request.Config.Threshold, plan.TopK, rankings,
-            trace, string.Empty, timeoutToken);
+        await recallService.SearchVectorsAsync(plan, embedding, plan.Request.Config.Threshold, coarseTopK,
+            rankings, trace, string.Empty, timeoutToken);
         if (keywordEnabled)
         {
             await RecallKeywordsAsync(keywordLimit);
@@ -53,9 +56,9 @@ public sealed class AiKnowledgeRecallOrchestrator(
             var retryThreshold = Math.Max(0d,
                 plan.Request.Config.Threshold * Math.Clamp(rag.EmptyRetryThresholdFactor, 0d, 1d));
             var retryTopK = Math.Clamp(plan.TopK * Math.Clamp(rag.EmptyRetryTopKFactor, 1, 5), 1,
-                AiRagOptions.MaxRetrievalCandidates);
+                rag.MaxRetrievalCandidates);
             var retryKeywordLimit = Math.Clamp(keywordLimit * Math.Clamp(rag.EmptyRetryTopKFactor, 1, 5),
-                1, AiRagOptions.MaxRetrievalCandidates);
+                1, rag.MaxRetrievalCandidates);
             if (retryThreshold < plan.Request.Config.Threshold || retryTopK > plan.TopK
                 || keywordEnabled && retryKeywordLimit > keywordLimit)
             {

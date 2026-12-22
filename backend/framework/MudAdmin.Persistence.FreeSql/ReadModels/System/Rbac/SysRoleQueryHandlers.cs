@@ -82,7 +82,9 @@ public sealed class GetSysRoleQueryHandler(ISysRoleRepository repository, IFreeS
     }
 }
 
-/// <summary>角色下拉 Handler（仅正常状态，roleIds 可选，含数据权限）</summary>
+/// <summary>
+/// 角色下拉 Handler（仅正常状态，roleIds 可选，含数据权限；非超管主体不可见超管角色）。
+/// </summary>
 public sealed class GetSysRoleOptionsQueryHandler(
     IFreeSql fsql,
     ICurrentUser currentUser,
@@ -104,6 +106,7 @@ public sealed class GetSysRoleOptionsQueryHandler(
             .OrderBy(a => a.RoleSort)
             .OrderBy(a => a.CreateTime)
             .ToListAsync(cancellationToken);
-        return rows.Select(SysRoleQueries.Map).ToList();
+        var roles = rows.Select(SysRoleQueries.Map).ToList();
+        return UserQueries.FilterGrantableRoles(roles, currentUser.IsAdmin);
     }
 }

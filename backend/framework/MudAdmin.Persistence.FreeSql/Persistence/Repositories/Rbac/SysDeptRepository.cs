@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
+using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
@@ -35,6 +36,9 @@ public sealed class SysDeptRepository(
         return await ScopedSelect().Where(a => idArray.Contains(a.DeptId)).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<SysDept>> ListAsync(CancellationToken ct = default)
+        => await ScopedSelect().OrderBy(a => a.ParentId).OrderBy(a => a.OrderNum).ToListAsync(ct);
+
     public async Task<IReadOnlyList<SysDept>> GetDescendantsAsync(long deptId, CancellationToken ct = default)
     {
         // 源端 find_in_set(deptId, ancestors)：先按 LIKE 粗筛，再按祖级列表精确匹配（避免 id=1 命中 10/21）
@@ -62,6 +66,14 @@ public sealed class SysDeptRepository(
     public async Task<bool> IsVisibleAsync(long deptId, CancellationToken ct = default)
     {
         var select = ScopedSelect().Where(a => a.DeptId == deptId);
+        select = await select.ApplyDeptDataPermissionAsync(currentUser, dataScope, a => a.DeptId, PermissionKey, ct);
+        return await select.AnyAsync(ct);
+    }
+
+    public async Task<bool> IsUsableAsync(long deptId, CancellationToken ct = default)
+    {
+        var select = ScopedSelect()
+            .Where(a => a.DeptId == deptId && a.Status == SystemConstants.Normal);
         select = await select.ApplyDeptDataPermissionAsync(currentUser, dataScope, a => a.DeptId, PermissionKey, ct);
         return await select.AnyAsync(ct);
     }

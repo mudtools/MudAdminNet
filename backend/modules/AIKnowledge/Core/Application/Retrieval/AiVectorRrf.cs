@@ -34,8 +34,9 @@ public static class AiVectorRrf
             return [];
         }
         var maximum = fused.Values.Max(a => a.Score);
+        // 候选上限由调用方按 Rag:MaxRetrievalCandidates 收敛，此处只保证非负，不再写死更小的常数。
         return fused.Values.OrderByDescending(a => a.Score).ThenBy(a => a.Match.ChunkId)
-            .Take(Math.Clamp(topK, 1, 100))
+            .Take(Math.Max(1, topK))
             .Select(a => a.Match with { Score = a.Score / maximum }).ToArray();
     }
 }

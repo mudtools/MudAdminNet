@@ -52,6 +52,26 @@ public sealed class AiChatContractFieldTests(ApiHostFactory factory) : IClassFix
     }
 
     [Fact]
+    public void 流式引用补帧应使用citations事件相位并携带最终引用()
+    {
+        var citation = new AiChatCitation(1, "制度库", 2, "制度.pdf", 3, 1, "片段", 0.9);
+        var chunk = new AiChatStreamChunk("s-1", string.Empty, false, Phase: "citations",
+            Citations: [citation]);
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(chunk, JsonOptions()));
+        Assert.Equal("citations", json.RootElement.GetProperty("phase").GetString());
+        Assert.Equal(string.Empty, json.RootElement.GetProperty("delta").GetString());
+        Assert.False(json.RootElement.GetProperty("done").GetBoolean());
+        // 超过 JS 安全整数的 long 对外一律字符串（chunkId 属雪花 ID）
+        Assert.Equal("3", json.RootElement.GetProperty("citations")[0].GetProperty("chunkId").GetString());
+
+        // 无引用的普通帧不得凭空出现 citations 属性，避免旧解析路径误判补帧
+        var minimal = new AiChatStreamChunk("s-1", "x", true);
+        using var minimalJson = JsonDocument.Parse(JsonSerializer.Serialize(minimal, JsonOptions()));
+        Assert.False(minimalJson.RootElement.TryGetProperty("citations", out _));
+    }
+
+    [Fact]
     public void 非流式回复与运行时信息应包含新字段且缺省省略()
     {
         var reply = new AiChatReply("s-1", "回答", "gpt-test", ReasoningContent: "思考",

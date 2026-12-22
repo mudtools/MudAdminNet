@@ -13,4 +13,9 @@
     <ProjectReference Include="..\..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 导入编码生成等内部工具方法需要对模块测试工程可见 -->
+    <InternalsVisibleTo Include="MudAdmin.Modules.DocumentLibrary.Tests" />
+  </ItemGroup>
+
 </Project>

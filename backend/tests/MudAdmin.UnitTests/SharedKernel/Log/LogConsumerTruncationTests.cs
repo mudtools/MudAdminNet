@@ -87,7 +87,8 @@ public sealed class LogConsumerTruncationTests : IDisposable
             new string('i', 140), null, new string('b', 60), new string('o', 60),
             "1", new string('错', 300), DateTime.UtcNow);
 
-        await new LoginInfoNotificationHandler(new MonitorLogStore(_fsql), _ipLocation).Handle(evt, CancellationToken.None);
+        await new LoginInfoNotificationHandler(new MonitorLogStore(_fsql), _ipLocation,
+            NullLogger<LoginInfoNotificationHandler>.Instance).Handle(evt, CancellationToken.None);
 
         var row = await _fsql.Select<SysLoginInfo>().FirstAsync();
         Assert.Equal(50, row.UserName!.Length);

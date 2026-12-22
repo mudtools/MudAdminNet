@@ -98,7 +98,7 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
         ReadOnlyMemory<float> query, int topK, AiVectorFilter filter, CancellationToken ct = default)
     {
         EnsureConfigured();
-        var statement = Sql.BuildSearch(collection, query, topK, filter);
+        var statement = Sql.BuildSearch(collection, query, topK, filter, options.Value.MaxSearchResults);
         return await PgVectorConnectionExecutor.ExecuteAsync("检索 PgVector 向量失败",
             options.Value.PgVectorConnectionString, async connection =>
         {
@@ -423,13 +423,14 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
         }
 
         public static PgVectorSqlStatement BuildSearch(string collection,
-            ReadOnlyMemory<float> query, int topK, AiVectorFilter filter)
+            ReadOnlyMemory<float> query, int topK, AiVectorFilter filter, int? maxResults = null)
         {
             var table = QuoteCollection(collection, query.Length);
             AiVectorCodec.Validate(query, query.Length);
-            if (topK is < 1 or > 100)
+            var allowed = maxResults ?? AiVectorStoreOptions.MaxSearchResultsDefault;
+            if (topK < 1 || topK > allowed)
             {
-                throw new InvalidOperationException("PgVector 检索数量必须在 1 到 100 之间");
+                throw new InvalidOperationException($"PgVector 检索数量必须在 1 到 {allowed} 之间");
             }
             var sql = new StringBuilder($$"""
                 SELECT vector_id, knowledge_id, document_id, chunk_id,

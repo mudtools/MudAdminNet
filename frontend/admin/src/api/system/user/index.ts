@@ -10,6 +10,7 @@ import type {
 
 import { commonExport, ContentTypeEnum } from '@/api/helper';
 import { runtime } from '@/runtime';
+import { serializeQueryParams } from '@mud/contracts/http';
 
 enum Api {
   deptTree = '/system/user/deptTree',
@@ -146,29 +147,32 @@ export function userResetPassword(data: ResetPwdParam) {
 }
 
 /**
- * 这个方法未调用过
- * @param userId
- * @returns void
+ * 查询用户授权角色（含 roleIds 回显与全部候选角色）
+ * @param userId 用户ID
  */
 export function getUserAuthRole(userId: ID) {
-  return runtime.http.get(`${Api.userAuthRole}/${userId}`);
+  return runtime.http.get<UserInfoResponse>(`${Api.userAuthRole}/${userId}`);
 }
 
 /**
- * 这个方法未调用过
- * @param userId
- * @returns void
+ * 整体替换用户角色（角色集合走 query，与 PUT /system/user/authRole?userId=&roleIds= 对齐）
+ * @param userId 用户ID
+ * @param roleIds 角色ID集合
  */
 export function userAuthRoleUpdate(userId: ID, roleIds: IDS) {
-  return runtime.http.putWithMsg(Api.userAuthRole, { roleIds, userId });
+  return runtime.http.putWithMsg<void>(Api.userAuthRole, undefined, {
+    params: { roleIds, userId },
+    paramsSerializer: serializeQueryParams,
+  });
 }
 
 /**
  * 获取部门树
+ * @param params status 可选：归属场景传 '0' 只取正常部门，筛选场景不传保留全量
  * @returns 部门树数组
  */
-export function getDeptTree() {
-  return runtime.http.get<DeptTree[]>(Api.deptTree);
+export function getDeptTree(params?: { status?: string }) {
+  return runtime.http.get<DeptTree[]>(Api.deptTree, { params });
 }
 
 /**

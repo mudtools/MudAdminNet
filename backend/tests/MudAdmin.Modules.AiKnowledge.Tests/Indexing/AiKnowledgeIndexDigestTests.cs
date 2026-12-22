@@ -132,9 +132,36 @@ public sealed class AiKnowledgeIndexDigestTests
         Assert.NotEqual(baseline, changed);
     }
 
+    [Fact]
+    public void 分块参数模型变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+
+        var changed = new[]
+        {
+            new AiRagOptions { ChunkOverlappedPercent = 20 },
+            new AiRagOptions { ChunkDelimiters = ["#"] },
+            new AiRagOptions { ChunkChildrenDelimiters = ["#"] },
+            new AiRagOptions { TableContextSize = 16 },
+            new AiRagOptions { ImageContextSize = 16 }
+        };
+
+        Assert.All(changed, options => Assert.NotEqual(baseline, Digest(Content, knowledge, options)));
+
+        // 解析档、附件索引开关与多模态引用开关都是 digest 输入：任一变化必须令旧摘要失配。
+        Assert.NotEqual(baseline, Digest(Content, knowledge, new AiRagOptions(),
+            parseInputs: new IndexDigest.DocumentParseInputs("mineru", true)));
+        Assert.NotEqual(baseline, Digest(Content, knowledge, new AiRagOptions(),
+            parseInputs: new IndexDigest.DocumentParseInputs("local", false)));
+        Assert.NotEqual(baseline, Digest(Content, knowledge,
+            new AiRagOptions { MediaRefsEnabled = true }));
+    }
+
     private static string Digest(ReadOnlySpan<byte> content, KnowledgeRow knowledge, AiRagOptions rag,
-        string? ocrMode = null)
-        => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag);
+        string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null)
+        => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag,
+            parseInputs ?? new IndexDigest.DocumentParseInputs("local", true));
 
     private static KnowledgeRow Knowledge()
         => KnowledgeRow.Create("测试库", null, "embedding-model", 1, "KB0001");

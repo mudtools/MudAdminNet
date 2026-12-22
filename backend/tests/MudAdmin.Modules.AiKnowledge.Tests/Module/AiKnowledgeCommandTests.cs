@@ -151,6 +151,29 @@ public sealed class AiKnowledgeCommandTests
     }
 
     [Fact]
+    public async Task 删除文档应级联清理媒体元数据中的附件与缩略图()
+    {
+        var document = AiKnowledgeDocument.Create(100, 7003, "图纸.pdf", "application/pdf", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        document.Id = 9003;
+        document.MediaMetaJson = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion,
+            [new AiKnowledgeAttachmentMeta("附件.txt", 5, "sha256", 8001, "text/plain")],
+            [8002]).ToJson();
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        documentStore.GetDocumentAsync(9003, Arg.Any<CancellationToken>()).Returns(document);
+        documentStore.DeleteDocumentAsync(100, 9003, Arg.Any<CancellationToken>()).Returns(true);
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
+            NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
+
+        Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9003), default));
+
+        await fileStore.Received(1).DeleteAsync(8001, Arg.Any<CancellationToken>());
+        await fileStore.Received(1).DeleteAsync(8002, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 更换向量模型前应拒绝仍被有效版本引用的知识库()
     {
         var knowledge = AiKnowledgeRow.Create("测试知识库", null, "old-model", 1, $"T{Guid.NewGuid():N}");

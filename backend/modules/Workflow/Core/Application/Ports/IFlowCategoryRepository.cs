@@ -16,6 +16,9 @@ public interface IFlowCategoryRepository
     Task<IReadOnlyList<FlowCategory>> GetListAsync(long? categoryId, long? parentId, string? categoryName,
         CancellationToken ct = default);
 
+    /// <summary>全量未删除列表（批量导入规划用，按父级与排序稳定输出）</summary>
+    Task<IReadOnlyList<FlowCategory>> ListAsync(CancellationToken ct = default);
+
     /// <summary>查询全部后代分类（祖先链包含 categoryId 的所有层级）</summary>
     Task<IReadOnlyList<FlowCategory>> GetDescendantsAsync(long categoryId, CancellationToken ct = default);
 
@@ -37,4 +40,7 @@ public interface IFlowCategoryRepository
 
     /// <summary>逻辑删除分类</summary>
     Task<int> DeleteAsync(long categoryId, CancellationToken ct = default);
+
+    /// <summary>清理同父同名的已删除行（批量导入避免唯一名冲突）</summary>
+    Task<int> PurgeDeletedAsync(long parentId, string categoryName, CancellationToken ct = default);
 }

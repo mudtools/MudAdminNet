@@ -5,6 +5,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.AI.Tools;
 
@@ -114,7 +115,7 @@ internal sealed partial class SkillToolSource(
         foreach (var index in loadedIndexes)
         {
             var package = contents[index].Package;
-            var metadata = AiSkillMetadataMapper.ToDomain(package.Metadata);
+            var metadata = package.Metadata ?? AiSkillMetadata.Empty;
             guidance?.RegisterBoundTools(package.SkillId, package.Id, metadata.BoundTools);
             LogMissingBoundTools(package.Name, metadata.BoundTools, granted);
             if (recorder is null || guidance is null || !guidance.TryMarkLoad(package.Id))
@@ -231,7 +232,7 @@ internal sealed partial class SkillToolSource(
     /// <summary>本轮实际装载的技能两两比对用途重叠，仅告警不阻断。</summary>
     private void LogConflicts(IReadOnlyList<(AiPublishedSkill Package, string Content)> loaded)
     {
-        var metadatas = loaded.Select(item => AiSkillMetadataMapper.ToDomain(item.Package.Metadata)).ToList();
+        var metadatas = loaded.Select(item => item.Package.Metadata ?? AiSkillMetadata.Empty).ToList();
         var conflicts = AiSkillConflictDetector.FindConflicts(metadatas,
             loaded.Select(item => item.Package.Name).ToList());
         if (conflicts.Count == 0)

@@ -19,13 +19,17 @@ public interface IAiKnowledgeDocumentStore
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
 
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
-        CancellationToken ct = default);
+        string? parseProfile = null, CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 扫描待索引文档；<paramref name="minPendingAgeSeconds"/> 非空时只返回停留超过该秒数的，
+    /// 供事件驱动即时派发之外的兜底任务过滤刚入队的文档。
+    /// </summary>
     Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
-        CancellationToken ct = default);
+        int? minPendingAgeSeconds = null, CancellationToken ct = default);
 
     /// <summary>读取指定代次的已存在分段（重跑 digest 命中时复用，不重新解析/增强）。</summary>
     Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
@@ -55,4 +59,10 @@ public sealed record AiKnowledgeReusableChunk(
     string? SemanticSource = null,
     string? SemanticDescription = null,
     /// <summary>块级摘要；复用时随分段一起保留并重新参与向量拼接。</summary>
-    string? Summary = null);
+    string? Summary = null,
+    /// <summary>切块来源：auto/manual/dsl。</summary>
+    string SourceKind = "auto",
+    /// <summary>产出本代分块的 DSL 管线版本；内置切分为 null。</summary>
+    long? PipelineVersionId = null,
+    /// <summary>多模态媒体引用 JSON；无媒体为 null。</summary>
+    string? MediaRefsJson = null);

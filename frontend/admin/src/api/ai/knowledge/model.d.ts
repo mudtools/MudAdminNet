@@ -1,5 +1,22 @@
 import type { AiChatId } from '@mud/contracts/ai';
 
+/*
+ * 召回测试 / 上传限制契约已上提到 @mud/contracts/ai（三端唯一来源）；
+ * 此处保留 re-export，避免 admin 内部既有 import 路径全部改写。
+ */
+export type {
+  AiKnowledgeLimits,
+  AiKnowledgePreviewChannel,
+  AiKnowledgePreviewItem,
+  AiKnowledgePreviewPayload,
+  AiKnowledgePreviewResult,
+  AiKnowledgePreviewStage,
+  AiKnowledgePreviewTrace,
+  AiKnowledgeSimilarityBreakdown,
+  AiMetadataFilter,
+  AiMetadataFilterCondition,
+} from '@mud/contracts/ai';
+
 export type AiKnowledgeDocumentStatus =
   'Cancelled' | 'Failed' | 'Pending' | 'Processing' | 'Ready';
 
@@ -89,6 +106,8 @@ export interface AiKnowledge {
   vectorOnly?: boolean | null;
   /** 库级 rank feature 开关；开启后按「融合分 + 标签相似度 + 块重要度」重排 */
   rankFeatureEnabled?: boolean | null;
+  /** 库级 Claim Filter 开关；留空沿用全局默认（Ai:Rag:ClaimFilterEnabled） */
+  claimFilterEnabled?: boolean | null;
   /** 库级默认解析档位；上传未显式指定时采用（只影响此后上传与显式重置） */
   defaultOcrMode: AiKnowledgeOcrMode;
   /** 库级视觉模型；留空表示 Vision 档取全局默认视觉模型 */
@@ -126,6 +145,8 @@ export interface AiKnowledgePayload {
   vectorOnly?: boolean | null;
   /** rank feature 开关；留空表示关闭 */
   rankFeatureEnabled?: boolean | null;
+  /** Claim Filter 开关；留空沿用全局默认 */
+  claimFilterEnabled?: boolean | null;
   /** 默认解析档位；留空取系统默认（Enhanced） */
   defaultOcrMode?: AiKnowledgeOcrMode | null;
   /** 视觉模型；留空表示 Vision 档取全局默认视觉模型 */
@@ -269,115 +290,6 @@ export interface AiKnowledgeChunk {
   semanticDescription?: null | string;
 }
 
-/** 单条元数据过滤条件；value 为逗号分隔字符串（in/not in 按项拆分） */
-export interface AiMetadataFilterCondition {
-  key: string;
-  op: string;
-  value?: null | string;
-}
-
-/** 元数据过滤组；logic 为 and（默认）或 or */
-export interface AiMetadataFilter {
-  conditions: AiMetadataFilterCondition[];
-  logic?: string;
-}
-
-export interface AiKnowledgePreviewPayload {
-  knowledgeIds: AiChatId[];
-  query: string;
-  topK?: number;
-  threshold?: number;
-  rerankModelKey?: string;
-  /** 是否返回召回链路调试信息；默认 false 时响应体与既有调用方逐位一致 */
-  includeTrace?: boolean;
-  /** 元数据过滤条件（可选）；只收窄当前可见文档范围，绝不放宽权限 */
-  metadataFilter?: AiMetadataFilter | null;
-  /** 半自动过滤的键集合（可选）；未列出的键不参与求值 */
-  metadataKeys?: null | string[];
-  /** 是否启用多查询扩展（PRD-25 §4.4）；仅在目标库开启库级开关时可用 */
-  enableQueryExpansion?: boolean;
-}
-
-/** 命中高亮区间（相对 snippet，后端已合并去重） */
-export interface AiHighlightRange {
-  start: number;
-  end: number;
-}
-
-/** 三路相似度分解；仅召回测试（includeTrace=true）返回 */
-export interface AiKnowledgeSimilarityBreakdown {
-  term: number;
-  vector: number;
-  hybrid: number;
-}
-
-export interface AiKnowledgePreviewItem {
-  knowledgeId: AiChatId;
-  knowledgeName: string;
-  documentId: AiChatId;
-  /** 知识库文档业务编码（KBDOC） */
-  documentCode: string;
-  fileName: string;
-  chunkId: AiChatId;
-  chunkNo: number;
-  snippet: string;
-  score: number;
-  /** 命中片段在原文中的起始字符偏移（用于引用定位） */
-  startPosition: number;
-  /** 命中片段在原文中的结束字符偏移（不含） */
-  endPosition: number;
-  /** 所属标题（结构化解析前为空） */
-  heading?: null | string;
-  /** 所属页码（分页格式；无分页概念时为空） */
-  page?: null | number;
-  /** 页内纵坐标（pt，左上原点 y 向下）；缺失时为 null */
-  top?: null | number;
-  /** 页内横坐标（pt）；缺失时为 null */
-  left?: null | number;
-  /** 命中高亮区间（相对 snippet）；无命中时为 null */
-  highlightRanges?: AiHighlightRange[] | null;
-  /** 三路相似度分解；仅 includeTrace=true 时返回 */
-  similarityBreakdown?: AiKnowledgeSimilarityBreakdown | null;
-}
-
-/** 单条召回通道的命中数；fallbackReason 非空表示该通道降级或未启用 */
-export interface AiKnowledgePreviewChannel {
-  channel: string;
-  hitCount: number;
-  fallbackReason?: null | string;
-}
-
-/** 单个后处理阶段的候选数变化；note 非空表示该阶段被跳过或降级 */
-export interface AiKnowledgePreviewStage {
-  stage: string;
-  before: number;
-  after: number;
-  note?: null | string;
-}
-
-export interface AiKnowledgePreviewTrace {
-  channels: AiKnowledgePreviewChannel[];
-  stages: AiKnowledgePreviewStage[];
-}
-
-export interface AiKnowledgePreviewResult {
-  items: AiKnowledgePreviewItem[];
-  elapsedMilliseconds: number;
-  /** 仅当请求带 includeTrace=true 时返回 */
-  trace?: AiKnowledgePreviewTrace | null;
-}
-
-export interface AiKnowledgeLimits {
-  maxDocumentBytes: number;
-  allowedExtensions: string[];
-  /** 召回测试默认召回条数（后端单一来源下发，避免前端硬编码漂移） */
-  defaultTopK: number;
-  /** 召回测试默认相似度阈值 */
-  defaultThreshold: number;
-  /** 召回测试同查库数上限（后端单一来源下发，选择器提示与拒绝阈值共用） */
-  maxPreviewTargets: number;
-}
-
 /** 跨库文档队列行（只读运维台）：一行 = 一个文档，带所属库与当前用户能力位 */
 export interface AiKnowledgeOpsDocument {
   id: AiChatId;
@@ -448,6 +360,26 @@ export interface AiKnowledgeOpsStatus {
   enhanceConcurrency: number;
   vectorSyncMaxRetries: number;
   retrievalTimeoutSeconds: number;
+  /** 默认解析档位：local/mineru/docling */
+  parseProfile: string;
+  /** MinerU 外部档是否已配置可用 */
+  minerUAvailable: boolean;
+  /** Docling 外部档是否已配置可用 */
+  doclingAvailable: boolean;
+  /** 向量粗排池大小 */
+  coarseTopK: number;
+  /** 精排候选规模上限 */
+  maxRetrievalCandidates: number;
+  /** 单次向量检索允许返回的最大条数 */
+  maxSearchResults: number;
+  /** Agentic 多轮检索总开关 */
+  agenticRetrievalEnabled: boolean;
+  /** Agentic 检索最大轮数 */
+  agenticMaxRounds: number;
+  /** Claim Filter 全局默认开关 */
+  claimFilterEnabled: boolean;
+  /** 可见范围内最近一次全量重建时间（UTC）；从未重建过为 null */
+  lastFullRebuildAt?: null | string;
   restartRequired: boolean;
 }
 

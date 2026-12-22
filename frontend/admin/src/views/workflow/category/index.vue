@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TreeImportAdapter } from '@/api/tree-import';
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
@@ -6,18 +7,27 @@ import { h, nextTick, ref, useTemplateRef } from 'vue';
 
 import {
   categoryExport,
+  categoryImportExcel,
+  categoryImportParse,
+  categoryImportParseText,
+  categoryImportTemplate,
+  categoryImportText,
+  categoryImportTreeTemplate,
   categoryList,
   categoryRemove,
 } from '@/api/workflow/category';
 import { ExportButton, Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { SearchForm } from '@/components/table';
+import { TreeImportModal } from '@/components/tree-import';
 import {
   resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { $t } from '@/locales';
 import {
+  ImportOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PlusOutlined,
@@ -102,6 +112,31 @@ const [StartScopeModal, startScopeModalApi] = useVbenModal({
   connectedComponent: StartScopeModalComponent,
 });
 
+const [CategoryImportModal, categoryImportModalApi] = useVbenModal({
+  connectedComponent: TreeImportModal,
+});
+
+/** 批量导入通道：仅在打开入口时创建 */
+function createCategoryImportAdapter(): TreeImportAdapter {
+  return {
+    downloadTemplate: () => categoryImportTemplate(),
+    downloadTreeTemplate: () => categoryImportTreeTemplate(),
+    importExcel: (selected) => categoryImportExcel(selected),
+    importText: (value) => categoryImportText(value),
+    parseExcel: (selected) => categoryImportParse(selected),
+    parseText: (value) => categoryImportParseText(value),
+  };
+}
+
+function handleImport() {
+  categoryImportModalApi.setData({
+    api: createCategoryImportAdapter(),
+    name: $t('pages.workflow.category.list'),
+    title: $t('pages.common.treeImport.title'),
+  });
+  categoryImportModalApi.open();
+}
+
 function handleStartScope(row: Recordable<any>) {
   startScopeModalApi.setData({
     id: String(row.categoryId),
@@ -173,6 +208,13 @@ function handleSearchReset() {
                 @click="handleAdd"
               >
                 {{ $t('pages.common.add') }}
+              </a-button>
+              <a-button
+                v-access:code="['workflow:category:add']"
+                :icon="h(ImportOutlined)"
+                @click="handleImport"
+              >
+                {{ $t('pages.common.import') }}
               </a-button>
               <ExportButton
                 :api="categoryExport"
@@ -247,5 +289,6 @@ function handleSearchReset() {
     </Spin>
     <CategoryModal @reload="() => query()" />
     <StartScopeModal @reload="() => query()" />
+    <CategoryImportModal @reload="() => query()" />
   </Page>
 </template>

@@ -82,6 +82,19 @@ public sealed class AiKnowledgeOpsController(IMediator mediator) : ControllerBas
         CancellationToken ct)
         => R.Ok(await mediator.Send(new CrossKnowledgeBatchRemoveCommand(body.DocumentIds), ct));
 
+    /// <summary>
+    /// 全量重建索引：可见范围内全部文档回到待索引（digest 升版、分块参数模型升级后的强制重建入口）。
+    /// 部分成功语义；正在索引且租约有效的文档跳过，由当前运行自然结束。
+    /// </summary>
+    [HttpPost("rebuild-all-indexes")]
+    [RepeatSubmit]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("知识库全量重建索引", BusinessType.Update, Action = "全量重建", Target = "知识库")]
+    public async Task<R<AiKnowledgeBatchResultVo>> RebuildAllIndexes(
+        [FromBody] AiKnowledgeRebuildAllIndexesBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new RebuildAllAiKnowledgeIndexesCommand(body.OcrMode), ct));
+
     /// <summary>运行期诊断：配置快照 + OCR 引擎可用性 + 向量存储健康，只读。</summary>
     [HttpGet("status")]
     [RequirePermission("ai:knowledge:document:list")]

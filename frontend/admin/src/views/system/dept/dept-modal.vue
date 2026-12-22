@@ -28,7 +28,11 @@ import { $t } from '@/locales';
 import { cloneDeep } from '@/utils';
 import { getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
-import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
+import {
+  CHINESE_MOBILE_PATTERN,
+  DictEnum,
+  FORM_LABEL_COL,
+} from '@mud/foundation';
 import { SelectorField } from '@mud/ui/business/selector';
 import { Form, FormItem, RadioGroup } from 'antdv-next';
 
@@ -76,27 +80,31 @@ const formRules = ref<AntdFormRules<FormData>>({
   deptName: [{ required: true, message: $t('ui.formRules.required') }],
   email: [{ message: $t('pages.system.dept.emailInvalid'), type: 'email' }],
   orderNum: [{ required: true, message: $t('ui.formRules.required') }],
-  parentId: [{ required: true, message: $t('ui.formRules.selectRequired') }],
   phone: [
     {
       message: $t('pages.system.dept.phoneInvalid'),
-      pattern: /^1[3,4578]\d{9}$/,
+      pattern: CHINESE_MOBILE_PATTERN,
     },
   ],
 });
 
 /**
- * 上级部门候选数据源
- * - 新增子部门：取全量（当前部门仍可作为上级）
- * - 编辑：后端 /system/dept/list/exclude/{id} 已排除自身及下级
+ * 上级部门候选数据源（仅正常部门）
+ * - 顶级部门（新增根 / 编辑清空上级）：正常部门全量
+ * - 编辑子部门：后端 /system/dept/list/exclude/{id} 已排除自身及后代，并固定只返回正常部门
  */
 function loadParentDeptTree() {
   const { deptId, exclude } = parentDeptQuery.value;
-  return !deptId || exclude ? deptList({}) : deptNodeList(deptId);
+  return !deptId || exclude ? deptList({ status: '0' }) : deptNodeList(deptId);
 }
 
-async function initDeptSelect(deptId?: ID) {
-  parentDeptQuery.value = { deptId, exclude: !isUpdate.value };
+async function initDeptSelect() {
+  const parentId = formData.value.parentId;
+  // 顶级部门不按当前节点排除，直接给全量正常候选，保证顶层 ⇄ 子级可双向切换
+  parentDeptQuery.value =
+    !parentId || parentId === 0
+      ? { exclude: false }
+      : { deptId: formData.value.deptId, exclude: !isUpdate.value };
   // 候选树由 DeptTreeSelect 加载：已挂载则按新条件重新拉取，未挂载则挂载时自动加载
   await nextTick();
   await deptTreeSelectRef.value?.reload();
@@ -141,7 +149,7 @@ const [BasicModal, modalApi] = useVbenModal({
     }
 
     /** 部门选择 下拉框 */
-    await initDeptSelect(id);
+    await initDeptSelect();
     await markInitialized();
 
     modalApi.modalLoading(false);
@@ -153,6 +161,9 @@ async function handleConfirm() {
     modalApi.lock(true);
     await formInstance.value?.validate();
     const data = cloneDeep(formData.value);
+    // 清空上级即顶级部门：归一化为 0 再提交
+    data.parentId =
+      data.parentId == null || data.parentId === '' ? 0 : data.parentId;
     await (isUpdate.value ? deptUpdate(data) : deptAdd(data));
     resetInitialized();
     emit('reload');
@@ -174,17 +185,13 @@ async function handleClosed() {
 <template>
   <BasicModal :title="title" :width="600">
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
-      <FormItem
-        v-if="formData.parentId !== 0"
-        label="$t('pages.system.dept.parentDept')"
-        name="parentId"
-        :rules="formRules.parentId"
-      >
+      <FormItem :label="$t('pages.system.dept.parentDept')" name="parentId">
         <DeptTreeSelect
           ref="deptTreeSelectRef"
-          :allow-clear="false"
+          allow-clear
           :api="loadParentDeptTree"
           :field-names="{ label: 'deptName', value: 'deptId' }"
+          :placeholder="$t('pages.system.dept.parentDeptPlaceholder')"
           pid-field="parentId"
           v-model:value="formData.parentId"
         />

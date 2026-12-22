@@ -152,6 +152,71 @@ export function resolveStatusGroups(
           labelKey: 'opsFieldRetrievalTimeoutSeconds',
           value: String(snapshot.retrievalTimeoutSeconds),
         },
+        {
+          labelKey: 'opsFieldParseProfile',
+          value: snapshot.parseProfile,
+        },
+        {
+          labelKey: 'opsFieldMinerUAvailable',
+          value: boolLabel(
+            snapshot.minerUAvailable,
+            'opsValueAvailable',
+            'opsValueUnavailable',
+            t,
+          ),
+        },
+        {
+          labelKey: 'opsFieldDoclingAvailable',
+          value: boolLabel(
+            snapshot.doclingAvailable,
+            'opsValueAvailable',
+            'opsValueUnavailable',
+            t,
+          ),
+        },
+        {
+          labelKey: 'opsFieldLastFullRebuildAt',
+          value: snapshot.lastFullRebuildAt || '—',
+        },
+      ],
+    },
+    {
+      groupKey: 'opsGroupRetrieval',
+      fields: [
+        {
+          labelKey: 'opsFieldCoarseTopK',
+          value: String(snapshot.coarseTopK),
+        },
+        {
+          labelKey: 'opsFieldMaxRetrievalCandidates',
+          value: String(snapshot.maxRetrievalCandidates),
+        },
+        {
+          labelKey: 'opsFieldMaxSearchResults',
+          value: String(snapshot.maxSearchResults),
+        },
+        {
+          labelKey: 'opsFieldAgenticRetrievalEnabled',
+          value: boolLabel(
+            snapshot.agenticRetrievalEnabled,
+            'opsValueEnabled',
+            'opsValueDisabled',
+            t,
+          ),
+        },
+        {
+          labelKey: 'opsFieldAgenticMaxRounds',
+          value: String(snapshot.agenticMaxRounds),
+        },
+        {
+          labelKey: 'opsFieldClaimFilterEnabled',
+          value: boolLabel(
+            snapshot.claimFilterEnabled,
+            'opsValueEnabled',
+            'opsValueDisabled',
+            t,
+          ),
+        },
       ],
     },
   ];

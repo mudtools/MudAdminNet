@@ -15,6 +15,9 @@ public static class AiUsageScenes
     /// <summary>检索链路（召回查询向量化、查询扩展、重排）</summary>
     public const string Retrieval = "retrieval";
 
+    /// <summary>答案 Claim Filter 判定（逐句证据相关性，计入用量与配额）</summary>
+    public const string ClaimReview = "claim_review";
+
     /// <summary>长期记忆向量生成</summary>
     public const string Memory = "memory";
 }

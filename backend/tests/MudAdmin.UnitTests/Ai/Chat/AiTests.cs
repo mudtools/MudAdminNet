@@ -807,7 +807,7 @@ public class AiTests
                 NullLogger<AiChatUsageWriter>.Instance),
             recorder,
             new AiResponseFinalizer(masker, [], [], monitor, user,
-                NullLogger<AiResponseFinalizer>.Instance),
+                NullLogger<AiResponseFinalizer>.Instance, [], []),
             new IncrementingIdGenerator(),
             NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
         return new AiChatTurnService(engine);

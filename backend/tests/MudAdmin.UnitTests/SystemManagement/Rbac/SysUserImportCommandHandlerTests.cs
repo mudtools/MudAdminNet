@@ -68,6 +68,10 @@ public class SysUserImportCommandHandlerTests
         var deptReader = Substitute.For<ISysDeptReader>();
         deptReader.GetIdByNameAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(100L);
 
+        // 部门可用性校验已下沉到命令守卫：未配置时 NSubstitute 返回 false，会让全部用例误判为“停用”
+        var deptRepository = Substitute.For<ISysDeptRepository>();
+        deptRepository.IsUsableAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(true);
+
         var dictService = Substitute.For<IDictService>();
         dictService.GetDictValueAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<CancellationToken>()).Returns((string?)null);
@@ -79,7 +83,7 @@ public class SysUserImportCommandHandlerTests
         currentUser.UserId.Returns(1L);
         currentUser.IsAdmin.Returns(true);
 
-        return (new ImportSysUserCommandHandler(users, deptReader, Substitute.For<ISysDeptRepository>(),
+        return (new ImportSysUserCommandHandler(users, deptReader, deptRepository,
             Config(initPassword), dictService, hasher, Importer(), currentUser), users);
     }
 

@@ -2,6 +2,7 @@ using System.Reflection;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
+using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Install;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
@@ -59,6 +61,12 @@ public static class AiKnowledgeModule
         services.AddScoped<KnowledgeChunker>();
         services.AddScoped<IndexLeaseCoordinator>();
         services.AddScoped<IndexProgressReporter>();
+        services.AddScoped<IndexAttachmentProcessor>();
+        services.AddScoped<AiVisionTranscriptionStage>();
+        // 外部解析器兜底：执行端未装配 MinerU/Docling 适配器时始终按本地档降级
+        services.TryAddSingleton<IExternalDocumentParser, NullExternalDocumentParser>();
+        // 多模态引用兜底：执行端未装配文档适配器时返回空引用
+        services.TryAddSingleton<IMediaRefExtractor, NullMediaRefExtractor>();
         services.AddScoped<IndexDocumentPreparer>();
         services.AddScoped<IndexChunkBuilder>();
         services.AddScoped<IndexEnrichmentPipeline>();
@@ -71,6 +79,7 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeRecallService>();
         services.AddScoped<AiKnowledgeRecallOrchestrator>();
         services.AddScoped<AiKnowledgePostRetrievalPipeline>();
+        services.AddScoped<AiKnowledgeKnnRefiner>();
         services.AddScoped<RetrievalCitationAssembler>();
         services.AddScoped<AiKnowledgePreviewMapper>();
         services.AddScoped<AiKnowledgeRetrievalPipeline>();
@@ -81,7 +90,11 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiCitationBinder, AiCitationBinder>();
+        services.AddScoped<IAiSentenceCitationAnnotator, AiSentenceCitationAnnotator>();
+services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<AiKnowledgeQueryScope>();
+        // 索引请求通道为单例：通知处理器入队、派发服务消费，跨作用域共享同一进程内通道。
+        services.AddSingleton<AiKnowledgeIndexRequestChannel>();
         services.AddScoped<AiKnowledgeVectorOutboxWriter>();
         services.AddScoped<IAiKnowledgeStore, AiKnowledgeStore>();
         services.AddScoped<IAiKnowledgeDocumentStore, AiKnowledgeDocumentStore>();

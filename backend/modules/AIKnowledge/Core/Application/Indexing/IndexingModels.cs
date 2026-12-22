@@ -41,12 +41,14 @@ public sealed record IndexClaimOutcome(
 /// <summary>重试耗尽后的失败通知载荷（仅已确定 Failed 时产生）。</summary>
 public sealed record IndexFailureNotice(AiKnowledgeDocument Document, AiKnowledgeRow Knowledge, string Reason);
 
-/// <summary>文档准备结果：复用命中时 <see cref="Extracted"/> 为空且携带上一代分段。</summary>
+/// <summary>文档准备结果：复用命中时 <see cref="Extracted"/> 为空且携带上一代分段；<see cref="MediaMetaJson"/> 为本代媒体元数据（复用时为 null）。</summary>
 public sealed record PreparedDocument(
     AiRagOptions Rag,
     string Digest,
     DocumentTextResult? Extracted,
-    IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks);
+    IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks,
+    string? MediaMetaJson = null,
+    IReadOnlyList<DocumentMediaRef>? MediaRefs = null);
 
 /// <summary>索引期文本注记合并：空串视为缺省，非空以分号连接。</summary>
 public static class IndexingText
@@ -95,6 +97,42 @@ internal static class IndexFailureClassifier
                     || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("broken", StringComparison.OrdinalIgnoreCase)
                     || message.Contains("reset", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+/// <summary>
+/// 按异常链消息识别「输入超出模型窗口」类故障（端口未定义专用异常类型，只能按上游文案判定）。
+/// 命中后索引侧按递减预算截断重发；判据集中在此，避免关键字散落各处。
+/// </summary>
+internal static class EmbeddingFailureClassifier
+{
+    private static readonly string[] OversizeKeywords =
+    [
+        "context length",
+        "maximum context",
+        "max context",
+        "input is too long",
+        "input too long",
+        "too many tokens",
+        "tokens exceed",
+        "exceeds the maximum",
+        "reduce the length",
+        "请求体过大",
+        "输入过长",
+        "超出模型窗口"
+    ];
+
+    public static bool IsInputTooLong(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var message = current.Message;
+            if (OversizeKeywords.Any(keyword => message.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }

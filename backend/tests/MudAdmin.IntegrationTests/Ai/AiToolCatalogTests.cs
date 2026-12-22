@@ -16,6 +16,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
 using MudAdmin.AI.Tools;
 using MudAdmin.AI.Workflow;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -608,7 +609,7 @@ public class AiToolCatalogTests
     public void E5_技能注入超预算时整体截断并标注()
     {
         var package = new AiPublishedSkill(504, 504, "long-skill", 1, "长技能", new string('字', 2_000),
-            [new AiSkillResourceSummary("assets/example.md", 10, "资源摘要")]);
+            [new AiSkillResourceEntry("assets/example.md", 10, "资源摘要")]);
 
         var content = AiSkillToolBuilder.BuildContent(package, 300);
 
@@ -759,7 +760,7 @@ public class AiToolCatalogTests
     private static AiPublishedSkill BuildSkill(long id, string name, string description,
         string? resourceSummary, string resourceBody)
     {
-        var resources = new List<AiSkillResourceSummary>
+        var resources = new List<AiSkillResourceEntry>
         {
             new("assets/example.md", resourceBody.Length, resourceSummary ?? "资源摘要")
         };

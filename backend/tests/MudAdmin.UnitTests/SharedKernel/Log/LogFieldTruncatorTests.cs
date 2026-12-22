@@ -47,4 +47,28 @@ public class LogFieldTruncatorTests
         Assert.Equal("ab", LogFieldTruncator.Truncate("abcd", 2));
         Assert.Equal("abc", LogFieldTruncator.Truncate("abcd", 3));
     }
+
+    [Fact]
+    public void 截断不得撕裂代理对()
+    {
+        // U+1F600（😀）在 UTF-16 占两个 code unit；构造让 max-3 切点正好落在代理对中间，验证回退一位。
+        var emoji = "\U0001F600";
+        var text = new string('a', 1996) + emoji + new string('b', 20); // 长度 2018 > 2000
+
+        var result = LogFieldTruncator.Truncate(text, 2000)!;
+
+        for (var i = 0; i < result.Length; i++)
+        {
+            if (char.IsHighSurrogate(result[i]))
+            {
+                Assert.True(i + 1 < result.Length && char.IsLowSurrogate(result[i + 1]),
+                    $"位置 {i} 出现未配对的代理项");
+            }
+            else if (char.IsLowSurrogate(result[i]))
+            {
+                Assert.True(i > 0 && char.IsHighSurrogate(result[i - 1]),
+                    $"位置 {i} 出现未配对的代理项");
+            }
+        }
+    }
 }

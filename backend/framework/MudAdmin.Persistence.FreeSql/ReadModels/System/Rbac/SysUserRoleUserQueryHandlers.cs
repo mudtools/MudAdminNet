@@ -34,7 +34,7 @@ public sealed class GetSysUserAuthRoleQueryHandler(
             role.Flag = roleIds.Contains(role.RoleId);
         }
 
-        return new SysUserInfoVo { User = user, Roles = roles };
+        return new SysUserInfoVo { User = user, RoleIds = roleIds.ToList(), Roles = roles };
     }
 }
 
@@ -52,8 +52,9 @@ public sealed class GetSysUserAllocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
         return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope),
-            new UserPageCriteria(Page: query.Page, UserName: query.UserName, Status: query.Status,
-                PhoneNumber: query.PhoneNumber, Keyword: query.Keyword, RestrictedUserIds: userIds,
+            new UserPageCriteria(Page: query.Page, UserName: query.UserName, NickName: query.NickName,
+                Status: query.Status, PhoneNumber: query.PhoneNumber, Keyword: query.Keyword,
+                RestrictedUserIds: userIds,
                 Mode: query.RoleId.HasValue ? UserRestrictMode.Include : UserRestrictMode.All),
             cancellationToken);
     }
@@ -73,8 +74,9 @@ public sealed class GetSysUserUnallocatedPageQueryHandler(
             ? await userReader.GetUserIdsByRoleAsync(query.RoleId.Value, cancellationToken)
             : [];
         return await UserQueries.PageAssignedAsync(new ReadScope(fsql, currentUser, dataScope),
-            new UserPageCriteria(Page: query.Page, UserName: query.UserName, Status: query.Status,
-                PhoneNumber: query.PhoneNumber, Keyword: query.Keyword, RestrictedUserIds: assigned,
+            new UserPageCriteria(Page: query.Page, UserName: query.UserName, NickName: query.NickName,
+                Status: query.Status, PhoneNumber: query.PhoneNumber, Keyword: query.Keyword,
+                RestrictedUserIds: assigned,
                 Mode: query.RoleId.HasValue ? UserRestrictMode.Exclude : UserRestrictMode.All),
             cancellationToken);
     }

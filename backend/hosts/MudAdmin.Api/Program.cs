@@ -119,17 +119,23 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMudAdminApiComposition(builder.Configuration, builder.Environment);
 
 builder.Services.AddMudAdminAuthentication(builder.Configuration);
+builder.Services.AddMudAdminAuthorization();
 builder.Services.AddMudAdminJson();
 
 builder.Services.AddMudAdminWebPipeline(builder.Configuration);
 builder.Services.AddMudAdminSensitiveTerms();
 builder.Services.AddMudAdminCaptcha(builder.Configuration);
 
-// 上传上限取 OSS 与文档中心较大值并留 1MB 给 multipart 头；任一为 0 即不限制（保留宿主默认）；超限是 413 而非业务错误
+// 上传上限取 OSS、文档中心与知识库三者较大值并留 1MB 给 multipart 头；任一为 0 即不限制（保留宿主默认）；超限是 413 而非业务错误
 var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
 var documentLimit = (builder.Configuration.GetSection(DocumentLibraryOptions.SectionName)
     .Get<DocumentLibraryOptions>() ?? new DocumentLibraryOptions()).MaxUploadBytes;
-var uploadLimit = ossLimit <= 0 || documentLimit <= 0 ? 0 : Math.Max(ossLimit, documentLimit);
+// 知识库单文件上限独立上调（FR-A.6），请求体闸门需同步覆盖，否则大文件在 Kestrel 层即被 413 拦截。
+var knowledgeLimit = (builder.Configuration.GetSection("Ai:Rag").Get<AiRagOptions>() ?? new AiRagOptions())
+    .MaxDocumentBytes;
+var uploadLimit = ossLimit <= 0 || documentLimit <= 0
+    ? 0
+    : Math.Max(Math.Max(ossLimit, documentLimit), knowledgeLimit);
 if (uploadLimit > 0)
 {
     var multipartLimit = uploadLimit + 1024 * 1024;

@@ -13,7 +13,7 @@ namespace MudAdmin.ArchTests;
 public class LayeringTests
 {
     /// <summary>Web 宿主专属命名空间（不含横切的 MudAdmin.Api.Contracts）</summary>
-    private static readonly string[] ApiHostNamespaces = ["MudAdmin.Api.Controllers", "MudAdmin.Api.Filters", "MudAdmin.Api.Middleware"];
+    private static readonly string[] ApiHostNamespaces = ["MudAdmin.Api.Controllers", "MudAdmin.Api.Filters", "MudAdmin.Api.Middleware", "MudAdmin.Api.OperLog"];
 
     private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
     private static readonly Assembly Application = typeof(MudAdmin.Application.ApplicationExtensions).Assembly;

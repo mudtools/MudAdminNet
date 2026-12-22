@@ -9,6 +9,7 @@ using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -21,14 +22,19 @@ namespace MudAdmin.UnitTests.Ai.Tools;
 public sealed class SkillToolSourceTests
 {
     private static AiPublishedSkill Package(long id, string name, string content,
-        AiSkillMetadataDto? metadata = null)
+        AiSkillMetadata? metadata = null)
         => new(id, id, name, 1, $"{name} 描述", content, [], Metadata: metadata);
 
-    private static AiSkillMetadataDto Metadata(
+    private static AiSkillMetadata Metadata(
         IReadOnlyList<string>? boundTools = null,
         IReadOnlyList<string>? variables = null,
         int priority = 0)
-        => new(null, [], [], priority, boundTools ?? [], [], [], variables ?? []);
+        => new()
+        {
+            Priority = priority,
+            BoundTools = boundTools ?? [],
+            Variables = variables ?? []
+        };
 
     private static IOptionsMonitor<AiOptions> Options(int maxSkills = 5, int maxTotalChars = 24_000,
         int maxInjectChars = 8_000)

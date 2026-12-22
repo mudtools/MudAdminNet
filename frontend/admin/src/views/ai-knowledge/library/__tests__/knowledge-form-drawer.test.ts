@@ -447,6 +447,35 @@ describe('知识库表单（抽屉）', () => {
     );
   });
 
+  it('Claim Filter 开关应随表单提交且不触发重建确认', async () => {
+    const record = {
+      chunkOverlapChars: null,
+      chunkTargetChars: null,
+      claimFilterEnabled: null,
+      defaultOcrMode: 'Enhanced',
+      documentCount: 3,
+      embeddingModelKey: 'embedding',
+      id: '4',
+      metadataSchemaJson: null,
+      name: 'Claim Filter 知识库',
+      parentChild: null,
+      rankFeatureEnabled: false,
+      vectorOnly: null,
+      version: 2,
+    } as unknown as AiKnowledge;
+    const wrapper = await openDrawer(record);
+
+    // Claim Filter 是检索分组最后一个下拉（顺序：纯向量 → Claim Filter）
+    const selects = wrapper.findAll('select');
+    await selects[selects.length - 1]?.setValue('on');
+    await submit();
+
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(api.aiKnowledgeUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: '4', claimFilterEnabled: true }),
+    );
+  });
+
   it('视觉模型列表加载失败仅提示，提交回落为 null', async () => {
     api.aiKnowledgeVisionModels.mockRejectedValue(new Error('视觉无权限'));
     const wrapper = await openDrawer();

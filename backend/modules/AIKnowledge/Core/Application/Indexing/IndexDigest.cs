@@ -23,6 +23,18 @@ internal static class IndexDigest
     internal const int ChunkKernelVersion = 3;
     internal const int HiddenParentModelVersion = 1;
 
+    /// <summary>
+    /// digest schema 版本锚点：字段序列整体升代。v4 纳入解析档（实际生效值）、
+    /// 邮件/Epub 附件索引开关与多模态媒体引用开关，令仍复用旧代的存量分段全部失配，
+    /// 必须经全量重建入口重算。
+    /// </summary>
+    internal const int DigestSchemaVersion = 4;
+
+    /// <summary>知识文档行上参与 digest 的解析相关输入。</summary>
+    /// <param name="ParseProfile">实际生效解析档：local/mineru/docling。</param>
+    /// <param name="AttachIndexEnabled">邮件/Epub 附件是否参与索引。</param>
+    internal readonly record struct DocumentParseInputs(string ParseProfile, bool AttachIndexEnabled);
+
     internal static DocumentExtractionLimits BuildExtractionLimits(AiRagOptions limits, string? ocrMode)
     {
         if (!string.Equals(ocrMode, AiKnowledgeOcrMode.Enhanced, StringComparison.OrdinalIgnoreCase)
@@ -36,12 +48,15 @@ internal static class IndexDigest
     }
 
     internal static string ComputeIndexDigest(ReadOnlySpan<byte> content,
-        MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge knowledge, string ocrMode, AiRagOptions rag)
+        MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge knowledge, string ocrMode, AiRagOptions rag,
+        DocumentParseInputs parseInputs)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
             knowledge.ChunkOverlapChars, rag.ChunkTargetChars, rag.ChunkOverlapChars);
+        // 字段序列是显式枚举：新增输入必须在此登记并递增 DigestSchemaVersion，禁止整体序列化 Options。
         var config = JsonSerializer.Serialize(new
         {
+            DigestSchemaVersion,
             ChunkKernelVersion,
             HiddenParentModelVersion,
             PipelineVersion = DocumentExtractionPipeline.Version,
@@ -50,6 +65,11 @@ internal static class IndexDigest
             OverlapChars = overlapChars,
             knowledge.ChunkingPreset,
             knowledge.ChunkOverlapPercent,
+            rag.ChunkOverlappedPercent,
+            rag.ChunkDelimiters,
+            rag.ChunkChildrenDelimiters,
+            rag.TableContextSize,
+            rag.ImageContextSize,
             rag.ChunkingStrategy,
             ParentChildEnabled = knowledge.ParentChild ?? rag.ParentChildEnabled,
             rag.ParentChunkTargetChars,
@@ -67,6 +87,9 @@ internal static class IndexDigest
             rag.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,
             OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode),
+            parseInputs.ParseProfile,
+            parseInputs.AttachIndexEnabled,
+            rag.MediaRefsEnabled,
             FileNameEmbdWeight = rag.FileNameEmbdWeight,
             Extraction = BuildExtractionLimits(rag, ocrMode),
             VisualModelKey = AiKnowledgeOcrMode.IsVision(ocrMode) ? knowledge.VisualModelKey : null,

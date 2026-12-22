@@ -20,7 +20,8 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string FileName, string? ContentType,
-    long FileSize, Stream Content, string? OcrMode = null) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
+    long FileSize, Stream Content, string? OcrMode = null, string? ParseProfile = null,
+    bool? AttachIndexEnabled = null) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
 
 public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeStore store,
@@ -39,11 +40,17 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     {
         var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
         var limits = ragOptions.Value;
+        var extension = Path.GetExtension(command.FileName);
+        // 超限文案同时给出允许格式，避免用户只看到字节数却不知道该传什么。
         if (command.FileSize <= 0 || command.FileSize > limits.MaxDocumentBytes)
         {
-            throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
+            throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
         }
-        var extension = Path.GetExtension(command.FileName);
+        // 音视频先特判：白名单校验前给出专用文案，避免笼统的「不支持的文档类型」。
+        if (DocumentMediaFormats.IsAudioVideo(extension))
+        {
+            throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
+        }
         if (string.IsNullOrEmpty(extension)
             || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
@@ -63,9 +70,11 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
         {
             var code = (await codeGenerator.NextAsync(
                 new BillCodeRequest(SystemBillRuleCodes.AiKnowledgeDocument), cancellationToken)).Code;
-            // 文档级档位缺省即继承库级默认：让"整库统一档位"成为默认行为，逐篇覆盖只是例外。
+            // 文档级档位缺省即继承全局默认：让"整库统一档位"成为默认行为，逐篇覆盖只是例外。
             var document = AiKnowledgeDocument.Create(knowledge.Id, stored.OssId, stored.FileName,
-                stored.ContentType, stored.Size, userId, code, ocrMode: command.OcrMode ?? knowledge.DefaultOcrMode);
+                stored.ContentType, stored.Size, userId, code, ocrMode: command.OcrMode ?? knowledge.DefaultOcrMode,
+                parseProfile: command.ParseProfile ?? limits.ParseProfile,
+                attachIndexEnabled: command.AttachIndexEnabled ?? limits.AttachIndexEnabled);
             await documentStore.AddDocumentAsync(document, cancellationToken);
             return AiKnowledgeMapping.ToDocumentVo(document);
         }
@@ -92,7 +101,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId,
-    string? OcrMode = null) : ICommand<bool>, ITransactionalCommand;
+    string? OcrMode = null, string? ParseProfile = null) : ICommand<bool>, ITransactionalCommand;
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeStore store,
@@ -105,9 +114,10 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await store.GetAsync(command.KnowledgeId, cancellationToken)
                         ?? throw new ServiceException("知识库不存在");
-        // 重跑未指定档位即回到库级默认：与"上传不指定即继承库默认"保持同一口径。
+        // 重跑未指定档位即保持文档当前档（含外部档回落后的实际值），避免静默改回库级默认。
         return await documentStore.ReprocessAsync(command.KnowledgeId, command.DocumentId,
-            command.OcrMode ?? knowledge.DefaultOcrMode, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+            command.OcrMode ?? knowledge.DefaultOcrMode, timeProvider.GetUtcNow().UtcDateTime,
+            command.ParseProfile, cancellationToken);
     }
 }
 
@@ -175,6 +185,24 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
                 Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, document.OssId);
             }
         }
+        // 媒体对象：附件与多模态缩略图按媒体元数据中的 ossId 级联清理（单个失败不影响其余）
+        if (deleted)
+        {
+            var media = AiKnowledgeMediaMeta.FromJson(document.MediaMetaJson);
+            var mediaOssIds = (media?.Attachments ?? []).Select(attachment => attachment.OssId)
+                .Concat(media?.Thumbnails ?? []);
+            foreach (var ossId in mediaOssIds)
+            {
+                try
+                {
+                    await fileStore.DeleteAsync(ossId, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, ossId);
+                }
+            }
+        }
         return deleted;
     }
 
@@ -221,8 +249,8 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 
 public sealed record CompleteAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null,
-    AiKnowledgeExtractionDiagnostics? Diagnostics = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? MediaMetaJson = null,
+    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null)
     : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
@@ -237,9 +265,10 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                          ?? throw new ServiceException("知识文档不存在");
         if (document.IndexGeneration != command.Lease.Generation
             || document.LeaseUntil != command.Lease.LeaseUntil
+            || document.LastRunId != command.Lease.RunId
             || document.Status != AiKnowledgeDocumentStatus.Processing)
         {
-            throw new ConcurrencyConflictException("文档索引租约或代次已变化");
+            throw new ConcurrencyConflictException("文档索引租约、代次或运行标识已变化");
         }
         var now = timeProvider.GetUtcNow().UtcDateTime;
         // 取消请求与收尾并发：完成命令让位，直接收口为 Cancelled，避免取消后仍发布分段。
@@ -248,23 +277,25 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
             await leaseStore.CancelIndexAsync(command.Lease, now, cancellationToken);
             return false;
         }
-        await publicationStore.ReplaceChunksAsync(document, command.Chunks.Select((chunk, index) =>
+        await publicationStore.ReplaceChunksAsync(document, command.Chunks.Select((chunk, index) => // 附件元数据随完成命令落库，删除级联按 ossId 清理
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
-                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray(),
-            command.Target, now, command.EnhanceNote,
-            command.MetaFieldsJson, command.IndexDigest, command.Diagnostics, cancellationToken);
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
+                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray(),
+            command.Target, command.Lease.RunId, now, command.EnhanceNote,
+            command.MetaFieldsJson, command.MediaMetaJson, command.IndexDigest, command.Diagnostics,
+            cancellationToken);
         return true;
     }
 }
 
 public sealed record PrepareExternalAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
-    string? EnhanceNote = null, string? MetaFieldsJson = null, string? IndexDigest = null,
-    AiKnowledgeExtractionDiagnostics? Diagnostics = null)
+    string? EnhanceNote = null, string? MetaFieldsJson = null, string? MediaMetaJson = null,
+    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
@@ -281,10 +312,11 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 command.Target.Generation, command.Target.TargetId,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
-                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary)).ToArray();
+                chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
+                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray();
         return await publicationStore.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
-            command.IndexDigest, command.Diagnostics, cancellationToken);
+            command.MediaMetaJson, command.IndexDigest, command.Diagnostics, cancellationToken);
     }
 }
 

@@ -7,5 +7,6 @@
   "cancelAuthConfirm": "Cancel authorization for user [{name}]?",
   "cancelAuthSelected": "Cancel the {count} selected authorizations?",
   "userAccount": "Username",
-  "userInfo": "User Info"
+  "userInfo": "User Info",
+  "keywordPlaceholder": "Username / nickname / phone number"
 }

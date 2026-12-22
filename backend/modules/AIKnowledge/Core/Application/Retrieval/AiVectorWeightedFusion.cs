@@ -53,8 +53,9 @@ public static class AiVectorWeightedFusion
             fused.Add((match, score));
         }
 
+        // 上限由调用方按系统候选规模给出（精排上限可配到 MaxRetrievalCandidates），此处不再二次硬钳。
         return fused.OrderByDescending(a => a.Score).ThenBy(a => a.Match.ChunkId)
-            .Take(Math.Clamp(topK, 1, 100))
+            .Take(Math.Max(1, topK))
             .Select(a => a.Match with { Score = a.Score })
             .ToArray();
     }

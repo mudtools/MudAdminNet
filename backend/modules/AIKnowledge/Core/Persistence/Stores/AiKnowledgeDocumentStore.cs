@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
@@ -24,7 +25,12 @@ public sealed class AiKnowledgeDocumentStore(
         => await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == id).FirstAsync(ct);
 
     public async Task AddDocumentAsync(AiKnowledgeDocument entity, CancellationToken ct = default)
-        => await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+    {
+        await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+        // 主键由插入回填后再登记请求事件，保证事件携带真实文档号。
+        entity.MarkIndexRequested();
+        AggregateEvents.MarkSaved(entity);
+    }
 
     public async Task<int> ImportDocumentAsync(DocumentImportToKnowledgeRequestedEvent request,
         Func<CancellationToken, Task<string>> allocateCode, DateTime nowUtc, CancellationToken ct = default)
@@ -60,6 +66,8 @@ public sealed class AiKnowledgeDocumentStore(
             document.CreateBy = request.OperatorId;
             document.CreateTime = nowUtc;
             await fsql.Insert(document).ExecuteAffrowsAsync(ct);
+            document.MarkIndexRequested();
+            AggregateEvents.MarkSaved(document);
             imported++;
         }
         return imported;
@@ -105,7 +113,7 @@ public sealed class AiKnowledgeDocumentStore(
             .ToListAsync(a => a.OssId, ct);
 
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
-        CancellationToken ct = default)
+        string? parseProfile = null, CancellationToken ct = default)
     {
         if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
         {
@@ -117,14 +125,19 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return false;
         }
-        document.Reprocess(nowUtc, ocrMode);
+        document.Reprocess(nowUtc, ocrMode, parseProfile);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, document.Status)
             .Set(a => a.IndexGeneration, document.IndexGeneration)
             .Set(a => a.Attempts, 0)
             .Set(a => a.LeaseUntil, null)
+            // 上一代运行标识随重跑失效；新尝试在 Claim 时重新分配。
+            .Set(a => a.LastRunId, null)
             .Set(a => a.LastError, null)
             .Set(a => a.ChunkCount, 0)
+            // 重跑按请求档位更新解析档；上一代媒体元数据（附件指纹等）随代次失效必须清空。
+            .Set(a => a.ParseProfile, document.ParseProfile)
+            .Set(a => a.MediaMetaJson, (string?)null)
             .Set(a => a.IndexedAt, null)
             .Set(a => new AiKnowledgeDocument
             {
@@ -152,24 +165,43 @@ public sealed class AiKnowledgeDocumentStore(
         await outboxWriter.CreateUnpublishedDeleteTombstonesAsync(document.Id, document.PublishedTargetId, nowUtc,
             TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
         await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
+        document.MarkIndexRequested();
+        AggregateEvents.MarkSaved(document);
         return true;
     }
 
     public async Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
-        CancellationToken ct = default)
+        int? minPendingAgeSeconds = null, CancellationToken ct = default)
         // 只扫描「启用且未软删」知识库：停用库不会被索引器 Claim（IndexAsync 直接返回），
         // 若仍进入批次会按 UpdateTime 排序长期占满前 N 条，把启用库的新文档饿死。
-        => await fsql.Select<AiKnowledgeDocument, AiKnowledgeRow>()
+        // 传入最小滞留时长时只捞超时未派发的 Pending 文档，避免兜底轮询抢走事件驱动刚落库的请求。
+    {
+        var query = fsql.Select<AiKnowledgeDocument, AiKnowledgeRow>()
             .InnerJoin((document, knowledge) => document.KnowledgeId == knowledge.Id)
             .Where((document, knowledge) => knowledge.Status == AiKnowledgeStatus.Enabled
-                                            && knowledge.DelFlag == "0"
-                                            && (document.Status == AiKnowledgeDocumentStatus.Pending
-                                                || (document.Status == AiKnowledgeDocumentStatus.Processing
-                                                    && document.LeaseUntil <= nowUtc)))
+                                            && knowledge.DelFlag == "0");
+        if (minPendingAgeSeconds == null)
+        {
+            query = query.Where((document, knowledge) =>
+                document.Status == AiKnowledgeDocumentStatus.Pending
+                || (document.Status == AiKnowledgeDocumentStatus.Processing
+                    && document.LeaseUntil <= nowUtc));
+        }
+        else
+        {
+            var cutoff = nowUtc.AddSeconds(-Math.Max(0, minPendingAgeSeconds.Value));
+            query = query.Where((document, knowledge) =>
+                (document.Status == AiKnowledgeDocumentStatus.Pending && document.UpdateTime <= cutoff)
+                || (document.Status == AiKnowledgeDocumentStatus.Processing
+                    && document.LeaseUntil <= nowUtc));
+        }
+
+        return await query
             .OrderBy((document, knowledge) => document.UpdateTime)
             .OrderBy((document, knowledge) => document.Id)
             .Limit(batchSize)
             .ToListAsync((document, knowledge) => document.Id, ct);
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId,
@@ -184,6 +216,7 @@ public sealed class AiKnowledgeDocumentStore(
             .OrderBy(a => a.ChunkNo)
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
                 a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
-                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary), ct);
+                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary,
+                a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
     }
 }

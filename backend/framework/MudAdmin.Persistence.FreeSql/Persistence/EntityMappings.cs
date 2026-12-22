@@ -64,12 +64,11 @@ public static class FreeSqlEntityMappings
     /// 再扫描模块程序集中的 <see cref="IEntityMappingContributor"/> 逐一执行，最后统一自检。
     /// </summary>
     /// <param name="fsql">目标 FreeSql 实例。</param>
-    /// <param name="coreMappingAssembly">兼容保留参数（核心映射已由本适配器内部显式装配）。</param>
+    /// <param name="coreMappingAssembly">核心映射所在程序集，用于扫描其中的 <see cref="FreeSqlEntityMappingsContributor"/>。</param>
     /// <param name="moduleAssemblies">模块程序集清单。</param>
     public static IFreeSql ConfigureEntityMappings(this IFreeSql fsql, Assembly coreMappingAssembly,
         params Assembly[] moduleAssemblies)
     {
-        _ = coreMappingAssembly;
         lock (Gate)
         {
             Configured.Clear();

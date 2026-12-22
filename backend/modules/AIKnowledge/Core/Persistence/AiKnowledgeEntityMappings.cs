@@ -54,6 +54,10 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.QueryExpansionEnabled).Name("query_expansion_enabled").IsNullable(false).Position(29);
             a.Property(p => p.QueryExpansionModelKey).Name("query_expansion_model_key").IsNullable(true)
                 .StringLength(AiKnowledgeEntity.MaxModelKeyLength).Position(30);
+            // 库级 Claim Filter 开关；NULL = 沿用全局默认，纯问答期策略。
+            a.Property(p => p.ClaimFilterEnabled).Name("claim_filter_enabled").IsNullable(true).Position(31);
+            // 上次全量重建时间（UTC）：仅诊断展示，不进索引 digest。
+            a.Property(p => p.LastFullRebuildAt).Name("last_full_rebuild_at").IsNullable(true).Position(32);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
             a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
@@ -114,8 +118,19 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
                 .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(40);
             a.Property(p => p.DegradedReasons).Name("degraded_reasons").IsNullable(true)
                 .StringLength(AiKnowledgeDocument.MaxDegradedReasonsLength).Position(41);
+            // 运行标识：每次索引尝试分配，进度/失败/取消按它关联并作为租约外的第三重 fencing。
+            a.Property(p => p.LastRunId).Name("last_run_id").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxRunIdLength).Position(42);
             // 解析档位（Basic/Enhanced）：随文档持久化，索引期据此解析页数/DPI/时长预算。
             a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(32);
+            // 外部解析档实际生效值（local/mineru/docling）；外部失败回落写 local。
+            a.Property(p => p.ParseProfile).Name("parse_profile").IsNullable(false)
+                .StringLength(AiKnowledgeDocument.MaxParseProfileLength).Position(43);
+            // 邮件/Epub 附件是否参与索引；默认参与，关闭时只登记引用。
+            a.Property(p => p.AttachIndexEnabled).Name("attach_index_enabled").IsNullable(false).Position(44);
+            // 媒体元数据 JSON（附件 OSS 键/SHA256）；无附件或未启用时为 NULL。
+            a.Property(p => p.MediaMetaJson).Name("media_meta_json").IsNullable(true)
+                .StringLength(-1).Position(45);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。
             a.Property(p => p.Code).Name("code").IsNullable(false)
                 .StringLength(AiKnowledgeDocument.MaxCodeLength).Position(33);
@@ -173,6 +188,14 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 块级摘要：进向量拼接与关键词通道，不作为可引用正文。
             a.Property(p => p.Summary).Name("summary").IsNullable(true)
                 .StringLength(AiKnowledgeChunk.MaxSummaryLength).Position(29);
+            // 分块来源：auto/manual/dsl；人工与 DSL 分块需要区分以便诊断与复现。
+            a.Property(p => p.SourceKind).Name("source_kind").IsNullable(false)
+                .StringLength(AiKnowledgeChunk.MaxSourceKindLength).Position(30);
+            // 产出本代分块的 DSL 管线版本；内置切分为 NULL。
+            a.Property(p => p.PipelineVersionId).Name("pipeline_version_id").IsNullable(true).Position(31);
+            // 多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 NULL。
+            a.Property(p => p.MediaRefsJson).Name("media_refs_json").IsNullable(true)
+                .StringLength(-1).Position(32);
             // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。
             a.Property(p => p.IsVisible).Name("is_visible").IsNullable(false).Position(24);
             a.Property(p => p.ParentKey).Name("parent_key").IsNullable(true)

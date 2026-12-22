@@ -23,6 +23,7 @@ internal static class ParentChildChunker
             // 否则知识库把目标字符数调大到超过 ParentChunkTargetChars 时，父块会小于子块，父子语义反转。
             TargetChars = Math.Max(options.TargetChars + 1, parentTargetChars),
             OverlapChars = 0,
+            OverlappedPercent = null,
             SentenceVectors = null
         };
 
@@ -81,6 +82,8 @@ internal static class ParentChildChunker
                 });
                 var childOptions = options with
                 {
+                    // 子块分隔符独立可配；未配置时沿用父级分隔符表，保持既有行为。
+                    Delimiters = options.ChildrenDelimiters ?? options.Delimiters,
                     SentenceVectors = SliceSentenceVectors(options.SentenceVectors, parentStart, parentEnd)
                 };
                 foreach (var child in childStrategy.Chunk(parentBody, childOptions))

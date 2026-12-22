@@ -18,7 +18,9 @@ internal sealed partial class AiResponseFinalizer(
     IEnumerable<IAiQuestionRecommender> questionRecommenders,
     IOptionsMonitor<AiOptions> options,
     ICurrentUser currentUser,
-    ILogger<AiResponseFinalizer> logger) : IAiResponseFinalizer
+    ILogger<AiResponseFinalizer> logger,
+    IEnumerable<IAiSentenceCitationAnnotator> sentenceAnnotators,
+    IEnumerable<IAiClaimFilter> claimFilters) : IAiResponseFinalizer
 {
     /// <summary>完整文本掩码（用户输入、非流式回答、无命中回复等）。</summary>
     public Task<string> MaskAsync(string content, CancellationToken ct)
@@ -36,15 +38,55 @@ internal sealed partial class AiResponseFinalizer(
     {
         var masked = await contentMasker.MaskAsync(answer, ct);
         var citations = preparation.Citations;
+        // Claim Filter 先于句级归因：低相关句在此被改写/删除，避免无证据句子再拿到自动引用（FR-E.3）。
+        var filtered = masked;
+        var claimFilter = claimFilters.FirstOrDefault();
+        if (claimFilter is not null && citations.Count > 0)
+        {
+            try
+            {
+                filtered = (await claimFilter.FilterAsync(
+                    new AiClaimFilterRequest(currentUser.UserId ?? 0, masked, citations), ct)).Answer;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.LogClaimFilterFailed(logger, ex);
+            }
+        }
+
+        // 句级归因只产出候选 marker，后续统一由引用绑定层回库校验与重写（FR-E.1）。
+        var annotated = filtered;
+        var annotator = sentenceAnnotators.FirstOrDefault();
+        if (annotator is not null && citations.Count > 0)
+        {
+            try
+            {
+                annotated = await annotator.AnnotateAsync(
+                    new AiSentenceCitationRequest(currentUser.UserId ?? 0, filtered, citations), ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Log.LogSentenceAnnotationFailed(logger, ex);
+            }
+        }
+
         var binder = citationBinders.FirstOrDefault();
         if (binder is null || citations.Count == 0)
         {
-            return (masked, citations);
+            return (annotated, citations);
         }
 
         try
         {
-            var bound = await binder.BindAsync(new AiCitationBindRequest(masked, currentUser.UserId ?? 0, citations),
+            var bound = await binder.BindAsync(new AiCitationBindRequest(annotated, currentUser.UserId ?? 0, citations),
                 ct);
             return (bound.Answer, bound.Citations);
         }
@@ -55,7 +97,7 @@ internal sealed partial class AiResponseFinalizer(
         catch (Exception ex)
         {
             Log.LogCitationBindFailed(logger, ex, preparation.SessionId);
-            return (masked, citations);
+            return (annotated, citations);
         }
     }
 
@@ -134,5 +176,13 @@ internal sealed partial class AiResponseFinalizer(
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "推荐问题生成失败，本轮不下发")]
         public static partial void LogRecommendationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "句级引用归因失败，按原文进入引用绑定")]
+        public static partial void LogSentenceAnnotationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "Claim Filter 失败，按原文进入句级归因")]
+        public static partial void LogClaimFilterFailed(ILogger logger, Exception exception);
     }
 }

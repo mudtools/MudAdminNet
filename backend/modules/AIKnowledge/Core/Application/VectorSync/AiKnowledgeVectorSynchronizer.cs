@@ -178,6 +178,8 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
     private async Task ExecuteRemoteWithRetryAsync(long workId, Func<CancellationToken, Task> operation,
         CancellationToken ct)
     {
+        var rag = options.Value;
+        var maxAttempts = VectorSyncRetryPolicy.ResolveMaxAttempts(rag);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -189,11 +191,11 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             {
                 throw;
             }
-            catch (Exception ex) when (attempt < VectorSyncRetryPolicy.MaxAttempts
+            catch (Exception ex) when (attempt < maxAttempts
                                        && VectorSyncRetryPolicy.IsTransient(ex))
             {
                 Log.VectorSyncRetried(logger, ex, workId, attempt);
-                await Task.Delay(VectorSyncRetryPolicy.GetDelay(attempt), ct);
+                await Task.Delay(VectorSyncRetryPolicy.GetDelay(attempt, rag.VectorSyncRetryBaseMs), ct);
             }
         }
     }

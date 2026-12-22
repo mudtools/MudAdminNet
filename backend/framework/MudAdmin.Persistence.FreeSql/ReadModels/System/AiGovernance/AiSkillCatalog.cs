@@ -4,6 +4,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
@@ -87,9 +88,9 @@ public sealed class AiSkillCatalog(ISysAiSkillVersionRepository versionRepositor
             .Select(version => new AiPublishedSkill(version.Id, version.SkillId,
                 skills[version.SkillId], version.VersionNo, version.Description, version.SkillMd,
                 version.GetResources().Select(resource =>
-                    new AiSkillResourceSummary(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
+                    new AiSkillResourceEntry(resource.Path, resource.Bytes, resource.Summary)).ToArray(),
                 version.ZipOssId,
-                AiSkillMetadataMapper.ToDto(version.GetMetadata())))
+                version.GetMetadata()))
             .ToList();
     }
 

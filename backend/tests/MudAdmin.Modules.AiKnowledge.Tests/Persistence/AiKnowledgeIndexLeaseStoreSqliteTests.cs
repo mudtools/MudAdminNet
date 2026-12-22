@@ -74,12 +74,16 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         var document = await AddDocumentAsync(row.Id);
         var first = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
         Assert.NotNull(first);
+        // 抢占即分配运行标识并落库；重抢必须换发新标识，旧尝试据此失效。
+        var claimed = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(first!.RunId, claimed!.LastRunId);
         Assert.Null(await _leaseStore.ClaimAsync(document.Id, _now.AddMinutes(1), 10, 3, default));
 
         var reclaimed = await _leaseStore.ClaimAsync(document.Id, _now.AddMinutes(11), 10, 3, default);
         Assert.NotNull(reclaimed);
         Assert.Equal(2, reclaimed.Attempts);
         Assert.Equal(_now.AddMinutes(21), reclaimed.LeaseUntil);
+        Assert.NotEqual(first.RunId, reclaimed.RunId);
     }
 
     [Fact]
@@ -147,7 +151,7 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         var version = claimed!.Version;
 
         await _leaseStore.ReportIndexProgressAsync(document.Id, lease!.Generation, lease.LeaseUntil,
-            AiKnowledgeIndexProgress.StageEmbedding, 42);
+            lease.RunId, AiKnowledgeIndexProgress.StageEmbedding, 42);
 
         var reported = await _documentStore.GetDocumentAsync(document.Id);
         Assert.Equal(AiKnowledgeIndexProgress.StageEmbedding, reported!.IndexStage);
@@ -157,8 +161,29 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
 
         // 租约已变化的旧任务写入必须无效（fencing）。
         await _leaseStore.ReportIndexProgressAsync(document.Id, lease.Generation,
-            lease.LeaseUntil.AddMinutes(1), AiKnowledgeIndexProgress.StageEmbedding, 90);
+            lease.LeaseUntil.AddMinutes(1), lease.RunId, AiKnowledgeIndexProgress.StageEmbedding, 90);
         Assert.Equal(42, (await _documentStore.GetDocumentAsync(document.Id))!.IndexProgress);
+    }
+
+    [Fact]
+    public async Task 旧运行标识不得改写进度也不得读取取消标志()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 5, 3);
+        Assert.NotNull(lease);
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.CancelRequested, true)
+            .Where(a => a.Id == document.Id).ExecuteAffrowsAsync();
+
+        Assert.True(await _leaseStore.IsCancelRequestedAsync(document.Id, lease!.Generation, lease.RunId));
+        Assert.False(await _leaseStore.IsCancelRequestedAsync(document.Id, lease.Generation, "stale-run"));
+
+        // 被取代尝试的迟到心跳：租约与代次都吻合，仅运行标识已易主，必须无效。
+        await _leaseStore.ReportIndexProgressAsync(document.Id, lease.Generation, lease.LeaseUntil,
+            "stale-run", AiKnowledgeIndexProgress.StageEmbedding, 80);
+        var saved = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeIndexProgress.StageIdle, saved!.IndexStage);
+        Assert.Equal(0, saved.IndexProgress);
     }
 
     [Fact]
@@ -181,8 +206,10 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         // 重复请求幂等。
         Assert.True(await leaseStore.RequestCancelAsync(knowledge.Id, document.Id, _now));
 
-        Assert.True(await leaseStore.IsCancelRequestedAsync(document.Id, lease!.Generation));
+        Assert.True(await leaseStore.IsCancelRequestedAsync(document.Id, lease!.Generation, lease.RunId));
         Assert.True(await leaseStore.CancelIndexAsync(lease, _now));
+        // 收口后仍保留本次运行标识，供旧尝试 fencing；重新索引时才清空。
+        Assert.NotNull((await documentStore.GetDocumentAsync(document.Id))!.LastRunId);
 
         var cancelled = await documentStore.GetDocumentAsync(document.Id);
         Assert.Equal(AiKnowledgeDocumentStatus.Cancelled, cancelled!.Status);
@@ -194,6 +221,12 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
 
         // 过期租约不能再收口（已释放后 CAS 失效）。
         Assert.False(await leaseStore.CancelIndexAsync(lease, _now));
+
+        // 重新索引清空运行标识与取消标志，旧尝试的迟到写入彻底失效。
+        Assert.True(await documentStore.ReprocessAsync(knowledge.Id, document.Id, AiKnowledgeOcrMode.Default, _now));
+        var requeued = await documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Pending, requeued!.Status);
+        Assert.Null(requeued.LastRunId);
     }
 
     [Fact]

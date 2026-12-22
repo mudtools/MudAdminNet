@@ -18,6 +18,7 @@ using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Middleware;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
@@ -70,6 +71,7 @@ public class OperLogPipelineTests
         builder.Logging.ClearProviders();
         var publisher = new FakePublisher();
         builder.Services.AddSingleton<IPublisher>(publisher);
+        builder.Services.AddSingleton<IOperLogDispatcher>(new TestOperLogDispatcher(publisher));
         builder.Services.AddSingleton<ICurrentUser>(new FakeCurrentUser(user ?? new LoginUser { UserId = 1, Username = "admin" }));
         builder.Services.AddSingleton<IClientInfo>(new FakeClientInfo("10.0.0.1", "Edge", "Windows"));
         builder.Services.AddSingleton(TimeProvider.System);

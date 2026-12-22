@@ -40,7 +40,7 @@ public sealed class IndexLeaseCoordinatorTests
             $"T{Guid.NewGuid():N}");
         _document.Id = DocumentId;
         _lease = new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 10, 1, 1,
-            Now.AddMinutes(5));
+            Now.AddMinutes(5), "run-1");
         _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(_knowledge);
         _documentStore.GetDocumentAsync(DocumentId, Arg.Any<CancellationToken>()).Returns(_document);
     }
@@ -108,8 +108,8 @@ public sealed class IndexLeaseCoordinatorTests
                 return ValueTask.FromResult(true);
             });
 
-        var completed = await CreateCoordinator().CompleteAsync(_lease, chunks, target, "注记", "{}", "digest",
-            diagnostics, CancellationToken.None);
+        var completed = await CreateCoordinator().CompleteAsync(_lease, chunks, target, "注记", "{}",
+            null, "digest", diagnostics, CancellationToken.None);
 
         Assert.True(completed);
         Assert.NotNull(captured);
@@ -137,7 +137,7 @@ public sealed class IndexLeaseCoordinatorTests
             });
 
         var completed = await CreateCoordinator().CompleteAsync(_lease, SampleChunks(), target, null, null,
-            "digest", null!, CancellationToken.None);
+            null, "digest", null!, CancellationToken.None);
 
         Assert.True(completed);
         Assert.NotNull(captured);

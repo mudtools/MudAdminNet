@@ -39,4 +39,54 @@ public sealed class AiKnowledgeRetrievalSettingDomainTests
         Assert.True(entity.ChangeVectorOnly(true));
         Assert.False(entity.ChangeVectorOnly(true));
     }
+
+    [Fact]
+    public void Claim过滤开关变更不触发重建()
+    {
+        var entity = Create();
+        Assert.Null(entity.ClaimFilterEnabled);
+        Assert.True(entity.ChangeClaimFilter(true));
+        Assert.True(entity.ClaimFilterEnabled);
+        Assert.False(entity.ChangeClaimFilter(true));
+        Assert.True(entity.ChangeClaimFilter(null));
+        Assert.Null(entity.ClaimFilterEnabled);
+
+        entity.ChangeClaimFilter(true);
+        Assert.False(entity.ApplySettings(new TestSettings { ClaimFilterEnabled = true }));
+    }
+
+    private sealed class TestSettings : IAiKnowledgeSettings
+    {
+        public int? ChunkTargetChars { get; set; }
+
+        public int? ChunkOverlapChars { get; set; }
+
+        public string? MetadataSchemaJson { get; set; }
+
+        public string? ChunkingPreset { get; set; }
+
+        public int? ChunkOverlapPercent { get; set; }
+
+        public bool? AutoQuestions { get; set; }
+
+        public bool? ParentChild { get; set; }
+
+        public bool? VectorOnly { get; set; }
+
+        public double? VectorSimilarityWeight { get; set; }
+
+        public bool? RankFeatureEnabled { get; set; }
+
+        public int? TableRowsPerChunk { get; set; }
+
+        public bool QueryExpansionEnabled { get; set; }
+
+        public string? QueryExpansionModelKey { get; set; }
+
+        public bool? ClaimFilterEnabled { get; set; }
+
+        public string? DefaultOcrMode { get; set; }
+
+        public string? VisualModelKey { get; set; }
+    }
 }

@@ -45,6 +45,7 @@ public sealed record GetSysUserAuthRoleQuery(long UserId) : IQuery<SysUserInfoVo
 public sealed record GetSysUserAllocatedPageQuery(
     PageQuery Page,
     string? UserName,
+    string? NickName,
     string? Status,
     string? PhoneNumber,
     long? RoleId,
@@ -54,6 +55,7 @@ public sealed record GetSysUserAllocatedPageQuery(
 public sealed record GetSysUserUnallocatedPageQuery(
     PageQuery Page,
     string? UserName,
+    string? NickName,
     string? Status,
     string? PhoneNumber,
     long? RoleId,

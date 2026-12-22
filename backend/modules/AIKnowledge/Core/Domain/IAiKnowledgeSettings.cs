@@ -50,4 +50,7 @@ public interface IAiKnowledgeSettings
 
     /// <summary>库级查询扩展模型键；<c>null</c> 表示取全局默认文本模型。</summary>
     string? QueryExpansionModelKey { get; set; }
+
+    /// <summary>库级 Claim Filter 开关；<c>null</c> 表示沿用全局默认（关闭）。</summary>
+    bool? ClaimFilterEnabled { get; set; }
 }

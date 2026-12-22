@@ -15,6 +15,7 @@ using MudAdmin.AI.Automation;
 using MudAdmin.Api.Ai;
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Push;
+using MudAdmin.Api.OperLog;
 using MudAdmin.Application;
 using MudAdmin.Documents;
 using MudAdmin.Hosting.Observability;
@@ -79,6 +80,11 @@ public static class ApiCompositionExtensions
 
         services.AddMudAdminStorage(configuration);
         services.AddMudAdminDocuments(configuration);
+        // 多模态引用抽取：依赖知识文件写入端口，未装配的执行端保留模块 Null 兜底
+        services.AddMudAdminMediaRefs();
+        // 外部解析器（MinerU/Docling）：仅 Web 宿主与 AiWorker 装配，其他执行端按本地档降级；
+        // 每次调用按 scene=index 转发到 sys_ai_usage，未装配记录器时自动跳过
+        services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
         services.AddMudAdminAi(configuration);
         services.AddMudAdminInstall(configuration, environment.ContentRootPath, moduleAssemblies);
 
@@ -88,6 +94,16 @@ public static class ApiCompositionExtensions
             AiKnowledgeJobsModule.Assembly, DemoJobsModule.Assembly,
             DocumentLibraryJobsModule.Assembly, WorkflowJobsModule.Assembly,
             typeof(AiAgentRunExecutor).Assembly);
+
+        // 单篇索引执行入口：Job 类型已随调度语义注册，任何形态都必须可解析。
+        services.AddMudAdminAiKnowledgeIndexRunner();
+        // 单进程形态（Scheduling:ManageOnly=false）下 Api 自行执行任务，才需要索引请求派发服务；
+        // 管理端形态由执行端消费，本端不注册，避免与 JobWorker 争抢同一文档的索引租约。
+        var schedulingOptions = configuration.GetSection("Scheduling").Get<SchedulingOptions>();
+        if (schedulingOptions is { ManageOnly: false })
+        {
+            services.AddMudAdminAiKnowledgeIndexDispatcher();
+        }
 
         // 镜像调度器只读聚合 mudadmin-ai 的任务，本端不执行
         services.AddMudAdminSchedulingMirror(configuration, "mudadmin-ai", "QRTZ_AI_");
@@ -123,6 +139,10 @@ public static class ApiCompositionExtensions
 
         services.AddScoped<AiAgentRunEngine>();
         services.AddHostedService<AiAgentRuntime>();
+
+        // 操作日志异步派发：中间件入队、后台服务在独立作用域落库，避免日志写库阻塞请求完成。
+        services.AddSingleton<IOperLogDispatcher, OperLogDispatcher>();
+        services.AddHostedService<OperLogDispatchService>();
 
         return services;
     }

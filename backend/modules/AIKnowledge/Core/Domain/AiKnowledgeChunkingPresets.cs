@@ -21,7 +21,29 @@ public static class AiKnowledgeChunkingPresets
     /// <summary>问答分块预设。</summary>
     public const string Qa = "qa";
 
+    /// <summary>大纲分块预设：按标题层级组织分段。</summary>
+    public const string Outline = "outline";
+
+    /// <summary>摘要分块预设：语义断点切分并附摘要。</summary>
+    public const string Summary = "summary";
+
+    /// <summary>增强分块预设：语义断点切分并全量增强关键词/问题/摘要。</summary>
+    public const string Enriched = "enriched";
+
+    /// <summary>图片分块预设：以页/图为主的版面整页成块并携带相邻上下文。</summary>
+    public const string Picture = "picture";
+
+    /// <summary>邮件分块预设：按会话串成块。</summary>
+    public const string Email = "email";
+
+    /// <summary>人工切块预设占位：需绑定切块管线后启用。</summary>
+    public const string Manual = "manual";
+
+    /// <summary>DSL 流水线切块预设占位：需绑定切块管线后启用。</summary>
+    public const string Dsl = "dsl";
+
     /// <summary>判断是否为已知预设名称（调用方应先规范化为小写）。</summary>
     public static bool IsKnown(string? name)
-        => name is Paper or Laws or Table or Presentation or One or Qa;
+        => name is Paper or Laws or Table or Presentation or One or Qa or Outline or Summary or Enriched
+            or Picture or Email or Manual or Dsl;
 }

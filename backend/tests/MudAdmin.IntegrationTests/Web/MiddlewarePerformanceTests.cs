@@ -138,7 +138,7 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
         {
             var context = NewContext("POST", "/demo/operlog", request, [attribute]);
             await middleware.InvokeAsync(context, new StaticCurrentUser(TestUser), new StaticClientInfo("10.0.0.1"),
-                publisher, TimeProvider.System, Options.Create(new OperLogOptions()));
+                new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(new OperLogOptions()));
         });
 
         Assert.Equal(510, publisher.Count);
@@ -155,7 +155,7 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
         {
             var context = NewContext("POST", "/demo/plain");
             await middleware.InvokeAsync(context, new StaticCurrentUser(TestUser), new StaticClientInfo(null),
-                publisher, TimeProvider.System, Options.Create(new OperLogOptions()));
+                new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(new OperLogOptions()));
         });
 
         Assert.Equal(0, publisher.Count);
@@ -175,7 +175,7 @@ public sealed class MiddlewarePerformanceTests(ITestOutputHelper output) : IDisp
             context.Request.QueryString = new QueryString(
                 "?pageNum=1&pageSize=20&userName=admin&deptId=3&status=0&beginTime=2026-01-01&token=tkn-123");
             await middleware.InvokeAsync(context, new StaticCurrentUser(TestUser), new StaticClientInfo("10.0.0.1"),
-                publisher, TimeProvider.System, Options.Create(new OperLogOptions { RecordQueries = true }));
+                new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(new OperLogOptions { RecordQueries = true }));
         });
 
         Assert.Equal(3_010, publisher.Count);

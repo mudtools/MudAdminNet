@@ -23,6 +23,11 @@ internal sealed record PdfPageOutcome(int Page, string TextSource, IReadOnlyList
         int elapsedMs, string? reason, PdfPageTally tally)
         => new(page, "Ocr", sections, 0, elapsedMs, reason, false, false, tally);
 
+    /// <summary>混合页来源：可信文字层与乱码区域的识别结果按区块拼接。</summary>
+    public static PdfPageOutcome Mixed(int page, IReadOnlyList<DocumentSection> sections,
+        int elapsedMs, string? reason, PdfPageTally tally)
+        => new(page, "Mixed", sections, 0, elapsedMs, reason, false, false, tally);
+
     /// <summary>内嵌位图 OCR 来源（无结构，纯文本）。</summary>
     public static PdfPageOutcome EmbeddedImage(int page, IReadOnlyList<DocumentSection> sections,
         int elapsedMs, string? reason, PdfPageTally tally)

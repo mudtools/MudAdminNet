@@ -7,12 +7,12 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
 public interface IAiKnowledgeIndexPublicationStore
 {
     Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, DateTime completedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null,
+        AiVectorTargetSnapshot target, string runId, DateTime completedAtUtc, string? enhanceNote = null,
+        string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
 
     Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
-        string? metaFieldsJson = null, string? indexDigest = null,
+        string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
         AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default);
 }

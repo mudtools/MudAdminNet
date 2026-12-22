@@ -33,7 +33,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
     private static string? FirstNonEmpty(params string?[] values)
         => values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim();
 
-    /// <summary>登出（POST /auth/logout；token 从 Header/Query/Cookie 提取）</summary>
+    /// <summary>登出（POST /auth/logout；token 从 Authorization 头或 Cookie 提取）</summary>
     [HttpPost("logout")]
     [AllowAnonymous]
     [RateLimit(30, 60, Partition = RateLimitPartition.Ip)]

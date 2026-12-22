@@ -43,9 +43,13 @@ const deps = {
   onUnauthorized: () => mocks.logout(),
 };
 
-function emit(options: unknown, chunk: Record<string, unknown>) {
+function emit(
+  options: unknown,
+  chunk: Record<string, unknown>,
+  eventName = 'message',
+) {
   (options as { onEvent: (event: unknown) => void }).onEvent({
-    event: 'message',
+    event: eventName,
     data: JSON.stringify(chunk),
   });
 }
@@ -733,5 +737,52 @@ describe('useAiChat', () => {
       .find((item) => item.role === 'assistant');
     expect(assistant?.content).toBe('当前用户信息如下');
     expect(assistant?.citations).toStrictEqual([]);
+  });
+
+  it('citations 补帧应刷新引用面板且不重复拼接正文（FR-E.1）', async () => {
+    const citation = {
+      chunkId: '300',
+      documentId: '200',
+      knowledgeId: '100',
+      knowledgeName: '知识库',
+      fileName: '文件.txt',
+      chunkNo: 1,
+      page: 2,
+      snippet: '相关知识',
+      score: 0.9,
+      startPosition: 10,
+      endPosition: 18,
+    };
+    const sameChunk = { ...citation, chunkNo: 1, snippet: '重复补帧' };
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '据资料所述',
+        done: false,
+        modelKey: 'm1',
+      });
+      // 引用补帧走独立事件名；服务端可能因重写与句级归因重复下发同片段
+      emit(
+        options,
+        { citations: [citation], delta: '', phase: 'citations' },
+        'citations',
+      );
+      emit(
+        options,
+        { citations: [sameChunk], delta: '', phase: 'citations' },
+        'citations',
+      );
+      emit(options, { citations: [citation], delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    expect(assistant?.content).toBe('据资料所述');
+    expect(assistant?.citations).toHaveLength(1);
+    expect(chat.phases.value).toEqual([]);
   });
 });

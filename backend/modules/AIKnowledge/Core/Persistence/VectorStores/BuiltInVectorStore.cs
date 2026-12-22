@@ -110,7 +110,8 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
             throw new InvalidOperationException("检索向量不能为零向量");
         }
 
-        var limit = Math.Clamp(topK, 1, 100);
+        // 上限统一取部署配置，禁止在适配器写死更小的常数让粗排池静默失效。
+        var limit = Math.Clamp(topK, 1, options.Value.MaxSearchResults);
         var expectedLength = query.Length * sizeof(float);
         // SQL 侧按 chunk.Id 游标分页 + 只投影打分必需列，进程侧用容量 topK 的最小堆流式丢弃，
         // 内存占用从 O(全量) 降到 O(topK + BatchSize)。

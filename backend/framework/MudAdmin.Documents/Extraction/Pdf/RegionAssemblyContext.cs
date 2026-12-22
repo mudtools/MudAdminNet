@@ -16,7 +16,8 @@ internal sealed record RegionAssemblyContext(
     DocumentExtractionLimits Limits,
     IReadOnlyDictionary<int, string> SealTexts,
     PdfPageTally Tally,
-    Dictionary<DocumentLayoutRegion, string>? RegionDescriptions);
+    Dictionary<DocumentLayoutRegion, string>? RegionDescriptions,
+    Dictionary<DocumentLayoutRegion, DocumentSectionMedia>? RegionMedia = null);
 
 /// <summary>
 /// 单页装配中间态：表格边界 / 已消费区域 / 预置段（表格、印章、图注合并）与正文片段池。

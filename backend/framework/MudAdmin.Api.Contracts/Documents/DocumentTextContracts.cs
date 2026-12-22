@@ -62,7 +62,9 @@ public sealed record DocumentSection(
     /// <summary>版面区域原始标签（如 <c>image</c>/<c>table</c>/<c>seal</c>）；空正文区域靠它存活到索引侧。</summary>
     string? RegionLabel = null,
     /// <summary>区域语义描述；未产出时为 null。</summary>
-    string? SemanticDescription = null);
+    string? SemanticDescription = null,
+    /// <summary>区域裁剪图（PNG）：仅图形区域且抽取期已渲染时携带，供索引侧生成缩略图媒体引用。</summary>
+    DocumentSectionMedia? Media = null);
 
 /// <summary>
 /// 抽取诊断：只进日志与索引注记；回答做了多少结构、表格/图形/印章数量、方向校正与降级原因。
@@ -87,10 +89,15 @@ public sealed record DocumentExtractionDiagnostics(
     int SkippedRegionCount = 0);
 
 /// <summary>
-/// 单页异常诊断：只登记异常页。<see cref="TextSource"/> 取 TextLayer/Ocr/EmbeddedImage/None；<see cref="Reason"/> 无异常时 null。
+/// 单页异常诊断：只登记异常页。<see cref="TextSource"/> 取 TextLayer/Ocr/Mixed/EmbeddedImage/None；<see cref="Reason"/> 无异常时 null。
 /// </summary>
 public sealed record DocumentPageDiagnostic(
     int Page, string TextSource, int ElapsedMs, double? Confidence, string? Reason);
+
+/// <summary>
+/// 邮件/Epub 内嵌附件的原始引用：仅携带字节与元数据，落 OSS、指纹与是否参与索引由索引准备阶段决定。
+/// </summary>
+public sealed record DocumentAttachment(string FileName, long Size, string? ContentType, byte[] Content);
 
 /// <summary>
 /// 文本抽取结果：成功时 <see cref="Text"/> 为纯文本（可能已截断）；失败时 <see cref="Error"/> 为面向用户的中文原因。
@@ -122,6 +129,9 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 
     /// <summary>面向用户的附加提示（如“第 3、5 页未能识别文字”）；无提示时为 null。</summary>
     public string? Note { get; init; }
+
+    /// <summary>邮件/Epub 内嵌附件（未超限部分）；非邮件类文档为空。</summary>
+    public IReadOnlyList<DocumentAttachment> Attachments { get; init; } = [];
 
     /// <summary>是否抽取成功</summary>
     public bool Success => Error is null;

@@ -22,7 +22,7 @@ export type AiChatId = number | string;
 export type AiChatRole = 'assistant' | 'user';
 
 /**
- * 会话工作模式（PRD-23 §3.3，与后端 AiChatModes 对齐）：
+ * 会话工作模式（与后端 AiChatModes 对齐）：
  * - `default`：默认行为；
  * - `plan`：先给计划再执行，计划变更要说明（仅提示词层约束，无额外调用）；
  * - `ask`：只依据资料回答，工具装配期硬过滤写类工具。
@@ -48,7 +48,7 @@ export interface AiChatCitation {
   snippet: string;
   /** 检索原始分数，不强制映射为百分比。 */
   score: number;
-  /** 绝对字符区间起点（PRD-20 F5.1/F5.2）；旧数据可能缺失按 0 处理 */
+  /** 绝对字符区间起点；旧数据可能缺失按 0 处理 */
   startPosition?: number;
   /** 绝对字符区间终点（不含）；旧数据可能缺失按 0 处理 */
   endPosition?: number;
@@ -151,7 +151,7 @@ export interface AiAgentModelParameters {
 }
 
 /**
- * 本轮临时采样覆盖（PRD-23 G3）：仅作用于当轮、不落库，缺省字段沿用快照值。
+ * 本轮临时采样覆盖：仅作用于当轮、不落库，缺省字段沿用快照值。
  * 不受模型治理开关约束，属调试能力。
  */
 export interface AiSamplingOverride {
@@ -347,6 +347,24 @@ export interface AiChatStreamChunk {
   subAgent?: AiSubAgentCallInfo | null;
   /** 本轮实际生效的采样参数快照（首帧携带；调试入口回显用） */
   effectiveParameters?: AiAgentModelParameters | null;
+}
+
+/**
+ * 引用补帧（SSE `event: citations`）：流结束后由服务端下发，字段与 AiChatStreamChunk 对齐，
+ * 供前端在 done 之前刷新引用面板；旧宿主不支持该事件名时退回 done 帧内的 citations。
+ */
+export interface AiChatCitationsFrame {
+  sessionId: string;
+  phase?: null | string;
+  delta?: string;
+  done?: boolean;
+  modelKey?: null | string;
+  degradedFrom?: null | string;
+  citations?: AiChatCitation[] | null;
+  agentId?: AiChatId | null;
+  agentVersionId?: AiChatId | null;
+  scopeKind?: null | string;
+  scopeId?: AiChatId | null;
 }
 
 /** 子智能体调用展示信息（与后端 AiSubAgentCallInfo 一致）。 */
@@ -789,6 +807,124 @@ export interface AiMyQuotaVo {
   source: AiQuotaSourceCode | string;
   /** 来源中文名（后端兜底文案） */
   sourceName: string;
+}
+
+/* ==================== 知识库召回测试与限制（/ai/knowledge/preview、/limits） ==================== */
+
+/** 元数据过滤条件；op 取值见后端元数据过滤操作符白名单 */
+export interface AiMetadataFilterCondition {
+  key: string;
+  op: string;
+  value?: null | string;
+}
+
+/** 元数据过滤组；logic 为 and（默认）或 or */
+export interface AiMetadataFilter {
+  conditions: AiMetadataFilterCondition[];
+  logic?: string;
+}
+
+/** 召回测试入参；includeTrace=false 时响应保持精简，不产生额外模型调用 */
+export interface AiKnowledgePreviewPayload {
+  knowledgeIds: AiChatId[];
+  query: string;
+  topK?: number;
+  threshold?: number;
+  rerankModelKey?: string;
+  /** 是否返回召回链路调试信息；默认 false 时响应体与既有调用方逐位一致 */
+  includeTrace?: boolean;
+  /** 元数据过滤条件（可选）；只收窄当前可见文档范围，绝不放宽权限 */
+  metadataFilter?: AiMetadataFilter | null;
+  /** 半自动过滤的键集合（可选）；未列出的键不参与求值 */
+  metadataKeys?: null | string[];
+  /** 是否启用多查询扩展；仅在目标库开启库级开关时可用 */
+  enableQueryExpansion?: boolean;
+}
+
+/** 三路相似度分解；仅召回测试（includeTrace=true）返回 */
+export interface AiKnowledgeSimilarityBreakdown {
+  term: number;
+  vector: number;
+  hybrid: number;
+}
+
+/** 单条召回候选；坐标字段供原文定位与高亮使用 */
+export interface AiKnowledgePreviewItem {
+  knowledgeId: AiChatId;
+  knowledgeName: string;
+  documentId: AiChatId;
+  /** 知识库文档业务编码（KBDOC） */
+  documentCode: string;
+  fileName: string;
+  chunkId: AiChatId;
+  chunkNo: number;
+  snippet: string;
+  score: number;
+  /** 命中片段在原文中的起始字符偏移（用于引用定位） */
+  startPosition: number;
+  /** 命中片段在原文中的结束字符偏移（不含） */
+  endPosition: number;
+  /** 所属标题（结构化解析前为空） */
+  heading?: null | string;
+  /** 所属页码（分页格式；无分页概念时为空） */
+  page?: null | number;
+  /** 页内纵坐标（pt，左上原点 y 向下）；缺失时为 null */
+  top?: null | number;
+  /** 页内横坐标（pt）；缺失时为 null */
+  left?: null | number;
+  /** 命中高亮区间（相对 snippet）；无命中时为 null */
+  highlightRanges?: AiHighlightRange[] | null;
+  /** 三路相似度分解；仅 includeTrace=true 时返回 */
+  similarityBreakdown?: AiKnowledgeSimilarityBreakdown | null;
+}
+
+/** 单条召回通道的命中数；fallbackReason 非空表示该通道降级或未启用 */
+export interface AiKnowledgePreviewChannel {
+  channel: string;
+  hitCount: number;
+  fallbackReason?: null | string;
+}
+
+/** 单个后处理阶段的候选数变化；note 非空表示该阶段被跳过或降级 */
+export interface AiKnowledgePreviewStage {
+  stage: string;
+  before: number;
+  after: number;
+  note?: null | string;
+}
+
+/** 召回链路轨迹；仅 includeTrace=true 返回 */
+export interface AiKnowledgePreviewTrace {
+  channels: AiKnowledgePreviewChannel[];
+  stages: AiKnowledgePreviewStage[];
+  /** 粗排池大小；未进入粗排链路时缺省 */
+  coarseTopK?: null | number;
+  /** Knn 两段融合第二段的候选 ID 数；其他融合模式缺省 */
+  knnSecondPassIds?: null | number;
+  /** 词项相似度明细，键为分段 ID；非 Knn 模式缺省 */
+  termSimilarities?: null | Record<string, number>;
+}
+
+/** 召回测试结果 */
+export interface AiKnowledgePreviewResult {
+  items: AiKnowledgePreviewItem[];
+  elapsedMilliseconds: number;
+  /** 仅当请求带 includeTrace=true 时返回 */
+  trace?: AiKnowledgePreviewTrace | null;
+}
+
+/** 上传与召回测试的服务端下发限制（GET /ai/knowledge/limits） */
+export interface AiKnowledgeLimits {
+  maxDocumentBytes: number;
+  allowedExtensions: string[];
+  /** 明确不支持的音视频扩展名（后端下发，命中时给出专用文案） */
+  rejectedExtensions: string[];
+  /** 召回测试默认召回条数（后端单一来源下发，避免前端硬编码漂移） */
+  defaultTopK: number;
+  /** 召回测试默认相似度阈值 */
+  defaultThreshold: number;
+  /** 召回测试同查库数上限（后端单一来源下发，选择器提示与拒绝阈值共用） */
+  maxPreviewTargets: number;
 }
 
 /**

@@ -58,6 +58,8 @@ const {
   activeGroups,
   autoQuestionsModel,
   autoQuestionsOptions,
+  claimFilterModel,
+  claimFilterOptions,
   chunkingCustomized,
   chunkingTitle,
   currentRecord,
@@ -134,6 +136,8 @@ const title = computed(() =>
               v-model:vector-similarity-weight="formData.vectorSimilarityWeight"
               v-model:vector-only="vectorOnlyModel"
               v-model:rank-feature-enabled="rankFeatureModel"
+              v-model:claim-filter-enabled="claimFilterModel"
+              :claim-filter-options="claimFilterOptions"
               :customized="retrievalCustomized"
               :vector-only-options="vectorOnlyOptions"
               @restore="restoreRetrieval"

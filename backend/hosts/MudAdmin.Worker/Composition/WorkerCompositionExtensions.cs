@@ -10,6 +10,7 @@ using MudAdmin.Documents;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
 using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.Workflow;
 using MudAdmin.Persistence.FreeSql;
@@ -49,6 +50,8 @@ public static class WorkerCompositionExtensions
         services.AddMudAdminWorkflowModule(configuration);
         // 文档读者由模块内部装配（TryAddScoped 幂等），宿主不再重复注册
         services.AddMudAdminAiKnowledgeModule(configuration);
+        // 事件驱动索引派发：即时消费上传/导入/重跑产生的索引请求，Job 降为兜底
+        services.AddMudAdminAiKnowledgeIndexDispatcher();
         services.AddMudAdminAiEmbedding(configuration);
         services.AddMudAdminDocuments(configuration);
 

@@ -20,7 +20,7 @@ public sealed class IndexProgressReporterTests
     private static readonly DateTime Now = new(2026, 12, 16, 8, 0, 0, DateTimeKind.Utc);
     private readonly IAiKnowledgeIndexLeaseStore _leaseStore = Substitute.For<IAiKnowledgeIndexLeaseStore>();
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain",
-        10, 1, 1, Now.AddMinutes(5));
+        10, 1, 1, Now.AddMinutes(5), "run-1");
 
     [Fact]
     public void 进度计划应按配置权重折算阶段边界()
@@ -45,21 +45,21 @@ public sealed class IndexProgressReporterTests
     {
         var reporter = CreateReporter(new AiRagOptions());
         var plan = reporter.CreatePlan();
-        _leaseStore.IsCancelRequestedAsync(DocumentId, 1, Arg.Any<CancellationToken>()).Returns(false);
+        _leaseStore.IsCancelRequestedAsync(DocumentId, 1, _lease.RunId, Arg.Any<CancellationToken>()).Returns(false);
 
         await reporter.ReportEmbeddingProgressAsync(_lease, plan, 1, 2, CancellationToken.None);
 
-        await _leaseStore.Received(1).ReportIndexProgressAsync(DocumentId, 1, _lease.LeaseUntil,
+        await _leaseStore.Received(1).ReportIndexProgressAsync(DocumentId, 1, _lease.LeaseUntil, _lease.RunId,
             AiKnowledgeIndexProgress.StageEmbedding,
             plan.ChunkEnd + (int)Math.Round((plan.EmbedEnd - plan.ChunkEnd) * 0.5, MidpointRounding.AwayFromZero),
             Arg.Any<CancellationToken>());
-        await _leaseStore.Received(1).IsCancelRequestedAsync(DocumentId, 1, Arg.Any<CancellationToken>());
+        await _leaseStore.Received(1).IsCancelRequestedAsync(DocumentId, 1, _lease.RunId, Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task 取消检查只读仓储并在标志为真时抛取消控制流异常()
     {
-        _leaseStore.IsCancelRequestedAsync(DocumentId, 1, Arg.Any<CancellationToken>()).Returns(true);
+        _leaseStore.IsCancelRequestedAsync(DocumentId, 1, _lease.RunId, Arg.Any<CancellationToken>()).Returns(true);
         var reporter = CreateReporter(new AiRagOptions());
 
         await Assert.ThrowsAsync<IndexCanceledException>(() =>
@@ -72,8 +72,8 @@ public sealed class IndexProgressReporterTests
     public async Task 进度上报失败不应击穿索引()
     {
         var reporter = CreateReporter(new AiRagOptions());
-        _leaseStore.ReportIndexProgressAsync(Arg.Any<long>(), Arg.Any<int>(), Arg.Any<DateTime>(), Arg.Any<int>(),
-                Arg.Any<int>(), Arg.Any<CancellationToken>())
+        _leaseStore.ReportIndexProgressAsync(Arg.Any<long>(), Arg.Any<int>(), Arg.Any<DateTime>(), Arg.Any<string>(),
+                Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("db down")));
 
         await reporter.ReportProgressAsync(_lease, AiKnowledgeIndexProgress.StageParsing, 5,

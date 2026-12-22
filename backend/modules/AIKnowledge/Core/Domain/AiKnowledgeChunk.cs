@@ -34,6 +34,21 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>块级摘要列宽（一句话概述）；与 <c>ai_knowledge_chunk.summary</c> 对齐。</summary>
     public const int MaxSummaryLength = 512;
 
+    /// <summary>媒体引用 JSON 列宽；与 <c>ai_knowledge_chunk.media_refs_json</c> 对齐。</summary>
+    public const int MaxMediaRefsLength = 8_000;
+
+    /// <summary>切块来源列宽；与 <c>ai_knowledge_chunk.source_kind</c> 对齐。</summary>
+    public const int MaxSourceKindLength = 16;
+
+    /// <summary>切块来源：自动策略。</summary>
+    public const string SourceKindAuto = "auto";
+
+    /// <summary>切块来源：人工边界（manual 预设）。</summary>
+    public const string SourceKindManual = "manual";
+
+    /// <summary>切块来源：DSL 管线。</summary>
+    public const string SourceKindDsl = "dsl";
+
     /// <summary>语义来源：区域视觉描述（纯图形/空表/印章区域的占位块）。</summary>
     public const string SemanticSourceRegionDescription = "region_description";
 
@@ -119,6 +134,21 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// </summary>
     public string? Summary { get; set; }
 
+    /// <summary>
+    /// 切块来源：<see cref="SourceKindAuto"/> / <see cref="SourceKindManual"/> / <see cref="SourceKindDsl"/>；
+    /// 仅用于溯源与治理展示，不参与坐标契约。
+    /// </summary>
+    public string SourceKind { get; set; } = SourceKindAuto;
+
+    /// <summary>DSL 管线版本主键；自动切块为 <c>null</c>。</summary>
+    public long? PipelineVersionId { get; set; }
+
+    /// <summary>
+    /// 块级媒体引用 JSON（图片 UTF-16 偏移锚点 + OSS 缩略图键）；无媒体或未启用时为 <c>null</c>。
+    /// <para>媒体描述只参与关键词通道，不作为可引用正文（docs/PRD/RAG能力完善方案.md FR-A.4）。</para>
+    /// </summary>
+    public string? MediaRefsJson { get; set; }
+
     /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
@@ -129,7 +159,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         double? top = null, double? left = null,
         string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
         string? questions = null, string? semanticSource = null, string? semanticDescription = null,
-        string? summary = null)
+        string? summary = null, string? sourceKind = null, long? pipelineVersionId = null,
+        string? mediaRefsJson = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -187,9 +218,21 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             SemanticSource = Truncate(semanticSource, MaxSemanticSourceLength),
             SemanticDescription = Truncate(semanticDescription, MaxSemanticDescriptionLength),
             Summary = Truncate(summary, MaxSummaryLength),
+            SourceKind = NormalizeSourceKind(sourceKind),
+            PipelineVersionId = pipelineVersionId,
+            MediaRefsJson = Truncate(mediaRefsJson, MaxMediaRefsLength),
             Version = 1
         };
     }
+
+    /// <summary>把切块来源归一到已知取值；空白或未知值按自动策略处理。</summary>
+    private static string NormalizeSourceKind(string? sourceKind)
+        => sourceKind switch
+        {
+            SourceKindManual => SourceKindManual,
+            SourceKindDsl => SourceKindDsl,
+            _ => SourceKindAuto
+        };
 
     /// <summary>去掉首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? Truncate(string? value, int maxLength)

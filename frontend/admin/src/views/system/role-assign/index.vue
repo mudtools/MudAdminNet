@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { User } from '@/api/system/user/model';
+import type { SearchField } from '@/components/table';
 import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
@@ -30,6 +31,7 @@ import {
   UserAddOutlined,
   UserDeleteOutlined,
 } from '@antdv-next/icons';
+import { DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Empty, Popconfirm, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -45,6 +47,21 @@ const { t } = useI18n() as unknown as {
 const searchFormRef = ref<InstanceType<typeof SearchForm>>();
 
 const { hasAccessByCodes } = useAccess();
+
+/** 检索字段：关键词覆盖账号/昵称/手机号，与用户列表口径一致 */
+const fields: SearchField[] = [
+  {
+    label: 'pages.system.user.username',
+    name: 'userName',
+    placeholder: 'pages.system.roleAssign.keywordPlaceholder',
+  },
+  {
+    label: 'pages.system.user.status',
+    name: 'status',
+    type: 'select',
+    dict: DictEnum.SYS_NORMAL_DISABLE,
+  },
+];
 
 const roleId = ref('');
 const title = ref(t('pages.system.roleAssign.selectRole'));
@@ -224,7 +241,8 @@ onBeforeUnmount(() => {
       <SearchForm
         ref="searchFormRef"
         compact
-        :fields="[]"
+        :fields="fields"
+        :keyword="{ placeholder: 'pages.system.roleAssign.keywordPlaceholder' }"
         @submit="handleSearchSubmit"
         @reset="handleSearchReset"
       >

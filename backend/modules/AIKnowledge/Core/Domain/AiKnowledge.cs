@@ -90,6 +90,12 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级查询扩展模型键；null=取全局默认文本模型；不使用会话模型（预览链路无会话语义）。</summary>
     public string? QueryExpansionModelKey { get; set; }
 
+    /// <summary>库级 Claim Filter 开关；null=沿用全局默认（关闭）；纯问答期策略，不进 digest、不触发重建。</summary>
+    public bool? ClaimFilterEnabled { get; set; }
+
+    /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
+    public DateTime? LastFullRebuildAt { get; set; }
+
     /// <summary>新建知识库；校验名称、描述、模型标识与编码，初始版本为 1。</summary>
     public static AiKnowledge Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
@@ -292,6 +298,18 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
+    /// <summary>设置库级 Claim Filter 开关（null=沿用全局）；问答期策略，变更不触发重建。</summary>
+    public bool ChangeClaimFilter(bool? enabled)
+    {
+        if (enabled == ClaimFilterEnabled)
+        {
+            return false;
+        }
+
+        ClaimFilterEnabled = enabled;
+        return true;
+    }
+
     /// <summary>设置库级表格行粒度（null/0=关闭，自动整表）；合法区间 1–1000，变更必须触发整库重建。</summary>
     public bool ChangeTableRowsPerChunk(int? rows)
     {
@@ -381,6 +399,7 @@ public sealed class AiKnowledge : ConcurrencyEntity, IAggregateRoot
         ChangeRankFeature(settings.RankFeatureEnabled ?? false);
         var tableRowsChanged = ChangeTableRowsPerChunk(settings.TableRowsPerChunk);
         ChangeQueryExpansion(settings.QueryExpansionEnabled, settings.QueryExpansionModelKey);
+        ChangeClaimFilter(settings.ClaimFilterEnabled);
         ChangeDefaultOcrMode(settings.DefaultOcrMode);
         ChangeVisualModel(settings.VisualModelKey);
         return sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged

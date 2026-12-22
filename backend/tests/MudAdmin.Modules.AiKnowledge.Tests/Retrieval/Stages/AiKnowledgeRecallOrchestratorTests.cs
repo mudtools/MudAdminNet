@@ -77,7 +77,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
             EmptyRetryThresholdFactor = 1,
             EmptyRetryTopKFactor = 1
         };
-        var plan = CreatePlan(options, threshold: 0, topK: AiRagOptions.MaxRetrievalCandidates);
+        var plan = CreatePlan(options, threshold: 0, topK: options.MaxRetrievalCandidates);
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
@@ -121,6 +121,25 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         Assert.Empty(outcome.KeywordMatches);
         Assert.Contains(trace.Build().Channels,
             channel => channel.Channel == "keyword" && channel.FallbackReason == "关键词召回失败，已退化为纯向量检索");
+    }
+
+    [Fact]
+    public async Task 向量召回应按粗排池取数并记录到追踪()
+    {
+        var options = new AiRagOptions { HybridSearchEnabled = false, EmptyRetryEnabled = false };
+        var plan = CreatePlan(options, topK: 5);
+        var store = Substitute.For<IVectorStore>();
+        store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
+                Arg.Any<CancellationToken>())
+            .Returns([new AiVectorMatch("300", KnowledgeId, DocumentId, 300, 0.9)]);
+        var orchestrator = CreateOrchestrator(options, store: store);
+        var trace = new RetrievalTraceCollector();
+
+        await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
+
+        await store.Received(1).SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), 512,
+            Arg.Any<AiVectorFilter>(), Arg.Any<CancellationToken>());
+        Assert.Equal(512, trace.Build().CoarseTopK);
     }
 
     private static AiKnowledgeRecallOrchestrator CreateOrchestrator(AiRagOptions options,

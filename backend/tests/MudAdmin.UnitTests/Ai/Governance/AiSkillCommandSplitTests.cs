@@ -19,6 +19,7 @@ using MudAdmin.SharedKernel.Options;
 using MudAdmin.UnitTests.Testing;
 using MudAdmin.UnitTests.Testing.TestDoubles;
 
+using MudAdmin.SharedKernel.Domain;
 using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Governance;

@@ -73,7 +73,7 @@ public static class ApplicationExtensions
         services.TryAddScoped<IAiMemoryVectorSync, NullAiMemoryVectorSync>();
 
         // AI 资产关系端口的空实现：未装配持久化的宿主（DI 冒烟）同样要能解析命令/查询 Handler；
-        // 真实实现由 AddMudAdminAiAssets 以 AddScoped 追加注册，单注入解析取后者。
+        // 真实实现由 AddMudAdminAiAssets 以 RemoveAll 覆盖，保证单一有效描述符且不依赖注册顺序。
         services.TryAddScoped<System.Ports.IAiAgentSubAgentStore, System.AiAsset.NullAiAgentSubAgentStore>();
         services.TryAddScoped<System.Ports.IAiAgentSkillStore, System.AiAsset.NullAiAgentSkillStore>();
         services.TryAddScoped<MudAdmin.Api.Contracts.Ai.IAiKnowledgeBindingAuthorizer,

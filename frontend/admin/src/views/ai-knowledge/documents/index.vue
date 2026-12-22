@@ -6,9 +6,11 @@ import type { SummaryChip } from './composables/use-ops-summary';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { aiKnowledgeRebuildAllIndexes } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { Button, Modal, TabPane, Tabs } from 'antdv-next';
+import { useI18n } from '@mud/ui/locales';
+import { Button, message, Modal, TabPane, Tabs } from 'antdv-next';
 
 import DeadLetterTab from './components/dead-letter-tab.vue';
 import DocumentQueueTab from './components/document-queue-tab.vue';
@@ -132,6 +134,42 @@ async function refreshAll() {
   }
 }
 
+const rebuildSubmitting = ref(false);
+
+function confirmRebuildAll() {
+  const { t } = useI18n() as unknown as { t: (key: string) => string };
+  Modal.confirm({
+    content: t('pages.ai.knowledge.opsRebuildConfirmContent'),
+    okText: t('pages.ai.knowledge.confirmModify'),
+    title: t('pages.ai.knowledge.opsRebuildConfirmTitle'),
+    onOk: () => handleRebuildAll(),
+  });
+}
+
+async function handleRebuildAll() {
+  const { t } = useI18n() as unknown as { t: (key: string) => string };
+  rebuildSubmitting.value = true;
+  try {
+    const result = await aiKnowledgeRebuildAllIndexes();
+    batchResult.succeeded = result.succeeded ?? 0;
+    batchResult.failures = (result.failures ?? []).map((failure) => ({
+      documentId: String(failure.documentId),
+      reason: failure.reason,
+    }));
+    batchResult.title = t('pages.ai.knowledge.opsRebuildResultTitle');
+    batchResult.open = true;
+    await refreshAll();
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.batchReprocessFailed'),
+    );
+  } finally {
+    rebuildSubmitting.value = false;
+  }
+}
+
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   await Promise.all([
@@ -152,11 +190,14 @@ onUnmounted(() => {
   <Page :auto-content-height="true">
     <div class="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <OpsPageHeader
+        :can-rebuild="hasReprocessAccess"
         :refreshing="refreshing"
+        :rebuild-loading="rebuildSubmitting"
         :status="status"
         :status-groups="statusGroups"
         :status-open="statusOpen"
         @toggle-status="statusOpen = !statusOpen"
+        @rebuild="confirmRebuildAll"
         @refresh="refreshAll"
       />
 

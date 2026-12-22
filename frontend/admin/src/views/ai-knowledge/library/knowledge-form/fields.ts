@@ -31,6 +31,13 @@ export const PARENT_CHILD_OPTIONS = [
   { labelKey: 'pages.ai.knowledge.parentChildOff', value: 'off' },
 ] as const;
 
+/** Claim Filter 三态：null 表示沿用全局总开关（默认关闭） */
+export const CLAIM_FILTER_OPTIONS = [
+  { labelKey: 'pages.ai.knowledge.claimFilterInherit', value: 'inherit' },
+  { labelKey: 'pages.ai.knowledge.claimFilterOn', value: 'on' },
+  { labelKey: 'pages.ai.knowledge.claimFilterOff', value: 'off' },
+] as const;
+
 /** 纯向量三态：null 表示沿用全局混合检索开关 */
 export const VECTOR_ONLY_OPTIONS = [
   { labelKey: 'pages.ai.knowledge.vectorOnlyInherit', value: 'inherit' },
@@ -209,6 +216,18 @@ export const KNOWLEDGE_FIELDS: KnowledgeFieldDescriptor[] = [
     from: 'falseFallback',
     key: 'rankFeatureEnabled',
     payload: 'falseBoolean',
+    rebuild: false,
+    trackChange: true,
+  },
+  {
+    area: 'retrieval',
+    changeLabelKey: 'pages.ai.knowledge.claimFilterLabel',
+    changeOrder: 14,
+    countValue: 'self',
+    defaultValue: null,
+    from: 'nullFallback',
+    key: 'claimFilterEnabled',
+    payload: 'nullableBoolean',
     rebuild: false,
     trackChange: true,
   },

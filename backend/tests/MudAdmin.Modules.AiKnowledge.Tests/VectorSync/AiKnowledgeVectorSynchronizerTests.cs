@@ -140,7 +140,7 @@ public sealed class AiKnowledgeVectorSynchronizerTests
         var result = await _synchronizer.SynchronizeBatchAsync();
 
         Assert.Equal((0, 1), result);
-        await store.Received(VectorSyncRetryPolicy.MaxAttempts)
+        await store.Received(VectorSyncRetryPolicy.ResolveMaxAttempts(new AiRagOptions()))
             .UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
     }
 
@@ -187,14 +187,77 @@ public sealed class AiKnowledgeVectorSynchronizerTests
     [Fact]
     public void 退避时长应随尝试次数递增且带抖动()
     {
-        var first = VectorSyncRetryPolicy.GetDelay(1);
-        var second = VectorSyncRetryPolicy.GetDelay(2);
-        var third = VectorSyncRetryPolicy.GetDelay(3);
+        var first = VectorSyncRetryPolicy.GetDelay(1, 200);
+        var second = VectorSyncRetryPolicy.GetDelay(2, 200);
+        var third = VectorSyncRetryPolicy.GetDelay(3, 200);
 
         Assert.InRange(first.TotalMilliseconds, 160, 240);
         Assert.InRange(second.TotalMilliseconds, 640, 960);
         Assert.InRange(third.TotalMilliseconds, 2560, 3840);
     }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(5, 6)]
+    public void 总尝试次数应为首次加上配置的重试次数(int maxRetries, int expectedAttempts)
+        => Assert.Equal(expectedAttempts,
+            VectorSyncRetryPolicy.ResolveMaxAttempts(new AiRagOptions { VectorSyncMaxRetries = maxRetries }));
+
+    [Fact]
+    public async Task 重试次数为零时瞬时错误只应尝试一次()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new HttpRequestException("远端持续 503")));
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+        var synchronizer = CreateSynchronizer(new AiRagOptions
+        {
+            VectorSyncBatchSize = 1,
+            VectorSyncMaxRetries = 0
+        });
+
+        var result = await synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((0, 1), result);
+        await store.Received(1).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 重试次数应按配置驱动实际尝试次数()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new HttpRequestException("远端持续 503")));
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+        var synchronizer = CreateSynchronizer(new AiRagOptions
+        {
+            VectorSyncBatchSize = 1,
+            VectorSyncMaxRetries = 2,
+            VectorSyncRetryBaseMs = 1
+        });
+
+        var result = await synchronizer.SynchronizeBatchAsync();
+
+        Assert.Equal((0, 1), result);
+        await store.Received(3).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
+    }
+
+    private AiKnowledgeVectorSynchronizer CreateSynchronizer(AiRagOptions rag)
+        => new(_mediator, _resolver, _store, null, Options.Create(rag),
+            NullLogger<AiKnowledgeVectorSynchronizer>.Instance);
 
     private static AiVectorOutboxWork Work(bool requiresUpsert)
     {

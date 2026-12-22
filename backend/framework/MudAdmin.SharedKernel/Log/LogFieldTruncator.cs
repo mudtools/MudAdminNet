@@ -13,6 +13,14 @@ public static class LogFieldTruncator
             return text;
         }
 
-        return max <= 3 ? text[..max] : string.Concat(text.AsSpan(0, max - 3), "...");
+        // 切点若落在 surrogate pair 中间会撕裂 4 字节字符（emoji / CJK 扩展 B 生僻字），
+        // 回退一位保证边界落在码点起始，避免落库出现孤立代理对（UTF-8 编码后变 U+FFFD）。
+        var cut = max <= 3 ? max : max - 3;
+        if (cut > 0 && char.IsHighSurrogate(text[cut - 1]))
+        {
+            cut--;
+        }
+
+        return max <= 3 ? text[..cut] : string.Concat(text.AsSpan(0, cut), "...");
     }
 }

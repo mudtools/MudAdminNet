@@ -78,7 +78,7 @@ public sealed partial class AiKnowledgeRecallService(
         {
             var rag = ragOptions.Value;
             var limit = Math.Clamp(limitOverride ?? rag.HybridSearchCandidateLimit, 1,
-                AiRagOptions.MaxRetrievalCandidates);
+                rag.MaxRetrievalCandidates);
             var candidates = await keywordSearch.ListKeywordChunksAsync(knowledgeIds, tokens, limit * 2, question,
                 documentIds, timeoutToken);
             var ranked = AiKnowledgeKeywordSearch.Rank(candidates, tokens, limit, rag.KeywordChannelWeight);
