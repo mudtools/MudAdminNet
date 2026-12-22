@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLeaveStartRequest,
   calculateLeaveDays,
+  normalizeCalendarDate,
+  normalizeLeaveValues,
   parseLeaveId,
   toLeaveBusinessId,
 } from '../leave.js';
@@ -23,6 +25,34 @@ describe('共享请假纯函数', () => {
     expect(calculateLeaveDays('2026-03-10', '2026-03-10')).toBe(1);
     expect(calculateLeaveDays('2026-02-30', '2026-03-01')).toBeNull();
     expect(calculateLeaveDays('2026-03-10', '2026-03-09')).toBeNull();
+    expect(
+      calculateLeaveDays('2026-12-01T00:00:00.000', '2026-12-09T00:00:00.000'),
+    ).toBe(9);
+  });
+
+  it('服务端带时间的日期字符串收敛为日历日期', () => {
+    expect(normalizeCalendarDate('2026-12-01T00:00:00.000')).toBe('2026-12-01');
+    expect(normalizeCalendarDate('2026-12-01 08:30:00')).toBe('2026-12-01');
+    expect(normalizeCalendarDate('2026-12-01')).toBe('2026-12-01');
+    expect(normalizeCalendarDate('')).toBe('');
+    expect(normalizeCalendarDate(undefined)).toBe('');
+  });
+
+  it('业务标题与表单值使用规范日历日期', () => {
+    const leave: LeaveVO = {
+      endDate: '2026-12-09T00:00:00.000',
+      id: 12,
+      leaveDays: 9,
+      leaveType: '2',
+      startDate: '2026-12-01T00:00:00.000',
+    };
+    expect(buildLeaveStartRequest(leave, 'definition-1').businessTitle).toBe(
+      '请假申请 2026-12-01~2026-12-09',
+    );
+    expect(normalizeLeaveValues(leave)).toMatchObject({
+      startDate: '2026-12-01',
+      endDate: '2026-12-09',
+    });
   });
 
   it('发起请求绑定精确流程定义与设计修订号', () => {

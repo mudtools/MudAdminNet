@@ -72,6 +72,14 @@ export interface WorkflowTaskCardProjection {
   updateTime?: null | string;
 }
 
+/** 业务标题中由日期时间字段带入的 ISO 时间部分收敛为日历日期，兼容历史实例 */
+export function normalizeBusinessTitle(title?: null | string): string {
+  return (title ?? '').replace(
+    /(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?/g,
+    '$1',
+  );
+}
+
 /** 列表卡片使用的纯投影，不依赖日期库、字典或应用渲染器。 */
 export function projectWorkflowTaskCard(
   item: WorkflowListItem,
@@ -89,7 +97,7 @@ export function projectWorkflowTaskCard(
     nodeName: item.nodeName,
     // 展示真值在后端翻译（wf_business_status）；翻译缺失时不再本地复刻一份中文映射
     status: item.flowStatusName?.trim() || '未知状态',
-    title: item.businessTitle?.trim() || flowName,
+    title: normalizeBusinessTitle(item.businessTitle?.trim()) || flowName,
     unread,
     updateTime: item.updateTime,
   };

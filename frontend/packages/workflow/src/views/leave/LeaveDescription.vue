@@ -7,7 +7,11 @@ import { computed, watch } from 'vue';
 
 import { Alert, Descriptions, Empty, Spin } from 'antdv-next';
 
-import { getLeaveTypeLabel, parseLeaveId } from '../../core/index.js';
+import {
+  getLeaveTypeLabel,
+  normalizeCalendarDate,
+  parseLeaveId,
+} from '../../core/index.js';
 import { useWorkflowLeave } from '../composables/use-workflow-leave.js';
 import { useWorkflowContext } from '../context.js';
 
@@ -39,7 +43,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     {
       key: 'range',
       label: '请假日期',
-      content: `${value.startDate} 至 ${value.endDate}`,
+      content: `${normalizeCalendarDate(value.startDate)} 至 ${normalizeCalendarDate(value.endDate)}`,
     },
     { key: 'days', label: '请假天数', content: `${value.leaveDays} 天` },
     { key: 'reason', label: '请假事由', content: value.remark || '—' },
