@@ -255,6 +255,111 @@ public sealed class AiKnowledgeVectorSynchronizerTests
         await store.Received(3).UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task upsert成功应记录操作耗时()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.Equal((1, 0), await _synchronizer.SynchronizeBatchAsync());
+
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "vector_sync.duration");
+        Assert.Contains("operation=upsert", duration.Tags, StringComparison.Ordinal);
+        Assert.Contains("result=success", duration.Tags, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 瞬时重试应记录retry计数并最终成功()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        var failures = 2;
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => failures-- > 0
+                ? Task.FromException(new HttpRequestException("远端 503"))
+                : Task.CompletedTask);
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<MarkVectorUpsertedCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<PublishVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.Equal((1, 0), await _synchronizer.SynchronizeBatchAsync());
+
+        Assert.Equal(2d, metrics.Counters
+            .Where(item => item.Instrument == "vector_sync.retry.count"
+                && item.Tags.Contains("operation=upsert", StringComparison.Ordinal))
+            .Sum(item => item.Value));
+        Assert.DoesNotContain(metrics.Counters, item => item.Instrument == "vector_sync.failed.count");
+        Assert.Contains(metrics.Histograms, item =>
+            item.Instrument == "vector_sync.duration" && item.Tags.Contains("result=success"));
+    }
+
+    [Fact]
+    public async Task 永久失败应记录失败原因与耗时()
+    {
+        var work = Work(true);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.UpsertAsync(work.Target.Collection, work.Records, Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("PgVector 向量维度与目标集合不一致")));
+        _mediator.Send(Arg.Any<ClaimVectorOutboxCommand>(), Arg.Any<CancellationToken>()).Returns(work);
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorOutboxCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(work.Target, Arg.Any<CancellationToken>()).Returns(store);
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.Equal((0, 1), await _synchronizer.SynchronizeBatchAsync());
+
+        Assert.Contains(metrics.Counters, item =>
+            item.Instrument == "vector_sync.failed.count"
+            && item.Tags.Contains("operation=upsert", StringComparison.Ordinal)
+            && item.Tags.Contains("reason=permanent", StringComparison.Ordinal));
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "vector_sync.duration");
+        Assert.Contains("result=failed", duration.Tags, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 删除转死信应记录dead_letter计数()
+    {
+        var target = new AiVectorTargetSnapshot(500, 100, 200, 1, 1, "Fake", "collection", 2, "embedding");
+        var work = new AiVectorDeleteWork(700, 1, "owner", DateTime.UnixEpoch, target, ["v1"]);
+        var store = Substitute.For<IVectorStore>();
+        store.Provider.Returns("Fake");
+        store.DeleteByFilterAsync(Arg.Any<string>(), Arg.Any<AiVectorFilter>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("远端不可用")));
+        _mediator.Send(Arg.Any<ClaimVectorDeleteCommand>(), Arg.Any<CancellationToken>())
+            .Returns(ValueTask.FromResult<AiVectorDeleteWork?>(work));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<FailVectorDeleteCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult(true));
+        _resolver.ResolveAsync(target, Arg.Any<CancellationToken>()).Returns(store);
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.Equal((0, 1), await _synchronizer.CleanupBatchAsync());
+
+        Assert.Contains(metrics.Counters, item =>
+            item.Instrument == "vector_sync.dead_letter.count"
+            && item.Tags.Contains("operation=delete", StringComparison.Ordinal)
+            && item.Value == 1);
+    }
+
     private AiKnowledgeVectorSynchronizer CreateSynchronizer(AiRagOptions rag)
         => new(_mediator, _resolver, _store, null, Options.Create(rag),
             NullLogger<AiKnowledgeVectorSynchronizer>.Instance);

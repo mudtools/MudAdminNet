@@ -107,6 +107,70 @@ public sealed class AiKnowledgeIndexerTests
     }
 
     [Fact]
+    public async Task 成功索引应记录成功耗时()
+    {
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=success", duration.Tags, StringComparison.Ordinal);
+        Assert.Empty(metrics.Counters.Where(item => item.Instrument == "indexing.failed.count"));
+    }
+
+    [Fact]
+    public async Task 租约Attempts大于1应记录重试执行()
+    {
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(
+                new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 150,
+                    1, 2, Now.AddMinutes(5), "run-1")));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.retry.count" && item.Value == 1);
+    }
+
+    [Fact]
+    public async Task 瞬态故障应记录transient失败与耗时()
+    {
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<bool>(
+                new InvalidOperationException("Connection must be Open; current state is Broken")));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.failed.count"
+                && item.Tags.Contains("reason=transient", StringComparison.Ordinal));
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=transient", duration.Tags, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 向量阶段永久失败应记录embedding原因与failed耗时()
+    {
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
+            .Returns(new AiEmbeddingResult(ModelKey, 1,
+                Enumerable.Range(0, 1).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray()));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.failed.count"
+                && item.Tags.Contains("reason=embedding", StringComparison.Ordinal));
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=failed", duration.Tags, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 纯图形空区域应生成语义占位分段并对关键词回退向量化()
     {
         ///：空正文的 Figure 区域也要有可检索的分段，
