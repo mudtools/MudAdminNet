@@ -37,6 +37,8 @@ internal sealed partial class AiTurnToolsetBuilder(
         var toolBudget = new AiToolTurnBudget(settings.Tools);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
         var skillBudget = new AiSkillResourceTurnBudget(settings.Skill);
+        // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例
+        var retrievalLedger = new AiRetrievalLedger();
         var tools = new List<AITool>();
 
         var userId = currentUser.UserId ?? 0;
@@ -59,7 +61,8 @@ internal sealed partial class AiTurnToolsetBuilder(
             DocumentBudget = documentBudget,
             SkillResourceBudget = skillBudget,
             SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(StringComparer.Ordinal),
-            SkillGuidance = guidance
+            SkillGuidance = guidance,
+            Retrieval = retrievalLedger
         };
         // 每次尝试都是全新提案槽位：旧尝试的待确认动作不得漏到本次或运行票据上
         if (preparation.AutoRun is { } autoRun)
@@ -87,7 +90,13 @@ internal sealed partial class AiTurnToolsetBuilder(
                 preparation.Agent.RuntimeSkills,
                 ExcludeWriteTools: string.Equals(preparation.ChatMode, AiChatModes.Ask, StringComparison.Ordinal),
                 preparation.Agent.SkillRefs, subAgents, subContext, subAgentInvoker, toolScope,
-                AutoExecutableWriteTools: preparation.AutoRun?.AutoExecutableWriteTools);
+                AutoExecutableWriteTools: preparation.AutoRun?.AutoExecutableWriteTools,
+                Knowledge: preparation.Scope.Config,
+                KnowledgeIds: preparation.Scope.KnowledgeIds,
+                RetrievalMode: resolution.RetrievalMode,
+                AgenticDepth: resolution.AgenticDepth,
+                AgentId: preparation.Agent.AgentId,
+                AgentVersionId: preparation.Agent.AgentVersionId);
             var visibleTools = await toolCatalog.BuildTurnEntriesAsync(request, ct);
             // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
@@ -104,7 +113,8 @@ internal sealed partial class AiTurnToolsetBuilder(
             ToolScope = toolScope,
             ToolBudget = toolBudget,
             SubContext = subContext,
-            SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name)
+            SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
+            Retrieval = retrievalLedger
         });
     }
 
