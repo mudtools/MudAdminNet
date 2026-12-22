@@ -6,6 +6,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.TreeImport;
 
 using MudAdmin.UnitTests.Testing;
 
@@ -157,6 +158,40 @@ public class SysDeptTreeImportHandlerTests
         Assert.True(result.Success);
         Assert.Single(_repository.All);
         Assert.Equal("0", _repository.All[0].DelFlag);
+    }
+
+    [Fact]
+    public async Task 超过单批行数上限应结构化拒绝并定位首个超限行()
+    {
+        var text = string.Join('\n', Enumerable.Range(1, TreeImportLimits.MaxRows + 1)
+            .Select(number => $"D{number}"));
+
+        var result = await CreateHandler().Handle(
+            new ImportSysDeptTreeTextCommand(text), CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(TreeImportLimits.MaxRows + 1, result.TotalRows);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(TreeImportErrorCodes.TooManyRows, error.Code);
+        Assert.Equal(TreeImportLimits.MaxRows + 1, error.RowNumber);
+        Assert.Empty(_repository.All);
+    }
+
+    [Fact]
+    public async Task 停用父级的多个子节点应只报首个引用行()
+    {
+        _repository.Seed(SysDept.Create(0, "A", null, 1, null, null, null, null, "0"));
+        _repository.All[0].Status = SystemConstants.Disable;
+
+        var result = await CreateHandler().Handle(
+            new ImportSysDeptTreeTextCommand("X\nA/B\nA/C"), CancellationToken.None);
+
+        Assert.False(result.Success);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(TreeImportErrorCodes.ParentDisabled, error.Code);
+        // 首行合法但与错误无关；错误落在首个引用该父级的节点行（第 2 行）
+        Assert.Equal(2, error.RowNumber);
+        Assert.Single(_repository.All);
     }
 
     /// <summary>仅实现导入链路用到的成员，其余抛异常避免误用。</summary>

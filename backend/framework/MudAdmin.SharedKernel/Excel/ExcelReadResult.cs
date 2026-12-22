@@ -19,6 +19,9 @@ public sealed record ExcelRowError(int RowNumber, string? Column, string Message
 /// <typeparam name="T">导入行模型</typeparam>
 public sealed record ExcelReadResult<T>(IReadOnlyList<T> Rows, IReadOnlyList<ExcelRowError> Errors)
 {
-    /// <summary>参与解析的数据行总数（成功 + 失败）</summary>
-    public int Total => Rows.Count + Errors.Count;
+    /// <summary>
+    /// 参与解析的数据行总数（成功行 + 失败行，按行号去重）。
+    /// 同一行可能命中多个列错误，直接相加会重复计数；被适配器跳过的行也不在 <see cref="Rows"/> 中。
+    /// </summary>
+    public int Total => Rows.Count + Errors.Select(static error => error.RowNumber).Distinct().Count();
 }

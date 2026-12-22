@@ -253,6 +253,17 @@ async function chooseFile(wrapper: ReturnType<typeof mount>, name: string) {
   await input.trigger('change');
 }
 
+function resolveAt(
+  resolvers: Array<(value: ReturnType<typeof preview>) => void>,
+  index: number,
+) {
+  const resolver = resolvers[index];
+  if (!resolver) {
+    throw new Error(`未捕获第 ${index} 个解析请求`);
+  }
+  return resolver;
+}
+
 describe('树形批量导入弹窗', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -382,5 +393,126 @@ describe('树形批量导入弹窗', () => {
     expect(wrapper.text()).toContain('DATA_SCOPE_DENIED');
     expect(wrapper.emitted('reload')).toBeUndefined();
     expect(harness.close).not.toHaveBeenCalled();
+  });
+
+  it('旧解析响应不得覆盖较新的预览', async () => {
+    vi.useFakeTimers();
+    const resolvers: Array<(value: ReturnType<typeof preview>) => void> = [];
+    const api = adapter({
+      parseText: vi.fn(
+        () =>
+          new Promise<ReturnType<typeof preview>>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      ),
+    });
+    const wrapper = await mountModal(api);
+
+    await wrapper.find('.tab-header[data-index="1"]').trigger('click');
+    const textarea = wrapper.find('textarea');
+
+    await textarea.setValue('旧路径');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.parseText).toHaveBeenCalledTimes(1);
+
+    // 输入变化立即清空旧预览，并使在途请求失效
+    await textarea.setValue('新路径');
+    expect(wrapper.text()).not.toContain('解析预览');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.parseText).toHaveBeenCalledTimes(2);
+
+    resolveAt(
+      resolvers,
+      1,
+    )(
+      preview({
+        nodes: [
+          {
+            depth: 1,
+            isSupplement: false,
+            name: '新节点',
+            order: 1,
+            path: '新路径',
+            rowNumber: 1,
+          },
+        ],
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.text()).toContain('新节点');
+
+    // 旧响应迟归不得覆盖新预览
+    resolveAt(
+      resolvers,
+      0,
+    )(
+      preview({
+        nodes: [
+          {
+            depth: 1,
+            isSupplement: false,
+            name: '旧节点',
+            order: 1,
+            path: '旧路径',
+            rowNumber: 1,
+          },
+        ],
+      }),
+    );
+    await flushPromises();
+    expect(wrapper.text()).toContain('新节点');
+    expect(wrapper.text()).not.toContain('旧节点');
+  });
+
+  it('切换页签应作废旧通道的在途解析', async () => {
+    vi.useFakeTimers();
+    let resolveFirst: ((value: ReturnType<typeof preview>) => void) | undefined;
+    const api = adapter({
+      parseText: vi.fn(
+        () =>
+          new Promise<ReturnType<typeof preview>>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      ),
+    });
+    const wrapper = await mountModal(api);
+
+    await wrapper.find('.tab-header[data-index="1"]').trigger('click');
+    await wrapper.find('textarea').setValue('文本节点');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.parseText).toHaveBeenCalledTimes(1);
+
+    await wrapper.find('.tab-header[data-index="0"]').trigger('click');
+    resolveFirst?.(preview());
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('解析预览');
+  });
+
+  it('错误明细 CSV 应对含分隔符的单元格转义', async () => {
+    const api = adapter({
+      parseExcel: vi.fn(async () =>
+        preview({
+          errorCount: 1,
+          errors: [
+            {
+              code: 'DUPLICATE_IN_SHEET',
+              message: '含,逗号与"引号"的原因',
+              rowNumber: 2,
+            },
+          ],
+          validRows: 1,
+        }),
+      ),
+    });
+    const wrapper = await mountModal(api);
+
+    await chooseFile(wrapper, 'dept.xlsx');
+    await buttonByText(wrapper, '解析')?.trigger('click');
+    await flushPromises();
+    await buttonByText(wrapper, '下载错误明细')?.trigger('click');
+
+    const [content] = harness.downloadByData.mock.calls[0] as [string, string];
+    expect(content).toContain('"含,逗号与""引号""的原因"');
   });
 });
