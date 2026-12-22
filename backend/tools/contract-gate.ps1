@@ -34,7 +34,9 @@ try {
     }
 }
 finally {
-    Remove-Item Env:\MUDADMIN_CONTRACT_UPDATE -ErrorAction SilentlyContinue
+    if (Test-Path Env:\MUDADMIN_CONTRACT_UPDATE) {
+        Remove-Item Env:\MUDADMIN_CONTRACT_UPDATE -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host '== 架构守护：分层依赖 / 包引用 / 数据权限查询 ==' -ForegroundColor Cyan

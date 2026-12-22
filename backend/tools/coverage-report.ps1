@@ -49,14 +49,47 @@ if ($files.Count -eq 0) {
 # key = 程序集|文件|行号 → 是否命中；分支另记 key#branch|序号 → 是否命中
 $lineHits = @{}
 $branchHits = @{}
+$pathCache = @{}
+$backendRootPrefix = $backendRoot.Replace('\', '/').TrimEnd('/') + '/'
+
+# cobertura 的 <class filename> 相对于各测试套件自己的 <sources> 根目录，
+# 不同套件会产出 `MudAdmin.Domain/...` 与 `framework/MudAdmin.Domain/...` 两种写法，
+# 必须归一化为相对后端根目录的统一路径，否则同一源码行会按两个键重复统计。
+function Resolve-CanonicalFile([string]$fileName, [string[]]$sourceDirs, [string]$cacheKey) {
+    if ($pathCache.ContainsKey($cacheKey)) { return $pathCache[$cacheKey] }
+    $normalized = $fileName.Replace('\', '/')
+    $resolved = $normalized
+    foreach ($dir in $sourceDirs) {
+        $candidate = Join-Path $dir $normalized
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $full = [System.IO.Path]::GetFullPath($candidate).Replace('\', '/')
+            if ($full.StartsWith($backendRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $resolved = $full.Substring($backendRootPrefix.Length)
+            }
+            else {
+                $resolved = $full
+            }
+            break
+        }
+    }
+    if ($resolved.StartsWith('framework/', [System.StringComparison]::OrdinalIgnoreCase)) {
+        $resolved = $resolved.Substring('framework/'.Length)
+    }
+    $pathCache[$cacheKey] = $resolved
+    return $resolved
+}
 
 foreach ($file in $files) {
     [xml]$doc = Get-Content -Path $file.FullName -Raw
+    $sourceDirs = @($doc.SelectNodes("//*[local-name()='sources']/*[local-name()='source']") |
+            ForEach-Object { $_.InnerText.Trim() } |
+            Where-Object { $_ })
     foreach ($package in $doc.SelectNodes("//*[local-name()='packages']/*[local-name()='package']")) {
         $assembly = $package.GetAttribute('name')
         if ([string]::IsNullOrWhiteSpace($assembly)) { continue }
         foreach ($class in $package.SelectNodes(".//*[local-name()='class']")) {
-            $fileName = $class.GetAttribute('filename')
+            $rawFileName = $class.GetAttribute('filename')
+            $fileName = Resolve-CanonicalFile $rawFileName $sourceDirs "$($file.FullName)|$rawFileName"
             foreach ($line in $class.SelectNodes(".//*[local-name()='line']")) {
                 $number = $line.GetAttribute('number')
                 $key = "$assembly|$fileName|$number"
