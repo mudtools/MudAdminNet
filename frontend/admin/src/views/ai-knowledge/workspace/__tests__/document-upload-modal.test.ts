@@ -204,14 +204,18 @@ describe('知识库文档上传弹窗', () => {
     expect(state.clear).not.toHaveBeenCalled();
   });
 
-  it('预检拦截不支持的格式与超限文件，返回错误文案', async () => {
+  it('预检对音视频给出专用文案，并拦截不支持的格式与超限文件', async () => {
     state.limits.mockResolvedValue({
       allowedExtensions: ['.pdf'],
+      rejectedExtensions: ['.mp3', '.mp4'],
       maxDocumentBytes: 10,
     });
     mountModal();
     await flushPromises();
 
+    expect(state.shellProps.validate(file('a.mp4'))).toContain(
+      'pages.ai.knowledge.fileTypeAudioVideo',
+    );
     expect(state.shellProps.validate(file('a.txt'))).toContain(
       'pages.ai.knowledge.fileTypeUnsupported',
     );

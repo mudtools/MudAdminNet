@@ -10,11 +10,11 @@ public static class SchedulingExtensions
         IConfiguration configuration,
         params Assembly[] executorAssemblies)
     {
-        services.Configure<SchedulingOptions>(configuration.GetSection("Scheduling"));
+        services.Configure<MudAdmin.SharedKernel.Options.SchedulingOptions>(configuration.GetSection("Scheduling"));
         // 启动即校验 Cron/间隔/键唯一性
-        services.AddSingleton<IValidateOptions<SchedulingOptions>, SchedulingOptionsValidator>();
-        services.AddOptions<SchedulingOptions>().ValidateOnStart();
-        var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
+        services.AddSingleton<IValidateOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>, SchedulingOptionsValidator>();
+        services.AddOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>().ValidateOnStart();
+        var options = configuration.GetSection("Scheduling").Get<MudAdmin.SharedKernel.Options.SchedulingOptions>() ?? new MudAdmin.SharedKernel.Options.SchedulingOptions();
         // 连接串优先 Scheduling:ConnectionString，未配置回落业务库
         var (schedulerConnectionString, adoProvider) = SchedulingAdoStore.Resolve(options, configuration);
         // 无连接串时回退 RAMJobStore，保证安装向导可启动（安装后重启自动切 Ado）
@@ -22,7 +22,7 @@ public static class SchedulingExtensions
         // SQLite 不支持 Quartz clustered，强制单机
         var sqliteAdoStore = useAdoStore && string.Equals(adoProvider, "sqlite", StringComparison.OrdinalIgnoreCase);
         options.UseAdoStore = useAdoStore;
-        services.PostConfigure<SchedulingOptions>(configured =>
+        services.PostConfigure<MudAdmin.SharedKernel.Options.SchedulingOptions>(configured =>
         {
             configured.UseAdoStore = useAdoStore;
             configured.ConnectionString = schedulerConnectionString ?? string.Empty;
@@ -83,7 +83,7 @@ public static class SchedulingExtensions
         if (useAdoStore)
         {
             services.AddSingleton<IHostedService>(sp => new QuartzSchemaInitializer(
-                sp.GetRequiredService<IOptions<SchedulingOptions>>(),
+                sp.GetRequiredService<IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>>(),
                 sp.GetRequiredService<IConfiguration>(),
                 sp.GetRequiredService<ILogger<QuartzSchemaInitializer>>(),
                 sp.GetServices<SchedulerMirror>()));

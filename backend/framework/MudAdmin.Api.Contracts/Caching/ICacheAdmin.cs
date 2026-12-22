@@ -7,6 +7,7 @@ public sealed record CacheCommandStat(string Name, string Value);
 /// 缓存运维端口（监控能力：键枚举、库大小、INFO、命令统计）。
 /// 与 <see cref="ICacheStore"/> 分离：业务读写不应拿到键空间扫描能力，只有监控模块注入本端口。
 /// 实现位于 Infrastructure.Caching，契约层不暴露 Redis 客户端类型。
+/// 实现只允许发送 GodClassArchitectureTests 登记的白名单命令（INFO/DBSIZE/SCAN 与键读写），新增命令需先评审登记。
 /// </summary>
 public interface ICacheAdmin
 {

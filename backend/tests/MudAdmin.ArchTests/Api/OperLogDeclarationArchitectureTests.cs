@@ -55,6 +55,12 @@ public class OperLogDeclarationArchitectureTests
             // 操作日志需要登录用户上下文，且分享码/提取码不得进入运维日志。
             ["DocumentPublicShareController.Resolve"] = "匿名分享解析，访问审计由文档访问日志留存",
             ["DocumentPublicShareController.Content"] = "匿名分享内容读取，访问审计由文档访问日志留存",
+            // 树形批量导入的「解析预览」是高频只读探测：每次粘贴/选文件都会触发，
+            // 记录会淹没业务审计；确认导入（Import）仍逐次留痕。
+            ["SysDeptController.Parse"] = "导入解析预览为高频只读探测，不记审计流",
+            ["SysDeptController.ParseText"] = "导入解析预览为高频只读探测，不记审计流",
+            ["DocumentController.Parse"] = "导入解析预览为高频只读探测，不记审计流",
+            ["DocumentController.ParseText"] = "导入解析预览为高频只读探测，不记审计流",
         };
 
     /// <summary>
@@ -75,6 +81,12 @@ public class OperLogDeclarationArchitectureTests
             ["ResourceCodeController.EmailCode"] = "邮件验证码，高频匿名请求",
             // SSE 长连接：建连/断开不是查询语义，且连接期间可能持续数分钟到数小时。
             ["SseController.Connect"] = "SSE 长连接建连，非查询语义",
+            // 树形批量导入模板下载/底稿导出是准备阶段的工具型下载，不改变任何业务状态；
+            // 真正需要留痕的确认导入（Import）仍按写操作逐次记录。
+            ["SysDeptController.ImportTemplate"] = "导入模板下载为工具型下载，不记审计流",
+            ["SysDeptController.TreeTemplate"] = "部门树底稿导出为工具型下载，不记审计流",
+            ["DocumentController.ImportTemplate"] = "导入模板下载为工具型下载，不记审计流",
+            ["DocumentController.TreeTemplate"] = "分类树底稿导出为工具型下载，不记审计流",
         };
 
     [Theory]

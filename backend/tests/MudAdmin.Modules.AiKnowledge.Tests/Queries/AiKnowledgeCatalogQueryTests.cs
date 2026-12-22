@@ -14,7 +14,6 @@ using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
@@ -35,7 +34,7 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<ResourceGrant>();
         }), _dbPath, overwrite: true);
@@ -79,7 +78,7 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         var knowledgeId = await SeedKnowledgeAsync(1);
         await SeedDocumentsAsync(knowledgeId, 60);
 
-        var knowledge = await _fsql.Select<AiKnowledgeRow>().FirstAsync();
+        var knowledge = await _fsql.Select<AiKnowledgeBase>().FirstAsync();
         var store = Substitute.For<Application.Ports.IAiKnowledgeStore>();
         store.GetAsync(knowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         var handler = new GetAiKnowledgeCatalogDocumentsQueryHandler(_fsql,
@@ -141,7 +140,7 @@ public sealed class AiKnowledgeCatalogQueryTests : IDisposable
         long firstId = 0;
         var rows = Enumerable.Range(1, count).Select(index =>
         {
-            var knowledge = AiKnowledgeRow.Create($"知识库{index:D3}", null, "embedding", OwnerId,
+            var knowledge = AiKnowledgeBase.Create($"知识库{index:D3}", null, "embedding", OwnerId,
                 $"T{Guid.NewGuid():N}");
             knowledge.Id = 1000 + index;
             if (index == 1)

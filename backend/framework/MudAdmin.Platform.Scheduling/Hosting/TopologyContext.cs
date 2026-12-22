@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 internal sealed record TopologyContext(
     IScheduler Scheduler,
     IJobExecutorRegistry Registry,
-    SchedulingOptions Scheduling,
+    MudAdmin.SharedKernel.Options.SchedulingOptions Scheduling,
     TimeZoneInfo CronZone,
     ILogger Logger,
     IReadOnlyCollection<string>? ScopeExecutorNames);

@@ -28,6 +28,7 @@ public static class IdentityServiceCollectionExtensions
         services.Configure<JwtOptions>(configuration.GetSection("Jwt"));
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IUserSessionManager, UserSessionManager>();
+        services.AddScoped<IRequestUserResolver, RequestUserResolver>();
 
         // 登录策略与用户装配
         services.Configure<AuthOptions>(configuration.GetSection("Auth"));

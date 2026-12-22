@@ -35,7 +35,20 @@ export interface AiAgentKnowledgeConfig {
   rerankModelKey?: null | string;
   threshold: number;
   topK: number;
+  /**
+   * 检索模式：prefetch 准备阶段单次预注入（现状）/ agentic 检索工具化多步检索。
+   * 缺省 prefetch；运行期受部署开关 Ai:Rag:AgenticRetrievalEnabled 总闸约束。
+   */
+  retrievalMode?: AiRetrievalMode | null;
+  /** Agentic 检索深度 low/medium/high，缺省 medium，仅 agentic 模式生效 */
+  agenticDepth?: AiAgenticDepth | null;
 }
+
+/** 检索模式（与后端 AiRetrievalModes 对齐） */
+export type AiRetrievalMode = 'agentic' | 'prefetch';
+
+/** Agentic 检索深度（与后端 AiAgenticDepths 对齐） */
+export type AiAgenticDepth = 'high' | 'low' | 'medium';
 
 export type AiAgentPublishIssueLevel = 'blocking' | 'warning';
 

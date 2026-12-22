@@ -23,14 +23,9 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
         var (server, databaseIndex) = Target;
         var limit = maxKeys ?? options.CurrentValue.MonitorScanMaxKeys;
         var keys = new List<string>();
-        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200)
-                           .WithCancellation(ct))
+        await foreach (var key in RedisKeyScan.EnumerateAsync(server, databaseIndex, pattern, limit, ct))
         {
             keys.Add(key.ToString());
-            if (keys.Count >= limit)
-            {
-                break;
-            }
         }
         return keys;
     }
@@ -110,27 +105,11 @@ public sealed class RedisCacheAdmin(IConnectionMultiplexer connection, IOptionsM
         => await LazyConnection.GetDatabase(connection, options.CurrentValue.Database)
             .KeyDeleteAsync(key).WaitAsync(ct);
 
-    public async Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default)
+    public Task<long> RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
         var (server, databaseIndex) = Target;
-        var database = server.Multiplexer.GetDatabase(databaseIndex);
-        long removed = 0;
-        var batch = new List<RedisKey>(256);
-        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200)
-                           .WithCancellation(ct))
-        {
-            batch.Add(key);
-            if (batch.Count >= 256)
-            {
-                removed += await database.KeyDeleteAsync([.. batch]).WaitAsync(ct);
-                batch.Clear();
-            }
-        }
-        if (batch.Count > 0)
-        {
-            removed += await database.KeyDeleteAsync([.. batch]).WaitAsync(ct);
-        }
-        return removed;
+        // SCAN 分页 + 批量删除与业务端口共用 RedisKeyScan，仅返回值语义不同（计数 vs 丢弃）
+        return RedisKeyScan.DeleteAllAsync(server, databaseIndex, pattern, ct);
     }
 
     /// <summary>从 "calls=12,usec=34,usec_per_call=2.8" 中截取数值</summary>

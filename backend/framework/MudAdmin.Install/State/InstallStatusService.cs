@@ -247,7 +247,15 @@ public sealed partial class InstallStatusService(
         }
 
         var reloaded = await reloader.ReloadAsync(cancellationToken);
-        return reloaded is { Success: true, ConfigurationReloaded: true, DatabaseReady: true, CacheReady: true };
+        // 订阅处理器未就绪不算"已应用"：降级状态下把已安装标记打回安装向导，避免监控/推送静默不可用
+        return reloaded is
+        {
+            Success: true,
+            ConfigurationReloaded: true,
+            DatabaseReady: true,
+            CacheReady: true,
+            CacheHandlersReady: true
+        };
     }
 
     private async Task<bool> IsInstalledDatabaseMissingAsync(DbSpec spec, CancellationToken cancellationToken)

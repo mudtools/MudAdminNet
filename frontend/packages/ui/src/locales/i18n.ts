@@ -170,11 +170,9 @@ function createLocaleRuntime(
     await Promise.all([loadAntdLocale(lang), loadDayjsLocale(lang)]);
   }
 
-  async function loadMessagesWithThirdParty(lang: SupportedLanguagesType) {
-    const [appLocaleMessages] = await Promise.all([
-      getLocaleMessages(lang),
-      loadThirdPartyMessage(lang),
-    ]);
+  /** 默认语言包实现；第三方组件库语言由 `loadLocaleMessages` 统一联动，端侧自定义 `loadMessages` 不会丢失。 */
+  async function loadDefaultMessages(lang: SupportedLanguagesType) {
+    const appLocaleMessages = await getLocaleMessages(lang);
     return appLocaleMessages?.default;
   }
 
@@ -188,14 +186,17 @@ function createLocaleRuntime(
       i18n.global.setLocaleMessage(lang, message.default);
     }
 
-    const mergeMessage = await loadMessages(lang);
+    const [mergeMessage] = await Promise.all([
+      loadMessages(lang),
+      loadThirdPartyMessage(lang),
+    ]);
     i18n.global.mergeLocaleMessage(lang, mergeMessage);
     return setI18nLanguage(lang);
   }
 
   async function setupCoreI18n(app: App, options: LocaleSetupOptions = {}) {
     const { defaultLocale = 'zh-CN' } = options;
-    loadMessages = options.loadMessages || loadMessagesWithThirdParty;
+    loadMessages = options.loadMessages || loadDefaultMessages;
     app.use(i18n);
     await loadLocaleMessages(defaultLocale);
     i18n.global.setMissingHandler((locale, key) => {

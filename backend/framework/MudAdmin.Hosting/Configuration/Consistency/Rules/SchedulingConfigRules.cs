@@ -40,6 +40,24 @@ internal sealed class SchedulingConfigRules : IConfigConsistencyRule
                     "Scheduling:EnableClustering=true 但 AdoJobStore 使用 SQLite（Quartz 禁止 SQLite 集群模式）：已按单机调度启动，多实例请改用 MySQL/PostgreSQL"));
             }
         }
+
+        // 合并执行端（声明 SchedulingAi 切片节的宿主）：两切片 JobStore 模式必须同值。
+        // 不一致时 Job 切片落 AdoJobStore 而 Ai 切片只在内存里，管理端镜像读不到 Ai 触发器，
+        // 调度中心把 AI 任务降级展示为「仅手动」且触发/暂停不生效，AI 任务调度随执行端重启丢失。
+        if (context.GetSection("SchedulingAi").Exists())
+        {
+            var jobAdo = context.GetValue("Scheduling:UseAdoStore", false);
+            var aiAdo = context.GetValue("SchedulingAi:UseAdoStore", false);
+            if (jobAdo != aiAdo)
+            {
+                var level = HostEnvironmentNames.IsDevelopmentLike(context.EnvironmentName)
+                    ? ConfigIssueLevel.Warning
+                    : ConfigIssueLevel.Error;
+                issues.Add(new ConfigIssue(level,
+                    $"SchedulingAi:UseAdoStore={aiAdo} 与 Scheduling:UseAdoStore={jobAdo} 不一致：合并执行端两个切片的 JobStore 模式必须同值，请显式声明 SchedulingAi:UseAdoStore（连接串缺失时自动回落 RAMJobStore）"));
+            }
+        }
+
         if (context.GetValue("Scheduling:Broadcast:Transport", "InProcess") is var transport
             && string.Equals(transport, "RabbitMQ", StringComparison.OrdinalIgnoreCase))
         {

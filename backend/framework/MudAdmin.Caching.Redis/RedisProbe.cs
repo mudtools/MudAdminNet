@@ -34,22 +34,54 @@ public static class RedisProbe
         return new RedisProbeResult(true, "连接成功", $"响应耗时 {stopwatch.ElapsedMilliseconds} ms", null, "ok");
     }
 
-    /// <summary>把连接异常归类为安装向导可展示的 category/message/advice（文案与历史实现一致）。</summary>
+    /// <summary>
+    /// 把连接异常归类为安装向导可展示的 category/message/advice（文案与历史实现一致）。
+    /// 优先按 StackExchange.Redis 异常类型分流（文案随版本变化，类型稳定），文本关键词只作兜底。
+    /// </summary>
     public static RedisProbeResult Classify(Exception exception)
+    {
+        if (exception is RedisServerException || exception.InnerException is RedisServerException)
+        {
+            // 服务端明确应答（NOAUTH / WRONGPASS）：文案异常时也不误判为网络问题
+            return AuthFailure;
+        }
+
+        if (exception is RedisConnectionException or RedisTimeoutException
+            || exception.InnerException is RedisConnectionException or RedisTimeoutException)
+        {
+            return NetworkFailure;
+        }
+
+        return ClassifyByText(exception);
+    }
+
+    private static RedisProbeResult ClassifyByText(Exception exception)
     {
         var text = (exception.Message + " " + exception.InnerException?.Message).ToLowerInvariant();
 
-        if (text.Contains("password") || text.Contains("authentication") || text.Contains("wrongpass") || text.Contains("auth"))
+        if (AuthKeywords.Any(keyword => text.Contains(keyword, StringComparison.Ordinal)))
         {
-            return new RedisProbeResult(false, "缓存密码不正确", null, "请核对缓存密码；没有密码时请留空。", "auth");
+            return AuthFailure;
         }
-        if (text.Contains("timeout") || text.Contains("timed out") || text.Contains("unable to connect")
-            || text.Contains("connection refused") || text.Contains("no such host") || text.Contains("socket"))
+        if (NetworkKeywords.Any(keyword => text.Contains(keyword, StringComparison.Ordinal)))
         {
-            return new RedisProbeResult(false, "无法连接缓存服务", null,
-                "请检查主机、端口、防火墙，并确认缓存服务已启动。", "network");
+            return NetworkFailure;
         }
-        return new RedisProbeResult(false, "缓存连接失败", null,
-            "请检查连接信息后重试；缓存不可用时系统无法登录。", "internal");
+        return InternalFailure;
     }
+
+    private static readonly string[] AuthKeywords =
+        ["password", "authentication", "wrongpass", "noauth", "sent auth", "invalid username"];
+
+    private static readonly string[] NetworkKeywords =
+        ["timeout", "timed out", "unable to connect", "connection refused", "no such host", "socket"];
+
+    private static RedisProbeResult AuthFailure =>
+        new(false, "缓存密码不正确", null, "请核对缓存密码；没有密码时请留空。", "auth");
+
+    private static RedisProbeResult NetworkFailure =>
+        new(false, "无法连接缓存服务", null, "请检查主机、端口、防火墙，并确认缓存服务已启动。", "network");
+
+    private static RedisProbeResult InternalFailure =>
+        new(false, "缓存连接失败", null, "请检查连接信息后重试；缓存不可用时系统无法登录。", "internal");
 }

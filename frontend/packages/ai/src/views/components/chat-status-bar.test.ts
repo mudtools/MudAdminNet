@@ -87,4 +87,25 @@ describe('ChatStatusBar 展示与交互', () => {
     const wrapper = mountBar({ phases: ['正在检索知识库'] });
     expect(wrapper.find('button[aria-label="关闭提示"]').exists()).toBe(false);
   });
+
+  it('检索轮次与工具耗时同屏呈现（Agentic 阶段条）', async () => {
+    const wrapper = mountBar({
+      notice: '检索中（第 1 轮）',
+      phases: [
+        '正在调用「知识检索」',
+        '检索中（第 1 轮）',
+        '知识检索完成（120ms）',
+      ],
+    });
+    // 主行显示最高优先级的轮次提示；同一文案在时间线里去重
+    expect(wrapper.text()).toContain('检索中（第 1 轮）');
+    expect(wrapper.text()).toContain('展开（3）');
+
+    await wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('展开'))
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('正在调用「知识检索」');
+    expect(wrapper.text()).toContain('知识检索完成（120ms）');
+  });
 });

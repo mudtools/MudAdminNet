@@ -24,7 +24,21 @@ public sealed class WorkflowStartContextLoader(
     internal async Task<WorkflowStartPlan> LoadHumanStartPlanAsync(FlowStartBo bo,
         WorkflowFormStartPreparation? preparation, CancellationToken ct)
     {
-        using var _ = WorkflowTelemetry.StartActivity("workflow.instance.start", bo.BusinessId);
+        using var activity = WorkflowTelemetry.StartActivity("workflow.instance.start", bo.BusinessId);
+        try
+        {
+            return await LoadHumanStartPlanCoreAsync(bo, preparation, ct);
+        }
+        catch (Exception ex)
+        {
+            WorkflowTelemetry.MarkFailed(activity, ex, ct);
+            throw;
+        }
+    }
+
+    private async Task<WorkflowStartPlan> LoadHumanStartPlanCoreAsync(FlowStartBo bo,
+        WorkflowFormStartPreparation? preparation, CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(bo.BusinessId))
         {
             throw new DomainException("业务id不能为空");

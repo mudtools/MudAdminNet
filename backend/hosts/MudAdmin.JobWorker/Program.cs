@@ -1,6 +1,5 @@
-using System.Globalization;
-
 using MudAdmin.Application;
+using MudAdmin.Application.System.AiSkills;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
@@ -20,9 +19,6 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 
-using Serilog;
-using Serilog.Events;
-
 // 执行端组合根：不加载 Identity / Documents / Ai（缺失端口由 Hosting Null 兜底）；Outbox 中继由 Api 独占
 ConsoleEncoding.EnsureUtf8();
 var builder = Host.CreateApplicationBuilder(args);
@@ -33,21 +29,8 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetInstallConfigFileOverride());
 
-// Serilog：sink 与保留期由代码固定；级别经 LoggingLevelBridge 从 Logging:LogLevel 映射
-builder.Services.AddSerilog((services, cfg) =>
-{
-    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
-    cfg.Enrich.FromLogContext()
-        .Enrich.With<TraceIdEnricher>()
-        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-        .WriteTo.File("logs/worker-.log", formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-        .WriteTo.File("logs/worker-error-.log",
-            restrictedToMinimumLevel: LogEventLevel.Error,
-            formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day,
-            retainedFileCountLimit: 30);
-});
+// Serilog：sink 与保留期由共享装配固定；级别经 LoggingLevelBridge 从 Logging:LogLevel 映射
+builder.AddMudAdminSerilogLogging("worker");
 
 // 容器门禁：构建期 + 作用域校验
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
@@ -96,6 +79,9 @@ builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAs
 
 // AI 资产端口：技能回收任务依赖；执行端不参与安装期补种，用空种子包
 builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
+
+// 技能回收执行器直连回收服务（不经 Mediator）：依赖 AI 资产仓储与对象存储端口，须在本装配之后注册
+builder.Services.AddScoped<AiSkillStorageRecycler>();
 
 builder.Services.AddMudAdminStorage(builder.Configuration);
 

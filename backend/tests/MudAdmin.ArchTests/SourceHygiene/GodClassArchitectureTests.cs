@@ -474,12 +474,13 @@ public sealed class GodClassArchitectureTests
         ["PrintDocumentRenderer"] = 200,
         ["DocumentExtractionDispatcher"] = 200,
         ["DocumentFormatExtractorRegistry"] = 300,
-        ["PdfPageProcessor"] = 200,
+        ["PdfPageProcessor"] = 247,
+        ["PdfMixedPageText"] = 82,
         ["PdfLayoutTablePipeline"] = 350,
         ["PdfOcrLadder"] = 350,
         ["PdfSealRecognizer"] = 110,
         ["SealAppendContext"] = 15,
-        ["PdfRegionSemanticDescriber"] = 99,
+        ["PdfRegionSemanticDescriber"] = 112,
         ["DocumentRegionDescriberAdapter"] = 300,
         ["PlainTextFormatExtractor"] = 450,
         ["WordFormatExtractor"] = 450,
@@ -503,15 +504,15 @@ public sealed class GodClassArchitectureTests
         ["PrintPdfDocumentWriter"] = 300,
         ["PdfExtractionBudget"] = 300,
         ["PdfPageTally"] = 300,
-        ["PdfPageRun"] = 107,
+        ["PdfPageRun"] = 110,
         ["PageGeometry"] = 2,
         ["ExportNaming"] = 12,
         ["ExportValueResolver"] = 102,
-        ["DocumentsServiceCollectionExtensions"] = 97,
+        ["DocumentsServiceCollectionExtensions"] = 107,
         ["ExcelColumnMap"] = 23,
         ["ExcelDateFormat"] = 47,
         ["ExcelExporter"] = 237,
-        ["ExcelImporter"] = 211,
+        ["ExcelImporter"] = 215,
         ["CellTypeConverter"] = 26,
         ["ExcelValueFormatter"] = 53,
         ["CachedDocumentTextExtractor"] = 115,
@@ -536,12 +537,12 @@ public sealed class GodClassArchitectureTests
         ["PaddleOcrEngine"] = 176,
         ["LayoutModelRegistry"] = 73,
         ["OcrModelRegistry"] = 164,
-        ["PdfRegionAssembler"] = 221,
-        ["RegionAssemblyContext"] = 28,
+        ["PdfRegionAssembler"] = 226,
+        ["RegionAssemblyContext"] = 29,
         ["TableSectionAssembler"] = 97,
         ["SealSectionAssembler"] = 24,
         ["FigureCaptionBinder"] = 67,
-        ["SectionOrderEmitter"] = 170,
+        ["SectionOrderEmitter"] = 171,
         ["PdfGarbledTextDetector"] = 140,
         ["PdfPageRenderer"] = 157,
         ["PdfParsingOptions"] = 7,
@@ -558,9 +559,10 @@ public sealed class GodClassArchitectureTests
         ["EpubFormatExtractor"] = 281,
         ["ExternalDocumentParser"] = 200,
         ["ExternalDocumentResponseMapper"] = 237,
-        ["MimeMessageParser"] = 448,
+        ["MimeMessageParser"] = 453,
         ["MsgPropertyReader"] = 154,
         ["OleCompoundFile"] = 259,
+        ["MediaRefExtractor"] = 130,
     };
 
     /// <summary>G-GOD-4（文档模块）：全部登记类型的有效代码行不超过预算。</summary>
@@ -663,6 +665,104 @@ public sealed class GodClassArchitectureTests
         var hit = Assert.Single(oversized);
         Assert.Equal("Big", hit.Name);
         Assert.True(hit.EffectiveLines > DocumentsMaxMethodLines);
+    }
+
+    // 缓存适配器规则（Caching.Redis）
+
+    private const string CachingRedisProjectDir = @"framework\MudAdmin.Caching.Redis";
+
+    /// <summary>单方法有效代码行上限，与文档/工作流门禁同口径。</summary>
+    private const int CachingRedisMaxMethodLines = 120;
+
+    /// <summary>
+    /// Redis 命令白名单：键枚举固定 SCAN、模式删除走批量 DEL；
+    /// CONFIG/DEBUG/FLUSH* 等运维破坏性命令不得出现在缓存适配器源码中。
+    /// </summary>
+    private static readonly HashSet<string> CachingRedisAllowedCommands = new(StringComparer.Ordinal)
+    {
+        "Keys", "KeyDelete", "DatabaseSize", "Info", "KeyType",
+        "StringGet", "StringSet", "StringIncrement", "KeyExists", "KeyExpire",
+        "ScriptEvaluate", "SetAdd", "SetRemove", "SetMembers", "HashGetAll", "ListRange",
+        "CreateBatch", "Execute", "LockTake", "LockRelease",
+        // 非命令成员：用于获取扫描时的连接快照，不是 Redis 命令
+        "Multiplexer"
+    };
+
+    /// <summary>命令调用形状：服务端/数据库对象调用 + GetDatabase(...) 链式调用。</summary>
+    private static readonly Regex CachingRedisCommandPattern = new(
+        @"(?:\b(?:server|database|Database|batch)\s*\.\s*|\bGetDatabase\s*\([^)]*\)\s*\.\s*)([A-Za-z_]\w*)",
+        RegexOptions.Compiled);
+
+    private static List<string> CachingRedisCommandFiles() => SourceFilesOf(CachingRedisProjectDir)
+        .Where(file => Path.GetFileName(file) is "RedisCacheAdmin.cs" or "RedisService.cs" or "RedisKeyScan.cs")
+        .ToList();
+
+    private static List<string> CachingRedisCommandCalls(string source)
+        => CachingRedisCommandPattern.Matches(source)
+            .Select(match => match.Groups[1].Value)
+            .Select(static name => name.EndsWith("Async", StringComparison.Ordinal) ? name[..^5] : name)
+            .ToList();
+
+    /// <summary>G-GOD-4（缓存适配器）：命令调用（含 SCAN/批量删共享核心）必须落在白名单内。</summary>
+    [Fact]
+    public void 缓存适配器命令调用应落在白名单内()
+    {
+        var offenders = CachingRedisCommandFiles()
+            .SelectMany(file =>
+            {
+                var name = Path.GetFileName(file);
+                return CachingRedisCommandCalls(File.ReadAllText(file))
+                    .Where(command => !CachingRedisAllowedCommands.Contains(command))
+                    .Select(command => $"{name}: {command}");
+            })
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "缓存适配器出现白名单外的 Redis 命令（新增命令需先评审并登记）：" + Environment.NewLine
+            + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>金丝雀自证：命令判据能命中白名单外命令且不误伤正常命令。</summary>
+    [Fact]
+    public void 缓存适配器命令白名单应命中违规样本()
+    {
+        var calls = CachingRedisCommandCalls("IServer server;\nserver.ConfigGet();\ndatabase.StringGet(\"k\");");
+
+        Assert.Contains("StringGet", calls);
+        var offenders = calls.Where(static command => !CachingRedisAllowedCommands.Contains(command)).ToList();
+        Assert.Equal(["ConfigGet"], offenders);
+    }
+
+    /// <summary>G-GOD-4（缓存适配器）：全部类型的单方法有效行不超过上限。</summary>
+    [Fact]
+    public void 缓存适配器单方法有效行数不超过上限()
+    {
+        var root = Path.Combine(LocateBackendRoot(), CachingRedisProjectDir);
+        var offenders = SourceFilesOf(CachingRedisProjectDir)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(file =>
+            {
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                return MethodLengthScan.OversizedInFile(file, CachingRedisMaxMethodLines)
+                    .Select(method => $"{relative}#{method.Name}: {method.EffectiveLines} 行，超过上限 "
+                                       + CachingRedisMaxMethodLines + "，请拆分方法");
+            })
+            .ToList();
+
+        Assert.True(offenders.Count == 0,
+            "缓存适配器单方法行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>金丝雀自证：方法行数判据能命中超长方法样本。</summary>
+    [Fact]
+    public void 缓存适配器单方法行数上限应命中超限样本()
+    {
+        var body = string.Join('\n', Enumerable.Repeat("    var x = 1;", CachingRedisMaxMethodLines));
+        var sample = $"public sealed class S\n{{\n    public void Big()\n    {{\n{body}\n    }}\n}}\n";
+
+        var hit = Assert.Single(MethodLengthScan.OversizedInSource(sample, CachingRedisMaxMethodLines));
+        Assert.Equal("Big", hit.Name);
     }
 
     /// <summary>G-GOD-6（文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>

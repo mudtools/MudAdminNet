@@ -399,6 +399,113 @@ describe('useAiChat', () => {
     expect(chat.notice.value).toBe('');
   });
 
+  it('Agentic 检索工具调用应累加轮次并同步一次性提示', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在调用「知识检索」',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_result',
+        phaseText: '知识检索完成（120ms）',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在调用「知识精读」',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_result',
+        phaseText: '知识精读完成（80ms）',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('复合问题');
+
+    // 时间线既保留工具调用与耗时，也叠加「检索中（第 N 轮）」
+    expect(chat.phases.value).toEqual([
+      '正在调用「知识检索」',
+      '检索中（第 1 轮）',
+      '知识检索完成（120ms）',
+      '正在调用「知识精读」',
+      '检索中（第 2 轮）',
+      '知识精读完成（80ms）',
+    ]);
+    // app 端无阶段条：同一文案走 notice 轻量提示
+    expect(chat.notice.value).toBe('检索中（第 2 轮）');
+  });
+
+  it('非检索工具调用不计入检索轮次', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在调用「当前用户信息」',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('我是谁');
+
+    expect(chat.phases.value).toEqual(['正在调用「当前用户信息」']);
+    expect(chat.notice.value).toBe('');
+  });
+
+  it('检索轮次计数器每轮重置', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在调用「知识检索」',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('第一问');
+    expect(chat.notice.value).toBe('检索中（第 1 轮）');
+
+    await chat.send('第二问');
+    expect(chat.phases.value).toEqual([
+      '正在调用「知识检索」',
+      '检索中（第 1 轮）',
+    ]);
+    expect(chat.notice.value).toBe('检索中（第 1 轮）');
+  });
+
   it('编辑最后一条用户消息应回滚后按新内容重发', async () => {
     mocks.stream.mockImplementation(async (options: unknown) => {
       emit(options, {

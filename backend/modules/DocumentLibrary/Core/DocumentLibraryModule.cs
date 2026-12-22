@@ -4,6 +4,7 @@ using FluentValidation;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
@@ -33,12 +34,15 @@ public static class DocumentLibraryModule
         services.AddScoped<IDocumentShareRepository, DocumentShareRepository>();
         services.AddScoped<IDocumentAccessLogRepository, DocumentAccessLogRepository>();
         services.AddScoped<IDocumentFavoriteRepository, DocumentFavoriteRepository>();
+        // 真实实现显式覆盖宿主组合根的 Null 兜底，不依赖模块与基础设施的装配顺序
+        services.RemoveAll<IDocumentKnowledgeImportGuard>();
         services.AddScoped<IDocumentKnowledgeImportGuard, DocumentKnowledgeImportGuard>();
         services.AddSingleton<IInstallSeedContributor, DocumentLibraryInstallSeedContributor>();
         services.AddSingleton(DocumentResourceAccess.Descriptor);
         // AI 文档只读端口（可选端口：AI 适配器只依赖 Contracts，本模块被裁剪时工具自动消失）
         services.AddScoped<IAiDocumentReader, DocumentAiReader>();
         // 原文下载能力端口：知识库侧判"导入文档的原文能否下载"，与文档中心下载同权
+        services.RemoveAll<IDocumentDownloadAccessReader>();
         services.AddScoped<IDocumentDownloadAccessReader, DocumentDownloadAccessReader>();
         // AI 文档草稿写入端口（M4 确认端点专用；复用既有生成命令）
         services.AddScoped<IDocumentDraftWriter, DocumentDraftWriter>();

@@ -9,7 +9,8 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-using DomainException = MudAdmin.SharedKernel.Exceptions.DomainException;
+
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 

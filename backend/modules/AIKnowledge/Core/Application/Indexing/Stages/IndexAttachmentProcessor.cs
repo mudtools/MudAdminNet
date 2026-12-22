@@ -16,6 +16,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 public sealed partial class IndexAttachmentProcessor(
     IKnowledgeFileWriter fileWriter,
     IDocumentTextExtractor textExtractor,
+    IMediaRefExtractor mediaRefExtractor,
     ILogger<IndexAttachmentProcessor> logger)
 {
     /// <summary>单篇文档最多并入正文的文本附件数（防 embedding 预算被附件吃光）。</summary>
@@ -27,16 +28,23 @@ public sealed partial class IndexAttachmentProcessor(
     /// <summary>附件对象键前缀目录。</summary>
     internal const string ObjectKeyPrefixDirectory = "ai-knowledge-attachment";
 
-    /// <summary>附件处理结果：合并后的抽取结果 + 媒体元数据 JSON + 用户可读注记。</summary>
-    public sealed record AttachmentProcessResult(DocumentTextResult Extracted, string? MediaMetaJson, string? Note);
+    /// <summary>单篇文档最多生成的多模态引用数（与抽取端口默认值对齐）。</summary>
+    internal const int MaxMediaRefs = 50;
+
+    /// <summary>缩略图最长边像素上限（等比缩小，控制 OSS 体积）。</summary>
+    internal const int ThumbnailMaxEdge = 1_024;
+
+    /// <summary>附件处理结果：合并后的抽取结果 + 媒体元数据 JSON + 媒体引用 + 用户可读注记。</summary>
+    public sealed record AttachmentProcessResult(DocumentTextResult Extracted, string? MediaMetaJson,
+        IReadOnlyList<DocumentMediaRef> MediaRefs, string? Note);
 
     public async Task<AttachmentProcessResult> ProcessAsync(AiKnowledgeDocument document,
         DocumentTextResult extracted, DocumentExtractionLimits limits, CancellationToken ct)
     {
         var attachments = extracted.Attachments;
-        if (attachments.Count == 0)
+        if (attachments.Count == 0 && !limits.MediaRefsEnabled)
         {
-            return new AttachmentProcessResult(extracted, null, null);
+            return new AttachmentProcessResult(extracted, null, [], null);
         }
 
         var meta = new List<AiKnowledgeAttachmentMeta>(attachments.Count);
@@ -45,6 +53,7 @@ public sealed partial class IndexAttachmentProcessor(
         var indexedCount = 0;
         var uploadFailed = 0;
         var parseSkipped = 0;
+        var budgetSkipped = 0;
         foreach (var attachment in attachments)
         {
             ct.ThrowIfCancellationRequested();
@@ -62,8 +71,8 @@ public sealed partial class IndexAttachmentProcessor(
             }
             var sha256 = Convert.ToHexString(SHA256.HashData(attachment.Content)).ToLowerInvariant();
             var isIndexed = false;
-            if (document.AttachIndexEnabled && indexedCount < MaxIndexedAttachments
-                && IsTextLike(attachment.FileName))
+            var textLike = document.AttachIndexEnabled && IsTextLike(attachment.FileName);
+            if (textLike && indexedCount < MaxIndexedAttachments)
             {
                 var sub = await TryExtractAttachmentAsync(attachment, limits, ct);
                 if (sub is { Success: true, Truncated: false, Text.Length: > 0 and <= MaxAttachmentChars })
@@ -79,15 +88,43 @@ public sealed partial class IndexAttachmentProcessor(
                     parseSkipped++;
                 }
             }
+            else if (textLike)
+            {
+                // 已上传登记但未并入正文：数量预算耗尽，需注记避免用户以为已全部索引。
+                budgetSkipped++;
+            }
             meta.Add(new AiKnowledgeAttachmentMeta(attachment.FileName, attachment.Size, sha256,
                 long.Parse(fileName, System.Globalization.CultureInfo.InvariantCulture),
                 attachment.ContentType, isIndexed));
         }
 
         var merged = MergeExtracted(extracted, extraSections, extraTexts, limits);
-        var note = BuildNote(uploadFailed, parseSkipped, attachments.Count - meta.Count);
-        var mediaMeta = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion, meta).ToJson();
-        return new AttachmentProcessResult(merged, mediaMeta, note);
+        var notes = new List<string>();
+        var note = BuildNote(uploadFailed, parseSkipped, budgetSkipped, attachments.Count - meta.Count);
+        if (note is not null)
+        {
+            notes.Add(note);
+        }
+
+        // 多模态引用：锚点必须在附件正文并入后计算，否则全文偏移整体错位
+        IReadOnlyList<DocumentMediaRef> refs = [];
+        if (limits.MediaRefsEnabled)
+        {
+            var mediaResult = await mediaRefExtractor.ExtractAsync(new DocumentMediaRefRequest(document.KnowledgeId,
+                document.Id, document.OssId, document.FileName, merged, MaxMediaRefs,
+                ThumbnailMaxEdge), ct);
+            refs = mediaResult.Refs;
+            if (mediaResult.Note is not null)
+            {
+                notes.Add(mediaResult.Note);
+            }
+        }
+
+        var mediaMeta = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion, meta)
+            .WithThumbnails(refs.Select(ref_ => ref_.ThumbnailOssId).Where(id => id.HasValue).Select(id => id!.Value))
+            .ToJson();
+        return new AttachmentProcessResult(merged, mediaMeta, refs,
+            notes.Count == 0 ? null : string.Join("；", notes));
     }
 
     /// <summary>附件对象键：ai-knowledge-attachment/{知识库}/{文档}/ 下按通用规则命名。</summary>
@@ -97,7 +134,7 @@ public sealed partial class IndexAttachmentProcessor(
         var prefix = $"{ObjectKeyPrefixDirectory}/{document.KnowledgeId}/{document.Id}";
         using var stream = new MemoryStream(attachment.Content, writable: false);
         var stored = await fileWriter.WriteAsync(attachment.FileName, attachment.ContentType,
-            attachment.Content.LongLength, stream, ct, objectKeyPrefix: prefix);
+            attachment.Content.LongLength, stream, ct: ct, objectKeyPrefix: prefix);
         return stored.OssId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -141,9 +178,9 @@ public sealed partial class IndexAttachmentProcessor(
                && textExtractorExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static string? BuildNote(int uploadFailed, int parseSkipped, int skippedCount)
+    private static string? BuildNote(int uploadFailed, int parseSkipped, int budgetSkipped, int skippedCount)
     {
-        var parts = new List<string>(3);
+        var parts = new List<string>(4);
         if (skippedCount > 0)
         {
             parts.Add($"{skippedCount} 个附件未能入库（体积或数量超限），仅保留正文");
@@ -155,6 +192,10 @@ public sealed partial class IndexAttachmentProcessor(
         if (parseSkipped > 0)
         {
             parts.Add($"{parseSkipped} 个文本附件未通过内容校验，未并入索引");
+        }
+        if (budgetSkipped > 0)
+        {
+            parts.Add($"{budgetSkipped} 个文本附件超出单篇并入上限（{MaxIndexedAttachments} 个），仅保留引用");
         }
         return parts.Count == 0 ? null : string.Join("；", parts);
     }

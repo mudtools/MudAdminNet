@@ -19,7 +19,7 @@ public sealed class KnowledgeFileWriter(
     TimeProvider timeProvider) : IKnowledgeFileWriter
 {
     public async Task<AiStoredFileRef> WriteAsync(string originalName, string? contentType, long length,
-        Stream content, CancellationToken ct = default, string? objectKeyPrefix = null)
+        Stream content, string? objectKeyPrefix = null, CancellationToken ct = default)
     {
         // 知识库单文件上限独立于通用 OSS（FR-A.6）：显式放宽本次调用的限额校验。
         var knowledgeLimit = ragOptions.Value.MaxDocumentBytes;

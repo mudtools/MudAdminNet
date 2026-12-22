@@ -1,7 +1,6 @@
 using Mediator;
 
 using System.Diagnostics;
-using System.Globalization;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -49,10 +48,6 @@ using MudAdmin.SharedKernel.Options;
 
 using Scalar.AspNetCore;
 
-using Serilog;
-
-using Serilog.Events;
-
 using StackExchange.Redis;
 
 ConsoleEncoding.EnsureUtf8();
@@ -78,23 +73,8 @@ builder.Host.UseDefaultServiceProvider((_, options) =>
     options.ValidateOnBuild = true;
 });
 
-// Serilog：sink 与保留期由代码固定；级别经 LoggingLevelBridge 从 Logging:LogLevel 映射（先清空默认提供程序避免双写）
-builder.Logging.ClearProviders();
-builder.Services.AddSerilog((services, cfg) =>
-{
-    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
-    cfg.Enrich.FromLogContext()
-        .Enrich.With<TraceIdEnricher>()
-        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-        .WriteTo.File("logs/api-.log", formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-        // 独立 error 日志：只收 Error/Fatal，无错误事件时不创建文件
-        .WriteTo.File("logs/api-error-.log",
-            restrictedToMinimumLevel: LogEventLevel.Error,
-            formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day,
-            retainedFileCountLimit: 30);
-});
+// Serilog：sink 与保留期由共享装配固定；级别经 LoggingLevelBridge 从 Logging:LogLevel 映射（先清空默认提供程序避免双写）
+builder.AddMudAdminSerilogLogging("api");
 
 // 全局异常/权限/翻译过滤器；模块控制器经 ApplicationPart 接入
 builder.Services.AddControllers(options =>
@@ -119,6 +99,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMudAdminApiComposition(builder.Configuration, builder.Environment);
 
 builder.Services.AddMudAdminAuthentication(builder.Configuration);
+builder.Services.AddMudAdminAuthorization();
 builder.Services.AddMudAdminJson();
 
 builder.Services.AddMudAdminWebPipeline(builder.Configuration);
@@ -206,20 +187,6 @@ if (corsOptions.Enabled)
 {
     app.UseCors(CorsOptions.PolicyName);
 }
-
-// 请求日志追加 TraceId 与登录用户名
-app.UseSerilogRequestLogging(options => options.EnrichDiagnosticContext = (diagnostic, httpContext) =>
-{
-    var traceId = Activity.Current?.TraceId;
-    if (traceId is not null && traceId != default(ActivityTraceId))
-    {
-        diagnostic.Set("TraceId", traceId.Value.ToString());
-    }
-    if (httpContext.Items[TokenConstants.LoginUserKey] is LoginUser { Username.Length: > 0 } user)
-    {
-        diagnostic.Set("UserName", user.Username);
-    }
-});
 
 // UseRouting 必须在 API 加解密之前：[ApiEncrypt] 判定依赖已解析端点
 app.UseRouting();

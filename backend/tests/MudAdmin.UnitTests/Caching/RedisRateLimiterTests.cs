@@ -16,7 +16,7 @@ public sealed class RedisRateLimiterTests
     private static IAtomicScript Script(long? result)
     {
         var script = Substitute.For<IAtomicScript>();
-        script.ExecuteAsync(Arg.Any<string>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
+        script.ExecuteAsync(Arg.Any<RedisScript>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(result));
         return script;
     }
@@ -45,7 +45,7 @@ public sealed class RedisRateLimiterTests
     public async Task 缓存未配置时应放行且同类告警只记录一次()
     {
         var script = Substitute.For<IAtomicScript>();
-        script.ExecuteAsync(Arg.Any<string>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
+        script.ExecuteAsync(Arg.Any<RedisScript>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<long?>(new InvalidOperationException(
                 "尚未配置缓存连接（Redis:Configuration）：请先完成安装向导，或由运维在部署配置中填写")));
         var logger = new RecordingLogger<RedisRateLimiter>();
@@ -65,7 +65,7 @@ public sealed class RedisRateLimiterTests
         using var cts = new CancellationTokenSource();
         await cts.CancelAsync();
         var script = Substitute.For<IAtomicScript>();
-        script.ExecuteAsync(Arg.Any<string>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
+        script.ExecuteAsync(Arg.Any<RedisScript>(), Arg.Any<string[]>(), Arg.Any<string[]?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromCanceled<long?>(cts.Token));
         var limiter = new RedisRateLimiter(script, new RecordingLogger<RedisRateLimiter>());
 

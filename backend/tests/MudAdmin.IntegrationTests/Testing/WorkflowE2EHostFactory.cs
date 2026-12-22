@@ -71,9 +71,38 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             }
 
             raw.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+            SeedClient(raw);
             SeedLeaveBillCodeRule(raw);
             _schemaReady = true;
         }
+    }
+
+    /// <summary>
+    /// 登录客户端策略校验（ClientIdCheckMiddleware）要求 sys_client 存在登记行，
+    /// 否则所有带 token 的请求都会以“客户端不存在或已停用”被拒。端到端库为空白库，需显式补登。
+    /// </summary>
+    private static void SeedClient(IFreeSql raw)
+    {
+        if (raw.Select<SysClient>().Where(client => client.ClientId == ClientId).Any())
+        {
+            return;
+        }
+
+        raw.Insert(new SysClient
+        {
+            Id = 990_000_000_001L,
+            ClientId = ClientId,
+            ClientKey = ClientId,
+            ClientSecret = "e2e-secret",
+            GrantType = "password",
+            DeviceType = "pc",
+            AccessPath = SysClient.AccessPathAll,
+            Status = SystemConstants.Normal,
+            Domain = SysMenuDomains.Admin,
+            DelFlag = "0",
+            CreateBy = SystemConstants.SuperAdminUserId,
+            CreateTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }).ExecuteAffrows();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

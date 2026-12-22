@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -116,16 +117,11 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     public Task<bool> RemoveAsync(string key, CancellationToken ct = default)
         => Database.KeyDeleteAsync(key).WaitAsync(ct);
 
-    public async Task RemoveByPatternAsync(string pattern, CancellationToken ct = default)
+    public Task RemoveByPatternAsync(string pattern, CancellationToken ct = default)
     {
-        // SCAN 逐批匹配并删除（避免 KEYS 阻塞）
+        // SCAN 分页 + 批量删除（与监控端口共用 RedisKeyScan，避免逐键 RTT 与大库 KEYS 阻塞）
         var (server, databaseIndex) = LazyConnection.GetServerTarget(_connection, _options.CurrentValue.Database);
-        // 删除必须沿用扫描时的连接与库号，避免热切换后跨库误删。
-        var database = server.Multiplexer.GetDatabase(databaseIndex);
-        await foreach (var key in server.KeysAsync(databaseIndex, pattern: pattern, pageSize: 200).WithCancellation(ct))
-        {
-            await database.KeyDeleteAsync(key).WaitAsync(ct);
-        }
+        return RedisKeyScan.DeleteAllAsync(server, databaseIndex, pattern, ct);
     }
 
     public Task<bool> ExistsAsync(string key, CancellationToken ct = default)
@@ -142,11 +138,12 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
     }
 
     // GETDEL 语义：Redis 6.2+ 才有原生 GETDEL，用等价 Lua 脚本兼容 5.x（脚本内 GET+DEL 原子执行）
-    private const string TakeScript = "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]); end; return v;";
+    internal static readonly RedisScript TakeScript =
+        new("cache:take", "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]); end; return v;", 1);
 
     public async Task<T?> TakeAsync<T>(string key, CancellationToken ct = default)
     {
-        var result = await Database.ScriptEvaluateAsync(TakeScript, [(RedisKey)key]).WaitAsync(ct);
+        var result = await Database.ScriptEvaluateAsync(TakeScript.Body, [(RedisKey)key]).WaitAsync(ct);
         return result.IsNull ? default : JsonSerializer.Deserialize<T>(result.ToString(), JsonDefaults.Web);
     }
 
@@ -178,14 +175,31 @@ public sealed partial class RedisService : ICacheStore, IDistributedLock, IAtomi
 
     // IAtomicScript
 
-    public async Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null, CancellationToken ct = default)
+    public async Task<long?> ExecuteAsync(RedisScript script, string[] keys, string[]? args = null,
+        CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(script);
         var redisKeys = keys.Select(static k => (RedisKey)k).ToArray();
         var redisArgs = (args ?? []).Select(static a => (RedisValue)a).ToArray();
-        var result = await Database.ScriptEvaluateAsync(script, redisKeys, redisArgs).WaitAsync(ct);
-        return result.IsNull ? null : (long)result;
+        var result = await Database.ScriptEvaluateAsync(script.Body, redisKeys, redisArgs).WaitAsync(ct);
+        if (result.IsNull)
+        {
+            return null;
+        }
+
+        if (!long.TryParse(result.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+        {
+            // 脚本约定返回整数：非数值结果按未命中处理并留痕，避免强转异常打到调用方
+            LogUnexpectedScriptResult(script.Name);
+            return null;
+        }
+
+        return value;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "缓存键 {Key} 的反序列化失败，按未命中处理")]
     private partial void LogCorruptValue(string key, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "原子脚本 {Script} 返回了非数值结果，按未命中处理")]
+    private partial void LogUnexpectedScriptResult(string script);
 }

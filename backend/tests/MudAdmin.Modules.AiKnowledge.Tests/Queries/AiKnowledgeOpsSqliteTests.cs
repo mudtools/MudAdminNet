@@ -25,7 +25,6 @@ using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
@@ -51,7 +50,7 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -424,9 +423,9 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
     {
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
-            .Returns(_fsql.Select<AiKnowledgeRow>().Where(a => visibleIds.Contains(a.Id)));
+            .Returns(_fsql.Select<AiKnowledgeBase>().Where(a => visibleIds.Contains(a.Id)));
         // 跨库 EXISTS 下推走谓词形态（FreeSql 无法翻译捕获的 ISelect 变量）。
-        System.Linq.Expressions.Expression<Func<AiKnowledgeRow, bool>> predicate =
+        System.Linq.Expressions.Expression<Func<AiKnowledgeBase, bool>> predicate =
             a => visibleIds.Contains(a.Id);
         guard.GetVisibilityPredicateAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(predicate));
@@ -446,7 +445,7 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
 
     private async Task SeedKnowledgeAsync(long id, string name)
     {
-        var knowledge = AiKnowledgeRow.Create(name, null, "embedding", 1, $"KB{id}");
+        var knowledge = AiKnowledgeBase.Create(name, null, "embedding", 1, $"KB{id}");
         knowledge.Id = id;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
     }

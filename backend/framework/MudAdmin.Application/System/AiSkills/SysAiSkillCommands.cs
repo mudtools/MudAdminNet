@@ -84,8 +84,5 @@ public sealed record DeleteAiSkillCommand(long[] Ids) : ICommand<object?>, ITran
 /// <summary>删除历史版本（仅非最新且无活动引用；逻辑删除并进入回收）。</summary>
 public sealed record DeleteAiSkillVersionCommand(long[] VersionIds) : ICommand<object?>, ITransactionalCommand;
 
-/// <summary>回收宽限期后的技能版本存储：对象删除失败保留记录与未回收标记，下一轮重试。</summary>
-public sealed record RecycleAiSkillStorageCommand(int BatchSize = 100) : ICommand<AiSkillRecycleResult>;
-
 /// <summary>回收结果：已回收 / 因仍被引用跳过 / 对象删除失败。</summary>
 public sealed record AiSkillRecycleResult(int Recycled, int SkippedReferenced, int ObjectDeleteFailed);

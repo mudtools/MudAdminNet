@@ -6,7 +6,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence.Search;
 
@@ -22,7 +21,7 @@ public sealed class LikeKeywordSearchDialect : IAiKnowledgeKeywordSearchDialect
         CancellationToken ct)
     {
         var predicate = BuildKeywordPredicate(terms);
-        var query = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+        var query = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget>()
             .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
             .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
             .InnerJoin((chunk, document, knowledge, target) =>
@@ -44,14 +43,14 @@ public sealed class LikeKeywordSearchDialect : IAiKnowledgeKeywordSearchDialect
                 ct);
     }
 
-    private static Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>>
+    private static Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>>
         BuildKeywordPredicate(IReadOnlyList<string> tokens)
     {
-        Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>>? predicate = null;
+        Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>>? predicate = null;
         foreach (var token in tokens)
         {
             var keyword = token;
-            Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>> next =
+            Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>> next =
                 (chunk, document, knowledge, target) => chunk.Content.Contains(keyword)
                     || (chunk.Keywords != null && chunk.Keywords.Contains(keyword))
                     || (chunk.Questions != null && chunk.Questions.Contains(keyword));
@@ -60,12 +59,12 @@ public sealed class LikeKeywordSearchDialect : IAiKnowledgeKeywordSearchDialect
         return predicate!;
     }
 
-    private static Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>>
-        Or(Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>> left,
-            Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget, bool>> right)
+    private static Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>>
+        Or(Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>> left,
+            Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>> right)
     {
         var visitor = new ParameterReplacer(right.Parameters, left.Parameters);
-        return Expression.Lambda<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow,
+        return Expression.Lambda<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase,
             AiKnowledgeVectorTarget, bool>>(
             Expression.OrElse(left.Body, visitor.Visit(right.Body)!), left.Parameters);
     }

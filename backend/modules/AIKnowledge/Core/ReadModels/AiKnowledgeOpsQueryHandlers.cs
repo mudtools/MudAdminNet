@@ -16,7 +16,6 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
@@ -83,7 +82,7 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
         }
 
         var knowledgeIds = rows.Select(row => row.KnowledgeId).Distinct().ToArray();
-        var names = (await fsql.Select<AiKnowledgeEntity>().Where(a => knowledgeIds.Contains(a.Id))
+        var names = (await fsql.Select<AiKnowledgeBase>().Where(a => knowledgeIds.Contains(a.Id))
                 .ToListAsync(a => new { a.Id, a.Name }, cancellationToken))
             .ToDictionary(a => a.Id, a => a.Name);
         var capabilities = await accessGuard.GetCapabilitiesAsync(knowledgeIds, cancellationToken);
@@ -260,7 +259,7 @@ public sealed class GetAiKnowledgeVectorDeletesQueryHandler(
         }
 
         var knowledgeIds = rows.Select(row => row.KnowledgeId).Distinct().ToArray();
-        var names = (await fsql.Select<AiKnowledgeEntity>().Where(a => knowledgeIds.Contains(a.Id))
+        var names = (await fsql.Select<AiKnowledgeBase>().Where(a => knowledgeIds.Contains(a.Id))
                 .ToListAsync(a => new { a.Id, a.Name }, cancellationToken))
             .ToDictionary(a => a.Id, a => a.Name);
         var documentIds = rows.Select(row => row.DocumentId).Distinct().ToArray();
@@ -321,6 +320,13 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             ? Math.Round(maxChunks / (double)vectorOptions.BuiltInMaxChunks, 4)
             : 0d;
 
+        // 外部档可用性只看部署是否注入 URL；未装配对应服务时按本地引擎解析（FR-G.2）。
+        var externalParser = rag.ExternalParser;
+        var lastFullRebuildAt = await fsql.Select<AiKnowledgeBase>()
+            .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeBase>(fsql, visibility,
+                knowledge => knowledge.Id))
+            .MaxAsync(knowledge => knowledge.LastFullRebuildAt, cancellationToken);
+
         return new AiKnowledgeOpsStatusVo(
             store.Provider,
             healthy,
@@ -343,6 +349,16 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             rag.EnhanceConcurrency,
             rag.VectorSyncMaxRetries,
             rag.RetrievalTimeoutSeconds,
+            rag.ParseProfile,
+            !string.IsNullOrWhiteSpace(externalParser.MinerUUrl),
+            !string.IsNullOrWhiteSpace(externalParser.DoclingUrl),
+            rag.CoarseTopK,
+            rag.MaxRetrievalCandidates,
+            vectorOptions.MaxSearchResults,
+            rag.AgenticRetrievalEnabled,
+            rag.AgenticMaxRounds,
+            rag.ClaimFilterEnabled,
+            lastFullRebuildAt,
             RestartRequired: true);
     }
 }

@@ -395,7 +395,7 @@ public class PushSseTests
         await manager.StartAsync(CancellationToken.None);
         Assert.Empty(bus.Handlers);
 
-        await manager.OnRedisReconnectedAsync(CancellationToken.None);
+        await manager.OnConnectionSwappedAsync(CancellationToken.None);
 
         Assert.Equal("global:message", bus.SubscribedChannel);
         Assert.True(bus.Handlers.ContainsKey(TokenConstants.SessionRevokedTopic));

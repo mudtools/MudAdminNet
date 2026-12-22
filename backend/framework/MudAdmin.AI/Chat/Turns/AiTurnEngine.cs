@@ -176,7 +176,27 @@ internal sealed partial class AiTurnEngine(
                     continue;
                 }
 
-                var (answer, citations) = await finalizer.FinalizeAnswerAsync(preparation, result.Answer, ct);
+                // Agentic 严格无命中：全部轮次零命中即短路为预设话术，不走引用绑定（判定在终帧）
+                if (IsAgenticStrictNoHit(plan))
+                {
+                    var strictVisible = await finalizer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
+                    if (!preparation.Preview)
+                    {
+                        await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom, startedAt);
+                        await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                            plan.DegradedFrom);
+                        usageRecorded = true;
+                    }
+
+                    await sink.OnNoHitAsync(plan, strictVisible, ct);
+                    var strictReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
+                    await sink.OnCompletedAsync(plan, strictReply, ct);
+                    success = true;
+                    return (strictReply, tokens);
+                }
+
+                var (answer, citations) = await finalizer.FinalizeAnswerAsync(preparation, result.Answer, ct,
+                    plan.AttemptScope.Retrieval);
                 plan = plan with { Preparation = plan.Preparation with { Citations = citations } };
 
                 var reasoning = await finalizer.MaskReasoningAsync(result.Reasoning, ct);
@@ -248,8 +268,11 @@ internal sealed partial class AiTurnEngine(
         var completed = false;
         var serviceAttempted = false;
         var usageRecorded = false;
+        // 无命中短路分支已自行落库，收尾不得再追加空内容（否则产生重复轮次记录）
+        var noHitAppended = false;
         var quotaSettled = false;
         var served = false;
+        var firstTokenRecorded = false;
         IAsyncEnumerator<AiModelStreamEvent>? events = null;
         IAsyncDisposable? raw = null;
         AiTurnPreparation preparation = null!;
@@ -285,6 +308,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 usageRecorded = true;
+                noHitAppended = true;
                 completed = true;
                 quotaSettled = visible.Length > 0;
                 served = quotaSettled;
@@ -402,6 +426,14 @@ internal sealed partial class AiTurnEngine(
                                 {
                                     served = true;
                                 }
+
+                                // 首 token 口径：引擎入口到首个非空可见正文增量；整轮只记一次
+                                if (!firstTokenRecorded)
+                                {
+                                    AiChatMetrics.OnFirstToken(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                                        plan.Model.ModelKey, plan.DegradedFrom is not null);
+                                    firstTokenRecorded = true;
+                                }
                             }
 
                             break;
@@ -414,6 +446,35 @@ internal sealed partial class AiTurnEngine(
                 while (await events.MoveNextAsync().ConfigureAwait(false));
             }
 
+            // Agentic 严格无命中：终帧判定，丢弃已流式输出的半句通用内容并整体替换为预设话术
+            if (IsAgenticStrictNoHit(plan))
+            {
+                var strictVisible = await finalizer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
+                if (answer.Length > 0)
+                {
+                    answer.Clear();
+                    await sink.OnAnswerFinalAsync(plan, strictVisible, ct);
+                }
+
+                if (!preparation.Preview)
+                {
+                    await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom, startedAt);
+                    await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
+                        plan.DegradedFrom);
+                }
+
+                usageRecorded = true;
+                noHitAppended = true;
+                completed = true;
+                quotaSettled = strictVisible.Length > 0;
+                served = quotaSettled;
+
+                await sink.OnNoHitAsync(plan, strictVisible, ct);
+                var noHitReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
+                await sink.OnCompletedAsync(plan, noHitReply, ct);
+                return (noHitReply, tokens);
+            }
+
             var tail = mask.Flush();
             if (tail.Length > 0)
             {
@@ -422,6 +483,13 @@ internal sealed partial class AiTurnEngine(
                 if (!ct.IsCancellationRequested)
                 {
                     served = true;
+                }
+
+                if (!firstTokenRecorded)
+                {
+                    AiChatMetrics.OnFirstToken(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
+                        plan.Model.ModelKey, plan.DegradedFrom is not null);
+                    firstTokenRecorded = true;
                 }
             }
 
@@ -435,8 +503,9 @@ internal sealed partial class AiTurnEngine(
             completed = true;
 
             // 引用绑定（F5.1）：流式增量无法回收，重写后下发整体重写帧，
-            // done 帧携带过滤后的最终引用集。
-            var (boundAnswer, citations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct);
+            // done 帧携带过滤后的最终引用集；agentic 必须带本轮检索账本，否则引用会整体丢失。
+            var (boundAnswer, citations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct,
+                plan.AttemptScope.Retrieval);
             if (!string.Equals(boundAnswer, answer.ToString(), StringComparison.Ordinal))
             {
                 answer.Clear();
@@ -469,7 +538,7 @@ internal sealed partial class AiTurnEngine(
             await DisposeEnumeratorQuietlyAsync(events);
             await DisposeEnumeratorQuietlyAsync(raw);
 
-            if (serviceAttempted && !preparation.Preview)
+            if (serviceAttempted && !preparation.Preview && !noHitAppended)
             {
                 await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt,
                     finalizer.PersistableReasoning(reasoning.ToString()));
@@ -497,6 +566,19 @@ internal sealed partial class AiTurnEngine(
             }
         }
     }
+
+    /// <summary>
+    /// Agentic 严格无命中判定：agentic 模式 + StrictNoHit=true + 检索账本零条。
+    /// 必须在终帧执行——准备阶段不检索，无法预知是否会命中。
+    /// </summary>
+    private static bool IsAgenticStrictNoHit(AiTurnAttemptPlan plan)
+        => string.Equals(plan.Preparation.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.Ordinal)
+           && plan.Scope.Config.StrictNoHit
+           && plan.AttemptScope.Retrieval.Snapshot().Count == 0;
+
+    /// <summary>严格无命中话术：自定义优先，其次按作用域选择知识库/通用文案（与 prefetch 同口径）。</summary>
+    private static string ResolveStrictNoHitReply(AiTurnAttemptPlan plan)
+        => AiKnowledgeAugmenter.ResolveNoHitReply(plan.Scope.Config, plan.Scope);
 
     /// <summary>由工具名解析子智能体展示名（agent_{id}）；非子智能体工具或本轮未挂载返回 null。</summary>
     private static string? ResolveSubAgentName(AiTurnAttemptPlan plan, string toolName)

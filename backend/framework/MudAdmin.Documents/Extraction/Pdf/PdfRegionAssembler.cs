@@ -62,6 +62,13 @@ internal static class PdfRegionAssembler
             ? text
             : null;
 
+    /// <summary>区域图片载荷查询（图形裁剪图，供多模态引用生成缩略图）。</summary>
+    internal static DocumentSectionMedia? MediaOf(RegionAssemblyContext ctx, DocumentLayoutRegion? region)
+        => region is not null && ctx.RegionMedia is not null
+           && ctx.RegionMedia.TryGetValue(region, out var media)
+            ? media
+            : null;
+
     /// <summary>区域内的文字片段（按片段中心点落在区域内）</summary>
     internal static List<TextSpan> SpansInRegion(IReadOnlyList<TextSpan> spans, DocumentLayoutRegion region)
         => spans

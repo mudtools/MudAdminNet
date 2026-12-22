@@ -1,4 +1,5 @@
 import type { ID, IDS } from '@/api/common';
+import type { TreeImportPreview, TreeImportResult } from '@/api/tree-import';
 
 import type {
   CategoryForm,
@@ -7,8 +8,18 @@ import type {
   CategoryVO,
 } from './model';
 
-import { commonExport } from '@/api/helper';
+import { commonExport, ContentTypeEnum } from '@/api/helper';
 import { runtime } from '@/runtime';
+
+/** 树导入 multipart 字段名与后端 IFormFile file 对齐 */
+function toImportForm(file: File) {
+  const data = new FormData();
+  data.append('file', file);
+  return {
+    data,
+    options: { headers: { 'Content-Type': ContentTypeEnum.FORM_DATA } },
+  };
+}
 
 /**
  * 获取流程分类树列表
@@ -43,6 +54,59 @@ export function categoryExport(data: Record<string, any>) {
  */
 export function categoryInfo(id: ID) {
   return runtime.http.get<CategoryVO>(`/workflow/category/${id}`);
+}
+
+/** 下载流程分类树导入模板（含填写说明） */
+export function categoryImportTemplate() {
+  return runtime.http.get<Blob>('/workflow/category/import/template', {
+    isTransformResponse: false,
+    responseType: 'blob',
+    timeout: 60_000,
+  });
+}
+
+/** 导出当前流程分类树为可编辑底稿 */
+export function categoryImportTreeTemplate() {
+  return runtime.http.get<Blob>('/workflow/category/import/tree-template', {
+    isTransformResponse: false,
+    responseType: 'blob',
+    timeout: 60_000,
+  });
+}
+
+/** 解析流程分类导入文件，只预览不落库 */
+export function categoryImportParse(file: File) {
+  const { data, options } = toImportForm(file);
+  return runtime.http.post<TreeImportPreview>(
+    '/workflow/category/import/parse',
+    data,
+    options,
+  );
+}
+
+/** 解析文本粘贴的流程分类路径 */
+export function categoryImportParseText(text: string) {
+  return runtime.http.post<TreeImportPreview>(
+    '/workflow/category/import/parse-text',
+    { text },
+  );
+}
+
+/** 确认导入流程分类树：整批事务 */
+export function categoryImportExcel(file: File) {
+  const { data, options } = toImportForm(file);
+  return runtime.http.post<TreeImportResult>(
+    '/workflow/category/import',
+    data,
+    options,
+  );
+}
+
+/** 确认导入文本粘贴的流程分类路径 */
+export function categoryImportText(text: string) {
+  return runtime.http.post<TreeImportResult>('/workflow/category/import/text', {
+    text,
+  });
 }
 
 /**

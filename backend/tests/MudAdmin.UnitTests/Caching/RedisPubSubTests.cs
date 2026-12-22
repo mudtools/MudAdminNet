@@ -17,12 +17,12 @@ public sealed class RedisPubSubTests
         var second = Substitute.For<ISubscriber>();
         var connection = Substitute.For<IConnectionMultiplexer>();
         connection.GetSubscriber().Returns(first, second);
-        var bus = new RedisPubSub(connection, NullLogger<RedisPubSub>.Instance);
+        var bus = new RedisPubSub(new Lazy<IConnectionMultiplexer>(() => connection), NullLogger<RedisPubSub>.Instance);
         var channel = RedisChannel.Literal("topic");
 
         await bus.SubscribeAsync("topic", (_, _) => Task.CompletedTask);
         await bus.SubscribeAsync("topic", (_, _) => Task.CompletedTask);
-        await bus.OnRedisReconnectedAsync(CancellationToken.None);
+        await bus.OnConnectionSwappedAsync(CancellationToken.None);
 
         first.Received(2).Unsubscribe(channel);
         first.Received(2).Subscribe(channel, Arg.Any<Action<RedisChannel, RedisValue>>());
@@ -38,7 +38,7 @@ public sealed class RedisPubSubTests
         var second = Substitute.For<ISubscriber>();
         var connection = Substitute.For<IConnectionMultiplexer>();
         connection.GetSubscriber().Returns(first, second);
-        var bus = new RedisPubSub(connection, NullLogger<RedisPubSub>.Instance);
+        var bus = new RedisPubSub(new Lazy<IConnectionMultiplexer>(() => connection), NullLogger<RedisPubSub>.Instance);
         var channel = RedisChannel.Literal("topic");
         var firstCallbacks = new List<Action<RedisChannel, RedisValue>>();
         var secondCallbacks = new List<Action<RedisChannel, RedisValue>>();
@@ -66,7 +66,7 @@ public sealed class RedisPubSubTests
         Assert.False(oldHandlerCalled);
 
         latestDelivery = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await bus.OnRedisReconnectedAsync(CancellationToken.None);
+        await bus.OnConnectionSwappedAsync(CancellationToken.None);
         var latest = Assert.Single(secondCallbacks);
         latest(channel, "two");
         await latestDelivery.Task.WaitAsync(TimeSpan.FromSeconds(2));

@@ -19,7 +19,7 @@ public sealed partial class AiModelInvalidationService(
     AiModelRegistry registry,
     IPubSubBus bus,
     IOptions<RedisOptions> redisOptions,
-    ILogger<AiModelInvalidationService> logger) : IHostedService, IRedisReconnectHandler
+    ILogger<AiModelInvalidationService> logger) : IHostedService, IConnectionSwappedHandler
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -48,7 +48,7 @@ public sealed partial class AiModelInvalidationService(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task OnRedisReconnectedAsync(CancellationToken ct) => SubscribeAsync(ct);
+    public Task OnConnectionSwappedAsync(CancellationToken ct) => SubscribeAsync(ct);
 
     private async Task SubscribeAsync(CancellationToken cancellationToken)
     {

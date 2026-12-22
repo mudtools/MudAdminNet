@@ -16,9 +16,10 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.SharedKernel.Domain;
 
-using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
+
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.SystemManagement.Logging;
 

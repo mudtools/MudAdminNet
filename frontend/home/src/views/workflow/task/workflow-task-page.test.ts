@@ -27,12 +27,24 @@ vi.mock('@mud/ui/business', async () => {
   return {
     Page: defineComponent({
       setup(_, { slots }) {
-        return () => h('main', slots.default?.());
+        return () =>
+          h('div', [
+            h('header', slots.extra?.()),
+            h('main', slots.default?.()),
+          ]);
       },
     }),
     SearchForm: defineComponent({
-      setup() {
-        return () => h('form');
+      props: {
+        advancedMode: { default: 'inline', type: String },
+        variant: { default: 'card', type: String },
+      },
+      setup(props) {
+        return () =>
+          h('form', {
+            'data-advanced-mode': props.advancedMode,
+            'data-variant': props.variant,
+          });
       },
     }),
   };
@@ -72,7 +84,15 @@ const projection = {
 
 const TaskView = defineComponent({
   setup(_, { slots }) {
-    return () => h('section', slots.form?.({ projection }));
+    return () =>
+      h('section', [
+        slots.filters?.({
+          draft: {},
+          reset: () => {},
+          search: () => {},
+        }),
+        slots.form?.({ projection }),
+      ]);
   },
 });
 
@@ -106,6 +126,17 @@ afterEach(() => {
 });
 
 describe('工作流任务业务表单', () => {
+  it('搜索栏挂载到页头，不占用内容区', async () => {
+    const root = await mountView(vi.fn(() => true));
+    await nextTick();
+
+    const form = root.querySelector('header form');
+    expect(form).not.toBeNull();
+    expect(form?.getAttribute('data-advanced-mode')).toBe('popover');
+    expect(form?.getAttribute('data-variant')).toBe('plain');
+    expect(root.querySelector('main form')).toBeNull();
+  });
+
   it('有请假详情权限时渲染业务表单', async () => {
     const hasAccess = vi.fn(() => true);
     const root = await mountView(hasAccess);

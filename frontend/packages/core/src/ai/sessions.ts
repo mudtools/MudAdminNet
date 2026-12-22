@@ -99,6 +99,8 @@ export function useAiSessions(api: AiApi) {
         seq: turn.seq,
         ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
         ...(citations.length > 0 ? { citations } : {}),
+        // 已落库的思考内容按实时流气泡同口径回放，重新打开历史会话不丢推理
+        ...(turn.reasoningContent ? { reasoning: turn.reasoningContent } : {}),
       };
     });
   }

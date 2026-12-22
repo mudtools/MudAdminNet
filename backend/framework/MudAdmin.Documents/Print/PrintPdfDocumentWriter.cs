@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
 using MigraDoc.Rendering;
-using MigraDocDocument = MigraDoc.DocumentObjectModel.Document;
 
 using MudAdmin.Documents.Pdf;
 using MudAdmin.SharedKernel.Options;
@@ -19,10 +18,10 @@ internal sealed class PrintPdfDocumentWriter(IOptions<PdfOptions> pdfOptions)
     private readonly PdfOptions _limits = pdfOptions.Value;
 
     /// <summary>创建空白文档并返回首个节；字体大小与页边距固定。</summary>
-    public MigraDocDocument CreateDocument(double fontSize, out Section section)
+    public MigraDoc.DocumentObjectModel.Document CreateDocument(double fontSize, out Section section)
     {
         PdfFontRegistration.EnsureInitialized(_limits);
-        var document = new MigraDocDocument();
+        var document = new MigraDoc.DocumentObjectModel.Document();
         var normal = document.Styles["Normal"]!;
         normal.Font.Name = PdfFontResolver.FamilyName;
         normal.Font.Size = Unit.FromPoint(fontSize);
@@ -37,7 +36,7 @@ internal sealed class PrintPdfDocumentWriter(IOptions<PdfOptions> pdfOptions)
     }
 
     /// <summary>渲染为 PDF 字节流并沿用文档标题元数据。</summary>
-    public static byte[] Render(MigraDocDocument document)
+    public static byte[] Render(MigraDoc.DocumentObjectModel.Document document)
     {
         // PDFsharp 6 的 PdfDocumentRenderer 不实现 IDisposable；只释放产出的 PdfDocument
         var renderer = new PdfDocumentRenderer { Document = document };

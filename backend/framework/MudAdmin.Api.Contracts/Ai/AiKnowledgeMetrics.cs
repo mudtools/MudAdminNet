@@ -1,9 +1,12 @@
 using System.Diagnostics.Metrics;
 
+using MudAdmin.SharedKernel.Diagnostics;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 知识检索可观测指标：<see cref="System.Diagnostics.Metrics"/> 无外部依赖、不违反模块边界，导出走平台既有 OpenTelemetry 管道（未接入时仅在进程内可读）。
+/// 知识检索/索引/向量同步可观测指标：<see cref="System.Diagnostics.Metrics"/> 无外部依赖、不违反模块边界；
+/// Meter 名统一取自 <see cref="TelemetryNames"/>，由宿主 <c>AddMudAdminObservability</c> 全量订阅后进入 OpenTelemetry 导出管道。
 /// <para>
 /// Meter 与全部 instrument 收敛在契约层：检索侧（<c>AiKnowledgeRetriever</c>）与对话侧（多轮改写 / Multi-Query 扩展）共用同一份定义，避免两个同名 Meter、两套口径。
 /// </para>
@@ -13,7 +16,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiKnowledgeMetrics
 {
-    public const string MeterName = "MudAdmin.AIKnowledge";
+    public const string MeterName = TelemetryNames.AiKnowledgeMeter;
 
     private static readonly Meter Meter = new(MeterName);
 
@@ -102,4 +105,72 @@ public static class AiKnowledgeMetrics
     /// <summary>Multi-Query 扩展降级/跳过次数</summary>
     public static readonly Counter<long> QueryExpandFallbackCount =
         Meter.CreateCounter<long>("query.expand.fallback.count", "{time}", "Multi-Query 扩展降级/跳过次数");
+
+    /// <summary>索引处理耗时（毫秒，标签 result）</summary>
+    public static readonly Histogram<double> IndexingDuration =
+        Meter.CreateHistogram<double>("indexing.duration", "ms", "知识文档索引处理耗时");
+
+    /// <summary>索引失败次数（标签 reason）</summary>
+    public static readonly Counter<long> IndexingFailedCount =
+        Meter.CreateCounter<long>("indexing.failed.count", "{time}", "知识文档索引失败次数");
+
+    /// <summary>实际重试执行次数（claim 成功且 Attempts &gt; 1）</summary>
+    public static readonly Counter<long> IndexingRetryCount =
+        Meter.CreateCounter<long>("indexing.retry.count", "{time}", "知识文档索引实际重试执行次数");
+
+    /// <summary>向量同步单条耗时（毫秒，标签 operation / result）</summary>
+    public static readonly Histogram<double> VectorSyncDuration =
+        Meter.CreateHistogram<double>("vector_sync.duration", "ms", "外部向量同步单条处理耗时");
+
+    /// <summary>向量同步失败次数（标签 operation / reason）</summary>
+    public static readonly Counter<long> VectorSyncFailedCount =
+        Meter.CreateCounter<long>("vector_sync.failed.count", "{time}", "外部向量同步失败次数");
+
+    /// <summary>向量同步瞬时重试次数（标签 operation）</summary>
+    public static readonly Counter<long> VectorSyncRetryCount =
+        Meter.CreateCounter<long>("vector_sync.retry.count", "{time}", "外部向量同步瞬时重试次数");
+
+    /// <summary>向量同步转入死信次数（标签 operation）</summary>
+    public static readonly Counter<long> VectorSyncDeadLetterCount =
+        Meter.CreateCounter<long>("vector_sync.dead_letter.count", "{time}", "外部向量同步转入死信次数");
+
+    /// <summary>记录一次索引耗时（result：success/reused/failed/transient/canceled/skipped）</summary>
+    public static void OnIndexingDuration(double elapsedMs, string result)
+        => IndexingDuration.Record(elapsedMs, new KeyValuePair<string, object?>("result", result));
+
+    /// <summary>记录一次索引失败（reason：transient/parse/embedding/vector/enrichment/ocr/attempts_exhausted/unknown）</summary>
+    public static void OnIndexingFailed(string reason)
+        => IndexingFailedCount.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>记录一次实际重试执行</summary>
+    public static void OnIndexingRetry()
+        => IndexingRetryCount.Add(1);
+
+    /// <summary>记录一条向量同步耗时（operation：upsert/delete；result：success/failed）</summary>
+    public static void OnVectorSyncDuration(double elapsedMs, string operation, string result)
+        => VectorSyncDuration.Record(elapsedMs,
+            new KeyValuePair<string, object?>("operation", operation),
+            new KeyValuePair<string, object?>("result", result));
+
+    /// <summary>记录一条向量同步失败（operation：upsert/delete；reason：transient/permanent/concurrency/unknown）</summary>
+    public static void OnVectorSyncFailed(string operation, string reason)
+        => VectorSyncFailedCount.Add(1,
+            new KeyValuePair<string, object?>("operation", operation),
+            new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>记录一次向量同步瞬时重试（operation：upsert/delete）</summary>
+    public static void OnVectorSyncRetry(string operation)
+        => VectorSyncRetryCount.Add(1, new KeyValuePair<string, object?>("operation", operation));
+
+    /// <summary>记录一次向量同步转入死信（operation：delete）</summary>
+    public static void OnVectorSyncDeadLetter(string operation)
+        => VectorSyncDeadLetterCount.Add(1, new KeyValuePair<string, object?>("operation", operation));
+
+    /// <summary>
+    /// Agentic 多步检索轮次（标签 <c>agentId</c> / <c>depth</c>）：标识多步检索强度。
+    /// 每完成一次 <c>search_knowledge</c> 计一轮（含零命中轮）；精读/列举不计轮次，与账本口径一致。
+    /// </summary>
+    public static readonly Counter<long> AgenticRoundCount =
+        Meter.CreateCounter<long>("retrieval.agentic.round.count", "{round}",
+            "Agentic 多步检索轮次（按智能体/深度档位打标）");
 }

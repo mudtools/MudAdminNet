@@ -21,7 +21,7 @@ public static class SchedulingMirrorExtensions
             throw new ArgumentException("镜像调度器必须同时指定 SchedulerName 与 TablePrefix");
         }
 
-        var options = configuration.GetSection("Scheduling").Get<SchedulingOptions>() ?? new SchedulingOptions();
+        var options = configuration.GetSection("Scheduling").Get<MudAdmin.SharedKernel.Options.SchedulingOptions>() ?? new MudAdmin.SharedKernel.Options.SchedulingOptions();
         if (string.Equals(schedulerName, options.SchedulerName, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(

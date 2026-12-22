@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import type { SupportedLanguagesType } from '@mud/foundation/i18n';
+
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { Button, Field, Form, Icon } from '@/adapters/mobile-ui';
 import MudCard from '@/components/MudCard.vue';
+import MudSegmented from '@/components/MudSegmented.vue';
+import { useAppLocale } from '@/composables/use-locale';
 import { $t as t } from '@/locales';
 import { errorMessage } from '@/utils/errors';
 import { useMobileApi, useNetwork, useSession } from '@/utils/inject';
@@ -25,6 +29,11 @@ const network = useNetwork();
 const api = useMobileApi();
 const route = useRoute();
 const router = useRouter();
+const { locale: appLocale, options: localeOptions, setLocale } = useAppLocale();
+const locale = computed({
+  get: () => appLocale.value,
+  set: (value: number | string) => setLocale(value as SupportedLanguagesType),
+});
 const form = reactive({ code: '', password: '', username: '' });
 const showPassword = ref(false);
 const captchaState = ref<CaptchaState>('idle');
@@ -127,6 +136,9 @@ function reload() {
 
 <template>
   <div class="login-page">
+    <div class="login-toolbar">
+      <MudSegmented v-model="locale" :options="localeOptions" />
+    </div>
     <header class="login-brand">
       <img
         class="login-brand__logo"
@@ -286,6 +298,15 @@ function reload() {
     var(--mud-mobile-page-gutter)
     calc(var(--mud-space-6) + env(safe-area-inset-bottom));
   background: var(--mud-color-background);
+}
+
+.login-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.login-toolbar :deep(.mud-segmented) {
+  min-width: 180px;
 }
 
 .login-brand {

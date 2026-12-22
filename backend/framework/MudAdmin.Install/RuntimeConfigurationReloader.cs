@@ -10,9 +10,11 @@ namespace MudAdmin.Install;
 /// <param name="ConfigurationReloaded">配置源已重新读盘</param>
 /// <param name="DatabaseReady">当前进程可直接使用新配置的数据库连接</param>
 /// <param name="CacheReady">当前进程已切换到新配置的缓存连接</param>
+/// <param name="CacheHandlersReady">缓存订阅处理器（跨节点失效/推送重放）已全部就绪；
+/// 为 false 时订阅处于降级态，由后续调用自动补齐，不等同于连接失败</param>
 /// <param name="Failure">首个失败环节的中文原因（null 表示全部成功）</param>
 public sealed record RuntimeReloadResult(bool ConfigurationReloaded, bool DatabaseReady, bool CacheReady,
-    string? Failure)
+    bool CacheHandlersReady, string? Failure)
 {
     /// <summary>是否全部成功（失败时安装向导仍标记为已安装，只把 RequiresRestart 置 true）</summary>
     public bool Success => Failure is null;
@@ -44,7 +46,7 @@ public sealed partial class RuntimeConfigurationReloader(
         if (!configuration.TryReload(out var error))
         {
             Log.LogWarning1(logger, error);
-            return new RuntimeReloadResult(false, false, false, "配置文件重新加载失败");
+            return new RuntimeReloadResult(false, false, false, false, "配置文件重新加载失败");
         }
 
         var database = false;
@@ -71,9 +73,13 @@ public sealed partial class RuntimeConfigurationReloader(
         }
 
         var redis = false;
+        var handlersReady = false;
         try
         {
-            redis = await redisConnectionReloader.ReloadAsync(ct);
+            var outcome = await redisConnectionReloader.ReloadAsync(ct);
+            redis = outcome.ConnectionApplied;
+            handlersReady = outcome.Success;
+            failure ??= outcome.Failure;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -86,7 +92,7 @@ public sealed partial class RuntimeConfigurationReloader(
             failure ??= "缓存连接重建失败";
         }
 
-        return new RuntimeReloadResult(true, database, redis, failure);
+        return new RuntimeReloadResult(true, database, redis, handlersReady, failure);
     }
 
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>

@@ -13,7 +13,7 @@ internal static class QuartzStoreConfigurator
     /// <paramref name="tablePrefix"/> 由调用方传入：单执行端用其自身 options.TablePrefix，
     /// 合并执行端的每个切片用各自的表前缀（QRTZ_ / QRTZ_AI_）。
     /// </summary>
-    public static void Configure(IQuartzBuilder q, SchedulingOptions options,
+    public static void Configure(IQuartzBuilder q, MudAdmin.SharedKernel.Options.SchedulingOptions options,
         string? connectionString, string adoProvider, bool useAdoStore, bool sqliteAdoStore, string tablePrefix)
     {
         if (useAdoStore)

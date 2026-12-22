@@ -27,6 +27,13 @@ export function toLeaveBusinessId(id: ID): string {
   return `leave:${String(id).trim()}`;
 }
 
+/** 服务端日历日期字段可能带时间部分，展示与比较前统一收敛为 YYYY-MM-DD */
+export function normalizeCalendarDate(value?: null | string): string {
+  const trimmed = (value ?? '').trim();
+  const matched = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(trimmed);
+  return matched?.[1] ?? trimmed;
+}
+
 /** 按日历日期计算包含首尾两天的请假时长，避免时区和夏令时偏移。 */
 export function calculateLeaveDays(
   startDate: string,
@@ -65,7 +72,7 @@ export function buildLeaveStartRequest(
   return {
     businessId: toLeaveBusinessId(leave.id),
     businessCode: leave.applyCode ?? undefined,
-    businessTitle: `请假申请 ${leave.startDate}~${leave.endDate}`,
+    businessTitle: `请假申请 ${normalizeCalendarDate(leave.startDate)}~${normalizeCalendarDate(leave.endDate)}`,
     ...(definitionId ? { definitionId } : { flowCode: LEAVE_FLOW_CODE }),
     ...(context
       ? {
@@ -84,11 +91,11 @@ export function normalizeLeaveValues(
   value: LeaveFormValues | LeaveVO,
 ): LeaveFormValues {
   return {
-    endDate: value.endDate,
+    endDate: normalizeCalendarDate(value.endDate),
     leaveDays: value.leaveDays,
     leaveType: value.leaveType,
     remark: value.remark ?? undefined,
-    startDate: value.startDate,
+    startDate: normalizeCalendarDate(value.startDate),
   };
 }
 
@@ -100,7 +107,7 @@ export function getLeaveTypeLabel(value: number | string): string {
 }
 
 function parseCalendarDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizeCalendarDate(value));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);

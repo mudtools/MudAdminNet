@@ -19,7 +19,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 public sealed partial class CustomJobSyncService(
     IServiceScopeFactory scopeFactory,
     string schedulerName,
-    SchedulingOptions scheduling,
+    MudAdmin.SharedKernel.Options.SchedulingOptions scheduling,
     IJobExecutorRegistry registry,
     IReadOnlyCollection<string>? scopeExecutorNames,
     IOptions<DisplayOptions> displayOptions,

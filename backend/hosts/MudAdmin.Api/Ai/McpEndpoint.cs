@@ -149,7 +149,7 @@ public static class McpEndpoint
             return;
         }
 
-        // 兼容模式：无会话头的非 initialize 请求一次性处理，不建立会话
+        // MCP 协议无状态模式：无会话头的非 initialize 请求一次性处理，不建立会话（与会话模式并存的标准传输形态）
         var options = toolset.Create(context.RequestServices, loginUser);
         await WriteTransientResponseAsync(options, message, context, loggerFactory, timeout.Token);
     }

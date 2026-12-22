@@ -34,10 +34,12 @@ internal sealed partial class AiResponseFinalizer(
     /// 非流式回答定稿：先掩码再绑定引用；绑定失败保留原答案与原引用，不中断会话。
     /// </summary>
     public async Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(
-        AiTurnPreparation preparation, string answer, CancellationToken ct)
+        AiTurnPreparation preparation, string answer, CancellationToken ct, AiRetrievalLedger? retrieval = null)
     {
         var masked = await contentMasker.MaskAsync(answer, ct);
-        var citations = preparation.Citations;
+        // 引用来源按模式二选一：prefetch 用准备阶段注入的 ContextBlocks；agentic 用本轮账本重建 injected，
+        // 后续统一走既有 BindAsync（作用域/可见性/Ready/Enabled 由绑定层回库复核），不复制第二套编号逻辑。
+        var citations = ResolveCitations(preparation, retrieval);
         // Claim Filter 先于句级归因：低相关句在此被改写/删除，避免无证据句子再拿到自动引用（FR-E.3）。
         var filtered = masked;
         var claimFilter = claimFilters.FirstOrDefault();
@@ -101,6 +103,25 @@ internal sealed partial class AiResponseFinalizer(
         }
     }
 
+    /// <summary>
+    /// 按模式解析引用全集：agentic 取账本快照（按 [ID:n] 升序重建 injected，片段在工具源内已脱敏）；
+    /// prefetch 保持准备阶段注入的引用，两条路径互不复用（FR-5.4）。
+    /// </summary>
+    private static IReadOnlyList<AiChatCitation> ResolveCitations(AiTurnPreparation preparation,
+        AiRetrievalLedger? retrieval)
+    {
+        if (retrieval is null
+            || !string.Equals(preparation.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.Ordinal))
+        {
+            return preparation.Citations;
+        }
+
+        return retrieval.Snapshot()
+            .Select(entry => new AiChatCitation(entry.KnowledgeId, entry.KnowledgeName, entry.DocumentId,
+                entry.FileName, entry.ChunkId, entry.ChunkNo, entry.Snippet, entry.Score, entry.DocumentCode))
+            .ToArray();
+    }
+
     /// <summary>思考内容掩码；空内容返回 null。</summary>
     public async Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct)
     {
@@ -154,7 +175,7 @@ internal sealed partial class AiResponseFinalizer(
         }
     }
 
-    /// <summary>思考是否落库：默认不落库；开启时按上限截断（只截落库副本，不影响下发）。</summary>
+    /// <summary>思考是否落库：默认落库（历史回放需要）；关闭时返回空，开启时按上限截断（只截落库副本，不影响下发）。</summary>
     public string? PersistableReasoning(string? reasoning)
     {
         var settings = options.CurrentValue.Reasoning;

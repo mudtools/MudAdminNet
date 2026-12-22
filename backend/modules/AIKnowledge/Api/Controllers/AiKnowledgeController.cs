@@ -45,6 +45,7 @@ public sealed class AiKnowledgeController(
     public R<AiKnowledgeLimitsVo> Limits()
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
+            DocumentMediaFormats.All,
             AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold,
             AiKnowledgePreviewDefaults.MaxPreviewTargets));
 
@@ -323,9 +324,9 @@ public sealed class AiKnowledgeController(
         {
             throw new ServiceException("TopK 只能为 1-50");
         }
-        if (body.RerankModelKey is { Length: > Domain.AiKnowledge.MaxModelKeyLength })
+        if (body.RerankModelKey is { Length: > Domain.AiKnowledgeBase.MaxModelKeyLength })
         {
-            throw new ServiceException($"重排模型标识不能超过 {Domain.AiKnowledge.MaxModelKeyLength} 个字符");
+            throw new ServiceException($"重排模型标识不能超过 {Domain.AiKnowledgeBase.MaxModelKeyLength} 个字符");
         }
         foreach (var knowledgeId in knowledgeIds)
         {

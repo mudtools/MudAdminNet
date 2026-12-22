@@ -76,10 +76,12 @@ public sealed class GetAiAgentRunTrailQueryHandler(
         var proposals = await actionStore.ListBySessionAsync(details.ExecutedUserId, details.SessionId,
             Math.Clamp(query.ProposalLimit, 1, MaxTrailItems), cancellationToken);
 
+        var toolCalls = details.ToolCalls ?? [];
         return new AiAgentRunTrailResult(details.Id, details.RunKey, details.JobId, details.JobName,
             details.Status, details.OwnerUserId, details.ExecutedUserId, details.SessionId, details.AgentId,
             details.AgentVersionId, details.UsedTurns, details.MaxTurns, details.UsedTokens, details.BudgetTokens,
-            details.ToolCalls ?? [], turns.Turns,
+            toolCalls, AiRetrievalTraceAggregator.CountRounds(toolCalls),
+            AiRetrievalTraceAggregator.SelectCalls(toolCalls), turns.Turns,
             proposals.Select(static proposal => new AiAgentRunProposalItem(proposal.Id, proposal.ToolKey,
                 proposal.Status, proposal.ExpireTime, proposal.CreateTime)).ToList());
     }

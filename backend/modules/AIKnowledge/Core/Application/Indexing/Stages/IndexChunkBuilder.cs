@@ -8,7 +8,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
@@ -29,10 +28,10 @@ public sealed partial class IndexChunkBuilder(
             .Select((sentence, index) => new SentenceVector(sentence, embeddings[index]))
             .ToArray();
 
-    public static bool IsQaPreset(AiKnowledgeRow knowledge)
+    public static bool IsQaPreset(AiKnowledgeBase knowledge)
         => string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa, StringComparison.OrdinalIgnoreCase);
 
-    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeRow knowledge, AiKnowledgeIndexLease lease,
+    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, AiKnowledgeIndexLease lease,
         DocumentTextResult extracted, ChunkSizingOverride sizing, IReadOnlyList<SentenceVector>? sentenceVectors,
         ICollection<string> chunkNotes)
     {

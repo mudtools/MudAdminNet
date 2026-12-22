@@ -63,6 +63,7 @@ const ocrModeOptions = computed(() =>
 const limits = ref<null | {
   allowedExtensions: string[];
   maxDocumentBytes: number;
+  rejectedExtensions?: string[];
 }>(null);
 /** 上传限制拉取失败时提示「将由服务端校验」，避免用户传完才被拒 */
 const limitsFailed = ref(false);
@@ -100,6 +101,10 @@ function validateFile(file: File): null | string {
     return null;
   }
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`;
+  // 音视频先给专用文案，避免落入笼统的「不支持的文档类型」。
+  if ((current.rejectedExtensions ?? []).includes(extension)) {
+    return t('pages.ai.knowledge.fileTypeAudioVideo', { extension });
+  }
   if (!current.allowedExtensions.includes(extension)) {
     return t('pages.ai.knowledge.fileTypeUnsupported', {
       types: current.allowedExtensions.join('、'),

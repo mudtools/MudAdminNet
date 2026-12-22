@@ -97,9 +97,17 @@ function handleWindowResize() {
   resizeFrame = requestAnimationFrame(measureContentHeight);
 }
 
+let headerObserver: ResizeObserver | undefined;
+
 onMounted(() => {
   void calcContentHeight();
   window.addEventListener('resize', handleWindowResize);
+  // 页头/页脚内容高度变化（如页头内嵌的搜索栏展开）时重新测量内容区可用高度
+  if (autoContentHeight && typeof ResizeObserver !== 'undefined') {
+    headerObserver = new ResizeObserver(handleWindowResize);
+    if (headerRef.value) headerObserver.observe(headerRef.value);
+    if (footerRef.value) headerObserver.observe(footerRef.value);
+  }
 });
 
 onActivated(() => {
@@ -111,6 +119,7 @@ onActivated(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleWindowResize);
   cancelAnimationFrame(resizeFrame);
+  headerObserver?.disconnect();
 });
 </script>
 
@@ -155,7 +164,7 @@ onBeforeUnmount(() => {
         </slot>
       </div>
 
-      <div v-if="$slots.extra">
+      <div v-if="$slots.extra" :class="extraClass">
         <slot name="extra"></slot>
       </div>
     </div>

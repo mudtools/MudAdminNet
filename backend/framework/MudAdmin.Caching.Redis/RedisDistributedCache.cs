@@ -25,11 +25,7 @@ public sealed class RedisDistributedCache(IConnectionMultiplexer connection, IOp
 
     public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
     {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(options);
-
-        var expiry = GetExpiry(options);
+        var expiry = ResolveEntry(key, value, options);
         if (expiry == TimeSpan.Zero)
         {
             Database.KeyDelete(key);
@@ -55,11 +51,7 @@ public sealed class RedisDistributedCache(IConnectionMultiplexer connection, IOp
     public async Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options,
         CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(options);
-
-        var expiry = GetExpiry(options);
+        var expiry = ResolveEntry(key, value, options);
         if (expiry == TimeSpan.Zero)
         {
             await Database.KeyDeleteAsync(key).WaitAsync(token);
@@ -87,8 +79,17 @@ public sealed class RedisDistributedCache(IConnectionMultiplexer connection, IOp
         return Task.CompletedTask;
     }
 
-    private static TimeSpan? GetExpiry(DistributedCacheEntryOptions options)
+    /// <summary>
+    /// 校验写入入参并把条目过期选项折算为 Redis TTL；
+    /// null 表示不带过期（持久化），Zero 表示立即过期（按删除处理）。
+    /// </summary>
+    private static TimeSpan? ResolveEntry(string key, byte[] value, DistributedCacheEntryOptions options)
     {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // 这里是有意的静态 UTC：HybridCache 条目过期换算不引入时钟注入复杂度，语义与绝对过期同公式
         var now = DateTimeOffset.UtcNow;
         if (options.AbsoluteExpiration is { } absolute)
         {

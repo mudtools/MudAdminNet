@@ -1,12 +1,14 @@
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
@@ -28,6 +30,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
         {
             if (claim.FailureNotice is { } notice)
             {
+                AiKnowledgeMetrics.OnIndexingFailed("attempts_exhausted");
                 await progressReporter.NotifyFailureAsync(notice.Document, notice.Knowledge, notice.Reason, ct);
             }
             return false;
@@ -38,6 +41,15 @@ public sealed partial class AiKnowledgeIndexingPipeline(
         var lease = context.Lease;
         var document = context.Document;
         var knowledge = context.Knowledge;
+
+        if (lease.Attempts > 1)
+        {
+            AiKnowledgeMetrics.OnIndexingRetry();
+        }
+
+        var startedAt = Stopwatch.GetTimestamp();
+        var outcome = "failed";
+        var stage = "parsing";
         try
         {
             context.Plan = progressReporter.CreatePlan();
@@ -45,6 +57,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.CheckCancelAsync(lease, ct);
             var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
             var prepared = await documentPreparer.PrepareAsync(context, ct);
+            stage = "chunking";
             var limits = prepared.Rag;
             var batchSize = Math.Clamp(limits.EmbeddingBatchSize, 1, 100);
             var embeddingBudget = new EmbeddingBudget(
@@ -60,8 +73,15 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             }
             if (prepared.ReusableChunks is { } reusable)
             {
-                return await ReuseChunksAsync(context, model, reusable, batchSize, embeddingBudget,
+                var reused = await ReuseChunksAsync(context, model, reusable, batchSize, embeddingBudget,
                     embeddingNotes, ct);
+                outcome = reused ? "reused" : "failed";
+                if (!reused)
+                {
+                    AiKnowledgeMetrics.OnIndexingFailed("unknown");
+                }
+
+                return reused;
             }
             var extracted = prepared.Extracted!;
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
@@ -69,6 +89,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.CheckCancelAsync(lease, ct);
             var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
             IReadOnlyList<SentenceVector>? sentenceVectors = null;
+            stage = "embedding";
             if (chunkBuilder.RequiresSentenceEmbeddings(knowledge.ChunkingPreset))
             {
                 var sentences = chunkBuilder.SplitSentences(extracted.Text, sizing);
@@ -82,17 +103,21 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
             var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease, extracted, sizing, sentenceVectors,
                 chunkNotes);
+            // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）
+            textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
             var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
             chunkBuilder.EnsureBuiltInCapacity(textChunks.Count);
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
                 context.Plan.ChunkEnd, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
+            stage = "enrichment";
             var oversizeNote = chunkBuilder.BuildOversizeNote(lease.DocumentId, enhanceInput);
             var metadata = await enrichmentPipeline.ExtractMetadataAsync(lease.DocumentId, document.OwnerId,
                 knowledge.MetadataSchemaJson, extracted.Text, ct);
             var enhancement = await enrichmentPipeline.EnhanceChunksAsync(lease.DocumentId, document.OwnerId,
                 enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
+            stage = "embedding";
             var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
             var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
                 lease.FileName,
@@ -111,29 +136,44 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
             await progressReporter.CheckCancelAsync(lease, ct);
-            return await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
+            stage = "vector";
+            var published = await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
                 metadata?.FieldsJson, prepared.MediaMetaJson, prepared.Digest, diagnostics, reused: false, ct);
+            outcome = published ? "success" : "failed";
+            if (!published)
+            {
+                AiKnowledgeMetrics.OnIndexingFailed("unknown");
+            }
+
+            return published;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            outcome = "canceled";
             throw;
         }
         catch (IndexCanceledException)
         {
+            outcome = "canceled";
             await leaseCoordinator.CancelAsync(lease, ct);
             return false;
         }
         catch (ConcurrencyConflictException)
         {
+            outcome = "skipped";
             return false;
         }
         catch (Exception ex)
         {
-            if (IndexFailureClassifier.IsTransientInfrastructureFailure(ex))
+            var reason = ClassifyFailure(ex, stage, context.OcrFailureKind);
+            AiKnowledgeMetrics.OnIndexingFailed(reason);
+            outcome = reason == "transient" ? "transient" : "failed";
+            if (reason == "transient")
             {
                 Log.IndexTransientFailure(logger, lease.DocumentId, lease.Generation, ex);
                 return false;
             }
+
             var message = ex is ServiceException or DomainException
                 ? ex.Message
                 : "知识文档索引失败，请检查文件、模型或向量存储";
@@ -142,6 +182,36 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.NotifyFailureAsync(document, knowledge, message, ct);
             return false;
         }
+        finally
+        {
+            AiKnowledgeMetrics.OnIndexingDuration(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, outcome);
+        }
+    }
+
+    /// <summary>
+    /// 把索引异常归一到闭合失败原因：瞬态优先，OCR 档位次之，再按最后执行阶段归类。
+    /// 只使用异常类型链与阶段常量，禁止异常消息参与标签。
+    /// </summary>
+    private static string ClassifyFailure(Exception exception, string stage, DocumentOcrFailureKind ocrFailureKind)
+    {
+        if (IndexFailureClassifier.IsTransientInfrastructureFailure(exception))
+        {
+            return "transient";
+        }
+
+        if (ocrFailureKind is not DocumentOcrFailureKind.None)
+        {
+            return "ocr";
+        }
+
+        return stage switch
+        {
+            "parsing" => "parse",
+            "embedding" => "embedding",
+            "enrichment" => "enrichment",
+            "vector" => "vector",
+            _ => "unknown"
+        };
     }
 
     private async Task<bool> ReuseChunksAsync(AiKnowledgeIndexRunContext context, AiModelCatalogItem model,

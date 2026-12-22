@@ -153,28 +153,20 @@ public sealed class AiQuotaReserverTests
         public long Counter(string prefix)
             => Counters.Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal)).Sum(pair => pair.Value);
 
-        public Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null,
+        public Task<long?> ExecuteAsync(RedisScript script, string[] keys, string[]? args = null,
             CancellationToken ct = default)
         {
             ArgumentNullException.ThrowIfNull(args);
-            if (keys.Length == 2 && args.Length == 4)
+            return script.Name switch
             {
-                return Task.FromResult<long?>(Reserve(keys[0], keys[1], args));
-            }
-
-            if (keys.Length == 2 && args.Length == 1)
-            {
-                Release(keys[0], keys[1], Parse(args[0]));
-                return Task.FromResult<long?>(0L);
-            }
-
-            if (keys.Length == 1 && args.Length == 2)
-            {
-                Add(keys[0], Parse(args[0]));
-                return Task.FromResult<long?>(0L);
-            }
-
-            throw new NotSupportedException("未知脚本形态");
+                _ when script.Name == AiQuotaReserver.ReserveScript.Name && keys.Length == 2 && args.Length == 4
+                    => Task.FromResult<long?>(Reserve(keys[0], keys[1], args)),
+                _ when script.Name == AiQuotaReserver.ReleaseScript.Name && keys.Length == 2 && args.Length == 1
+                    => Task.FromResult<long?>(Release(keys[0], keys[1], Parse(args[0]))),
+                _ when script.Name == AiQuotaReserver.OutputScript.Name && keys.Length == 1 && args.Length == 2
+                    => Task.FromResult<long?>(Add(keys[0], Parse(args[0]))),
+                _ => throw new NotSupportedException("未知脚本")
+            };
         }
 
         private long Reserve(string countKey, string tokenKey, string[] args)
@@ -211,10 +203,11 @@ public sealed class AiQuotaReserverTests
             return 0;
         }
 
-        private void Release(string countKey, string tokenKey, long inputTokens)
+        private long Release(string countKey, string tokenKey, long inputTokens)
         {
             ClampAtZero(countKey, Decrement(countKey));
             ClampAtZero(tokenKey, Add(tokenKey, -inputTokens));
+            return 0;
         }
 
         private long Increment(string key) => Counters[key] = Counters.GetValueOrDefault(key) + 1;
@@ -237,7 +230,7 @@ public sealed class AiQuotaReserverTests
     /// <summary>全部操作抛异常（模拟 Redis 不可用）</summary>
     private sealed class ThrowingCache : IAtomicScript
     {
-        public Task<long?> ExecuteAsync(string script, string[] keys, string[]? args = null,
+        public Task<long?> ExecuteAsync(RedisScript script, string[] keys, string[]? args = null,
             CancellationToken ct = default)
             => throw new InvalidOperationException("redis down");
     }

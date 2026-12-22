@@ -437,6 +437,7 @@ public sealed class CreateDocumentCategoryCommandHandler(
     {
         var all = await repository.ListAsync(cancellationToken);
         DocumentCategory.ValidatePlacement(0, command.Body.ParentId, all);
+        DocumentCommandGuard.EnsureUniqueCategoryName(all, 0, command.Body.ParentId, command.Body.Name);
         DocumentCommandGuard.EnsureUniqueCategoryCode(all, 0, command.Body.Code);
         var category = DocumentCategory.Create(command.Body.ParentId, command.Body.Name, command.Body.Code,
             command.Body.Color, command.Body.Icon, command.Body.Sort, command.Body.Description,
@@ -457,6 +458,8 @@ public sealed class UpdateDocumentCategoryCommandHandler(
         category.MarkExpectedVersion(command.Body.Version);
         var all = await repository.ListAsync(cancellationToken);
         DocumentCommandGuard.EnsureUniqueCategoryCode(all, category.Id, command.Body.Code);
+        DocumentCommandGuard.EnsureUniqueCategoryName(all, category.Id, command.Body.ParentId,
+            command.Body.Name);
         category.Update(command.Body.Name, command.Body.Code, command.Body.Color, command.Body.Icon,
             command.Body.Sort, command.Body.Description, command.Body.ParentId, all);
         if (!await repository.UpdateAsync(category, timeProvider.GetUtcNow().UtcDateTime, cancellationToken))
@@ -882,6 +885,8 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
     IDocumentAccessChecker accessChecker,
     IDocumentKnowledgeImportAuthorizer knowledgeImportAuthorizer,
     IDocumentKnowledgeImportReader importReader,
+    IDocumentTextExtractor textExtractor,
+    IOptions<AiRagOptions> ragOptions,
     ICurrentUser currentUser)
     : ICommandHandler<ImportDocumentsToKnowledgeCommand, DocumentBatchKnowledgeImportVo>
 {
@@ -927,6 +932,7 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
             var document = await repository.GetForUpdateAsync(documentId, ct: cancellationToken)
                            ?? throw new ServiceException("文档不存在");
             await accessChecker.CheckAsync(user, documentId, DocumentActions.Edit, ct: cancellationToken);
+            EnsureImportableToKnowledge(document, textExtractor, ragOptions.Value);
             document.RequestKnowledgeImport(missing, user.UserId!.Value);
             AggregateEvents.MarkSaved(document);
             submitted.Add(documentId);
@@ -937,6 +943,31 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
             SubmittedDocumentIds = submitted,
             DuplicatedDocumentIds = duplicated
         };
+    }
+
+    /// <summary>
+    /// 导入前复用知识库上传侧的格式与大小校验：文档中心白名单更宽（含音视频等），
+    /// 不拦截会把永不解析成功的行送进索引队列。
+    /// </summary>
+    private static void EnsureImportableToKnowledge(Document document, IDocumentTextExtractor textExtractor,
+        AiRagOptions limits)
+    {
+        var extension = Path.GetExtension(document.GetDownloadFileName());
+        if (document.FileSize <= 0 || document.FileSize > limits.MaxDocumentBytes)
+        {
+            throw new ServiceException(
+                $"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
+        }
+        if (DocumentMediaFormats.IsAudioVideo(extension))
+        {
+            throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
+        }
+        if (string.IsNullOrEmpty(extension)
+            || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ServiceException(
+                $"不支持的文档类型：{extension}，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
+        }
     }
 }
 
@@ -1004,6 +1035,18 @@ internal static class DocumentCommandGuard
         if (all.Any(a => a.Id != selfId && string.Equals(a.Code, normalized, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ServiceException("分类编码已存在");
+        }
+    }
+
+    /// <summary>同父同名唯一（忽略大小写）：单节点新增/修改与批量导入同一口径，避免双标。</summary>
+    public static void EnsureUniqueCategoryName(IReadOnlyList<DocumentCategory> all, long selfId, long parentId,
+        string name)
+    {
+        var normalized = name.Trim();
+        if (all.Any(a => a.Id != selfId && a.ParentId == parentId
+                     && string.Equals(a.Name, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ServiceException("同级下已存在同名分类");
         }
     }
 }

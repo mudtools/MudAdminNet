@@ -13,7 +13,7 @@ public sealed record ExternalDocumentParseRequest(
     Stream Content);
 
 /// <summary>
-/// 外部文档解析端口（docs/PRD-RAG-01-RAG能力完善方案.md FR-A.3）：MinerU / Docling 两个 HTTP 适配，
+/// 外部文档解析端口（docs/PRD/RAG能力完善方案.md FR-A.3）：MinerU / Docling 两个 HTTP 适配，
 /// URL 与令牌由部署注入（<c>Ai:Rag:ExternalParser:*</c>），调用过 <c>OutboundPolicyGuard</c>。
 /// <para>
 /// 模块只依赖本契约：执行端未装配实现时按本地档降级；档位未配置服务地址时不发请求。

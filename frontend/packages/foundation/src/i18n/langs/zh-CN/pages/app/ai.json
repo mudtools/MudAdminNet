@@ -141,8 +141,14 @@
   },
   "citation": {
     "title": "引用片段",
+    "label": "引用 {index} · {file}",
+    "labelWithoutFile": "引用 {index}",
     "meta": "{knowledge} · {file} · 第 {chunk} 段",
+    "score": "原始相关度",
+    "openFile": "打开原文",
     "openSource": "查看原文",
+    "sourceFailed": "原文加载失败，请稍后重试",
+    "sourcePreview": "原文预览",
     "copySnippet": "复制片段"
   },
   "knowledge": {

@@ -6,12 +6,12 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Scheduling.Hosting;
 
 /// <summary>
-/// 合并执行端的心跳：按切片显式携带自己的 <see cref="SchedulingOptions"/>（InstanceId / 心跳间隔）与角色，
+/// 合并执行端的心跳：按切片显式携带自己的 <see cref="MudAdmin.SharedKernel.Options.SchedulingOptions"/>（InstanceId / 心跳间隔）与角色，
 /// 使一个进程能分别以 worker / ai-worker 两个角色各注册一条心跳（Redis 注册表下运维页可分别判断两个切片存活）。
 /// </summary>
 internal sealed partial class ProfileInstanceHeartbeat(
     IInstanceRegistry registry,
-    SchedulingOptions scheduling,
+    MudAdmin.SharedKernel.Options.SchedulingOptions scheduling,
     string role,
     ILogger<ProfileInstanceHeartbeat> logger) : InstanceHeartbeatLoop(registry)
 {

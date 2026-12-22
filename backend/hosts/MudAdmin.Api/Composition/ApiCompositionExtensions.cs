@@ -80,6 +80,8 @@ public static class ApiCompositionExtensions
 
         services.AddMudAdminStorage(configuration);
         services.AddMudAdminDocuments(configuration);
+        // 多模态引用抽取：依赖知识文件写入端口，未装配的执行端保留模块 Null 兜底
+        services.AddMudAdminMediaRefs();
         // 外部解析器（MinerU/Docling）：仅 Web 宿主与 AiWorker 装配，其他执行端按本地档降级；
         // 每次调用按 scene=index 转发到 sys_ai_usage，未装配记录器时自动跳过
         services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
@@ -130,7 +132,7 @@ public static class ApiCompositionExtensions
         {
             services.Replace(ServiceDescriptor.Singleton<MudAdmin.Api.Contracts.Push.IPushSessionManager>(
                 sp => sp.GetRequiredService<SseSessionManager>()));
-            services.AddSingleton<MudAdmin.Api.Contracts.Caching.IRedisReconnectHandler>(
+            services.AddSingleton<MudAdmin.Api.Contracts.Caching.IConnectionSwappedHandler>(
                 sp => sp.GetRequiredService<SseSessionManager>());
             services.AddHostedService(sp => sp.GetRequiredService<SseSessionManager>());
         }

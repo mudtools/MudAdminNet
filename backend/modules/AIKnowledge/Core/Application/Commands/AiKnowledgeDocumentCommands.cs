@@ -40,11 +40,12 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     {
         var userId = currentUser.UserId ?? throw new ServiceException("请先登录");
         var limits = ragOptions.Value;
+        var extension = Path.GetExtension(command.FileName);
+        // 超限文案同时给出允许格式，避免用户只看到字节数却不知道该传什么。
         if (command.FileSize <= 0 || command.FileSize > limits.MaxDocumentBytes)
         {
-            throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节");
+            throw new ServiceException($"文件不能为空且不能超过 {limits.MaxDocumentBytes} 字节，仅支持 {string.Join("、", textExtractor.SupportedExtensions)}");
         }
-        var extension = Path.GetExtension(command.FileName);
         // 音视频先特判：白名单校验前给出专用文案，避免笼统的「不支持的文档类型」。
         if (DocumentMediaFormats.IsAudioVideo(extension))
         {
@@ -64,7 +65,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
             throw new ServiceException("知识库已停用，请先启用后再上传文档");
         }
         var stored = await fileWriter.WriteAsync(command.FileName, command.ContentType, command.FileSize,
-            command.Content, cancellationToken);
+            command.Content, ct: cancellationToken);
         try
         {
             var code = (await codeGenerator.NextAsync(
@@ -184,19 +185,21 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
                 Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, document.OssId);
             }
         }
-        // 邮件/Epub 附件：按媒体元数据中的 ossId 级联清理（单个失败不影响其余）
+        // 媒体对象：附件与多模态缩略图按媒体元数据中的 ossId 级联清理（单个失败不影响其余）
         if (deleted)
         {
-            foreach (var attachment in AiKnowledgeMediaMeta.FromJson(document.MediaMetaJson)?.Attachments
-                         ?? [])
+            var media = AiKnowledgeMediaMeta.FromJson(document.MediaMetaJson);
+            var mediaOssIds = (media?.Attachments ?? []).Select(attachment => attachment.OssId)
+                .Concat(media?.Thumbnails ?? []);
+            foreach (var ossId in mediaOssIds)
             {
                 try
                 {
-                    await fileStore.DeleteAsync(attachment.OssId, cancellationToken);
+                    await fileStore.DeleteAsync(ossId, cancellationToken);
                 }
                 catch (Exception ex)
                 {
-                    Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, attachment.OssId);
+                    Log.LogDocumentOssCleanupFailed(logger, ex, document.Id, ossId);
                 }
             }
         }

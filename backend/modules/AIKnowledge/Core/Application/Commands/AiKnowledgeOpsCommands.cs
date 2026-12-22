@@ -6,7 +6,6 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
@@ -57,6 +56,11 @@ public sealed class RebuildAllAiKnowledgeIndexesCommandHandler(
                     cancellationToken);
                 succeeded += result.Succeeded;
                 failures.AddRange(result.Failures);
+                // 全量重建时间只作运维诊断（FR-G.2），不参与 digest；写库失败不回滚本次重处理结果。
+                await fsql.Update<AiKnowledgeBase>()
+                    .Set(entity => entity.LastFullRebuildAt, nowUtc)
+                    .Where(entity => entity.Id == group.KnowledgeId)
+                    .ExecuteAffrowsAsync(cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -15,6 +15,7 @@ namespace MudAdmin.Api.Middleware;
 /// header/Query 均缺失即拒绝
 ///    请求头/Query 的 clientid 必须与 token 声明一致（SSE EventSource 走 Query 传参）；
 /// 2) 按 sys_client 运行期策略校验：未登记或停用即拒绝，再校验 IP 白名单、访问路径前缀（access_path）。
+/// 边界：clientid 声明存在性由认证事件保证（缺失即认证失败），本中间件只负责请求值必传/一致性与运行期策略。
 /// 只对已认证请求生效；匿名认证端点由各自 Handler 校验策略。FailOpen 仅作用于策略读取异常，默认拒绝。
 /// </summary>
 public sealed partial class ClientIdCheckMiddleware(
@@ -37,6 +38,7 @@ public sealed partial class ClientIdCheckMiddleware(
         var tokenClientId = context.User.FindFirst(TokenConstants.ClientIdClaim)?.Value;
         if (string.IsNullOrEmpty(tokenClientId))
         {
+            // 认证事件已保证声明存在；此处为防御性跳过，无声明则无客户端可校验
             await next(context);
             return;
         }

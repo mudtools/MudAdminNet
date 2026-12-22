@@ -5,7 +5,7 @@ namespace MudAdmin.Api.Contracts.Documents;
 /// <see cref="MinerU"/> / <see cref="Docling"/> 走部署注入的外部 HTTP 解析器，失败自动回落本地。
 /// <para>
 /// 文档行记录的是<b>实际生效档位</b>：外部档调用失败并成功回落后写 <see cref="Local"/>，
-/// 避免回落前后分段复用混淆（docs/PRD-RAG-01-RAG能力完善方案.md FR-A.3）。
+/// 避免回落前后分段复用混淆（docs/PRD/RAG能力完善方案.md FR-A.3）。
 /// </para>
 /// </summary>
 public static class AiKnowledgeParseProfile

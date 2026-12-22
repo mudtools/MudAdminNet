@@ -343,3 +343,110 @@ describe('createMarkdownDecorator', () => {
     );
   });
 });
+
+describe('引用角标', () => {
+  it('C-01 正文 [k] 渲染为可点击角标并回调 1 基编号', () => {
+    const onCitationClick = vi.fn();
+    const decorator = createMarkdownDecorator({
+      citationCount: 2,
+      onCitationClick,
+    });
+    const root = createRoot('据[1]规定，参见[2]。');
+
+    decorator.decorate(root);
+
+    const buttons = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('.mud-md-cite'),
+    );
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.textContent).toBe('1');
+    expect(buttons[0]?.dataset.citeIndex).toBe('1');
+    buttons[0]?.click();
+    expect(onCitationClick).toHaveBeenCalledWith(1);
+    decorator.dispose();
+  });
+
+  it('C-02 越界标记、代码与链接内的 [数字] 保持原文', () => {
+    const decorator = createMarkdownDecorator({ citationCount: 1 });
+    const root = createRoot(
+      [
+        '有效[1]、越界[9]、`[1]`、[1](http://example.com)。',
+        '',
+        '```',
+        '[1]',
+        '```',
+      ].join('\n'),
+    );
+
+    decorator.decorate(root);
+
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(1);
+    expect(root.textContent).toContain('[9]');
+    expect(root.querySelector('code')?.textContent).toBe('[1]');
+    expect(root.querySelector('pre code')?.textContent?.trim()).toBe('[1]');
+    // 渲染器会把 [1](url) 的链接文本规范为 1；无论哪种形态，a 内都不得出现角标。
+    expect(root.querySelector('a')?.querySelector('.mud-md-cite')).toBeNull();
+    decorator.dispose();
+  });
+
+  it('C-02b 手工 DOM 中 a/code/pre 内的 [1] 一律不生成角标', () => {
+    const decorator = createMarkdownDecorator({ citationCount: 1 });
+    const root = document.createElement('div');
+    root.innerHTML =
+      '<p>见<a href="http://example.com">[1]</a>与<code>[1]</code></p><pre>[1]</pre>';
+    document.body.append(root);
+
+    decorator.decorate(root);
+
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(0);
+    expect(root.textContent).toContain('[1]');
+    decorator.dispose();
+  });
+
+  it('C-03 重复 decorate 幂等且 citations 收缩时还原旧角标', () => {
+    let count = 2;
+    const decorator = createMarkdownDecorator({ citationCount: () => count });
+    const root = createRoot('[1][2][3]');
+
+    decorator.decorate(root);
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(2);
+    decorator.decorate(root);
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(2);
+
+    count = 1;
+    decorator.decorate(root);
+
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(1);
+    expect(root.textContent).toContain('[2]');
+    expect(root.textContent).not.toContain('[1][2]');
+    decorator.dispose();
+  });
+
+  it('C-04 citationCount 归零时清空残留角标', () => {
+    let count = 1;
+    const decorator = createMarkdownDecorator({ citationCount: () => count });
+    const root = createRoot('见[1]');
+    decorator.decorate(root);
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(1);
+
+    count = 0;
+    decorator.decorate(root);
+
+    expect(root.querySelectorAll('.mud-md-cite')).toHaveLength(0);
+    expect(root.textContent?.trim()).toBe('见[1]');
+    decorator.dispose();
+  });
+
+  it('C-05 citationLabel 作为角标可访问名称', () => {
+    const decorator = createMarkdownDecorator({
+      citationCount: 1,
+      citationLabel: (index) => `引用 ${index}`,
+    });
+    const root = createRoot('见[1]');
+    decorator.decorate(root);
+    expect(root.querySelector('.mud-md-cite')?.getAttribute('aria-label')).toBe(
+      '引用 1',
+    );
+    decorator.dispose();
+  });
+});

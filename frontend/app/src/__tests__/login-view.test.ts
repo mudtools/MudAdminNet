@@ -2,6 +2,7 @@
 
 import { createApp, nextTick } from 'vue';
 
+import { getPreferenceManager } from '@/core/preferences';
 import LoginView from '@/views/auth/LoginView.vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -93,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
   document.body.replaceChildren();
+  getPreferenceManager().updatePreferences({ app: { locale: 'zh-CN' } });
 });
 
 describe('移动端登录表单', () => {
@@ -131,5 +133,24 @@ describe('移动端登录表单', () => {
       },
       '/',
     );
+  });
+
+  it('登录前即可切换语言并写回本机偏好', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const app = createApp(LoginView);
+    app.mount(root);
+    mounted.push(app);
+    await flush();
+
+    const english = [...root.querySelectorAll('.mud-segmented__item')].find(
+      (item) => item.textContent?.trim() === 'English',
+    ) as HTMLButtonElement | undefined;
+    if (!english) throw new Error('登录页未渲染语言切换入口');
+    english.click();
+    await flush();
+
+    expect(getPreferenceManager().getPreferences().app.locale).toBe('en-US');
+    expect(english.getAttribute('aria-selected')).toBe('true');
   });
 });

@@ -17,10 +17,11 @@ using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 
-using RetentionOptions = MudAdmin.SharedKernel.Options.RetentionOptions;
 
 using MudAdmin.UnitTests.Testing;
 using MudAdmin.Domain.AI;
+using MudAdmin.SharedKernel.Options;
+
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>

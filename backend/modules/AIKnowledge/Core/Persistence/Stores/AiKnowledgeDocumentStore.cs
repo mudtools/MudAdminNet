@@ -9,7 +9,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -44,7 +43,7 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return 0;
         }
-        var enabledIds = await fsql.Select<AiKnowledgeRow>()
+        var enabledIds = await fsql.Select<AiKnowledgeBase>()
             .Where(a => knowledgeIds.Contains(a.Id) && a.Status == AiKnowledgeStatus.Enabled)
             .ToListAsync(a => a.Id, ct);
         var imported = 0;
@@ -176,7 +175,7 @@ public sealed class AiKnowledgeDocumentStore(
         // 若仍进入批次会按 UpdateTime 排序长期占满前 N 条，把启用库的新文档饿死。
         // 传入最小滞留时长时只捞超时未派发的 Pending 文档，避免兜底轮询抢走事件驱动刚落库的请求。
     {
-        var query = fsql.Select<AiKnowledgeDocument, AiKnowledgeRow>()
+        var query = fsql.Select<AiKnowledgeDocument, AiKnowledgeBase>()
             .InnerJoin((document, knowledge) => document.KnowledgeId == knowledge.Id)
             .Where((document, knowledge) => knowledge.Status == AiKnowledgeStatus.Enabled
                                             && knowledge.DelFlag == "0");

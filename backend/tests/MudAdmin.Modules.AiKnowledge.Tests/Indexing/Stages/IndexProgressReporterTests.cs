@@ -9,7 +9,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 
@@ -119,9 +118,9 @@ public sealed class IndexProgressReporterTests
         => new(_leaseStore, messages is null ? [] : [messages], Options.Create(rag),
             NullLogger<IndexProgressReporter>.Instance);
 
-    private static AiKnowledgeRow CreateKnowledge(long ownerId)
+    private static AiKnowledgeBase CreateKnowledge(long ownerId)
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", ownerId, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         return knowledge;
     }

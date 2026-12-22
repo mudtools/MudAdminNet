@@ -3,7 +3,7 @@ import type { AiHighlightRange } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
 
-import { buildHighlightSegments } from './highlight-segments';
+import { buildHighlightSegments } from '@mud/core/ai';
 
 const props = defineProps<{
   ranges?: null | readonly AiHighlightRange[];

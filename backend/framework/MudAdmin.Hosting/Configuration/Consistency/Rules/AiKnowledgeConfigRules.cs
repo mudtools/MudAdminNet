@@ -84,7 +84,7 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
                 "或联系管理员评估后提高 Ai:Rag:MaxRetrievalCandidates"));
         }
 
-        // 粗排池必须至少覆盖用户可见 TopK 上限（100），否则分层召回会先于 TopK 截断导致召回率下降。
+        // 粗排池必须至少覆盖精排候选上限，否则向量召回会先于精排候选截断导致召回率下降。
         var coarseTopK = rag.GetValue("CoarseTopK", ragDefaults.CoarseTopK);
         if (coarseTopK is < 64 or > 2000)
         {
@@ -96,6 +96,22 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 $"Ai:Rag:CoarseTopK（{coarseTopK}）不得小于 MaxRetrievalCandidates（{maxRetrievalCandidates}），" +
                 "粗排池必须先于精排候选截断"));
+        }
+
+        // 向量适配器的单次返回上限必须覆盖粗排池，否则粗排池会被适配器静默截断（写了等于没写）。
+        var vectorDefaults = new AiVectorStoreOptions();
+        var maxSearchResults = context.GetValueOrNull<int>("Ai:VectorStore:MaxSearchResults")
+            ?? vectorDefaults.MaxSearchResults;
+        if (maxSearchResults is < 1 or > AiVectorStoreOptions.MaxSearchResultsDefault)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:VectorStore:MaxSearchResults（{maxSearchResults}）必须在 1~{AiVectorStoreOptions.MaxSearchResultsDefault} 之间"));
+        }
+        else if (coarseTopK is >= 1 && maxSearchResults < coarseTopK)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                $"Ai:VectorStore:MaxSearchResults（{maxSearchResults}）不得小于 Ai:Rag:CoarseTopK（{coarseTopK}），" +
+                "否则粗排池会被向量适配器截断"));
         }
 
         // F：区域语义描述预算。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，

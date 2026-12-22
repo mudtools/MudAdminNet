@@ -48,8 +48,9 @@ internal interface IAiResponseFinalizer
 
     Task<IAiStreamingMask> StartStreamingMaskAsync(CancellationToken ct);
 
+    /// <param name="retrieval">本次尝试的检索账本；agentic 模式下作为引用绑定全集，prefetch 忽略。</param>
     Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(AiTurnPreparation preparation,
-        string answer, CancellationToken ct);
+        string answer, CancellationToken ct, AiRetrievalLedger? retrieval = null);
 
     Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct);
 

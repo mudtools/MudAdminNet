@@ -106,7 +106,8 @@ public sealed class SystemIdentityEntityMappings : FreeSqlEntityMappingsContribu
         {
             a.Property(p => p.DeptId).Name("dept_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ParentId).Name("parent_id").IsNullable(false).Position(2);
-            a.Property(p => p.Ancestors).Name("ancestors").IsNullable(true).StringLength(50).Position(3);
+            // 雪花 ID 每层约 20 字符，50 会在第 4 层溢出；与 flow_category 同口径扩容到 500
+            a.Property(p => p.Ancestors).Name("ancestors").IsNullable(true).StringLength(500).Position(3);
             a.Property(p => p.DeptName).Name("dept_name").IsNullable(false).StringLength(30).Position(4);
             a.Property(p => p.DeptCategory).Name("dept_category").IsNullable(true).StringLength(100).Position(5);
             a.Property(p => p.OrderNum).Name("order_num").IsNullable(false).Position(6);

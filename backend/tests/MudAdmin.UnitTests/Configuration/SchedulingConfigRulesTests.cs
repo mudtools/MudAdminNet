@@ -47,6 +47,56 @@ public sealed class SchedulingConfigRulesTests
     }
 
     [Fact]
+    public void 合并执行端两切片JobStore模式不一致应拒绝启动()
+    {
+        // 合并执行端以 SchedulingAi 节存在为标志：Job 切片落 Ado 而 Ai 切片回退 RAM 时，
+        // 管理端镜像读不到 Ai 触发器、AI 任务调度随执行端重启丢失，生产直接拒绝启动
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("SchedulingAi:InstanceId", "ai-worker-1"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=mudadmin")), "Production");
+
+        var error = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Error, error.Level);
+        Assert.Contains("SchedulingAi:UseAdoStore", error.Message);
+    }
+
+    [Fact]
+    public void 开发态合并执行端两切片JobStore模式不一致只告警()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("SchedulingAi:InstanceId", "ai-worker-1"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=mudadmin")), "Development");
+
+        var warning = Assert.Single(issues);
+        Assert.Equal(ConfigIssueLevel.Warning, warning.Level);
+    }
+
+    [Fact]
+    public void 合并执行端两切片JobStore模式同值不应报错()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("SchedulingAi:UseAdoStore", "true"),
+            ("SchedulingAi:InstanceId", "ai-worker-1"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=mudadmin")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
+    public void 瘦宿主未声明Ai切片节时不应误伤()
+    {
+        // JobWorker/AiWorker 只绑定 Scheduling 节，不声明 SchedulingAi：即使未配置同值键也不告警
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Scheduling:UseAdoStore", "true"),
+            ("FreeSql:ConnectionString", "Server=127.0.0.1;Database=mudadmin")), "Production");
+
+        Assert.Empty(issues);
+    }
+
+    [Fact]
     public void 广播选RabbitMQ但主机为空应拒绝启动()
     {
         var issues = ConfigConsistencyValidator.FindIssues(Config(

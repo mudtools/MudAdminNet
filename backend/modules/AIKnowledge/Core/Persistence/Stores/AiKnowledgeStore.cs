@@ -7,7 +7,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -18,16 +17,16 @@ public sealed class AiKnowledgeStore(
     AiKnowledgeVectorOutboxWriter outboxWriter,
     IOptions<AiRagOptions> ragOptions) : IAiKnowledgeStore
 {
-    public async Task<AiKnowledgeRow?> GetAsync(long id, CancellationToken ct = default)
+    public async Task<AiKnowledgeBase?> GetAsync(long id, CancellationToken ct = default)
     {
-        var select = await queryScope.ApplyPermissionsAsync(fsql.Select<AiKnowledgeRow>().Where(a => a.Id == id), ct);
+        var select = await queryScope.ApplyPermissionsAsync(fsql.Select<AiKnowledgeBase>().Where(a => a.Id == id), ct);
         return await select.FirstAsync(ct);
     }
 
     public Task<bool> ExistsByNameAsync(string name, long? excludeId, CancellationToken ct = default)
     {
         var target = name.Trim();
-        var select = fsql.Select<AiKnowledgeRow>().Where(a => a.Name == target);
+        var select = fsql.Select<AiKnowledgeBase>().Where(a => a.Name == target);
         if (excludeId is { } id)
         {
             select = select.Where(a => a.Id != id);
@@ -35,13 +34,13 @@ public sealed class AiKnowledgeStore(
         return select.AnyAsync(ct);
     }
 
-    public async Task AddAsync(AiKnowledgeRow entity, CancellationToken ct = default)
+    public async Task AddAsync(AiKnowledgeBase entity, CancellationToken ct = default)
     {
         await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
         AggregateEvents.MarkSaved(entity);
     }
 
-    public async Task<bool> UpdateAsync(AiKnowledgeRow entity, bool requiresReindex, DateTime nowUtc,
+    public async Task<bool> UpdateAsync(AiKnowledgeBase entity, bool requiresReindex, DateTime nowUtc,
         CancellationToken ct = default)
     {
         if (!await queryScope.IsVisibleAsync(fsql, entity.Id, ct))
@@ -50,8 +49,8 @@ public sealed class AiKnowledgeStore(
         }
         var currentVersion = entity.Version ?? 1;
         // 可写列的唯一清单：新增库级字段只在这里（以及实体/DTO/命令）同步一次，避免散落的逐列 Set 漏改。
-        var affected = await fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow
+        var affected = await fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase
             {
                 Name = entity.Name,
                 Description = entity.Description,
@@ -122,7 +121,7 @@ public sealed class AiKnowledgeStore(
     public async Task<bool> TouchVersionAsync(long id, int expectedVersion, DateTime nowUtc,
         CancellationToken ct = default)
     {
-        var affected = await fsql.Update<AiKnowledgeRow>()
+        var affected = await fsql.Update<AiKnowledgeBase>()
             .Set(a => a.Version, expectedVersion + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == id && a.Version == expectedVersion && a.DelFlag == "0")
@@ -130,7 +129,7 @@ public sealed class AiKnowledgeStore(
         return affected > 0;
     }
 
-    public async Task<bool> DeleteAsync(AiKnowledgeRow entity, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(AiKnowledgeBase entity, CancellationToken ct = default)
     {
         if (!await queryScope.IsVisibleAsync(fsql, entity.Id, ct))
         {
@@ -138,7 +137,7 @@ public sealed class AiKnowledgeStore(
         }
         var currentVersion = entity.Version ?? 1;
         var now = timeProvider.GetUtcNow().UtcDateTime;
-        var affected = await fsql.Update<AiKnowledgeRow>()
+        var affected = await fsql.Update<AiKnowledgeBase>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.Version, currentVersion + 1)
             .Set(a => a.UpdateTime, now)

@@ -58,12 +58,17 @@ public sealed partial class WorkflowTriggerDispatcher
             return new RecordAttempt(record, false);
         }
 
+        using var triggerActivity = WorkflowTelemetry.StartActivity("workflow.trigger.execute");
+        triggerActivity?.SetTag("workflow.trigger.source", record.SourceType);
+        triggerActivity?.SetTag("workflow.trigger.record_id", recordId);
         try
         {
             await mediator.Send(new ExecuteWorkflowTriggerRecordCommand(recordId, owner, sourceLabel), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            triggerActivity?.SetTag("workflow.trigger.result", "failed");
+            WorkflowTelemetry.MarkFailed(triggerActivity, ex, ct);
             // 实例与成功状态的事务已回滚；单独回写失败排期，租约仍由 owner CAS 保护。
             var failed = await repository.GetRecordAsync(recordId, ct) ?? record;
             if (failed.LockOwner == owner)
@@ -85,6 +90,8 @@ public sealed partial class WorkflowTriggerDispatcher
         }
 
         var completed = await repository.GetRecordAsync(recordId, ct) ?? record;
+        triggerActivity?.SetTag("workflow.trigger.result",
+            completed.Status == FlowTriggerRecord.StatusSuccess ? "success" : "ignored");
         return new RecordAttempt(completed, true);
     }
 

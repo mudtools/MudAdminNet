@@ -15,6 +15,8 @@ public sealed record DocumentExtractionLimits(int MaxChars, int MaxPdfPages, int
     bool UnwarpEnabled = false,
     bool SealRecognitionEnabled = true,
     bool RegionDescriptionEnabled = false,
+    /// <summary>多模态引用总开关：开启后图形区域裁剪图进媒体引用，并驱动视觉描述产出。</summary>
+    bool MediaRefsEnabled = false,
     string? RegionDescribeModel = null,
     int RegionDescribeMaxCount = 20,
     int RegionDescribeBudgetSeconds = 30)

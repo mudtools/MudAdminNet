@@ -37,7 +37,9 @@ public sealed class RedisServiceTests
 
         await service.RemoveByPatternAsync("mud:*");
 
-        await database.Received(1).KeyDeleteAsync("mud:key");
+        // 批量删除走数组重载，且必须沿用扫描时的库号快照（不得回落到当前配置的 9 号库）
+        await database.Received(1).KeyDeleteAsync(Arg.Is<RedisKey[]>(batch => batch.Length == 1),
+            Arg.Any<CommandFlags>());
         multiplexer.DidNotReceive().GetDatabase(9);
     }
 

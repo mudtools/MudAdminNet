@@ -5,7 +5,6 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
@@ -19,7 +18,7 @@ public sealed partial class AiVisionTranscriptionStage(
     ILogger<AiVisionTranscriptionStage> logger)
 {
     public async Task<DocumentTextResult> ApplyAsync(AiKnowledgeIndexLease lease, AiKnowledgeDocument document,
-        AiKnowledgeRow knowledge, ReadOnlyMemory<byte> content, DocumentTextResult extracted,
+        AiKnowledgeBase knowledge, ReadOnlyMemory<byte> content, DocumentTextResult extracted,
         AiRagOptions limits, CancellationToken ct)
     {
         if (!AiKnowledgeOcrMode.IsVision(document.OcrMode) || extracted.UnreadablePages.Count == 0)

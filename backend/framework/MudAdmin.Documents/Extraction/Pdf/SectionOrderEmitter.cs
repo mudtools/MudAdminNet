@@ -113,7 +113,8 @@ internal static class SectionOrderEmitter
         ctx.Tally.FigureCount++;
         Append(ctx, draft, new DocumentSection(text, Page: ctx.PageNumber,
             Kind: DocumentSectionKind.Figure, RegionLabel: region.RawLabel,
-            SemanticDescription: PdfRegionAssembler.DescriptionOf(ctx, region)), region, inside);
+            SemanticDescription: PdfRegionAssembler.DescriptionOf(ctx, region),
+            Media: PdfRegionAssembler.MediaOf(ctx, region)), region, inside);
     }
 
     /// <summary>印章识别失败/关闭：按正文保留（不丢文字）；无文字时以区域标签占位。</summary>

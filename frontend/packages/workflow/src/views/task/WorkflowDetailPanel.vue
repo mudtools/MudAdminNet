@@ -12,6 +12,7 @@ import { computed } from 'vue';
 import { formatDateTime } from '@mud/foundation';
 import { Alert, Button, Descriptions, Empty, Spin, Tag } from 'antdv-next';
 
+import { normalizeBusinessTitle } from '../../core/index.js';
 import { useWorkflowTaskDetail } from '../composables/use-workflow-task-detail.js';
 import { useWorkflowContext } from '../context.js';
 import WorkflowReadonlyForm from './WorkflowReadonlyForm.vue';
@@ -88,7 +89,7 @@ function openBusiness(): void {
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="m-0 text-lg font-semibold text-[var(--ant-color-text)]">
               {{
-                projection.item.businessTitle ||
+                normalizeBusinessTitle(projection.item.businessTitle) ||
                 projection.item.flowName ||
                 '流程详情'
               }}

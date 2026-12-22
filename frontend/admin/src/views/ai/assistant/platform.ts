@@ -1,4 +1,5 @@
 import type { AiDialogPlatform } from '@mud/ai/views';
+import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { defineComponent, h, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -110,6 +111,13 @@ export function useAdminAiPlatform(): AiDialogPlatform {
       );
       downloadFileFromBlob({ fileName: citation.fileName, source: blob });
     },
+    // 原文二进制读取：供对话引用详情内嵌查看器预览；无 read 权限不注入
+    ...(hasAccessByCodes(['ai:knowledge:read'])
+      ? {
+          loadCitationBlob: async (citation: AiChatCitation) =>
+            aiKnowledgeDownload(citation.knowledgeId, citation.documentId),
+        }
+      : {}),
     // 模型下拉的供应商品牌图标：复用模型配置页的厂商图标，未知供应商回退通用图标
     renderModelIcon: (provider) =>
       h(IconifyIcon, {

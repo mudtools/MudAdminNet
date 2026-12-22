@@ -13,7 +13,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.AccessControl;
 
@@ -45,7 +44,7 @@ public sealed class AiKnowledgeDocumentGuardTests
     public async Task 不可见知识库导入应返回不存在或无权且不泄露库名()
     {
         var store = Substitute.For<IAiKnowledgeStore>();
-        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeRow?)null);
+        store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns((AiKnowledgeBase?)null);
         var guard = Substitute.For<IAiKnowledgeAccessGuard>();
         var authorizer = new AiKnowledgeDocumentImportAuthorizer(guard, store);
 
@@ -84,7 +83,7 @@ public sealed class AiKnowledgeDocumentGuardTests
 
         Assert.Contains("已停用", error.Message, StringComparison.Ordinal);
         await fileWriter.DidNotReceive().WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(),
-            Arg.Any<Stream>(), Arg.Any<CancellationToken>());
+            Arg.Any<Stream>(), ct: Arg.Any<CancellationToken>());
         await documentStore.DidNotReceive().AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
             Arg.Any<CancellationToken>());
     }
@@ -96,7 +95,7 @@ public sealed class AiKnowledgeDocumentGuardTests
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>())
+              ct: Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
         var handler = UploadHandler(store, documentStore, fileWriter);
 
@@ -132,7 +131,7 @@ public sealed class AiKnowledgeDocumentGuardTests
         return generator;
     }
 
-    private static IAiKnowledgeStore StoreReturning(AiKnowledgeRow knowledge)
+    private static IAiKnowledgeStore StoreReturning(AiKnowledgeBase knowledge)
     {
         var store = Substitute.For<IAiKnowledgeStore>();
         store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
@@ -148,7 +147,7 @@ public sealed class AiKnowledgeDocumentGuardTests
             .Returns(Task.FromException(new ServiceException("落库失败")));
         var fileWriter = Substitute.For<IKnowledgeFileWriter>();
         fileWriter.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
-                Arg.Any<CancellationToken>())
+               ct: Arg.Any<CancellationToken>())
             .Returns(new AiStoredFileRef(880, "测试.txt", "text/plain", 10));
         var fileStore = Substitute.For<IKnowledgeFileStore>();
         var currentUser = Substitute.For<ICurrentUser>();
@@ -169,9 +168,9 @@ public sealed class AiKnowledgeDocumentGuardTests
         await fileStore.Received(1).DeleteAsync(880, Arg.Any<CancellationToken>());
     }
 
-    private static AiKnowledgeRow Knowledge(string name, string status)
+    private static AiKnowledgeBase Knowledge(string name, string status)
     {
-        var knowledge = AiKnowledgeRow.Create(name, null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create(name, null, "embedding", 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         knowledge.Status = status;
         return knowledge;

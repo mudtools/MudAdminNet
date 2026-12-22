@@ -127,6 +127,10 @@ export interface AiAgentRunTrailResult {
   usedTokens: number;
   budgetTokens: number;
   toolCalls: AiToolCallTrace[];
+  /** 检索轮次：search_knowledge 调用次数；精读/列举/大纲不计轮次（由 toolCalls 聚合） */
+  retrievalRounds: number;
+  /** 检索工具调用明细（每次工具名 + 耗时摘要），按调用顺序 */
+  retrievalToolCalls: AiToolCallTrace[];
   turns: AiAgentRunTrailTurn[];
   proposals: AiAgentRunProposalItem[];
 }

@@ -96,6 +96,11 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
 
             var excelRowNumber = rowIndex + 1;
             var entity = new T();
+            if (entity is IExcelRow excelRow)
+            {
+                excelRow.RowNumber = excelRowNumber;
+            }
+
             var rowErrors = new List<ExcelRowError>();
 
             foreach (var (column, _, text) in cells)

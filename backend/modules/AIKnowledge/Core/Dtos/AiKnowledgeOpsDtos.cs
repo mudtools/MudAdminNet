@@ -122,6 +122,26 @@ public sealed record AiKnowledgeOpsStatusVo(
     int EnhanceConcurrency,
     int VectorSyncMaxRetries,
     int RetrievalTimeoutSeconds,
+    /// <summary>默认解析档位（local/mineru/docling）。</summary>
+    string ParseProfile,
+    /// <summary>MinerU 外部档是否已配置可用（部署注入 URL）。</summary>
+    bool MinerUAvailable,
+    /// <summary>Docling 外部档是否已配置可用（部署注入 URL）。</summary>
+    bool DoclingAvailable,
+    /// <summary>向量粗排池大小。</summary>
+    int CoarseTopK,
+    /// <summary>精排候选规模上限。</summary>
+    int MaxRetrievalCandidates,
+    /// <summary>单次向量检索允许返回的最大条数。</summary>
+    int MaxSearchResults,
+    /// <summary>Agentic 多轮检索总开关（默认关闭）。</summary>
+    bool AgenticRetrievalEnabled,
+    /// <summary>Agentic 检索最大轮数。</summary>
+    int AgenticMaxRounds,
+    /// <summary>Claim Filter 全局默认开关（库级可覆盖）。</summary>
+    bool ClaimFilterEnabled,
+    /// <summary>可见范围内最近一次全量重建时间（UTC）；从未重建过为 null。</summary>
+    DateTime? LastFullRebuildAt,
     bool RestartRequired);
 
 /// <summary>召回测试库选择器项：可见性已按 ReadBit 收窄，附就绪数与停用标记。</summary>

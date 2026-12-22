@@ -9,7 +9,6 @@ using NSubstitute;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Persistence.UnitOfWork;
@@ -34,7 +33,7 @@ public sealed class AmbientTransactionTests : IDisposable
     {
         using var provider = BuildProvider();
         using var scope = provider.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var uowm = scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>();
 
@@ -57,7 +56,7 @@ public sealed class AmbientTransactionTests : IDisposable
     {
         using var provider = BuildProvider();
         using var scope = provider.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var uowm = scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>();
 
@@ -89,7 +88,7 @@ public sealed class AmbientTransactionTests : IDisposable
     {
         using var provider = BuildProvider();
         using var scope = provider.CreateScope();
-        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
         var uowm = scope.ServiceProvider.GetRequiredService<UnitOfWorkManager>();
 
@@ -112,7 +111,7 @@ public sealed class AmbientTransactionTests : IDisposable
             o.Provider = "sqlite";
             o.ConnectionString = $"Data Source={_dbPath}";
         });
-        services.AddScoped<IUnitOfWork, FreeSqlUnitOfWork>();
+        services.AddScoped<MudAdmin.Api.Contracts.Persistence.IUnitOfWork, FreeSqlUnitOfWork>();
         services.AddSingleton(Substitute.For<IPublisher>());
         var provider = services.BuildServiceProvider();
 

@@ -262,5 +262,9 @@ public sealed record AiAgentRunTrailResult(
     int UsedTokens,
     int BudgetTokens,
     IReadOnlyList<AiToolCallTrace> ToolCalls,
+    /// <summary>检索轮次：search_knowledge 调用次数；精读/列举/大纲不计轮次（无结构变更，由 ToolCalls 聚合）</summary>
+    int RetrievalRounds,
+    /// <summary>检索工具调用明细（每次工具名 + 耗时摘要），按调用顺序</summary>
+    IReadOnlyList<AiToolCallTrace> RetrievalToolCalls,
     IReadOnlyList<AiSessionTurnItem> Turns,
     IReadOnlyList<AiAgentRunProposalItem> Proposals);

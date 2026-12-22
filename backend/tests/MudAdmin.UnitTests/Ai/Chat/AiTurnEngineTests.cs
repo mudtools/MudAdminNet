@@ -31,10 +31,108 @@ public sealed class AiTurnEngineTests
     private static readonly AiChatScope Scope = new(AiChatScopeKinds.Agent, 1, [],
         new AiAgentKnowledgeConfig());
 
+    [Fact]
+    public async Task 非流式agentic严格无命中_终帧短路为预设话术()
+    {
+        var runner = new FakeRunner();
+        runner.Invoke["m1"] = () => new AiModelRunResult("模型答案", null, 5, 6);
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var sink = new FakeSink();
+        var prep = Preparation(retrievalMode: AiRetrievalModes.Agentic,
+            scope: new AiChatScope(AiChatScopeKinds.Agent, 1, [1], new AiAgentKnowledgeConfig { StrictNoHit = true }));
+        var (engine, _) = Create(runner, ledger, recorder, usage, planFactory: _ => Plan(preparation: prep));
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal(StrictNoHitReply, reply.Content);
+        Assert.Single(sink.NoHits);
+        Assert.DoesNotContain(recorder.Appends, append => append.AssistantContent == "模型答案");
+        Assert.Equal(StrictNoHitReply, Assert.Single(recorder.Appends).AssistantContent);
+        Assert.True(usage.Writes.Single().Success);
+    }
+
+    [Fact]
+    public async Task 流式agentic严格无命中_丢弃半句输出并下发纠正帧()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session(
+        [
+            new AiModelTextDelta("模型"),
+            new AiModelTextDelta("答案"),
+            new AiModelUsage(5, 6)
+        ]);
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var sink = new FakeSink();
+        var prep = Preparation(retrievalMode: AiRetrievalModes.Agentic,
+            scope: new AiChatScope(AiChatScopeKinds.Agent, 1, [1], new AiAgentKnowledgeConfig { StrictNoHit = true }));
+        var (engine, _) = Create(runner, ledger, recorder, usage, planFactory: _ => Plan(preparation: prep));
+
+        var reply = await engine.RunStreamAsync(Request(), sink, CancellationToken.None);
+
+        Assert.Equal(StrictNoHitReply, reply.Content);
+        Assert.Equal([StrictNoHitReply], sink.AnswerFinals);
+        Assert.Equal(StrictNoHitReply, Assert.Single(recorder.Appends).AssistantContent);
+        Assert.True(usage.Writes.Single().Success);
+    }
+
+    [Fact]
+    public async Task agentic有命中_不触发严格无命中短路()
+    {
+        var runner = new FakeRunner();
+        runner.Invoke["m1"] = () => new AiModelRunResult("命中回答", null, 5, 6);
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var sink = new FakeSink();
+        var prep = Preparation(retrievalMode: AiRetrievalModes.Agentic,
+            scope: new AiChatScope(AiChatScopeKinds.Agent, 1, [1], new AiAgentKnowledgeConfig { StrictNoHit = true }));
+        var (engine, _) = Create(runner, ledger, recorder, usage, planFactory: _ =>
+        {
+            var plan = Plan(preparation: prep);
+            plan.AttemptScope.Retrieval.RegisterRead(9, 8, 1, "库A", 1, "甲.md", null, null, "正文");
+            return plan;
+        });
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal("命中回答", reply.Content);
+        Assert.Empty(sink.NoHits);
+        Assert.Equal("命中回答", Assert.Single(recorder.Appends).AssistantContent);
+    }
+
+    [Fact]
+    public async Task 流式agentic_引用绑定收到本轮检索账本()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session([new AiModelTextDelta("答案")]);
+        var finalizer = new FakeFinalizer { Answer = "【1】答案" };
+        AiTurnAttemptPlan? captured = null;
+        var prep = Preparation(retrievalMode: AiRetrievalModes.Agentic);
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            finalizer: finalizer,
+            planFactory: _ =>
+            {
+                captured = Plan(preparation: prep);
+                return captured;
+            });
+
+        await engine.RunStreamAsync(Request(), new FakeSink());
+
+        // 流式路径必须把本轮账本交给定稿层，否则 agentic 引用整体丢失
+        Assert.NotNull(finalizer.LastRetrieval);
+        Assert.Same(captured!.AttemptScope.Retrieval, finalizer.LastRetrieval);
+    }
+
+    private const string StrictNoHitReply = "未在已绑定知识库中找到相关内容，请补充资料或换一种问法。";
+
     private static AiTurnPreparation Preparation(bool preview = false, string? noHitReply = null,
-        string sessionId = "session-1")
-        => new(sessionId, preview, "你好", null, [], Agent, Scope, AiChatModes.Default,
-            [], [], [], noHitReply);
+        string sessionId = "session-1", AiChatScope? scope = null, string retrievalMode = AiRetrievalModes.Prefetch)
+        => new(sessionId, preview, "你好", null, [], Agent, scope ?? Scope, AiChatModes.Default,
+            [], [], [], noHitReply, RetrievalMode: retrievalMode);
 
     private static AiTurnAttemptPlan Plan(string modelKey = "m1", bool preview = false,
         AiTurnPreparation? preparation = null, IReadOnlyList<string>? fallbackChain = null,
@@ -48,7 +146,7 @@ public sealed class AiTurnEngineTests
         return new AiTurnAttemptPlan(prep, call ?? new AiTurnCallContext(9, null, 0,
                 AiTurnCallContext.DefaultMaxReferenceDepth, null, preview),
             model, "指令", AiChatModes.Default, new AiAgentModelParameters(), [], [],
-            ContextReset: false, Scope,
+            ContextReset: false, prep.Scope,
             new AiTurnAttemptScope
             {
                 ToolScope = new AiTurnToolScope
@@ -58,11 +156,13 @@ public sealed class AiTurnEngineTests
                     Proposals = new AiToolProposalState(),
                     DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
                     SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
-                    SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
+                    SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+                    Retrieval = new AiRetrievalLedger()
                 },
                 ToolBudget = new AiToolTurnBudget(new AiToolRuntimeOptions()),
                 SubContext = subContext,
-                SubAgentNames = subAgentNames ?? new Dictionary<long, string>()
+                SubAgentNames = subAgentNames ?? new Dictionary<long, string>(),
+                Retrieval = new AiRetrievalLedger()
             });
     }
 
@@ -179,6 +279,61 @@ public sealed class AiTurnEngineTests
         Assert.Equal(["想"], sink.ReasoningDeltas);
         Assert.NotNull(sink.Completed);
         Assert.Equal("你好", sink.Completed!.Content);
+    }
+
+    [Fact]
+    public async Task 流式首个非空正文增量只记录一次首token()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session(
+        [
+            new AiModelReasoningDelta("想"),
+            new AiModelTextDelta("你"),
+            new AiModelTextDelta("好")
+        ]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter());
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        var firstToken = Assert.Single(metrics.FirstTokens);
+        Assert.Equal("m1", firstToken.ModelKey);
+        Assert.False(firstToken.Degraded);
+        Assert.True(firstToken.ElapsedMs >= 0);
+    }
+
+    [Fact]
+    public async Task 纯推理流不产生首token样本()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session([new AiModelReasoningDelta("想")]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter());
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        Assert.Empty(sink.TextDeltas);
+        Assert.Empty(metrics.FirstTokens);
+    }
+
+    [Fact]
+    public async Task 降级后首token标签取实际产出模型且标记降级()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => new AiModelStreamSession(null, null, new InvalidOperationException("boom"));
+        runner.Stream["m2"] = () => Session([new AiModelTextDelta("降级回答")]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            fallbackKeys: ["m2"]);
+        using var metrics = new AiChatMetricsRecorder();
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        var firstToken = Assert.Single(metrics.FirstTokens);
+        Assert.Equal("m2", firstToken.ModelKey);
+        Assert.True(firstToken.Degraded);
     }
 
     [Fact]
@@ -656,6 +811,9 @@ public sealed class AiTurnEngineTests
 
         public IReadOnlyList<AiChatCitation> Citations { get; set; } = [];
 
+        /// <summary>最后一次定稿收到的检索账本（验证流式路径是否透传）。</summary>
+        public AiRetrievalLedger? LastRetrieval { get; private set; }
+
         public List<string> Recommendations { get; } = [];
 
         public Task<string> MaskAsync(string content, CancellationToken ct) => Task.FromResult(content);
@@ -664,8 +822,12 @@ public sealed class AiTurnEngineTests
             => Task.FromResult<IAiStreamingMask>(new PassthroughMask());
 
         public Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(
-            AiTurnPreparation preparation, string answer, CancellationToken ct)
-            => Task.FromResult((string.IsNullOrEmpty(Answer) ? answer : Answer, Citations));
+            AiTurnPreparation preparation, string answer, CancellationToken ct,
+            AiRetrievalLedger? retrieval = null)
+        {
+            LastRetrieval = retrieval;
+            return Task.FromResult((string.IsNullOrEmpty(Answer) ? answer : Answer, Citations));
+        }
 
         public Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct)
             => Task.FromResult(reasoning);

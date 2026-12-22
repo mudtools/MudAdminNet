@@ -377,7 +377,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
                 return new AiSessionTurnItem(
                     a.Seq, a.Role, a.Content, a.ModelKey, a.DegradedFrom, a.CreateTime ?? DateTime.UtcNow,
                     attachments.Count > 0 ? attachments : null,
-                    citations.Count > 0 ? citations : null);
+                    citations.Count > 0 ? citations : null,
+                    string.IsNullOrWhiteSpace(a.ReasoningContent) ? null : a.ReasoningContent);
             })
             .ToList();
         return new AiSessionTurnsResult(sessionId, turns, hasMore, session.AgentId, session.AgentVersionId);

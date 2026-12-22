@@ -3,7 +3,6 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -17,7 +16,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeRow>()
+        return await fsql.Select<AiKnowledgeBase>()
             .Where(a => ids.Contains(a.Id) && a.Status == AiKnowledgeStatus.Enabled)
             .OrderBy(a => a.Id)
             .ToListAsync(a => new AiKnowledgeEmbeddingTarget(a.Id, a.EmbeddingModelKey), ct);
@@ -31,7 +30,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+        return await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget>()
             .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
             .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
             .InnerJoin((chunk, document, knowledge, target) =>
@@ -138,7 +137,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeDocument, AiKnowledgeRow, AiKnowledgeVectorTarget>()
+        return await fsql.Select<AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget>()
             .InnerJoin((document, knowledge, target) => document.KnowledgeId == knowledge.Id)
             .InnerJoin((document, knowledge, target) =>
                 target.Id == document.PublishedTargetId && target.DocumentId == document.Id)
@@ -159,7 +158,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeRow>()
+        return await fsql.Select<AiKnowledgeBase>()
             .Where(a => ids.Contains(a.Id))
             .ToListAsync(a => new AiKnowledgeRetrievalSetting(a.Id, a.VectorSimilarityWeight, a.VectorOnly,
                 a.RankFeatureEnabled, a.MetadataSchemaJson, a.ClaimFilterEnabled), ct);
@@ -173,7 +172,7 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
         {
             return [];
         }
-        return await fsql.Select<AiKnowledgeRow>()
+        return await fsql.Select<AiKnowledgeBase>()
             .Where(a => ids.Contains(a.Id))
             .ToListAsync(a => new AiKnowledgeQueryExpansionSetting(a.Id, a.QueryExpansionEnabled,
                 a.QueryExpansionModelKey), ct);

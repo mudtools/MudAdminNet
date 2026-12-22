@@ -16,7 +16,6 @@ using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.SharedKernel.Domain;
 
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Persistence.Events;
@@ -56,7 +55,7 @@ public sealed class EventInboxTests : IDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(_inbox);
-        services.AddSingleton<IUnitOfWork>(_uow);
+        services.AddSingleton<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>(_uow);
         services.AddSingleton<IdempotentNotificationPublisher>();
         _provider = services.BuildServiceProvider();
         _publisher = _provider.GetRequiredService<IdempotentNotificationPublisher>();

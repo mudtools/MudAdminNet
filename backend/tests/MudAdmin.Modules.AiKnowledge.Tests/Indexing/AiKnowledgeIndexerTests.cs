@@ -12,7 +12,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -36,15 +35,15 @@ public sealed class AiKnowledgeIndexerTests
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
     private readonly IMediator _mediator = Substitute.For<IMediator>();
     private readonly IIdGenerator _idGenerator = Substitute.For<IIdGenerator>();
-    private readonly AiKnowledgeRow _knowledge = CreateKnowledge();
+    private readonly AiKnowledgeBase _knowledge = CreateKnowledge();
     private readonly AiKnowledgeDocument _document =
         AiKnowledgeDocument.Create(KnowledgeId, 300, "文件.txt", "text/plain", 150, 1, $"T{Guid.NewGuid():N}");
     private readonly AiKnowledgeIndexLease _lease = new(DocumentId, KnowledgeId, 300, "文件.txt",
         "text/plain", 150, 1, 1, Now.AddMinutes(5), "run-1");
 
-    private static AiKnowledgeRow CreateKnowledge()
+    private static AiKnowledgeBase CreateKnowledge()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         return knowledge;
     }
@@ -104,6 +103,70 @@ public sealed class AiKnowledgeIndexerTests
             Arg.Any<CancellationToken>());
         await _mediator.DidNotReceive().Send(Arg.Any<FailAiKnowledgeDocumentCommand>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 成功索引应记录成功耗时()
+    {
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=success", duration.Tags, StringComparison.Ordinal);
+        Assert.Empty(metrics.Counters.Where(item => item.Instrument == "indexing.failed.count"));
+    }
+
+    [Fact]
+    public async Task 租约Attempts大于1应记录重试执行()
+    {
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiKnowledgeIndexLease?>(
+                new AiKnowledgeIndexLease(DocumentId, KnowledgeId, 300, "文件.txt", "text/plain", 150,
+                    1, 2, Now.AddMinutes(5), "run-1")));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.True(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.retry.count" && item.Value == 1);
+    }
+
+    [Fact]
+    public async Task 瞬态故障应记录transient失败与耗时()
+    {
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromException<bool>(
+                new InvalidOperationException("Connection must be Open; current state is Broken")));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.failed.count"
+                && item.Tags.Contains("reason=transient", StringComparison.Ordinal));
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=transient", duration.Tags, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 向量阶段永久失败应记录embedding原因与failed耗时()
+    {
+        _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+            Arg.Any<CancellationToken>())
+            .Returns(new AiEmbeddingResult(ModelKey, 1,
+                Enumerable.Range(0, 1).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray()));
+        using var metrics = new AiKnowledgeMetricsRecorder();
+
+        Assert.False(await CreateIndexer().IndexAsync(DocumentId));
+
+        Assert.Contains(metrics.Counters,
+            item => item.Instrument == "indexing.failed.count"
+                && item.Tags.Contains("reason=embedding", StringComparison.Ordinal));
+        var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
+        Assert.Contains("result=failed", duration.Tags, StringComparison.Ordinal);
     }
 
     [Fact]

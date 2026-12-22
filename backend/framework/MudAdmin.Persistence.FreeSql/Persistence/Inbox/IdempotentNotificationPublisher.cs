@@ -26,11 +26,11 @@ public sealed partial class IdempotentNotificationPublisher(
     // 延迟解析数据库相关依赖：Mediator 构造时会立即解析发布器，
     // 不能让无数据库配置的宿主（如构建期容器校验）在启动阶段触发 FreeSql 连接构建。
     private EventInbox? _inbox;
-    private IUnitOfWork? _unitOfWork;
+    private MudAdmin.Api.Contracts.Persistence.IUnitOfWork? _unitOfWork;
 
     private EventInbox Inbox => _inbox ??= services.GetRequiredService<EventInbox>();
 
-    private IUnitOfWork UnitOfWork => _unitOfWork ??= services.GetRequiredService<IUnitOfWork>();
+    private MudAdmin.Api.Contracts.Persistence.IUnitOfWork UnitOfWork => _unitOfWork ??= services.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
 
     public async ValueTask Publish<TNotification>(
         NotificationHandlers<TNotification> handlers,

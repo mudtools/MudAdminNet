@@ -7,7 +7,8 @@
 export { default as AgentPicker } from './agent-picker.vue';
 export { default as AiDialog } from './ai-dialog.vue';
 export { default as AiKnowledgeBrowser } from './ai-knowledge-browser.vue';
-export type { HighlightSegment } from './components/highlight-segments';
+export { default as CitationSourceViewer } from './components/citation-source-viewer.vue';
+export type { SourceChunkFocus } from './components/citation-source-viewer.vue';
 export { default as HighlightedSnippet } from './components/highlighted-snippet.vue';
 export type { AiViewConfirmOptions, AiViewContext } from './provider';
 export {
@@ -16,3 +17,5 @@ export {
   useAiViewContext,
 } from './provider';
 export type { AiConfirmOptions, AiDialogPlatform } from './types';
+// 高亮纯函数已下沉 @mud/core/ai（三端共用），这里只转发类型保持引用入口稳定。
+export type { HighlightSegment } from '@mud/core/ai';

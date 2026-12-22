@@ -44,6 +44,13 @@ export const promptTemplates: AiPromptTemplate[] = [
     contentKey: `${prefix}.service.content`,
   },
   {
+    id: 'deep-research',
+    promptKey: 'deep.research',
+    nameKey: `${prefix}.deepResearch.name`,
+    sceneKey: `${prefix}.deepResearch.scene`,
+    contentKey: `${prefix}.deepResearch.content`,
+  },
+  {
     id: 'document-summary',
     promptKey: 'document.summary',
     nameKey: `${prefix}.document.name`,

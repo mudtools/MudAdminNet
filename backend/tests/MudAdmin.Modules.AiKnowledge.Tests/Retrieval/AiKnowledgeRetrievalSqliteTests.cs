@@ -24,7 +24,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -47,7 +46,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
         {
             new AiKnowledgeEntityMappings().Apply(fsql);
-            fsql.CodeFirst.SyncStructure<AiKnowledgeRow>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
@@ -189,7 +188,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 库级RankFeature开启时应按块重要度加分()
     {
         await SeedReadyDocumentAsync();
-        await _fsql.Update<AiKnowledgeRow>()
+        await _fsql.Update<AiKnowledgeBase>()
             .Set(a => a.RankFeatureEnabled, true)
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
         await _fsql.Update<AiKnowledgeChunk>()
@@ -207,7 +206,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 库级RankFeature应命中重要元数据标签并加权()
     {
         await SeedReadyDocumentAsync();
-        await _fsql.Update<AiKnowledgeRow>()
+        await _fsql.Update<AiKnowledgeBase>()
             .Set(a => a.RankFeatureEnabled, true)
             .Set(a => a.MetadataSchemaJson, """[{"key":"dept","important":true}]""")
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
@@ -227,8 +226,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 预览的元数据过滤字段不在库级Schema时应拒绝()
     {
         await SeedReadyDocumentAsync();
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept"}]""" })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { MetadataSchemaJson = """[{"key":"dept"}]""" })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => CreatePreviewer().PreviewAsync(
@@ -246,8 +245,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 预览的元数据过滤枚举越界应拒绝()
     {
         await SeedReadyDocumentAsync();
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { MetadataSchemaJson = """[{"key":"dept","enum":["财务","研发"]}]""" })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { MetadataSchemaJson = """[{"key":"dept","enum":["财务","研发"]}]""" })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() => CreatePreviewer().PreviewAsync(
@@ -323,8 +322,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     public async Task 库级纯向量开关应跳过关键词召回()
     {
         await SeedReadyDocumentAsync();
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { VectorOnly = true })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { VectorOnly = true })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
         var result = await CreateRetriever().RetrieveAsync(Request(threshold: 0.5, question: "第二段"));
@@ -414,7 +413,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         await SeedReadyDocumentAsync();
         // 库级字段存在只用于库内问答/预览的默认值装配（由 ScopeResolver 完成），
         // 检索器自身不得把它当作隐式配置——否则会破坏“作用域配置是唯一读取点”的不变量。
-        await _fsql.Update<AiKnowledgeRow>()
+        await _fsql.Update<AiKnowledgeBase>()
             .Set(a => a.RerankModelKey, "rerank")
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
 
@@ -465,13 +464,13 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         Assert.Equal([citation], await checker.FilterAsync(7, 100, 200, [citation]));
 
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { Status = AiKnowledgeStatus.Disabled })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { Status = AiKnowledgeStatus.Disabled })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
         Assert.Empty(await checker.FilterAsync(7, 100, 200, [citation]));
 
-        await _fsql.Update<AiKnowledgeRow>()
-            .Set(a => new AiKnowledgeRow { Status = AiKnowledgeStatus.Enabled })
+        await _fsql.Update<AiKnowledgeBase>()
+            .Set(a => new AiKnowledgeBase { Status = AiKnowledgeStatus.Enabled })
             .Where(a => a.Id == KnowledgeId).ExecuteAffrowsAsync();
         Assert.Empty(await checker.FilterAsync(7, 101, 200, [citation]));
         Assert.Empty(await checker.FilterAsync(7, 100, 201, [citation]));
@@ -894,7 +893,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
     private async Task SeedReadyDocumentAsync()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 7, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 7, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
         var document = AiKnowledgeDocument.Create(KnowledgeId, KnowledgeId + 1, "文件.txt", "text/plain", 10, 7,

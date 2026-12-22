@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Domain.System;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
-using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Install;
@@ -264,7 +263,7 @@ public sealed class DemoDataSeederTests : IDisposable
                 NullLogger<ModuleSeedSynchronizer>.Instance),
             NullLogger<DemoDataSeeder>.Instance, PasswordVerifier);
         using var _ = seeder;
-        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var unitOfWork = Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         var service = new DemoDataService(seeder, _fsql, unitOfWork);
 
         await Assert.ThrowsAsync<ServiceException>(() => service.ImportAsync(CancellationToken.None));
@@ -281,7 +280,7 @@ public sealed class DemoDataSeederTests : IDisposable
         var secondCommitEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var commitCount = 0;
-        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var unitOfWork = Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
         unitOfWork.CommitAsync(Arg.Any<CancellationToken>()).Returns(_ =>
         {
             if (Interlocked.Increment(ref commitCount) == 1)

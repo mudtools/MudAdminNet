@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiChatCitation } from '@mud/contracts/ai';
+
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { createMarkdownDecorator } from '../core/decorator.js';
@@ -18,6 +20,10 @@ const props = withDefaults(
   defineProps<{
     /** 是否允许加载远程图片（默认禁用：只输出 alt 文本与可点击链接）。 */
     allowRemoteImages?: boolean;
+    /** 角标可访问名称（index 为 1 基编号）。 */
+    citationLabel?: (index: number) => string;
+    /** 本轮引用列表；用于把正文 [k] 渲染为可点击角标。 */
+    citations?: null | readonly AiChatCitation[];
     /** Markdown 正文。 */
     content: string;
     /** 是否渲染 ```mermaid 图表（默认开启）。 */
@@ -25,8 +31,18 @@ const props = withDefaults(
     /** 是否仍在流式输出：为 true 时按 rAF + 80ms 节流重渲染。 */
     streaming?: boolean;
   }>(),
-  { allowRemoteImages: false, mermaid: true, streaming: false },
+  {
+    allowRemoteImages: false,
+    mermaid: true,
+    streaming: false,
+    citations: null,
+  },
 );
+
+const emit = defineEmits<{
+  /** 角标点击（index 为 1 基编号 k，与正文 [k] 一致） */
+  (event: 'citationClick', index: number): void;
+}>();
 
 /** 渲染器按组件实例复用：解析器配置固定，不必每次更新都重建。 */
 const renderer = createChatMarkdown({
@@ -35,7 +51,13 @@ const renderer = createChatMarkdown({
 });
 
 /** 装饰器按组件实例创建：流式整树重写后旧任务由 isStale 丢弃。 */
-const decorator = createMarkdownDecorator({ mermaid: props.mermaid });
+const decorator = createMarkdownDecorator({
+  // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
+  citationCount: () => props.citations?.length ?? 0,
+  citationLabel: (index) => props.citationLabel?.(index),
+  mermaid: props.mermaid,
+  onCitationClick: (index) => emit('citationClick', index),
+});
 
 const root = ref<HTMLElement>();
 const html = ref('');
@@ -72,7 +94,7 @@ function resolveTruncatedFenceLine(): number | undefined {
 }
 
 watch(
-  () => [props.content, props.streaming] as const,
+  () => [props.content, props.streaming, props.citations?.length] as const,
   ([, streaming]) => {
     if (streaming) {
       scheduler.schedule();
@@ -224,6 +246,16 @@ onBeforeUnmount(() => {
 .mud-markdown :deep(pre:hover .mud-md-copy),
 .mud-markdown :deep(pre:focus-within .mud-md-copy) {
   opacity: 1;
+}
+
+.mud-markdown :deep(.mud-md-cite) {
+  color: var(--mud-color-primary, #1677ff);
+  background: rgb(22 119 255 / 10%);
+}
+
+.mud-markdown :deep(.mud-md-cite:hover),
+.mud-markdown :deep(.mud-md-cite:focus-visible) {
+  background: rgb(22 119 255 / 20%);
 }
 
 .mud-markdown :deep(.mud-md-table-wrap) {

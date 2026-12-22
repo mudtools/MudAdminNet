@@ -5,6 +5,7 @@ import type { FlowTaskInfo, WorkflowExecutionForm } from '../runtime-types.js';
 import { describe, expect, it } from 'vitest';
 
 import {
+  normalizeBusinessTitle,
   normalizeFieldPermissions,
   parseAttachmentIds,
   parseWorkflowFormData,
@@ -60,6 +61,16 @@ describe('工作流只读投影', () => {
       projectWorkflowTaskCard({ ...item, flowStatusName: '待审核' }).status,
     ).toBe('待审核');
     expect(card.unread).toBe(true);
+  });
+
+  it('历史业务标题中的 ISO 时间部分收敛为日历日期', () => {
+    const card = projectWorkflowTaskCard({
+      ...item,
+      businessTitle: '请假申请 2026-12-01T00:00:00.000~2026-12-09T00:00:00.000',
+    });
+    expect(card.title).toBe('请假申请 2026-12-01~2026-12-09');
+    expect(normalizeBusinessTitle('普通标题')).toBe('普通标题');
+    expect(normalizeBusinessTitle(null)).toBe('');
   });
 
   it('解析在线表单数据、字段权限并剔除隐藏字段', () => {

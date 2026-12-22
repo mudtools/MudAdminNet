@@ -17,7 +17,7 @@ namespace MudAdmin.Platform.Scheduling.Hosting;
 public sealed partial class JobSchedulerBootstrap(
     ISchedulerFactory schedulerFactory,
     IJobExecutorRegistry registry,
-    IOptions<SchedulingOptions> options,
+    IOptions<MudAdmin.SharedKernel.Options.SchedulingOptions> options,
     IOptions<DisplayOptions> displayOptions,
     IServiceScopeFactory scopeFactory,
     ILoggerFactory loggerFactory,
@@ -72,7 +72,7 @@ public sealed partial class JobSchedulerBootstrap(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
-    /// 把一套调度配置（<see cref="SchedulingOptions"/>）落到指定调度器：注册 JobDetail/Trigger、为未配置
+    /// 把一套调度配置（<see cref="MudAdmin.SharedKernel.Options.SchedulingOptions"/>）落到指定调度器：注册 JobDetail/Trigger、为未配置
     /// 执行器登记 durable job、并清理陈旧触发器。
     /// <para>
     /// 抽出为静态方法是为了让「合并执行端」（一个进程内多套具名调度器）复用同一份拓扑逻辑，避免分叉。

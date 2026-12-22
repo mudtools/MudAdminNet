@@ -240,8 +240,8 @@ public sealed class AiReasoningOptions
     /// <summary>是否允许模型/智能体选择 Full 输出（完整思考链）</summary>
     public bool AllowFullOutput { get; set; }
 
-    /// <summary>是否把思考内容落库（sys_ai_chat_turn.reasoning_content）</summary>
-    public bool Persist { get; set; }
+    /// <summary>是否把思考内容落库（sys_ai_chat_turn.reasoning_content）；默认落库，重载历史会话可回放推理</summary>
+    public bool Persist { get; set; } = true;
 
     /// <summary>落库思考内容的字符上限（超出截断）</summary>
     public int MaxPersistChars { get; set; } = 8_000;
@@ -711,6 +711,9 @@ public sealed class AiRagRankFeatureOptions
 /// <summary>向量存储配置；外部连接信息仅由部署注入</summary>
 public sealed class AiVectorStoreOptions
 {
+    /// <summary>MaxSearchResults 的默认值与兜底上限；适配器静态方法在未显式传入时使用。</summary>
+    public const int MaxSearchResultsDefault = 2000;
+
     public const string BuiltIn = "BuiltIn";
     public const string PgVector = "PgVector";
     public const string Qdrant = "Qdrant";
@@ -724,8 +727,18 @@ public sealed class AiVectorStoreOptions
     /// <summary>BuiltIn 后端单知识库分段数硬上限；0 不限制。超限索引直接失败并给出切换指引</summary>
     public int BuiltInMaxChunks { get; set; } = 5000;
 
+    /// <summary>
+    /// 单次向量检索允许返回的最大条数（粗排池可配到 CoarseTopK）；各适配器统一按此上限截断，
+    /// 禁止在适配器内写死更小的常数让粗排池失效。启动自检要求不小于 Rag:CoarseTopK。
+    /// </summary>
+    public int MaxSearchResults { get; set; } = 2000;
+
     public string? GetValidationError()
     {
+        if (MaxSearchResults is < 1 or > 2000)
+        {
+            return "Ai:VectorStore:MaxSearchResults 必须在 1 到 2000 之间";
+        }
         if (!string.Equals(Provider, BuiltIn, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(Provider, PgVector, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(Provider, Qdrant, StringComparison.OrdinalIgnoreCase))

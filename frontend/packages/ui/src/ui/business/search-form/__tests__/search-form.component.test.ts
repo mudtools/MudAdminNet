@@ -1,5 +1,5 @@
-import { config, shallowMount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { config, flushPromises, mount, shallowMount } from '@vue/test-utils';
+import { defineComponent, h, nextTick } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 import { FormItem } from 'antdv-next';
@@ -131,5 +131,123 @@ describe('search-form 通用关键词', () => {
     });
 
     expect('keyword' in wrapper.vm.getValues()).toBe(false);
+  });
+});
+
+describe('search-form 浮层模式', () => {
+  const AButtonStub = defineComponent({
+    inheritAttrs: false,
+    emits: ['click'],
+    setup(_, { attrs, emit, slots }) {
+      return () =>
+        h(
+          'button',
+          { ...attrs, onClick: () => emit('click') },
+          slots.default?.(),
+        );
+    },
+  });
+
+  it('高级字段有值且收起时向展开按钮传递激活数量', async () => {
+    const wrapper = shallowMount(SearchForm, {
+      props: { advancedMode: 'popover', fields },
+    });
+    const group = wrapper.findComponent(SearchButtonGroup);
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ keyword: '仅关键词' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ a: '   ' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ a: '当前节点', c: '' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(1);
+  });
+
+  it('展开后聚焦首个高级字段，Esc 收起并把焦点还给展开按钮', async () => {
+    const wrapper = mount(SearchForm, {
+      attachTo: document.body,
+      props: { advancedMode: 'popover', fields, variant: 'plain' },
+      global: { components: { AButton: AButtonStub } },
+    });
+    const group = wrapper.findComponent(SearchButtonGroup);
+    const toggle = group.find('button:last-child');
+    await toggle.trigger('click');
+    await nextTick();
+
+    const firstInput = wrapper.find('.search-advanced input');
+    expect(firstInput.exists()).toBe(true);
+    expect(document.activeElement).toBe(firstInput.element);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    await nextTick();
+    expect(
+      (wrapper.find('.search-advanced').element as HTMLElement).style.display,
+    ).toBe('none');
+    expect(document.activeElement).toBe(toggle.element);
+
+    wrapper.unmount();
+    document.body.replaceChildren();
+  });
+
+  it('展开后渲染浮层，点击外部或按 Esc 收起', async () => {
+    const wrapper = shallowMount(SearchForm, {
+      props: { advancedMode: 'popover', fields },
+    });
+    expect(wrapper.classes()).toContain('search-form-popover');
+
+    const group = wrapper.findComponent(SearchButtonGroup);
+    group.vm.$emit('update:collapsed', false);
+    await nextTick();
+
+    const panel = wrapper.find('.search-advanced');
+    expect(panel.classes()).toContain('search-advanced--popover');
+    expect((panel.element as HTMLElement).style.display).not.toBe('none');
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect((panel.element as HTMLElement).style.display).toBe('none');
+
+    group.vm.$emit('update:collapsed', false);
+    await nextTick();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect((panel.element as HTMLElement).style.display).toBe('none');
+
+    wrapper.unmount();
+  });
+
+  it('点击浮层内部或 antd 浮层不收起，提交后收起', async () => {
+    const wrapper = mount(SearchForm, {
+      props: { advancedMode: 'popover', fields, variant: 'plain' },
+      global: { components: { AButton: AButtonStub } },
+    });
+    const group = wrapper.findComponent(SearchButtonGroup);
+    await group.find('button:last-child').trigger('click');
+
+    const panel = wrapper.find('.search-advanced');
+    panel.element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect((panel.element as HTMLElement).style.display).not.toBe('none');
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'ant-picker-dropdown';
+    document.body.append(dropdown);
+    dropdown.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await nextTick();
+    expect((panel.element as HTMLElement).style.display).not.toBe('none');
+    dropdown.remove();
+
+    await group.find('button:first-child').trigger('click');
+    await flushPromises();
+    await nextTick();
+    expect((panel.element as HTMLElement).style.display).toBe('none');
+
+    wrapper.unmount();
   });
 });

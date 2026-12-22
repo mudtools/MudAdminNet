@@ -1,5 +1,5 @@
 /*
- * Mermaid 图表共享样式。
+ * Mermaid 图表与引用角标共享样式。
  *
  * 只使用中性色与 currentColor：PC 走 `hsl(var(--...))`、APP 走 `--mud-*`，
  * 颜色由各端在自己的 Markdown 样式里覆盖，这里只保证结构、间距与自适应。
@@ -58,4 +58,27 @@
   .mud-md-mermaid-bar {
     opacity: 1;
   }
+}
+
+/* 正文引用角标：结构样式共享，主色由各端 :deep 覆盖 */
+.mud-md-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  margin: 0 1px;
+  font-size: 12px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+  background-color: rgb(127 127 127 / 15%);
+  border: none;
+  border-radius: 9px;
+}
+
+.mud-md-cite:hover,
+.mud-md-cite:focus-visible {
+  background-color: rgb(127 127 127 / 30%);
 }

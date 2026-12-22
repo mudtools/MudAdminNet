@@ -272,22 +272,14 @@ public sealed class SysUserController(
         return R.Ok();
     }
 
-    /// <summary>
-    /// 修改个人密码（PUT /system/user/profile/updatePwd；源 @ApiEncrypt 加密请求体 + @RequestBody SysUserPasswordBo）。
-    /// 同时兼容 query 传参形态（老版前端），两者取先到者。
-    /// </summary>
+    /// <summary>修改个人密码（PUT /system/user/profile/updatePwd；@ApiEncrypt 加密请求体 + SysUserPasswordBo）</summary>
     [HttpPut("profile/updatePwd")]
     [ClientAccess("admin,biz", "pc,app")]
     [ApiEncrypt]
     [OperLog("用户管理", BusinessType.Update, Action = "修改个人密码", Target = "用户")]
-    public async Task<R<object?>> UpdatePwd(
-        [FromQuery] string? oldPassword,
-        [FromQuery] string? newPassword,
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SysUserPasswordBo? body,
-        CancellationToken ct)
+    public async Task<R<object?>> UpdatePwd([FromBody] SysUserPasswordBo body, CancellationToken ct)
     {
-        await mediator.Send(new ChangeSysUserPwdCommand(oldPassword ?? body?.OldPassword,
-            newPassword ?? body?.NewPassword), ct);
+        await mediator.Send(new ChangeSysUserPwdCommand(body.OldPassword, body.NewPassword), ct);
         return R.Ok();
     }
 

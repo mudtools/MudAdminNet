@@ -20,4 +20,7 @@ public static class AiToolKeys
 
     /// <summary>技能资源读取工具键（skill:read-resource）：需角色授权，全端恒定登记。</summary>
     public const string SkillResourceRead = "skill:read-resource";
+
+    /// <summary>知识检索工具键（retrieval:{name}）：只读、需角色授权，不进入 MCP 暴露面。</summary>
+    public static string Retrieval(string name) => $"retrieval:{name}";
 }

@@ -5,7 +5,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
@@ -114,7 +113,7 @@ public sealed class NaiveChunkMergerPresetTests
     [Fact]
     public void 未知预设由领域对象拒绝()
     {
-        var knowledge = AiKnowledgeEntity.Create("库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("库", null, "embedding", 7, $"T{Guid.NewGuid():N}");
 
         Assert.Throws<MudAdmin.SharedKernel.Exceptions.DomainException>(() =>
         {

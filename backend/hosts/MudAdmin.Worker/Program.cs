@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Reflection;
 
 using MudAdmin.AI;
@@ -27,9 +26,6 @@ using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Worker.Composition;
 
-using Serilog;
-using Serilog.Events;
-
 // 合并执行端：一个进程内跑 job / ai 两套物理隔离的具名调度器（QRTZ_ / QRTZ_AI_）
 // 任务清单来自 appsettings.Shared.json 的 SchedulingSlices；单切片部署请用瘦宿主 JobWorker / AiWorker
 ConsoleEncoding.EnsureUtf8();
@@ -41,19 +37,7 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetInstallConfigFileOverride());
 
-builder.Services.AddSerilog((services, cfg) =>
-{
-    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
-    cfg.Enrich.FromLogContext()
-        .Enrich.With<TraceIdEnricher>()
-        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-        .WriteTo.File("logs/worker-merged-.log", formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-        .WriteTo.File("logs/worker-merged-error-.log",
-            restrictedToMinimumLevel: LogEventLevel.Error,
-            formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30);
-});
+builder.AddMudAdminSerilogLogging("worker-merged");
 
 // 容器门禁：构建期 + 作用域校验
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions

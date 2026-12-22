@@ -9,7 +9,7 @@ import { formatDateTime } from '@mud/foundation';
 import { DataTable } from '@mud/ui/business/data-table';
 import { Alert, Button, DatePicker, Input, Modal, Space } from 'antdv-next';
 
-import { getLeaveTypeLabel } from '../../core/index.js';
+import { getLeaveTypeLabel, normalizeCalendarDate } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
 import LeaveStartView from './LeaveStartView.vue';
 
@@ -169,7 +169,8 @@ void reload();
           {{ getLeaveTypeLabel(record.leaveType) }}
         </template>
         <template v-else-if="column.key === 'range'">
-          {{ record.startDate }} 至 {{ record.endDate }}
+          {{ normalizeCalendarDate(record.startDate) }} 至
+          {{ normalizeCalendarDate(record.endDate) }}
         </template>
         <Button
           v-else-if="column.key === 'actions' && canEdit"

@@ -22,7 +22,6 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Jobs;
 
 public sealed class AiKnowledgeIndexDispatcherTests : IDisposable
@@ -44,7 +43,7 @@ public sealed class AiKnowledgeIndexDispatcherTests : IDisposable
 
     public AiKnowledgeIndexDispatcherTests()
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         _store.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
         _documentStore.GetDocumentAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(call =>

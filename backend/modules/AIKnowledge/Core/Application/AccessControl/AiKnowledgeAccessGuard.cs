@@ -6,17 +6,16 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.DataPermission;
 using MudAdmin.Infrastructure.Abstractions.Security;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
-
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
 /// <summary>知识库可见性校验端口：列表、详情、文档子资源、原文读取与引用过滤共用。</summary>
 public interface IAiKnowledgeAccessGuard
 {
-    Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(long actionBit, CancellationToken ct = default);
+    Task<ISelect<AiKnowledgeBase>> ApplyVisibilityAsync(long actionBit, CancellationToken ct = default);
 
     /// <summary>
     /// 返回当前用户可见性的谓词表达式，供调用方交给
@@ -27,14 +26,14 @@ public interface IAiKnowledgeAccessGuard
     /// 生成恒假条件并静默返回空集；必须经 <see cref="AiKnowledgeVisibilityPushdown"/> 在同一条内联 lambda 内重组。
     /// </para>
     /// </summary>
-    Task<Expression<Func<AiKnowledgeEntity, bool>>> GetVisibilityPredicateAsync(long actionBit,
+    Task<Expression<Func<AiKnowledgeBase, bool>>> GetVisibilityPredicateAsync(long actionBit,
         CancellationToken ct = default);
 
     /// <summary>
     /// 叠加"任一动作授权 + 所有者 + 数据范围"的可见性条件，仅供仓储做存在性/越权兜底。
     /// 具体动作位仍由命令/查询入口的 <see cref="EnsureAsync"/> 或 <see cref="CanAccessAsync"/> 校验。
     /// </summary>
-    Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> query,
+    Task<ISelect<AiKnowledgeBase>> ApplyAnyAccessAsync(ISelect<AiKnowledgeBase> query,
         CancellationToken ct = default);
 
     Task<bool> CanAccessAsync(long knowledgeId, long actionBit, CancellationToken ct = default);
@@ -59,15 +58,15 @@ public sealed class AiKnowledgeAccessGuard(
     private const string PermissionKey = "ai:knowledge:list";
 
     /// <summary>返回叠加了当前用户可见性条件的知识库查询。</summary>
-    public Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(long actionBit,
+    public Task<ISelect<AiKnowledgeBase>> ApplyVisibilityAsync(long actionBit,
         CancellationToken ct = default)
     {
         var action = AiKnowledgeResourceAccess.Descriptor.Actions.First(a => a.Bit == actionBit);
-        return ApplyVisibilityAsync(fsql.Select<AiKnowledgeEntity>(), action.Bit,
+        return ApplyVisibilityAsync(fsql.Select<AiKnowledgeBase>(), action.Bit,
             action.Fallback == ResourceActionFallback.DataScope, ct);
     }
 
-    public Task<Expression<Func<AiKnowledgeEntity, bool>>> GetVisibilityPredicateAsync(long actionBit,
+    public Task<Expression<Func<AiKnowledgeBase, bool>>> GetVisibilityPredicateAsync(long actionBit,
         CancellationToken ct = default)
     {
         var action = AiKnowledgeResourceAccess.Descriptor.Actions.First(a => a.Bit == actionBit);
@@ -78,16 +77,16 @@ public sealed class AiKnowledgeAccessGuard(
     /// 仓储兜底查询：命中任一动作授权、所有者或数据范围即可见。
     /// 系统任务（无登录上下文）由仓储跳过权限条件，不进入本方法。
     /// </summary>
-    public Task<ISelect<AiKnowledgeEntity>> ApplyAnyAccessAsync(ISelect<AiKnowledgeEntity> query,
+    public Task<ISelect<AiKnowledgeBase>> ApplyAnyAccessAsync(ISelect<AiKnowledgeBase> query,
         CancellationToken ct = default)
         => ApplyVisibilityAsync(query, AiKnowledgeResourceAccess.Descriptor.AllActionBits,
             includeDataScope: true, ct);
 
-    private async Task<ISelect<AiKnowledgeEntity>> ApplyVisibilityAsync(ISelect<AiKnowledgeEntity> select,
+    private async Task<ISelect<AiKnowledgeBase>> ApplyVisibilityAsync(ISelect<AiKnowledgeBase> select,
         long actionBits, bool includeDataScope, CancellationToken ct)
         => select.Where(await BuildVisibilityPredicateAsync(actionBits, includeDataScope, ct));
 
-    private async Task<Expression<Func<AiKnowledgeEntity, bool>>> BuildVisibilityPredicateAsync(
+    private async Task<Expression<Func<AiKnowledgeBase, bool>>> BuildVisibilityPredicateAsync(
         long actionBits, bool includeDataScope, CancellationToken ct)
     {
         var user = currentUser.LoginUser;
@@ -108,13 +107,13 @@ public sealed class AiKnowledgeAccessGuard(
             return a => a.OwnerId == userId || grantedIds.Contains(a.Id);
         }
 
-        var deptPredicate = await DataPermissionPredicate.BuildAsync<AiKnowledgeEntity>(currentUser, dataScope,
+        var deptPredicate = await DataPermissionPredicate.BuildAsync<AiKnowledgeBase>(currentUser, dataScope,
             a => a.CreateDept, a => a.OwnerId, PermissionKey, ct);
         if (deptPredicate is null)
         {
             return a => true;
         }
-        return PredicateCombinator.Or<AiKnowledgeEntity>(
+        return PredicateCombinator.Or<AiKnowledgeBase>(
             a => a.OwnerId == userId || grantedIds.Contains(a.Id),
             deptPredicate);
     }

@@ -28,6 +28,19 @@ public sealed class WorkflowTaskCompletionService(
     {
         using var activity = WorkflowTelemetry.StartActivity("workflow.task.complete",
             bo.TaskId?.ToString(CultureInfo.InvariantCulture));
+        try
+        {
+            return await CompleteCoreAsync(bo, ct);
+        }
+        catch (Exception ex)
+        {
+            WorkflowTelemetry.MarkFailed(activity, ex, ct);
+            throw;
+        }
+    }
+
+    private async Task<bool> CompleteCoreAsync(FlowCompleteBo bo, CancellationToken ct)
+    {
         // 办理前置链路（docs/需求说明-01-系统基础设施.md：LiteFlow 办理链 → 显式责任链）：
         // 步骤 1 加载与权限校验、步骤 2 变量归一 + START 监听器；步骤 3（下一节点解析）
         // 必须在委派/会签短路判定之后执行，保持与源端 skip 的时序一致。

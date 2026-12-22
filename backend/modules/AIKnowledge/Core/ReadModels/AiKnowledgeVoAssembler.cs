@@ -11,7 +11,6 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Options;
 
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
@@ -26,7 +25,7 @@ public sealed class AiKnowledgeVoAssembler(
     IAiKnowledgeAccessGuard accessGuard,
     ISystemDirectory directory)
 {
-    public async Task<List<AiKnowledgeVo>> AssembleAsync(IReadOnlyList<AiKnowledgeEntity> rows,
+    public async Task<List<AiKnowledgeVo>> AssembleAsync(IReadOnlyList<AiKnowledgeBase> rows,
         CancellationToken cancellationToken)
     {
         if (rows.Count == 0)

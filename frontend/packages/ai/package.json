@@ -24,7 +24,10 @@
     "@mud/foundation": "workspace:*",
     "@mud/markdown": "workspace:*",
     "@mud/ui": "workspace:*",
+    "@vue-office/docx": "catalog:",
+    "@vue-office/excel": "catalog:",
     "antdv-next": "catalog:",
+    "pdfjs-dist": "catalog:",
     "prismjs": "catalog:",
     "vue": "catalog:"
   },

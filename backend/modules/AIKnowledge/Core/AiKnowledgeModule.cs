@@ -65,6 +65,8 @@ public static class AiKnowledgeModule
         services.AddScoped<AiVisionTranscriptionStage>();
         // 外部解析器兜底：执行端未装配 MinerU/Docling 适配器时始终按本地档降级
         services.TryAddSingleton<IExternalDocumentParser, NullExternalDocumentParser>();
+        // 多模态引用兜底：执行端未装配文档适配器时返回空引用
+        services.TryAddSingleton<IMediaRefExtractor, NullMediaRefExtractor>();
         services.AddScoped<IndexDocumentPreparer>();
         services.AddScoped<IndexChunkBuilder>();
         services.AddScoped<IndexEnrichmentPipeline>();
@@ -106,6 +108,8 @@ services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, LikeKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeSearchIndexInitializer, AiKnowledgeSearchIndexInitializer>();
         services.AddScoped<IAiKnowledgeContentReader, AiKnowledgeContentReader>();
+        // Agentic 检索只读端口：列文档 / 读分段 / 取大纲（ReadBit ∩ 库启用 ∩ 文档 Ready）
+        services.AddScoped<IAiKnowledgeDocumentReader, AiKnowledgeDocumentReader>();
         services.AddScoped<IAiKnowledgeCatalog, AiKnowledgeCatalog>();
         services.AddScoped<IAiKnowledgeAccessGuard, AiKnowledgeAccessGuard>();
         services.AddScoped<IAiKnowledgeBindingAuthorizer, AiKnowledgeBindingAuthorizer>();

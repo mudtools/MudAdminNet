@@ -1,5 +1,7 @@
 using System.Diagnostics.Metrics;
 
+using MudAdmin.SharedKernel.Diagnostics;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
@@ -11,8 +13,8 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiToolMetrics
 {
-    /// <summary>平台业务 Meter 名（与 ObservabilityExtensions.MeterName 一致）</summary>
-    public const string MeterName = "MudAdmin";
+    /// <summary>平台业务 Meter 名</summary>
+    public const string MeterName = TelemetryNames.PlatformMeter;
 
     private static readonly Meter Meter = new(MeterName);
 

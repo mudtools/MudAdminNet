@@ -4,7 +4,6 @@ using System.Reflection;
 using FreeSql;
 
 using MudAdmin.Modules.AiKnowledge.Domain;
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 
@@ -23,30 +22,30 @@ public static class AiKnowledgeVisibilityPushdown
     private static readonly MethodInfo FsqlSelectMethod = typeof(IFreeSql).GetMethods()
         .Single(m => m.Name == nameof(IFreeSql.Select) && m.IsGenericMethodDefinition
                      && m.GetParameters().Length == 0);
-    private static readonly MethodInfo SelectWhereMethod = typeof(ISelect<AiKnowledgeEntity>).GetMethods()
-        .Single(m => m.Name == nameof(ISelect<AiKnowledgeEntity>.Where)
+    private static readonly MethodInfo SelectWhereMethod = typeof(ISelect<AiKnowledgeBase>).GetMethods()
+        .Single(m => m.Name == nameof(ISelect<AiKnowledgeBase>.Where)
                      && m.GetParameters() is [var parameter]
-                     && parameter.ParameterType == typeof(Expression<Func<AiKnowledgeEntity, bool>>));
+                     && parameter.ParameterType == typeof(Expression<Func<AiKnowledgeBase, bool>>));
     private static readonly MethodInfo SelectAnyMethod =
-        typeof(ISelect0<ISelect<AiKnowledgeEntity>, AiKnowledgeEntity>).GetMethods()
-            .Single(m => m.Name == nameof(ISelect0<ISelect<AiKnowledgeEntity>, AiKnowledgeEntity>.Any)
+        typeof(ISelect0<ISelect<AiKnowledgeBase>, AiKnowledgeBase>).GetMethods()
+            .Single(m => m.Name == nameof(ISelect0<ISelect<AiKnowledgeBase>, AiKnowledgeBase>.Any)
                          && m.GetParameters().Length == 0);
 
     /// <summary>构造 <paramref name="child"/> 行在指定 <paramref name="knowledgeId"/> 列上命中可见库的存在性谓词。</summary>
     public static Expression<Func<TChild, bool>> Exists<TChild>(IFreeSql fsql,
-        Expression<Func<AiKnowledgeEntity, bool>> visibility,
+        Expression<Func<AiKnowledgeBase, bool>> visibility,
         Expression<Func<TChild, long>> knowledgeId)
     {
         var child = Expression.Parameter(typeof(TChild), "doc");
-        var row = Expression.Parameter(typeof(AiKnowledgeEntity), "a");
+        var row = Expression.Parameter(typeof(AiKnowledgeBase), "a");
         var whereBody = Expression.AndAlso(
             RebindParameter(visibility.Body, visibility.Parameters[0], row),
-            Expression.Equal(Expression.Property(row, nameof(AiKnowledgeEntity.Id)),
+            Expression.Equal(Expression.Property(row, nameof(AiKnowledgeBase.Id)),
                 RebindParameter(knowledgeId.Body, knowledgeId.Parameters[0], child)));
         var rowLambda = Expression.Lambda(whereBody, row);
         // Expression.Call(MethodInfo, ...) 只接受静态方法，实例方法必须用带 instance 的重载。
         var selectCall = Expression.Call(Expression.Constant(fsql, typeof(IFreeSql)),
-            FsqlSelectMethod.MakeGenericMethod(typeof(AiKnowledgeEntity)));
+            FsqlSelectMethod.MakeGenericMethod(typeof(AiKnowledgeBase)));
         var whereCall = Expression.Call(selectCall, SelectWhereMethod, Expression.Quote(rowLambda));
         var anyCall = Expression.Call(whereCall, SelectAnyMethod);
         return Expression.Lambda<Func<TChild, bool>>(anyCall, child);

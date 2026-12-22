@@ -20,11 +20,11 @@ public static class HostCompositionGuard
                 "INotificationPublisher 必须为 Scoped：幂等发布器会延迟解析作用域服务，改为 Singleton 会导致根解析失败。");
         }
 
-        var handlers = services.Where(static d => d.ServiceType == typeof(IRedisReconnectHandler)).ToList();
+        var handlers = services.Where(static d => d.ServiceType == typeof(IConnectionSwappedHandler)).ToList();
         if (handlers.Count > 0 && handlers.Any(static d => d.Lifetime != ServiceLifetime.Singleton))
         {
             throw new InvalidOperationException(
-                "IRedisReconnectHandler 必须为 Singleton：RedisConnectionReloader 从根容器解析全部重连处理器。");
+                "IConnectionSwappedHandler 必须为 Singleton：RedisConnectionReloader 从根容器解析全部重连处理器。");
         }
     }
 }

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Application;
@@ -20,9 +18,6 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 
-using Serilog;
-using Serilog.Events;
-
 // AI 索引执行端：装配嵌入/视觉转录与文档抽取，只注册 AiKnowledge.Core
 // SchedulerName/TablePrefix = mudadmin-ai / QRTZ_AI_，与 JobWorker 物理隔离
 ConsoleEncoding.EnsureUtf8();
@@ -34,20 +29,7 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetInstallConfigFileOverride());
 
-builder.Services.AddSerilog((services, cfg) =>
-{
-    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
-    cfg.Enrich.FromLogContext()
-        .Enrich.With<TraceIdEnricher>()
-        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-        .WriteTo.File("logs/aiworker-.log", formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-        .WriteTo.File("logs/aiworker-error-.log",
-            restrictedToMinimumLevel: LogEventLevel.Error,
-            formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day,
-            retainedFileCountLimit: 30);
-});
+builder.AddMudAdminSerilogLogging("aiworker");
 
 // 容器门禁：构建期 + 作用域校验
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
@@ -80,6 +62,11 @@ builder.Services.AddMudAdminAiKnowledgeIndexDispatcher();
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);
+// 多模态引用抽取：依赖知识文件写入端口，未装配的执行端保留模块 Null 兜底
+builder.Services.AddMudAdminMediaRefs();
+// 外部解析器（MinerU/Docling）：仅 Web 宿主与 AiWorker 装配，其他执行端按本地档降级；
+// 每次调用按 scene=index 转发到 sys_ai_usage，未装配记录器时自动跳过
+builder.Services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
 
 // 执行端组合根；Outbox 中继关闭（Api 独占），未装配端口由 Hosting Null 兜底
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);

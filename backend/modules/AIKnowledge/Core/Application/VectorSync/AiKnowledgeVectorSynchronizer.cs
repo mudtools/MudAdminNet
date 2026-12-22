@@ -1,5 +1,7 @@
 using Mediator;
 
+using System.Diagnostics;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -35,12 +37,16 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             {
                 break;
             }
+
+            const string operation = "upsert";
+            var startedAt = Stopwatch.GetTimestamp();
+            string? syncOutcome = "failed";
             try
             {
                 if (work.RequiresUpsert)
                 {
                     // 只对远端调用重试（幂等）；本地 CAS 记账命令不重试。
-                    await ExecuteRemoteWithRetryAsync(work.OutboxId, async token =>
+                    await ExecuteRemoteWithRetryAsync(work.OutboxId, operation, async token =>
                     {
                         var store = await resolver.ResolveAsync(work.Target, token);
                         await store.EnsureCollectionAsync(new AiVectorCollectionSpec(work.Target.Collection,
@@ -50,21 +56,26 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
                     await mediator.Send(new MarkVectorUpsertedCommand(work.OutboxId, work.Version,
                         work.OwnerId, work.LeaseUntil), ct);
                 }
+
                 await mediator.Send(new PublishVectorOutboxCommand(work.OutboxId, work.Version,
                     work.OwnerId, work.LeaseUntil), ct);
                 succeeded++;
+                syncOutcome = "success";
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                syncOutcome = null;
                 throw;
             }
             catch (ConcurrencyConflictException)
             {
                 failed++;
+                AiKnowledgeMetrics.OnVectorSyncFailed(operation, "concurrency");
             }
             catch (Exception ex)
             {
                 failed++;
+                AiKnowledgeMetrics.OnVectorSyncFailed(operation, ClassifyVectorFailure(ex));
                 Log.SyncFailed(logger, ex, work.OutboxId);
                 try
                 {
@@ -73,6 +84,14 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
                 }
                 catch (ConcurrencyConflictException)
                 {
+                }
+            }
+            finally
+            {
+                if (syncOutcome is not null)
+                {
+                    AiKnowledgeMetrics.OnVectorSyncDuration(
+                        Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, operation, syncOutcome);
                 }
             }
         }
@@ -93,16 +112,21 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             {
                 break;
             }
+
+            const string operation = "delete";
+            var startedAt = Stopwatch.GetTimestamp();
+            string? syncOutcome = "failed";
             try
             {
                 // 删除同样是幂等远端调用，可安全重放。
-                await ExecuteRemoteWithRetryAsync(work.DeleteId, async token =>
+                await ExecuteRemoteWithRetryAsync(work.DeleteId, operation, async token =>
                 {
                     var store = await resolver.ResolveAsync(work.Target, token);
                     if (work.VectorIds.Count > 0)
                     {
                         await store.DeleteAsync(work.Target.Collection, work.VectorIds, token);
                     }
+
                     await store.DeleteByFilterAsync(work.Target.Collection,
                         new AiVectorFilter([work.Target.KnowledgeId], [work.Target.DocumentId],
                             new Dictionary<long, int> { [work.Target.DocumentId] = work.Target.Generation }), token);
@@ -110,18 +134,22 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
                 await mediator.Send(new MarkVectorDeleteCleanedCommand(work.DeleteId, work.Version,
                     work.OwnerId, work.LeaseUntil), ct);
                 succeeded++;
+                syncOutcome = "success";
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+                syncOutcome = null;
                 throw;
             }
             catch (ConcurrencyConflictException)
             {
                 failed++;
+                AiKnowledgeMetrics.OnVectorSyncFailed(operation, "concurrency");
             }
             catch (Exception ex)
             {
                 failed++;
+                AiKnowledgeMetrics.OnVectorSyncFailed(operation, ClassifyVectorFailure(ex));
                 Log.DeleteFailed(logger, ex, work.DeleteId);
                 try
                 {
@@ -129,11 +157,20 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
                         work.OwnerId, work.LeaseUntil, "外部向量删除失败，请检查向量服务配置与连通性"), ct);
                     if (deadLettered)
                     {
+                        AiKnowledgeMetrics.OnVectorSyncDeadLetter(operation);
                         await NotifyDeadLetterAsync(work, ct);
                     }
                 }
                 catch (ConcurrencyConflictException)
                 {
+                }
+            }
+            finally
+            {
+                if (syncOutcome is not null)
+                {
+                    AiKnowledgeMetrics.OnVectorSyncDuration(
+                        Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds, operation, syncOutcome);
                 }
             }
         }
@@ -173,10 +210,11 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
 
     /// <summary>
     /// 远端向量调用包一层"瞬时错误重试 + 退避"。非瞬时错误（维度不符、集合名非法、连接串缺失）
-    /// 立即失败，不消耗重试；调用方自身取消随主流程终止。重试次数只进日志，<b>不</b>累加 outbox 的 <c>Attempts</c>。
+    /// 立即失败，不消耗重试；调用方自身取消随主流程终止。每次实际重试记 <c>vector_sync.retry.count</c>，
+    /// 不累加 outbox 的 <c>Attempts</c>。
     /// </summary>
-    private async Task ExecuteRemoteWithRetryAsync(long workId, Func<CancellationToken, Task> operation,
-        CancellationToken ct)
+    private async Task ExecuteRemoteWithRetryAsync(long workId, string operationName,
+        Func<CancellationToken, Task> operation, CancellationToken ct)
     {
         var rag = options.Value;
         var maxAttempts = VectorSyncRetryPolicy.ResolveMaxAttempts(rag);
@@ -194,10 +232,27 @@ public sealed partial class AiKnowledgeVectorSynchronizer(
             catch (Exception ex) when (attempt < maxAttempts
                                        && VectorSyncRetryPolicy.IsTransient(ex))
             {
+                AiKnowledgeMetrics.OnVectorSyncRetry(operationName);
                 Log.VectorSyncRetried(logger, ex, workId, attempt);
                 await Task.Delay(VectorSyncRetryPolicy.GetDelay(attempt, rag.VectorSyncRetryBaseMs), ct);
             }
         }
+    }
+
+    /// <summary>把向量同步异常归一到闭合失败原因；并发冲突与瞬时故障单独归类，其余非取消错误记永久失败。</summary>
+    private static string ClassifyVectorFailure(Exception exception)
+    {
+        if (exception is ConcurrencyConflictException)
+        {
+            return "concurrency";
+        }
+
+        if (VectorSyncRetryPolicy.IsTransient(exception))
+        {
+            return "transient";
+        }
+
+        return exception is OperationCanceledException ? "unknown" : "permanent";
     }
 
     private static partial class Log

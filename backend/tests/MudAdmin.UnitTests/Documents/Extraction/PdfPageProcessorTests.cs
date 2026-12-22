@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
+using System.Text;
+
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction.Layout;
 using MudAdmin.Documents.Extraction.Pdf;
@@ -177,6 +179,92 @@ public sealed class PdfPageProcessorTests
         Assert.Contains("layout-skipped-budget", tally.Reasons);
     }
 
+    [Fact]
+    public async Task 混合页整页识别后按区块拼接且可信文字不重复()
+    {
+        var engine = new FakeOcrEngine
+        {
+            IsAvailable = true,
+            Handler = _ => new OcrRecognitionResult("识别补充内容", Lines:
+            [
+                new OcrTextLine("识别补充内容", 0.05, 0.7, 0.9, 0.75, 0.9),
+            ]),
+        };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(1, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildMixedPdf());
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 595, 842, 595, 842);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal("Mixed", outcome.TextSource);
+        Assert.Equal(1, engine.Calls);
+        Assert.Contains("mixed-page", outcome.Reasons());
+        Assert.Contains("可信正文", outcome.Sections[0].Text);
+        Assert.Contains("识别补充内容", outcome.Sections[0].Text);
+        Assert.Equal(1, outcome.Sections[0].Text.Split("可信正文").Length - 1);
+    }
+
+    [Fact]
+    public async Task 混合页OCR无产出时保留原文字层()
+    {
+        var engine = new FakeOcrEngine
+        {
+            IsAvailable = true,
+            Handler = _ => new OcrRecognitionResult(string.Empty, DocumentOcrFailureKind.NoTextFound),
+        };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(1, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildMixedPdf());
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 595, 842, 595, 842);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Contains("可信正文", outcome.Sections[0].Text);
+        Assert.Contains("mixed-kept-original", outcome.Reasons());
+        Assert.DoesNotContain("garbled-kept-original", outcome.Reasons());
+    }
+
+    [Fact]
+    public async Task 引擎不可用时混合页退回纯文字层且不消费预算()
+    {
+        var engine = new FakeOcrEngine { IsAvailable = false };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(1, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildMixedPdf());
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 595, 842, 595, 842);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Contains("可信正文", outcome.Sections[0].Text);
+        Assert.Contains("mixed-kept-original", outcome.Reasons());
+        Assert.False(budget.HasConsumed(1));
+    }
+
+    [Fact]
+    public async Task 预算耗尽时混合页保留原文并标记预算跳过()
+    {
+        var engine = new FakeOcrEngine { IsAvailable = true };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(0, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(BuildMixedPdf());
+        var page = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 595, 842, 595, 842);
+
+        var outcome = await processor.ProcessRenderedPageAsync(page, image, Limits, budget, default);
+
+        Assert.Equal(1, outcome.BudgetSkipped);
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Contains("可信正文", outcome.Sections[0].Text);
+        Assert.Contains("budget-exhausted", outcome.Reasons());
+        Assert.Contains("mixed-kept-original", outcome.Reasons());
+    }
+
     private static PdfPageProcessor Build(FakeOcrEngine engine)
     {
         var pipeline = new PdfLayoutTablePipeline(new NoopPageNormalizer(), new NoopDocumentLayoutAnalyzer());
@@ -200,6 +288,62 @@ public sealed class PdfPageProcessorTests
             page.AddText(text, 12, new PdfPoint(25, 700), font);
         }
         return builder.Build();
+    }
+
+    [Fact]
+    public async Task 未损坏的子集字体页不判混合页且不触发OCR()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddTrueTypeFont(EmbeddedFont());
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("可信正文第二行", 12, new PdfPoint(25, 700), font);
+        var engine = new FakeOcrEngine { IsAvailable = true };
+        var processor = Build(engine);
+        var budget = new PdfExtractionBudget(1, 30, TimeProvider.System);
+        using var document = PdfDocument.Open(builder.Build());
+        var rendered = document.GetPage(1);
+        var image = new DocumentPageImage(1, "image/png", [1], 595, 842, 595, 842);
+
+        var outcome = await processor.ProcessRenderedPageAsync(rendered, image, Limits, budget, default);
+
+        Assert.Equal("TextLayer", outcome.TextSource);
+        Assert.Equal(0, engine.Calls);
+        Assert.DoesNotContain("mixed-page", outcome.Reasons());
+    }
+
+    /// <summary>
+    /// 混合页样本：一行可信中文 + 一长串 ASCII 标点；把内嵌字体的 BaseFont 名换成带子集前缀的等长名字，
+    /// 即可命中字体编码型乱码（整页因含 CJK 不判乱码，按行复算才命中）。
+    /// </summary>
+    private static byte[] BuildMixedPdf()
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddTrueTypeFont(EmbeddedFont());
+        var page = builder.AddPage(PageSize.A4);
+        page.AddText("可信正文", 12, new PdfPoint(25, 700), font);
+        page.AddText("------=====", 12, new PdfPoint(25, 650), font);
+        return PatchBaseFontName(builder.Build(), "NotoSansSC-Thin", "AAAAAA+NotoThin");
+    }
+
+    /// <summary>等长改写 PDF 字节里的 BaseFont 名（Latin1 读写保持字节不变），用于构造编码损坏样本。</summary>
+    private static byte[] PatchBaseFontName(byte[] pdf, string oldName, string newName)
+    {
+        Assert.Equal(oldName.Length, newName.Length);
+        var text = Encoding.Latin1.GetString(pdf);
+        Assert.Contains(oldName, text);
+        return Encoding.Latin1.GetBytes(text.Replace(oldName, newName));
+    }
+
+    /// <summary>内置中文字体（与导出/渲染同一份内嵌资源）。</summary>
+    private static byte[] EmbeddedFont()
+    {
+        const string resource = "MudAdmin.Documents.Pdf.Fonts.NotoSansSC-VF.ttf";
+        using var stream = typeof(MudAdmin.Documents.Extraction.PdfPageRenderer).Assembly
+            .GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"未找到内置字体资源：{resource}");
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
     }
 
     private static byte[] BuildPdfWithImage()

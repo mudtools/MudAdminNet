@@ -9,7 +9,6 @@ using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 
@@ -222,6 +221,23 @@ public sealed class IndexDocumentPreparerTests
         Assert.Contains("Docling外部解析器未装配或地址未配置", degraded.Extracted!.Note);
     }
 
+    [Fact]
+    public async Task 多模态引用应随准备结果透传给索引管线()
+    {
+        SetupReadableFile();
+        var mediaRefExtractor = Substitute.For<IMediaRefExtractor>();
+        var reference = new DocumentMediaRef(300, 1, 0, 2, "正文", 900);
+        mediaRefExtractor.ExtractAsync(Arg.Any<DocumentMediaRefRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new DocumentMediaRefResult([reference], null));
+
+        var prepared = await CreatePreparer(rag: new AiRagOptions { MediaRefsEnabled = true },
+                mediaRefExtractor: mediaRefExtractor)
+            .PrepareAsync(CreateContext(), CancellationToken.None);
+
+        Assert.Equal(reference, Assert.Single(prepared.MediaRefs!));
+        Assert.Contains(900L, AiKnowledgeMediaMeta.FromJson(prepared.MediaMetaJson)!.Thumbnails!);
+    }
+
     private void SetupReadableFile()
     {
         _fileReader.ReadAsync(300, Arg.Any<CancellationToken>())
@@ -233,10 +249,11 @@ public sealed class IndexDocumentPreparerTests
 
     private IndexDocumentPreparer CreatePreparer(AiRagOptions? rag = null,
         IAiKnowledgeVisionTranscriber? transcriber = null, IDocumentPageRenderer? renderer = null,
-        IExternalDocumentParser? externalParser = null)
+        IMediaRefExtractor? mediaRefExtractor = null, IExternalDocumentParser? externalParser = null)
     {
         var attachmentProcessor = new IndexAttachmentProcessor(
             Substitute.For<IKnowledgeFileWriter>(), _extractor,
+            mediaRefExtractor ?? new NullMediaRefExtractor(),
             NullLogger<IndexAttachmentProcessor>.Instance);
         var visionStage = new AiVisionTranscriptionStage(
             transcriber is null ? [] : [transcriber], renderer is null ? [] : [renderer],
@@ -250,7 +267,7 @@ public sealed class IndexDocumentPreparerTests
     private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt",
         string? profile = null)
     {
-        var knowledge = AiKnowledgeRow.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, ModelKey, 1, $"T{Guid.NewGuid():N}");
         knowledge.Id = KnowledgeId;
         var document = AiKnowledgeDocument.Create(KnowledgeId, 300, fileName, "text/plain", 10, 1,
             $"T{Guid.NewGuid():N}", ocrMode: ocrMode);

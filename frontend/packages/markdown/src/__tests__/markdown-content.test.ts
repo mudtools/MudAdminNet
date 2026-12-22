@@ -1,3 +1,5 @@
+import type { AiChatCitation } from '@mud/contracts/ai';
+
 import { flushPromises, mount } from '@vue/test-utils';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,6 +117,49 @@ describe('MarkdownContent', () => {
     expect(
       wrapper.find('figure.mud-md-mermaid').attributes('data-mermaid-state'),
     ).toBe('truncated');
+    wrapper.unmount();
+  });
+
+  it('citations 到达后把正文 [k] 渲染为角标并可点击上报', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: { content: '据[1]规定' },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('.mud-md-cite')).toHaveLength(0);
+
+    await wrapper.setProps({
+      citations: [{ chunkId: 'c1' }] as unknown as AiChatCitation[],
+    });
+    await flushPromises();
+
+    expect(wrapper.findAll('.mud-md-cite')).toHaveLength(1);
+    await wrapper.find('.mud-md-cite').trigger('click');
+    expect(wrapper.emitted('citationClick')?.[0]).toEqual([1]);
+    wrapper.unmount();
+  });
+
+  it('citations 收缩时还原多余角标，不残留旧编号', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: {
+        content: '[1][2][3]',
+        citations: [
+          { chunkId: 'a' },
+          { chunkId: 'b' },
+        ] as unknown as AiChatCitation[],
+      },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('.mud-md-cite')).toHaveLength(2);
+
+    await wrapper.setProps({
+      citations: [{ chunkId: 'a' }] as unknown as AiChatCitation[],
+    });
+    await flushPromises();
+
+    expect(wrapper.findAll('.mud-md-cite')).toHaveLength(1);
+    expect(wrapper.text()).toContain('[2]');
     wrapper.unmount();
   });
 });

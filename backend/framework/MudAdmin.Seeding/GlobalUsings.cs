@@ -11,5 +11,3 @@ global using MudAdmin.SharedKernel.Attributes;
 global using MudAdmin.SharedKernel.Domain;
 global using MudAdmin.SharedKernel.Exceptions;
 global using MudAdmin.SharedKernel.Options;
-// FreeSql.DbContext 也定义了 IUnitOfWork：全项目统一把裸名指向工作单元端口
-global using IUnitOfWork = MudAdmin.Api.Contracts.Persistence.IUnitOfWork;

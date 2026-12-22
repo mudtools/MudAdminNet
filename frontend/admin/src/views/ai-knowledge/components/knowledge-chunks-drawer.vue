@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { AiKnowledgeChunk } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
-
-import type { SourceChunkFocus } from './source-viewer-modal.vue';
+import type { SourceChunkFocus } from '@mud/ai/views';
 
 import { computed, ref, watch } from 'vue';
 

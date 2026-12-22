@@ -18,16 +18,17 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { PlusOutlined } from '@antdv-next/icons';
+import { DownOutlined, PlusOutlined } from '@antdv-next/icons';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Space, Spin, Tag } from 'antdv-next';
+import { Button, Dropdown, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AgentDraftModal from './agent-draft-modal.vue';
 import AgentSearchForm from './agent-search.vue';
+import { agentTemplates } from './agent-templates';
 import AgentVersionModal from './agent-version-modal.vue';
 import AiAgentCard from './ai-agent-card.vue';
 import { columns, domainLabels } from './data';
@@ -134,6 +135,21 @@ function handleAdd() {
   draftModalApi.open();
 }
 
+/** 模板入口：只传模板标识，套用发生在草稿弹窗内（见 agent-draft-modal.vue） */
+function handleAddFromTemplate(templateId: string) {
+  draftModalApi.setData({ templateId });
+  draftModalApi.open();
+}
+
+/** 模板菜单：文案走词条；暂缓模板置灰，避免选了才发现不可用 */
+const templateMenuItems = agentTemplates.map((item) => ({
+  disabled: item.pending,
+  key: item.id,
+  label: item.pending
+    ? `${t(item.nameKey)} · ${t('pages.ai.agent.templatePending')}`
+    : t(item.nameKey),
+}));
+
 async function handleEdit(row: AiAgent) {
   draftModalApi.setData({ agentId: row.id });
   draftModalApi.open();
@@ -236,6 +252,18 @@ async function handleToggleStatus(row: AiAgent) {
               >
                 {{ $t('pages.ai.agent.addTitle') }}
               </Button>
+              <Dropdown
+                v-access:code="['ai:agent:add']"
+                :menu="{
+                  items: templateMenuItems,
+                  onClick: ({ key }) => handleAddFromTemplate(String(key)),
+                }"
+                :trigger="['click']"
+              >
+                <Button :icon="h(DownOutlined)">
+                  {{ $t('pages.ai.agent.templateEntry') }}
+                </Button>
+              </Dropdown>
             </div>
           </template>
         </AgentSearchForm>

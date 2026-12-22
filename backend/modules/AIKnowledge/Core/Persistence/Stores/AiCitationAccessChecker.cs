@@ -4,7 +4,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-using AiKnowledgeRow = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
@@ -43,9 +42,9 @@ public sealed class AiCitationAccessChecker(IFreeSql fsql, IAiAgentKnowledgeStor
             return [];
         }
         var chunkIds = citations.Select(a => a.ChunkId).Distinct().ToArray();
-        var accessible = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeRow>()
+        var accessible = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase>()
             .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
-            .InnerJoin<AiKnowledgeRow>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
+            .InnerJoin<AiKnowledgeBase>((chunk, knowledge) => chunk.KnowledgeId == knowledge.Id)
             // 与当轮绑定同口径：空正文占位块不得作为可核查引用出现在历史会话里。
             .Where((chunk, document, knowledge) => chunkIds.Contains(chunk.Id)
                                                       && !string.IsNullOrEmpty(chunk.Content)

@@ -2,6 +2,7 @@
 
 import { createApp } from 'vue';
 
+import antdEnLocale from 'antdv-next/locale/en_US';
 import { describe, expect, it } from 'vitest';
 
 import { createLocaleRuntime } from '../i18n';
@@ -33,5 +34,22 @@ describe('locale runtime isolation', () => {
 
     expect(first.$t('label')).toBe('changed');
     expect(second.$t('label')).toBe('second');
+  });
+
+  it('自定义 loadMessages 不阻断 Ant Design 语言包联动', async () => {
+    const runtime = createLocaleRuntime({ namespaces: [] });
+
+    await runtime.setupI18n(createApp({}), {
+      defaultLocale: 'zh-CN',
+      loadMessages: async () => ({ label: 'custom' }),
+      missingWarn: false,
+    });
+    expect(runtime.antdLocale.value.locale).not.toBe(antdEnLocale.locale);
+
+    await runtime.loadLocaleMessages('en-US');
+
+    expect(runtime.i18n.global.locale.value).toBe('en-US');
+    expect(runtime.antdLocale.value.locale).toBe(antdEnLocale.locale);
+    expect(runtime.$t('label')).toBe('custom');
   });
 });

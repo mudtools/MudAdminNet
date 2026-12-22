@@ -1,13 +1,12 @@
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
-using AiKnowledgeEntity = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledge;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Domain;
 
 public sealed class AiKnowledgeRetrievalSettingDomainTests
 {
-    private static AiKnowledgeEntity Create() =>
-        AiKnowledgeEntity.Create("测试知识库", null, "embedding", 7, "T0001");
+    private static AiKnowledgeBase Create() =>
+        AiKnowledgeBase.Create("测试知识库", null, "embedding", 7, "T0001");
 
     [Theory]
     [InlineData(-0.1)]

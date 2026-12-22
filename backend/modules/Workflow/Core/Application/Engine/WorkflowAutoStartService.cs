@@ -152,7 +152,21 @@ public sealed class WorkflowAutoStartService(
     internal async Task<long> StartFromTriggerAsync(FlowDefinition definition, string businessId,
         IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
     {
-        using var _ = WorkflowTelemetry.StartActivity("workflow.instance.trigger_start", businessId);
+        using var activity = WorkflowTelemetry.StartActivity("workflow.instance.trigger_start", businessId);
+        try
+        {
+            return await StartFromTriggerCoreAsync(definition, businessId, variables, initiatorId, sourceLabel, ct);
+        }
+        catch (Exception ex)
+        {
+            WorkflowTelemetry.MarkFailed(activity, ex, ct);
+            throw;
+        }
+    }
+
+    private async Task<long> StartFromTriggerCoreAsync(FlowDefinition definition, string businessId,
+        IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
+    {
         if (string.IsNullOrWhiteSpace(businessId))
         {
             throw new DomainException("业务id不能为空");

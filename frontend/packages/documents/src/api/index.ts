@@ -1,3 +1,4 @@
+import type { TreeImportPreviewVo, TreeImportResultVo } from '@mud/contracts';
 import type {
   DocumentAccessLogItem,
   DocumentAccessLogQuery,
@@ -166,6 +167,57 @@ export function createDocumentApi(http: AlovaInstanceType) {
 
     documentCategoryRemove(id: string) {
       return http.delete<void>(`${Api.root}/category/${id}`);
+    },
+
+    /** 下载文档分类树导入模板（含填写说明） */
+    documentCategoryImportTemplate() {
+      return http.get<Blob>(`${Api.root}/category/import/template`, {
+        ...exportRequestConfig,
+      });
+    },
+
+    /** 导出当前分类树为可编辑底稿 */
+    documentCategoryImportTreeTemplate() {
+      return http.get<Blob>(`${Api.root}/category/import/tree-template`, {
+        ...exportRequestConfig,
+      });
+    },
+
+    /** 解析分类导入文件，只预览不落库 */
+    documentCategoryImportParse(file: File) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return http.post<TreeImportPreviewVo>(
+        `${Api.root}/category/import/parse`,
+        formData,
+        { headers: { 'Content-Type': ContentTypeEnum.FORM_DATA } },
+      );
+    },
+
+    /** 解析文本粘贴的分类路径 */
+    documentCategoryImportParseText(text: string) {
+      return http.post<TreeImportPreviewVo>(
+        `${Api.root}/category/import/parse-text`,
+        { text },
+      );
+    },
+
+    /** 确认导入分类树：整批事务 */
+    documentCategoryImportExcel(file: File) {
+      const formData = new FormData();
+      formData.append('file', file);
+      return http.post<TreeImportResultVo>(
+        `${Api.root}/category/import`,
+        formData,
+        { headers: { 'Content-Type': ContentTypeEnum.FORM_DATA } },
+      );
+    },
+
+    /** 确认导入文本粘贴的分类路径 */
+    documentCategoryImportText(text: string) {
+      return http.post<TreeImportResultVo>(`${Api.root}/category/import/text`, {
+        text,
+      });
     },
 
     documentTagList(params?: DocumentTagQuery) {

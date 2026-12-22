@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
 using Microsoft.Extensions.Configuration;
@@ -6,8 +7,14 @@ using Microsoft.Extensions.Options;
 
 using OpenTelemetry.Metrics;
 
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Serialization.Translation;
+using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting.Observability;
+using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
+using MudAdmin.SharedKernel.Diagnostics;
+using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.IntegrationTests.Web;
@@ -104,6 +111,116 @@ public sealed class ObservabilityTests
         using var provider = services.BuildServiceProvider();
         provider.GetRequiredService<MeterProvider>();
         Assert.True(tracked!.Enabled);
+    }
+
+    [Fact]
+    public void 启用后应订阅注册表内全部Meter与ActivitySource()
+    {
+        // 先触发各域指标的静态仪器创建，再启动监听收集已发布仪器
+        AggregateEventMetrics.OnTracked();
+        OperLogMetrics.OnWritten();
+        TranslationMetrics.Record("workflow", "success", TimeSpan.Zero);
+        AiToolMetrics.CallCount.Add(1);
+        AiChatMetrics.OnMemoryRecall(1d, "hit");
+        AiKnowledgeMetrics.OnIndexingRetry();
+        WorkflowTelemetry.RecordInstanceStarted();
+
+        var instruments = new List<Instrument>();
+        using (var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, _) =>
+            {
+                if (TelemetryNames.Meters.Contains(instrument.Meter.Name))
+                {
+                    instruments.Add(instrument);
+                }
+            }
+        })
+        {
+            listener.Start();
+        }
+
+        Assert.NotEmpty(instruments);
+        foreach (var meterName in TelemetryNames.Meters)
+        {
+            Assert.Contains(instruments, instrument => instrument.Meter.Name == meterName);
+        }
+
+        // OTel SDK 无 reader 时不启用测量；开 ConsoleExporter 构建 MeterProvider 完成 AddMeter 订阅
+        var services = Build(new Dictionary<string, string?>
+        {
+            [ObservabilityOptions.SectionName + ":Enabled"] = "true",
+            [ObservabilityOptions.SectionName + ":ConsoleExporter"] = "true"
+        });
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<MeterProvider>();
+        // ActivitySource 订阅在 TracerProvider 构建时生效
+        provider.GetRequiredService<OpenTelemetry.Trace.TracerProvider>();
+
+        Assert.All(instruments, instrument =>
+            Assert.True(instrument.Enabled, $"仪器 {instrument.Meter.Name}/{instrument.Name} 未被订阅"));
+        Assert.True(WorkflowTelemetry.ActivitySource.HasListeners(), "MudAdmin.Workflow ActivitySource 未被订阅");
+    }
+
+    [Fact]
+    public void 端点非法时选项校验应失败()
+    {
+        var result = new ObservabilityOptionsValidator().Validate(null,
+            new ObservabilityOptions { Enabled = true, OtlpEndpoint = "ftp://collector:4317" });
+
+        Assert.True(result.Failed);
+        Assert.NotEmpty(result.Failures);
+    }
+
+    [Fact]
+    public void 禁用可观测时非法端点不应阻断()
+    {
+        var result = new ObservabilityOptionsValidator().Validate(null,
+            new ObservabilityOptions { Enabled = false, OtlpEndpoint = "not a uri" });
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void 注册期发现非法端点应直接失败()
+    {
+        var original = Environment.GetEnvironmentVariable(ObservabilityOptions.OtlpEndpointEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(ObservabilityOptions.OtlpEndpointEnvironmentVariable, null);
+
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                var services = Build(new Dictionary<string, string?>
+                {
+                    [ObservabilityOptions.SectionName + ":Enabled"] = "true",
+                    [ObservabilityOptions.SectionName + ":OtlpEndpoint"] = "not a uri"
+                });
+                using var provider = services.BuildServiceProvider();
+                provider.GetRequiredService<MeterProvider>();
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ObservabilityOptions.OtlpEndpointEnvironmentVariable, original);
+        }
+    }
+
+    [Fact]
+    public void Serilog装配应清空默认提供程序并注册唯一提供器()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+
+        var returned = builder.AddMudAdminSerilogLogging("test-service");
+
+        Assert.Same(builder, returned);
+        using var host = builder.Build();
+        var providers = host.Services.GetServices<Microsoft.Extensions.Logging.ILoggerProvider>().ToList();
+        // ClearProviders 生效：没有任何外部 MEL 提供器残留（含默认 Console）
+        Assert.Empty(providers);
+        // Serilog 装配以 SerilogLoggerFactory 顶替 ILoggerFactory，日志统一进 Serilog 管道
+        var factory = host.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>();
+        Assert.Contains("Serilog", factory.GetType().FullName, StringComparison.Ordinal);
     }
 
     #region OTLP 端点优先级（docs/需求说明-01-系统基础设施.md）

@@ -16,6 +16,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Middleware;
+using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Pipeline;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.Ai.Ports;
@@ -24,6 +25,8 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Web;
+
+using MudAdmin.IntegrationTests.Web;
 
 namespace MudAdmin.IntegrationTests.Sensitive;
 
@@ -458,6 +461,7 @@ public sealed class SensitiveTermSplitTests : IDisposable
             Username = "tester"
         }));
         builder.Services.AddSingleton<IClientInfo>(new FakeClientInfo("10.0.0.1", "Edge", "Windows"));
+        builder.Services.AddSingleton<IOperLogDispatcher>(new TestOperLogDispatcher(publisher));
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.Configure<MudAdmin.SharedKernel.Options.OperLogOptions>(_ => { });
         builder.Services.AddMudAdminSensitiveTerms();

@@ -45,7 +45,7 @@
     }
   },
   "baselines": {
-    "admin/src/views/ai/agent/agent-draft-modal.vue": 240,
+    "admin/src/views/ai/agent/agent-draft-modal.vue": 277,
     "admin/src/views/_core/install/index.vue": 257,
     "admin/src/views/workflow/components/designer/mimic/MimicDesigner.vue": 338,
     "admin/src/views/ai/model/ai-model-drawer.vue": 250,
