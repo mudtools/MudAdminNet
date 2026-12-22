@@ -4,7 +4,7 @@ import type { BusinessFormTarget, WorkflowTaskPanel } from '@mud/workflow/core';
 
 import type { Component } from 'vue';
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { $t } from '@/locales';
@@ -39,6 +39,8 @@ const { hasAccess } = useWorkflowContext();
 const pageTitle = computed(
   () => props.title || $t('pages.home.extra.workflow.task.defaultTitle'),
 );
+/** 页头中承载搜索栏的容器，筛选状态仍由视图插槽提供 */
+const filtersHost = ref<HTMLElement | null>(null);
 /**
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
  * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
@@ -118,14 +120,23 @@ function handleSubmit(
     :title="pageTitle"
     auto-content-height
     content-class="flex min-h-0 flex-col gap-3"
+    header-class="items-start"
   >
+    <template #extra>
+      <div ref="filtersHost" class="min-w-0 pl-6"></div>
+    </template>
     <component :is="view" @open-business="handleOpenBusiness">
       <template #filters="{ draft, reset, search }">
-        <SearchForm
-          :fields="fields"
-          @reset="reset"
-          @submit="handleSubmit($event, draft, search)"
-        />
+        <Teleport v-if="filtersHost" :to="filtersHost">
+          <SearchForm
+            class="[&_.search-advanced]:grid-cols-1"
+            compact
+            :fields="fields"
+            variant="plain"
+            @reset="reset"
+            @submit="handleSubmit($event, draft, search)"
+          />
+        </Teleport>
       </template>
       <template #form="{ projection }">
         <component
