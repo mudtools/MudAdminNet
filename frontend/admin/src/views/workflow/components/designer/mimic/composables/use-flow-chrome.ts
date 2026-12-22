@@ -22,6 +22,8 @@ export function useFlowChrome() {
   const outlineCollapsed = ref(false);
   const panelOpen = ref(false);
   const problemOpen = ref(false);
+  /** 失效字段引用修复向导（WP5） */
+  const staleRefOpen = ref(false);
   /** 缺描述符保存软拦截引导卡（三动作） */
   const descriptorGuideOpen = ref(false);
   const previewOpen = ref(false);
@@ -78,6 +80,7 @@ export function useFlowChrome() {
     previewStatusText,
     problemOpen,
     releasePanel,
+    staleRefOpen,
     versionCompareOpen,
   };
 }

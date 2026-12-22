@@ -34,7 +34,10 @@ export class ValidationContext {
   approvalCount = 0;
   readonly descriptorsByPath = new Map<string, WorkflowFieldDescriptor>();
   readonly document: FlowDocument;
-  /** 是否提供了字段目录（缺目录时字段相关校验降级，不误拒）。 */
+  /**
+   * 是否提供了就绪的字段目录（缺目录时字段相关校验降级，不误拒）。
+   * 三态语义：undefined=未就绪（降级不校验）；[]=就绪且为空（引用字段须报未声明）；非空=就绪。
+   */
   readonly hasFieldCatalog: boolean;
   readonly issues: FlowIssue[] = [];
   readonly options: ValidateDocumentOptions;

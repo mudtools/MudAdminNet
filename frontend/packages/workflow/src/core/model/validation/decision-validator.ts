@@ -4,7 +4,10 @@ import type { Branch, BranchStep } from '../types.js';
 import type { ValidationContext } from './context.js';
 
 import { decodeConditionAst, walkConditionAst } from '../../condition-ast.js';
-import { parseConditionPath } from '../../condition-path.js';
+import {
+  conditionFormFieldPath,
+  parseConditionPath,
+} from '../../condition-path.js';
 import {
   validateAssignmentExpression,
   validateConditionDsl,
@@ -158,19 +161,8 @@ export function validateComparison(
     );
   }
   if (!hasFieldCatalog) return null;
-  const fieldPath = path.segments
-    .map((segment) =>
-      segment.kind === 'key' ? segment.key : `[${segment.index}]`,
-    )
-    .reduce<string>(
-      (result, segment) =>
-        segment.startsWith('[')
-          ? `${result}${segment}`
-          : result
-            ? `${result}.${segment}`
-            : segment,
-      '',
-    );
+  const fieldPath = conditionFormFieldPath(comparison.field);
+  if (!fieldPath) return null;
   const descriptor = descriptorsByPath.get(fieldPath);
   if (!descriptor) return `字段未声明：${comparison.field}`;
   return validateDescriptorComparison(fieldPath, comparison, descriptor);

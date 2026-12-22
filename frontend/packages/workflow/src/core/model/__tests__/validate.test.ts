@@ -862,4 +862,49 @@ describe('业务表单描述符问题分级', () => {
       .map((issue) => issue.message);
     expect(errors.join('')).toContain('route 与流程绑定不一致');
   });
+
+  it('字段目录三态：未就绪降级、就绪为空报错、就绪非空正常', () => {
+    const missingField = deriveFieldDescriptor({
+      field: 'missing',
+      path: 'missing',
+      title: '缺失字段',
+      type: 'input',
+    });
+    const doc = conditionDocument(astCondition('formData.missing', 'eq', 'x'));
+    const fieldErrors = (issues: ReturnType<typeof validateDocument>) =>
+      issues.filter(
+        (issue) => issue.level === 'error' && issue.field === 'condition',
+      );
+
+    // 未就绪（undefined）：字段相关校验整体降级，不误报
+    expect(fieldErrors(validateDocument(doc))).toHaveLength(0);
+    // 就绪且为空（[]）：引用任何字段都必须报「字段未声明」
+    expect(
+      fieldErrors(validateDocument(doc, { fieldDescriptors: [] }))
+        .map((issue) => issue.message)
+        .join(''),
+    ).toContain('字段未声明');
+    // 就绪且含目标字段：不再报「字段未声明」
+    expect(
+      fieldErrors(
+        validateDocument(doc, { fieldDescriptors: [missingField] }),
+      ).map((issue) => issue.message),
+    ).not.toContain('字段未声明：formData.missing');
+  });
+
+  it('业务表单缺描述符时字段条件降级，仅保留软拦截 warning', () => {
+    const doc = conditionDocument(astCondition('formData.leaveDays', 'eq', 3));
+    doc.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    const issues = validateDocument(doc);
+    expect(
+      issues.some(
+        (issue) => issue.level === 'error' && issue.field === 'condition',
+      ),
+    ).toBe(false);
+    expect(
+      issues.some(
+        (issue) => issue.level === 'warning' && issue.blocking === true,
+      ),
+    ).toBe(true);
+  });
 });

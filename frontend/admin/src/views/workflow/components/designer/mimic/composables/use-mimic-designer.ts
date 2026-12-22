@@ -11,6 +11,7 @@ import { useFlowDefinition } from './use-flow-definition';
 import { useFlowDerived } from './use-flow-derived';
 import { useFlowDocument } from './use-flow-document';
 import { clearDraft } from './use-flow-draft';
+import { useFlowFieldReferences } from './use-flow-field-references';
 import { useFlowLifecycle } from './use-flow-lifecycle';
 import { useFlowOverlays } from './use-flow-overlays';
 import { useFlowPersistence } from './use-flow-persistence';
@@ -134,6 +135,18 @@ export function useMimicDesigner(
     selection,
     t,
   });
+
+  const fieldReferences = useFlowFieldReferences({
+    commit,
+    document,
+    fieldDescriptors: lifecycle.fieldDescriptors,
+  });
+
+  function locateStaleReference(
+    reference: Parameters<typeof overlays.locateTarget>[0],
+  ) {
+    overlays.locateTarget(reference);
+  }
 
   const persistence = useFlowPersistence({
     activeDraftKey: definition.activeDraftKey,
@@ -283,6 +296,7 @@ export function useMimicDesigner(
     ...definition,
     ...lifecycle,
     ...derived,
+    ...fieldReferences,
     ...persistence,
     ...versions,
     ...structure,
@@ -302,6 +316,7 @@ export function useMimicDesigner(
     editorContext,
     handlePublish,
     lastSavedAt,
+    locateStaleReference,
     loadFailed,
     redo,
     selection,

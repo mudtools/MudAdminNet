@@ -15,12 +15,17 @@ import { Button, Drawer } from 'antdv-next';
 defineOptions({ name: 'ProblemDrawer' });
 
 const props = withDefaults(
-  defineProps<{ issues?: FlowIssue[]; open?: boolean }>(),
-  { open: false, issues: () => [] },
+  defineProps<{
+    issues?: FlowIssue[];
+    open?: boolean;
+    staleCount?: number;
+  }>(),
+  { open: false, issues: () => [], staleCount: 0 },
 );
 
 const emit = defineEmits<{
   close: [];
+  fix: [];
   locate: [issue: FlowIssue];
   revalidate: [];
 }>();
@@ -84,6 +89,22 @@ function colorOf(issue: FlowIssue): string {
         <Button size="small" @click="emit('revalidate')">{{
           $t('pages.workflow.mimic.problemDrawer.revalidate')
         }}</Button>
+      </div>
+
+      <div
+        v-if="props.staleCount > 0"
+        class="flex items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-2 py-1.5"
+      >
+        <span class="text-xs text-red-600">
+          {{
+            $t('pages.workflow.mimic.staleRefs.summary', {
+              count: props.staleCount,
+            })
+          }}
+        </span>
+        <Button size="small" type="primary" @click="emit('fix')">
+          {{ $t('pages.workflow.mimic.staleRefs.fix') }}
+        </Button>
       </div>
 
       <div

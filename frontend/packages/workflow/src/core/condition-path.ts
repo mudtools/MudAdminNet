@@ -64,6 +64,21 @@ export function validateConditionPath(raw: unknown): null | string {
     : '条件路径非法，仅支持变量、formData.* 与数组下标';
 }
 
+/** 提取条件中的表单字段路径；系统变量或非法路径返回 null。 */
+export function conditionFormFieldPath(raw: unknown): null | string {
+  const path = parseConditionPath(raw);
+  if (!path || path.root !== 'formData') return null;
+  return path.segments.reduce<string>(
+    (result, segment) =>
+      segment.kind === 'index'
+        ? `${result}[${segment.index}]`
+        : result
+          ? `${result}.${segment.key}`
+          : segment.key,
+    '',
+  );
+}
+
 /** 将表单内路径转换为条件引用。 */
 export function formDataPath(path: string): string {
   return `formData.${path}`;

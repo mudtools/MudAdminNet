@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import type { ApprovalStep } from '@mud/workflow/core';
-
 import type { MimicDesignerProps } from './composables/use-mimic-designer';
 
-import { provide, reactive } from 'vue';
+import { provide, reactive, ref } from 'vue';
 
-import { FlowPreviewList, PreviewDetail } from '@mud/workflow/views';
 import { Alert, Button, Drawer, Modal, Spin } from 'antdv-next';
 
 import ApplicantCard from './components/ApplicantCard.vue';
 import DesignerHeader from './components/DesignerHeader.vue';
+import DesignerOverlays from './components/DesignerOverlays.vue';
+import DesignerPreviewDrawer from './components/DesignerPreviewDrawer.vue';
 import EndCard from './components/EndCard.vue';
 import FlowColumn from './components/FlowColumn.vue';
 import FlowOutline from './components/FlowOutline.vue';
+import FlowReferenceRail from './components/FlowReferenceRail.vue';
 import FormDesignTab from './components/FormDesignTab.vue';
-import ProblemDrawer from './components/ProblemDrawer.vue';
 import ReleasePanel from './components/ReleasePanel.vue';
 import SimulateDrawer from './components/SimulateDrawer.vue';
 import StepList from './components/StepList.vue';
@@ -38,6 +37,8 @@ const designer = useMimicDesigner(props, emit);
 provide(FLOW_EDITOR_KEY, designer.editorContext);
 
 const d = reactive(designer);
+/** WP4：对照侧栏当前选中字段，用于高亮与定位。 */
+const selectedFieldPath = ref<null | string>(null);
 </script>
 
 <template>
@@ -166,6 +167,13 @@ const d = reactive(designer);
               <StepList parent-id="root" :steps="d.document.steps" />
               <EndCard />
             </FlowColumn>
+            <FlowReferenceRail
+              :descriptors="d.fieldDescriptors"
+              :is-desktop="d.isDesktop"
+              :selected="selectedFieldPath"
+              :usage="d.fieldUsage"
+              @select="selectedFieldPath = $event"
+            />
             <aside
               v-if="d.isDesktop"
               class="bg-card border-border flex min-h-0 w-[360px] shrink-0 flex-col overflow-hidden border-l p-3"
@@ -196,7 +204,7 @@ const d = reactive(designer);
           </div>
 
           <div
-            v-show="d.activeTab === 'form'"
+            v-if="d.activeTab === 'form'"
             class="min-h-0 flex-1 overflow-y-auto"
           >
             <FormDesignTab
@@ -246,11 +254,21 @@ const d = reactive(designer);
       </div>
     </Drawer>
 
-    <ProblemDrawer
+    <DesignerOverlays
+      :candidates="d.mappingCandidates"
+      :describe="d.describeReference"
       :issues="d.issues"
-      :open="d.problemOpen"
-      @close="d.problemOpen = false"
-      @locate="d.handleLocate"
+      :problem-open="d.problemOpen"
+      :refs="d.staleFieldRefs"
+      :stale-count="d.staleFieldRefs.length"
+      v-model:stale-open="d.staleRefOpen"
+      @close-problem="d.problemOpen = false"
+      @fix-stale="d.staleRefOpen = true"
+      @locate-issue="d.handleLocate"
+      @locate-ref="(reference) => d.locateStaleReference(reference)"
+      @map-ref="(reference, target) => d.mapFieldReference(reference, target)"
+      @remove-ref="(reference) => d.removeFieldReference(reference)"
+      @remove-all-refs="d.removeAllFieldReferences(d.staleFieldRefs)"
       @revalidate="d.problemsRevalidate"
     />
 
@@ -292,34 +310,15 @@ const d = reactive(designer);
       :target-label="d.diffLabel"
     />
 
-    <Drawer
-      :open="d.previewOpen"
-      placement="right"
-      width="100%"
-      :title="$t('pages.workflow.mimic.designer.flowPreview')"
-      @close="d.previewOpen = false"
-    >
-      <div class="flex h-full min-h-0 flex-col">
-        <div class="flex min-h-0 flex-1 gap-3">
-          <div class="min-w-0 flex-1 overflow-y-auto">
-            <FlowPreviewList
-              fill
-              selectable
-              :document="d.previewSource"
-              :selected-id="d.previewStepId"
-              :status-text="d.previewStatusText"
-              @select="(step: ApprovalStep) => (d.previewStepId = step.id)"
-            />
-          </div>
-          <PreviewDetail
-            class="border-border w-[320px] shrink-0 rounded-md border"
-            :document="d.previewSource"
-            :name-map="d.nameMap"
-            :step="d.previewDetailStep"
-          />
-        </div>
-      </div>
-    </Drawer>
+    <DesignerPreviewDrawer
+      v-model:open="d.previewOpen"
+      :detail-step="d.previewDetailStep"
+      :document="d.previewSource"
+      :name-map="d.nameMap"
+      :selected-id="d.previewStepId"
+      :status-text="d.previewStatusText"
+      @select="(step) => (d.previewStepId = step.id)"
+    />
 
     <component :is="d.HandlerPicker" @finish="d.handlePickerFinish" />
   </div>

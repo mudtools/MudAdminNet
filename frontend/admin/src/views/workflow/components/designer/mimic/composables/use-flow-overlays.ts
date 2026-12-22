@@ -151,44 +151,50 @@ export function useFlowOverlays(deps: FlowOverlaysDeps) {
     });
   }
 
-  function handleLocate(issue: FlowIssue) {
-    if (issue.anchor === 'basic') {
+  function locateTarget(
+    target: Pick<FlowIssue, 'anchor' | 'branchId' | 'stepId'>,
+  ) {
+    if (target.anchor === 'basic') {
       activeTab.value = 'basic';
       problemOpen.value = false;
       return;
     }
-    if (issue.anchor === 'form') {
+    if (target.anchor === 'form') {
       activeTab.value = 'form';
       problemOpen.value = false;
       return;
     }
-    if (issue.anchor === 'release') {
+    if (target.anchor === 'release') {
       activeTab.value = 'release';
       problemOpen.value = false;
       return;
     }
-    if (issue.branchId) {
-      const row = findBranchParent(document.value.steps, issue.branchId);
+    if (target.branchId) {
+      const row = findBranchParent(document.value.steps, target.branchId);
       if (row) {
         select({
           type: 'condition',
-          branchId: issue.branchId,
+          branchId: target.branchId,
           branchIndex: row.index,
         });
       }
-    } else if (issue.stepId) {
-      const step = findStep(document.value.steps, issue.stepId);
+    } else if (target.stepId) {
+      const step = findStep(document.value.steps, target.stepId);
       select(
         step?.kind === 'branch'
-          ? { type: 'branch', id: issue.stepId }
-          : { type: 'step', id: issue.stepId },
+          ? { type: 'branch', id: target.stepId }
+          : { type: 'step', id: target.stepId },
       );
     } else {
       select({ type: 'flow' });
     }
     problemOpen.value = false;
-    if (!isDesktop.value && issue.stepId) panelOpen.value = true;
-    scrollToStep(issue.stepId ?? '');
+    if (!isDesktop.value && target.stepId) panelOpen.value = true;
+    scrollToStep(target.stepId ?? '');
+  }
+
+  function handleLocate(issue: FlowIssue) {
+    locateTarget(issue);
   }
 
   function problemsRevalidate() {
@@ -263,6 +269,7 @@ export function useFlowOverlays(deps: FlowOverlaysDeps) {
     confirmSwitchToNoForm,
     handleLocate,
     handleOutlineSelect,
+    locateTarget,
     handlePanelDone,
     handlePickerFinish,
     handleSimulate,
