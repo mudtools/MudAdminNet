@@ -198,6 +198,27 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
+    public async Task 知识规则_agentic未绑定知识库给出非阻断提示()
+    {
+        var catalog = Substitute.For<IAiKnowledgeCatalog>();
+        var authorizer = Substitute.For<IAiKnowledgeBindingAuthorizer>();
+        var rule = new KnowledgePublishRule(OneOrNone(catalog), authorizer);
+
+        var result = await rule.EvaluateAsync(
+            Context(
+                knowledgeIds: [],
+                draft: Draft(knowledge: new AiAgentKnowledgeConfig(RetrievalMode: AiRetrievalModes.Agentic))),
+            CancellationToken.None);
+
+        // FR-7.3：不阻断发布，但必须提示「有检索工具没资料可查」
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("knowledge_bindings_empty", issue.Code);
+        Assert.Equal(AiAgentPublishIssueLevels.Warning, issue.Level);
+        await catalog.DidNotReceiveWithAnyArgs().GetHealthAsync(default!, default);
+        await authorizer.DidNotReceiveWithAnyArgs().EnsureCanBindAsync(default!, default);
+    }
+
+    [Fact]
     public async Task 知识规则_目录缺失时按模块缺席阻断()
     {
         var rule = new KnowledgePublishRule([], Substitute.For<IAiKnowledgeBindingAuthorizer>());
