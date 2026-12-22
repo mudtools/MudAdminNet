@@ -44,6 +44,7 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         "CREATE TABLE IF NOT EXISTS flow_instance (active_business_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_token (instance_id INTEGER, join_group TEXT, branch_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_task_write_receipt (user_id INTEGER, idempotency_key TEXT)",
+        "CREATE TABLE IF NOT EXISTS flow_start_write_receipt (user_id INTEGER, idempotency_key TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_trigger (code TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_connector (code TEXT, del_flag TEXT)",
         "CREATE TABLE IF NOT EXISTS flow_trigger_record (trigger_id INTEGER, dedupe_key TEXT)",

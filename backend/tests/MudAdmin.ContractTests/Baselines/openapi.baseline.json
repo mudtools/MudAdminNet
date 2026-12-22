@@ -5787,7 +5787,9 @@
       ]
     },
     "POST /workflow/form/start": {
-      "parameters": [],
+      "parameters": [
+        "header:Idempotency-Key"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -6039,7 +6041,9 @@
       ]
     },
     "POST /workflow/task/startWorkFlow": {
-      "parameters": [],
+      "parameters": [
+        "header:Idempotency-Key"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",

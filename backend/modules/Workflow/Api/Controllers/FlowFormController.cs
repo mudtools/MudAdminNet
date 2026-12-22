@@ -123,11 +123,13 @@ public sealed class FlowFormController(
     /// <summary>在线表单发起（POST /workflow/form/start）</summary>
     [HttpPost("start")]
     [ClientAccess("admin,biz", "pc,app")]
-    [RepeatSubmit]
+    [RepeatSubmit(UseIdempotencyKey = true)]
     [RequirePermission("workflow:task:start")]
     [OperLog("表单库", BusinessType.Insert, Action = "表单发起流程", Target = "流程实例")]
-    public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body), ct));
+    public async Task<R<FlowStartVo>> Start([FromBody] OnlineFormStartBo body,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct)
+        => R.Ok(await mediator.Send(new StartOnlineFormFlowCommand(body,
+            FlowTaskWriteCoordinator.NormalizeIdempotencyKey(idempotencyKey)), ct));
 
     /// <summary>单据统计概览（GET /workflow/form/data/statistics；总数 + 状态分布，数据权限内）</summary>
     [OperLog("表单库", BusinessType.Query, Action = "统计单据数据", Target = "表单单据")]

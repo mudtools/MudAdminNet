@@ -32,6 +32,8 @@ internal static partial class UniqueIndexInstaller
         ("flow_token", "uk_flow_token_join", "instance_id, join_group, branch_key"),
         // 移动办理稳定幂等：同一用户同一键只保留一条回执，安装失败会破坏重复办理语义
         ("flow_task_write_receipt", TaskWriteReceiptUniqueIndex, "user_id, idempotency_key"),
+        // 流程发起稳定幂等：同一用户同一键只发起一次，安装失败会破坏重复发起语义
+        ("flow_start_write_receipt", StartWriteReceiptUniqueIndex, "user_id, idempotency_key"),
         // 触发器/连接器：编码在存活行内唯一（墓碑行由仓储插入前清理）
         ("flow_trigger", "uk_flow_trigger_code_del_flag", "code, del_flag"),
         ("flow_connector", "uk_flow_connector_code_del_flag", "code, del_flag"),
@@ -48,6 +50,8 @@ internal static partial class UniqueIndexInstaller
     ];
 
     private const string TaskWriteReceiptUniqueIndex = "uk_flow_task_write_receipt_user_key";
+
+    private const string StartWriteReceiptUniqueIndex = "uk_flow_start_write_receipt_user_key";
 
     public static async Task InstallAsync(IFreeSql fsql, ILogger logger, CancellationToken ct)
     {
@@ -76,6 +80,10 @@ internal static partial class UniqueIndexInstaller
                 if (name == TaskWriteReceiptUniqueIndex)
                 {
                     throw new InvalidOperationException("移动办理幂等唯一索引安装失败，应用拒绝启动", ex);
+                }
+                if (name == StartWriteReceiptUniqueIndex)
+                {
+                    throw new InvalidOperationException("流程发起幂等唯一索引安装失败，应用拒绝启动", ex);
                 }
                 // 其他单个索引失败不阻断其余索引与种子补种（重复脏数据需人工清理）
                 Log.LogWarning1(logger, ex, name, table);

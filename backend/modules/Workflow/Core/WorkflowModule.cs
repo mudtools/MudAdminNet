@@ -74,6 +74,8 @@ public static class WorkflowModule
         services.AddScoped<IFlowEngineRepository, FlowEngineRepository>();
         services.AddScoped<IFlowTaskWriteReceiptStore, FlowTaskWriteReceiptStore>();
         services.AddScoped<FlowTaskWriteCoordinator>();
+        services.AddScoped<IFlowStartWriteReceiptStore, FlowStartWriteReceiptStore>();
+        services.AddScoped<FlowStartWriteCoordinator>();
         services.AddScoped<WorkflowTaskAccessGuard>();
         services.AddScoped<WorkflowAssigneeService>();
         services.AddScoped<IWorkflowCompletionStep, CompletionLoadStep>();

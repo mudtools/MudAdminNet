@@ -171,6 +171,7 @@ services.AddMudAdminStorage(configuration);
         raw.CodeFirst.SyncStructure<FlowInstance>();
         raw.CodeFirst.SyncStructure<FlowTask>();
         raw.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
+        raw.CodeFirst.SyncStructure<FlowStartWriteReceipt>();
         raw.CodeFirst.SyncStructure<FlowTaskUser>();
         raw.CodeFirst.SyncStructure<FlowHisTask>();
         raw.CodeFirst.SyncStructure<FlowCc>();
@@ -193,6 +194,8 @@ services.AddMudAdminStorage(configuration);
         // 与生产 UniqueIndexInstaller 对齐，验证数据库原子幂等而非仅依赖仓储预查。
         raw.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_task_write_receipt_user_key ON flow_task_write_receipt(user_id, idempotency_key)");
+        raw.Ado.ExecuteNonQuery(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_start_write_receipt_user_key ON flow_start_write_receipt(user_id, idempotency_key)");
         raw.Ado.ExecuteNonQuery(
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_trigger_record_dedupe ON flow_trigger_record(trigger_id, dedupe_key)");
         raw.Ado.ExecuteNonQuery(

@@ -28,6 +28,7 @@ fsql =>
 new WorkflowEntityMappings().Apply(fsql);
 fsql.CodeFirst.SyncStructure<FlowFormData>();
 fsql.CodeFirst.SyncStructure<FlowTaskWriteReceipt>();
+fsql.CodeFirst.SyncStructure<FlowStartWriteReceipt>();
 // 与启动安装器同一清单：验证 uk_flow_form_data_instance 已登记且可安装
 return UniqueIndexInstaller.InstallAsync(fsql, NullLogger.Instance, CancellationToken.None);
 });

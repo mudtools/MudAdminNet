@@ -18,7 +18,8 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 在线表单发起（POST /workflow/form/start）：校验表单 → 生成业务 id → 启动实例 → 完成申请任务。
 /// 复用 <see cref="WorkflowEngine.StartAsync"/>，不新写引擎逻辑。
 /// </summary>
-public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
+public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body, string? IdempotencyKey = null)
+    : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>
 /// 在线表单发起处理器：锁定定义并校验修订号 → 生成业务 id → 启动实例 → 完成申请任务。
@@ -31,13 +32,18 @@ public sealed class StartOnlineFormFlowCommandHandler(
     WorkflowDefinitionStartGuard definitionGuard,
     WorkflowFormAttachmentGuard attachmentGuard,
     IIdGenerator idGenerator,
-    WorkflowFormStartService formStarts)
+    WorkflowFormStartService formStarts,
+    FlowStartWriteCoordinator starts)
     : ICommandHandler<StartOnlineFormFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartOnlineFormFlowCommand command,
         CancellationToken cancellationToken)
+        => await starts.ExecuteAsync(command.IdempotencyKey, "formStart",
+            command.Body.DefinitionId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            command.Body, async ct => await StartCoreAsync(command.Body, ct), cancellationToken);
+
+    private async ValueTask<FlowStartVo> StartCoreAsync(OnlineFormStartBo body, CancellationToken cancellationToken)
     {
-        var body = command.Body;
         var definitionId = body.DefinitionId ?? throw new DomainException("流程定义id不能为空");
         var definition = await definitionGuard.EnsureAsync(definitionId, body.ExpectedRevision, cancellationToken);
 

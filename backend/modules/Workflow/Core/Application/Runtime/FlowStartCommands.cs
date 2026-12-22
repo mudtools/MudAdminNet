@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using FluentValidation;
 
 using Microsoft.Extensions.Logging;
@@ -11,15 +13,24 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>发起流程</summary>
-public sealed record StartFlowCommand(FlowStartBo Body) : ICommand<FlowStartVo>, ITransactionalCommand;
+public sealed record StartFlowCommand(FlowStartBo Body, string? IdempotencyKey = null)
+    : ICommand<FlowStartVo>, ITransactionalCommand;
 
 /// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
-public sealed class StartFlowCommandHandler(WorkflowEngine engine, IFlowEngineRepository runtime)
+public sealed class StartFlowCommandHandler(
+    WorkflowEngine engine,
+    IFlowEngineRepository runtime,
+    FlowStartWriteCoordinator starts)
     : ICommandHandler<StartFlowCommand, FlowStartVo>
 {
     public async ValueTask<FlowStartVo> Handle(StartFlowCommand command, CancellationToken cancellationToken)
+        => await starts.ExecuteAsync(command.IdempotencyKey, "taskStart",
+            command.Body.FlowCode ?? command.Body.DefinitionId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            command.Body, async ct => await StartCoreAsync(command.Body, ct), cancellationToken);
+
+    private async ValueTask<FlowStartVo> StartCoreAsync(FlowStartBo body, CancellationToken cancellationToken)
     {
-        var instanceId = await engine.StartAsync(command.Body, cancellationToken);
+        var instanceId = await engine.StartAsync(body, cancellationToken);
         var tasks = await runtime.GetTasksAsync(instanceId, cancellationToken);
         return new FlowStartVo
         {

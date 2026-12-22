@@ -1,8 +1,5 @@
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -35,7 +32,7 @@ public sealed class FlowTaskWriteCoordinator(
     }
 
     public static string? NormalizeIdempotencyKey(string? value)
-        => string.IsNullOrEmpty(value) ? null : value.Trim();
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public async Task<T> ExecuteAsync<T>(long taskId, int? expectedVersion, string? idempotencyKey,
         string operation, object request, Func<CancellationToken, Task<T>> write, CancellationToken ct)
@@ -135,7 +132,7 @@ public sealed class FlowTaskWriteCoordinator(
         {
             "null" => default!,
             "boolean" => (T)(object)JsonSerializer.Deserialize<bool>(receipt.ResultJson, JsonOptions),
-            "json" => (T)(object)JsonSerializer.Deserialize<JsonElement>(receipt.ResultJson, JsonOptions),
+            "json" => JsonSerializer.Deserialize<T>(receipt.ResultJson, JsonOptions) ?? default!,
             _ => throw new ServiceException("办理回执损坏，请联系管理员")
         };
     }
@@ -147,23 +144,11 @@ public sealed class FlowTaskWriteCoordinator(
         => new(ErrorCodes.TaskStale, "任务已被其他操作变更，请刷新后重试", HttpStatus.Warn);
 
     private static string Fingerprint(string operation, long taskId, int? expectedVersion, object request)
-    {
-        var payload = Canonicalize(JsonSerializer.SerializeToNode(new
+        => FlowWriteFingerprint.Compute(new
         {
             operation,
             taskId,
             expectedVersion,
             request
-        }, JsonOptions));
-        var bytes = Encoding.UTF8.GetBytes(payload.ToJsonString(JsonOptions));
-        return Convert.ToHexStringLower(SHA256.HashData(bytes));
-    }
-
-    private static JsonNode Canonicalize(JsonNode? node) => node switch
-    {
-        JsonObject obj => new JsonObject(obj.Select(property => new KeyValuePair<string, JsonNode?>(
-            property.Key, Canonicalize(property.Value))).OrderBy(property => property.Key, StringComparer.Ordinal)),
-        JsonArray array => new JsonArray(array.Select(Canonicalize).ToArray()),
-        _ => node?.DeepClone()!
-    };
+        });
 }

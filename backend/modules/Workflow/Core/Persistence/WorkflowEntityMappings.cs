@@ -347,7 +347,7 @@ public sealed partial class WorkflowEntityMappings : IEntityMappingContributor
             a.Index("idx_flow_task_instance_node", "instance_id,node_code");
         });
 
-        MapFlowTaskWriteReceipt(mappings);
+        MapWriteReceipts(mappings);
 
         mappings.Map<FlowTaskUser>("flow_task_user", ["DomainEvents"], a =>
         {
