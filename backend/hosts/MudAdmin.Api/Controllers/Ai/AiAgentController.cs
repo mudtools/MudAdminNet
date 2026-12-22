@@ -210,7 +210,10 @@ public sealed partial class AiAgentController(
             }
             else
             {
-                Log.LogPreviewChatBusinessRule(logger, ex, code, body.PreviewAgentVersionId);
+                // 字段键与正式对话入口对齐；预览语义下会话/智能体固定为空，显式占位而不是省略属性
+                Log.LogPreviewChatBusinessRule(logger, ex, code, sessionId: body.SessionId,
+                    modelKey: body.ModelKey, agentId: body.AgentId,
+                    previewAgentVersionId: body.PreviewAgentVersionId);
             }
 
             await sse.SendEventAsync("error",
@@ -249,7 +252,8 @@ public sealed partial class AiAgentController(
         [LoggerMessage(Level = LogLevel.Error, Message = "智能体草稿预览流式对话失败（previewAgentVersionId={PreviewAgentVersionId}）")]
         public static partial void LogPreviewChatFailed(ILogger logger, Exception exception, long? previewAgentVersionId);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "智能体草稿预览业务规则拒绝（code={Code}, previewAgentVersionId={PreviewAgentVersionId}）")]
-        public static partial void LogPreviewChatBusinessRule(ILogger logger, Exception exception, string code, long? previewAgentVersionId);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "智能体草稿预览业务规则拒绝（code={Code}, sessionId={SessionId}, modelKey={ModelKey}, agentId={AgentId}, previewAgentVersionId={PreviewAgentVersionId}）")]
+        public static partial void LogPreviewChatBusinessRule(ILogger logger, Exception exception, string code,
+            string? sessionId, string? modelKey, long? agentId, long? previewAgentVersionId);
     }
 }
