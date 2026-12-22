@@ -36,7 +36,7 @@ public sealed partial record AiAgenticBudget(
         return new AiAgenticBudget(clamped, wallClock, chars, level);
     }
 
-    /// <summary>轮次或字符任一耗尽即不可继续检索（墙钟由调用方按开始时间判定）。</summary>
+    /// <summary>轮次或字符任一耗尽即不可继续检索；墙钟由账本按 <see cref="MaxWallClock"/> 独立判定。</summary>
     public bool IsExhausted(int completedSearchCalls, int retrievedChars)
         => completedSearchCalls >= MaxRounds || retrievedChars >= MaxRetrievedChars;
 

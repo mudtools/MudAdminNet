@@ -487,8 +487,9 @@ internal sealed partial class AiTurnEngine(
             completed = true;
 
             // 引用绑定（F5.1）：流式增量无法回收，重写后下发整体重写帧，
-            // done 帧携带过滤后的最终引用集。
-            var (boundAnswer, citations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct);
+            // done 帧携带过滤后的最终引用集；agentic 必须带本轮检索账本，否则引用会整体丢失。
+            var (boundAnswer, citations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct,
+                plan.AttemptScope.Retrieval);
             if (!string.Equals(boundAnswer, answer.ToString(), StringComparison.Ordinal))
             {
                 answer.Clear();

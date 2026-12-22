@@ -28,7 +28,7 @@ public sealed class AiTurnToolsetBuilderTests
         // 本阶段单测覆盖无工具/工具门禁路径，不触达具体目录实现
         return (new AiTurnToolsetBuilder(null!, Substitute.For<IAiAgentRuntimeReader>(),
             Substitute.For<ICurrentClientDomain>(), user, monitor, new AiAutoRunBudget(),
-            Substitute.For<IAiSkillEventRecorder>()), user);
+            Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System), user);
     }
 
     private static AiTurnPreparation Preparation(IReadOnlyList<long>? subAgentIds = null)

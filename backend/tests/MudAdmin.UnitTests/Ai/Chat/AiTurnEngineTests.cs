@@ -104,6 +104,29 @@ public sealed class AiTurnEngineTests
         Assert.Equal("命中回答", Assert.Single(recorder.Appends).AssistantContent);
     }
 
+    [Fact]
+    public async Task 流式agentic_引用绑定收到本轮检索账本()
+    {
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session([new AiModelTextDelta("答案")]);
+        var finalizer = new FakeFinalizer { Answer = "【1】答案" };
+        AiTurnAttemptPlan? captured = null;
+        var prep = Preparation(retrievalMode: AiRetrievalModes.Agentic);
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            finalizer: finalizer,
+            planFactory: _ =>
+            {
+                captured = Plan(preparation: prep);
+                return captured;
+            });
+
+        await engine.RunStreamAsync(Request(), new FakeSink());
+
+        // 流式路径必须把本轮账本交给定稿层，否则 agentic 引用整体丢失
+        Assert.NotNull(finalizer.LastRetrieval);
+        Assert.Same(captured!.AttemptScope.Retrieval, finalizer.LastRetrieval);
+    }
+
     private const string StrictNoHitReply = "未在已绑定知识库中找到相关内容，请补充资料或换一种问法。";
 
     private static AiTurnPreparation Preparation(bool preview = false, string? noHitReply = null,
@@ -733,6 +756,9 @@ public sealed class AiTurnEngineTests
 
         public IReadOnlyList<AiChatCitation> Citations { get; set; } = [];
 
+        /// <summary>最后一次定稿收到的检索账本（验证流式路径是否透传）。</summary>
+        public AiRetrievalLedger? LastRetrieval { get; private set; }
+
         public List<string> Recommendations { get; } = [];
 
         public Task<string> MaskAsync(string content, CancellationToken ct) => Task.FromResult(content);
@@ -743,7 +769,10 @@ public sealed class AiTurnEngineTests
         public Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(
             AiTurnPreparation preparation, string answer, CancellationToken ct,
             AiRetrievalLedger? retrieval = null)
-            => Task.FromResult((string.IsNullOrEmpty(Answer) ? answer : Answer, Citations));
+        {
+            LastRetrieval = retrieval;
+            return Task.FromResult((string.IsNullOrEmpty(Answer) ? answer : Answer, Citations));
+        }
 
         public Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct)
             => Task.FromResult(reasoning);

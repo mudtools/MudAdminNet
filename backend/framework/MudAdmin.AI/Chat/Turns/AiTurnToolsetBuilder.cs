@@ -23,7 +23,8 @@ internal sealed partial class AiTurnToolsetBuilder(
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
     AiAutoRunBudget autoRunBudget,
-    IAiSkillEventRecorder skillEventRecorder)
+    IAiSkillEventRecorder skillEventRecorder,
+    TimeProvider timeProvider)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
@@ -37,8 +38,9 @@ internal sealed partial class AiTurnToolsetBuilder(
         var toolBudget = new AiToolTurnBudget(settings.Tools);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
         var skillBudget = new AiSkillResourceTurnBudget(settings.Skill);
-        // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例
-        var retrievalLedger = new AiRetrievalLedger();
+        // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例；
+        // 注入 TimeProvider 以支持三维预算中的墙钟判定（可测、不使用 DateTime.Now）
+        var retrievalLedger = new AiRetrievalLedger(timeProvider);
         var tools = new List<AITool>();
 
         var userId = currentUser.UserId ?? 0;

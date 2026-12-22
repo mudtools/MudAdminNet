@@ -3,6 +3,7 @@ using System.Diagnostics.Metrics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 using MudAdmin.AI;
 using MudAdmin.AI.Chat.Turns;
@@ -106,10 +107,10 @@ public sealed class RetrievalToolSourceTests
         var third = await InvokeSearchAsync(source, "报销标准", scope);
 
         Assert.Contains("\"status\":\"ok\"", first, StringComparison.Ordinal);
-        Assert.Contains("\"status\":\"ok\"", second, StringComparison.Ordinal);
-        // MaxSameCall=2：同一问题第三次调用直接拦截，不执行检索
+        // MaxSameCall=2：同一问题第 2 次调用即被拦截（FR-4.1 / 附录 A）
+        Assert.Contains("retrieval_repeat_blocked", second, StringComparison.Ordinal);
         Assert.Contains("retrieval_repeat_blocked", third, StringComparison.Ordinal);
-        await retriever.Received(2).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(),
+        await retriever.Received(1).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -172,6 +173,49 @@ public sealed class RetrievalToolSourceTests
     }
 
     [Fact]
+    public async Task 连续无新增命中_检索停滞提示一次后不再重复()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        // 每次返回同一分段：首次入账后均为「无新增命中」
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var source = Create(retriever: retriever);
+        var scope = Scope();
+
+        var first = await InvokeSearchAsync(source, "问题一", scope);
+        var second = await InvokeSearchAsync(source, "问题二", scope);
+        var third = await InvokeSearchAsync(source, "问题三", scope);
+        var fourth = await InvokeSearchAsync(source, "问题四", scope);
+
+        Assert.DoesNotContain("没有新增命中", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("没有新增命中", second, StringComparison.Ordinal);
+        // 连续第 2 次无新增命中即触发停滞提示（FR-4.3），且只服务一次
+        Assert.Contains("没有新增命中", third, StringComparison.Ordinal);
+        Assert.DoesNotContain("没有新增命中", fourth, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 墙钟超限_后续检索被预算拦截且不执行()
+    {
+        var retriever = Substitute.For<IKnowledgeRetriever>();
+        retriever.RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Result());
+        var clock = new FakeTimeProvider();
+        var ledger = new AiRetrievalLedger(clock);
+        var source = Create(retriever: retriever);
+        var scope = Scope(ledger);
+
+        Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题一", scope,
+            AiAgenticDepths.Low));
+        // low 档墙钟上限 30 秒；推进到超限后，下一轮检索在发起前即被拦截
+        clock.Advance(TimeSpan.FromSeconds(31));
+        var blocked = await InvokeSearchAsync(source, "问题二", scope, AiAgenticDepths.Low);
+        Assert.Contains("retrieval_budget_exhausted", blocked, StringComparison.Ordinal);
+        await retriever.Received(1).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 完成一轮检索_记录轮次指标并按智能体与深度打标()
     {
         var retriever = Substitute.For<IKnowledgeRetriever>();
@@ -197,15 +241,13 @@ public sealed class RetrievalToolSourceTests
 
         Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题一", scope));
         Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题二", scope));
-        // MaxSameCall=2：同一问题第二次仍放行（完成第 2 轮）
-        Assert.Contains("\"status\":\"ok\"", await InvokeSearchAsync(source, "问题二", scope));
-        // 相同问题第三次被 LoopGuard 拦截：未完成检索，不得计轮次
+        // MaxSameCall=2：同一问题第 2 次被 LoopGuard 拦截，未完成检索，不得计轮次
         Assert.Contains("retrieval_repeat_blocked", await InvokeSearchAsync(source, "问题二", scope));
 
         var rounds = measurements
             .Where(item => item.Tags.Any(tag => tag.Key == "agentId" && Equals(tag.Value, 1L)))
             .ToList();
-        Assert.Equal(3, rounds.Count);
+        Assert.Equal(2, rounds.Count);
         Assert.All(rounds, item =>
         {
             Assert.Equal(1L, item.Value);
@@ -237,7 +279,7 @@ public sealed class RetrievalToolSourceTests
             AgentId: 1,
             AgentVersionId: 2);
 
-    private static AiTurnToolScope Scope() => new()
+    private static AiTurnToolScope Scope(AiRetrievalLedger? ledger = null) => new()
     {
         UserId = 7,
         SessionId = "session",
@@ -245,7 +287,7 @@ public sealed class RetrievalToolSourceTests
         DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
         SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
         SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
-        Retrieval = new AiRetrievalLedger()
+        Retrieval = ledger ?? new AiRetrievalLedger()
     };
 
     private static RetrievalToolSource Create(IKnowledgeRetriever? retriever = null,

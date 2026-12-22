@@ -46,7 +46,9 @@ internal sealed record AiTurnPreparation(
     AiSamplingOverride? SamplingOverride = null,
     AiAutoRunContext? AutoRun = null,
     /// <summary>有效检索模式（准备阶段冻结：prefetch 预注入 / agentic 工具检索）。</summary>
-    string RetrievalMode = AiRetrievalModes.Prefetch)
+    string RetrievalMode = AiRetrievalModes.Prefetch,
+    /// <summary>Agentic 深度档位（随模式一并冻结，降级重投不再重新裁决）。</summary>
+    string AgenticDepth = AiAgenticDepths.Medium)
 {
     /// <summary>技能引导归因器：装配阶段登记、对话阶段去重回写；跨本轮多次尝试共享。</summary>
     public AiSkillGuidanceTracker? SkillGuidance { get; init; }

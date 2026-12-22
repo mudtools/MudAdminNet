@@ -94,11 +94,11 @@ internal sealed partial class RetrievalToolSource(
                 AiToolCatalog.ReadChunkToolName, descriptions.readChunk)),
             new(listDescriptor, AIFunctionFactory.Create(
                 (Func<CancellationToken, Task<string>>)(async callCt =>
-                    await ListDocumentsAsync(context.TurnScope, knowledgeIds, callCt)),
+                    await ListDocumentsAsync(context.TurnScope, budget, knowledgeIds, callCt)),
                 AiToolCatalog.ListDocumentsToolName, descriptions.listDocuments)),
             new(outlineDescriptor, AIFunctionFactory.Create(
                 (Func<long, CancellationToken, Task<string>>)(async (documentId, callCt) =>
-                    await GetOutlineAsync(context.TurnScope, documentId, callCt)),
+                    await GetOutlineAsync(context.TurnScope, budget, documentId, callCt)),
                 AiToolCatalog.GetDocumentOutlineToolName, descriptions.outline))
         };
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
@@ -135,7 +135,8 @@ internal sealed partial class RetrievalToolSource(
             return BlockedEnvelope("retrieval_repeat_blocked",
                 "相同问题的检索调用已达上限；请基于已有命中继续推理或收口，不要重复检索。");
         }
-        if (budget.IsExhausted(scope.Retrieval.SearchCallCount, scope.Retrieval.TotalChars))
+        if (budget.IsExhausted(scope.Retrieval.SearchCallCount, scope.Retrieval.TotalChars)
+            || scope.Retrieval.IsWallClockExceeded(budget.MaxWallClock))
         {
             return BlockedEnvelope("retrieval_budget_exhausted",
                 "本轮检索预算已用完；请基于已检索到的内容回答，或说明资料不足以得出结论。");
@@ -147,24 +148,28 @@ internal sealed partial class RetrievalToolSource(
             return Error("error", "知识检索服务当前不可用，请稍后重试");
         }
 
+        // 墙钟起点锚定在首次真正发起检索时（被护栏拦截的调用不计入）
+        scope.Retrieval.MarkSearchStarted();
         var effectiveConfig = topK is > 0 ? config with { TopK = Math.Clamp(topK.Value, 1, 50) } : config;
         try
         {
             var result = await retriever.RetrieveAsync(new AiKnowledgeRetrievalRequest(
                 scope.UserId, agentId, agentVersionId, normalized, knowledgeIds, effectiveConfig,
                 DefaultMaxContextChars), ct);
-            scope.Retrieval.CompleteSearchCall();
 
             // 轮次计量只认「完成了一轮 search_knowledge」（含零命中）；精读/列举走 ai.tool.*，不重复计轮次
             AiKnowledgeMetrics.AgenticRoundCount.Add(1,
                 new KeyValuePair<string, object?>("agentId", agentId),
                 new KeyValuePair<string, object?>("depth", budget.Depth));
 
+            // 停滞检测按本轮是否有新增入账命中推进（FR-4.3）
             var blocks = result.ContextBlocks;
             var hits = new List<object>(result.Citations.Count);
+            var addedHits = 0;
             for (var index = 0; index < result.Citations.Count; index++)
             {
                 var citation = result.Citations[index];
+                var known = scope.Retrieval.HasChunk(citation.ChunkId);
                 var fileName = await MaskAsync(citation.FileName, ct);
                 var snippet = await MaskAsync(citation.Snippet, ct);
                 var heading = await MaskAsync(citation.Heading, ct);
@@ -173,6 +178,10 @@ internal sealed partial class RetrievalToolSource(
                         ? await MaskAsync(blocks[index].Body, ct)
                         : snippet;
                 var entry = scope.Retrieval.Register(citation with { FileName = fileName }, snippet, body);
+                if (!known)
+                {
+                    addedHits++;
+                }
                 hits.Add(new
                 {
                     n = entry.IdNumber,
@@ -184,6 +193,7 @@ internal sealed partial class RetrievalToolSource(
                     heading
                 });
             }
+            scope.Retrieval.CompleteSearchCall(addedHits > 0);
 
             var status = hits.Count == 0 ? "no_hit" : "ok";
             var hint = AppendWatchdog(HintPrefix, scope.Retrieval, hits.Count > 0);
@@ -234,7 +244,7 @@ internal sealed partial class RetrievalToolSource(
         var entry = scope.Retrieval.RegisterRead(chunkId, documentId, chunk.KnowledgeId, chunk.KnowledgeName,
             chunk.ChunkNo, fileName, chunk.DocumentCode, heading, content);
         scope.Retrieval.MarkRead(chunkId);
-        var hint = AppendWatchdog(HintPrefix, scope.Retrieval, unreadHint: false);
+        // 精读回执只带固定前缀：未读/停滞提示由检索结果层追加，避免同一轮刷屏
         return Serialize(new
         {
             status = "ok",
@@ -248,18 +258,18 @@ internal sealed partial class RetrievalToolSource(
             startPosition = chunk.StartPosition,
             chars = content.Length,
             content,
-            hint
+            hint = HintPrefix
         });
     }
 
-    private async Task<string> ListDocumentsAsync(AiTurnToolScope scope, IReadOnlyList<long> knowledgeIds,
-        CancellationToken ct)
+    private async Task<string> ListDocumentsAsync(AiTurnToolScope scope, AiAgenticBudget budget,
+        IReadOnlyList<long> knowledgeIds, CancellationToken ct)
     {
         if (_documentReader is null)
         {
             return Error("error", "知识文档读取服务当前不可用，请稍后重试");
         }
-        if (!scope.Retrieval.TryBeginSameCall("list_documents", 1))
+        if (!scope.Retrieval.TryBeginSameCall("list_documents", budget.MaxSameCall))
         {
             return BlockedEnvelope("retrieval_repeat_blocked", "文档清单每轮只需读取一次。");
         }
@@ -279,7 +289,8 @@ internal sealed partial class RetrievalToolSource(
         return Serialize(new { status = "ok", documents = items, hint = HintPrefix });
     }
 
-    private async Task<string> GetOutlineAsync(AiTurnToolScope scope, long documentId, CancellationToken ct)
+    private async Task<string> GetOutlineAsync(AiTurnToolScope scope, AiAgenticBudget budget, long documentId,
+        CancellationToken ct)
     {
         if (documentId <= 0)
         {
@@ -289,7 +300,7 @@ internal sealed partial class RetrievalToolSource(
         {
             return Error("error", "知识文档读取服务当前不可用，请稍后重试");
         }
-        if (!scope.Retrieval.TryBeginSameCall($"outline|{documentId}", 1))
+        if (!scope.Retrieval.TryBeginSameCall($"outline|{documentId}", budget.MaxSameCall))
         {
             return BlockedEnvelope("retrieval_repeat_blocked", "同一文档大纲每轮只需读取一次。");
         }
@@ -308,18 +319,28 @@ internal sealed partial class RetrievalToolSource(
         return Serialize(new { status = "ok", documentId, outline = entries, hint = HintPrefix });
     }
 
-    /// <summary>看门狗：仅在仍有未精读命中时追加一次提示，避免模型拿到命中却不读正文。</summary>
+    /// <summary>
+    /// 看门狗：仅在工具结果层追加文本提示，不改写引用（FR-4.4）。
+    /// <paramref name="unreadHint"/> 为 true 时消费一次「未精读」提示（FR-4.2）；
+    /// 连续无新增命中达阈值时再消费一次「检索停滞」提示（FR-4.3），两者各只服务一次。
+    /// </summary>
     private static string AppendWatchdog(string prefix, AiRetrievalLedger ledger, bool unreadHint)
     {
-        if (!unreadHint || !ledger.TryConsumeStallHint())
+        var hint = prefix;
+        if (unreadHint && ledger.TryConsumeUnreadHint())
         {
-            return prefix;
+            var names = ledger.UnreadFileNames();
+            if (names.Count > 0)
+            {
+                hint = string.Concat(hint, " 存在尚未精读的命中片段（", string.Join("、", names),
+                    "）；如需依据细节，请调用 read_chunk。");
+            }
         }
-        var names = ledger.UnreadFileNames();
-        return names.Count == 0
-            ? prefix
-            : string.Concat(prefix, " 存在尚未精读的命中片段（", string.Join("、", names),
-                "）；如需依据细节，请调用 read_chunk。");
+        if (ledger.TryConsumeStallHint())
+        {
+            hint = string.Concat(hint, " 最近检索没有新增命中；请更换查询条件，或基于现有资料收口作答。");
+        }
+        return hint;
     }
 
     private Task<string> MaskAsync(string? value, CancellationToken ct)

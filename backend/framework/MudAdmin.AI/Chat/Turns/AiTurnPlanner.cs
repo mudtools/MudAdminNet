@@ -49,7 +49,8 @@ internal sealed partial class AiTurnPlanner(
         var preparation = new AiTurnPreparation(input.SessionId, input.Preview, input.UserContent,
             input.AttachmentsJson, attachments, resolution.Agent, resolution.Scope, resolution.ChatMode,
             knowledge.Context, memory, knowledge.Citations, knowledge.NoHitReply,
-            input.Override, AutoRun: input.AutoRun, RetrievalMode: resolution.RetrievalMode);
+            input.Override, AutoRun: input.AutoRun, RetrievalMode: resolution.RetrievalMode,
+            AgenticDepth: resolution.AgenticDepth);
 
         var plan = await BuildAttemptPlanAsync(preparation, input, resolution, call, subAgentInvoker, ct);
         return (preparation, plan);
@@ -71,11 +72,11 @@ internal sealed partial class AiTurnPlanner(
         // 模型级提示词可能随降级模型变化，需要按新模型重算指令兜底链。
         var instructions = await resolver.BuildInstructionsAsync(preparation.Agent, model,
             preparation.ChatMode, ct);
-        // 降级重投沿用同一准备阶段冻结的检索口径（模式/深度），不重新裁决总闸
-        var (retrievalMode, agenticDepth) = resolver.ResolveRetrieval(preparation.Agent.Config.Knowledge);
+        // 降级重投沿用同一准备阶段冻结的检索口径（模式/深度），不重新裁决总闸——
+        // 否则部署开关在首轮与重投之间被改动时，同一轮对话会切换检索范式
         var degraded = new AiAgentTurnResolution(preparation.Agent, preparation.Scope, model, instructions,
             preparation.ChatMode, effectiveParameters, call.MaxReferenceDepth,
-            retrievalMode, agenticDepth);
+            preparation.RetrievalMode, preparation.AgenticDepth);
 
         return await BuildAttemptPlanAsync(preparation, new AiTurnPreparedInput(
                 preparation.UserContent, [], preparation.AttachmentsJson ?? string.Empty, preparation.Preview,
