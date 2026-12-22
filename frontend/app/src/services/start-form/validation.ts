@@ -79,6 +79,7 @@ function walkValidate(
   for (const node of nodes) {
     if (node.kind === 'display' || !node.field) continue;
     const path = basePath ? `${basePath}.${node.field}` : node.field;
+    if (node.hidden || linkage[node.field]?.hidden) continue;
     if (node.kind === 'container') {
       walkValidate(
         node.children ?? [],
@@ -96,7 +97,6 @@ function walkValidate(
       });
       continue;
     }
-    if (node.hidden || linkage[node.field]?.hidden) continue;
     if (node.control === 'unsupported') continue;
     const message = validateLeaf(
       node,
@@ -112,11 +112,11 @@ export function collectUnsupportedFields(nodes: StartFormNode[]): string[] {
   const result: string[] = [];
   for (const node of nodes) {
     if (node.kind === 'display') continue;
+    if (node.hidden) continue;
     if (node.kind === 'container' || node.kind === 'rows') {
       result.push(...collectUnsupportedFields(node.children ?? []));
       continue;
     }
-    if (node.hidden) continue;
     if (node.control === 'unsupported') {
       result.push(
         t('pages.app.start.unsupported.item', {

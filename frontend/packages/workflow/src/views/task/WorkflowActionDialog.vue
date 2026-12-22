@@ -3,12 +3,13 @@ import type {
   FlowTaskInfo,
   NextNodeInfo,
   WorkflowDirectoryUser,
+  WorkflowExecutionForm,
   WorkflowTaskAction,
 } from '../../core/index.js';
 import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
 import type { WorkflowAttachmentFile } from './WorkflowAttachmentCopy.vue';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, useSlots, watch } from 'vue';
 
 import {
   Alert,
@@ -22,13 +23,15 @@ import {
   TextArea,
 } from 'antdv-next';
 
-import { hasNodeButton } from '../../core/index.js';
+import { hasNodeButton, normalizeFieldPermissions } from '../../core/index.js';
 import { useWorkflowContext } from '../context.js';
+import FormRender from '../start/FormRender.vue';
 import WorkflowAttachmentCopy from './WorkflowAttachmentCopy.vue';
 import WorkflowUserPicker from './WorkflowUserPicker.vue';
 
 const props = defineProps<{
   busy?: boolean;
+  executionForm?: null | WorkflowExecutionForm;
   formData?: Record<string, unknown>;
   mode: WorkflowTaskAction;
   open: boolean;
@@ -42,7 +45,9 @@ const emit = defineEmits<{
 }>();
 
 const { api } = useWorkflowContext();
+const slots = useSlots();
 const draft = reactive<WorkflowTaskActionInput>({});
+const formRef = ref<InstanceType<typeof FormRender>>();
 const rejectNodes = ref<NextNodeInfo[]>([]);
 const nextNodes = ref<NextNodeInfo[]>([]);
 const transferUser = ref<WorkflowDirectoryUser>();
@@ -73,6 +78,31 @@ const title = computed(() => {
 });
 
 const showCopy = computed(() => hasNodeButton(props.task, 'copy'));
+const hasFormEditorSlot = computed(() => Boolean(slots['form-editor']));
+const formContent = computed(
+  () => props.executionForm?.form?.formContent ?? '',
+);
+const editFieldPermissions = computed(() =>
+  normalizeFieldPermissions(
+    props.executionForm?.fieldPermissions ??
+      props.executionForm?.form?.startContext?.fieldPermissions,
+  ),
+);
+/** 审批/驳回节点的在线表单默认提供可编辑表单；业务可通过 form-editor 插槽覆盖。 */
+const showDefaultEditor = computed(
+  () =>
+    (props.mode === 'approve' || props.mode === 'reject') &&
+    props.task.formCustom === 'Y' &&
+    !hasFormEditorSlot.value &&
+    Boolean(formContent.value),
+);
+const showReadonlyHint = computed(
+  () =>
+    (props.mode === 'approve' || props.mode === 'reject') &&
+    props.task.formCustom === 'Y' &&
+    !hasFormEditorSlot.value &&
+    !formContent.value,
+);
 const assigneeNodes = computed(() =>
   nextNodes.value.filter(
     (node) => node.nodeCode && Boolean(node.permissionFlag?.trim()),
@@ -160,7 +190,8 @@ function confirmPicker(users: WorkflowDirectoryUser[]): void {
   }
 }
 
-function submit(): void {
+async function submit(): Promise<void> {
+  if (props.busy) return;
   validationError.value = '';
   if (props.mode === 'transfer' && !transferUser.value) {
     validationError.value = '请选择转办人员';
@@ -179,6 +210,16 @@ function submit(): void {
   if (attachmentsRef.value?.isUploading()) {
     validationError.value = '附件正在上传，请稍后提交';
     return;
+  }
+  if (showDefaultEditor.value) {
+    const renderer = formRef.value;
+    await renderer?.waitForUploads();
+    if (!(await renderer?.validate())) {
+      validationError.value = '请完善表单必填项';
+      return;
+    }
+    if (!props.open) return;
+    draft.formData = renderer?.getData() ?? draft.formData;
   }
   emit('submit', {
     ...draft,
@@ -208,13 +249,26 @@ function submit(): void {
   >
     <Spin :spinning="nodeLoading">
       <div class="space-y-4">
+        <slot
+          v-if="hasFormEditorSlot"
+          name="form-editor"
+          :form-data="draft.formData"
+          :task="task"
+        />
+        <FormRender
+          v-else-if="showDefaultEditor"
+          ref="formRef"
+          :content="formContent"
+          :disabled="false"
+          :field-permissions="editFieldPermissions"
+          :model-value="draft.formData ?? {}"
+        />
         <Alert
-          v-if="props.task.formCustom === 'Y'"
-          message="当前展示在线表单只读快照；组合根可通过 form-editor 插槽提供编辑表单。"
+          v-else-if="showReadonlyHint"
+          message="当前节点在线表单内容未加载，无法在此修改表单内容。"
           show-icon
           type="info"
         />
-        <slot name="form-editor" :form-data="draft.formData" :task="task" />
 
         <Alert v-if="nodeError" :message="nodeError" show-icon type="warning" />
         <Alert

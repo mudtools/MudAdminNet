@@ -219,6 +219,88 @@ describe('提交前数据整备', () => {
     });
     expect(result).toEqual({ price: 10, total: null });
   });
+
+  it('联动隐藏的根层字段与子表/明细行内字段不参与提交', () => {
+    const rule = [
+      {
+        type: 'select',
+        field: 'type',
+        title: '类型',
+        control: [
+          {
+            condition: '==',
+            method: 'display',
+            rule: ['detail'],
+            value: 'a',
+          },
+        ],
+      },
+      { type: 'input', field: 'detail', title: '明细' },
+      {
+        type: 'subForm',
+        field: 'sub',
+        title: '子表',
+        props: {
+          rule: [
+            {
+              type: 'select',
+              field: 'kind',
+              title: '类别',
+              control: [
+                {
+                  condition: '==',
+                  method: 'display',
+                  rule: ['extra'],
+                  value: 'show',
+                },
+              ],
+            },
+            { type: 'input', field: 'extra', title: '补充' },
+          ],
+        },
+      },
+      {
+        type: 'group',
+        field: 'rows',
+        title: '明细',
+        props: {
+          rule: [
+            {
+              type: 'select',
+              field: 'kind',
+              title: '类别',
+              control: [
+                {
+                  condition: '==',
+                  method: 'display',
+                  rule: ['extra'],
+                  value: 'show',
+                },
+              ],
+            },
+            { type: 'input', field: 'extra', title: '补充' },
+          ],
+        },
+      },
+    ];
+    const result = buildSubmitFormData({
+      data: {
+        detail: '联动隐藏',
+        rows: [
+          { extra: '行一可见', kind: 'show' },
+          { extra: '行二隐藏', kind: 'hide' },
+        ],
+        sub: { extra: '子表隐藏', kind: 'hide' },
+        type: 'b',
+      },
+      rule,
+    });
+    expect(result).toEqual({
+      rows: [{ extra: '行一可见', kind: 'show' }, { kind: 'hide' }],
+      sub: { kind: 'hide' },
+      type: 'b',
+    });
+  });
 });
 
 describe('不支持的必填字段拦截', () => {
@@ -335,6 +417,51 @@ describe('不支持的必填字段拦截', () => {
         rows: [{}, {}],
       }),
     ).toEqual(['分类树（树形控件）', '签名（手写签名）', '签名（手写签名）']);
+  });
+
+  it('联动隐藏的容器内不支持必填字段不拦', () => {
+    const nodes = build([
+      {
+        type: 'select',
+        field: 'type',
+        title: '类型',
+        control: [
+          {
+            condition: '==',
+            method: 'display',
+            rule: ['sub'],
+            value: 'a',
+          },
+        ],
+      },
+      {
+        type: 'subForm',
+        field: 'sub',
+        title: '子表',
+        props: {
+          rule: [
+            {
+              type: 'tree',
+              field: 'tree',
+              title: '分类树',
+              validate: [{ required: true }],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(
+      collectUnsupportedRequiredFields(nodes, {
+        sub: {},
+        type: 'b',
+      }),
+    ).toEqual([]);
+    expect(
+      collectUnsupportedRequiredFields(nodes, {
+        sub: {},
+        type: 'a',
+      }),
+    ).toEqual(['分类树（树形控件）']);
   });
 });
 

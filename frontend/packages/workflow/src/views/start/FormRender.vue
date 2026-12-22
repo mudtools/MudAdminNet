@@ -13,7 +13,7 @@ import {
   applyFieldPermissions,
   applyFormulaValues,
   parseFormRule,
-  stripHiddenFields,
+  stripSubmitFormData,
 } from '@mud/workflow/core';
 import { Alert } from 'antdv-next';
 
@@ -47,6 +47,8 @@ const container = useTemplateRef<HTMLDivElement>('container');
 const error = ref('');
 let fapi: any = null;
 let generation = 0;
+/** 已应用字段权限的 rule，提交剥离与公式回算都基于它 */
+let appliedRule: any[] = [];
 /** 公式回写触发 onChange 时避免递归重算 */
 let applyingFormula = false;
 
@@ -61,9 +63,13 @@ async function rebuild() {
   }
   try {
     const schema = applyFieldPermissions(
-      parseFormRule(props.content),
+      parseFormRule(props.content, {
+        empty: 'throw',
+        emptyMessage: '该流程尚未配置可填写的表单内容。',
+      }),
       props.fieldPermissions,
     );
+    appliedRule = schema.rule;
     const formCreate = await loadFormRuntime(
       undefined,
       context.api.form,
@@ -86,7 +92,7 @@ async function rebuild() {
         const data =
           (typeof api?.formData === 'function' ? api.formData() : getData()) ??
           {};
-        const formula = applyFormulaValues(schema.rule, data);
+        const formula = applyFormulaValues(appliedRule, data);
         if (formula.changed) {
           applyingFormula = true;
           try {
@@ -97,12 +103,12 @@ async function rebuild() {
         }
         emit(
           'change',
-          stripHiddenFields(
+          stripSubmitFormData(
             {
               ...data,
               ...(formula.changed ? formula.values : {}),
             },
-            props.fieldPermissions,
+            { permissions: props.fieldPermissions, rule: appliedRule },
           ),
         );
       },
@@ -111,7 +117,7 @@ async function rebuild() {
       fapi.disabled(true);
     }
     // 初始数据同样按公式重算（前端只影响交互，服务端发起/办理时再次覆盖）
-    const initial = applyFormulaValues(schema.rule, props.modelValue ?? {});
+    const initial = applyFormulaValues(appliedRule, props.modelValue ?? {});
     if (initial.changed && typeof fapi?.setValue === 'function') {
       applyingFormula = true;
       try {
@@ -132,6 +138,7 @@ function destroy() {
     fapi.destroy();
   }
   fapi = null;
+  appliedRule = [];
   if (container.value) {
     container.value.innerHTML = '';
   }
@@ -152,7 +159,10 @@ async function validate(): Promise<boolean> {
 function getData(): Record<string, any> {
   const data =
     fapi && typeof fapi.formData === 'function' ? fapi.formData() : {};
-  return stripHiddenFields(data, props.fieldPermissions);
+  return stripSubmitFormData(data, {
+    permissions: props.fieldPermissions,
+    rule: appliedRule,
+  });
 }
 
 async function waitForUploads() {
@@ -183,13 +193,12 @@ onBeforeUnmount(() => {
   destroy();
 });
 watch(
-  () => [
-    props.content,
-    props.fieldPermissions,
-    props.disabled,
-    props.modelValue,
-  ],
+  () => [props.content, props.fieldPermissions, props.disabled],
   () => rebuild(),
+);
+watch(
+  () => props.modelValue,
+  (data) => setData(data ?? {}),
 );
 
 defineExpose({ validate, getData, setData, reset, waitForUploads });

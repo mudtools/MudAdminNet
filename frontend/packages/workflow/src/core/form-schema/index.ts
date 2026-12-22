@@ -2,6 +2,7 @@
 
 export * from './envelope.js';
 export { extractFormFields } from './fields.js';
+export * from './linkage.js';
 export * from './manifest.js';
 export { normalizeFormRule, toDesignerRule } from './normalize.js';
 export {
@@ -10,6 +11,7 @@ export {
   parseFieldPermissions as parseFormFieldPermissionMap,
   stripHiddenFields,
 } from './permissions.js';
+export * from './submit.js';
 export * from './tree.js';
 export * from './types.js';
 export { evaluateValidation, validateFormRule } from './validate.js';

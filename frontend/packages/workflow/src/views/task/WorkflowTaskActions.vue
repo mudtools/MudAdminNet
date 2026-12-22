@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   FlowTaskInfo,
+  WorkflowExecutionForm,
   WorkflowTaskAction,
   WorkflowTaskActionResult,
 } from '../../core/index.js';
@@ -16,6 +17,7 @@ import { useWorkflowContext } from '../context.js';
 import WorkflowActionDialog from './WorkflowActionDialog.vue';
 
 const props = defineProps<{
+  executionForm?: null | WorkflowExecutionForm;
   formData?: Record<string, unknown>;
   task: FlowTaskInfo;
   variables?: Record<string, unknown>;
@@ -115,6 +117,7 @@ async function claim(): Promise<void> {
     <WorkflowActionDialog
       v-model:open="dialogOpen"
       :busy="actions.submitting.value"
+      :execution-form="executionForm"
       :form-data="formData"
       :mode="dialogMode"
       :task="task"

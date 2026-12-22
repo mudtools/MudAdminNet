@@ -23,10 +23,9 @@ import type {
 
 import { $t as t } from '@/locales';
 import {
-  applyStartFormFormulas,
   evaluateLinkage,
   readPath,
-  stripHiddenFields,
+  stripSubmitFormData,
 } from '@/services/start-form';
 import { errorMessage } from '@/utils/errors';
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
@@ -34,12 +33,6 @@ import {
   getWorkflowTaskErrorCode,
   WORKFLOW_REVISION_CONFLICT,
 } from '@mud/workflow/core';
-
-/** 发起幂等键前缀（与任务办理的 `mud-workflow:` 家族保持同一命名空间）。 */
-export const START_IDEMPOTENCY_PREFIX = 'mud-workflow:start';
-
-/** 服务端幂等键长度上限，超出会被拒绝。 */
-const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
 /** 表单类型：0=内置（在线）表单，1=业务表单。 */
 const ONLINE_FORM_TYPE = 0;
@@ -84,37 +77,11 @@ export function isBusinessFormRejection(error: unknown): boolean {
   );
 }
 
-function defaultAttemptId(): string {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-/** 生成一次发起意图的随机部分；测试可注入确定性实现。 */
-export function createStartAttemptId(
-  random: () => string = defaultAttemptId,
-): string {
-  return random();
-}
-
-/**
- * 发起幂等键：同一 definitionId + 同一 attemptId 必须产出同一键，
- * 这样「网络抖动后重试」不会在服务端被当成第二次发起。
- */
-export function createStartIdempotencyKey(
-  definitionId: string,
-  attemptId: string,
-): string {
-  const id = String(definitionId).trim();
-  const attempt = attemptId.trim();
-  if (!id || !attempt) {
-    throw new Error(t('pages.app.start.errors.idempotencyRequired'));
-  }
-  const key = `${START_IDEMPOTENCY_PREFIX}:${id}:${attempt}`;
-  if (key.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
-    throw new Error(t('pages.app.start.errors.idempotencyTooLong'));
-  }
-  return key;
-}
+export {
+  createStartAttemptId,
+  createStartIdempotencyKey,
+  START_IDEMPOTENCY_PREFIX,
+} from '@mud/workflow/core';
 
 /**
  * 提交必须使用详情返回的修订号：列表里的 `designRevision` 可能与详情表单内容不同源，
@@ -146,7 +113,7 @@ function snapshotFormData(data: Record<string, unknown>) {
 }
 
 /**
- * 提交前的数据整备：剥离字段权限为 hidden 的字段，再按表单公式重算一次。
+ * 提交前的数据整备：字段权限隐藏 → 联动隐藏 → 公式重算 → 再权限剥离。
  * 服务端发起时会按同一口径再处理一遍，这里只是让用户看到的与提交的保持一致。
  */
 export function buildSubmitFormData(input: {
@@ -154,12 +121,10 @@ export function buildSubmitFormData(input: {
   permissions?: Record<string, StartFormFieldPermission | string>;
   rule: unknown[];
 }): Record<string, unknown> {
-  const stripped = stripHiddenFields(
-    snapshotFormData(input.data),
-    input.permissions,
-  );
-  const { changed, values } = applyStartFormFormulas(input.rule, stripped);
-  return changed ? { ...stripped, ...values } : stripped;
+  return stripSubmitFormData(snapshotFormData(input.data), {
+    permissions: input.permissions,
+    rule: input.rule,
+  });
 }
 
 /**
@@ -176,6 +141,7 @@ export function collectUnsupportedRequiredFields(
   const linkage = evaluateLinkage(nodes, scopeData);
   for (const node of nodes) {
     if (node.kind === 'display' || !node.field) continue;
+    if (node.hidden || linkage[node.field]?.hidden) continue;
     if (node.kind === 'container') {
       result.push(
         ...collectUnsupportedRequiredFields(
@@ -195,7 +161,6 @@ export function collectUnsupportedRequiredFields(
       }
       continue;
     }
-    if (node.hidden || linkage[node.field]?.hidden) continue;
     if (node.control !== 'unsupported') continue;
     if (node.required || linkage[node.field]?.required === true) {
       result.push(

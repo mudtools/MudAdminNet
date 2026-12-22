@@ -139,6 +139,68 @@ describe('validateStartForm', () => {
     });
   });
 
+  it('联动隐藏的容器（子表/分组）内部必填不参与校验', () => {
+    const nodes = build([
+      {
+        type: 'select',
+        field: 'type',
+        title: '类型',
+        control: [
+          {
+            condition: '==',
+            method: 'display',
+            rule: ['sub', 'rows'],
+            value: 'a',
+          },
+        ],
+      },
+      {
+        type: 'subForm',
+        field: 'sub',
+        title: '子表',
+        props: {
+          rule: [
+            {
+              type: 'input',
+              field: 'n',
+              title: '名',
+              validate: [{ required: true }],
+            },
+          ],
+        },
+      },
+      {
+        type: 'group',
+        field: 'rows',
+        title: '明细',
+        props: {
+          rule: [
+            {
+              type: 'input',
+              field: 'q',
+              title: '量',
+              validate: [{ required: true }],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(
+      validateStartForm(nodes, {
+        rows: [{ q: '' }],
+        sub: { n: '' },
+        type: 'b',
+      }),
+    ).toEqual({});
+    expect(
+      validateStartForm(nodes, {
+        rows: [{ q: '' }],
+        sub: { n: '' },
+        type: 'a',
+      }),
+    ).toEqual({ 'rows.0.q': '请填写量', 'sub.n': '请填写名' });
+  });
+
   it('pattern / min / max 规则生效', () => {
     const nodes = build([
       {
@@ -183,5 +245,22 @@ describe('collectUnsupportedFields', () => {
       '可见树（树形控件）',
       '签名（手写签名）',
     ]);
+  });
+
+  it('字段权限隐藏的容器内不支持字段不再收集', () => {
+    const nodes = build(
+      [
+        {
+          type: 'subForm',
+          field: 'sub',
+          title: '子表',
+          props: {
+            rule: [{ type: 'tree', field: 't', title: '隐藏容器树' }],
+          },
+        },
+      ],
+      { sub: 'hidden' },
+    );
+    expect(collectUnsupportedFields(nodes)).toEqual([]);
   });
 });

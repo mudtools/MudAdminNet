@@ -156,6 +156,7 @@ function openBusiness(): void {
 
         <WorkflowTaskActions
           v-if="panel === 'waiting' && projection.task"
+          :execution-form="detail.executionForm.value"
           :form-data="projection.form.data"
           :task="projection.task"
           :variables="projection.task.varList || undefined"

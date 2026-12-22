@@ -29,4 +29,5 @@ export * from './validation.js';
 export {
   parseFormFieldPermissionMap as parseFieldPermissions,
   stripHiddenFields,
+  stripSubmitFormData,
 } from '@mud/workflow/core';
