@@ -5,12 +5,6 @@ import { UserInfoCell } from '@/components';
 
 export const columns: VxeGridProps['columns'] = [
   {
-    type: 'checkbox',
-    width: 45,
-    align: 'center',
-    resizable: false,
-  },
-  {
     type: 'seq',
     title: 'pages.common.serial',
     width: 50,
@@ -19,13 +13,13 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: 'pages.system.roleAssign.userAccount',
     field: 'userName',
-    minWidth: 120,
+    minWidth: 100,
   },
   {
     title: 'pages.system.roleAssign.userInfo',
     field: 'nickName',
     align: 'left',
-    minWidth: 200,
+    minWidth: 160,
     slots: {
       default: ({ row }: { row: User }) => {
         return (
@@ -37,5 +31,13 @@ export const columns: VxeGridProps['columns'] = [
         );
       },
     },
+  },
+  {
+    field: 'action',
+    slots: { default: 'action' },
+    title: 'pages.common.action',
+    resizable: false,
+    align: 'center',
+    width: 100,
   },
 ];

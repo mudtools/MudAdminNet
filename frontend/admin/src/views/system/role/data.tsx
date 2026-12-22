@@ -70,7 +70,7 @@ export const columns: VxeGridProps['columns'] = [
   {
     title: 'pages.system.role.domains',
     field: 'authorizedDomains',
-    minWidth: 150,
+    minWidth: 190,
     slots: {
       default: ({ row }) => {
         if (row.superAdmin) {
