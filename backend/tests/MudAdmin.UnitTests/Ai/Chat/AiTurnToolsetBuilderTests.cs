@@ -28,7 +28,7 @@ public sealed class AiTurnToolsetBuilderTests
         // 本阶段单测覆盖无工具/工具门禁路径，不触达具体目录实现
         return (new AiTurnToolsetBuilder(null!, Substitute.For<IAiAgentRuntimeReader>(),
             Substitute.For<ICurrentClientDomain>(), user, monitor, new AiAutoRunBudget(),
-            Substitute.For<IAiSkillEventRecorder>()), user);
+            Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System), user);
     }
 
     private static AiTurnPreparation Preparation(IReadOnlyList<long>? subAgentIds = null)
@@ -46,7 +46,8 @@ public sealed class AiTurnToolsetBuilderTests
         => new(Preparation().Agent, Preparation().Scope,
             new AiModelDescriptor(1, "m1", "模型", null, "https://example.com", "m1", null, 60, 20, null,
                 SupportsTools: SupportsTools, IsDefault: true),
-            null, AiChatModes.Default, new AiAgentModelParameters(), 8);
+            null, AiChatModes.Default, new AiAgentModelParameters(), 8,
+            AiRetrievalModes.Prefetch, AiAgenticDepths.Medium);
 
     private const bool SupportsTools = false;
 

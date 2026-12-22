@@ -128,6 +128,18 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：修改自定义任务提案（C4）</summary>
     public const string ProposeUpdateCustomJobToolName = AiSchedulingToolNames.ProposeUpdateCustomJob;
 
+    /// <summary>工具名：知识库多步检索（Agentic 检索源）</summary>
+    public const string SearchKnowledgeToolName = AiRetrievalToolNames.SearchKnowledge;
+
+    /// <summary>工具名：按分段主键精读知识正文</summary>
+    public const string ReadChunkToolName = AiRetrievalToolNames.ReadChunk;
+
+    /// <summary>工具名：列出当前用户可见的知识文档</summary>
+    public const string ListDocumentsToolName = AiRetrievalToolNames.ListDocuments;
+
+    /// <summary>工具名：读取知识文档大纲</summary>
+    public const string GetDocumentOutlineToolName = AiRetrievalToolNames.GetDocumentOutline;
+
     /// <summary>子智能体工具名前缀</summary>
     public const string AgentToolPrefix = "agent_";
 
@@ -199,7 +211,8 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
         => new(request.IsSuperAdmin, request.RoleIds, request.Skills, request.ExcludeWriteTools,
             request.SkillRefs, request.SubAgents, request.SubContext, request.SubAgentInvoker,
             request.TurnScope, request.IncludeAllSubAgents, request.IncludeAllSkills,
-            request.AutoExecutableWriteTools);
+            request.AutoExecutableWriteTools, request.Knowledge, request.KnowledgeIds,
+            request.RetrievalMode, request.AgenticDepth, request.AgentId, request.AgentVersionId);
 
     private async Task<IReadOnlyList<AiToolEntry>> ResolveAsync(AiToolSourceContext context, CancellationToken ct)
     {

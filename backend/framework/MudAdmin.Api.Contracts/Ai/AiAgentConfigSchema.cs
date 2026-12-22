@@ -81,7 +81,9 @@ public static class AiAgentConfigSchema
                   "type": ["string", "null"],
                   "maxLength": 50,
                   "pattern": "^[a-z0-9][a-z0-9_-]*$"
-                }
+                },
+                "retrievalMode": { "type": ["string", "null"], "enum": ["prefetch", "agentic", null] },
+                "agenticDepth": { "type": ["string", "null"], "enum": ["low", "medium", "high", null] }
               }
             },
             "skills": {

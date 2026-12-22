@@ -117,7 +117,7 @@ public sealed class AiAgentRunContractFixtureTests
     {
         var trail = new AiAgentRunTrailResult(1L, "42:20261216093000", 42L, "每日巡检", "Succeeded",
             7L, 7L, "42:20261216093000", 7L, 70L, 2, 10, 500, 0,
-            [], [], []);
+            [], 0, [], [], []);
         Assert.Equal(FixtureStatuses("trailFields"), PropertyNames(trail));
     }
 

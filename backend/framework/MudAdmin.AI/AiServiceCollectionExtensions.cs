@@ -43,6 +43,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolSource, DocumentToolSource>();
         services.AddScoped<IAiToolSource, WorkflowToolSource>();
         services.AddScoped<IAiToolSource, SchedulingToolSource>();
+        // Agentic 知识检索工具（retrieval:*）：只读、需授权；仅 agentic 模式 + 部署总闸开启时产出。
+        // 注册顺序即目录去重优先级：位于业务源之后、子智能体/技能之前。
+        services.AddScoped<IAiToolSource, RetrievalToolSource>();
         services.AddScoped<IAiToolSource, SubAgentToolSource>();
         services.AddScoped<IAiToolSource, SkillToolSource>();
         // 技能资源读取：恒定登记（不依赖是否存在启用技能），保证授权页可授权；

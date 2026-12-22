@@ -44,7 +44,11 @@ internal sealed record AiTurnPreparation(
     IReadOnlyList<AiChatCitation> Citations,
     string? NoHitReply,
     AiSamplingOverride? SamplingOverride = null,
-    AiAutoRunContext? AutoRun = null)
+    AiAutoRunContext? AutoRun = null,
+    /// <summary>有效检索模式（准备阶段冻结：prefetch 预注入 / agentic 工具检索）。</summary>
+    string RetrievalMode = AiRetrievalModes.Prefetch,
+    /// <summary>Agentic 深度档位（随模式一并冻结，降级重投不再重新裁决）。</summary>
+    string AgenticDepth = AiAgenticDepths.Medium)
 {
     /// <summary>技能引导归因器：装配阶段登记、对话阶段去重回写；跨本轮多次尝试共享。</summary>
     public AiSkillGuidanceTracker? SkillGuidance { get; init; }
@@ -97,7 +101,11 @@ internal sealed record AiAgentTurnResolution(
     string? Instructions,
     string ChatMode,
     AiAgentModelParameters EffectiveParameters,
-    int MaxReferenceDepth);
+    int MaxReferenceDepth,
+    /// <summary>有效检索模式（快照归一 + 部署总闸降级，prefetch 为默认）。</summary>
+    string RetrievalMode,
+    /// <summary>有效 Agentic 深度档位（low/medium/high，仅 agentic 生效）。</summary>
+    string AgenticDepth);
 
 /// <summary>
 /// 每次尝试的轮级可变状态：工具预算、提案槽位、文档预算与子智能体统计队列。
@@ -114,4 +122,10 @@ internal sealed class AiTurnAttemptScope
 
     /// <summary>本轮可用子智能体 agentId → 展示名（供 tool_call/tool_result 帧解析）。</summary>
     public required IReadOnlyDictionary<long, string> SubAgentNames { get; init; }
+
+    /// <summary>
+    /// 本次尝试的检索账本：Agentic 模式多轮命中的稳定 <c>[ID:n]</c> 与字符/轮次预算口径；
+    /// 由执行引擎在每次尝试新建，终帧引用绑定按此构造注入片段。
+    /// </summary>
+    public required AiRetrievalLedger Retrieval { get; init; }
 }

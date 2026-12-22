@@ -12,7 +12,7 @@ import {
   knowledgeStatusOptions,
 } from '@/components/selectors';
 import { SelectorField } from '@mud/ui/business/selector';
-import { Col, FormItem, Row, Switch } from 'antdv-next';
+import { Col, FormItem, Row, Segmented, Switch } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../composables/agent-draft-context';
 
@@ -27,6 +27,19 @@ const knowledgeSource = createKnowledgeSelectorSource();
 
 /** 选择器以字符串主键工作，落库字段仍是 ID[]，在边界上做一次归一 */
 const knowledgeKeys = computed(() => form.knowledgeIds.map((id) => String(id)));
+
+/** 检索模式选项与后端 AiRetrievalModes 对齐；文案走 i18n，不在组件内硬编码 */
+const retrievalModeOptions = computed(() => [
+  { label: t('pages.ai.agent.retrievalModePrefetch'), value: 'prefetch' },
+  { label: t('pages.ai.agent.retrievalModeAgentic'), value: 'agentic' },
+]);
+
+/** 检索深度仅多步检索生效；关闭召回或预注入模式下禁用 */
+const agenticDepthOptions = computed(() => [
+  { label: t('pages.ai.agent.agenticDepthLow'), value: 'low' },
+  { label: t('pages.ai.agent.agenticDepthMedium'), value: 'medium' },
+  { label: t('pages.ai.agent.agenticDepthHigh'), value: 'high' },
+]);
 </script>
 
 <template>
@@ -71,6 +84,36 @@ const knowledgeKeys = computed(() => form.knowledgeIds.map((id) => String(id)));
           <Switch
             v-model:checked="form.strictNoHit"
             :disabled="!form.recallEnabled"
+          />
+        </FormItem>
+      </Col>
+    </Row>
+    <Row :gutter="16">
+      <Col :span="12">
+        <FormItem
+          :label="t('pages.ai.agent.retrievalMode')"
+          name="retrievalMode"
+          :tooltip="t('pages.ai.agent.retrievalModeExtra')"
+        >
+          <Segmented
+            v-model:value="form.retrievalMode"
+            block
+            :options="retrievalModeOptions"
+            :disabled="!form.recallEnabled"
+          />
+        </FormItem>
+      </Col>
+      <Col :span="12">
+        <FormItem
+          :label="t('pages.ai.agent.agenticDepth')"
+          name="agenticDepth"
+          :tooltip="t('pages.ai.agent.agenticDepthExtra')"
+        >
+          <Segmented
+            v-model:value="form.agenticDepth"
+            block
+            :options="agenticDepthOptions"
+            :disabled="!form.recallEnabled || form.retrievalMode !== 'agentic'"
           />
         </FormItem>
       </Col>

@@ -1,3 +1,5 @@
+using MudAdmin.AI.Chat.Turns;
+
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
@@ -33,4 +35,10 @@ public sealed class AiTurnToolScope
 
     /// <summary>本轮技能引导归因器：装配期登记依赖工具，工具成功调用时按轮去重记事件。</summary>
     public AiSkillGuidanceTracker? SkillGuidance { get; init; }
+
+    /// <summary>
+    /// 本轮检索账本（Agentic 模式）：工具命中写入、终帧引用绑定读取；
+    /// 每次模型尝试新建，与 <see cref="AiRetrievalLedger"/> 的尝试级生命周期一致。
+    /// </summary>
+    public required AiRetrievalLedger Retrieval { get; init; }
 }

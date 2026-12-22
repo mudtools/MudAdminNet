@@ -41,7 +41,8 @@ public sealed record AiAgentPublishCheckResult(IReadOnlyList<AiAgentPublishIssue
 }
 
 /// <summary>知识召回配置：Ids 仅草稿入参，持久化草稿与发布快照均不写，知识引用唯一真相是关系表；
-/// RecallEnabled=false 完全不检索，StrictNoHit=true 未命中直接回复 NoHitReply 并短路模型与工具。</summary>
+/// RecallEnabled=false 完全不检索，StrictNoHit=true 未命中直接回复 NoHitReply 并短路模型与工具。
+/// RetrievalMode/AgenticDepth 随发布快照冻结；缺失按 prefetch/medium 兼容旧快照。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiAgentKnowledgeConfig(
     bool RecallEnabled = true,
@@ -50,7 +51,40 @@ public sealed record AiAgentKnowledgeConfig(
     string? NoHitReply = null,
     bool StrictNoHit = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Ids = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RerankModelKey = null,
+    /// <summary>检索模式（prefetch/agentic）；缺失按 prefetch，运行时受部署开关 Ai:Rag:AgenticRetrievalEnabled 总闸约束。</summary>
+    string? RetrievalMode = null,
+    /// <summary>Agentic 检索深度（low/medium/high）；缺失按 medium，仅在 agentic 模式生效。</summary>
+    string? AgenticDepth = null);
+
+/// <summary>检索模式：<paramref name="Prefetch"/> 准备阶段单次预注入（现状）；<paramref name="Agentic"/> 检索工具化 + 模型自主多步检索。</summary>
+public static class AiRetrievalModes
+{
+    public const string Prefetch = "prefetch";
+    public const string Agentic = "agentic";
+
+    public static bool IsValid(string? value)
+        => value is Prefetch or Agentic;
+
+    /// <summary>归一化；缺失/未知按 <see cref="Prefetch"/> 处理。</summary>
+    public static string Normalize(string? value)
+        => value?.Trim().ToLowerInvariant() is { } mode && IsValid(mode) ? mode : Prefetch;
+}
+
+/// <summary>Agentic 检索深度：映射检索轮次上限、墙钟预算与检索字符预算。</summary>
+public static class AiAgenticDepths
+{
+    public const string Low = "low";
+    public const string Medium = "medium";
+    public const string High = "high";
+
+    public static bool IsValid(string? value)
+        => value is Low or Medium or High;
+
+    /// <summary>归一化；缺失/未知按 <see cref="Medium"/> 处理。</summary>
+    public static string Normalize(string? value)
+        => value?.Trim().ToLowerInvariant() is { } depth && IsValid(depth) ? depth : Medium;
+}
 
 /// <summary>工具、技能与 MCP 服务标识。McpServerIds/SkillVersionIds 仅用于草稿入参与发布体检回填，不写入持久化配置 JSON；
 /// 引用唯一真相是 ai_agent_skill_ref / MCP 关系表（与知识库引用同口径）。</summary>

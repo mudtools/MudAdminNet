@@ -23,6 +23,10 @@ internal static class AiToolDescriptors
     public static AiToolDescriptor Skill(string skillName, string toolName, string description)
         => Create(toolName, "技能", AiToolKeys.Skill(skillName), description, requiresGrant: true);
 
+    /// <summary>知识检索工具：只读、需授权；授权键与具体知识库解耦，全端恒定登记。</summary>
+    public static AiToolDescriptor Retrieval(string name, string description)
+        => Create(name, "知识检索", AiToolKeys.Retrieval(name), description, requiresGrant: true);
+
     /// <summary>技能资源读取工具：授权键全端恒定，与具体技能解耦，保证零启用技能时也可被授权。</summary>
     public static AiToolDescriptor SkillResource(string toolName, string description)
         => Create(toolName, "技能", AiToolKeys.SkillResourceRead, description, requiresGrant: true);

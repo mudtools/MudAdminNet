@@ -31,18 +31,26 @@ internal sealed partial class AiTurnPlanner(
 
         var attachments = await attachmentPreparer.PrepareAsync(input, resolution.Model, ct);
 
-        // 记忆召回与知识检索并行且各自独立超时：记忆慢不能拖住首帧
-        var knowledgeTask = knowledgeAugmenter.AugmentAsync(resolution.Agent, resolution.Scope, input,
-            resolution.Model, ct);
+        // 记忆召回恒执行；知识增强只在 prefetch 下进入准备阶段（Agentic 由模型在工具循环内自主检索，
+        // 准备阶段不产生知识 system 消息，无命中严格模式判定下沉到终帧）
         var memoryTask = memoryAugmenter.AugmentAsync(resolution.Agent, input, ct);
-        await Task.WhenAll(knowledgeTask, memoryTask);
-        var knowledge = await knowledgeTask;
+        AiKnowledgeAugmentation knowledge;
+        if (string.Equals(resolution.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.Ordinal))
+        {
+            knowledge = new AiKnowledgeAugmentation([], [], null);
+        }
+        else
+        {
+            knowledge = await knowledgeAugmenter.AugmentAsync(resolution.Agent, resolution.Scope, input,
+                resolution.Model, ct);
+        }
         var memory = await memoryTask;
 
         var preparation = new AiTurnPreparation(input.SessionId, input.Preview, input.UserContent,
             input.AttachmentsJson, attachments, resolution.Agent, resolution.Scope, resolution.ChatMode,
             knowledge.Context, memory, knowledge.Citations, knowledge.NoHitReply,
-            input.Override, AutoRun: input.AutoRun);
+            input.Override, AutoRun: input.AutoRun, RetrievalMode: resolution.RetrievalMode,
+            AgenticDepth: resolution.AgenticDepth);
 
         var plan = await BuildAttemptPlanAsync(preparation, input, resolution, call, subAgentInvoker, ct);
         return (preparation, plan);
@@ -64,8 +72,11 @@ internal sealed partial class AiTurnPlanner(
         // 模型级提示词可能随降级模型变化，需要按新模型重算指令兜底链。
         var instructions = await resolver.BuildInstructionsAsync(preparation.Agent, model,
             preparation.ChatMode, ct);
+        // 降级重投沿用同一准备阶段冻结的检索口径（模式/深度），不重新裁决总闸——
+        // 否则部署开关在首轮与重投之间被改动时，同一轮对话会切换检索范式
         var degraded = new AiAgentTurnResolution(preparation.Agent, preparation.Scope, model, instructions,
-            preparation.ChatMode, effectiveParameters, call.MaxReferenceDepth);
+            preparation.ChatMode, effectiveParameters, call.MaxReferenceDepth,
+            preparation.RetrievalMode, preparation.AgenticDepth);
 
         return await BuildAttemptPlanAsync(preparation, new AiTurnPreparedInput(
                 preparation.UserContent, [], preparation.AttachmentsJson ?? string.Empty, preparation.Preview,

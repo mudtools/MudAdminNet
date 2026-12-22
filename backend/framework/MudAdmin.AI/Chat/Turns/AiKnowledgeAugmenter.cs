@@ -281,15 +281,22 @@ internal sealed partial class AiKnowledgeAugmenter(
     {
         if (recall.StrictNoHit)
         {
-            var fallback = string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal)
-                ? KnowledgeNoHitReply
-                : DefaultNoHitReply;
-            return new AiKnowledgeAugmentation([], [],
-                string.IsNullOrWhiteSpace(recall.NoHitReply) ? fallback : recall.NoHitReply);
+            return new AiKnowledgeAugmentation([], [], ResolveNoHitReply(recall, scope));
         }
 
         return new AiKnowledgeAugmentation([new AiChatHistoryMessage("system", NoHitGuidance)], [], null);
     }
+
+    /// <summary>
+    /// 严格无命中的可见话术：智能体自定义优先，否则按作用域类型取默认文案。
+    /// prefetch 在准备阶段、agentic 在终帧短路处共用，避免两处文案分叉。
+    /// </summary>
+    internal static string ResolveNoHitReply(AiAgentKnowledgeConfig recall, AiChatScope scope)
+        => string.IsNullOrWhiteSpace(recall.NoHitReply)
+            ? (string.Equals(scope.Kind, AiChatScopeKinds.Knowledge, StringComparison.Ordinal)
+                ? KnowledgeNoHitReply
+                : DefaultNoHitReply)
+            : recall.NoHitReply;
 
     private static partial class Log
     {

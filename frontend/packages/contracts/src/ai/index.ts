@@ -932,3 +932,4 @@ export interface AiKnowledgeLimits {
  * 新增运行态类型时写入 `./agent-run.js` 并在此 re-export。
  */
 export * from './agent-run.js';
+export * from './retrieval-tools.js';

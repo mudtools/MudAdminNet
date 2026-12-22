@@ -8,6 +8,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
@@ -26,7 +27,8 @@ internal static class AiToolTestBootstrap
             Proposals = state ?? new AiToolProposalState(),
             DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
             SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
-            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>()
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+            Retrieval = new AiRetrievalLedger()
         };
 
     public static IOptionsMonitor<AiOptions> OptionsMonitor(AiOptions? options = null)

@@ -29,7 +29,11 @@ public sealed class AiAgentRunTrailQueryTests
         Assert.Equal(9L, trail.AgentVersionId);
         Assert.Equal(2, trail.Turns.Count);
         Assert.Single(trail.Proposals);
-        Assert.Equal("查询订单", trail.ToolCalls[0].Name);
+        // 检索维度聚合：轮次只计 search_knowledge，精读计入「检索工具调用」但不计轮次
+        Assert.Equal([AiRetrievalToolNames.SearchKnowledge, AiRetrievalToolNames.ReadChunk],
+            trail.RetrievalToolCalls.Select(call => call.Name));
+        Assert.Equal(1, trail.RetrievalRounds);
+        Assert.Equal("查询订单", trail.ToolCalls[2].Name);
         // 轮次/提案按执行身份读取，不叠加当前用户过滤
         await harness.SessionStore.Received(1).GetTurnsAsync(OwnerUserId, "42:20261216093000",
             null, 100, Arg.Any<CancellationToken>());
@@ -107,7 +111,9 @@ public sealed class AiAgentRunTrailQueryTests
         var details = new AiAgentRunDetails(1, "42:20261216093000", 42, "每日巡检", "Succeeded",
             "creator", OwnerUserId, OwnerUserId, "42:20261216093000", 7, 9, 1, 2, 10, 200, 500,
             null, null, "结论：正常", null, null, "Delivered", DateTime.UtcNow,
-            [new AiToolCallTrace("查询订单", "命中 3 条", 80)]);
+            [new AiToolCallTrace(AiRetrievalToolNames.SearchKnowledge, null, 120),
+                new AiToolCallTrace(AiRetrievalToolNames.ReadChunk, null, 80),
+                new AiToolCallTrace("查询订单", "命中 3 条", 60)]);
 
         return new Harness(runStore, sessionStore, actionStore,
             new GetAiAgentRunTrailQueryHandler(runStore, sessionStore, actionStore, user), details);

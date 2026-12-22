@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
@@ -80,7 +81,8 @@ public sealed class SkillToolSourceTests
             DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
             SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
             SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
-            SkillGuidance = guidance
+            SkillGuidance = guidance,
+            Retrieval = new AiRetrievalLedger()
         };
 
     private static async Task<string> InvokeAsync(AiToolFunction tool) =>
