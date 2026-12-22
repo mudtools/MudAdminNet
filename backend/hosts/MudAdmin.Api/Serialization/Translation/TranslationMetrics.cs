@@ -1,16 +1,16 @@
 using System.Diagnostics.Metrics;
 
-using MudAdmin.Hosting.Observability;
+using MudAdmin.SharedKernel.Diagnostics;
 
 namespace MudAdmin.Api.Serialization.Translation;
 
 /// <summary>
-/// 翻译回填指标（挂到 Infrastructure 已全量订阅的 <c>MudAdmin</c> Meter）：
+/// 翻译回填指标（挂到 TelemetryNames 注册的平台业务 Meter <c>MudAdmin</c>）：
 /// <c>translation.batch</c> 按类型键统计组数与失败数，<c>translation.batch.duration</c> 记录单组耗时。
 /// </summary>
 public static class TranslationMetrics
 {
-    private static readonly Meter Meter = new(ObservabilityExtensions.MeterName);
+    private static readonly Meter Meter = new(TelemetryNames.PlatformMeter);
 
     private static readonly Counter<long> Batch = Meter.CreateCounter<long>(
         "translation.batch", description: "翻译批量回填的组数与结果（tags: type/outcome）");

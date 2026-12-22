@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Application;
@@ -20,9 +18,6 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 
-using Serilog;
-using Serilog.Events;
-
 // AI 索引执行端：装配嵌入/视觉转录与文档抽取，只注册 AiKnowledge.Core
 // SchedulerName/TablePrefix = mudadmin-ai / QRTZ_AI_，与 JobWorker 物理隔离
 ConsoleEncoding.EnsureUtf8();
@@ -34,20 +29,7 @@ builder.Configuration.AddMudAdminSharedConfiguration(builder.Environment.Content
 builder.Configuration.AddMudAdminInstallConfiguration(builder.Environment.ContentRootPath,
     builder.Configuration.GetInstallConfigFileOverride());
 
-builder.Services.AddSerilog((services, cfg) =>
-{
-    LoggingLevelBridge.Apply(cfg, services.GetRequiredService<IConfiguration>());
-    cfg.Enrich.FromLogContext()
-        .Enrich.With<TraceIdEnricher>()
-        .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
-        .WriteTo.File("logs/aiworker-.log", formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30)
-        .WriteTo.File("logs/aiworker-error-.log",
-            restrictedToMinimumLevel: LogEventLevel.Error,
-            formatProvider: CultureInfo.InvariantCulture,
-            rollingInterval: RollingInterval.Day,
-            retainedFileCountLimit: 30);
-});
+builder.AddMudAdminSerilogLogging("aiworker");
 
 // 容器门禁：构建期 + 作用域校验
 builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions

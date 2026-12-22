@@ -7,6 +7,9 @@ namespace MudAdmin.SharedKernel.Options;
 /// </summary>
 public sealed class ObservabilityOptions
 {
+    /// <summary>环境变量来源键：未显式配置端点时的回退来源</summary>
+    public const string OtlpEndpointEnvironmentVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";
+
     /// <summary>配置节名</summary>
     public const string SectionName = "Observability";
 
@@ -29,5 +32,32 @@ public sealed class ObservabilityOptions
     public string? ResolveOtlpEndpoint()
         => !string.IsNullOrWhiteSpace(OtlpEndpoint)
             ? OtlpEndpoint
-            : Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
+            : Environment.GetEnvironmentVariable(OtlpEndpointEnvironmentVariable);
+
+    /// <summary>
+    /// 校验并解析生效的 OTLP 端点（注册期与启动校验共用同一逻辑）。
+    /// 空白合法（只采集不导出）；非空必须是绝对 http/https URI，
+    /// 失败时错误信息同时指明配置键与环境变量两个来源。
+    /// </summary>
+    public static bool TryParseOtlpEndpoint(string? resolved, out Uri? uri, out string? error)
+    {
+        uri = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(resolved, UriKind.Absolute, out var parsed)
+            || (!string.Equals(parsed.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            error = $"OTLP 端点非法：必须是绝对 http/https URI，当前值「{resolved}」。" +
+                    $"请检查配置键 {SectionName}:OtlpEndpoint 或环境变量 {OtlpEndpointEnvironmentVariable}。";
+            return false;
+        }
+
+        uri = parsed;
+        return true;
+    }
 }

@@ -9,7 +9,7 @@ namespace MudAdmin.SharedKernel.Diagnostics;
 /// </summary>
 public static class AggregateEventMetrics
 {
-    public const string MeterName = "MudAdmin.Persistence";
+    public const string MeterName = TelemetryNames.PersistenceMeter;
 
     private static readonly Meter Meter = new(MeterName);
     private static readonly Counter<long> Tracked = Meter.CreateCounter<long>(

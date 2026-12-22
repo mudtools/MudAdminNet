@@ -9,8 +9,8 @@ namespace MudAdmin.SharedKernel.Log;
 /// </summary>
 public static class OperLogMetrics
 {
-    /// <summary>Meter 名（与 ObservabilityExtensions.MeterName 同值）</summary>
-    public const string MeterName = "MudAdmin";
+    /// <summary>Meter 名（统一取自 TelemetryNames 注册表）</summary>
+    public const string MeterName = Diagnostics.TelemetryNames.PlatformMeter;
 
     private static readonly Meter Meter = new(MeterName);
 

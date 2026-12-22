@@ -76,6 +76,7 @@
   <!-- 日志 / 可观测 / 弹性 -->
   <ItemGroup>
     <PackageVersion Include="Serilog" Version="4.4.1" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="OpenTelemetry" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
@@ -151,6 +152,7 @@
     <PackageVersion Include="Quartz.Serialization.Json" Version="4.7.3" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="10.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <!-- Web / API 文档 -->
@@ -186,5 +188,6 @@
     <PackageVersion Include="Quartz.Serialization.Json" Version="4.8.1" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
     <PackageVersion Include="Serilog.AspNetCore" Version="11.0.0" />
+    <PackageVersion Include="Serilog.Extensions.Hosting" Version="11.0.0" />
   </ItemGroup>
 </Project>
