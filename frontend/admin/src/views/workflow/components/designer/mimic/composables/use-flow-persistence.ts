@@ -24,6 +24,8 @@ import {
   toBusinessFormDescriptorInput,
 } from '@mud/workflow/core';
 
+import { flowFormDocumentErrors } from './flow-form-document-errors';
+
 /** 雪花 ID 保持字符串精度；非数字历史标识退回自然顺序。 */
 export function parseDesignSchema(value: WorkflowFormDesign['schema']) {
   return parseFormRule(
@@ -139,22 +141,23 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
       };
     }
     const design = document.value.formDesign;
-    const schema = currentFormSchemaText(document.value);
     if (!binding.formId) {
+      // 新建在线表单：流程保存是唯一创建入口，必须携带结构。
       return {
         mode: 'online',
-        schema: schema || stringifyFormRule(emptyFormRule()),
+        schema:
+          currentFormSchemaText(document.value) ||
+          stringifyFormRule(emptyFormRule()),
         formCode: design?.formCode,
         formName: design?.formName,
         categoryId: design?.categoryId,
       };
     }
+    // 已绑定在线表单：版本真源唯一在表单库，这里只记录精确引用（WP2）。
     return {
       mode: 'online',
       formId: binding.formId,
       formVersionId: binding.formVersionId || undefined,
-      schema:
-        schema && schema !== formSchemaBaseline.value ? schema : undefined,
       expectedFormContentHash: design?.formContentHash || undefined,
     };
   }
@@ -233,7 +236,10 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
       notify(t('pages.workflow.mimic.designer.fieldCatalogLoadingSave'));
       return false;
     }
-    const formErrors = formDesignTab.value?.validate() ?? [];
+    // 表单页签按需挂载，未打开时用文档级校验兜底（WP7）。
+    const formErrors =
+      formDesignTab.value?.validate() ??
+      flowFormDocumentErrors(document.value, t);
     const firstFormError = formErrors[0];
     if (firstFormError) {
       notify(firstFormError);

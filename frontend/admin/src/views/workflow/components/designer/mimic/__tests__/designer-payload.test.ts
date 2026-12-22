@@ -77,7 +77,21 @@ function mountDesigner() {
   return { errors, wrapper };
 }
 
-function editorOf(wrapper: ReturnType<typeof mountDesigner>['wrapper']) {
+async function openTab(
+  wrapper: ReturnType<typeof mountDesigner>['wrapper'],
+  label: string,
+) {
+  const button = wrapper
+    .findAll('button')
+    .find((item) => item.text() === label);
+  if (!button) throw new Error(`未找到页签：${label}`);
+  await button.trigger('click');
+  await flushPromises();
+}
+
+/** 表单页签按需挂载（WP7）：先打开页签再取共享编辑器。 */
+async function editorOf(wrapper: ReturnType<typeof mountDesigner>['wrapper']) {
+  await openTab(wrapper, '表单设计');
   const formTab: any = wrapper.findComponent({ name: 'FormDesignTab' }).vm;
   return formTab.$.setupState.editor as {
     commit: (mutate: (draft: any) => void) => void;
@@ -99,9 +113,8 @@ describe('MimicDesigner 渲染期载荷容错（P0-1/P0-2 回归）', () => {
   it('不完整 ONLINE 绑定不再中断渲染，表单设计页签内容跟随', async () => {
     const { errors, wrapper } = mountDesigner();
     await flushPromises();
+    const editor = await editorOf(wrapper);
     expect(wrapper.text()).toContain('当前为无表单流程');
-
-    const editor = editorOf(wrapper);
     editor.commit((draft: any) => {
       draft.formBinding = { kind: 'ONLINE', formId: '', formVersionId: '' };
     });
@@ -137,17 +150,11 @@ describe('MimicDesigner 渲染期载荷容错（P0-1/P0-2 回归）', () => {
     const { errors, wrapper } = mountDesigner();
     await flushPromises();
 
-    const basicTab = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '基础设置');
-    if (!basicTab) throw new Error('未找到基础设置页签');
-    await basicTab.trigger('click');
-    await flushPromises();
+    const editor = await editorOf(wrapper);
+    await openTab(wrapper, '基础设置');
     expect(
       wrapper.findComponent({ name: 'FlowPropertiesPanel' }).exists(),
     ).toBe(true);
-
-    const editor = editorOf(wrapper);
     editor.commit((draft: any) => {
       draft.formBinding = { kind: 'ONLINE', formId: '', formVersionId: '' };
     });

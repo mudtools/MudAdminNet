@@ -4,7 +4,7 @@ import type { FlowDocument } from '@mud/workflow/core';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 
-import { flowFormCategoryTree } from '@/api/workflow/form';
+import { flowFormCategoryTree, flowFormVersion } from '@/api/workflow/form';
 import { createEmptyDocument } from '@mud/workflow/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -289,6 +289,82 @@ describe('FormDesignTab', () => {
 
     expect(editor.commit).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('JSON 解析失败');
+    wrapper.unmount();
+  });
+});
+
+describe('FormDesignTab 已绑定在线表单（WP2）', () => {
+  beforeEach(() => {
+    vi.mocked(flowFormCategoryTree).mockResolvedValue([]);
+    vi.mocked(flowFormVersion).mockReset();
+  });
+
+  function mountOnline(
+    binding: { formId: string; formVersionId: string; kind: 'ONLINE' },
+    formDesign?: Record<string, unknown>,
+  ) {
+    document.value = createEmptyDocument();
+    document.value.formBinding = binding;
+    document.value.formDesign = formDesign as never;
+    editor.commit.mockClear();
+    return mount(FormDesignTab, {
+      global: {
+        stubs: {
+          WorkflowFormDesigner: {
+            props: ['readonly', 'disabled'],
+            template:
+              '<div class="fd-stub" :data-readonly="String(readonly)"></div>',
+          },
+        },
+      },
+    });
+  }
+
+  it('已绑定精确版本：只读预览且不再把 schema 写回文档', async () => {
+    vi.mocked(flowFormVersion).mockResolvedValue({
+      formId: 'form-1',
+      formVersionId: 'ver-1',
+      version: 1,
+      status: 0,
+      schema: '{"schemaVersion":1,"engine":"form-create","rule":[]}',
+    } as never);
+    const wrapper = mountOnline({
+      kind: 'ONLINE',
+      formId: 'form-1',
+      formVersionId: 'ver-1',
+    });
+    await flushPromises();
+
+    expect(flowFormVersion).toHaveBeenCalledWith('form-1', 'ver-1');
+    // 只读态不提供内联编辑入口：设计器 update 事件被移除
+    expect(wrapper.find('.fd-stub').attributes('data-readonly')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('已绑定但缺精确版本：展示空态引导，不加载设计器、不报错', async () => {
+    const wrapper = mountOnline({
+      kind: 'ONLINE',
+      formId: 'form-1',
+      formVersionId: '',
+    });
+    await flushPromises();
+
+    expect(flowFormVersion).not.toHaveBeenCalled();
+    expect(wrapper.find('.fd-stub').exists()).toBe(false);
+    expect(wrapper.text()).toContain('内容与版本唯一真源在表单库');
+    expect(wrapper.text()).not.toContain('加载失败');
+    wrapper.unmount();
+  });
+
+  it('新建在线表单：设计器可写', async () => {
+    const wrapper = mountOnline({
+      kind: 'ONLINE',
+      formId: '',
+      formVersionId: '',
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.fd-stub').attributes('data-readonly')).toBe('false');
     wrapper.unmount();
   });
 });

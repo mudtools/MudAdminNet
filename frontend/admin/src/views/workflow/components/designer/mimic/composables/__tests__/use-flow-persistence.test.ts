@@ -96,6 +96,29 @@ describe('流程持久化载荷与保存', () => {
     expect(online.formId).toBeUndefined();
   });
 
+  it('已绑定在线表单载荷只回传精确引用，不携带 schema（WP2）', () => {
+    const { document, persistence } = setup();
+    document.value.formBinding = {
+      kind: 'ONLINE',
+      formId: 'form-1',
+      formVersionId: 'ver-1',
+    };
+    document.value.formDesign = {
+      formId: 'form-1',
+      formVersionId: 'ver-1',
+      version: 1,
+      status: 0,
+      formContentHash: 'hash-1',
+      schema: '{"schemaVersion":1,"engine":"form-create","rule":[]}',
+    };
+
+    const payload = persistence.buildFormPayload();
+    expect(payload.formId).toBe('form-1');
+    expect(payload.formVersionId).toBe('ver-1');
+    expect(payload.expectedFormContentHash).toBe('hash-1');
+    expect(payload.schema).toBeUndefined();
+  });
+
   it('designer 载荷携带 expectedRevision 与合并后的定义', () => {
     const seeded = seedDocument();
     const { document, persistence } = setup({

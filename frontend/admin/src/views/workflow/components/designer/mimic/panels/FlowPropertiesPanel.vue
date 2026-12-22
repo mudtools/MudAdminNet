@@ -18,6 +18,7 @@ import {
   Input,
   Modal,
   RadioGroup,
+  Select,
   Tag,
   TextArea,
   TreeSelect,
@@ -155,20 +156,43 @@ const businessRoute = computed({
   },
 });
 const formVersions = ref<FlowFormVersionVo[]>([]);
-const formVersionOptions = computed(() =>
-  formVersions.value.map((item) => {
-    const status =
+interface FormVersionOption {
+  disabled: boolean;
+  label: string;
+  statusKey: 'invalid' | 'published' | 'workingDraft';
+  value: string;
+}
+const formVersionOptions = computed<FormVersionOption[]>(() =>
+  formVersions.value.map((item) => ({
+    // 已失效版本不允许再被绑定。
+    disabled: item.isPublish === 9,
+    label: `${item.version || item.id} · ${versionStatusText(item)}`,
+    statusKey:
       item.isPublish === 1
-        ? t('pages.workflow.mimic.status.published')
+        ? 'published'
         : item.isPublish === 9
-          ? t('pages.workflow.mimic.status.invalid')
-          : t('pages.workflow.mimic.flowProperties.versionWorking');
-    return {
-      label: `${item.version || item.id} · ${status}`,
-      value: item.id,
-    };
-  }),
+          ? 'invalid'
+          : 'workingDraft',
+    value: item.id,
+  })),
 );
+function versionStatusText(item: FlowFormVersionVo): string {
+  if (item.isPublish === 1) return t('pages.workflow.mimic.status.published');
+  if (item.isPublish === 9) return t('pages.workflow.mimic.status.invalid');
+  return t('pages.workflow.mimic.flowProperties.versionWorking');
+}
+function versionStatusColor(statusKey: FormVersionOption['statusKey']): string {
+  if (statusKey === 'published') return 'bg-emerald-500';
+  if (statusKey === 'invalid') return 'bg-red-400';
+  return 'bg-blue-400';
+}
+/** Select 的 optionRender 只透传原始 option，这里恢复状态键并兜底。 */
+function optionStatusKey(option: unknown): FormVersionOption['statusKey'] {
+  const statusKey = (option as null | { statusKey?: unknown })?.statusKey;
+  return statusKey === 'invalid' || statusKey === 'published'
+    ? statusKey
+    : 'workingDraft';
+}
 let formVersionRequestSeq = 0;
 
 /** 业务路由候选来自共享清单，允许自由输入未登记 route（失焦后提示） */
@@ -505,23 +529,27 @@ const formBindingError = computed(() =>
         <span class="text-muted-foreground text-xs">{{
           $t('pages.workflow.mimic.flowProperties.formVersion')
         }}</span>
-        <AutoComplete
+        <Select
           v-model:value="formVersionId"
           :options="formVersionOptions"
           :disabled="editor.disabled || !onlineFormId"
-          :filter-option="
-            (input: string, option: { label?: string; value?: string }) =>
-              String(option.label ?? '')
-                .toLowerCase()
-                .includes(input.toLowerCase()) ||
-              String(option.value ?? '')
-                .toLowerCase()
-                .includes(input.toLowerCase())
-          "
           :placeholder="
             $t('pages.workflow.mimic.flowProperties.formVersionPlaceholder')
           "
-        />
+          option-filter-prop="label"
+          option-label-prop="label"
+          show-search
+        >
+          <template #optionRender="{ option }">
+            <span class="flex items-center gap-2">
+              <span
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :class="versionStatusColor(optionStatusKey(option))"
+              />
+              <span class="truncate">{{ option.label }}</span>
+            </span>
+          </template>
+        </Select>
         <span class="text-muted-foreground text-xs">
           {{ $t('pages.workflow.mimic.flowProperties.formVersionHint') }}
         </span>

@@ -17,6 +17,7 @@ import {
 } from '@mud/workflow/core';
 import { Alert, Button, Input, Spin, Tag, TreeSelect } from 'antdv-next';
 
+import { flowFormDocumentErrors } from '../composables/flow-form-document-errors';
 import { useFlowEditor } from '../composables/use-flow-editor';
 import BusinessDescriptorEditor from './BusinessDescriptorEditor.vue';
 
@@ -51,6 +52,10 @@ const isOnline = computed(() => binding.value?.kind === 'ONLINE');
 const isBusiness = computed(() => binding.value?.kind === 'BUSINESS');
 const isNewOnline = computed(
   () => binding.value?.kind === 'ONLINE' && !binding.value.formId,
+);
+/** 已绑定在线表单：内容与版本唯一真源在表单库，设计器内只读预览（WP2）。 */
+const isBoundOnline = computed(
+  () => binding.value?.kind === 'ONLINE' && !!binding.value.formId,
 );
 const onlineBinding = computed(() =>
   binding.value?.kind === 'ONLINE' ? binding.value : null,
@@ -116,7 +121,8 @@ function updateNewFormMeta(patch: Partial<WorkflowFormDesign>) {
 
 function updateSchema(value: FormRuleSchema) {
   schema.value = value;
-  if (!isOnline.value) return;
+  // 仅「新建在线表单」允许内联编辑；已绑定表单的内容改动必须走表单库（WP2）。
+  if (!isNewOnline.value) return;
   const text = stringifyFormRule(value);
   editor.commit(
     (draft) => {
@@ -176,7 +182,9 @@ watch(
         return;
       }
       if (!binding.value.formVersionId) {
-        throw new Error(t('pages.workflow.mimic.formDesign.needVersion'));
+        // 已绑定但缺精确版本：无法预览，交由空态引导去表单库补选/发布版本。
+        schema.value = emptyFormRule();
+        return;
       }
       const detail = await flowFormVersion(
         binding.value.formId,
@@ -238,17 +246,25 @@ function validate(): string[] {
     return businessEditor.validate();
   }
   if (!isOnline.value) return [];
+  // 已绑定表单为只读预览，内容合法性由表单库负责，此处不再报设计器错误。
+  if (isBoundOnline.value) return [];
   const errors = designer.value?.validate() ?? validateFormRule(schema.value);
   if (errors.length > 0) return errors;
-  if (isNewOnline.value && !formCode.value)
-    return [t('pages.workflow.mimic.formDesign.newFormCodeRequired')];
-  if (isNewOnline.value && !formName.value)
-    return [t('pages.workflow.mimic.formDesign.newFormNameRequired')];
+  const documentErrors = flowFormDocumentErrors(document.value, t);
+  if (documentErrors.length > 0) return documentErrors;
   return loadError.value ? [loadError.value] : [];
 }
 
 function openLibrary() {
   router.push('/workflow/formCenter/library');
+}
+
+/** 已绑定表单的唯一编辑入口在表单库，避免与设计器内预览形成双写。 */
+function openFormDesign(formId?: string) {
+  router.push({
+    path: '/workflow/formDesign/index',
+    query: formId ? { id: formId } : {},
+  });
 }
 
 defineExpose({ validate });
@@ -263,7 +279,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-4 py-5">
+  <div
+    class="mx-auto flex min-h-0 w-full max-w-[1180px] flex-1 flex-col gap-4 px-4 py-5"
+  >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="text-sm font-semibold">
@@ -273,9 +291,19 @@ onMounted(async () => {
           {{ $t('pages.workflow.mimic.formDesign.desc') }}
         </p>
       </div>
-      <Tag v-if="isOnline" :color="statusColor">
-        {{ statusText }}
-      </Tag>
+      <div class="flex flex-wrap items-center gap-2">
+        <Tag v-if="isOnline" :color="statusColor">
+          {{ statusText }}
+        </Tag>
+        <Button
+          v-if="isBoundOnline"
+          size="small"
+          type="primary"
+          @click="openFormDesign(onlineBinding?.formId)"
+        >
+          {{ $t('pages.workflow.mimic.formDesign.goEditInLibrary') }}
+        </Button>
+      </div>
     </div>
 
     <Alert
@@ -351,14 +379,25 @@ onMounted(async () => {
         }}</span>
       </div>
 
-      <Spin :spinning="loading">
-        <div class="h-[calc(100vh-360px)] min-h-[420px]">
+      <Alert
+        v-if="isBoundOnline && !onlineBinding?.formVersionId"
+        type="warning"
+        show-icon
+        :message="$t('pages.workflow.mimic.formDesign.boundNeedVersion')"
+      >
+        <Button size="small" @click="openLibrary">{{
+          $t('pages.workflow.mimic.formDesign.goLibrary')
+        }}</Button>
+      </Alert>
+
+      <Spin v-else :spinning="loading">
+        <div class="min-h-[420px] flex-1">
           <WorkflowFormDesigner
             ref="designer"
             :model-value="schema"
-            :readonly="disabled"
+            :readonly="disabled || isBoundOnline"
             :disabled="disabled || loading"
-            @update:model-value="updateSchema"
+            @update:model-value="isNewOnline ? updateSchema : undefined"
           />
         </div>
       </Spin>

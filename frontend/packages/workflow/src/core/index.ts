@@ -13,6 +13,7 @@ export * from './idempotency.js';
 export * from './leave.js';
 export * from './model/condition.js';
 export * from './model/field-permission.js';
+export * from './model/field-references.js';
 export * from './model/issues.js';
 export * from './model/layout.js';
 export * from './model/parse.js';
