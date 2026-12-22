@@ -191,4 +191,61 @@ describe('MimicDesigner 渲染期载荷容错（P0-1/P0-2 回归）', () => {
 
     wrapper.unmount();
   });
+
+  it('存在可用版本时优先带出工作草稿而非已发布版本', async () => {
+    vi.mocked(flowFormVersions).mockResolvedValue([
+      { id: '900812', version: 'v1', isPublish: 1 },
+      { id: '900813', version: 'v2', isPublish: 0 },
+    ] as never);
+    const { errors, wrapper } = mountDesigner();
+    await flushPromises();
+    const editor = await editorOf(wrapper);
+    await openTab(wrapper, '基础设置');
+    editor.commit((draft: any) => {
+      draft.formBinding = {
+        kind: 'ONLINE',
+        formId: '900802',
+        formVersionId: '',
+      };
+    });
+    await nextTick();
+    await flushPromises();
+
+    expect(errors).toHaveLength(0);
+    expect(editor.document.value.formBinding).toEqual({
+      kind: 'ONLINE',
+      formId: '900802',
+      formVersionId: '900813',
+    });
+
+    wrapper.unmount();
+  });
+
+  it('全部版本已失效时不自动带出版本', async () => {
+    vi.mocked(flowFormVersions).mockResolvedValue([
+      { id: '900814', version: 'v3', isPublish: 9 },
+    ] as never);
+    const { errors, wrapper } = mountDesigner();
+    await flushPromises();
+    const editor = await editorOf(wrapper);
+    await openTab(wrapper, '基础设置');
+    editor.commit((draft: any) => {
+      draft.formBinding = {
+        kind: 'ONLINE',
+        formId: '900802',
+        formVersionId: '',
+      };
+    });
+    await nextTick();
+    await flushPromises();
+
+    expect(errors).toHaveLength(0);
+    expect(editor.document.value.formBinding).toEqual({
+      kind: 'ONLINE',
+      formId: '900802',
+      formVersionId: '',
+    });
+
+    wrapper.unmount();
+  });
 });

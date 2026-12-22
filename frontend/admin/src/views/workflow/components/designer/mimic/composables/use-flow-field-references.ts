@@ -9,7 +9,7 @@ import type {
 
 import type { Ref } from 'vue';
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 import {
   buildFieldPermissionMap,
@@ -85,6 +85,26 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
       ) ?? [],
   );
 
+  /** 点击对照栏字段时给出首个引用节点，供画布选中并滚动定位（WP4）。 */
+  function usageAnchorStepId(field: string): null | string {
+    const entry = fieldUsage.value[field];
+    if (!entry) return null;
+    return (
+      entry.conditions[0] ??
+      entry.permissions[0] ??
+      entry.assignments[0] ??
+      null
+    );
+  }
+
+  /** 对照栏选中态与定位共用：返回锚点的同时记录高亮字段。 */
+  const fieldRailSelected = ref<null | string>(null);
+
+  function selectField(field: string): null | string {
+    fieldRailSelected.value = field;
+    return usageAnchorStepId(field);
+  }
+
   function mapFieldReference(reference: FieldReference, target: string): void {
     if (!target || target === reference.field) return;
     commit(
@@ -123,10 +143,7 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
   /** 节点/分支名称回显，供失效清单展示定位信息。 */
   function describeReference(reference: FieldReference): string {
     const step = findStep(document.value.steps, reference.stepId);
-    const stepName =
-      step?.kind === 'branch'
-        ? step.name?.trim() || reference.stepId
-        : step?.name?.trim() || reference.stepId;
+    const stepName = step?.name?.trim() || reference.stepId;
     if (!reference.branchId) return stepName;
     const branch = findBranchById(document.value.steps, reference.branchId);
     const branchName = branch?.name?.trim();
@@ -135,8 +152,11 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
 
   return {
     describeReference,
+    fieldRailSelected,
     fieldUsage,
     mappingCandidates,
+    selectField,
+    usageAnchorStepId,
     removeAllFieldReferences,
     removeFieldReference,
     mapFieldReference,

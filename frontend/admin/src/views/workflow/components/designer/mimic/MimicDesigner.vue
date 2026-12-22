@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MimicDesignerProps } from './composables/use-mimic-designer';
 
-import { provide, reactive, ref } from 'vue';
+import { provide, reactive } from 'vue';
 
 import { Alert, Button, Drawer, Modal, Spin } from 'antdv-next';
 
@@ -37,8 +37,6 @@ const designer = useMimicDesigner(props, emit);
 provide(FLOW_EDITOR_KEY, designer.editorContext);
 
 const d = reactive(designer);
-/** WP4：对照侧栏当前选中字段，用于高亮与定位。 */
-const selectedFieldPath = ref<null | string>(null);
 </script>
 
 <template>
@@ -170,9 +168,9 @@ const selectedFieldPath = ref<null | string>(null);
             <FlowReferenceRail
               :descriptors="d.fieldDescriptors"
               :is-desktop="d.isDesktop"
-              :selected="selectedFieldPath"
+              :selected="d.fieldRailSelected"
               :usage="d.fieldUsage"
-              @select="selectedFieldPath = $event"
+              @select="d.locateFieldReference"
             />
             <aside
               v-if="d.isDesktop"

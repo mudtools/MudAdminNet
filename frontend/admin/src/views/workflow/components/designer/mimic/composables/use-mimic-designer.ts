@@ -148,6 +148,12 @@ export function useMimicDesigner(
     overlays.locateTarget(reference);
   }
 
+  /** 对照栏点击字段：高亮并定位到首个引用它的节点（WP4 验收项）。 */
+  function locateFieldReference(field: string) {
+    const stepId = fieldReferences.selectField(field);
+    if (stepId) overlays.locateTarget({ stepId });
+  }
+
   const persistence = useFlowPersistence({
     activeDraftKey: definition.activeDraftKey,
     activeTab: ui.activeTab,
@@ -316,6 +322,7 @@ export function useMimicDesigner(
     editorContext,
     handlePublish,
     lastSavedAt,
+    locateFieldReference,
     locateStaleReference,
     loadFailed,
     redo,

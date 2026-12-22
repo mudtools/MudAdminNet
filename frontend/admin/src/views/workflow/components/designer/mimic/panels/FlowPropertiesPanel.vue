@@ -342,10 +342,11 @@ watch(
       ) {
         return;
       }
+      // 兜底同样排除已失效版本：全失效时保持空选择，由用户从下拉里显式处理。
       const preferred =
         versions.find((item) => item.isPublish === 0) ??
         versions.find((item) => item.isPublish === 1) ??
-        versions[0];
+        versions.find((item) => item.isPublish !== 9);
       if (preferred?.id) formVersionId.value = preferred.id;
     } catch {
       if (requestSeq === formVersionRequestSeq) formVersions.value = [];

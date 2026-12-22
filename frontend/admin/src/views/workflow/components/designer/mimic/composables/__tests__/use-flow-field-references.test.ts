@@ -11,6 +11,7 @@ import {
 } from '@mud/workflow/core';
 import { describe, expect, it, vi } from 'vitest';
 
+import { useFlowDocument } from '../use-flow-document';
 import { useFlowFieldReferences } from '../use-flow-field-references';
 
 function buildDocument(): FlowDocument {
@@ -142,9 +143,77 @@ describe('useFlowFieldReferences', () => {
     });
   });
 
-  it('全部删除合并为一次提交', () => {
+  it('映射赋值引用改写变量名', () => {
+    const { commit, document, references } = setup([]);
+    const target = references.staleFieldRefs.value.find(
+      (item) => item.kind === 'assignment',
+    );
+    if (!target) throw new Error('缺少赋值引用');
+
+    references.mapFieldReference(target, 'amount');
+
+    expect(commit).toHaveBeenCalledWith(expect.any(Function), {
+      historyKey: 'flow.fieldRefs.map',
+    });
+    const branch = (document.value.steps[0] as any).branches[0];
+    expect(branch.assignments[0].variable).toBe('amount');
+    expect(branch.assignments).toHaveLength(1);
+  });
+
+  it('删除赋值引用移除整条并记录独立历史键', () => {
+    const { commit, document, references } = setup([]);
+    const target = references.staleFieldRefs.value.find(
+      (item) => item.kind === 'assignment',
+    );
+    if (!target) throw new Error('缺少赋值引用');
+
+    references.removeFieldReference(target);
+
+    expect(commit).toHaveBeenCalledWith(expect.any(Function), {
+      historyKey: 'flow.fieldRefs.remove',
+    });
+    const branch = (document.value.steps[0] as any).branches[0];
+    expect(branch.assignments).toEqual([]);
+  });
+
+  it('点击字段给出首个引用节点作为定位锚点并记录选中态', () => {
+    const { references } = setup([amountField]);
+    expect(references.selectField('amount')).toBe('decision');
+    expect(references.fieldRailSelected.value).toBe('amount');
+    // 无条件引用时退到权限节点；无引用返回 null
+    expect(references.selectField('days')).toBe('approval-1');
+    expect(references.usageAnchorStepId('unknown')).toBeNull();
+  });
+
+  it('修复提交可经历史栈一步撤销', () => {
+    const flow = useFlowDocument(buildDocument());
+    const references = useFlowFieldReferences({
+      commit: flow.commit,
+      document: flow.document,
+      fieldDescriptors: ref([]),
+    });
+    const target = references.staleFieldRefs.value.find(
+      (item) => item.kind === 'condition',
+    );
+    if (!target) throw new Error('缺少条件引用');
+
+    references.removeFieldReference(target);
+    expect(
+      ((flow.document.value.steps[0] as any).branches[0] as any).condition,
+    ).toBe('');
+
+    flow.undo();
+    expect(
+      ((flow.document.value.steps[0] as any).branches[0] as any).condition,
+    ).toContain('formData.amount');
+  });
+
+  it('全部删除合并为一次提交且使用批量历史键', () => {
     const { commit, references } = setup([amountField]);
     references.removeAllFieldReferences(references.staleFieldRefs.value);
     expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledWith(expect.any(Function), {
+      historyKey: 'flow.fieldRefs.remove-all',
+    });
   });
 });

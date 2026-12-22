@@ -1,7 +1,10 @@
+using System.Globalization;
+
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application;
@@ -10,6 +13,7 @@ using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using NSubstitute;
@@ -182,6 +186,117 @@ public sealed class FlowDefinitionCommandRevisionTests
         Assert.Contains("表单库", error.Message, StringComparison.Ordinal);
         await repository.DidNotReceive().UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>());
         await repository.DidNotReceive().DeleteNodesAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 设计器保存_仅回传表单引用时完成绑定且不产生草稿()
+    {
+        const long formId = 7101;
+        var schema = "{\"rule\":[]}";
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(Definition("leave", 0)));
+        repository.UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(true));
+        var forms = Substitute.For<IFlowFormRepository>();
+        forms.GetForUpdateAsync(formId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowForm?>(new FlowForm { Id = formId, FormType = FlowForm.TypeInternal }));
+        forms.GetVersionAsync(7101, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowFormVersionRecord?>(new FlowFormVersionRecord
+            {
+                Id = 7101, FormId = formId, FormContent = schema
+            }));
+        var (nodes, skips) = FlowSkeleton.Build(DefinitionId);
+        var handler = new SaveDesignerDefinitionCommandHandler(repository,
+            Substitute.For<IWorkflowDefinitionSemanticValidator>(),
+            new WorkflowSubProcessGraphValidator(repository),
+            new WorkflowDesignerFormService(forms, []),
+            AdminUser(), TimeProvider.System);
+
+        var result = await handler.Handle(new SaveDesignerDefinitionCommand(new DesignerSaveBo
+        {
+            ExpectedRevision = "0",
+            Definition = ToDesignerJson(nodes, skips, DefinitionId, "leave"),
+            Form = new DesignerSaveFormBo
+            {
+                Mode = "ONLINE",
+                FormId = formId.ToString(CultureInfo.InvariantCulture),
+                FormVersionId = "7101",
+                ExpectedFormContentHash = WorkflowFormContentHash.Compute(schema)
+            }
+        }), CancellationToken.None);
+
+        Assert.Equal("ONLINE", result.FormBinding?.Kind);
+        Assert.Equal(formId.ToString(CultureInfo.InvariantCulture), result.FormBinding?.FormId);
+        Assert.Equal("7101", result.FormBinding?.FormVersionId);
+        Assert.Equal(WorkflowFormContentHash.Compute(schema), result.FormContentHash);
+        await forms.DidNotReceive().AddAsync(Arg.Any<FlowForm>(), Arg.Any<FlowFormVersionRecord>(),
+            Arg.Any<CancellationToken>());
+        await forms.DidNotReceive().AddVersionAsync(Arg.Any<FlowFormVersionRecord>(), Arg.Any<CancellationToken>());
+        await forms.DidNotReceive().SaveVersionContentAsync(Arg.Any<FlowFormVersionRecord>(), Arg.Any<string>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 设计器保存_无表单引用携带结构时创建首个草稿版本()
+    {
+        const string schema =
+            "{\"schemaVersion\":1,\"engine\":\"form-create\",\"engineVersion\":\"3.3.6\",\"rule\":[],\"option\":{}}";
+        var repository = Substitute.For<IFlowDefinitionRepository>();
+        repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<FlowDefinition?>(Definition("leave", 0)));
+        repository.UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(true));
+        IReadOnlyList<FlowNode>? savedNodes = null;
+        repository.AddNodesAsync(Arg.Any<IReadOnlyList<FlowNode>>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                savedNodes = call.Arg<IReadOnlyList<FlowNode>>();
+                return Task.CompletedTask;
+            });
+        var forms = Substitute.For<IFlowFormRepository>();
+        forms.FormCodeExistsAsync("designer_form", null, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(false));
+        FlowFormVersionRecord? addedVersion = null;
+        forms.AddAsync(Arg.Any<FlowForm>(), Arg.Any<FlowFormVersionRecord>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                // 持久化层雪花算法会同时回填表头与版本主键
+                call.Arg<FlowForm>().Id = 9101;
+                addedVersion = call.Arg<FlowFormVersionRecord>();
+                addedVersion.Id = 7102;
+                return Task.CompletedTask;
+            });
+        var (nodes, skips) = FlowSkeleton.Build(DefinitionId);
+        var handler = new SaveDesignerDefinitionCommandHandler(repository,
+            Substitute.For<IWorkflowDefinitionSemanticValidator>(),
+            new WorkflowSubProcessGraphValidator(repository),
+            new WorkflowDesignerFormService(forms, []),
+            AdminUser(), TimeProvider.System);
+
+        var result = await handler.Handle(new SaveDesignerDefinitionCommand(new DesignerSaveBo
+        {
+            ExpectedRevision = "0",
+            Definition = ToDesignerJson(nodes, skips, DefinitionId, "leave"),
+            Form = new DesignerSaveFormBo
+            {
+                Mode = "ONLINE",
+                Schema = schema,
+                FormCode = "designer_form",
+                FormName = "设计器表单"
+            }
+        }), CancellationToken.None);
+
+        Assert.NotNull(addedVersion);
+        Assert.True(addedVersion!.IsDraft());
+        Assert.Equal(schema, addedVersion.FormContent);
+        Assert.Equal("ONLINE", result.FormBinding?.Kind);
+        Assert.Equal("9101", result.FormBinding?.FormId);
+        Assert.Equal("7102", result.FormBinding?.FormVersionId);
+        var apply = savedNodes?.Single(node => node.NodeCode == FlowSkeleton.ApplyCode);
+        var bindingJson = apply?.FormBinding ?? string.Empty;
+        Assert.Contains("\"formId\":9101", bindingJson, StringComparison.Ordinal);
+        Assert.Contains("\"formVersionId\":7102", bindingJson, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -383,6 +498,13 @@ public sealed class FlowDefinitionCommandRevisionTests
             }).ToList()
         }).ToList()
     };
+
+    private static ICurrentUser AdminUser()
+    {
+        var user = Substitute.For<ICurrentUser>();
+        user.LoginUser.Returns(new LoginUser { UserId = SystemConstants.SuperAdminUserId });
+        return user;
+    }
 
     private static FlowDefinition Definition(string flowCode, long revision) => new()
     {
