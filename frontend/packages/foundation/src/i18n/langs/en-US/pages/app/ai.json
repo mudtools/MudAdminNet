@@ -142,7 +142,11 @@
   "citation": {
     "title": "Citation Snippet",
     "meta": "{knowledge} · {file} · Chunk {chunk}",
+    "score": "Relevance",
+    "openFile": "Open Original",
     "openSource": "View Original",
+    "sourceFailed": "Failed to load the original. Please try again later.",
+    "sourcePreview": "Original Preview",
     "copySnippet": "Copy Snippet"
   },
   "knowledge": {

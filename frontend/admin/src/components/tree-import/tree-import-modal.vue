@@ -50,7 +50,8 @@ const importing = ref(false);
 const fileInput = ref<HTMLInputElement>();
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-let textRequestId = 0;
+/** 单调递增的解析请求号：任何输入变化都会作废旧响应，避免旧预览覆盖新结果 */
+let parseRequestId = 0;
 
 const { exportBlob: exportTemplate, exportLoading: templateLoading } =
   useBlobExport(() => props.api.downloadTemplate());
@@ -103,8 +104,9 @@ const errorColumns = computed(() => {
     },
   ];
   if (activeTab.value === 'text') {
+    // 原始列用独立 dataIndex，避免与「行号」列重复绑定 rowNumber
     columns.push({
-      dataIndex: 'rowNumber',
+      dataIndex: 'raw',
       key: 'raw',
       title: $t('pages.common.treeImport.rawRow'),
     });
@@ -124,7 +126,7 @@ function resetState() {
   fileName.value = '';
   text.value = '';
   preview.value = null;
-  textRequestId += 1;
+  parseRequestId += 1;
   if (debounceTimer !== undefined) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
@@ -137,8 +139,18 @@ function handleFileChange(event: Event) {
   file.value = selected;
   fileName.value = selected?.name ?? '';
   preview.value = null;
+  invalidatePendingParse();
   // 允许重新选择同一个文件
   input.value = '';
+}
+
+/** 作废旧解析请求与待触发的防抖任务 */
+function invalidatePendingParse() {
+  parseRequestId += 1;
+  if (debounceTimer !== undefined) {
+    clearTimeout(debounceTimer);
+    debounceTimer = undefined;
+  }
 }
 
 async function parseExcel() {
@@ -149,36 +161,35 @@ async function parseExcel() {
   await runParse(() => props.api.parseExcel(file.value as File));
 }
 
-// 文本通道要求边输入边出预览（防抖后调用），空文本直接清空
+// 文本通道要求边输入边出预览（防抖后调用）：输入变化立即清空旧预览并作废旧请求
 watch(text, () => {
-  if (debounceTimer !== undefined) {
-    clearTimeout(debounceTimer);
-  }
+  invalidatePendingParse();
+  preview.value = null;
   if (!text.value.trim()) {
-    textRequestId += 1;
-    preview.value = null;
     return;
   }
-  const requestId = ++textRequestId;
+  const requestId = parseRequestId;
   debounceTimer = setTimeout(() => {
     debounceTimer = undefined;
     void runParse(() => props.api.parseText(text.value), requestId);
   }, 400);
 });
 
-// 切换通道后旧预览不再对应当前输入，直接清空
+// 切换通道后旧预览不再对应当前输入，直接清空并丢弃在途响应
 watch(activeTab, () => {
+  invalidatePendingParse();
   preview.value = null;
 });
 
 async function runParse(
   task: () => Promise<TreeImportPreviewVo>,
-  requestId = 0,
+  requestId = ++parseRequestId,
 ) {
   parsing.value = true;
   try {
     const result = await task();
-    if (requestId && requestId !== textRequestId) {
+    // 仅最新请求可以写入预览，避免旧响应覆盖新结果
+    if (requestId !== parseRequestId) {
       return;
     }
     preview.value = result;
@@ -258,7 +269,8 @@ function buildErrorCsv() {
     }
     return cells.map(escapeCsvCell).join(',');
   });
-  return `\uFEFF${[header.join(','), ...lines].join('\n')}`;
+  // 表头同样可能含分隔符/引号（如英文文案），逐格转义
+  return `\uFEFF${[header.map(escapeCsvCell).join(','), ...lines].join('\n')}`;
 }
 
 function handleDownloadErrors() {

@@ -1,4 +1,4 @@
-/** PDF 页内命中定位框样式（PRD-25 §4.6.2）。 */
+/** PDF 页内命中定位框样式。 */
 export interface PdfFocusPoint {
   left: number;
   top: number;

@@ -9,7 +9,6 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Excel;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.TreeImport;
 
 namespace MudAdmin.Application.System;
@@ -103,6 +102,14 @@ public sealed class SysDeptTreeImportHandler(
         using var stream = new MemoryStream(content);
         var parsed = importer.Import<SysDeptImportRowVo>(stream);
 
+        // 超限在规划前直接拒绝：错误带首个超限量行号，预览仍可渲染错误明细
+        var limitError = TreeImportRowGuard.Check(parsed.Rows.Select(static row => row.RowNumber)
+            .Concat(parsed.Errors.Select(static item => item.RowNumber)));
+        if (limitError is not null)
+        {
+            return ([], [], [limitError], parsed.Total);
+        }
+
         var errors = parsed.Errors
             .Select(item => new TreeImportPlanError(item.RowNumber, MapExcelErrorCode(item.Column), item.ToString()))
             .ToList();
@@ -111,7 +118,6 @@ public sealed class SysDeptTreeImportHandler(
         var rows = new Dictionary<int, SysDeptImportRowVo>();
         foreach (var row in parsed.Rows)
         {
-            var rowErrors = new List<TreeImportPlanError>();
             if (!TreeImportParser.TryParsePath(row.Path, TreeImportLimits.MaxDepth, SysDept.MaxDeptNameLength,
                     out var segments, out var error))
             {
@@ -119,7 +125,7 @@ public sealed class SysDeptTreeImportHandler(
                 continue;
             }
 
-            rowErrors.AddRange(ValidateOptionalFields(row));
+            var rowErrors = ValidateOptionalFields(row).ToList();
             if (rowErrors.Count > 0)
             {
                 errors.AddRange(rowErrors);
@@ -130,15 +136,20 @@ public sealed class SysDeptTreeImportHandler(
             inputs.Add(new TreeImportInput(row.RowNumber, segments, row.Order));
         }
 
-        EnsureWithinRowLimit(parsed.Rows.Count);
-        return (inputs, rows, errors, parsed.Rows.Count);
+        return (inputs, rows, errors, parsed.Total);
     }
 
     private static (IReadOnlyList<TreeImportInput> Inputs, Dictionary<int, SysDeptImportRowVo> Rows,
         List<TreeImportPlanError> Errors, int Total) ParseText(string text)
     {
         var (inputs, errors) = TreeImportParser.ParseText(text, TreeImportLimits.MaxDepth, SysDept.MaxDeptNameLength);
-        EnsureWithinRowLimit(inputs.Count + errors.Count);
+        var limitError = TreeImportRowGuard.Check(inputs.Select(static input => input.RowNumber)
+            .Concat(errors.Select(static error => error.RowNumber)));
+        if (limitError is not null)
+        {
+            return ([], [], [limitError], inputs.Count + errors.Count);
+        }
+
         return (inputs, [], errors.ToList(), inputs.Count + errors.Count);
     }
 
@@ -166,27 +177,14 @@ public sealed class SysDeptTreeImportHandler(
     private static TreeImportPlanError TooLong(int rowNumber, string field, int max)
         => new(rowNumber, TreeImportErrorCodes.FieldTooLong, $"{field}长度不能超过 {max} 个字符");
 
-    /// <summary>单批行数上限：超出直接拒绝，避免大事务（Excel 适配器的 5000 行上限不是本场景口径）。</summary>
-    private static void EnsureWithinRowLimit(int total)
-    {
-        if (total > TreeImportLimits.MaxRows)
-        {
-            throw new ServiceException($"单次导入不能超过 {TreeImportLimits.MaxRows} 行，请拆分后重试");
-        }
-    }
-
     private async Task<TreeImportPreviewVo> BuildPreviewAsync(IReadOnlyList<TreeImportInput> inputs,
         IReadOnlyList<TreeImportPlanError> parseErrors, int total, CancellationToken ct)
     {
         var plan = await PlanAsync(inputs, ct);
-        var errors = Merge(parseErrors, plan.Errors);
+        var errors = TreeImportVoBuilder.Merge(parseErrors, plan.Errors);
 
-        return new TreeImportPreviewVo
-        {
-            TotalRows = total,
-            ValidRows = plan.Nodes.Count,
-            ErrorCount = errors.Count,
-            Nodes = plan.Nodes.Select(node => new TreeNodeDraftVo
+        return TreeImportVoBuilder.Preview(total, plan.Nodes.Count, errors,
+            plan.Nodes.Select(node => new TreeNodeDraftVo
             {
                 RowNumber = node.RowNumber,
                 Path = node.Path,
@@ -194,9 +192,7 @@ public sealed class SysDeptTreeImportHandler(
                 Depth = node.Depth,
                 Order = node.Order,
                 IsSupplement = node.Kind == TreeImportNodeKind.Supplement
-            }).ToList(),
-            Errors = ToErrorVos(errors)
-        };
+            }).ToList());
     }
 
     private async ValueTask<TreeImportResultVo> ImportAsync(IReadOnlyList<TreeImportInput> inputs,
@@ -208,10 +204,10 @@ public sealed class SysDeptTreeImportHandler(
             existing.Select(item => new TreeImportNode(item.DeptId, item.ParentId, item.DeptName)).ToList(),
             TreeImportLimits.MaxDepth);
 
-        var errors = Merge(parseErrors, plan.Errors);
+        var errors = TreeImportVoBuilder.Merge(parseErrors, plan.Errors);
         if (errors.Count > 0)
         {
-            return Failure(total, errors);
+            return TreeImportVoBuilder.Failure(total, errors);
         }
 
         var deptById = existing.ToDictionary(static item => item.DeptId);
@@ -226,7 +222,7 @@ public sealed class SysDeptTreeImportHandler(
         for (var index = 0; index < plan.Nodes.Count; index++)
         {
             var node = plan.Nodes[index];
-            var parentKey = ParentPathKey(node.PathKey);
+            var parentKey = TreeImportVoBuilder.ParentPathKey(node.PathKey);
             if (parentKey.Length == 0)
             {
                 parentKeys[index] = string.Empty;
@@ -250,30 +246,36 @@ public sealed class SysDeptTreeImportHandler(
             }
         }
 
-        foreach (var parentId in plannedParentIds.Distinct())
+        // 每个父级只校验一次，但错误必须落到引用它的首个节点行号上（同父多行只报一行，避免重复刷屏）。
+        // parentId 为 0 表示挂到根下；负数是本批新建父级的临时主键，随本批落库不单独判可见性。
+        var parentRowNumbers = new Dictionary<long, int>();
+        for (var index = 0; index < plan.Nodes.Count; index++)
         {
-            // 批次内新建的父级随本批一起落库，其可见性由更上层祖先决定，不做单独判定
-            if (parentId < 0)
+            var parentId = plannedParentIds[index];
+            if (parentId >= 0)
             {
-                continue;
+                parentRowNumbers.TryAdd(parentId, plan.Nodes[index].RowNumber);
             }
+        }
 
+        foreach (var (parentId, rowNumber) in parentRowNumbers)
+        {
             if (parentId != 0 && deptById.GetValueOrDefault(parentId) is { Status: not null } parent
                 && parent.Status != SystemConstants.Normal)
             {
-                errors.Add(new TreeImportPlanError(0, TreeImportErrorCodes.ParentDisabled,
+                errors.Add(new TreeImportPlanError(rowNumber, TreeImportErrorCodes.ParentDisabled,
                     $"上级部门'{parent.DeptName}'已停用，不允许新增子部门"));
             }
             else if (!currentUser.IsAdmin && !await repository.IsVisibleAsync(parentId, ct))
             {
-                errors.Add(new TreeImportPlanError(0, TreeImportErrorCodes.DataScopeDenied,
+                errors.Add(new TreeImportPlanError(rowNumber, TreeImportErrorCodes.DataScopeDenied,
                     $"没有权限在部门 {parentId} 下新增子部门"));
             }
         }
 
         if (errors.Count > 0)
         {
-            return Failure(total, errors);
+            return TreeImportVoBuilder.Failure(total, errors);
         }
 
         // 第二遍：按深度升序落库（父级先写，子级从 idByPath 取到刚回填的真实主键）
@@ -301,14 +303,7 @@ public sealed class SysDeptTreeImportHandler(
         }
 
         await cache.IncrementAsync(CacheConstants.DeptScopeVersionKey, ct: ct);
-        return new TreeImportResultVo
-        {
-            TotalRows = total,
-            SuccessRows = plan.Nodes.Count,
-            ErrorCount = 0,
-            Success = true,
-            Errors = []
-        };
+        return TreeImportVoBuilder.Success(total, plan.Nodes.Count);
     }
 
     private async Task<TreeImportPlan> PlanAsync(IReadOnlyList<TreeImportInput> inputs, CancellationToken ct)
@@ -319,16 +314,10 @@ public sealed class SysDeptTreeImportHandler(
             TreeImportLimits.MaxDepth);
     }
 
-    private static string ParentPathKey(string pathKey)
-    {
-        var separator = pathKey.LastIndexOf(TreeImportParser.Separator);
-        return separator < 0 ? string.Empty : pathKey[..separator];
-    }
-
     private static string? ParentAncestors(string pathKey, Dictionary<string, string?> ancestorsByPath,
         long parentId, Dictionary<long, SysDept> deptById)
     {
-        var parentKey = ParentPathKey(pathKey);
+        var parentKey = TreeImportVoBuilder.ParentPathKey(pathKey);
         if (parentKey.Length == 0)
         {
             return SystemConstants.RootDeptAncestors;
@@ -341,31 +330,6 @@ public sealed class SysDeptTreeImportHandler(
 
         return deptById.GetValueOrDefault(parentId)?.Ancestors;
     }
-
-    private static List<TreeImportPlanError> Merge(IReadOnlyList<TreeImportPlanError> first,
-        IReadOnlyList<TreeImportPlanError> second)
-        => first.Concat(second)
-            .OrderBy(static item => item.RowNumber)
-            .ThenBy(static item => item.Code)
-            .ToList();
-
-    private static List<TreeImportErrorVo> ToErrorVos(List<TreeImportPlanError> errors)
-        => errors.Select(item => new TreeImportErrorVo
-        {
-            RowNumber = item.RowNumber,
-            Code = item.Code,
-            Message = item.Message
-        }).ToList();
-
-    private static TreeImportResultVo Failure(int total, List<TreeImportPlanError> errors)
-        => new()
-        {
-            TotalRows = total,
-            SuccessRows = 0,
-            ErrorCount = errors.Count,
-            Success = false,
-            Errors = ToErrorVos(errors)
-        };
 
     private static string MapExcelErrorCode(string? column) => column switch
     {

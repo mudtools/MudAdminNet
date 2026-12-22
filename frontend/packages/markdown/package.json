@@ -19,6 +19,7 @@
     "./style.css": "./src/vue/markdown.css"
   },
   "dependencies": {
+    "@mud/contracts": "workspace:*",
     "dompurify": "catalog:",
     "markdown-it": "catalog:",
     "mermaid": "catalog:",

@@ -51,7 +51,6 @@ public sealed class DocumentController(
         ["填写说明", ""],
         ["节点路径", "必填，用 / 分隔层级；根级只写名称"],
         ["自动补齐", "中间层未填写时按名称自动创建"],
-        ["【补】标记", "段名以【补】开头表示该节点已存在，仅作为路径锚点，不重复创建"],
         ["分类编码", "选填，留空自动生成（预览中回显）；全局唯一且忽略大小写"],
         ["排序", "选填，整数，同父下升序；留空按填写顺序自动编号"],
         ["颜色/图标/描述", "选填，长度上限 32 / 100 / 500"],
@@ -234,8 +233,6 @@ public sealed class DocumentController(
     /// <summary>下载文档分类树导入模板（GET /document/category/import/template）</summary>
     [HttpGet("category/import/template")]
     [RequirePermission("document:category:add")]
-    [OperLog("导出文档分类导入模板", BusinessType.Export, Action = "导出", Target = "文档分类",
-        IsSaveResponseData = false)]
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
     {
         var content = await excelExporter.ExportSheetsAsync(
@@ -250,8 +247,6 @@ public sealed class DocumentController(
     /// <summary>导出当前分类树为导入底稿（GET /document/category/import/tree-template；可直接改后回传）</summary>
     [HttpGet("category/import/tree-template")]
     [RequirePermission("document:category:add")]
-    [OperLog("导出文档分类树底稿", BusinessType.Export, Action = "导出", Target = "文档分类",
-        IsSaveResponseData = false)]
     public async Task<FileContentResult> TreeTemplate(CancellationToken ct)
     {
         var tree = await mediator.Send(new GetCategoryTreeQuery(), ct);
@@ -286,7 +281,6 @@ public sealed class DocumentController(
     /// <summary>解析文档分类导入文件（POST /document/category/import/parse；只预览不落库）</summary>
     [HttpPost("category/import/parse")]
     [RequirePermission("document:category:add")]
-    [OperLog("解析文档分类导入文件", BusinessType.Import, Action = "解析", Target = "文档分类")]
     public async Task<R<TreeImportPreviewVo>> Parse(IFormFile? file, CancellationToken ct)
     {
         var content = await ReadImportFileAsync(file, ct);
@@ -296,7 +290,6 @@ public sealed class DocumentController(
     /// <summary>解析文本粘贴的分类路径（POST /document/category/import/parse-text）</summary>
     [HttpPost("category/import/parse-text")]
     [RequirePermission("document:category:add")]
-    [OperLog("解析文档分类路径文本", BusinessType.Import, Action = "解析", Target = "文档分类")]
     public async Task<R<TreeImportPreviewVo>> ParseText([FromBody] TreeImportTextBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new PreviewDocumentCategoryImportTextCommand(body.Text), ct));
 

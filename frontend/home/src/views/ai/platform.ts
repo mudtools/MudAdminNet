@@ -36,11 +36,16 @@ export function useBizAiPlatform(): AiDialogPlatform {
     });
   }
 
-  async function downloadCitation(citation: AiChatCitation) {
-    const blob = await runtime.http.get<Blob>(
+  /** 读取原文二进制：下载与对话引用内嵌查看器共用同一条链路 */
+  async function loadCitationBlob(citation: AiChatCitation) {
+    return runtime.http.get<Blob>(
       aiKnowledgeContentPath(citation.knowledgeId, citation.documentId),
       { isTransformResponse: false, responseType: 'blob' },
     );
+  }
+
+  async function downloadCitation(citation: AiChatCitation) {
+    const blob = await loadCitationBlob(citation);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -129,7 +134,7 @@ export function useBizAiPlatform(): AiDialogPlatform {
     downloadCitation,
     // 生成文档后跳「我的文档」，形成保存 → 查看的闭环
     openDocumentCenter: () => void router.push('/document/mine'),
-    // 无原文读取权限时只展示引用片段，不提供跳转定位（需求 06 FR-4 口径）
-    ...(canReadKnowledge() ? { openCitationSource } : {}),
+    // 无原文读取权限时只展示引用片段，不提供跳转定位与内嵌查看（需求 06 FR-4 口径）
+    ...(canReadKnowledge() ? { loadCitationBlob, openCitationSource } : {}),
   };
 }

@@ -35,8 +35,16 @@ vi.mock('@mud/ui/business', async () => {
       },
     }),
     SearchForm: defineComponent({
-      setup() {
-        return () => h('form');
+      props: {
+        advancedMode: { default: 'inline', type: String },
+        variant: { default: 'card', type: String },
+      },
+      setup(props) {
+        return () =>
+          h('form', {
+            'data-advanced-mode': props.advancedMode,
+            'data-variant': props.variant,
+          });
       },
     }),
   };
@@ -122,7 +130,10 @@ describe('工作流任务业务表单', () => {
     const root = await mountView(vi.fn(() => true));
     await nextTick();
 
-    expect(root.querySelector('header form')).not.toBeNull();
+    const form = root.querySelector('header form');
+    expect(form).not.toBeNull();
+    expect(form?.getAttribute('data-advanced-mode')).toBe('popover');
+    expect(form?.getAttribute('data-variant')).toBe('plain');
     expect(root.querySelector('main form')).toBeNull();
   });
 

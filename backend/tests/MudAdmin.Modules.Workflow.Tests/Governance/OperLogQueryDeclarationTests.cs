@@ -17,6 +17,18 @@ public class OperLogQueryDeclarationTests
 {
     private static readonly string[] QueryMethods = ["GET", "HEAD"];
 
+    /// <summary>
+    /// 查询豁免清单（键 = 控制器.动作，理由必须写清楚）。
+    /// 树形批量导入的模板下载/底稿导出是准备阶段的工具型下载，不改变业务状态；
+    /// 确认导入（Import）仍按写操作逐次留痕。
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> QueryExemptions =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["FlowCategoryController.ImportTemplate"] = "导入模板下载为工具型下载，不记审计流",
+            ["FlowCategoryController.TreeTemplate"] = "分类树底稿导出为工具型下载，不记审计流",
+        };
+
     [Theory]
     [InlineData(nameof(FlowDesignerController.SaveJson))]
     [InlineData(nameof(FlowDesignerController.ExecuteHandle))]
@@ -97,6 +109,11 @@ public class OperLogQueryDeclarationTests
                     continue;
                 }
 
+                if (QueryExemptions.ContainsKey($"{controller.Name}.{method.Name}"))
+                {
+                    continue;
+                }
+
                 var attribute = method.GetCustomAttributes<OperLogAttribute>(true).FirstOrDefault();
                 if (attribute is null)
                 {
@@ -123,5 +140,24 @@ public class OperLogQueryDeclarationTests
 
         Assert.True(violations.Count == 0,
             "工作流查询操作日志声明不完整：\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void 查询豁免清单不得引用不存在的查询操作()
+    {
+        var assembly = typeof(WorkflowApiModule).Assembly;
+        var actual = assembly.GetTypes()
+            .Where(static type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type))
+            .SelectMany(controller => controller.GetMethods(BindingFlags.Public | BindingFlags.Instance
+                                                          | BindingFlags.DeclaredOnly))
+            .Where(method => method.GetCustomAttributes<HttpMethodAttribute>(true)
+                .SelectMany(attribute => attribute.HttpMethods)
+                .Any(httpMethod => QueryMethods.Contains(httpMethod, StringComparer.OrdinalIgnoreCase)))
+            .Select(method => $"{method.DeclaringType?.Name}.{method.Name}")
+            .ToHashSet(StringComparer.Ordinal);
+
+        var stale = QueryExemptions.Keys.Where(key => !actual.Contains(key)).ToArray();
+        Assert.True(stale.Length == 0,
+            "查询日志豁免清单已失效（对应端点不存在或已不是查询操作），请清理：\n" + string.Join("\n", stale));
     }
 }

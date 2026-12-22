@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolvePdfMarkerStyle } from './pdf-marker';
+import { resolvePdfMarkerStyle } from '../pdf-marker';
 
 describe('resolvePdfMarkerStyle', () => {
   it('无命中坐标时不画定位框', () => {

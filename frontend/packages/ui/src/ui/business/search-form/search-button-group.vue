@@ -2,7 +2,7 @@
 import { ChevronDown } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 
-withDefaults(defineProps<{ collapsible?: boolean }>(), {
+withDefaults(defineProps<{ collapsible?: boolean; panelId?: string }>(), {
   collapsible: false,
 });
 
@@ -25,7 +25,13 @@ const collapsed = defineModel<boolean>('collapsed', { default: false });
       {{ $t('common.reset') }}
     </a-button>
 
-    <a-button v-if="collapsible" type="link" @click="collapsed = !collapsed">
+    <a-button
+      v-if="collapsible"
+      :aria-controls="panelId"
+      :aria-expanded="!collapsed"
+      type="link"
+      @click="collapsed = !collapsed"
+    >
       {{ collapsed ? $t('pages.common.expand') : $t('pages.common.collapse') }}
       <ChevronDown
         class="size-4 transition-transform"

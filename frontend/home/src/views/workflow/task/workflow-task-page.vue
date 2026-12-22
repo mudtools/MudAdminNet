@@ -129,7 +129,7 @@ function handleSubmit(
       <template #filters="{ draft, reset, search }">
         <Teleport v-if="filtersHost" :to="filtersHost">
           <SearchForm
-            class="[&_.search-advanced]:grid-cols-1"
+            advanced-mode="popover"
             compact
             :fields="fields"
             variant="plain"

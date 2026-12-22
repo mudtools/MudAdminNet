@@ -6,7 +6,6 @@ using MudAdmin.Api.Contracts.TreeImport;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Excel;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.TreeImport;
 
 namespace MudAdmin.Modules.Workflow.Application.Definitions;
@@ -92,6 +91,14 @@ public sealed class FlowCategoryTreeImportHandler(
             .Select(item => new TreeImportPlanError(item.RowNumber, MapExcelErrorCode(item.Column), item.ToString()))
             .ToList();
 
+        // 超限在规划前直接拒绝：错误带首个超限量行号，预览仍可渲染错误明细
+        var limitError = TreeImportRowGuard.Check(parsed.Rows.Select(static row => row.RowNumber)
+            .Concat(parsed.Errors.Select(static item => item.RowNumber)));
+        if (limitError is not null)
+        {
+            return ([], [limitError], parsed.Total);
+        }
+
         var inputs = new List<TreeImportInput>();
         foreach (var row in parsed.Rows)
         {
@@ -105,8 +112,7 @@ public sealed class FlowCategoryTreeImportHandler(
             inputs.Add(new TreeImportInput(row.RowNumber, segments, row.Order));
         }
 
-        EnsureWithinRowLimit(inputs.Count + errors.Count);
-        return (inputs, errors, inputs.Count + errors.Count);
+        return (inputs, errors, parsed.Total);
     }
 
     private static (IReadOnlyList<TreeImportInput> Inputs, List<TreeImportPlanError> Errors, int Total) ParseText(
@@ -114,17 +120,18 @@ public sealed class FlowCategoryTreeImportHandler(
     {
         var (inputs, errors) = TreeImportParser.ParseText(text, TreeImportLimits.MaxDepth,
             FlowCategory.MaxCategoryNameLength);
-        EnsureWithinRowLimit(inputs.Count + errors.Count);
-        return (inputs, errors.ToList(), inputs.Count + errors.Count);
-    }
 
-    /// <summary>单批行数上限：超出直接拒绝，避免大事务（Excel 适配器的 5000 行上限不是本场景口径）。</summary>
-    private static void EnsureWithinRowLimit(int total)
-    {
-        if (total > TreeImportLimits.MaxRows)
+        // 文本通道的行号集合 = 成功行 + 失败行，按行号去重
+        var limitError = TreeImportRowGuard.Check(
+            inputs.Select(static item => item.RowNumber).Concat(errors.Select(static item => item.RowNumber)));
+        if (limitError is not null)
         {
-            throw new ServiceException($"单次导入不能超过 {TreeImportLimits.MaxRows} 行，请拆分后重试");
+            return ([], [limitError], inputs.Select(static item => item.RowNumber)
+                .Concat(errors.Select(static item => item.RowNumber)).Distinct().Count());
         }
+
+        return (inputs, errors.ToList(), inputs.Select(static item => item.RowNumber)
+            .Concat(errors.Select(static item => item.RowNumber)).Distinct().Count());
     }
 
     private async Task<TreeImportPreviewVo> BuildPreviewAsync(IReadOnlyList<TreeImportInput> inputs,
@@ -134,14 +141,10 @@ public sealed class FlowCategoryTreeImportHandler(
         var plan = TreeImportPlanner.Plan(inputs,
             existing.Select(item => new TreeImportNode(item.CategoryId, item.ParentId, item.CategoryName)).ToList(),
             TreeImportLimits.MaxDepth);
-        var errors = Merge(parseErrors, plan.Errors);
+        var errors = TreeImportVoBuilder.Merge(parseErrors, plan.Errors);
 
-        return new TreeImportPreviewVo
-        {
-            TotalRows = total,
-            ValidRows = plan.Nodes.Count,
-            ErrorCount = errors.Count,
-            Nodes = plan.Nodes.Select(node => new TreeNodeDraftVo
+        return TreeImportVoBuilder.Preview(total, plan.Nodes.Count, errors,
+            plan.Nodes.Select(node => new TreeNodeDraftVo
             {
                 RowNumber = node.RowNumber,
                 Path = node.Path,
@@ -149,9 +152,7 @@ public sealed class FlowCategoryTreeImportHandler(
                 Depth = node.Depth,
                 Order = node.Order,
                 IsSupplement = node.Kind == TreeImportNodeKind.Supplement
-            }).ToList(),
-            Errors = ToErrorVos(errors)
-        };
+            }).ToList());
     }
 
     private async ValueTask<TreeImportResultVo> ImportAsync(IReadOnlyList<TreeImportInput> inputs,
@@ -162,10 +163,10 @@ public sealed class FlowCategoryTreeImportHandler(
             existing.Select(item => new TreeImportNode(item.CategoryId, item.ParentId, item.CategoryName)).ToList(),
             TreeImportLimits.MaxDepth);
 
-        var errors = Merge(parseErrors, plan.Errors);
+        var errors = TreeImportVoBuilder.Merge(parseErrors, plan.Errors);
         if (errors.Count > 0)
         {
-            return Failure(total, errors);
+            return TreeImportVoBuilder.Failure(total, errors);
         }
 
         var categoryById = existing.ToDictionary(static item => item.CategoryId);
@@ -184,7 +185,7 @@ public sealed class FlowCategoryTreeImportHandler(
         // 再按同样顺序落库：父级先写，子级拿到真实主键拼祖级链
         foreach (var node in plan.Nodes)
         {
-            var parentId = node.Depth == 1 ? 0 : idByPath[ParentPathKey(node.PathKey)];
+            var parentId = node.Depth == 1 ? 0 : idByPath[TreeImportVoBuilder.ParentPathKey(node.PathKey)];
             var parentAncestors = ParentAncestors(node.PathKey, ancestorsByPath, parentId, categoryById);
             await repository.PurgeDeletedAsync(parentId, node.Name, ct);
 
@@ -201,26 +202,13 @@ public sealed class FlowCategoryTreeImportHandler(
             ancestorsByPath[node.PathKey] = entity.Ancestors;
         }
 
-        return new TreeImportResultVo
-        {
-            TotalRows = total,
-            SuccessRows = plan.Nodes.Count,
-            ErrorCount = 0,
-            Success = true,
-            Errors = []
-        };
-    }
-
-    private static string ParentPathKey(string pathKey)
-    {
-        var separator = pathKey.LastIndexOf(TreeImportParser.Separator);
-        return separator < 0 ? string.Empty : pathKey[..separator];
+        return TreeImportVoBuilder.Success(total, plan.Nodes.Count);
     }
 
     private static string? ParentAncestors(string pathKey, Dictionary<string, string?> ancestorsByPath,
         long parentId, Dictionary<long, FlowCategory> categoryById)
     {
-        var parentKey = ParentPathKey(pathKey);
+        var parentKey = TreeImportVoBuilder.ParentPathKey(pathKey);
         if (parentKey.Length == 0)
         {
             return FlowCategory.RootAncestors;
@@ -233,31 +221,6 @@ public sealed class FlowCategoryTreeImportHandler(
 
         return categoryById.GetValueOrDefault(parentId)?.Ancestors;
     }
-
-    private static List<TreeImportPlanError> Merge(IReadOnlyList<TreeImportPlanError> first,
-        IReadOnlyList<TreeImportPlanError> second)
-        => first.Concat(second)
-            .OrderBy(static item => item.RowNumber)
-            .ThenBy(static item => item.Code)
-            .ToList();
-
-    private static List<TreeImportErrorVo> ToErrorVos(List<TreeImportPlanError> errors)
-        => errors.Select(item => new TreeImportErrorVo
-        {
-            RowNumber = item.RowNumber,
-            Code = item.Code,
-            Message = item.Message
-        }).ToList();
-
-    private static TreeImportResultVo Failure(int total, List<TreeImportPlanError> errors)
-        => new()
-        {
-            TotalRows = total,
-            SuccessRows = 0,
-            ErrorCount = errors.Count,
-            Success = false,
-            Errors = ToErrorVos(errors)
-        };
 
     private static string MapExcelErrorCode(string? column) => column switch
     {

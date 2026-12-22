@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { FormInstance } from 'antdv-next';
 
+import type { ComponentPublicInstance } from 'vue';
+
 import type {
   SearchField,
   SearchFormInstance,
   SearchKeywordConfig,
 } from './search-form.types';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
@@ -29,6 +31,8 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
+    /** 高级筛选展示方式：inline 行内展开；popover 首行下方浮层弹出 */
+    advancedMode?: 'inline' | 'popover';
     /** 紧凑模式：隐藏关键词标签并收窄输入框，用于窄分栏容器 */
     compact?: boolean;
     /** 高级筛选默认是否展开，默认收起 */
@@ -43,6 +47,7 @@ const props = withDefaults(
     variant?: 'card' | 'plain';
   }>(),
   {
+    advancedMode: 'inline',
     compact: false,
     labelWidth: 80,
     variant: 'card',
@@ -61,7 +66,10 @@ const emit = defineEmits<{
 const { t: $t } = useI18n();
 const resolveDictOptions = useDictOptionsResolver();
 const formRef = ref<FormInstance>();
+const rootRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
+const panelId = useId();
 const collapsed = ref(!props.defaultExpanded);
+const isPopover = computed(() => props.advancedMode === 'popover');
 
 /** 关键词字段：始终展示在首行右侧，单独于高级筛选项 */
 const keywordField = computed<null | SearchField>(() => {
@@ -146,12 +154,72 @@ async function handleSubmit() {
     return;
   }
   emit('submit', getValues());
+  if (isPopover.value) {
+    collapsed.value = true;
+  }
 }
 
 function handleReset() {
   resetFields();
   emit('reset');
 }
+
+/** 点击这些 antd 浮层内部（如日期/下拉面板）不应关闭筛选浮层 */
+const POPOVER_IGNORE_SELECTOR =
+  '.ant-picker-dropdown, .ant-select-dropdown, .ant-dropdown, .ant-popover';
+
+function resolveRootElement(): Element | null {
+  const root = rootRef.value;
+  if (!root) {
+    return null;
+  }
+  if (root instanceof HTMLElement) {
+    return root;
+  }
+  return root.$el instanceof HTMLElement ? root.$el : null;
+}
+
+function shouldKeepOpen(target: EventTarget | null): boolean {
+  if (!(target instanceof Node)) {
+    return false;
+  }
+  if (resolveRootElement()?.contains(target)) {
+    return true;
+  }
+  const element = target instanceof Element ? target : target.parentElement;
+  return Boolean(element?.closest(POPOVER_IGNORE_SELECTOR));
+}
+
+function handlePointerDown(event: PointerEvent) {
+  if (!shouldKeepOpen(event.target)) {
+    collapsed.value = true;
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    collapsed.value = true;
+  }
+}
+
+function removePopoverListeners() {
+  document.removeEventListener('pointerdown', handlePointerDown, true);
+  document.removeEventListener('keydown', handleKeydown);
+}
+
+watch(
+  () => isPopover.value && !collapsed.value,
+  (popoverOpen) => {
+    removePopoverListeners();
+    if (popoverOpen) {
+      document.addEventListener('pointerdown', handlePointerDown, true);
+      document.addEventListener('keydown', handleKeydown);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(removePopoverListeners);
 
 defineExpose<SearchFormInstance>({
   getValues,
@@ -162,7 +230,12 @@ defineExpose<SearchFormInstance>({
 </script>
 
 <template>
-  <component :is="variant === 'card' ? Card : 'div'" v-bind="cardProps">
+  <component
+    :is="variant === 'card' ? Card : 'div'"
+    ref="rootRef"
+    v-bind="cardProps"
+    :class="{ 'search-form-popover': isPopover }"
+  >
     <Form
       ref="formRef"
       :label-col="{ style: { width: `${labelWidth}px` } }"
@@ -192,13 +265,19 @@ defineExpose<SearchFormInstance>({
             v-model:collapsed="collapsed"
             class="shrink-0"
             :collapsible="canCollapse"
+            :panel-id="panelId"
             @reset="handleReset"
             @submit="handleSubmit"
           />
         </div>
       </div>
-      <!-- 高级筛选：默认收起；展开时与首行之间加浅色分隔线 -->
-      <div v-show="!collapsed" :class="tableSeachClass" class="search-advanced">
+      <!-- 高级筛选：默认收起；popover 模式挂在首行下方浮层展示 -->
+      <div
+        v-show="!collapsed"
+        :id="panelId"
+        :class="[tableSeachClass, { 'search-advanced--popover': isPopover }]"
+        class="search-advanced"
+      >
         <FormItem
           v-for="field in visibleFields"
           :key="field.name"
@@ -242,11 +321,35 @@ defineExpose<SearchFormInstance>({
 </template>
 
 <style scoped>
+.search-form-popover {
+  position: relative;
+}
+
 /* 展开的高级筛选：与首行之间留出间距并加一条浅色分隔线 */
 .search-advanced {
   padding-top: 16px;
   margin-top: 16px;
   border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+/* 浮层模式：挂在首行下方，右对齐，不改变页面/页头高度 */
+.search-advanced--popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 100;
+  grid-template-columns: minmax(0, 1fr);
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  margin-top: 0;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  background: var(--ant-color-bg-elevated, var(--ant-color-bg-container));
+  box-shadow:
+    0 6px 16px 0 rgb(0 0 0 / 8%),
+    0 3px 6px -4px rgb(0 0 0 / 12%),
+    0 9px 28px 8px rgb(0 0 0 / 5%);
 }
 
 /* 搜索栏左侧工具区：把默认描边按钮降级为轻量文本按钮，

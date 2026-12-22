@@ -5,6 +5,14 @@ import { createApp, nextTick } from 'vue';
 import AiChatView from '@/views/ai/AiChatView.vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** 测试断言用：取值失败立即抛错，替代非空断言的静默放行 */
+function must<T>(value: null | T | undefined): T {
+  if (value === null || value === undefined) {
+    throw new Error('缺少期望的 DOM/对象');
+  }
+  return value;
+}
+
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   cancelPendingAction: vi.fn(),
@@ -650,9 +658,11 @@ describe('APP AI 对话页', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('.ai-citation-detail')).not.toBeNull(),
     );
-    root
-      .querySelectorAll<HTMLButtonElement>('.ai-citation-detail__copy')[0]
-      ?.click();
+    // 操作区依次是打开原文 / 查看原文 / 复制片段，按文案定位而非顺序
+    const viewSource = [
+      ...root.querySelectorAll<HTMLButtonElement>('.ai-citation-detail__copy'),
+    ].find((btn) => btn.textContent?.includes('查看原文'));
+    must(viewSource).click();
 
     await vi.waitFor(() =>
       expect(mocks.push).toHaveBeenCalledWith({

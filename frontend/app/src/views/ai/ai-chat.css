@@ -810,6 +810,50 @@
   border-radius: var(--mud-radius-full);
 }
 
+.ai-citation-detail__copy:disabled {
+  opacity: 0.6;
+}
+
+/* 片段/原文的高亮底色与主色按钮区分开，避免与可点区域混淆 */
+.ai-citation-detail__mark {
+  color: inherit;
+  background: var(--mud-color-warning-soft);
+}
+
+.ai-citation-detail__info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.ai-citation-detail__source {
+  padding-top: var(--mud-space-3);
+  border-top: 1px solid var(--mud-color-border);
+}
+
+.ai-citation-detail__source-title {
+  margin: 0 0 var(--mud-space-2);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-tertiary);
+}
+
+.ai-citation-detail__source-text {
+  max-height: 40vh;
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--mud-font-size-sm);
+  line-height: var(--mud-line-height-relaxed);
+  white-space: pre-wrap;
+}
+
+.ai-citation-detail__error {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-danger-text);
+}
+
 .ai-save {
   display: flex;
   flex-direction: column;

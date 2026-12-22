@@ -59,6 +59,30 @@ public static class TreeImportLimits
 }
 
 /// <summary>
+/// 单批行数闸门：按去重后的来源行号判断是否超限，并把错误定位到首个超出上限的行。
+/// 文本通道的空行会被解析器忽略、Excel 中被跳过的行只在错误里登记，两者都只按真实数据行计数。
+/// </summary>
+public static class TreeImportRowGuard
+{
+    /// <summary>未超限返回 null；超限返回带行号的 TOO_MANY_ROWS 错误（不抛异常，保证预览可继续渲染）。</summary>
+    public static TreeImportPlanError? Check(IEnumerable<int> rowNumbers)
+    {
+        var ordered = rowNumbers.Where(static number => number > 0)
+            .Distinct()
+            .OrderBy(static number => number)
+            .ToList();
+        if (ordered.Count <= TreeImportLimits.MaxRows)
+        {
+            return null;
+        }
+
+        // ordered[MaxRows] 即第 MaxRows+1 个数据行的行号（0 基索引）
+        return new TreeImportPlanError(ordered[TreeImportLimits.MaxRows], TreeImportErrorCodes.TooManyRows,
+            $"单次导入不能超过 {TreeImportLimits.MaxRows} 行，请拆分后重试");
+    }
+}
+
+/// <summary>
 /// 中性树节点视图：共享内核只做路径/重名/层级判定，不感知具体实体。
 /// </summary>
 /// <param name="Id">节点主键</param>

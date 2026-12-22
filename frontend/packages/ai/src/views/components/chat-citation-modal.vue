@@ -3,11 +3,13 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 
 import { computed, ref, watch } from 'vue';
 
+import { formatCitationLocation, formatCitationScore } from '@mud/core/ai';
 import { IconifyIcon } from '@mud/ui/icons';
 import { useVbenModal } from '@mud/ui/popup';
 import { Alert, Button, message } from 'antdv-next';
 
 import { useAiViewContext } from '../provider';
+import CitationSourceViewer from './citation-source-viewer.vue';
 import HighlightedSnippet from './highlighted-snippet.vue';
 
 const props = defineProps<{
@@ -55,30 +57,16 @@ const canRead = computed(
 );
 /** 平台注入知识库路由能力时展示「查看知识库」入口 */
 const canOpenSource = computed(() => Boolean(context.openCitationSource));
+/** 平台注入原文读取能力时展示「查看原文」入口（无读权限不注入） */
+const canViewSource = computed(() => Boolean(context.loadCitationBlob));
 
-/** 原文定位信息（PRD-20 F5.1/F5.2）：页码 + 绝对字符区间，缺一则只展示已有部分 */
-const locationText = computed(() => {
-  if (!props.citation) {
-    return '';
-  }
-  const parts: string[] = [];
-  if (props.citation.page) {
-    parts.push(`第 ${props.citation.page} 页`);
-  }
-  const { endPosition, startPosition } = props.citation;
-  if (
-    typeof startPosition === 'number' &&
-    typeof endPosition === 'number' &&
-    endPosition > startPosition
-  ) {
-    parts.push(`区间 ${startPosition}\u2013${endPosition}`);
-  }
-  if (props.citation.heading) {
-    parts.push(props.citation.heading);
-  }
-  return parts.join(' · ');
-});
+/** 原文定位信息（页码 / 绝对字符区间 / heading），缺字段自动省略 */
+const locationText = computed(() =>
+  props.citation ? formatCitationLocation(props.citation) : '',
+);
+const scoreText = computed(() => formatCitationScore(props.citation?.score));
 const downloading = ref(false);
+const viewerOpen = ref(false);
 
 function handleOpenSource() {
   if (!props.citation || !context.openCitationSource) {
@@ -86,6 +74,29 @@ function handleOpenSource() {
   }
   context.openCitationSource(props.citation);
   emit('update:open', false);
+}
+
+function handleViewSource() {
+  // 先关详情再开查看器，避免双层弹窗的 Esc/关闭语义歧义
+  viewerOpen.value = true;
+  emit('update:open', false);
+}
+
+function viewLoadBlob(): Promise<Blob> {
+  const loader = context.loadCitationBlob;
+  if (!loader || !props.citation) {
+    return Promise.reject(new Error('未注入原文读取能力'));
+  }
+  return loader(props.citation);
+}
+
+/** 查看器下载复用平台实现；无下载能力时不出入口 */
+function viewDownload(): Promise<void> {
+  const download = context.downloadCitation;
+  if (!download || !props.citation) {
+    return Promise.resolve();
+  }
+  return download(props.citation);
 }
 
 async function handleDownload() {
@@ -139,12 +150,7 @@ async function handleDownload() {
                 class="mr-1 inline-block size-3 align-[-2px]"
                 icon="lucide:layers"
               />
-              第 {{ citation.chunkNo }} 段 · 原始相关度
-              {{
-                Number.isFinite(citation.score)
-                  ? citation.score.toFixed(4)
-                  : '-'
-              }}
+              第 {{ citation.chunkNo }} 段 · 原始相关度 {{ scoreText }}
             </span>
             <span v-if="locationText">
               <IconifyIcon
@@ -173,6 +179,7 @@ async function handleDownload() {
       </div>
     </template>
     <template #prepend-footer>
+      <Button v-if="canViewSource" @click="handleViewSource"> 查看原文 </Button>
       <Button v-if="canOpenSource" @click="handleOpenSource">
         查看知识库
       </Button>
@@ -181,6 +188,17 @@ async function handleDownload() {
       </Button>
     </template>
   </BasicModal>
+
+  <!-- 原文查看器独立于详情：打开时详情已关闭，查看器自身开关自己的弹层 -->
+  <CitationSourceViewer
+    v-if="viewerOpen && citation"
+    :download="context.downloadCitation ? viewDownload : undefined"
+    :file-name="citation.fileName"
+    :focus="citation"
+    :load-blob="viewLoadBlob"
+    :open="viewerOpen"
+    @update:open="viewerOpen = $event"
+  />
 </template>
 
 <style>
