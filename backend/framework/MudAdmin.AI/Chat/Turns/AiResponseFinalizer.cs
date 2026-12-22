@@ -175,7 +175,7 @@ internal sealed partial class AiResponseFinalizer(
         }
     }
 
-    /// <summary>思考是否落库：默认不落库；开启时按上限截断（只截落库副本，不影响下发）。</summary>
+    /// <summary>思考是否落库：默认落库（历史回放需要）；关闭时返回空，开启时按上限截断（只截落库副本，不影响下发）。</summary>
     public string? PersistableReasoning(string? reasoning)
     {
         var settings = options.CurrentValue.Reasoning;

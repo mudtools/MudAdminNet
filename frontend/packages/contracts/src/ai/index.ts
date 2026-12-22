@@ -401,6 +401,8 @@ export interface AiSessionTurnItem {
   attachments?: AiChatAttachment[] | null;
   /** 服务端按当前用户与知识库权限过滤后的引用。 */
   citations?: AiChatCitation[] | null;
+  /** 已落库的思考内容（非空时历史气泡按实时流同样的折叠区回放） */
+  reasoningContent?: null | string;
 }
 
 /** 压缩记录（GET /ai/session/{sessionId}/compactions）：某轮之前的历史被折叠为摘要。 */

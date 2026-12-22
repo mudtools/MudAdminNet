@@ -7927,7 +7927,8 @@
       "degradedFrom": "string?",
       "createTime": "any",
       "attachments": "array<$ref:AiChatAttachment>?",
-      "citations": "array<$ref:AiChatCitation>?"
+      "citations": "array<$ref:AiChatCitation>?",
+      "reasoningContent": "string?"
     },
     "AiSessionTurnsResult": {
       "sessionId": "string",

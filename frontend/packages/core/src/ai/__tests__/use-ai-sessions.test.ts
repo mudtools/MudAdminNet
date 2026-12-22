@@ -132,7 +132,13 @@ describe('useAiSessions', () => {
       hasMore: false,
       turns: [
         { seq: 1, role: 'user', content: '问题', createTime: '' },
-        { seq: 2, role: 'assistant', content: '回答', createTime: '' },
+        {
+          seq: 2,
+          role: 'assistant',
+          content: '回答',
+          reasoningContent: '先分析再作答',
+          createTime: '',
+        },
       ],
     });
 
@@ -142,7 +148,13 @@ describe('useAiSessions', () => {
     expect(mocks.turns).toHaveBeenCalledWith('a', null, 40);
     expect(bubbles).toEqual([
       { id: 'history-1', role: 'user', content: '问题', seq: 1 },
-      { id: 'history-2', role: 'assistant', content: '回答', seq: 2 },
+      {
+        id: 'history-2',
+        role: 'assistant',
+        content: '回答',
+        seq: 2,
+        reasoning: '先分析再作答',
+      },
     ]);
   });
 });

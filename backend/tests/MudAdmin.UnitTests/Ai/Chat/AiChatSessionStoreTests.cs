@@ -53,9 +53,11 @@ public sealed class AiChatSessionStoreTests : IDisposable
 
     private static AiChatTurnWrite Write(string sessionId, string user, string assistant,
         DateTime? now = null, long userId = UserId, string modelKey = ModelKey,
-        long? agentId = null, long? agentVersionId = null, string? citationsJson = null)
+        long? agentId = null, long? agentVersionId = null, string? citationsJson = null,
+        string? reasoningContent = null)
         => new(userId, sessionId, modelKey, user, null, assistant, null, 10, 20, 123,
-            now ?? DateTime.UtcNow, agentId, agentVersionId, citationsJson);
+            now ?? DateTime.UtcNow, agentId, agentVersionId, citationsJson,
+            ReasoningContent: reasoningContent);
 
     private Task<List<SysAiChatTurn>> TurnsAsync() => _fsql.Select<SysAiChatTurn>().OrderBy(a => a.Seq).ToListAsync();
 
@@ -459,6 +461,17 @@ public sealed class AiChatSessionStoreTests : IDisposable
         var citation = Assert.Single(turn.Citations!);
         Assert.Equal(1, citation.KnowledgeId);
         Assert.Equal(3, citation.ChunkId);
+    }
+
+    [Fact]
+    public async Task 历史轮次应恢复思考内容()
+    {
+        await _store.AppendTurnAsync(Write("s1", "问题", "回答", reasoningContent: "先分析再作答"));
+
+        var turns = (await _store.GetTurnsAsync(UserId, "s1", null, 10)).Turns;
+        Assert.Null(turns.Single(item => item.Role == SysAiChatTurn.RoleUser).ReasoningContent);
+        Assert.Equal("先分析再作答",
+            turns.Single(item => item.Role == SysAiChatTurn.RoleAssistant).ReasoningContent);
     }
 
     [Fact]

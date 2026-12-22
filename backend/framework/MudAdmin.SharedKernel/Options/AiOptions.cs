@@ -240,8 +240,8 @@ public sealed class AiReasoningOptions
     /// <summary>是否允许模型/智能体选择 Full 输出（完整思考链）</summary>
     public bool AllowFullOutput { get; set; }
 
-    /// <summary>是否把思考内容落库（sys_ai_chat_turn.reasoning_content）</summary>
-    public bool Persist { get; set; }
+    /// <summary>是否把思考内容落库（sys_ai_chat_turn.reasoning_content）；默认落库，重载历史会话可回放推理</summary>
+    public bool Persist { get; set; } = true;
 
     /// <summary>落库思考内容的字符上限（超出截断）</summary>
     public int MaxPersistChars { get; set; } = 8_000;

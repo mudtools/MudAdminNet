@@ -81,7 +81,7 @@ public sealed class AiResponseFinalizerTests
     }
 
     [Fact]
-    public async Task 思考落库默认关闭_开启后按上限截断()
+    public async Task 思考落库关闭时不返回_开启后按上限截断()
     {
         var off = Create(persist: false);
         Assert.Null(off.PersistableReasoning("思考内容"));
