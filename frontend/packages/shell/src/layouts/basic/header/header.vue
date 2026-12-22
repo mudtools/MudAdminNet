@@ -66,12 +66,13 @@ const rightSlots = computed(() => {
         name: 'theme-toggle',
       });
     }
-    if (preferences.widget.languageToggle) {
-      list.push({
-        index: REFERENCE_VALUE + 30,
-        name: 'language-toggle',
-      });
-    }
+  }
+  // 语言切换作为独立功能常驻右上角，不随偏好按钮改为固定定位或窄屏布局而消失
+  if (preferences.widget.languageToggle) {
+    list.push({
+      index: REFERENCE_VALUE + 30,
+      name: 'language-toggle',
+    });
   }
   // 全屏
   if (preferences.widget.fullscreen) {
