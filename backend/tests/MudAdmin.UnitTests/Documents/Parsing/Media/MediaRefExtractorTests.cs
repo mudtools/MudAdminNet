@@ -30,7 +30,7 @@ public sealed class MediaRefExtractorTests
             {
                 using var memory = new MemoryStream();
                 ((Stream)call.Args()[3]).CopyTo(memory);
-                var uploaded = new Uploaded((string)call.Args()[0]!, (string?)call.Args()[5], memory.ToArray());
+                var uploaded = new Uploaded((string)call.Args()[0]!, (string?)call.Args()[4], memory.ToArray());
                 _uploads.Add(uploaded);
                 return new AiStoredFileRef(900 + _uploads.Count, uploaded.Name, "image/png", memory.Length);
             });
