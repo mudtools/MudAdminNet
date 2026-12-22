@@ -1,4 +1,3 @@
-/* eslint-disable vue/one-component-per-file, vue/require-prop-types */
 import { flushPromises, mount } from '@vue/test-utils';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';

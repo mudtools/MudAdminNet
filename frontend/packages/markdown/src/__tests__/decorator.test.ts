@@ -345,7 +345,7 @@ describe('createMarkdownDecorator', () => {
 });
 
 describe('引用角标', () => {
-  it('C-01 正文 [k] 渲染为可点击角标并回调 0 基下标', () => {
+  it('C-01 正文 [k] 渲染为可点击角标并回调 1 基编号', () => {
     const onCitationClick = vi.fn();
     const decorator = createMarkdownDecorator({
       citationCount: 2,
@@ -362,7 +362,7 @@ describe('引用角标', () => {
     expect(buttons[0]?.textContent).toBe('1');
     expect(buttons[0]?.dataset.citeIndex).toBe('1');
     buttons[0]?.click();
-    expect(onCitationClick).toHaveBeenCalledWith(0);
+    expect(onCitationClick).toHaveBeenCalledWith(1);
     decorator.dispose();
   });
 

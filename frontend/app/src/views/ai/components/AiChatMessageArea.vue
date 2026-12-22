@@ -39,10 +39,26 @@ const MarkdownContent = defineAsyncComponent(
 
 const scrollEl = ref<HTMLElement>();
 
-/** 角标点击：把装饰器回调的 0 基序号还原为 1 基引用编号，再交给上层打开详情 */
+/** 角标点击（index 为 1 基编号 k）：交给上层打开详情 */
 function openCitationByIndex(bubble: AiChatBubble, index: number) {
-  const citation = resolveCitation(bubble.citations, index + 1);
+  const citation = resolveCitation(bubble.citations, index);
   if (citation) emit('openCitation', citation);
+}
+
+/** 角标可访问名称（FR-9.1）：编号 + 文件名；文件名缺失时只保留编号 */
+function citationLabelFor(bubble: AiChatBubble, index: number) {
+  const citation = resolveCitation(bubble.citations, index);
+  return citation?.fileName
+    ? t('pages.app.ai.citation.label', {
+        file: citation.fileName,
+        index,
+      })
+    : t('pages.app.ai.citation.labelWithoutFile', { index });
+}
+
+/** FR-8.4：空片段不生成可点击来源（后端已过滤，这里前端兜底） */
+function visibleCitations(citations?: null | readonly AiChatCitation[]) {
+  return (citations ?? []).filter((item) => item.snippet.trim().length > 0);
 }
 
 function isLastMessage(bubble: AiChatBubble) {
@@ -216,6 +232,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         </template>
         <MarkdownContent
           v-else
+          :citation-label="(index: number) => citationLabelFor(bubble, index)"
           :citations="bubble.citations"
           :content="bubble.content"
           :streaming="streaming && isLastMessage(bubble)"
@@ -295,9 +312,12 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           </button>
         </template>
       </div>
-      <div v-if="bubble.citations?.length" class="ai-citations">
+      <div
+        v-if="visibleCitations(bubble.citations).length"
+        class="ai-citations"
+      >
         <button
-          v-for="citation in bubble.citations"
+          v-for="citation in visibleCitations(bubble.citations)"
           :key="citation.chunkId"
           class="ai-citation"
           type="button"

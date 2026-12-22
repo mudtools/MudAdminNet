@@ -135,7 +135,7 @@ describe('MarkdownContent', () => {
 
     expect(wrapper.findAll('.mud-md-cite')).toHaveLength(1);
     await wrapper.find('.mud-md-cite').trigger('click');
-    expect(wrapper.emitted('citationClick')?.[0]).toEqual([0]);
+    expect(wrapper.emitted('citationClick')?.[0]).toEqual([1]);
     wrapper.unmount();
   });
 

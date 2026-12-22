@@ -29,6 +29,20 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
 }>();
 
+/** 来源信息：文档编码缺失时不占位（FR-4.1） */
+const metaText = computed(() => {
+  const citation = props.citation;
+  if (!citation) {
+    return '';
+  }
+  const base = t('pages.app.ai.citation.meta', {
+    chunk: citation.chunkNo,
+    file: citation.fileName,
+    knowledge: citation.knowledgeName,
+  });
+  return citation.documentCode ? `${citation.documentCode} · ${base}` : base;
+});
+
 const scoreText = computed(() => formatCitationScore(props.citation?.score));
 const locationText = computed(() =>
   props.citation ? formatCitationLocation(props.citation) : '',
@@ -117,15 +131,7 @@ function triggerDownload(blob: Blob, fileName: string) {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="citation" class="ai-citation-detail">
-      <p class="ai-citation-detail__meta">
-        {{
-          t('pages.app.ai.citation.meta', {
-            chunk: citation.chunkNo,
-            file: citation.fileName,
-            knowledge: citation.knowledgeName,
-          })
-        }}
-      </p>
+      <p class="ai-citation-detail__meta">{{ metaText }}</p>
       <p class="ai-citation-detail__snippet">
         <template v-for="(segment, index) in snippetSegments" :key="index">
           <mark v-if="segment.highlight" class="ai-citation-detail__mark">{{

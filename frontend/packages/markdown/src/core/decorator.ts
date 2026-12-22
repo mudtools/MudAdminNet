@@ -44,7 +44,7 @@ export interface MarkdownDecoratorOptions {
   citationCount?: (() => number) | number;
   /** 角标可访问名称（index 为 1 基编号，默认「查看引用 k」） */
   citationLabel?: (index: number) => null | string | undefined;
-  /** 角标点击回调（index 为 0 基下标，对应 citations 数组元素） */
+  /** 角标点击回调（index 为 1 基编号 k，与正文 [k] 一致） */
   onCitationClick?: (index: number) => void;
   /** 代码块高亮回调（PC 注入 Prism；APP 不传） */
   highlight?: (code: HTMLElement, language: null | string) => void;
@@ -225,7 +225,7 @@ function decorateCitations(
         options.citationLabel?.(value) ?? `查看引用 ${value}`,
       );
       button.addEventListener('click', () => {
-        options.onCitationClick?.(value - 1);
+        options.onCitationClick?.(value);
       });
       parts.push(button);
       cursor = offset + match[0].length;

@@ -101,6 +101,15 @@ describe('AiChatCitationSheet', () => {
     expect(root.textContent).not.toContain('打开原文');
   });
 
+  it('有文档编码时与来源信息同排展示', () => {
+    const { root } = mount({
+      citation: { ...citation, documentCode: 'DOC-2026-001' } as AiChatCitation,
+    });
+    expect(
+      root.querySelector('.ai-citation-detail__meta')?.textContent?.trim(),
+    ).toBe('DOC-2026-001 · 公司制度 · 制度.pdf · 第 2 段');
+  });
+
   it('无原文读取权限时隐藏查看原文与打开原文', () => {
     const { events, root } = mount({
       canReadKnowledge: false,

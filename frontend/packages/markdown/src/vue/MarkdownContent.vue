@@ -40,6 +40,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  /** 角标点击（index 为 1 基编号 k，与正文 [k] 一致） */
   (event: 'citationClick', index: number): void;
 }>();
 
