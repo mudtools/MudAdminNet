@@ -8,6 +8,8 @@ export interface PageProps {
    * 根据 content 可见高度自适应
    */
   autoContentHeight?: boolean;
+  /** 页头右侧扩展区容器类名 */
+  extraClass?: string;
   headerClass?: string;
   footerClass?: string;
   /**

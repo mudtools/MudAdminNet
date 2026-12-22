@@ -9,7 +9,15 @@ import type {
   SearchKeywordConfig,
 } from './search-form.types';
 
-import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  useId,
+  watch,
+} from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 import { Card, DateRangePicker, Form, FormItem } from 'antdv-next';
@@ -67,6 +75,7 @@ const { t: $t } = useI18n();
 const resolveDictOptions = useDictOptionsResolver();
 const formRef = ref<FormInstance>();
 const rootRef = ref<ComponentPublicInstance | HTMLElement | null>(null);
+const panelRef = ref<HTMLElement | null>(null);
 const panelId = useId();
 const collapsed = ref(!props.defaultExpanded);
 const isPopover = computed(() => props.advancedMode === 'popover');
@@ -100,6 +109,27 @@ watch(
   () => allFields.value,
   (fields) => syncSearchModel(model, fields),
   { immediate: true },
+);
+
+function hasFilterValue(value: unknown): boolean {
+  if (value === null || value === undefined) {
+    return false;
+  }
+  if (typeof value === 'string') {
+    return value.trim() !== '';
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  return true;
+}
+
+/** 收起状态下仍然生效的高级筛选条件数（不含常驻字段） */
+const activeAdvancedCount = computed(
+  () =>
+    props.fields.filter(
+      (field) => !field.alwaysVisible && hasFilterValue(model[field.name]),
+    ).length,
 );
 
 /** 高级筛选字段全部收起，alwaysVisible 字段除外 */
@@ -196,9 +226,28 @@ function handlePointerDown(event: PointerEvent) {
   }
 }
 
+function focusToggleButton() {
+  resolveRootElement()
+    ?.querySelector<HTMLElement>('[data-search-toggle]')
+    ?.focus();
+}
+
+function focusFirstAdvancedField() {
+  panelRef.value
+    ?.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, select')
+    ?.focus();
+}
+
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    collapsed.value = true;
+  if (event.key !== 'Escape') {
+    return;
+  }
+  const shouldRestoreFocus = Boolean(
+    resolveRootElement()?.contains(document.activeElement),
+  );
+  collapsed.value = true;
+  if (shouldRestoreFocus) {
+    void nextTick(focusToggleButton);
   }
 }
 
@@ -209,11 +258,14 @@ function removePopoverListeners() {
 
 watch(
   () => isPopover.value && !collapsed.value,
-  (popoverOpen) => {
+  (popoverOpen, wasPopoverOpen) => {
     removePopoverListeners();
     if (popoverOpen) {
       document.addEventListener('pointerdown', handlePointerDown, true);
       document.addEventListener('keydown', handleKeydown);
+      if (wasPopoverOpen === false) {
+        void nextTick(focusFirstAdvancedField);
+      }
     }
   },
   { immediate: true },
@@ -263,6 +315,7 @@ defineExpose<SearchFormInstance>({
           </template>
           <SearchButtonGroup
             v-model:collapsed="collapsed"
+            :active-count="activeAdvancedCount"
             class="shrink-0"
             :collapsible="canCollapse"
             :panel-id="panelId"
@@ -275,6 +328,7 @@ defineExpose<SearchFormInstance>({
       <div
         v-show="!collapsed"
         :id="panelId"
+        ref="panelRef"
         :class="[tableSeachClass, { 'search-advanced--popover': isPopover }]"
         class="search-advanced"
       >

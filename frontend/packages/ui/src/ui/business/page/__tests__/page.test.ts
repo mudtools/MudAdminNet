@@ -69,6 +69,22 @@ describe('page.vue', () => {
     expect(contentDiv.classes()).toContain('p-3');
   });
 
+  it('applies extraClass to the header extra wrapper', () => {
+    const wrapper = mount(Page, {
+      props: {
+        extraClass: 'custom-extra',
+        title: 'Test Title',
+      },
+      slots: {
+        extra: '<span>Extra Slot</span>',
+      },
+    });
+
+    const extra = wrapper.find('.custom-extra');
+    expect(extra.exists()).toBe(true);
+    expect(extra.text()).toContain('Extra Slot');
+  });
+
   it('does not render title prop if title slot is provided', () => {
     const wrapper = mount(Page, {
       props: {

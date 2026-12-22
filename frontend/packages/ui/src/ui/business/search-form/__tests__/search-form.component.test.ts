@@ -136,11 +136,63 @@ describe('search-form 通用关键词', () => {
 
 describe('search-form 浮层模式', () => {
   const AButtonStub = defineComponent({
+    inheritAttrs: false,
     emits: ['click'],
-    setup(_, { emit, slots }) {
+    setup(_, { attrs, emit, slots }) {
       return () =>
-        h('button', { onClick: () => emit('click') }, slots.default?.());
+        h(
+          'button',
+          { ...attrs, onClick: () => emit('click') },
+          slots.default?.(),
+        );
     },
+  });
+
+  it('高级字段有值且收起时向展开按钮传递激活数量', async () => {
+    const wrapper = shallowMount(SearchForm, {
+      props: { advancedMode: 'popover', fields },
+    });
+    const group = wrapper.findComponent(SearchButtonGroup);
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ keyword: '仅关键词' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ a: '   ' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(0);
+
+    wrapper.vm.setValues({ a: '当前节点', c: '' });
+    await nextTick();
+    expect(group.props('activeCount')).toBe(1);
+  });
+
+  it('展开后聚焦首个高级字段，Esc 收起并把焦点还给展开按钮', async () => {
+    const wrapper = mount(SearchForm, {
+      attachTo: document.body,
+      props: { advancedMode: 'popover', fields, variant: 'plain' },
+      global: { components: { AButton: AButtonStub } },
+    });
+    const group = wrapper.findComponent(SearchButtonGroup);
+    const toggle = group.find('button:last-child');
+    await toggle.trigger('click');
+    await nextTick();
+
+    const firstInput = wrapper.find('.search-advanced input');
+    expect(firstInput.exists()).toBe(true);
+    expect(document.activeElement).toBe(firstInput.element);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    await nextTick();
+    expect(
+      (wrapper.find('.search-advanced').element as HTMLElement).style.display,
+    ).toBe('none');
+    expect(document.activeElement).toBe(toggle.element);
+
+    wrapper.unmount();
+    document.body.replaceChildren();
   });
 
   it('展开后渲染浮层，点击外部或按 Esc 收起', async () => {
