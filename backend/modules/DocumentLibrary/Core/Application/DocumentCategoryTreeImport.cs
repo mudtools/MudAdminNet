@@ -6,7 +6,6 @@ using MudAdmin.Api.Contracts.TreeImport;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.SharedKernel.Excel;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.TreeImport;
 
 namespace MudAdmin.Modules.DocumentLibrary.Application;
@@ -112,6 +111,14 @@ public sealed class DocumentCategoryTreeImportHandler(
         using var stream = new MemoryStream(content);
         var parsed = importer.Import<DocumentCategoryImportRowVo>(stream);
 
+        // 超限在规划前直接拒绝：错误带首个超限量行号，预览仍可渲染错误明细
+        var limitError = TreeImportRowGuard.Check(parsed.Rows.Select(static row => row.RowNumber)
+            .Concat(parsed.Errors.Select(static item => item.RowNumber)));
+        if (limitError is not null)
+        {
+            return ([], [], [limitError], parsed.Total);
+        }
+
         var errors = parsed.Errors
             .Select(item => new TreeImportPlanError(item.RowNumber, MapExcelErrorCode(item.Column), item.ToString()))
             .ToList();
@@ -127,31 +134,34 @@ public sealed class DocumentCategoryTreeImportHandler(
                 continue;
             }
 
-            errors.AddRange(ValidateOptionalFields(row));
+            var rowErrors = ValidateOptionalFields(row).ToList();
+            if (rowErrors.Count > 0)
+            {
+                // 选填列非法的行不进入规划：避免带着错误数据参与编码/层级判定
+                errors.AddRange(rowErrors);
+                continue;
+            }
+
             inputs.Add(new TreeImportInput(row.RowNumber, segments, row.Order));
             rows[row.RowNumber] = row;
         }
 
-        EnsureWithinRowLimit(inputs.Count + errors.Count);
-        return (inputs, rows, errors, inputs.Count + errors.Count);
+        return (inputs, rows, errors, parsed.Total);
     }
 
     private static (IReadOnlyList<TreeImportInput> Inputs, Dictionary<int, DocumentCategoryImportRowVo> Rows,
         List<TreeImportPlanError> Errors, int Total) ParseText(string text)
     {
         var (inputs, errors) = TreeImportParser.ParseText(text, TreeImportLimits.MaxDepth, MaxNameLength);
-        EnsureWithinRowLimit(inputs.Count + errors.Count);
+        var limitError = TreeImportRowGuard.Check(inputs.Select(static input => input.RowNumber)
+            .Concat(errors.Select(static error => error.RowNumber)));
+        if (limitError is not null)
+        {
+            return ([], [], [limitError], inputs.Count + errors.Count);
+        }
+
         return (inputs, new Dictionary<int, DocumentCategoryImportRowVo>(), errors.ToList(),
             inputs.Count + errors.Count);
-    }
-
-    /// <summary>单批行数上限：超出直接拒绝，避免大事务（Excel 适配器的 5000 行上限不是本场景口径）。</summary>
-    private static void EnsureWithinRowLimit(int total)
-    {
-        if (total > TreeImportLimits.MaxRows)
-        {
-            throw new ServiceException($"单次导入不能超过 {TreeImportLimits.MaxRows} 行，请拆分后重试");
-        }
     }
 
     /// <summary>选填字段长度校验（领域上限与单节点表单一致）。</summary>
@@ -192,16 +202,10 @@ public sealed class DocumentCategoryTreeImportHandler(
             TreeImportLimits.MaxDepth);
 
         var resolved = ResolveNodes(plan, existing, rows, out var resolveErrors);
-        var errors = Merge(Merge(parseErrors, plan.Errors), resolveErrors);
+        var errors = TreeImportVoBuilder.Merge(TreeImportVoBuilder.Merge(parseErrors, plan.Errors), resolveErrors);
 
-        return new TreeImportPreviewVo
-        {
-            TotalRows = total,
-            ValidRows = plan.Nodes.Count,
-            ErrorCount = errors.Count,
-            Nodes = resolved.Select(item => item.Draft).ToList(),
-            Errors = ToErrorVos(errors)
-        };
+        return TreeImportVoBuilder.Preview(total, resolved.Count, errors,
+            resolved.Select(item => item.Draft).ToList());
     }
 
     private async ValueTask<TreeImportResultVo> ImportAsync(IReadOnlyList<TreeImportInput> inputs,
@@ -214,42 +218,33 @@ public sealed class DocumentCategoryTreeImportHandler(
             TreeImportLimits.MaxDepth);
 
         var resolved = ResolveNodes(plan, existing, rows, out var resolveErrors);
-        var errors = Merge(Merge(parseErrors, plan.Errors), resolveErrors);
+        var errors = TreeImportVoBuilder.Merge(TreeImportVoBuilder.Merge(parseErrors, plan.Errors), resolveErrors);
         if (errors.Count > 0)
         {
-            return Failure(total, errors);
+            return TreeImportVoBuilder.Failure(total, errors);
         }
 
-        var categoryById = existing.ToDictionary(static item => item.Id);
         var idByPath = new Dictionary<string, long>(plan.ExistingIdByPath, StringComparer.Ordinal);
-        var all = new List<DocumentCategory>(existing);
 
         // 按深度升序落库：父级先写，子级才能拿到真实主键
         foreach (var item in resolved)
         {
             var node = item.Node;
-            var parentId = node.Depth == 1 ? 0 : idByPath[ParentPathKey(node.PathKey)];
+            var parentId = node.Depth == 1 ? 0 : idByPath[TreeImportVoBuilder.ParentPathKey(node.PathKey)];
             var entity = DocumentCategory.Create(parentId, node.Name, item.Code, item.Color, item.Icon,
                 node.Order, item.Description, timeProvider.GetUtcNow().UtcDateTime);
             await repository.AddAsync(entity, ct);
 
             idByPath[node.PathKey] = entity.Id;
-            all.Add(entity);
         }
 
-        return new TreeImportResultVo
-        {
-            TotalRows = total,
-            SuccessRows = resolved.Count,
-            ErrorCount = 0,
-            Success = true,
-            Errors = []
-        };
+        return TreeImportVoBuilder.Success(total, resolved.Count);
     }
 
     /// <summary>
     /// 解析每个待创建节点的生效编码与父级归属，并做层级/编码唯一校验。
     /// 返回值携带回显草稿；层级校验把已规划的节点并入全集，避免中间层不可见导致误判。
+    /// 任一节点校验失败会连同其所有后代一起跳过（登记到错误行），避免子节点取不到父级主键而崩溃。
     /// </summary>
     private static List<(TreeImportPlannedNode Node, string Code, string? Color, string? Icon,
         string? Description, TreeNodeDraftVo Draft)> ResolveNodes(TreeImportPlan plan,
@@ -264,11 +259,22 @@ public sealed class DocumentCategoryTreeImportHandler(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var idByPath = new Dictionary<string, long>(plan.ExistingIdByPath, StringComparer.Ordinal);
         var all = new List<DocumentCategory>(existing);
+        var failedKeys = new HashSet<string>(StringComparer.Ordinal);
         var nextTempId = -1;
 
         foreach (var node in plan.Nodes)
         {
-            var parentId = node.Depth == 1 ? 0 : idByPath[ParentPathKey(node.PathKey)];
+            var parentKey = TreeImportVoBuilder.ParentPathKey(node.PathKey);
+            if (parentKey.Length > 0
+                && (!idByPath.ContainsKey(parentKey) || IsUnderFailedNode(failedKeys, parentKey)))
+            {
+                errors.Add(new TreeImportPlanError(node.RowNumber, TreeImportErrorCodes.PathInvalid,
+                    $"节点'{node.Path}'的父级未通过校验，已跳过"));
+                failedKeys.Add(node.PathKey);
+                continue;
+            }
+
+            var parentId = parentKey.Length == 0 ? 0 : idByPath[parentKey];
             // 批次内新建父级使用负数临时 ID：层级深度已由规划器按路径段上限拦截，此处不再走领域校验
             if (parentId >= 0)
             {
@@ -279,6 +285,7 @@ public sealed class DocumentCategoryTreeImportHandler(
                 catch (DomainException ex)
                 {
                     errors.Add(new TreeImportPlanError(node.RowNumber, TreeImportErrorCodes.PathInvalid, ex.Message));
+                    failedKeys.Add(node.PathKey);
                     continue;
                 }
             }
@@ -289,6 +296,7 @@ public sealed class DocumentCategoryTreeImportHandler(
             if (codeError is not null)
             {
                 errors.Add(codeError);
+                failedKeys.Add(node.PathKey);
                 continue;
             }
 
@@ -316,6 +324,20 @@ public sealed class DocumentCategoryTreeImportHandler(
         }
 
         return result;
+    }
+
+    /// <summary>判断路径是否位于某个已失败节点之下（含其本身）。</summary>
+    private static bool IsUnderFailedNode(HashSet<string> failedKeys, string pathKey)
+    {
+        foreach (var failed in failedKeys)
+        {
+            if (pathKey.StartsWith(failed + TreeImportParser.Separator, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -372,37 +394,6 @@ public sealed class DocumentCategoryTreeImportHandler(
 
         return candidate;
     }
-
-    private static string ParentPathKey(string pathKey)
-    {
-        var separator = pathKey.LastIndexOf(TreeImportParser.Separator);
-        return separator < 0 ? string.Empty : pathKey[..separator];
-    }
-
-    private static List<TreeImportPlanError> Merge(IReadOnlyList<TreeImportPlanError> first,
-        IReadOnlyList<TreeImportPlanError> second)
-        => first.Concat(second)
-            .OrderBy(static item => item.RowNumber)
-            .ThenBy(static item => item.Code)
-            .ToList();
-
-    private static List<TreeImportErrorVo> ToErrorVos(List<TreeImportPlanError> errors)
-        => errors.Select(item => new TreeImportErrorVo
-        {
-            RowNumber = item.RowNumber,
-            Code = item.Code,
-            Message = item.Message
-        }).ToList();
-
-    private static TreeImportResultVo Failure(int total, List<TreeImportPlanError> errors)
-        => new()
-        {
-            TotalRows = total,
-            SuccessRows = 0,
-            ErrorCount = errors.Count,
-            Success = false,
-            Errors = ToErrorVos(errors)
-        };
 
     private static string MapExcelErrorCode(string? column) => column switch
     {

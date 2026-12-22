@@ -3,6 +3,8 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.SharedKernel.TreeImport;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -40,6 +42,11 @@ public sealed class AddFlowCategoryCommandHandler(IFlowCategoryRepository reposi
         }
 
         var parent = await repository.GetAsync(parentId, cancellationToken) ?? throw new ServiceException("父级流程分类不存在!");
+        // 单节点入口同样受层级上限约束，避免手工新增绕过批量导入的 8 层限制
+        if (AncestorPath.DepthOf(parent.Ancestors) + 1 > TreeImportLimits.MaxDepth)
+        {
+            throw new ServiceException($"新增流程分类'{body.CategoryName}'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层");
+        }
         var entity = FlowCategory.Create(parentId, parent.Ancestors, body.CategoryName, body.OrderNum ?? 0);
         await repository.AddAsync(entity, cancellationToken);
         return null;
@@ -89,9 +96,23 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
             throw new ServiceException("不允许修改顶级分类的父级节点");
         }
 
+        // 后代在迁移前一次性取出：既用于深度上限校验，也用于后续祖级链级联
+        IReadOnlyList<FlowCategory>? children = null;
         if (parentChanged)
         {
             var newParent = await repository.GetAsync(parentId, cancellationToken) ?? throw new ServiceException("父级流程分类不存在!");
+
+            children = await repository.GetDescendantsAsync(categoryId, cancellationToken);
+            var targetDepth = AncestorPath.DepthOf(newParent.Ancestors) + 1;
+            var maxRelativeDepth = children.Count == 0
+                ? 0
+                : children.Max(static child => AncestorPath.DepthOf(child.Ancestors))
+                    - AncestorPath.DepthOf(oldAncestors);
+            if (targetDepth + maxRelativeDepth > TreeImportLimits.MaxDepth)
+            {
+                throw new ServiceException($"修改流程分类'{body.CategoryName}'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层");
+            }
+
             entity.MoveTo(newParent);
         }
 
@@ -109,7 +130,7 @@ public sealed class UpdateFlowCategoryCommandHandler(IFlowCategoryRepository rep
         }
 
         // 后代祖级链级联（源 updateCategoryChildren：只替换首次出现的旧前缀，后续层级保持不变）
-        foreach (var child in await repository.GetDescendantsAsync(categoryId, cancellationToken))
+        foreach (var child in children ?? [])
         {
             child.RebaseAncestors(oldAncestors, newAncestors);
             await repository.UpdateAsync(child, cancellationToken);

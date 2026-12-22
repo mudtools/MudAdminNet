@@ -6,6 +6,7 @@ using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;
 using MudAdmin.Modules.DocumentLibrary.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.SharedKernel.Excel;
 using MudAdmin.SharedKernel.TreeImport;
 
 namespace MudAdmin.Modules.DocumentLibrary.Tests;
@@ -179,5 +180,60 @@ public sealed class DocumentCategoryTreeImportTests : IAsyncLifetime
 
         Assert.False(result.Success);
         Assert.Contains(result.Errors, error => error.Code == TreeImportErrorCodes.DuplicateExisting);
+    }
+
+    [Fact]
+    public async Task 编码冲突导致父级失败时子节点应安全跳过且不抛异常()
+    {
+        var existing = DocumentCategory.Create(0, "既有分类", "DOCS", null, null, 1, null, Now);
+        existing.Id = 9003;
+        await _repository.AddAsync(existing);
+
+        var importer = Substitute.For<IExcelImporter>();
+        importer.Import<DocumentCategoryImportRowVo>(Arg.Any<Stream>(), Arg.Any<CancellationToken>())
+            .Returns(new ExcelReadResult<DocumentCategoryImportRowVo>(
+            [
+                new() { RowNumber = 2, Path = "文档", Code = "DOCS" },
+                new() { RowNumber = 3, Path = "文档/子级" },
+            ],
+            []));
+        var handler = new DocumentCategoryTreeImportHandler(_repository, new FixedTimeProvider(Now), importer);
+
+        var preview = await handler.Handle(
+            new PreviewDocumentCategoryImportCommand([]), CancellationToken.None);
+
+        Assert.Empty(preview.Nodes);
+        Assert.Equal(0, preview.ValidRows);
+        Assert.Equal(2, preview.ErrorCount);
+        Assert.Contains(preview.Errors,
+            error => error.Code == TreeImportErrorCodes.CodeDuplicate && error.RowNumber == 2);
+        // 父级未通过校验：子节点不得再触发 KeyNotFoundException，而是登记 PATH_INVALID
+        Assert.Contains(preview.Errors,
+            error => error.Code == TreeImportErrorCodes.PathInvalid && error.RowNumber == 3);
+    }
+
+    [Fact]
+    public async Task 选填字段非法行应被排除在规划之外()
+    {
+        var importer = Substitute.For<IExcelImporter>();
+        importer.Import<DocumentCategoryImportRowVo>(Arg.Any<Stream>(), Arg.Any<CancellationToken>())
+            .Returns(new ExcelReadResult<DocumentCategoryImportRowVo>(
+            [
+                new() { RowNumber = 2, Path = "A", Description = new string('x', 501) },
+                new() { RowNumber = 3, Path = "B" },
+            ],
+            []));
+        var handler = new DocumentCategoryTreeImportHandler(_repository, new FixedTimeProvider(Now), importer);
+
+        var preview = await handler.Handle(
+            new PreviewDocumentCategoryImportCommand([]), CancellationToken.None);
+
+        Assert.Equal(2, preview.TotalRows);
+        Assert.Equal(1, preview.ValidRows);
+        var node = Assert.Single(preview.Nodes);
+        Assert.Equal("B", node.Name);
+        var error = Assert.Single(preview.Errors);
+        Assert.Equal(TreeImportErrorCodes.FieldTooLong, error.Code);
+        Assert.Equal(2, error.RowNumber);
     }
 }

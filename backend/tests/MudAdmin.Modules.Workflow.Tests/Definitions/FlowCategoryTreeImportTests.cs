@@ -94,6 +94,23 @@ public sealed class FlowCategoryTreeImportTests
         Assert.Single(_repository.All);
     }
 
+    [Fact]
+    public async Task 超过单批行数上限应结构化拒绝且不触碰仓储()
+    {
+        var text = string.Join('\n', Enumerable.Range(1, TreeImportLimits.MaxRows + 1)
+            .Select(number => $"C{number}"));
+
+        var result = await _handler.Handle(
+            new ImportFlowCategoryTreeTextCommand(text), CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal(TreeImportLimits.MaxRows + 1, result.TotalRows);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(TreeImportErrorCodes.TooManyRows, error.Code);
+        Assert.Equal(TreeImportLimits.MaxRows + 1, error.RowNumber);
+        Assert.Empty(_repository.All);
+    }
+
     private sealed class FakeFlowCategoryRepository : IFlowCategoryRepository
     {
         private long _nextId = 5000;

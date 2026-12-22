@@ -44,7 +44,6 @@ public sealed class FlowCategoryController(
         ["填写说明", ""],
         ["节点路径", "必填，用 / 分隔层级；根级只写名称"],
         ["自动补齐", "中间层未填写时按名称自动创建"],
-        ["【补】标记", "段名以【补】开头表示该节点已存在，仅作为路径锚点，不重复创建"],
         ["排序", "选填，整数，同父下升序；留空按填写顺序自动编号"],
         ["约束", "单文件最多 1000 行；层级深度最多 8 层；同父同名不允许重复"]
     ];
@@ -139,8 +138,6 @@ public sealed class FlowCategoryController(
             category.CategoryName), ct));
 
     /// <summary>下载流程分类树导入模板（GET /workflow/category/import/template）</summary>
-    [OperLog("流程分类", BusinessType.Export, Action = "下载分类导入模板", Target = "流程分类",
-        IsSaveResponseData = false)]
     [HttpGet("import/template")]
     [RequirePermission("workflow:category:add")]
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
@@ -154,8 +151,6 @@ public sealed class FlowCategoryController(
     }
 
     /// <summary>导出当前分类树为导入底稿（GET /workflow/category/import/tree-template；可直接改后回传）</summary>
-    [OperLog("流程分类", BusinessType.Export, Action = "导出分类树底稿", Target = "流程分类",
-        IsSaveResponseData = false)]
     [HttpGet("import/tree-template")]
     [RequirePermission("workflow:category:add")]
     public async Task<FileContentResult> TreeTemplate(CancellationToken ct)
@@ -201,7 +196,6 @@ public sealed class FlowCategoryController(
     /// <summary>解析流程分类导入文件（POST /workflow/category/import/parse；只预览不落库）</summary>
     [HttpPost("import/parse")]
     [RequirePermission("workflow:category:add")]
-    [OperLog("流程分类", BusinessType.Import, Action = "解析分类导入文件", Target = "流程分类")]
     public async Task<R<TreeImportPreviewVo>> Parse(IFormFile? file, CancellationToken ct)
     {
         var content = await ReadImportFileAsync(file, ct);
@@ -211,7 +205,6 @@ public sealed class FlowCategoryController(
     /// <summary>解析文本粘贴的分类路径（POST /workflow/category/import/parse-text）</summary>
     [HttpPost("import/parse-text")]
     [RequirePermission("workflow:category:add")]
-    [OperLog("流程分类", BusinessType.Import, Action = "解析分类路径文本", Target = "流程分类")]
     public async Task<R<TreeImportPreviewVo>> ParseText([FromBody] TreeImportTextBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new PreviewFlowCategoryImportTextCommand(body.Text), ct));
 

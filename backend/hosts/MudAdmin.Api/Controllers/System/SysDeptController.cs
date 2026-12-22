@@ -45,7 +45,6 @@ public sealed class SysDeptController(
         ["填写说明", ""],
         ["节点路径", "必填，用 / 分隔层级；以 / 开头表示挂在根部门（租户）下"],
         ["自动补齐", "中间层未填写时按名称自动创建"],
-        ["【补】标记", "段名以【补】开头表示该节点已存在，仅作为路径锚点，不重复创建"],
         ["排序", "选填，整数，同父下升序；留空按填写顺序自动编号"],
         ["部门类别", "选填，长度不超过 100"],
         ["联系电话", "选填，长度不超过 11"],
@@ -123,7 +122,6 @@ public sealed class SysDeptController(
         => R.Ok(await mediator.Send(new GetSysDeptOptionsQuery(deptIds), ct));
 
     /// <summary>下载部门树导入模板（GET /system/dept/import/template）</summary>
-    [OperLog("部门管理", BusinessType.Export, Action = "下载部门导入模板", IsSaveResponseData = false)]
     [HttpGet("import/template")]
     [RequirePermission("system:dept:add")]
     public async Task<FileContentResult> ImportTemplate(CancellationToken ct)
@@ -137,7 +135,6 @@ public sealed class SysDeptController(
     }
 
     /// <summary>导出当前部门树为导入底稿（GET /system/dept/import/tree-template；可直接改后回传）</summary>
-    [OperLog("部门管理", BusinessType.Export, Action = "导出部门树底稿", IsSaveResponseData = false)]
     [HttpGet("import/tree-template")]
     [RequirePermission("system:dept:add")]
     public async Task<FileContentResult> TreeTemplate(CancellationToken ct)
@@ -187,7 +184,6 @@ public sealed class SysDeptController(
     /// <summary>解析部门导入文件（POST /system/dept/import/parse；只预览不落库）</summary>
     [HttpPost("import/parse")]
     [RequirePermission("system:dept:add")]
-    [OperLog("部门管理", BusinessType.Import, Action = "解析部门导入文件", Target = "部门")]
     public async Task<R<TreeImportPreviewVo>> Parse(IFormFile? file, CancellationToken ct)
     {
         var content = await ReadImportFileAsync(file, ct);
@@ -197,7 +193,6 @@ public sealed class SysDeptController(
     /// <summary>解析文本粘贴的部门路径（POST /system/dept/import/parse-text）</summary>
     [HttpPost("import/parse-text")]
     [RequirePermission("system:dept:add")]
-    [OperLog("部门管理", BusinessType.Import, Action = "解析部门路径文本", Target = "部门")]
     public async Task<R<TreeImportPreviewVo>> ParseText([FromBody] TreeImportTextBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new PreviewSysDeptImportTextCommand(body.Text), ct));
 

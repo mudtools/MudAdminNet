@@ -351,6 +351,25 @@ public class ExcelImporterTests
         Assert.Contains("未声明任何 [ExcelColumn] 列", ex.Message);
     }
 
+    [Fact]
+    public void 同一行多个列错误不应重复计数总行数()
+    {
+        var bytes = ExcelTestSupport.Build(RowHeaders,
+            r => r.CreateCell(2).SetCellValue("缺必填"),
+            r =>
+            {
+                r.CreateCell(0).SetCellValue("A");
+                r.CreateCell(1).SetCellValue(1);
+            });
+
+        var result = ExcelTestSupport.CreateImporter().Import<Row>(new MemoryStream(bytes));
+
+        // 第 1 行两个必填列都缺失（2 条错误），第 2 行正常：Total 按行号去重应为 2
+        Assert.Single(result.Rows);
+        Assert.Equal(2, result.Errors.Count);
+        Assert.Equal(2, result.Total);
+    }
+
     private sealed class NoColumnRow
     {
         public string? Name { get; set; }

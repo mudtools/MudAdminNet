@@ -30,6 +30,12 @@ public static class AncestorPath
     }
 
     /// <summary>
+    /// 由祖级列表推算节点层级（根级为 1）。
+    /// 祖先串里的 "0" 与非法项会被 <see cref="Parse"/> 忽略，因此根节点的祖先 "0" 对应层级 1。
+    /// </summary>
+    public static int DepthOf(string? ancestors) => Parse(ancestors).Count + 1;
+
+    /// <summary>
     /// 父级迁移后重算后代祖先链（replaceFirst 语义）
     /// 只替换首次出现的旧前缀，保持后续层级不变；参数为空时原样返回。
     /// </summary>

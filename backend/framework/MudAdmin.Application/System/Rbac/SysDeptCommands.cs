@@ -9,6 +9,8 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.TreeImport;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Application.System;
 
@@ -68,6 +70,11 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
         if (parent.Status != SystemConstants.Normal)
         {
             throw new ServiceException("部门停用，不允许新增");
+        }
+        // 单节点入口同样受层级上限约束，避免手工新增绕过批量导入的 8 层限制
+        if (AncestorPath.DepthOf(parent.Ancestors) + 1 > TreeImportLimits.MaxDepth)
+        {
+            throw new ServiceException($"新增部门'{body.DeptName}'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层");
         }
         await SysDeptGuards.EnsureDataScopeAsync(repository, currentUser, parentId, cancellationToken);
 
@@ -155,6 +162,19 @@ public sealed partial class UpdateSysDeptCommandHandler(
             }
 
             var oldAncestors = entity.Ancestors;
+            var children = await repository.GetDescendantsAsync(entity.DeptId, cancellationToken);
+
+            // 迁移前校验目标父级 + 自身子树合并后的最大深度，避免单节点编辑绕过批量导入的层级上限
+            var targetDepth = newParent is null ? 1 : AncestorPath.DepthOf(newParent.Ancestors) + 1;
+            var maxRelativeDepth = children.Count == 0
+                ? 0
+                : children.Max(static child => AncestorPath.DepthOf(child.Ancestors))
+                    - AncestorPath.DepthOf(oldAncestors);
+            if (targetDepth + maxRelativeDepth > TreeImportLimits.MaxDepth)
+            {
+                throw new ServiceException($"修改部门'{body.DeptName}'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层");
+            }
+
             if (newParent is not null)
             {
                 entity.MoveTo(newParent);
@@ -164,7 +184,6 @@ public sealed partial class UpdateSysDeptCommandHandler(
                 entity.MoveToRoot();
             }
 
-            var children = await repository.GetDescendantsAsync(entity.DeptId, cancellationToken);
             foreach (var child in children)
             {
                 child.RebaseAncestors(oldAncestors, entity.Ancestors);

@@ -10,6 +10,7 @@ using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.TreeImport;
 
 namespace MudAdmin.UnitTests.SystemManagement.Rbac;
 
@@ -80,6 +81,34 @@ public class SysDeptCommandHandlerTests
             Arg.Any<CancellationToken>());
         await cache.Received(1).IncrementAsync(CacheConstants.DeptScopeVersionKey,
             Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 新增超过八层应拒绝()
+    {
+        var repository = Substitute.For<ISysDeptRepository>();
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), null, Arg.Any<CancellationToken>())
+            .Returns(false);
+        // 祖级链含 7 个有效 ID：父级位于第 8 层，新子节点将是第 9 层
+        repository.GetAsync(100L, Arg.Any<CancellationToken>())
+            .Returns(new SysDept
+            {
+                DeptId = 100,
+                Ancestors = "0,1,2,3,4,5,6,7",
+                Status = SystemConstants.Normal
+            });
+
+        var handler = new AddSysDeptCommandHandler(repository, AdminUser(), Substitute.For<ICacheStore>());
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new AddSysDeptCommand(new SysDeptBo
+            {
+                ParentId = 100,
+                DeptName = "研发部",
+                OrderNum = 1
+            }), CancellationToken.None));
+
+        Assert.Equal($"新增部门'研发部'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层", ex.Message);
+        await repository.DidNotReceive().AddAsync(Arg.Any<SysDept>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -249,6 +278,85 @@ public class SysDeptCommandHandlerTests
             }), CancellationToken.None));
 
         Assert.Equal("修改部门'研发一组'失败，不能将部门移动到自身或其子部门下", ex.Message);
+    }
+
+    [Fact]
+    public async Task 迁移使子树超过八层应拒绝()
+    {
+        var child = new SysDept
+        {
+            DeptId = 102,
+            ParentId = 101,
+            Ancestors = "0,200,101",
+            DeptName = "研发二组"
+        };
+        var repository = Substitute.For<ISysDeptRepository>();
+        repository.GetAsync(101L, Arg.Any<CancellationToken>())
+            .Returns(new SysDept { DeptId = 101, ParentId = 200, Ancestors = "0,200", DeptName = "研发一组" });
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        // 新父级位于第 7 层：101(含子树) 挂过去后子节点深度为 7+1+1=9
+        repository.GetAsync(300L, Arg.Any<CancellationToken>())
+            .Returns(new SysDept
+            {
+                DeptId = 300,
+                Ancestors = "0,1,2,3,4,5,6",
+                Status = SystemConstants.Normal
+            });
+        repository.GetDescendantsAsync(101L, Arg.Any<CancellationToken>()).Returns([child]);
+
+        var handler = UpdateHandler(repository);
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
+            {
+                Version = 1,
+                DeptId = 101,
+                ParentId = 300,
+                DeptName = "研发一组",
+                OrderNum = 1
+            }), CancellationToken.None));
+
+        Assert.Equal($"修改部门'研发一组'失败，层级深度最多 {TreeImportLimits.MaxDepth} 层", ex.Message);
+        await repository.DidNotReceive().UpdateAsync(Arg.Any<SysDept>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 迁移未超上限应级联重算后代祖级链()
+    {
+        var child = new SysDept
+        {
+            DeptId = 102,
+            ParentId = 101,
+            Ancestors = "0,200,101",
+            DeptName = "研发二组"
+        };
+        var repository = Substitute.For<ISysDeptRepository>();
+        repository.GetAsync(101L, Arg.Any<CancellationToken>())
+            .Returns(new SysDept { DeptId = 101, ParentId = 200, Ancestors = "0,200", DeptName = "研发一组" });
+        repository.ExistsByNameAsync(Arg.Any<string>(), Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        repository.GetAsync(300L, Arg.Any<CancellationToken>())
+            .Returns(new SysDept
+            {
+                DeptId = 300,
+                Ancestors = "0,1",
+                Status = SystemConstants.Normal
+            });
+        repository.GetDescendantsAsync(101L, Arg.Any<CancellationToken>()).Returns([child]);
+        repository.UpdateAsync(Arg.Any<SysDept>(), Arg.Any<CancellationToken>()).Returns(true);
+
+        var handler = UpdateHandler(repository);
+        await handler.Handle(new UpdateSysDeptCommand(new SysDeptBo
+        {
+            Version = 1,
+            DeptId = 101,
+            ParentId = 300,
+            DeptName = "研发一组",
+            OrderNum = 1
+        }), CancellationToken.None);
+
+        Assert.Equal("0,1,300,101", child.Ancestors);
+        await repository.Received(1).UpdateAsync(child, Arg.Any<CancellationToken>());
     }
 
     [Fact]
