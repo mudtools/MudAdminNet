@@ -218,21 +218,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    ref="container"
-    class="chat-markdown min-w-0"
-    @focusin="handleFocusIn"
-    @focusout="handleFocusOut"
-    @mouseleave="hideHover"
-    @mouseover="handleMouseOver"
-    v-html="html"
-  ></div>
-  <CitationHoverCard
-    v-if="hover"
-    :citation="hover.citation"
-    :rect="hover.rect"
-    @detail="handleDetail"
-  />
+  <div>
+    <div
+      ref="container"
+      class="chat-markdown min-w-0"
+      @focusin="handleFocusIn"
+      @focusout="handleFocusOut"
+      @mouseleave="hideHover"
+      @mouseover="handleMouseOver"
+      v-html="html"
+    ></div>
+    <CitationHoverCard
+      v-if="hover"
+      :citation="hover.citation"
+      :rect="hover.rect"
+      @detail="handleDetail"
+    />
+  </div>
 </template>
 
 <style scoped>
