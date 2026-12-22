@@ -47,7 +47,10 @@ internal static class AiAgentKnowledgeNormalizer
         {
             NoHitReply = string.IsNullOrWhiteSpace(knowledge.NoHitReply) ? null : knowledge.NoHitReply,
             Ids = ids.Length == 0 ? null : ids,
-            RerankModelKey = rerankModelKey
+            RerankModelKey = rerankModelKey,
+            // 缺失/未知按默认归一（prefetch / medium），旧快照与脏草稿均可反序列化。
+            RetrievalMode = AiRetrievalModes.Normalize(knowledge.RetrievalMode),
+            AgenticDepth = AiAgenticDepths.Normalize(knowledge.AgenticDepth)
         };
     }
 }
