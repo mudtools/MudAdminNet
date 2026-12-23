@@ -24,8 +24,6 @@ import {
 import { Alert, Button, Empty, message, Skeleton } from 'antdv-next';
 
 import { useWorkflowContext } from '../context.js';
-import { resolveBusinessStartForm } from './business-start-forms.js';
-import StartBusinessFormDrawer from './components/StartBusinessFormDrawer.vue';
 import StartFlowGrid from './components/StartFlowGrid.vue';
 import StartFlowToolbar from './components/StartFlowToolbar.vue';
 import StartFormDrawer from './components/StartFormDrawer.vue';
@@ -86,14 +84,8 @@ function isBusinessForm(item: StartableDefinition) {
   return item.formType === 1;
 }
 
-const selectedIsBusiness = computed(() =>
-  selected.value ? isBusinessForm(selected.value) : false,
-);
-
 function disabledReasonOf(item: StartableDefinition) {
   if (!isBusinessForm(item)) return '';
-  // 已登记的业务表单在抽屉内发起，无需可达业务路由
-  if (resolveBusinessStartForm(item.formPath)) return '';
   const route0 = resolveBusinessFormRoute(router, {
     definitionId: String(item.definitionId),
     formPath: item.formPath ?? '',
@@ -144,8 +136,7 @@ async function refreshList() {
 }
 
 async function openFlow(item: StartableDefinition) {
-  // 已登记的业务表单统一在抽屉内发起；未登记的保留路由跳转兜底
-  if (isBusinessForm(item) && !resolveBusinessStartForm(item.formPath)) {
+  if (isBusinessForm(item)) {
     if (disabledReasonOf(item)) {
       message.warning('该流程需在业务页面发起，当前地址不可用');
       return;
@@ -162,7 +153,7 @@ async function openFlow(item: StartableDefinition) {
   selected.value = item;
   drawerOpen.value = true;
   syncQuery(String(item.definitionId));
-  if (!isBusinessForm(item)) await loadDetail(item);
+  await loadDetail(item);
 }
 
 function closeDrawer() {
@@ -287,13 +278,13 @@ async function openRequested() {
     message.warning('未找到指定的可发起流程，请检查链接或刷新列表');
     return;
   }
-  if (isBusinessForm(item) && !resolveBusinessStartForm(item.formPath)) {
+  if (isBusinessForm(item)) {
     message.info('该流程使用业务表单，请从卡片点击进入');
     return;
   }
   selected.value = item;
   drawerOpen.value = true;
-  if (!isBusinessForm(item)) await loadDetail(item);
+  await loadDetail(item);
 }
 
 watch(
@@ -389,7 +380,6 @@ onMounted(() => {
     </div>
 
     <StartFormDrawer
-      v-if="!selectedIsBusiness"
       :definition="selected"
       :error="detailError"
       :form="detail"
@@ -400,13 +390,6 @@ onMounted(() => {
       @close="closeDrawer"
       @revision-conflict="onRevisionConflict"
       @restart="restartDetail"
-      @started="usage = readWorkflowStartUsage(storageNamespace)"
-    />
-    <StartBusinessFormDrawer
-      v-else
-      :definition="selected"
-      :open="drawerOpen"
-      @close="closeDrawer"
       @started="usage = readWorkflowStartUsage(storageNamespace)"
     />
   </Page>

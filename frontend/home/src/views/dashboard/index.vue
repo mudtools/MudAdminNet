@@ -16,6 +16,7 @@ import { ReloadOutlined } from '@antdv-next/icons';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
 import { useI18n } from '@mud/ui/locales';
 import {
+  openBusinessForm,
   rankFrequentStartables,
   readWorkflowStartUsage,
 } from '@mud/workflow/core';
@@ -170,9 +171,20 @@ function openApp(app: BusinessApp) {
   });
 }
 
-function openStart(item: StartableDefinition) {
+async function openStart(item: StartableDefinition) {
   const definitionId = String(item.definitionId);
-  // 在线表单与业务表单统一进入发起中心，由抽屉承载表单填写
+  if (item.formType === 1) {
+    const opened = await openBusinessForm(router, {
+      definitionId,
+      flowCode: item.flowCode,
+      formPath: item.formPath ?? '',
+      from: 'dashboard',
+    });
+    if (!opened) {
+      message.error(t('pages.home.dashboard.errors.businessForm'));
+    }
+    return;
+  }
   void router
     .push(
       `${BIZ_TASK_PATHS.start}?definitionId=${encodeURIComponent(definitionId)}`,

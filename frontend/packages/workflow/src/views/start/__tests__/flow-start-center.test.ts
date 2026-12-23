@@ -186,21 +186,6 @@ vi.mock('../FormRender.vue', () => ({
 vi.mock('../../preview/FlowPreviewList.vue', () => ({
   default: { name: 'FlowPreviewList', setup: () => () => null },
 }));
-vi.mock('../business-start-forms.js', async () => {
-  const { defineComponent, h } = await import('vue');
-  const StubBusinessForm = defineComponent({
-    name: 'StubBusinessForm',
-    props: ['definitionId', 'title', 'showHeading'],
-    emits: ['started'],
-    setup() {
-      return () => h('div', { class: 'stub-business-form' }, '业务表单');
-    },
-  });
-  return {
-    resolveBusinessStartForm: (path?: null | string) =>
-      path && path.includes('/leave/') ? StubBusinessForm : undefined,
-  };
-});
 
 const online = {
   categoryName: '人事',
@@ -390,7 +375,7 @@ describe('共享发起中心（重构后）', () => {
     expect(wrapper.findComponent({ name: 'FormRender' }).exists()).toBe(false);
   });
 
-  it('已登记业务表单点击后在抽屉内发起，不跳转业务页面', async () => {
+  it('业务表单命中路由才跳转，不可达时卡片禁用', async () => {
     const business = {
       ...online,
       formPath: '/workflow/leave/start',
@@ -401,22 +386,6 @@ describe('共享发起中心（重构后）', () => {
 
     await openOnline(wrapper);
     expect(api.loadOnlineForm).not.toHaveBeenCalled();
-    expect(state.router.push).not.toHaveBeenCalled();
-    expect(wrapper.findComponent({ name: 'StubBusinessForm' }).exists()).toBe(
-      true,
-    );
-  });
-
-  it('未登记业务表单回退受信路由跳转', async () => {
-    const business = {
-      ...online,
-      formPath: '/workflow/unknown/start',
-      formType: 1,
-    };
-    const wrapper = render([business]);
-    await flushPromises();
-
-    await openOnline(wrapper);
     expect(state.router.push).toHaveBeenCalledWith({
       path: '/workflow/leave/start',
       query: {
