@@ -93,7 +93,10 @@ const formVersionId = ref('');
 const title = ref('');
 const restoredFromDraft = ref(false);
 const draftStale = ref(false);
-const unsupported = ref<string[]>([]);
+// 联动会改变可见性，因此不支持字段提示随表单值实时重算。
+const unsupported = computed(() =>
+  collectUnsupportedFields(nodes.value, formData),
+);
 const formData = reactive<Record<string, unknown>>({});
 const errors = ref<Record<string, string>>({});
 const submitting = ref(false);
@@ -102,6 +105,8 @@ const success = ref<null | WorkflowOnlineStartResult>(null);
 
 let attemptId = createStartAttemptId();
 let loadSequence = 0;
+let submitFailed = false;
+let lastIntent = '';
 let formulaTimer: ReturnType<typeof setTimeout> | undefined;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let draftSaveSuppressed = false;
@@ -157,7 +162,6 @@ function saveDraft() {
     title: title.value,
     formData: snapshotSubmitData(),
     updatedAt: Date.now(),
-    ...(revision.value ? { designRevision: revision.value } : {}),
     ...(formVersionId.value ? { formVersionId: formVersionId.value } : {}),
   });
 }
@@ -249,7 +253,6 @@ async function load() {
     rule.value = schema.rule;
     permissions.value = parsedPermissions;
     nodes.value = built;
-    unsupported.value = collectUnsupportedFields(built);
     revision.value = resolveExpectedRevision(form);
     formName.value = form.formName ?? '';
     formId.value = String(form.id ?? '');
@@ -316,10 +319,16 @@ async function submit() {
         rule: rule.value,
       }),
     });
+    // 失败重试复用同一键；一旦提交内容发生变化即视为新意图，换键避免后端指纹冲突。
+    if (submitFailed && JSON.stringify(payload) !== lastIntent) {
+      attemptId = createStartAttemptId();
+    }
+    lastIntent = JSON.stringify(payload);
     const result = await api.startOnlineForm(payload, {
       idempotencyKey: createStartIdempotencyKey(definitionId.value, attemptId),
     });
     success.value = result;
+    submitFailed = false;
     // 成功后删除本地草稿并换新意图：再次发起同一流程不能复用上一单的幂等键。
     if (draftTimer) {
       clearTimeout(draftTimer);
@@ -331,6 +340,7 @@ async function submit() {
     attemptId = createStartAttemptId();
     showToast(t('pages.app.start.form.submitSuccess'));
   } catch (reason) {
+    submitFailed = true;
     submitError.value = startFailureMessage(reason);
   } finally {
     submitting.value = false;
