@@ -74,7 +74,7 @@ const categoryLabels: Record<string, string> = {
           </div>
         </div>
         <p v-else class="text-muted-foreground m-0 text-xs">
-          完成本轮对话后展示分类构成明细
+          完成本轮对话后展示分类明细
         </p>
         <div class="text-muted-foreground flex flex-col gap-1 text-xs">
           <span v-if="usage.compacted">
@@ -89,6 +89,8 @@ const categoryLabels: Record<string, string> = {
       class="flex shrink-0 cursor-pointer items-center gap-1 select-none"
       role="button"
       tabindex="0"
+      @keydown.enter.prevent="open = !open"
+      @keydown.space.prevent="open = !open"
     >
       <span>上下文 {{ percentText }}%</span>
       <span class="bg-muted inline-block h-1 w-16 overflow-hidden rounded">

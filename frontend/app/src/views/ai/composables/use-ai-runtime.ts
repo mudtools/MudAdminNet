@@ -170,8 +170,7 @@ export function useAiRuntime(
 
   /**
    * 上下文用量：低于阈值不提示，≥80% 警示、≥95% 建议开新会话。
-   * 百分比与后端同口径（字符预算），已用 token 是估算值，
-   * 两者单位不同，剩余只能用百分比表达，不能拿 budgetTokens 直接减 usedTokens。
+   * 后端百分比与预算均为 token 口径，剩余百分比取整数百分比的补数。
    */
   const usage = computed(() => chat.contextUsage.value);
   const usagePercent = computed(() =>

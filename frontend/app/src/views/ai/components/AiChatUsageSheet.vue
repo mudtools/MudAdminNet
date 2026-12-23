@@ -50,7 +50,7 @@ const categoryLabels = computed<Record<string, string>>(() => ({
         </div>
         <p class="ai-usage-detail__row">
           {{
-            t('pages.app.ai.usage.usedCompact', {
+            t('pages.app.ai.usage.used', {
               used: formatCompactTokens(usage.usedTokens),
               budget: formatCompactTokens(usage.budgetTokens),
             })

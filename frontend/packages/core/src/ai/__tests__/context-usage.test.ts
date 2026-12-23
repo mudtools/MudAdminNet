@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  CONTEXT_USAGE_CATEGORY_ORDER,
   formatCompactTokens,
   resolveContextUsageSegments,
 } from '../context-usage';
@@ -36,17 +35,30 @@ describe('context-usage 纯函数', () => {
     expect(segments[0]?.percent).toBeCloseTo(4.15);
   });
 
-  it('分类总和超出预算时按总和归一宽度避免溢出，空数据返回空数组', () => {
+  it('按固定 6 分类顺序排序，超预算按总和归一宽度避免溢出，空数据返回空数组', () => {
     const segments = resolveContextUsageSegments(
       [
-        { key: 'messages', tokens: 60_000 },
-        { key: 'systemPrompt', tokens: 40_000 },
+        { key: 'messages', tokens: 30_000 },
+        { key: 'skills', tokens: 5_000 },
+        { key: 'mcp', tokens: 5_000 },
+        { key: 'tools', tokens: 10_000 },
+        { key: 'knowledge', tokens: 5_000 },
+        { key: 'systemPrompt', tokens: 5_000 },
       ],
       50_000,
     );
 
-    expect(CONTEXT_USAGE_CATEGORY_ORDER[0]).toBe('systemPrompt');
-    expect(segments.map((item) => item.percent)).toEqual([40, 60]);
+    expect(segments.map((item) => item.key)).toEqual([
+      'systemPrompt',
+      'knowledge',
+      'tools',
+      'mcp',
+      'skills',
+      'messages',
+    ]);
+    expect(segments[0]?.percent).toBe(8.33);
+    expect(segments[2]?.percent).toBe(16.67);
+    expect(segments[5]?.percent).toBe(50);
     expect(resolveContextUsageSegments(null)).toEqual([]);
     expect(resolveContextUsageSegments([])).toEqual([]);
   });

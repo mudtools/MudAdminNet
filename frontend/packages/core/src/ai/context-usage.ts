@@ -1,6 +1,6 @@
 import type { AiContextUsageCategory } from '@mud/contracts/ai';
 
-export const CONTEXT_USAGE_CATEGORY_ORDER = [
+const CATEGORY_ORDER = [
   'systemPrompt',
   'knowledge',
   'tools',
@@ -9,7 +9,7 @@ export const CONTEXT_USAGE_CATEGORY_ORDER = [
   'messages',
 ] as const;
 
-type ContextUsageCategoryKey = (typeof CONTEXT_USAGE_CATEGORY_ORDER)[number];
+type ContextUsageCategoryKey = (typeof CATEGORY_ORDER)[number];
 
 const categoryColors: Readonly<Record<ContextUsageCategoryKey, string>> = {
   systemPrompt: '#3b82f6',
@@ -19,9 +19,6 @@ const categoryColors: Readonly<Record<ContextUsageCategoryKey, string>> = {
   skills: '#f59e0b',
   messages: '#f97316',
 };
-
-export const CONTEXT_USAGE_CATEGORY_COLORS: Readonly<Record<string, string>> =
-  categoryColors;
 
 export interface ContextUsageSegment {
   color: string;
@@ -59,7 +56,7 @@ export function resolveContextUsageSegments(
   const merged = new Map<string, number>();
   for (const item of breakdown) {
     const color = item?.key
-      ? CONTEXT_USAGE_CATEGORY_COLORS[item.key]
+      ? categoryColors[item.key as ContextUsageCategoryKey]
       : undefined;
     if (!color || !Number.isFinite(item.tokens)) {
       continue;
@@ -69,7 +66,7 @@ export function resolveContextUsageSegments(
       (merged.get(item.key) ?? 0) + Math.max(0, item.tokens),
     );
   }
-  const sorted = CONTEXT_USAGE_CATEGORY_ORDER.map((key) => ({
+  const sorted = CATEGORY_ORDER.map((key) => ({
     color: categoryColors[key],
     key,
     tokens: merged.get(key) ?? 0,
