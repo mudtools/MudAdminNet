@@ -317,30 +317,6 @@ export function useAiFeedback(deps: AiFeedbackDeps) {
     }
   }
 
-  /**
-   * 点赞/点踩单击语义：
-   * - 当前已提交同评级 → 取消（DELETE）；
-   * - 切换到另一评级 → 立即提交新评级（good 清空原因备注；bad 携带传入的原因/备注）。
-   */
-  async function toggleFeedback(
-    messageId: string,
-    rating: 'bad' | 'good',
-    payload?: Omit<SetAiTurnFeedbackRequest, 'rating'>,
-  ): Promise<boolean> {
-    const message = targetOf(messageId);
-    if (!canFeedback(message)) {
-      return false;
-    }
-    if (message.feedback?.rating === rating) {
-      return await clearFeedback(messageId);
-    }
-    return await setFeedback(messageId, {
-      rating,
-      reasonTags: payload?.reasonTags ?? [],
-      comment: payload?.comment ?? null,
-    });
-  }
-
   function isPending(messageId: string): boolean {
     return pendingIds.value.has(messageId);
   }
@@ -349,14 +325,23 @@ export function useAiFeedback(deps: AiFeedbackDeps) {
     error.value = '';
   }
 
+  /** 手动关闭成功提示（状态条「×」）：同时撤销自动消退计时，避免随后又弹回。 */
+  function clearNotice() {
+    if (noticeTimer !== undefined) {
+      clearTimeout(noticeTimer);
+      noticeTimer = undefined;
+    }
+    notice.value = null;
+  }
+
   return {
     pendingIds,
     error,
     notice,
     setFeedback,
     clearFeedback,
-    toggleFeedback,
     isPending,
     clearError,
+    clearNotice,
   };
 }

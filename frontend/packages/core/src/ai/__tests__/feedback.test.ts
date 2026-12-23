@@ -236,6 +236,30 @@ describe('useAiFeedback', () => {
     expect(feedback.notice.value?.text).toBe('反馈已提交');
   });
 
+  it('手动关闭成功提示应清除文案并撤销自动消退计时', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.set.mockResolvedValue({
+        rating: 'good',
+        reasonTags: [],
+        updateTime: '2026-12-22T10:00:00Z',
+      });
+      const { feedback } = setup([assistant()]);
+
+      await feedback.setFeedback('m-assistant', { rating: 'good' });
+      expect(feedback.notice.value?.text).toBe('反馈已提交');
+
+      feedback.clearNotice();
+      expect(feedback.notice.value).toBeNull();
+
+      // 计时已被撤销：原 1.5s 自动消退到期后不得把提示弹回来
+      vi.advanceTimersByTime(2000);
+      expect(feedback.notice.value).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('提交失败应回滚到操作前状态并给出错误', async () => {
     const previous: AiTurnFeedback = {
       rating: 'good',
@@ -278,64 +302,6 @@ describe('useAiFeedback', () => {
     await Promise.all([first, other]);
     expect(feedback.isPending('m-a')).toBe(false);
     expect(messages.value.map((item) => item.feedback)).toEqual([null, null]);
-  });
-
-  it('再次点击同评级应清空（DELETE），切换评级立即提交新评级', async () => {
-    mocks.clear.mockResolvedValue(null);
-    mocks.set.mockResolvedValue({
-      rating: 'bad',
-      reasonTags: ['other'],
-      comment: null,
-      updateTime: '2026-12-22T10:00:00Z',
-    });
-    const { messages, feedback } = setup([
-      assistant({
-        feedback: { rating: 'good', reasonTags: [], updateTime: null },
-      }),
-    ]);
-
-    expect(await feedback.toggleFeedback('m-assistant', 'good')).toBe(true);
-    expect(mocks.clear).toHaveBeenCalledWith('s1', 3);
-    expect(must(messages.value[0]).feedback).toBeNull();
-    expect(feedback.notice.value?.text).toBe('已取消反馈');
-
-    expect(
-      await feedback.toggleFeedback('m-assistant', 'bad', {
-        reasonTags: ['other'],
-      }),
-    ).toBe(true);
-    // 从好评切换到点踩：不带历史遗留的原因/备注
-    expect(mocks.set).toHaveBeenLastCalledWith('s1', 3, {
-      rating: 'bad',
-      reasonTags: ['other'],
-      comment: null,
-    });
-  });
-
-  it('切换到好评时清空原因标签与备注', async () => {
-    mocks.set.mockResolvedValue({
-      rating: 'good',
-      reasonTags: [],
-      comment: null,
-      updateTime: '2026-12-22T10:00:00Z',
-    });
-    const { feedback } = setup([
-      assistant({
-        feedback: {
-          rating: 'bad',
-          reasonTags: ['incorrect'],
-          comment: '差',
-        },
-      }),
-    ]);
-
-    await feedback.toggleFeedback('m-assistant', 'good');
-
-    expect(mocks.set).toHaveBeenLastCalledWith('s1', 3, {
-      rating: 'good',
-      reasonTags: [],
-      comment: null,
-    });
   });
 
   it('用户消息或未落库（无 seq）不得提交反馈', async () => {

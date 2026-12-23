@@ -49,6 +49,7 @@ export function useAiDialogFeedbackStatus(deps: {
   }
 
   function closeStatusNotice() {
+    feedback.clearNotice();
     deps.clearChatNotice();
   }
 
