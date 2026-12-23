@@ -6,11 +6,20 @@ import type {
   TreeNodeDraftVo,
 } from '@mud/contracts';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue';
 
 import { $t } from '@/locales';
 import { downloadByData } from '@/utils/file/download';
 import { useBlobExport } from '@/utils/file/export';
+import {
+  CheckOutlined,
+  CloseOutlined,
+  DownloadOutlined,
+  FileExcelOutlined,
+  FileSearchOutlined,
+  ReloadOutlined,
+  UploadOutlined,
+} from '@antdv-next/icons';
 import { useVbenModal } from '@mud/ui/popup';
 import {
   Alert,
@@ -343,6 +352,7 @@ onBeforeUnmount(() => {
     <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-2">
         <Button
+          :icon="h(DownloadOutlined)"
           :loading="templateLoading"
           @click="exportTemplate({ fileName: templateFileName })"
         >
@@ -350,6 +360,7 @@ onBeforeUnmount(() => {
         </Button>
         <Button
           v-if="hasTreeDraft"
+          :icon="h(FileExcelOutlined)"
           :loading="treeDraftLoading"
           @click="exportTreeDraft({ fileName: treeDraftFileName })"
         >
@@ -371,7 +382,11 @@ onBeforeUnmount(() => {
               @change="handleFileChange"
             />
             <div class="flex items-center gap-2">
-              <Button :disabled="parsing" @click="fileInput?.click()">
+              <Button
+                :disabled="parsing"
+                :icon="h(UploadOutlined)"
+                @click="fileInput?.click()"
+              >
                 {{ $t('pages.common.treeImport.selectFile') }}
               </Button>
               <span v-if="fileName" class="truncate text-sm">
@@ -379,6 +394,7 @@ onBeforeUnmount(() => {
               </span>
               <Button
                 :disabled="parsing || !file"
+                :icon="h(preview ? ReloadOutlined : FileSearchOutlined)"
                 type="primary"
                 @click="parseExcel"
               >
@@ -496,6 +512,7 @@ onBeforeUnmount(() => {
       <div class="flex w-full items-center justify-between gap-3">
         <Button
           v-if="preview && preview.errorCount > 0"
+          :icon="h(DownloadOutlined)"
           size="small"
           @click="handleDownloadErrors"
         >
@@ -503,11 +520,12 @@ onBeforeUnmount(() => {
         </Button>
         <span v-else></span>
         <div class="flex shrink-0 gap-2">
-          <Button @click="modalApi.close()">
+          <Button :icon="h(CloseOutlined)" @click="modalApi.close()">
             {{ $t('pages.common.cancel') }}
           </Button>
           <Button
             :disabled="!canConfirm"
+            :icon="h(CheckOutlined)"
             :loading="importing"
             type="primary"
             @click="handleConfirm"

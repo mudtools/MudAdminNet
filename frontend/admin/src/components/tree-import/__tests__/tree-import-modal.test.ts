@@ -50,7 +50,7 @@ vi.mock('antdv-next', async () => {
 
   const Button = {
     name: 'Button',
-    props: ['disabled', 'loading', 'size', 'type'],
+    props: ['disabled', 'icon', 'loading', 'size', 'type'],
     emits: ['click'],
     setup(props: any, { emit, slots }: any) {
       return () =>
