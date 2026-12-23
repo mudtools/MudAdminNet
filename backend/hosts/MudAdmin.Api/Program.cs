@@ -191,6 +191,10 @@ if (corsOptions.Enabled)
 // UseRouting 必须在 API 加解密之前：[ApiEncrypt] 判定依赖已解析端点
 app.UseRouting();
 
+// 未安装门禁：数据库连接未配置时短路业务请求（安装向导/健康探活除外），必须先于认证与限流，
+// 否则安装前的匿名请求会穿透到 FreeSql/Redis 抛连接缺失异常
+app.UseMiddleware<InstallGateMiddleware>();
+
 // 只做请求方向解密；缺密钥头直接 403
 app.UseApiCrypto();
 
