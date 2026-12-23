@@ -8,6 +8,9 @@
  * 这里只在 `html.dark` 下把那些字面量换成宿主 cssVar 输出的 `--ant-*` token，
  * 换肤/自定义主色时同样跟随；浅色模式保持设计器原有观感。
  *
+ * 作用域固定为设计器根节点 `.workflow-form-designer`：表单库与流程设计器复用同一
+ * WorkflowFormDesigner，页面外壳类名不同，不能按页面容器（如 `.workflow-form-design`）限定。
+ *
  * 注意：选择器使用了设计器的私有类名（`_fc-*` / `_fd-*`），与 `form-create-antd-designer-next`
  * 精确锁定的 3.5.5 绑定。升级该包时必须重新走查暗色/浅色两套界面。
  */
@@ -15,172 +18,172 @@
 /* stylelint-disable selector-class-pattern -- 选择器取自 form-create 设计器的私有类名（_fc-* / _fd-*），命名不由本仓库决定 */
 
 /* ---------- 容器底板 ---------- */
-html.dark .workflow-form-design ._fc-designer,
-html.dark .workflow-form-design ._fc-designer .ant-layout-sider,
-html.dark .workflow-form-design ._fc-designer .ant-layout-header,
-html.dark .workflow-form-design ._fc-designer .ant-layout-content {
+html.dark .workflow-form-designer ._fc-designer,
+html.dark .workflow-form-designer ._fc-designer .ant-layout-sider,
+html.dark .workflow-form-designer ._fc-designer .ant-layout-header,
+html.dark .workflow-form-designer ._fc-designer .ant-layout-content {
   color: var(--ant-color-text);
   background: var(--ant-color-bg-container);
 }
 
 /* ---------- 分割线 ---------- */
-html.dark .workflow-form-design ._fc-l-menu,
-html.dark .workflow-form-design ._fc-l-menu-form,
-html.dark .workflow-form-design ._fc-l,
-html.dark .workflow-form-design ._fc-m,
-html.dark .workflow-form-design ._fc-r,
-html.dark .workflow-form-design ._fc-l-tabs,
-html.dark .workflow-form-design ._fc-r-tabs,
-html.dark .workflow-form-design ._fc-m-tools {
+html.dark .workflow-form-designer ._fc-l-menu,
+html.dark .workflow-form-designer ._fc-l-menu-form,
+html.dark .workflow-form-designer ._fc-l,
+html.dark .workflow-form-designer ._fc-m,
+html.dark .workflow-form-designer ._fc-r,
+html.dark .workflow-form-designer ._fc-l-tabs,
+html.dark .workflow-form-designer ._fc-r-tabs,
+html.dark .workflow-form-designer ._fc-m-tools {
   border-color: var(--ant-color-border-secondary);
 }
 
 /* ---------- 左栏：组件/大纲 ---------- */
-html.dark .workflow-form-design ._fc-l-label,
-html.dark .workflow-form-design ._fc-l-tab,
-html.dark .workflow-form-design ._fc-r-tab,
-html.dark .workflow-form-design ._fc-r-title,
-html.dark .workflow-form-design ._fc-struct-tree {
+html.dark .workflow-form-designer ._fc-l-label,
+html.dark .workflow-form-designer ._fc-l-tab,
+html.dark .workflow-form-designer ._fc-r-tab,
+html.dark .workflow-form-designer ._fc-r-title,
+html.dark .workflow-form-designer ._fc-struct-tree {
   color: var(--ant-color-text);
 }
 
-html.dark .workflow-form-design ._fc-l-info,
-html.dark .workflow-form-design ._fc-r-name-input .ant-input-group-addon {
+html.dark .workflow-form-designer ._fc-l-info,
+html.dark .workflow-form-designer ._fc-r-name-input .ant-input-group-addon {
   color: var(--ant-color-text-quaternary);
 }
 
-html.dark .workflow-form-design ._fc-l-group {
+html.dark .workflow-form-designer ._fc-l-group {
   border-color: var(--ant-color-border);
 }
 
-html.dark .workflow-form-design ._fc-l-item {
+html.dark .workflow-form-designer ._fc-l-item {
   color: var(--ant-color-text);
   background: transparent;
 }
 
-html.dark .workflow-form-design ._fc-l-item:hover {
+html.dark .workflow-form-designer ._fc-l-item:hover {
   color: #fff;
   background: var(--ant-color-primary);
 }
 
-html.dark .workflow-form-design ._fc-l-tab.active,
-html.dark .workflow-form-design ._fc-r ._fc-r-tab.active,
-html.dark .workflow-form-design ._fc-l-menu-item.active,
-html.dark .workflow-form-design ._fc-tree-node.active,
-html.dark .workflow-form-design ._fc-tree-node.active .icon-more {
+html.dark .workflow-form-designer ._fc-l-tab.active,
+html.dark .workflow-form-designer ._fc-r ._fc-r-tab.active,
+html.dark .workflow-form-designer ._fc-l-menu-item.active,
+html.dark .workflow-form-designer ._fc-tree-node.active,
+html.dark .workflow-form-designer ._fc-tree-node.active .icon-more {
   color: var(--ant-color-primary);
 }
 
-html.dark .workflow-form-design ._fc-l ._fc-l-tab.active,
-html.dark .workflow-form-design ._fc-r ._fc-r-tab.active {
+html.dark .workflow-form-designer ._fc-l ._fc-l-tab.active,
+html.dark .workflow-form-designer ._fc-r ._fc-r-tab.active {
   border-bottom-color: var(--ant-color-primary);
 }
 
-html.dark .workflow-form-design ._fc-l-close,
-html.dark .workflow-form-design ._fc-r-close,
-html.dark .workflow-form-design ._fc-l-open,
-html.dark .workflow-form-design ._fc-r-open {
+html.dark .workflow-form-designer ._fc-l-close,
+html.dark .workflow-form-designer ._fc-r-close,
+html.dark .workflow-form-designer ._fc-l-open,
+html.dark .workflow-form-designer ._fc-r-open {
   background: var(--ant-color-bg-elevated);
 }
 
 /* ---------- 中栏：画布 ---------- */
-html.dark .workflow-form-design ._fc-m ._fc-m-con {
+html.dark .workflow-form-designer ._fc-m ._fc-m-con {
   background: var(--ant-color-bg-layout);
 }
 
-html.dark .workflow-form-design ._fc-m-drag,
-html.dark .workflow-form-design .draggable-drag,
-html.dark .workflow-form-design ._fd-draggable-drag.drag-holder,
-html.dark .workflow-form-design ._fc-m-input-handle {
+html.dark .workflow-form-designer ._fc-m-drag,
+html.dark .workflow-form-designer .draggable-drag,
+html.dark .workflow-form-designer ._fd-draggable-drag.drag-holder,
+html.dark .workflow-form-designer ._fc-m-input-handle {
   background: var(--ant-color-bg-container);
 }
 
-html.dark .workflow-form-design ._fc-m-tools .line {
+html.dark .workflow-form-designer ._fc-m-tools .line {
   background: var(--ant-color-border-secondary);
 }
 
-html.dark .workflow-form-design ._fc-m-tools ._fd-m-extend {
+html.dark .workflow-form-designer ._fc-m-tools ._fd-m-extend {
   color: var(--ant-color-text-secondary);
   background-color: var(--ant-color-fill-secondary);
   border-color: var(--ant-color-border);
 }
 
-html.dark .workflow-form-design ._fc-m .form-create ._fc-l-item,
-html.dark .workflow-form-design ._fc-m .form-create ._fc-field-node {
+html.dark .workflow-form-designer ._fc-m .form-create ._fc-l-item,
+html.dark .workflow-form-designer ._fc-m .form-create ._fc-field-node {
   color: var(--ant-color-text);
   background: var(--ant-color-fill-quaternary);
   border-color: var(--ant-color-border);
 }
 
 /* 空态占位（拖拽占位虚线框与提示文案） */
-html.dark .workflow-form-design ._fc-child-empty,
-html.dark .workflow-form-design ._fd-aTooltip-drag.drag-holder,
-html.dark .workflow-form-design ._fd-fcInlineForm-drag.drag-holder,
-html.dark .workflow-form-design ._fd-fcDialog-drag.drag-holder,
-html.dark .workflow-form-design ._fd-fcDrawer-drag.drag-holder,
-html.dark .workflow-form-design ._fd-tableFormColumn-drag.drag-holder,
-html.dark .workflow-form-design ._fd-aTabPane-drag.drag-holder,
-html.dark .workflow-form-design ._fd-group-drag.drag-holder,
-html.dark .workflow-form-design ._fd-subForm-drag.drag-holder,
-html.dark .workflow-form-design ._fd-stepFormItem-drag.drag-holder,
-html.dark .workflow-form-design ._fd-aCard-drag.drag-holder,
-html.dark .workflow-form-design ._fd-aCollapsePanel-drag.drag-holder {
+html.dark .workflow-form-designer ._fc-child-empty,
+html.dark .workflow-form-designer ._fd-aTooltip-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-fcInlineForm-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-fcDialog-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-fcDrawer-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-tableFormColumn-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-aTabPane-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-group-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-subForm-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-stepFormItem-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-aCard-drag.drag-holder,
+html.dark .workflow-form-designer ._fd-aCollapsePanel-drag.drag-holder {
   background: var(--ant-color-fill-quaternary);
 }
 
-html.dark .workflow-form-design ._fc-child-empty::after,
-html.dark .workflow-form-design ._fd-aTooltip-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-fcInlineForm-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-fcDialog-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-fcDrawer-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-draggable-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-tableFormColumn-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-aTabPane-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-group-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-subForm-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-stepFormItem-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-aCard-drag.drag-holder::after,
-html.dark .workflow-form-design ._fd-aCollapsePanel-drag.drag-holder::after {
+html.dark .workflow-form-designer ._fc-child-empty::after,
+html.dark .workflow-form-designer ._fd-aTooltip-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-fcInlineForm-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-fcDialog-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-fcDrawer-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-draggable-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-tableFormColumn-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-aTabPane-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-group-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-subForm-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-stepFormItem-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-aCard-drag.drag-holder::after,
+html.dark .workflow-form-designer ._fd-aCollapsePanel-drag.drag-holder::after {
   color: var(--ant-color-text-quaternary);
 }
 
 /* ---------- 右栏：属性面板 ---------- */
 html.dark
-  .workflow-form-design
+  .workflow-form-designer
   ._fc-r-sub
   > ._fd-config-item
   > ._fd-ci-head::before {
   background-color: var(--ant-color-text-secondary);
 }
 
-html.dark .workflow-form-design ._fd-row-line {
+html.dark .workflow-form-designer ._fd-row-line {
   background: var(--ant-color-border-secondary);
 }
 
-html.dark .workflow-form-design ._fd-menu-item {
+html.dark .workflow-form-designer ._fd-menu-item {
   border-color: var(--ant-color-bg-container);
   border-bottom-color: var(--ant-color-border-secondary);
 }
 
 /* 拖拽工具条边框色（设计器内部变量） */
-html.dark .workflow-form-design ._fc-designer {
+html.dark .workflow-form-designer ._fc-designer {
   --fc-tool-border-color: var(--ant-color-primary);
 }
 
 /* ---------- JSON / 表达式编辑器（CodeMirror） ---------- */
-html.dark .workflow-form-design .CodeMirror,
-html.dark .workflow-form-design .CodeMirror-scroll {
+html.dark .workflow-form-designer .CodeMirror,
+html.dark .workflow-form-designer .CodeMirror-scroll {
   color: var(--ant-color-text);
   caret-color: var(--ant-color-text);
   background: var(--ant-color-bg-container);
 }
 
-html.dark .workflow-form-design .CodeMirror-gutters {
+html.dark .workflow-form-designer .CodeMirror-gutters {
   background: var(--ant-color-fill-quaternary);
   border-right-color: var(--ant-color-border-secondary);
 }
 
-html.dark .workflow-form-design .CodeMirror-cursor {
+html.dark .workflow-form-designer .CodeMirror-cursor {
   border-left-color: var(--ant-color-text);
 }
 
