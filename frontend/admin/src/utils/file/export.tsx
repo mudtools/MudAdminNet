@@ -14,7 +14,7 @@ import { downloadByData } from './download';
 export type ExportBlobApi = (data?: any) => Promise<any>;
 
 export interface ExportBlobFuncOptions {
-  /** 本地回退文件名（不含扩展名）；响应头带 Content-Disposition 时以后端文件名为准 */
+  /** 本地回退文件名（需自带扩展名）；响应头带 Content-Disposition 时以后端文件名为准 */
   fileName?: string;
   data?: any;
 }
@@ -23,7 +23,11 @@ export interface ExportBlobFuncOptions {
 function parseContentDispositionFileName(
   headers: Record<string, any> | undefined,
 ): string | undefined {
-  const disposition = headers?.['content-disposition'];
+  const disposition =
+    headers?.['content-disposition'] ??
+    (typeof headers?.get === 'function'
+      ? headers.get('content-disposition')
+      : undefined);
   if (typeof disposition !== 'string') {
     return undefined;
   }

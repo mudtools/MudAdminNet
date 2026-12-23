@@ -173,6 +173,7 @@ export function createDocumentApi(http: AlovaInstanceType) {
     documentCategoryImportTemplate() {
       return http.get<Blob>(`${Api.root}/category/import/template`, {
         ...exportRequestConfig,
+        isReturnNativeResponse: true,
       });
     },
 
@@ -180,6 +181,7 @@ export function createDocumentApi(http: AlovaInstanceType) {
     documentCategoryImportTreeTemplate() {
       return http.get<Blob>(`${Api.root}/category/import/tree-template`, {
         ...exportRequestConfig,
+        isReturnNativeResponse: true,
       });
     },
 

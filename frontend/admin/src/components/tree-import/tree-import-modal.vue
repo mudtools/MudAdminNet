@@ -87,6 +87,15 @@ const hasTreeDraft = computed(() => !!adapter.value?.downloadTreeTemplate);
 const errorFileName = computed(() =>
   $t('pages.common.treeImport.errorFileName', { name: structureName.value }),
 );
+// 接口未暴露 Content-Disposition（跨域默认不暴露）时回退到带 .xlsx 后缀的文件名
+const templateFileName = computed(
+  () =>
+    `${$t('pages.common.treeImport.templateFileName', { name: structureName.value })}.xlsx`,
+);
+const treeDraftFileName = computed(
+  () =>
+    `${$t('pages.common.treeImport.treeDraftFileName', { name: structureName.value })}.xlsx`,
+);
 
 /** 通道在弹窗打开时必然已注入；未注入时抛错走各自的失败分支，避免空引用 */
 function requireAdapter(): TreeImportAdapter {
@@ -335,14 +344,14 @@ onBeforeUnmount(() => {
       <div class="flex flex-wrap items-center gap-2">
         <Button
           :loading="templateLoading"
-          @click="exportTemplate({ fileName: structureName })"
+          @click="exportTemplate({ fileName: templateFileName })"
         >
           {{ $t('pages.common.treeImport.downloadTemplate') }}
         </Button>
         <Button
           v-if="hasTreeDraft"
           :loading="treeDraftLoading"
-          @click="exportTreeDraft({ fileName: structureName })"
+          @click="exportTreeDraft({ fileName: treeDraftFileName })"
         >
           {{ $t('pages.common.treeImport.downloadTreeTemplate') }}
         </Button>

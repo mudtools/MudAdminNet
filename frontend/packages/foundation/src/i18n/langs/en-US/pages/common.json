@@ -49,6 +49,8 @@
     "textTab": "Paste text",
     "downloadTemplate": "Download template",
     "downloadTreeTemplate": "Export current tree draft",
+    "templateFileName": "{name} import template",
+    "treeDraftFileName": "{name} draft",
     "selectFile": "Select Excel file",
     "fileHint": ".xlsx / .xls; the first sheet holds data, the second the instructions",
     "parse": "Parse",

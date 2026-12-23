@@ -280,6 +280,12 @@ describe('树形批量导入弹窗', () => {
     await buttonByText(wrapper, '导出当前树底稿')?.trigger('click');
 
     expect(harness.exportBlob).toHaveBeenCalledTimes(2);
+    expect(harness.exportBlob).toHaveBeenNthCalledWith(1, {
+      fileName: '部门树导入模板.xlsx',
+    });
+    expect(harness.exportBlob).toHaveBeenNthCalledWith(2, {
+      fileName: '部门树底稿.xlsx',
+    });
   });
 
   it('未选择文件时解析给出提示且不调用接口', async () => {

@@ -49,6 +49,8 @@
     "textTab": "粘贴文本",
     "downloadTemplate": "下载模板",
     "downloadTreeTemplate": "导出当前树底稿",
+    "templateFileName": "{name}导入模板",
+    "treeDraftFileName": "{name}底稿",
     "selectFile": "选择 Excel 文件",
     "fileHint": "支持 .xlsx / .xls；第一个工作表为数据，第二个工作表为填写说明",
     "parse": "解析",

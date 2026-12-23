@@ -31,6 +31,7 @@ function toImportForm(file: File) {
 /** 下载部门树导入模板（含填写说明） */
 export function deptImportTemplate() {
   return runtime.http.get<Blob>(Api.importTemplate, {
+    isReturnNativeResponse: true,
     isTransformResponse: false,
     responseType: 'blob',
     timeout: 60_000,
@@ -40,6 +41,7 @@ export function deptImportTemplate() {
 /** 导出当前部门树为可编辑底稿（改完直接回传即可） */
 export function deptImportTreeTemplate() {
   return runtime.http.get<Blob>(Api.importTreeTemplate, {
+    isReturnNativeResponse: true,
     isTransformResponse: false,
     responseType: 'blob',
     timeout: 60_000,
