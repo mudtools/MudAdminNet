@@ -71,7 +71,9 @@ internal sealed record AiTurnAttemptPlan(
     AiChatScope Scope,
     AiTurnAttemptScope AttemptScope,
     /// <summary>实际降级链（如 m1→m2）；未降级为 null，由引擎在每次重投后回写。</summary>
-    string? DegradedFrom = null);
+    string? DegradedFrom = null,
+    /// <summary>本次尝试拼装上下文的分类 token 快照 JSON，随成功落库写入会话。</summary>
+    string? ContextBreakdownJson = null);
 
 /// <summary>
 /// 请求归一化后的入参快照：会话标识规范化、预览判定与本轮原始输入冻结在此，

@@ -31,7 +31,8 @@ internal sealed record AiTurnAppend(
     long ScopeId,
     string? ReasoningContent,
     bool IsSubAgentThread,
-    bool IsAutomatedRun = false);
+    bool IsAutomatedRun = false,
+    string? ContextBreakdownJson = null);
 
 /// <summary>
 /// 对话链路唯一的 CQRS 交互点：上下文重置、轮次追加（截断、引号化口径、时间、子轮标记）。
@@ -107,7 +108,8 @@ internal sealed partial class AiChatTurnRecorder(
                 ScopeId: append.ScopeId,
                 ReasoningContent: append.ReasoningContent,
                 IsSubAgentThread: append.IsSubAgentThread,
-                IsAutomatedRun: append.IsAutomatedRun);
+                IsAutomatedRun: append.IsAutomatedRun,
+                ContextBreakdownJson: append.ContextBreakdownJson);
             return await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)

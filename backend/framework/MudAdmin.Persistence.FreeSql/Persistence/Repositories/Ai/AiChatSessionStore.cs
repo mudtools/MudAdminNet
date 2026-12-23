@@ -83,6 +83,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
         session.ContextGeneration += 1;
         session.Summary = null;
         session.SummarySeq = null;
+        session.ContextBreakdownJson = null;
         session.TurnCount = 0;
         session.InputTokens = 0;
         session.OutputTokens = 0;
@@ -178,6 +179,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
         session.InputTokens += write.InputTokens;
         session.OutputTokens += write.OutputTokens;
         session.LastMessageAt = write.NowUtc;
+        session.ContextBreakdownJson = write.ContextBreakdownJson;
         await fsql.Update<SysAiChatSession>().SetSource(session).ExecuteAffrowsAsync(ct);
 
         return new AiChatTurnWriteResult(userTurn.Seq, assistantTurn.Seq);
@@ -496,7 +498,8 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
             .ToList();
         var totalMessages = Math.Max(0, session.TurnCount * 2);
         var droppedMessages = Math.Max(0, totalMessages - split.Kept.Count);
-        return new AiChatUsageSnapshot(split.Kept, citations, droppedMessages > 0, droppedMessages);
+        return new AiChatUsageSnapshot(split.Kept, citations, droppedMessages > 0, droppedMessages,
+            session.ContextBreakdownJson);
     }
 
     /// <summary>取最近 <paramref name="maxTurns"/> 轮（消息级），按时间正序返回裁剪所需的最小投影</summary>

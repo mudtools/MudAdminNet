@@ -65,7 +65,8 @@ public sealed record AiChatTurnWrite(
     long ScopeId = 0,
     string? ReasoningContent = null,
     bool IsSubAgentThread = false,
-    bool IsAutomatedRun = false);
+    bool IsAutomatedRun = false,
+    string? ContextBreakdownJson = null);
 
 /// <summary>
 /// 一轮落库的返回：本轮 user / assistant 两行的会话内序号。
@@ -105,7 +106,8 @@ public sealed record AiChatUsageSnapshot(
     IReadOnlyList<AiChatHistoryMessage> RetainedMessages,
     IReadOnlyList<AiChatCitation> Citations,
     bool Compacted,
-    int DroppedMessages);
+    int DroppedMessages,
+    string? ContextBreakdownJson = null);
 
 /// <summary>
 /// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：

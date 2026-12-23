@@ -66,6 +66,9 @@ public class SysAiChatSession : LogicalDeleteEntity
     /// <summary>摘要覆盖到的最大轮次 seq（库内摘要有效当且仅当 SummarySeq ≥ 本轮被裁剪内容的最大 seq）</summary>
     public long? SummarySeq { get; set; }
 
+    /// <summary>最近一轮拼装上下文分类 token 快照 JSON；重置上下文时清空</summary>
+    public string? ContextBreakdownJson { get; set; }
+
     /// <summary>已完成轮次（一轮 = 1 条 user + 1 条 assistant）</summary>
     public int TurnCount { get; set; }
 

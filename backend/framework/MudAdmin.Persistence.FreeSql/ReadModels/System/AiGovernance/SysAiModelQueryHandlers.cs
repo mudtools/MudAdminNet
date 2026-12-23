@@ -91,6 +91,7 @@ internal static class SysAiModelMapper
         ModelName = entity.ModelName,
         TimeoutSeconds = entity.TimeoutSeconds,
         MaxContextMessages = entity.MaxContextMessages,
+        ContextWindowTokens = entity.ContextWindowTokens,
         SystemPrompt = entity.SystemPrompt,
         SupportsTools = entity.SupportsTools,
         SupportsVision = entity.SupportsVision,

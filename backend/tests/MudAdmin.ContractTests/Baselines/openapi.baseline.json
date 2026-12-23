@@ -7332,7 +7332,12 @@
       "compacted": "boolean",
       "summaryTokens": "union(integer|string)",
       "retainedTurns": "union(integer|string)",
-      "retainedMessages": "union(integer|string)"
+      "retainedMessages": "union(integer|string)",
+      "breakdown": "array<$ref:AiContextUsageCategory>?"
+    },
+    "AiContextUsageCategory": {
+      "key": "string",
+      "tokens": "union(integer|string)"
     },
     "AiFeedbackOverview": {
       "days": "union(integer|string)",
@@ -11832,6 +11837,7 @@
       "modelName": "string?",
       "timeoutSeconds": "union(integer|string)?",
       "maxContextMessages": "union(integer|string)?",
+      "contextWindowTokens": "union(integer|string)?",
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",
@@ -11860,6 +11866,7 @@
       "modelName": "string?",
       "timeoutSeconds": "union(integer|string)",
       "maxContextMessages": "union(integer|string)",
+      "contextWindowTokens": "union(integer|string)",
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",

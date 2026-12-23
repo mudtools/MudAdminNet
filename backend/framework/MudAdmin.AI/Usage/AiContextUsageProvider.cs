@@ -4,7 +4,6 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -12,13 +11,8 @@ namespace MudAdmin.AI.Usage;
 
 /// <summary>
 /// 上下文用量（docs/需求说明-05-AI.md FR-2）：
-/// 复用会话存储的裁剪口径（轮数 + 字符预算）与 tokenizer 估算，
-/// 返回已用/预算/百分比、是否压缩、摘要 token 与保留轮次。
-/// <para>
-/// 预算来源与对话链路一致：智能体编排预算为主，模型级 <c>max_context_messages</c> 只能收紧；
-/// 智能体缺失时回落到部署级 <see cref="AiOptions.MaxMessages"/> 与默认 24000 字符。
-/// 百分比按字符口径计算（与裁剪阈值同单位），token 仅作展示估算。
-/// </para>
+/// 预算优先取模型上下文窗口 token（未配置时按会话字符预算折算上界），占比统一按 token 口径计算。
+/// 有最近落库轮次的分类快照时返回 6 类明细并以之和为已用量；无快照时回退为保留历史与摘要的 token 估算。
 /// </summary>
 public sealed partial class AiContextUsageProvider(
     IAiChatSessionStore sessionStore,
@@ -26,6 +20,7 @@ public sealed partial class AiContextUsageProvider(
     IAiModelRegistry modelRegistry,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
+    IAiTokenCounter tokenCounter,
     ILogger<AiContextUsageProvider> logger) : IAiContextUsageProvider
 {
     private const int DefaultMaxContextChars = 24_000;
@@ -59,25 +54,33 @@ public sealed partial class AiContextUsageProvider(
             return null;
         }
 
-        var tokenizerModel = settings.Rag.ChunkTokenizerModel;
-        var retainedText = string.Concat(snapshot.RetainedMessages.Select(message => message.Content));
-        var summaryText = brief.Summary ?? string.Empty;
-        var citationText = string.Concat(snapshot.Citations.Select(citation => citation.Snippet));
+        var summaryTokens = tokenCounter.Count(brief.Summary ?? string.Empty);
+        var breakdown = AiContextBreakdownCalculator.ParseJson(snapshot.ContextBreakdownJson);
+        int usedTokens;
+        if (breakdown is not null)
+        {
+            usedTokens = breakdown.Sum(item => item.Tokens);
+        }
+        else
+        {
+            var retainedText = string.Concat(snapshot.RetainedMessages.Select(message => message.Content));
+            usedTokens = tokenCounter.Count(retainedText) + summaryTokens;
+        }
 
-        var usedTokens = TokenCounter.Count(tokenizerModel, retainedText)
-                         + TokenCounter.Count(tokenizerModel, summaryText)
-                         + TokenCounter.Count(tokenizerModel, citationText);
-        var usedChars = retainedText.Length + summaryText.Length + citationText.Length;
-        var percent = maxChars > 0 ? Math.Clamp((double)usedChars / maxChars, 0, 1) : 0;
+        var budgetTokens = model is { ContextWindowTokens: > 0 }
+            ? model.ContextWindowTokens
+            : tokenCounter.CharsToTokens(maxChars);
+        var percent = budgetTokens > 0 ? Math.Clamp((double)usedTokens / budgetTokens, 0, 1) : 0;
 
         return new AiContextUsage(
             usedTokens,
-            maxChars,
+            budgetTokens,
             Math.Round(percent, 4),
             snapshot.Compacted,
-            TokenCounter.Count(tokenizerModel, summaryText),
+            summaryTokens,
             (snapshot.RetainedMessages.Count + 1) / 2,
-            snapshot.RetainedMessages.Count);
+            snapshot.RetainedMessages.Count,
+            breakdown);
     }
 
     private async Task<AiPublishedAgent?> TryGetAgentAsync(long? agentId, CancellationToken ct)

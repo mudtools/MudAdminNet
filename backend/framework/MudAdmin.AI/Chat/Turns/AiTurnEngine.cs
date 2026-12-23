@@ -691,7 +691,8 @@ internal sealed partial class AiTurnEngine(
             plan.Scope.ScopeId,
             reasoning,
             plan.Call.IsSubAgentThread,
-            plan.Preparation.AutoRun is not null),
+            plan.Preparation.AutoRun is not null,
+            plan.ContextBreakdownJson),
             CancellationToken.None);
 
     private Task WriteUsageIfNeededAsync(AiTurnAttemptPlan plan, bool success, bool stream, long startedAt,

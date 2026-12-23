@@ -95,6 +95,8 @@
   "maxOutputTokensLabel": "最大输出 token",
   "contextMessagesLabel": "上下文条数",
   "contextMessagesHint": "上下文条数 0 表示只使用智能体编排预算；非 0 时与编排预算取较小值",
+  "contextWindowTokensLabel": "上下文窗口 Token",
+  "contextWindowTokensHint": "0 表示未配置，按会话字符预算折算；配置后按模型窗口 token 计算上下文用量占比",
   "systemPromptLabel": "模型指令",
   "systemPromptPlaceholder": "兜底指令：仅当智能体冻结提示词为空时生效",
   "supportsToolsLabel": "工具调用",

@@ -366,8 +366,7 @@ onBeforeUnmount(chat.stop);
             <template #usage>
               <ChatContextUsage
                 v-if="contextUsage && sessionId"
-                :compacted="contextUsage.compacted"
-                :percent="contextUsage.percent"
+                :usage="contextUsage"
               />
             </template>
           </ChatComposer>

@@ -50,8 +50,9 @@ public sealed record AiMemoryBatchDeleteRequest(IReadOnlyList<long> Ids);
 
 /// <summary>
 /// 上下文用量（GET /ai/session/{sessionId}/context-usage）：
-/// <paramref name="UsedTokens"/> 按当前 tokenizer 估算；<paramref name="BudgetTokens"/> 为字符预算折算的 token 上界；
-/// <paramref name="Compacted"/> 表示存在被裁剪历史（可能已生成摘要）；<paramref name="SummaryTokens"/> 为库内摘要的估算 token。
+/// <paramref name="UsedTokens"/> 为最近一次落库轮次的分类 token 之和（无快照时按保留历史与摘要估算）；
+/// <paramref name="BudgetTokens"/> 优先取模型上下文窗口 token，未配置时为会话字符预算折算的 token 上界；
+/// <paramref name="Compacted"/> 表示存在被裁剪历史（可能已生成摘要）；<paramref name="Breakdown"/> 首轮落库前为 null。
 /// </summary>
 public sealed record AiContextUsage(
     int UsedTokens,
@@ -60,4 +61,5 @@ public sealed record AiContextUsage(
     bool Compacted,
     int SummaryTokens,
     int RetainedTurns,
-    int RetainedMessages);
+    int RetainedMessages,
+    IReadOnlyList<AiContextUsageCategory>? Breakdown = null);

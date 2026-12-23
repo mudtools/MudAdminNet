@@ -9,8 +9,9 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;
 
-/// <summary>工具集构建结果：可见工具与本次尝试的轮级作用域。</summary>
-internal sealed record AiToolsetBuild(IReadOnlyList<AITool> Tools, AiTurnAttemptScope Scope);
+/// <summary>工具集构建结果：可见工具、一一对应的 ToolKey 与本次尝试的轮级作用域。</summary>
+internal sealed record AiToolsetBuild(IReadOnlyList<AITool> Tools, AiTurnAttemptScope Scope,
+    IReadOnlyList<string> ToolKeys);
 
 /// <summary>
 /// 工具集构建阶段：解析可用子智能体、调用工具目录按「模型能力 ∩ 发布快照 ∩ 当前用户授权」裁剪、
@@ -42,6 +43,7 @@ internal sealed partial class AiTurnToolsetBuilder(
         // 注入 TimeProvider 以支持三维预算中的墙钟判定（可测、不使用 DateTime.Now）
         var retrievalLedger = new AiRetrievalLedger(timeProvider);
         var tools = new List<AITool>();
+        var toolKeys = new List<string>();
 
         var userId = currentUser.UserId ?? 0;
         // 引导归因器跨本轮多次尝试共享（降级重投不重复计数），由技能来源在装配时登记依赖工具；
@@ -104,10 +106,13 @@ internal sealed partial class AiTurnToolsetBuilder(
             var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
             var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
                 Math.Max(1, settings.Tools.MaxTotalResultChars));
-            tools.AddRange(visibleTools.Select(entry =>
-                (AITool)new GuardedAIFunction(entry.Function, timeout, hardCap, toolBudget,
+            foreach (var entry in visibleTools)
+            {
+                tools.Add(new GuardedAIFunction(entry.Function, timeout, hardCap, toolBudget,
                     autoRun: preparation.AutoRun is null ? null : autoRunBudget,
-                    toolKey: entry.ToolKey, skillGuidance: guidance)));
+                    toolKey: entry.ToolKey, skillGuidance: guidance));
+                toolKeys.Add(entry.ToolKey);
+            }
         }
 
         return new AiToolsetBuild(tools, new AiTurnAttemptScope
@@ -117,7 +122,7 @@ internal sealed partial class AiTurnToolsetBuilder(
             SubContext = subContext,
             SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
             Retrieval = retrievalLedger
-        });
+        }, toolKeys);
     }
 
     /// <summary>当前用户角色 ID（工具授权按角色命中；未登录返回空集合）</summary>

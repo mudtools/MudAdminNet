@@ -122,11 +122,20 @@
     "title": "上下文用量",
     "used": "已用约 {tokens} tokens（估算）",
     "budget": "预算占用 {percent}%，剩余 {remain}%",
-    "budgetLimit": "预算上限 {limit} 字符（与历史裁剪同一口径）",
+    "budgetLimit": "预算上限约 {limit} tokens（未配置模型窗口时为折算上界）",
     "compacted": "历史已裁剪，摘要占用 {tokens} tokens。",
     "nearLimit": "上下文接近上限，建议开启新会话。",
     "emptyDescription": "发送第一条消息后可查看上下文用量。",
-    "emptyTitle": "暂无用量数据"
+    "emptyTitle": "暂无用量数据",
+    "usedCompact": "已使用 {used} / {budget}",
+    "breakdownPending": "完成本轮对话后展示分类明细",
+    "estimateHint": "按本轮拼装估算，不含工具中间返回与图片视觉 token",
+    "catSystemPrompt": "系统提示词",
+    "catKnowledge": "知识与记忆",
+    "catTools": "工具及子智能体",
+    "catMcp": "连接器及 MCP",
+    "catSkills": "技能",
+    "catMessages": "对话消息"
   },
   "runtime": {
     "quotaUnlimited": "今日额度：不限",
