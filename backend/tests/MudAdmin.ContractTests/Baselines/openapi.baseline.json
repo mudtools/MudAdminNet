@@ -7332,7 +7332,12 @@
       "compacted": "boolean",
       "summaryTokens": "union(integer|string)",
       "retainedTurns": "union(integer|string)",
-      "retainedMessages": "union(integer|string)"
+      "retainedMessages": "union(integer|string)",
+      "breakdown": "array<$ref:AiContextUsageCategory>?"
+    },
+    "AiContextUsageCategory": {
+      "key": "string",
+      "tokens": "union(integer|string)"
     },
     "AiFeedbackOverview": {
       "days": "union(integer|string)",

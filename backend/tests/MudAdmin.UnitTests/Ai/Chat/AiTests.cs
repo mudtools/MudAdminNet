@@ -825,7 +825,8 @@ public class AiTests
             new AiHistoryAssembler(sessionStore, summarizer ?? new NeverSummarizer(), counter, recorder,
                 monitor, TimeProvider.System, user, NullLogger<AiHistoryAssembler>.Instance),
             new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor,
-                new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System));
+                new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System),
+            counter);
         var engine = new AiTurnEngine(planner,
             new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance)),
             new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),

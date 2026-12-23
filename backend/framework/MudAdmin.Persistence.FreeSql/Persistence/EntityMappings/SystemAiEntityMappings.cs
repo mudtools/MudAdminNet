@@ -171,6 +171,7 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.IsSubAgentThread).Name("is_sub_agent_thread").IsNullable(false).Position(23);
             // 自动运行会话：与子智能体同口径隐藏，但语义不同（前者是链路内部，后者是无人值守任务）
             a.Property(p => p.IsAutomatedRun).Name("is_automated_run").IsNullable(false).Position(24);
+            a.Property(p => p.ContextBreakdownJson).Name("context_breakdown_json").IsNullable(true).StringLength(-1).Position(25);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(15);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(16);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(17);

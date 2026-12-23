@@ -605,4 +605,22 @@ public sealed class AiChatSessionStoreTests : IDisposable
         Assert.Equal(AiCompactionSources.Trigger, items[0].Source);
         Assert.Equal(AiCompactionSources.Passive, items[1].Source);
     }
+
+    [Fact]
+    public async Task 分类快照应随轮次写入并在重置上下文后清空()
+    {
+        const string snapshot = "[{\"key\":\"messages\",\"tokens\":120}]";
+        await _store.AppendTurnAsync(Write("s1", "问题", "回答") with { ContextBreakdownJson = snapshot });
+
+        var afterAppend = await _store.GetUsageSnapshotAsync(UserId, "s1", 10, 24_000);
+        Assert.NotNull(afterAppend);
+        Assert.Equal(snapshot, afterAppend!.ContextBreakdownJson);
+
+        await _store.ResetContextAsync(UserId, "s1", ModelKey, null, null,
+            AiChatScopeKinds.Agent, 0, DateTime.UtcNow);
+
+        var afterReset = await _store.GetUsageSnapshotAsync(UserId, "s1", 10, 24_000);
+        Assert.NotNull(afterReset);
+        Assert.Null(afterReset!.ContextBreakdownJson);
+    }
 }

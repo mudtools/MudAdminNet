@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Usage;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -14,7 +15,8 @@ internal sealed partial class AiTurnPlanner(
     AiKnowledgeAugmenter knowledgeAugmenter,
     AiMemoryAugmenter memoryAugmenter,
     AiHistoryAssembler historyAssembler,
-    AiTurnToolsetBuilder toolsetBuilder) : IAiTurnPlanner
+    AiTurnToolsetBuilder toolsetBuilder,
+    IAiTokenCounter tokenCounter) : IAiTurnPlanner
 {
     /// <summary>准备一次请求并产出首个模型尝试计划。</summary>
     public async Task<(AiTurnPreparation Preparation, AiTurnAttemptPlan Plan)> PrepareAsync(AiChatRequest request,
@@ -95,8 +97,11 @@ internal sealed partial class AiTurnPlanner(
         var messages = AiTurnMessageComposer.BuildTurnMessages(history.History, preparation.KnowledgeContext,
             preparation.MemoryContext, preparation.UserContent, preparation.Attachments, history.Summary);
 
+        var contextBreakdownJson = AiContextBreakdownCalculator.BuildJson(tokenCounter,
+            resolution.Instructions, messages, preparation.KnowledgeContext.Count,
+            preparation.MemoryContext.Count, toolset.Tools, toolset.ToolKeys);
         return new AiTurnAttemptPlan(preparation, call, resolution.Model, resolution.Instructions,
             preparation.ChatMode, resolution.EffectiveParameters, toolset.Tools, messages,
-            history.ContextReset, resolution.Scope, toolset.Scope);
+            history.ContextReset, resolution.Scope, toolset.Scope, ContextBreakdownJson: contextBreakdownJson);
     }
 }
