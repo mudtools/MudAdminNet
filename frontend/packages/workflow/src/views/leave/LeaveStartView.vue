@@ -23,6 +23,8 @@ import LeaveForm from './LeaveForm.vue';
 const props = withDefaults(
   defineProps<{
     definitionId?: string;
+    /** 外部（页面 footer）承载操作按钮时置真，隐藏表单内自带的按钮行 */
+    externalFooter?: boolean;
     initialValue?: LeaveVO;
     leaveId?: ID;
     /** 是否渲染内部标题；宿主已提供页面标题时关闭，避免标题重复 */
@@ -30,10 +32,11 @@ const props = withDefaults(
     startOnly?: boolean;
     title?: string;
   }>(),
-  { showHeading: true, startOnly: false },
+  { externalFooter: false, showHeading: true, startOnly: false },
 );
 
 const emit = defineEmits<{
+  cancel: [];
   completed: [
     payload: WorkflowLeaveSubmitResult & { result: WorkflowTaskActionResult },
   ];
@@ -54,6 +57,7 @@ const started = ref<null | WorkflowLeaveSubmitResult>(null);
 const applicantTask = ref<FlowTaskInfo | null>(null);
 const dialogOpen = ref(false);
 const formKey = ref(0);
+const leaveFormRef = ref<InstanceType<typeof LeaveForm>>();
 
 const initialValue = computed(
   () => leaveState.leave.value ?? props.initialValue,
@@ -128,6 +132,19 @@ function reset(): void {
   formKey.value += 1;
   emit('reset');
 }
+
+const actionsVisible = computed(
+  () => !started.value && !leaveState.loading.value,
+);
+
+// 供页面 footer 通过模板 ref 触发表单提交/保存草稿/取消
+defineExpose({
+  actionsVisible,
+  cancel: () => emit('cancel'),
+  saveDraft: () => leaveFormRef.value?.saveDraft(),
+  submit: () => leaveFormRef.value?.submit(),
+  submitting: busy,
+});
 </script>
 
 <template>
@@ -151,10 +168,12 @@ function reset(): void {
         class="rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5"
       >
         <LeaveForm
+          ref="leaveFormRef"
           :key="formKey"
           :initial-value="initialValue"
-          :show-footer="!started"
+          :show-footer="!started && !externalFooter"
           :submitting="busy"
+          @cancel="emit('cancel')"
           @draft="saveDraft"
           @submit="submit"
         />

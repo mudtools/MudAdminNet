@@ -11,6 +11,7 @@ import type { WorkflowAttachmentFile } from './WorkflowAttachmentCopy.vue';
 
 import { computed, reactive, ref, useSlots, watch } from 'vue';
 
+import { FormActionBar } from '@mud/ui/business';
 import {
   Alert,
   Button,
@@ -383,7 +384,7 @@ async function collectSubmitInput(): Promise<void> {
       </div>
     </Spin>
 
-    <div class="mt-6 flex justify-end gap-2">
+    <FormActionBar class="mt-6">
       <Button :disabled="busy" @click="emit('update:open', false)">取消</Button>
       <Button
         :disabled="submitting"
@@ -393,7 +394,7 @@ async function collectSubmitInput(): Promise<void> {
       >
         {{ title }}
       </Button>
-    </div>
+    </FormActionBar>
 
     <WorkflowUserPicker
       v-if="picker"

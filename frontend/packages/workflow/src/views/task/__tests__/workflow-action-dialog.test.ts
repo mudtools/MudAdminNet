@@ -89,6 +89,17 @@ vi.mock('../WorkflowAttachmentCopy.vue', () => ({
 vi.mock('../WorkflowUserPicker.vue', () => ({
   default: { name: 'WorkflowUserPicker', setup: () => () => null },
 }));
+vi.mock('@mud/ui/business', async () => {
+  const { h } = await import('vue');
+  return {
+    FormActionBar: {
+      name: 'FormActionBar',
+      setup(_: unknown, { slots }: any) {
+        return () => h('div', slots.default?.());
+      },
+    },
+  };
+});
 
 function createTask(overrides: Record<string, unknown> = {}) {
   return {

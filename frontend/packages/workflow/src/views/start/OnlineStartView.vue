@@ -46,12 +46,14 @@ import FormRender from './FormRender.vue';
 const props = withDefaults(
   defineProps<{
     definitionId: string;
+    /** 外部（页面 footer）承载操作按钮时置真，隐藏卡片内自带的按钮行 */
+    externalFooter?: boolean;
     /** 是否渲染内部标题；宿主已提供页面标题时关闭，避免标题重复 */
     showHeading?: boolean;
     /** 内部标题文案（showHeading 为真时生效） */
     title?: string;
   }>(),
-  { showHeading: true },
+  { externalFooter: false, showHeading: true },
 );
 
 const emit = defineEmits<{ cancel: [] }>();
@@ -100,6 +102,13 @@ const fieldPermissions = computed(() =>
   ),
 );
 const canViewTaskList = computed(() => Boolean(context.openTaskList));
+const actionsVisible = computed(
+  () =>
+    Boolean(formVo.value) &&
+    !success.value &&
+    !loading.value &&
+    !loadError.value,
+);
 
 function defaultTitle(item: StartableDefinition) {
   return `${item.flowName ?? '流程'} - ${new Date().toLocaleDateString()}`;
@@ -268,6 +277,8 @@ function cancel() {
   emit('cancel');
 }
 
+defineExpose({ actionsVisible, cancel, saveDraftNow, submit, submitting });
+
 async function load() {
   const current = ++loadToken;
   loading.value = true;
@@ -420,7 +431,7 @@ onMounted(() => {
           />
         </div>
 
-        <div class="mt-6 flex justify-end gap-2">
+        <div v-if="!externalFooter" class="mt-6 flex justify-end gap-2">
           <Button :disabled="submitting" @click="cancel">取消</Button>
           <Button :disabled="submitting" @click="saveDraftNow">保存草稿</Button>
           <Button type="primary" :loading="submitting" @click="submit"

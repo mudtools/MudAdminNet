@@ -22,6 +22,7 @@ export type {
   HandlerNameFeedback,
   HandlerNameResolver,
 } from './preview/types.js';
+export { default as StartActionsFooter } from './start/components/StartActionsFooter.vue';
 export { default as StartFlowCard } from './start/components/StartFlowCard.vue';
 export { default as FlowStartCenter } from './start/FlowStartCenter.vue';
 export { default as OnlineStartView } from './start/OnlineStartView.vue';

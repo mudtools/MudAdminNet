@@ -13,6 +13,7 @@ export {
   EntityCardField,
   type EntityCardTone,
 } from './entity-card';
+export { FormActionBar } from './form-action-bar';
 export * from './form-controls';
 export { setupGlobalComponent } from './global';
 export * from './icon-picker';

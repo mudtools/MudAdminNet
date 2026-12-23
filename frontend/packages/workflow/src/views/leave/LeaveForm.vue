@@ -5,6 +5,7 @@ import type { LeaveFormValues, LeaveVO } from '../../core/index.js';
 
 import { computed, reactive, ref, watch } from 'vue';
 
+import { FormActionBar } from '@mud/ui/business';
 import {
   Alert,
   Button,
@@ -105,6 +106,9 @@ function saveDraft(): void {
   const result = values();
   if (result) emit('draft', result);
 }
+
+// 供父级（页面 footer）通过模板 ref 触发提交/保存草稿
+defineExpose({ saveDraft, submit });
 </script>
 
 <template>
@@ -146,12 +150,12 @@ function saveDraft(): void {
         show-count
       />
     </FormItem>
-    <div v-if="showFooter" class="flex justify-end gap-2">
+    <FormActionBar v-if="showFooter">
       <Button :disabled="submitting" @click="emit('cancel')">取消</Button>
       <Button :disabled="submitting" @click="saveDraft">保存草稿</Button>
       <Button :loading="submitting" type="primary" @click="submit"
         >提交申请</Button
       >
-    </div>
+    </FormActionBar>
   </Form>
 </template>
