@@ -157,28 +157,29 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 3. `UseForwardedHeaders`（仅 `Web:KnownProxies` 非空；先清空默认网段）
 4. OpenAPI / Scalar（仅 Local / Development，匿名）
 5. `UseExceptionHandler`（`GlobalExceptionHandler`）
-6. `UseHttpsRedirection`（`Web:HttpsRedirection` 开关）
-7. `UseResponseCompression`
-8. CORS（`Cors:Enabled` 开关）
-9. `UseRouting`
-10. `UseApiCrypto`
-11. `UseMudAdminXss`
-12. `UseRequestLocalization`（`Localization:Enabled` 开关）
-13. 私有文档路径 404 分支（`Oss:PublicBase + "/" + DocumentFileStore.PrivateObjectPrefix`）
-14. `UseStaticFiles`（文件提供器 `Oss:RootPath`，请求路径 `Oss:PublicBase`）
-15. `UseAuthentication`
-16. `UseMudAdminClientIdCheck`
-17. `UseAuthorization`
-18. `UseMudAdminCurrentUserScope`
-19. `UseMudAdminRateLimit`
-20. `RepeatSubmitMiddleware`
-21. `OperLogMiddleware`
-22. `UseMudAdminSensitiveTerms`
-23. `MapControllers`（四个模块控制器经 ApplicationPart）
-24. `MapMudAdminMcp().RequireAuthorization()`
-25. `/health`（匿名、不触库）+ `/health/ready`（ready tag）
+6. `AccessLogMiddleware`（访问日志完成摘要，早于下游各短路分支）
+7. `UseHttpsRedirection`（`Web:HttpsRedirection` 开关）
+8. `UseResponseCompression`
+9. CORS（`Cors:Enabled` 开关）
+10. `UseRouting`（`InstallGateMiddleware` 位于其后，见 `Program.cs`）
+11. `UseApiCrypto`
+12. `UseMudAdminXss`
+13. `UseRequestLocalization`（`Localization:Enabled` 开关）
+14. 私有文档路径 404 分支（`Oss:PublicBase + "/" + DocumentFileStore.PrivateObjectPrefix`）
+15. `UseStaticFiles`（文件提供器 `Oss:RootPath`，请求路径 `Oss:PublicBase`）
+16. `UseAuthentication`
+17. `UseMudAdminClientIdCheck`
+18. `UseAuthorization`
+19. `UseMudAdminCurrentUserScope`
+20. `UseMudAdminRateLimit`
+21. `RepeatSubmitMiddleware`
+22. `OperLogMiddleware`
+23. `UseMudAdminSensitiveTerms`
+24. `MapControllers`（四个模块控制器经 ApplicationPart）
+25. `MapMudAdminMcp().RequireAuthorization()`
+26. `/health`（匿名、不触库）+ `/health/ready`（ready tag）
 
-请求日志不再手写中间件：TraceId / UserName 统一由 Serilog 富化器（`TraceIdEnricher`）与共享日志装配注入（见 §10.6），Web 宿主不得再写 `UseSerilogRequestLogging`。
+访问日志统一由 `AccessLogMiddleware` 每请求输出一条 Information 完成摘要（方法、路径、HTTP 状态码、耗时、客户端 IP、用户名及 `OperLogConstants.ErrorItemKey` 业务错误标记），豁免 `/health*`、`/openapi*`、`/scalar*` 与 `Oss:PublicBase` 静态目录；TraceId 由全局 `TraceIdEnricher` 注入并经输出模板渲染（见 §10.6），Web 宿主禁止改用 `UseSerilogRequestLogging` / `EnrichDiagnosticContext`。操作审计仍由 `OperLogMiddleware` 落库，职责与访问日志分离。
 
 Kestrel 上传上限取 `Oss.MaxFileSize`、`DocumentLibrary.MaxUploadBytes`、`Ai:Rag.MaxDocumentBytes` 较大值 + 1MB；任一 ≤ 0 即不限。
 
@@ -236,7 +237,7 @@ Kestrel 上传上限取 `Oss.MaxFileSize`、`DocumentLibrary.MaxUploadBytes`、`
 - **单一注册表**：自定义 Meter / ActivitySource 名称必须集中在 `MudAdmin.SharedKernel/Diagnostics/TelemetryNames.cs`；生产代码禁止以字面量 `new Meter("...")` / `new ActivitySource("...")` 构造，各指标类的 `MeterName` 只能引用注册表成员。新增指标先登记再埋点，否则不会被订阅（`Observability/ObservabilityArchitectureTests`）。
 - **统一订阅**：`AddMudAdminObservability` 按 `TelemetryNames.Meters` / `ActivitySources` 全量 `AddMeter` / `AddSource`；未登记的仪器静默不采集。ASP.NET Core / HTTP / Runtime 内置埋点由宿主回调追加；Web 请求链路的 ASP.NET Core 源经宿主注入，不在基础设施层写死。
 - **配置 fail-fast**：`ObservabilityOptions` 只在 `Enabled=true` 时要求 OTLP 端点为绝对 http/https URI，非法端点在注册期抛 `InvalidOperationException`（错误文案含配置键与环境变量键）；`ObservabilityOptionsValidator` 注册 `ValidateOnStart`，禁用时不阻断。
-- **日志装配**：四宿主统一调用 `AddMudAdminSerilogLogging(filePrefix)`，内部先 `ClearProviders()` 再以 `SerilogLoggerFactory` 顶替 `ILoggerFactory`；级别经 `LoggingLevelBridge` 从 `Logging:LogLevel` 映射，并统一附加 `TraceIdEnricher`。请求 TraceId / UserName 只由 Serilog 富化器提供，禁止手写 `UseSerilogRequestLogging` 或 `EnrichDiagnosticContext`（`Observability/ObservabilityArchitectureTests`）。
+- **日志装配**：四宿主统一调用 `AddMudAdminSerilogLogging(filePrefix)`，内部先 `ClearProviders()` 再以 `SerilogLoggerFactory` 顶替 `ILoggerFactory`；级别经 `LoggingLevelBridge` 从 `Logging:LogLevel` 映射（默认 `Default=Information`、`Microsoft.AspNetCore=Warning`），并统一附加 `TraceIdEnricher` 与显式 `outputTemplate`（含 `{TraceId}`，默认模板不渲染自定义属性，缺省配置会导致 TraceId 只进属性不落文本）。文件 sink 按天 + 单卷 100MB 双滚动（`rollOnFileSizeLimit=true`）、`retainedFileTimeLimit=30 天`（不设 `retainedFileCountLimit`，避免同日多卷挤占配额），另设 `*-error-*.log`（Error 起）。TraceId 只由全局富化器提供，禁止引入 `UseSerilogRequestLogging` 或 `EnrichDiagnosticContext`（`Observability/ObservabilityArchitectureTests`）；访问摘要统一走 `AccessLogMiddleware`（见 §9.1）。
 - **工作流失败语义**：`WorkflowTelemetry.StartActivity` 的入口必须配对异常边界 `MarkFailed`；业务异常标 `Error` 并原样抛出，用户/宿主取消（`OperationCanceledException` 且令牌已请求取消）保持 `Unset`。触发器执行另产生 `workflow.trigger.execute`，结果标签闭合为 `success` / `ignored` / `failed`。
 - 时间基准沿用 `TimeProvider`（UTC），指标只记计数与耗时，不携带业务字段值与异常消息。
 
@@ -319,7 +320,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 | `Config/ConfigManifestArchitectureTests` | 配置清单双向覆盖、`consumer`、`level` 与 `wiring` 约束 |
 | `Config/OutboundPolicyArchitectureTests` | 出站白名单只在声明与 `OutboundPolicyGuard` |
 | `Config/SchedulingConfigArchitectureTests` | 切片清单、Cron、Demo 隔离、方言驱动、自定义调度 `ParamsSchema`、AI 工具权限与登记、`AiAgentRunExecutor` 装配 |
-| `Observability/ObservabilityArchitectureTests` | 禁字面量构造 Meter/ActivitySource；`MeterName` 必须引用注册表；注册表取值固定；Web 宿主禁手写请求日志富化；工作流 Activity 入口必须配对失败标记 |
+| `Observability/ObservabilityArchitectureTests` | 禁字面量构造 Meter/ActivitySource；`MeterName` 必须引用注册表；注册表取值固定；Web 宿主禁用 `UseSerilogRequestLogging`/`EnrichDiagnosticContext`（访问日志走 `AccessLogMiddleware`）；工作流 Activity 入口必须配对失败标记 |
 | `Api/AuthorizationArchitectureTests` | `[AllowAnonymous]` 与权限特性不可共存 |
 | `Api/OperLogDeclarationArchitectureTests` | 写操作与业务查询动作级 `[OperLog]`；豁免白名单 |
 | `Conventions/DateTimeArchitectureTests` | 生产代码禁 `DateTime.Now`/`Today`/`DateTimeOffset.Now`，允许 `UtcNow`/`GetUtcNow` |

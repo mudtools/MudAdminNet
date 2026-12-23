@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,11 @@ using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.SharedKernel.Diagnostics;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
+
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+using Serilog.Formatting.Display;
 
 namespace MudAdmin.IntegrationTests.Web;
 
@@ -290,4 +296,61 @@ public sealed class ObservabilityTests
     }
 
     #endregion
+
+    [Fact]
+    public void Serilog输出模板应把富化器注入的TraceId渲染进文本()
+    {
+        var events = new List<LogEvent>();
+        using var logger = new LoggerConfiguration()
+            .Enrich.With<TraceIdEnricher>()
+            .WriteTo.Sink(new DelegateSink(events.Add))
+            .CreateLogger();
+        var activity = new Activity("test-access").SetIdFormat(ActivityIdFormat.W3C).Start();
+        try
+        {
+            logger.Information("测试消息");
+        }
+        finally
+        {
+            activity.Stop();
+        }
+
+        var evt = Assert.Single(events);
+        var formatter = new MessageTemplateTextFormatter(SerilogHostingExtensions.OutputTemplate,
+            CultureInfo.InvariantCulture);
+        using var writer = new StringWriter();
+        formatter.Format(evt, writer);
+        var text = writer.ToString();
+
+        Assert.Contains(activity.TraceId.ToString(), text, StringComparison.Ordinal);
+        Assert.Contains("测试消息", text, StringComparison.Ordinal);
+        Assert.Equal(100L * 1024 * 1024, SerilogHostingExtensions.FileSizeLimitBytes);
+    }
+
+    [Fact]
+    public void LoggingLevelBridge过滤框架Information但不应过滤访问日志类别()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Logging:LogLevel:Default"] = "Information",
+            ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning"
+        }).Build();
+        var events = new List<LogEvent>();
+        var configurationBuilder = new LoggerConfiguration();
+        LoggingLevelBridge.Apply(configurationBuilder, configuration);
+        using var logger = configurationBuilder.WriteTo.Sink(new DelegateSink(events.Add)).CreateLogger();
+
+        logger.ForContext("SourceContext", "Microsoft.AspNetCore.Hosting.Diagnostics").Information("Request starting");
+        logger.ForContext("SourceContext", "MudAdmin.Api.Middleware.AccessLogMiddleware").Information("访问日志摘要");
+        logger.ForContext("SourceContext", "Microsoft.AspNetCore.Authentication.JwtBearer").Error("认证异常");
+
+        Assert.Equal(2, events.Count);
+        Assert.Contains(events, e => e.RenderMessage(CultureInfo.InvariantCulture).Contains("访问日志摘要", StringComparison.Ordinal));
+        Assert.Contains(events, e => e.Level == LogEventLevel.Error);
+    }
+
+    private sealed class DelegateSink(Action<LogEvent> write) : ILogEventSink
+    {
+        public void Emit(LogEvent logEvent) => write(logEvent);
+    }
 }

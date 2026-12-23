@@ -243,8 +243,8 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 `hosts/MudAdmin.Api/Program.cs` 的中间件顺序（外到内）：
 
 ```
-ForwardedHeaders → GlobalExceptionHandler → HttpsRedirection → ResponseCompression → CORS
-→ Serilog → UseRouting
+ForwardedHeaders → GlobalExceptionHandler → AccessLog → HttpsRedirection → ResponseCompression → CORS
+→ UseRouting → InstallGate
 → ApiCrypto
 → XSS
 → Localization
