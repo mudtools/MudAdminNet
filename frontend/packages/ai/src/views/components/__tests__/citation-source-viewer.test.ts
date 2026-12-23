@@ -5,9 +5,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CitationSourceViewer from '../citation-source-viewer.vue';
 
 const blobFn = vi.hoisted(() => vi.fn());
-// Office 样式表只关心组件是否加载，样式本身不参与断言
-vi.mock('@vue-office/docx/lib/v3/index.css', () => ({}));
-vi.mock('@vue-office/excel/lib/v3/index.css', () => ({}));
+
+vi.mock('@mud/ui/business/document-preview', async () => {
+  const { h } = await import('vue');
+  return {
+    DocumentPreview: {
+      name: 'DocumentPreviewStub',
+      props: ['documentId', 'fileName', 'loadBlob'],
+      setup(props: any) {
+        return () =>
+          h('div', {
+            class: 'document-preview-stub',
+            'data-doc-id': props.documentId,
+            'data-file-name': props.fileName,
+          });
+      },
+    },
+  };
+});
+
 vi.mock('../pdf-page-viewer.vue', async () => {
   const { h } = await import('vue');
   return {
@@ -18,28 +34,6 @@ vi.mock('../pdf-page-viewer.vue', async () => {
         return () =>
           h('div', { class: 'pdf-viewer' }, String(props.pageNumber));
       },
-    },
-  };
-});
-
-vi.mock('@vue-office/docx', async () => {
-  const { h } = await import('vue');
-  return {
-    default: {
-      name: 'VueOfficeDocx',
-      props: ['src'],
-      setup: () => () => h('div', { class: 'docx-viewer' }),
-    },
-  };
-});
-
-vi.mock('@vue-office/excel', async () => {
-  const { h } = await import('vue');
-  return {
-    default: {
-      name: 'VueOfficeExcel',
-      props: ['src'],
-      setup: () => () => h('div', { class: 'xlsx-viewer' }),
     },
   };
 });
@@ -111,13 +105,6 @@ vi.mock('antdv-next', async () => {
           h('button', { onClick: () => emit('click') }, slots.default?.());
       },
     },
-    Empty: {
-      name: 'Empty',
-      props: ['description'],
-      setup(props: any) {
-        return () => h('div', { class: 'empty' }, props.description);
-      },
-    },
     Spin: passthrough('Spin', ['spinning']),
     Tag: passthrough('Tag', ['color']),
     message: messageMock,
@@ -180,15 +167,33 @@ describe('引用原文查看器', () => {
     expect(wrapper.text()).toContain('abcdEFGH');
   });
 
-  it('不支持的格式给出提示且不渲染预览器', async () => {
+  it('同一文档切换定位只重算高亮，不重复读取字节', async () => {
+    const wrapper = mountViewer({
+      fileName: 'notes.txt',
+      focus: { endPosition: 8, page: null, startPosition: 4 },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('mark').at(0)?.text()).toBe('EFGH');
+
+    await wrapper.setProps({
+      focus: { endPosition: 4, page: null, startPosition: 0 },
+    });
+    await flushPromises();
+
+    expect(blobFn).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('mark').at(0)?.text()).toBe('abcd');
+  });
+
+  it('不支持的格式交给系统预览组件统一展示提示', async () => {
     const wrapper = mountViewer({ fileName: 'archive.zip' });
     await flushPromises();
 
-    expect(wrapper.find('.empty').exists()).toBe(true);
-    expect(wrapper.text()).toContain('暂不支持在线预览');
+    const preview = wrapper.find('.document-preview-stub');
+    expect(preview.exists()).toBe(true);
+    expect(preview.attributes('data-file-name')).toBe('archive.zip');
   });
 
-  it('加载失败时展示错误文案', async () => {
+  it('文本加载失败时展示错误文案', async () => {
     blobFn.mockRejectedValue(new Error('网络异常'));
     const wrapper = mountViewer({ fileName: 'notes.txt' });
     await flushPromises();
@@ -197,7 +202,7 @@ describe('引用原文查看器', () => {
     expect(wrapper.findAll('mark')).toHaveLength(0);
   });
 
-  it('PDF 按引用页码跳转并支持翻页', async () => {
+  it('PDF 引用定位跳到目标页并支持翻页', async () => {
     blobFn.mockResolvedValue(new Blob(['pdf-bytes']));
     const wrapper = mountViewer({
       fileName: 'paper.pdf',
@@ -205,6 +210,7 @@ describe('引用原文查看器', () => {
     });
     await flushPromises();
     expect(wrapper.find('.pdf-viewer').text()).toBe('3');
+    expect(wrapper.find('.document-preview-stub').exists()).toBe(false);
 
     const buttons = wrapper.findAll('button');
     const next = buttons.find((node) => node.text().includes('下一页'));
@@ -212,7 +218,7 @@ describe('引用原文查看器', () => {
     expect(wrapper.find('.pdf-viewer').text()).toBe('4');
   });
 
-  it('PDF 页码缺失/非法时回退到第 1 页', async () => {
+  it('PDF 定位页码非法时回退到第 1 页', async () => {
     blobFn.mockResolvedValue(new Blob(['pdf-bytes']));
     const wrapper = mountViewer({
       fileName: 'paper.pdf',
@@ -222,15 +228,42 @@ describe('引用原文查看器', () => {
     expect(wrapper.find('.pdf-viewer').text()).toBe('1');
   });
 
-  it('docx/xlsx 动态加载 office 预览组件', async () => {
-    blobFn.mockResolvedValue(new Blob(['docx']));
-    const docx = mountViewer({ fileName: 'spec.docx' });
+  it('普通 PDF 与 Office 文件复用系统 DocumentPreview，并透传注入的原文读取函数', async () => {
+    blobFn.mockResolvedValue(new Blob(['binary-bytes']));
+    const pdf = mountViewer({ fileName: 'paper.pdf' });
     await flushPromises();
-    expect(docx.find('.docx-viewer').exists()).toBe(true);
+    expect(pdf.find('.document-preview-stub').exists()).toBe(true);
+    expect(pdf.find('.pdf-viewer').exists()).toBe(false);
+    expect(blobFn).not.toHaveBeenCalled();
 
-    const xlsx = mountViewer({ fileName: 'spec.xlsx' });
+    const pdfLoader = pdf
+      .findComponent({ name: 'DocumentPreviewStub' })
+      .props('loadBlob') as () => Promise<Blob>;
+    await expect(pdfLoader()).resolves.toBeInstanceOf(Blob);
+    expect(blobFn).toHaveBeenCalledTimes(1);
+
+    for (const fileName of ['spec.docx', 'spec.xlsx', 'deck.pptx']) {
+      const wrapper = mountViewer({ fileName });
+      await flushPromises();
+      const stub = wrapper.findComponent({ name: 'DocumentPreviewStub' });
+      expect(stub.exists()).toBe(true);
+      expect(stub.props('fileName')).toBe(fileName);
+    }
+  });
+
+  it('PDF 从定位视图切回普通浏览时改用系统预览组件并重新挂载', async () => {
+    blobFn.mockResolvedValue(new Blob(['pdf-bytes']));
+    const wrapper = mountViewer({
+      fileName: 'paper.pdf',
+      focus: { page: 2, startPosition: 0, endPosition: 4 },
+    });
     await flushPromises();
-    expect(xlsx.find('.xlsx-viewer').exists()).toBe(true);
+    expect(wrapper.find('.pdf-viewer').exists()).toBe(true);
+
+    await wrapper.setProps({ focus: null });
+    await flushPromises();
+    expect(wrapper.find('.pdf-viewer').exists()).toBe(false);
+    expect(wrapper.find('.document-preview-stub').exists()).toBe(true);
   });
 
   it('点击下载复用注入的下载实现', async () => {

@@ -4,12 +4,12 @@ export interface PdfFocusPoint {
   top: number;
 }
 
-export interface PdfMarkerStyle {
+export type PdfMarkerStyle = {
   height: string;
   left: string;
   top: string;
   width: string;
-}
+};
 
 /**
  * 把「左上原点、y 向下」的 OCR 坐标换成 PDF 视口坐标并换算为 CSS 像素框。
