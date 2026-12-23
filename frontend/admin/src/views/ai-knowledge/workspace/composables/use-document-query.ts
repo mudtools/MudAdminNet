@@ -62,6 +62,8 @@ export const documentColumns: VxeGridProps['columns'] = [
     title: 'pages.ai.knowledge.columnStage',
     field: 'status',
     width: 108,
+    align: 'center',
+    headerAlign: 'center',
     slots: { default: 'stage' },
   },
   {
@@ -74,7 +76,7 @@ export const documentColumns: VxeGridProps['columns'] = [
   {
     title: 'pages.ai.knowledge.columnSize',
     field: 'fileSize',
-    width: 68,
+    width: 80,
     align: 'right',
     headerAlign: 'center',
     slots: { default: 'fileSize' },
@@ -91,7 +93,7 @@ export const documentColumns: VxeGridProps['columns'] = [
     field: 'action',
     fixed: 'right',
     // 常驻只有「查看分段」+「更多」，次级操作收进下拉，避免固定列长期占据 400px 空白
-    width: 176,
+    width: 120,
     resizable: false,
     slots: { default: 'action' },
   },

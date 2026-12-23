@@ -2,12 +2,12 @@
 import type {
   AiKnowledgeDocument,
   AiKnowledgeWorkspace,
-} from '@/api/ai/knowledge/model';
-import type { ID } from '@/api/common';
-import type { VxeGridInstance } from 'vxe-table';
+} from "@/api/ai/knowledge/model"
+import type { ID } from "@/api/common"
+import type { VxeGridInstance } from "vxe-table"
 
-import type { DocumentsPanelContext } from './composables/documents-panel-context';
-import type { DocumentSearchFormInstance } from './composables/use-document-query';
+import type { DocumentsPanelContext } from "./composables/documents-panel-context"
+import type { DocumentSearchFormInstance } from "./composables/use-document-query"
 
 import {
   computed,
@@ -17,64 +17,64 @@ import {
   reactive,
   ref,
   watch,
-} from 'vue';
+} from "vue"
 
-import { aiKnowledgeDocumentExport } from '@/api/ai/knowledge';
-import { useAiKnowledgeUploadStore } from '@/stores';
-import { downloadFileFromBlob } from '@/utils/download';
+import { aiKnowledgeDocumentExport } from "@/api/ai/knowledge"
+import { useAiKnowledgeUploadStore } from "@/stores"
+import { downloadFileFromBlob } from "@/utils/download"
 import {
   DeleteOutlined,
   DownloadOutlined,
   PlusOutlined,
   SyncOutlined,
   UploadOutlined,
-} from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
-import { Button, message, Tooltip } from 'antdv-next';
+} from "@antdv-next/icons"
+import { useI18n } from "@mud/ui/locales"
+import { Button, message, Tooltip } from "antdv-next"
 
-import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
-import DocumentTablePanel from './components/document-table-panel.vue';
-import { DOCUMENTS_PANEL_KEY } from './composables/documents-panel-context';
-import { useDocumentBatchActions } from './composables/use-document-batch-actions';
-import { useDocumentPermissions } from './composables/use-document-permissions';
-import { useDocumentQuery } from './composables/use-document-query';
-import { useDocumentRowActions } from './composables/use-document-row-actions';
-import DocumentPickerModal from './document-picker-modal.vue';
-import DocumentUploadModal from './document-upload-modal.vue';
-import DocumentsSearchForm from './documents-search.vue';
-import { createDocumentPresenters } from './utils/document-presenters';
+import KnowledgeChunksDrawer from "../components/knowledge-chunks-drawer.vue"
+import DocumentTablePanel from "./components/document-table-panel.vue"
+import { DOCUMENTS_PANEL_KEY } from "./composables/documents-panel-context"
+import { useDocumentBatchActions } from "./composables/use-document-batch-actions"
+import { useDocumentPermissions } from "./composables/use-document-permissions"
+import { useDocumentQuery } from "./composables/use-document-query"
+import { useDocumentRowActions } from "./composables/use-document-row-actions"
+import DocumentPickerModal from "./document-picker-modal.vue"
+import DocumentUploadModal from "./document-upload-modal.vue"
+import DocumentsSearchForm from "./documents-search.vue"
+import { createDocumentPresenters } from "./utils/document-presenters"
 
-defineOptions({ name: 'AiKnowledgeDocumentsPanel' });
+defineOptions({ name: "AiKnowledgeDocumentsPanel" })
 
 const props = defineProps<{
-  knowledge: AiKnowledgeWorkspace;
-  knowledgeId: string;
+  knowledge: AiKnowledgeWorkspace
+  knowledgeId: string
   /** 摘要计数变化时自增，驱动当前页刷新 */
-  refreshToken: number;
-}>();
+  refreshToken: number
+}>()
 
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+  t: (key: string, params?: Record<string, unknown>) => string
+}
 
-const knowledgeId = computed(() => props.knowledgeId);
-const permissions = useDocumentPermissions(computed(() => props.knowledge));
-const presenters = createDocumentPresenters(t);
+const knowledgeId = computed(() => props.knowledgeId)
+const permissions = useDocumentPermissions(computed(() => props.knowledge))
+const presenters = createDocumentPresenters(t)
 
 /** 搜索表单与表格实例由壳持有，查询组合式函数只消费（避免反向依赖组件类型） */
-const searchFormRef = ref<DocumentSearchFormInstance>();
-const tableRef = ref<null | VxeGridInstance<AiKnowledgeDocument>>(null);
+const searchFormRef = ref<DocumentSearchFormInstance>()
+const tableRef = ref<null | VxeGridInstance<AiKnowledgeDocument>>(null)
 
 const query = useDocumentQuery({
   knowledgeId,
   searchFormRef,
   tableRef,
-});
+})
 
 function handleChanged() {
-  emit('changed');
+  emit("changed")
 }
 
 const rowActions = useDocumentRowActions({
@@ -85,115 +85,115 @@ const rowActions = useDocumentRowActions({
   onChanged: handleChanged,
   presenters,
   refresh: query.refresh,
-});
+})
 const batchActions = useDocumentBatchActions({
   knowledgeId,
   onChanged: handleChanged,
   refresh: query.refresh,
   reload: query.reload,
   selectedRows: query.selectedRows,
-});
+})
 
 // —— 上传入口 ——
 
-const uploadStore = useAiKnowledgeUploadStore();
-const uploadOpen = ref(false);
+const uploadStore = useAiKnowledgeUploadStore()
+const uploadOpen = ref(false)
 
 /** 当前库排队中 / 上传中的任务数：工具栏按钮据此展示后台进度并保持可点击 */
 const uploadActiveCount = computed(
   () =>
     uploadStore
       .tasksOf(props.knowledgeId)
-      .filter((task) => task.status === 'queued' || task.status === 'uploading')
-      .length,
-);
+      .filter((task) => task.status === "queued" || task.status === "uploading")
+      .length
+)
 
 /** 上传按钮仅按库启停禁用（后台有任务时仍可点开弹窗查看进度） */
-const uploadDisabled = computed(() => !permissions.knowledgeEnabled.value);
+const uploadDisabled = computed(() => !permissions.knowledgeEnabled.value)
 const uploadDisabledReason = computed(() =>
   permissions.knowledgeEnabled.value
-    ? ''
-    : t('pages.ai.knowledge.knowledgeDisabledTip'),
-);
+    ? ""
+    : t("pages.ai.knowledge.knowledgeDisabledTip")
+)
 
 function openUploadModal() {
   if (!permissions.canUpload.value) {
-    return;
+    return
   }
-  uploadOpen.value = true;
+  uploadOpen.value = true
 }
 
-let unsubscribeSettled: (() => void) | null = null;
+let unsubscribeSettled: (() => void) | null = null
 
 /** 批次结束且至少成功一个文件时回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要 */
 function subscribeSettled() {
-  unsubscribeSettled?.();
+  unsubscribeSettled?.()
   unsubscribeSettled = uploadStore.onSettled(props.knowledgeId, () => {
-    query.reload();
-    handleChanged();
-  });
+    query.reload()
+    handleChanged()
+  })
 }
-subscribeSettled();
-watch(() => props.knowledgeId, subscribeSettled);
-onBeforeUnmount(() => unsubscribeSettled?.());
+subscribeSettled()
+watch(() => props.knowledgeId, subscribeSettled)
+onBeforeUnmount(() => unsubscribeSettled?.())
 
 // —— 导出与弹窗状态 ——
 
-const exportingDocuments = ref(false);
+const exportingDocuments = ref(false)
 
 async function handleExportDocuments() {
-  exportingDocuments.value = true;
+  exportingDocuments.value = true
   try {
     const blob = await aiKnowledgeDocumentExport(
       props.knowledgeId,
-      query.currentFilters(),
-    );
+      query.currentFilters()
+    )
     downloadFileFromBlob({
-      fileName: t('pages.ai.knowledge.exportFileName', {
+      fileName: t("pages.ai.knowledge.exportFileName", {
         name: props.knowledge.name,
       }),
       source: blob,
-    });
+    })
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.exportDocumentsFailed'),
-    );
+        : t("pages.ai.knowledge.exportDocumentsFailed")
+    )
   } finally {
-    exportingDocuments.value = false;
+    exportingDocuments.value = false
   }
 }
 
-const chunksOpen = ref(false);
-const chunksDocumentId = ref<ID | null>(null);
-const chunksFileName = ref('');
+const chunksOpen = ref(false)
+const chunksDocumentId = ref<ID | null>(null)
+const chunksFileName = ref("")
 
-const pickerOpen = ref(false);
+const pickerOpen = ref(false)
 
 function openPicker() {
   if (!permissions.canImportFromCenter.value) {
-    return;
+    return
   }
-  pickerOpen.value = true;
+  pickerOpen.value = true
 }
 
 /** 导入提交后回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要计数 */
 function handlePickerChanged() {
-  query.reload();
-  handleChanged();
+  query.reload()
+  handleChanged()
 }
 
 /** 引用定位只需要 id + 文件名，不依赖当前页列表（分页后仍可用） */
 function openChunks(document: { fileName: string; id: ID }) {
-  chunksDocumentId.value = document.id;
-  chunksFileName.value = document.fileName;
-  chunksOpen.value = true;
+  chunksDocumentId.value = document.id
+  chunksFileName.value = document.fileName
+  chunksOpen.value = true
 }
 
 // 权限与查询的 ref/计算属性铺平进响应式上下文，表格分区按普通值消费
-const permissionState = reactive({ ...permissions });
-const queryState = reactive({ ...query });
+const permissionState = reactive({ ...permissions })
+const queryState = reactive({ ...query })
 
 provide(
   DOCUMENTS_PANEL_KEY,
@@ -214,34 +214,22 @@ provide(
     uploadDisabled,
     uploadDisabledReason,
     uploadOpen,
-  }) as unknown as DocumentsPanelContext,
-);
+  }) as unknown as DocumentsPanelContext
+)
 
 watch(
   () => props.refreshToken,
-  () => query.refresh(),
-);
+  () => query.refresh()
+)
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <DocumentsSearchForm
-      ref="searchFormRef"
-      @reset="query.reload"
-      @submit="query.handleSearchSubmit"
-    >
+    <DocumentsSearchForm ref="searchFormRef" @reset="query.reload" @submit="query.handleSearchSubmit">
       <template #toolbar>
-        <Tooltip
-          v-if="permissions.canUpload.value"
-          :title="uploadDisabledReason"
-        >
+        <Tooltip v-if="permissions.canUpload.value" :title="uploadDisabledReason">
           <span>
-            <Button
-              :disabled="uploadDisabled"
-              :icon="h(UploadOutlined)"
-              type="primary"
-              @click="openUploadModal"
-            >
+            <Button :disabled="uploadDisabled" :icon="h(UploadOutlined)" type="primary" @click="openUploadModal">
               {{
                 uploadActiveCount > 0
                   ? $t('pages.ai.knowledge.uploadQueueActive', {
@@ -254,43 +242,24 @@ watch(
         </Tooltip>
         <Tooltip :title="permissions.importDisabledReason.value">
           <span>
-            <Button
-              :disabled="!permissions.canImportFromCenter.value"
-              :icon="h(PlusOutlined)"
-              @click="openPicker"
-            >
+            <Button :disabled="!permissions.canImportFromCenter.value" :icon="h(PlusOutlined)" @click="openPicker">
               {{ $t('pages.ai.knowledge.importFromDocumentCenter') }}
             </Button>
           </span>
         </Tooltip>
-        <Button
-          v-if="permissions.canExportDocuments.value"
-          :icon="h(DownloadOutlined)"
-          :loading="exportingDocuments"
-          @click="handleExportDocuments"
-        >
+        <Button v-if="permissions.canExportDocuments.value" :icon="h(DownloadOutlined)" :loading="exportingDocuments" @click="handleExportDocuments">
           {{ $t('pages.ai.knowledge.exportDocuments') }}
         </Button>
-        <Button
-          :disabled="
+        <Button :disabled="
             query.selectedRows.value.length === 0 ||
             !permissions.canReprocess.value
-          "
-          :icon="h(SyncOutlined)"
-          @click="batchActions.handleBatchReprocess"
-        >
+          " :icon="h(SyncOutlined)" @click="batchActions.handleBatchReprocess">
           {{ $t('pages.ai.knowledge.batchReprocess') }}
         </Button>
-        <Button
-          v-access:code="['ai:knowledge:document:remove']"
-          danger
-          :disabled="
+        <Button v-access:code="['ai:knowledge:document:remove']" danger :disabled="
             query.selectedRows.value.length === 0 ||
             !permissions.canRemoveDocument.value
-          "
-          :icon="h(DeleteOutlined)"
-          @click="batchActions.handleBatchRemove"
-        >
+          " :icon="h(DeleteOutlined)" @click="batchActions.handleBatchRemove">
           {{ $t('pages.ai.knowledge.batchRemove') }}
         </Button>
       </template>
@@ -298,25 +267,10 @@ watch(
 
     <DocumentTablePanel />
 
-    <KnowledgeChunksDrawer
-      v-model:open="chunksOpen"
-      :document-id="chunksDocumentId"
-      :file-name="chunksFileName"
-      :knowledge-id="knowledgeId"
-    />
+    <KnowledgeChunksDrawer v-model:open="chunksOpen" :document-id="chunksDocumentId" :file-name="chunksFileName" :knowledge-id="knowledgeId" />
 
-    <DocumentPickerModal
-      v-model:open="pickerOpen"
-      :knowledge-id="knowledgeId"
-      @changed="handlePickerChanged"
-    />
+    <DocumentPickerModal v-model:open="pickerOpen" :knowledge-id="knowledgeId" @changed="handlePickerChanged" />
 
-    <DocumentUploadModal
-      v-model:open="uploadOpen"
-      :default-ocr-mode="knowledge.defaultOcrMode"
-      :disabled="uploadDisabled"
-      :knowledge-id="knowledgeId"
-      :knowledge-name="knowledge.name"
-    />
+    <DocumentUploadModal v-model:open="uploadOpen" :default-ocr-mode="knowledge.defaultOcrMode" :disabled="uploadDisabled" :knowledge-id="knowledgeId" :knowledge-name="knowledge.name" />
   </div>
 </template>
