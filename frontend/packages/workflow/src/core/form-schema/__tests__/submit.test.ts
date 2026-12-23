@@ -226,6 +226,34 @@ describe('stripSubmitFormData', () => {
     expect(result).toEqual({ price: 10, type: 'b' });
   });
 
+  it('公式回填不再复活被联动隐藏的字段', () => {
+    const rule = [
+      { type: 'inputNumber', field: 'price' },
+      { type: 'inputNumber', field: 'qty' },
+      {
+        type: 'inputNumber',
+        field: 'total',
+        calculate: { expr: '#{price * qty}' },
+      },
+      {
+        type: 'select',
+        field: 'type',
+        control: [
+          {
+            condition: '==',
+            method: 'display',
+            rule: ['total'],
+            value: 'show',
+          },
+        ],
+      },
+    ];
+    // 公式只认静态显隐，会给联动隐藏的 total 算出 40；回填后必须再剥一次。
+    expect(
+      stripSubmitFormData({ price: 10, qty: 4, type: 'hide' }, { rule }),
+    ).toEqual({ price: 10, qty: 4, type: 'hide' });
+  });
+
   it('无规则时只按权限剥离；无选项时返回深拷贝', () => {
     const data = { a: 1, secret: 'x' };
     expect(

@@ -32,12 +32,6 @@ export interface FlowTaskInfo extends WorkflowItemBase {
   taskVersion?: null | number;
 }
 
-/** 工作流写请求元数据，由 runtime.http 映射为幂等键与期望版本请求头。 */
-export interface WorkflowWriteMeta {
-  expectedVersion?: number;
-  idempotencyKey: string;
-}
-
 /** 三个列表共用的卡片数据形状；端点返回值仍使用各自精确类型。 */
 export type WorkflowListItem =
   FlowHisTaskInfo | FlowInstanceInfo | FlowTaskInfo;

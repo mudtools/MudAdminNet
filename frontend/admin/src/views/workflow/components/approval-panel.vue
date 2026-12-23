@@ -1,5 +1,6 @@
 <!--
-加载顺序：先取流程信息（flowInfo）再渲染业务表单；按钮权限仅在审批类型下额外请求 getTask。
+加载顺序：先取流程信息（flowInfo）再渲染业务表单；审批（approve）与流程监控（admin）额外请求 getTask，
+分别用于按钮权限与认领所需的 taskVersion 乐观锁。
 -->
 <script setup lang="ts">
 import type { FlowExecuteVo } from '@/api/workflow/designer/model';
@@ -59,18 +60,18 @@ interface Props {
 }
 
 /**
- * 目前的作用只为了获取按钮权限 因为list接口(行数据)获取为空
+ * 任务详情：list 行数据不含按钮权限与 taskVersion，需按 taskId 单独获取
  */
-const onlyForBtnPermissionTask = ref<FlowTaskInfo>();
+const taskDetail = ref<FlowTaskInfo>();
 /**
  * 按钮权限
  */
 const buttonPermissions = computed(() => {
   const record: Record<string, boolean> = {};
-  if (!onlyForBtnPermissionTask.value) {
+  if (!taskDetail.value) {
     return record;
   }
-  (onlyForBtnPermissionTask.value.buttonList ?? []).forEach((code) => {
+  (taskDetail.value.buttonList ?? []).forEach((code) => {
     record[code] = true;
   });
   return record;
@@ -108,7 +109,7 @@ const showFooter = computed(() => {
     return false;
   }
   if (props.type === 'approve') {
-    if (!onlyForBtnPermissionTask.value) {
+    if (!taskDetail.value) {
       return false;
     }
     // 在线表单未就绪时不能按普通表单提交，否则会丢失编辑结果。
@@ -208,7 +209,7 @@ async function handleLoadInfo(task: undefined | WorkflowListItem) {
   abortList.forEach((abort) => abort());
   abortList.length = 0;
   currentFlowInfo.value = undefined;
-  onlyForBtnPermissionTask.value = undefined;
+  taskDetail.value = undefined;
   loadError.value = '';
   const onlinePromise = task ? loadOnlineForm(task, token) : Promise.resolve();
   if (!task) {
@@ -222,9 +223,9 @@ async function handleLoadInfo(task: undefined | WorkflowListItem) {
     }, 300);
 
     /**
-     * 不为审批不需要调用`getTaskByTaskId`接口
+     * 只读类型（我发起的/我的已办/已办只读）不取任务详情
      */
-    if (props.type !== 'approve') {
+    if (props.type !== 'approve' && props.type !== 'admin') {
       const flowRespApi = flowInfo(task.businessId ?? '');
       abortList.push(flowRespApi.abort);
       const [flowResp] = await Promise.all([flowRespApi, onlinePromise]);
@@ -235,8 +236,8 @@ async function handleLoadInfo(task: undefined | WorkflowListItem) {
     }
 
     /**
-     * getTaskByTaskId主要为了获取按钮权限 目前没有其他功能
-     * 行数据(即props.task)获取的是没有按钮权限的
+     * getTaskByTaskId 提供按钮权限与 taskVersion；
+     * admin 入口的「认领」同样要按版本做乐观锁，否则并发认领会互相覆盖
      */
     const flowInfoApi = flowInfo(task.businessId ?? '');
     const taskRespApi = getTaskByTaskId(task.id);
@@ -250,7 +251,7 @@ async function handleLoadInfo(task: undefined | WorkflowListItem) {
 
     if (token === loadToken && props.task === task) {
       currentFlowInfo.value = flowResp;
-      onlyForBtnPermissionTask.value = taskResp;
+      taskDetail.value = taskResp;
     }
   } catch (error) {
     if (token === loadToken) {
@@ -430,7 +431,7 @@ const tabItems = computed<TabsProps['items']>(() => {
         :task="task"
         :button-permissions="buttonPermissions"
         :online-form="onlineForm?.form ? onlineFormHandle : undefined"
-        :task-version="onlyForBtnPermissionTask?.taskVersion"
+        :task-version="taskDetail?.taskVersion"
         @reload="$emit('reload')"
       />
     </Card>

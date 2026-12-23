@@ -139,7 +139,6 @@ function saveDraft() {
     formData: renderRef.value?.getData() ?? {},
     updatedAt: Date.now(),
     formVersionId: formVersionId.value,
-    ...(revision.value ? { designRevision: revision.value } : {}),
   });
   dirty = false;
 }
@@ -198,26 +197,27 @@ function restartDraft() {
 
 async function submit() {
   const item = props.definition;
+  // 上传等待与表单校验期间同样置忙：确认按钮连点会发出第二次发起
   if (!item || !formVo.value || submitting.value) return;
-  submitError.value = '';
-  if (!title.value.trim()) {
-    message.warning('请输入流程标题');
-    return;
-  }
-  if (!revision.value) {
-    submitError.value = '流程信息已过期，请重新打开该流程后再发起';
-    emit('revisionConflict');
-    return;
-  }
-  const renderer = renderRef.value;
-  await renderer?.waitForUploads();
-  if (!(await renderer?.validate())) {
-    message.warning('请完善表单必填项');
-    return;
-  }
   submitting.value = true;
   const current = ++token;
   try {
+    submitError.value = '';
+    if (!title.value.trim()) {
+      message.warning('请输入流程标题');
+      return;
+    }
+    if (!revision.value) {
+      submitError.value = '流程信息已过期，请重新打开该流程后再发起';
+      emit('revisionConflict');
+      return;
+    }
+    const renderer = renderRef.value;
+    await renderer?.waitForUploads();
+    if (!(await renderer?.validate())) {
+      message.warning('请完善表单必填项');
+      return;
+    }
     const result = await context.api.start.startOnline(
       {
         definitionId: String(item.definitionId),

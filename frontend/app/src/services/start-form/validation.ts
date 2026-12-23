@@ -107,14 +107,34 @@ function walkValidate(
   }
 }
 
-/** 收集当前可见且移动端无法渲染的字段标题，用于显式提示而不是静默丢字段。 */
-export function collectUnsupportedFields(nodes: StartFormNode[]): string[] {
+/**
+ * 收集当前可见且移动端无法渲染的字段标题，用于显式提示而不是静默丢字段。
+ * 与校验同口径：字段权限隐藏与联动隐藏（含容器/明细行作用域）都不收集。
+ */
+export function collectUnsupportedFields(
+  nodes: StartFormNode[],
+  scopeData?: Record<string, unknown>,
+): string[] {
   const result: string[] = [];
+  const linkage = evaluateLinkage(nodes, scopeData);
   for (const node of nodes) {
     if (node.kind === 'display') continue;
-    if (node.hidden) continue;
+    if (node.hidden || linkage[node.field ?? '']?.hidden) continue;
     if (node.kind === 'container' || node.kind === 'rows') {
-      result.push(...collectUnsupportedFields(node.children ?? []));
+      const value = node.field ? readPath(scopeData, node.field) : scopeData;
+      if (node.kind === 'rows') {
+        if (!Array.isArray(value)) continue;
+        for (const row of value) {
+          result.push(...collectUnsupportedFields(node.children ?? [], row));
+        }
+      } else {
+        result.push(
+          ...collectUnsupportedFields(
+            node.children ?? [],
+            (value ?? {}) as Record<string, unknown>,
+          ),
+        );
+      }
       continue;
     }
     if (node.control === 'unsupported') {

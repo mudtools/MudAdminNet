@@ -262,6 +262,26 @@ public sealed class StartupDataSynchronizerTests : IDisposable
         Assert.False(result);
     }
 
+    /// <summary>
+    /// 幂等回执唯一索引安装失败必须抛错拒绝启动，不能退化为「返回 false 继续运行」：
+    /// 否则同键并发失去数据库兜底，会重复发起实例或重复办理任务。
+    /// </summary>
+    [Fact]
+    public async Task 发起回执唯一索引安装失败时中止同步而不是返回false()
+    {
+        _freeSqlOptions.CurrentValue.Returns(new FreeSqlOptions
+        {
+            AutoSyncStructure = false,
+            ConnectionString = $"Data Source={_dbPath}"
+        });
+        await _fsql.Ado.ExecuteNonQueryAsync("DROP TABLE flow_start_write_receipt");
+        await _fsql.Ado.ExecuteNonQueryAsync(
+            "CREATE TABLE flow_start_write_receipt (bad_column TEXT)");
+
+        await Assert.ThrowsAsync<UniqueIndexInstaller.CriticalUniqueIndexInstallException>(
+            () => _synchronizer.SyncAsync("install", false, false, CancellationToken.None));
+    }
+
     public void Dispose()
     {
         _synchronizer.Dispose();

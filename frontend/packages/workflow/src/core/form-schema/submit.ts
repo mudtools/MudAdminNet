@@ -1,5 +1,5 @@
 /**
- * 提交前数据整备单一真源：字段权限隐藏 → 联动隐藏（含容器/行作用域）→ 公式回填 → 再权限剥离。
+ * 提交前数据整备单一真源：字段权限隐藏 → 联动隐藏（含容器/行作用域）→ 公式回填 → 再按联动与权限剥离。
  * PC 表单办理与移动端发起的提交口径都经由本函数，避免两端各写一套编排。
  */
 
@@ -76,6 +76,8 @@ export function stripSubmitFormData(
     if (formula.changed) {
       result = { ...result, ...formula.values };
     }
+    // 公式只认静态 display/hidden，可能给联动隐藏字段算出值；回填后再剥一次，防止隐藏字段复活。
+    stripLinkageHiddenScope(result, rules);
   }
   if (permissions) {
     result = stripHiddenFields(result, permissions);

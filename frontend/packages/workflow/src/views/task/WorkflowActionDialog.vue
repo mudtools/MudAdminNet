@@ -65,6 +65,8 @@ const picker = ref<{
 const nodeLoading = ref(false);
 const nodeError = ref('');
 const validationError = ref('');
+/** 上传等待与表单校验期间本地置忙，避免确认按钮被连点发出第二次办理 */
+const submitting = ref(false);
 let nodeToken = 0;
 
 const title = computed(() => {
@@ -191,7 +193,16 @@ function confirmPicker(users: WorkflowDirectoryUser[]): void {
 }
 
 async function submit(): Promise<void> {
-  if (props.busy) return;
+  if (props.busy || submitting.value) return;
+  submitting.value = true;
+  try {
+    await collectSubmitInput();
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function collectSubmitInput(): Promise<void> {
   validationError.value = '';
   if (props.mode === 'transfer' && !transferUser.value) {
     validationError.value = '请选择转办人员';
@@ -241,7 +252,7 @@ async function submit(): Promise<void> {
   <Modal
     :confirm-loading="busy"
     :footer="null"
-    :mask-closable="!busy"
+    :mask-closable="!busy && !submitting"
     :open="open"
     :title="title"
     width="680px"
@@ -375,6 +386,7 @@ async function submit(): Promise<void> {
     <div class="mt-6 flex justify-end gap-2">
       <Button :disabled="busy" @click="emit('update:open', false)">取消</Button>
       <Button
+        :disabled="submitting"
         :loading="busy"
         :type="mode === 'reject' ? 'primary' : 'primary'"
         @click="submit"

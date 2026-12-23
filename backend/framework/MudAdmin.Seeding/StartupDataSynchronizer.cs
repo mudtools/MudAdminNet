@@ -27,7 +27,8 @@ namespace MudAdmin.Seeding;
 /// </list>
 /// 全程幂等：内置客户端访问路径、业务唯一索引、模块种子、AI 内置资产都按"缺则补"语义执行；
 /// 进程内闸门保证两个时机不会并发跑同一份同步（并发会与 DDL/唯一索引争锁）。
-/// 数据库未配置或尚未完成安装时返回 false，只记日志，不影响宿主启动。
+/// 数据库未配置或尚未完成安装时返回 false，只记日志，不影响宿主启动；
+/// 唯一例外是幂等回执唯一索引安装失败（<see cref="UniqueIndexInstaller.CriticalUniqueIndexInstallException"/>），此时必须中止启动。
 /// </summary>
 public sealed partial class StartupDataSynchronizer(
     IServiceScopeFactory scopeFactory,
@@ -56,7 +57,8 @@ public sealed partial class StartupDataSynchronizer(
         {
             return await SyncCoreAsync(trigger, disableOrphanedMenus, requireInstalled, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                     and not UniqueIndexInstaller.CriticalUniqueIndexInstallException)
         {
             Log.LogWarning10(logger, ex);
             return false;
@@ -106,12 +108,14 @@ public sealed partial class StartupDataSynchronizer(
             fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
         }
 
-        // 既有业务唯一索引不依赖自动建表：表缺失时单条索引失败只记日志，不阻断启动与种子补种。
+        // 既有业务唯一索引不依赖自动建表：表缺失时单条索引失败只记日志，不阻断启动与种子补种；
+        // 但幂等回执索引（办理/发起）缺失会让同键并发失去兜底，必须抛错拒绝启动。
         try
         {
             await UniqueIndexInstaller.InstallAsync(fsql, logger, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                     and not UniqueIndexInstaller.CriticalUniqueIndexInstallException)
         {
             success = false;
             Log.LogWarning9(logger, ex);

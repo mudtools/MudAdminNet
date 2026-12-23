@@ -189,5 +189,18 @@ describe('ApprovalPanel 任务切换', () => {
     expect(
       other.findComponent({ name: 'FlowActions' }).props('taskVersion'),
     ).toBeUndefined();
+
+    // 流程监控的认领同样需要版本做乐观锁
+    api.flowInfo.mockImplementation(() =>
+      abortable(Promise.resolve({ instanceId: 'instance-3', list: [] })),
+    );
+    const admin = shallowMount(ApprovalPanel, {
+      props: { task: createTask('admin-version'), type: 'admin' },
+      global: { stubs: { ATabs: TabsStub } },
+    });
+    await flushPromises();
+    expect(
+      admin.findComponent({ name: 'FlowActions' }).props('taskVersion'),
+    ).toBe(12);
   });
 });

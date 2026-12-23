@@ -1,5 +1,5 @@
 import type { ID } from '@/api/common';
-import type { WorkflowWriteMeta } from '@/api/workflow/task/model';
+import type { WorkflowWriteMeta } from '@/api/workflow/write-meta';
 
 import type {
   DefJson,
@@ -16,6 +16,7 @@ import type {
   NodeExtVo,
 } from './model';
 
+import { toWorkflowWriteConfig } from '@/api/workflow/write-meta';
 import { runtime } from '@/runtime';
 
 /** 原子保存流程定义与在线表单草稿。 */
@@ -141,15 +142,10 @@ export function executeHandle(
   body?: ExecuteHandleBody,
   meta?: WorkflowWriteMeta,
 ) {
-  const config = meta
-    ? {
-        params: query,
-        idempotencyKey: meta.idempotencyKey,
-        ...(meta.expectedVersion === undefined
-          ? {}
-          : { expectedVersion: meta.expectedVersion }),
-      }
-    : { params: query };
+  const config = {
+    params: query,
+    ...toWorkflowWriteConfig(meta),
+  };
   return runtime.http.postWithMsg<void>(
     '/workflow/designer/execute/handle',
     body ?? {},
