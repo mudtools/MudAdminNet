@@ -177,6 +177,27 @@ onBeforeUnmount(() => {
   margin: 0 0 var(--mud-space-2, 8px);
 }
 
+.mud-markdown :deep(ul) {
+  list-style-type: disc;
+}
+
+.mud-markdown :deep(ol) {
+  list-style-type: decimal;
+}
+
+.mud-markdown :deep(li ul) {
+  list-style-type: circle;
+}
+
+.mud-markdown :deep(ol ol) {
+  list-style-type: lower-alpha;
+}
+
+.mud-markdown :deep(li > ul),
+.mud-markdown :deep(li > ol) {
+  margin: var(--mud-space-1, 4px) 0 0;
+}
+
 .mud-markdown :deep(li) {
   margin: 2px 0;
 }

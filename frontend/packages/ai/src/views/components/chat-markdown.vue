@@ -316,12 +316,37 @@ onBeforeUnmount(() => {
 
 .chat-markdown :deep(ul),
 .chat-markdown :deep(ol) {
-  padding-left: 20px;
+  padding-left: 22px;
   margin: 0 0 8px;
+}
+
+.chat-markdown :deep(ul) {
+  list-style-type: disc;
+}
+
+.chat-markdown :deep(ol) {
+  list-style-type: decimal;
+}
+
+.chat-markdown :deep(li ul) {
+  list-style-type: circle;
+}
+
+.chat-markdown :deep(ol ol) {
+  list-style-type: lower-alpha;
+}
+
+.chat-markdown :deep(li > ul),
+.chat-markdown :deep(li > ol) {
+  margin: 2px 0 0;
 }
 
 .chat-markdown :deep(li) {
   margin: 2px 0;
+}
+
+.chat-markdown :deep(li::marker) {
+  color: hsl(var(--muted-foreground));
 }
 
 .chat-markdown :deep(a) {

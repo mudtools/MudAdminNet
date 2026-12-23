@@ -169,4 +169,70 @@ describe('ChatMarkdown 引用角标', () => {
     expect(wrapper.find('.mud-md-cite').exists()).toBe(false);
     expect(wrapper.text()).toContain('[1]');
   });
+
+  it('加粗引导段紧跟列表时保持 ul/ol 结构并恢复列表标记样式', async () => {
+    const preflight = document.createElement('style');
+    preflight.textContent = 'ul, ol { list-style-type: none; }';
+    document.head.append(preflight);
+    const host = document.createElement('div');
+    document.body.append(host);
+    try {
+      const wrapper = mount(ChatMarkdown, {
+        attachTo: host,
+        props: {
+          citations: [
+            makeCitation({ chunkId: 'c1' }),
+            makeCitation({ chunkId: 'c2' }),
+            makeCitation({ chunkId: 'c3' }),
+            makeCitation({ chunkId: 'c4' }),
+          ],
+          content: [
+            '基于已提供片段，男员工也需遵守通用规则。',
+            '',
+            '**专门针对男员工的仪容要求：**',
+            '- 头发要梳理整齐，前不过眉、后不过领。[1]',
+            '- 男员工不留胡须，并保持脸部干净整洁。[1]',
+            '  - 嵌套说明[9]',
+            '',
+            '**通用或岗位要求：**',
+            '1. 近视员工尽量配戴隐形眼镜。[2][3]',
+            '   - 有序项下的嵌套无序项',
+            '2. 紧急情况下应服从指挥，报警电话为119。[4]',
+          ].join('\n'),
+        },
+      });
+      await flushPromises();
+
+      const uls = wrapper.findAll('ul');
+      const outerUl = uls.at(0);
+      const nestedUl = uls.at(1);
+      const olNestedUl = uls.at(2);
+      if (!outerUl || !nestedUl || !olNestedUl) {
+        throw new Error('未渲染预期的外层与嵌套无序列表');
+      }
+      expect(uls).toHaveLength(3);
+      expect(outerUl.findAll(':scope > li')).toHaveLength(2);
+      expect(wrapper.text()).not.toContain('**');
+      expect(wrapper.text()).toContain('[9]');
+
+      const ol = wrapper.find('ol');
+      expect(ol.exists()).toBe(true);
+      expect(ol.findAll(':scope > li')).toHaveLength(2);
+      expect(ol.findAll('.mud-md-cite').map((node) => node.text())).toEqual([
+        '2',
+        '3',
+        '4',
+      ]);
+      expect(outerUl.element.querySelectorAll('.mud-md-cite')).toHaveLength(2);
+
+      expect(getComputedStyle(outerUl.element).listStyleType).toBe('disc');
+      expect(getComputedStyle(nestedUl.element).listStyleType).toBe('circle');
+      expect(getComputedStyle(olNestedUl.element).listStyleType).toBe('circle');
+      expect(getComputedStyle(ol.element).listStyleType).toBe('decimal');
+      wrapper.unmount();
+    } finally {
+      preflight.remove();
+      host.remove();
+    }
+  });
 });

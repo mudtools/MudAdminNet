@@ -162,4 +162,36 @@ describe('MarkdownContent', () => {
     expect(wrapper.text()).toContain('[2]');
     wrapper.unmount();
   });
+
+  it('无序、有序与嵌套列表显式声明 list-style-type，覆盖全局重置', async () => {
+    const reset = document.createElement('style');
+    reset.textContent = 'ul, ol { list-style-type: none; }';
+    document.head.append(reset);
+    try {
+      const wrapper = mount(MarkdownContent, {
+        attachTo: document.body,
+        props: {
+          content:
+            '- 无序一\n- 无序二\n  - 嵌套项\n\n1. 有序一\n2. 有序二\n   - 有序下嵌套',
+        },
+      });
+      await flushPromises();
+
+      const uls = wrapper.findAll('ul');
+      const outerUl = uls.at(0);
+      const nestedUl = uls.at(1);
+      const olNestedUl = uls.at(2);
+      if (!outerUl || !nestedUl || !olNestedUl) {
+        throw new Error('未渲染预期的外层与嵌套无序列表');
+      }
+      const ol = wrapper.find('ol');
+      expect(getComputedStyle(outerUl.element).listStyleType).toBe('disc');
+      expect(getComputedStyle(nestedUl.element).listStyleType).toBe('circle');
+      expect(getComputedStyle(olNestedUl.element).listStyleType).toBe('circle');
+      expect(getComputedStyle(ol.element).listStyleType).toBe('decimal');
+      wrapper.unmount();
+    } finally {
+      reset.remove();
+    }
+  });
 });
