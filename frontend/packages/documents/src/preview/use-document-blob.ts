@@ -5,12 +5,14 @@ import type { DocumentApi } from '../api/index.js';
 import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue';
 
 export interface UseDocumentBlobOptions {
-  api: Pick<
+  api?: Pick<
     DocumentApi,
     'documentPreview' | 'documentPublicShareContent' | 'documentRecyclePreview'
   >;
   documentId?: MaybeRefOrGetter<null | string | undefined>;
   enabled?: MaybeRefOrGetter<boolean>;
+  /** 自定义原文读取（如知识库原文内容接口）；提供时优先于 api，也不再强制要求 documentId */
+  loadBlob?: () => Promise<Blob>;
   password?: MaybeRefOrGetter<null | string | undefined>;
   recycled?: MaybeRefOrGetter<boolean>;
   shareCode?: MaybeRefOrGetter<null | string | undefined>;
@@ -31,6 +33,28 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
     }
   }
 
+  async function fetchBlob(): Promise<Blob> {
+    const { api, loadBlob } = options;
+    if (loadBlob) {
+      return loadBlob();
+    }
+    if (!api) {
+      throw new Error('缺少预览接口配置');
+    }
+    const documentId = toValue(options.documentId) as string;
+    const shareCode = toValue(options.shareCode);
+    if (shareCode) {
+      return api.documentPublicShareContent({
+        code: shareCode,
+        download: false,
+        password: toValue(options.password),
+      });
+    }
+    return toValue(options.recycled ?? false)
+      ? api.documentRecyclePreview(documentId)
+      : api.documentPreview(documentId);
+  }
+
   async function load() {
     const version = ++requestVersion;
     releaseObjectUrl();
@@ -44,22 +68,14 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
 
     const documentId = toValue(options.documentId);
     const shareCode = toValue(options.shareCode);
-    if (!documentId && !shareCode) {
+    if (!options.loadBlob && !documentId && !shareCode) {
       error.value = '缺少文档标识，无法加载预览内容';
       return;
     }
 
     loading.value = true;
     try {
-      const result = shareCode
-        ? await options.api.documentPublicShareContent({
-            code: shareCode,
-            download: false,
-            password: toValue(options.password),
-          })
-        : toValue(options.recycled ?? false)
-          ? await options.api.documentRecyclePreview(documentId as string)
-          : await options.api.documentPreview(documentId as string);
+      const result = await fetchBlob();
       if (version !== requestVersion) {
         return;
       }
@@ -84,6 +100,7 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
       () => toValue(options.password),
       () => toValue(options.recycled ?? false),
       () => toValue(options.enabled ?? true),
+      () => options.loadBlob,
     ],
     () => void load(),
     { immediate: true },

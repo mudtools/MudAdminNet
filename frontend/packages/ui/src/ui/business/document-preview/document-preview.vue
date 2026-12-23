@@ -8,11 +8,13 @@ import { Alert, Button, Spin } from 'antdv-next';
 
 const props = withDefaults(
   defineProps<{
-    api: DocumentApi;
+    api?: DocumentApi;
     documentId?: string;
     fileName?: string;
     fileSize?: null | number | string;
     fileSuffix?: string;
+    /** 自定义原文读取函数；用于知识库等非文档中心内容接口 */
+    loadBlob?: () => Promise<Blob>;
     password?: null | string;
     recycled?: boolean;
     shareCode?: string;
