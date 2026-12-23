@@ -59,6 +59,7 @@ export function categoryInfo(id: ID) {
 /** 下载流程分类树导入模板（含填写说明） */
 export function categoryImportTemplate() {
   return runtime.http.get<Blob>('/workflow/category/import/template', {
+    isReturnNativeResponse: true,
     isTransformResponse: false,
     responseType: 'blob',
     timeout: 60_000,
@@ -68,6 +69,7 @@ export function categoryImportTemplate() {
 /** 导出当前流程分类树为可编辑底稿 */
 export function categoryImportTreeTemplate() {
   return runtime.http.get<Blob>('/workflow/category/import/tree-template', {
+    isReturnNativeResponse: true,
     isTransformResponse: false,
     responseType: 'blob',
     timeout: 60_000,
