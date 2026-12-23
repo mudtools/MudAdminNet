@@ -65,18 +65,20 @@
 
 已按 §8 步骤 1–7 完成一步到位重构（后端契约/领域/存储/命令查询/API、前端 contracts+core、PC `@mud/ai` 操作区与浮层、app 移动端操作区与弹层、admin「回答反馈」页签），并按步骤 8 执行全门禁，结果如下。
 
-后端 `backend/tools/gate.ps1`（Fast，net10.0）：构建 0 警告 0 错误；8 个测试工程全部通过——ArchTests 278、ContractTests 177、AiKnowledge 784（跳过 3）、Demo 28、DocumentLibrary 148、Workflow 1061、UnitTests 3152（跳过 2）、IntegrationTests(Fast) 624（跳过 1），合计通过 6252、跳过 6，套件总耗时 280.4s，结论「全部门禁通过」。新增反馈相关用例（Store 读写/越权、命令校验、查询口径、SQLite 集成、引擎时序、契约夹具与 ArchTests 增量）均含在内。
+后端 `backend/tools/gate.ps1`（Fast，net10.0）：构建 0 警告 0 错误；8 个测试工程全部通过——ArchTests 288、ContractTests 180、AiKnowledge 792（跳过 3）、Demo 28、DocumentLibrary 148、Workflow 1086、UnitTests 3165（跳过 2）、IntegrationTests(Fast) 628（跳过 2），合计通过 6315、跳过 7，套件总耗时 1017.5s，结论「全部门禁通过」。反馈与引擎时序用例已补齐并纳入门禁：UnitTests 新增 `AiTurnEngineAppendTimingTests`（先落库后 done 帧、done 帧携带 `assistantSeq/completedAt/inputTokens/outputTokens/durationMs`、落库失败不含 seq 且不阻塞回复、finally 不重复追加、上游中断仅补记一次部分产出、非流式同字段），ContractTests 新增 3 例结束帧/回复/反馈 DTO 的 JSON 名与前端契约夹具逐字一致断言，ArchTests 288 例含 `G_AI_3` 写命令唯一实现点与 `DateTime.Now`/`ISelect` 边界断言。
 
 前端（`frontend/`）：
 
 | 门禁 | 结果 |
 | --- | --- |
-| `pnpm lint` | 通过：0 error（288 warning 为存量）；`pnpm check` 全项通过，结构预算检查通过（313 个文件），契约漂移/硬编码文案检查通过 |
+| `pnpm lint` | 通过：0 error（293 warning 均为存量风格类告警）；`pnpm check` 全项通过（边界 2035 个源码文件、重复 1543 个源码文件、API 漂移 374 个端点、权限码 344 处、密钥扫描 2405 个文件、i18n 721/1608、结构预算 322 个文件、字典登记/硬编码、业务表单清单） |
 | `pnpm typecheck` | 通过：contracts/core/ai/ui/foundation/stores/shell/workflow/documents/markdown/selectors/styles/app/home/admin 全部 0 错误 |
-| `pnpm test:unit` | 通过：admin 1069、app 513、packages/ai 170、home 114、workflow 352，共 2218 例全绿 |
+| `pnpm test:unit` | 通过：admin 1128、app 528、packages/core 298、packages/workflow 382、packages/ai 170、packages/foundation 164、packages/ui 142、home 114、packages/markdown 69、packages/shell 41、packages/stores 23、packages/selectors 17、packages/documents 10、packages/styles 7、packages/contracts 6，共 3099 例全绿 |
 | `pnpm check:boundaries` | 通过（仅输出共享包导出的既有提示） |
 
 补充说明：本次将新增测试与重构组件中的 41 处 `@typescript-eslint/no-non-null-assertion` 与 1 处 `vue/no-unused-refs` 全部消除（测试改用「取不到即抛错」的 `must()`/`at()` 断言助手，组件 ref 改回调绑定），最终 lint 为 0 error。
+
+复验修复（2026-12-23）：全链路复审发现并直接修复两处缺陷与一处冗余。其一，状态条「×」关闭按钮此前只清聊天提示，未撤销反馈成功 toast 的自动消退计时，反馈提示会被「弹回」；现由 `useAiFeedback.clearNotice()` 统一清除文案并撤销计时（`use-ai-dialog-status` 消费）。其二，app 端浮层关闭后焦点固定回退到「更多」，未区分真实触发键；现按 PC `lastTrigger` 同口径记录 `:more`/`:dislike`/`:meta` 触发键，并为元信息按钮注册 ref 以还原焦点。其三，清理 `useAiFeedback` 中无任何生产路径调用的 `toggleFeedback` 冗余 API 及其 2 个专属用例，避免未生效逻辑误导后续维护。同时按 §9.4 补齐引擎时序与契约字段用例（见上文）。修复后复跑：后端 Fast 全门禁通过（构建 0 警告 0 错误，6315 例通过 / 7 跳过），前端 `pnpm lint`（0 error）、`pnpm typecheck`、`pnpm test:unit`（3099 例全绿）、`pnpm check:boundaries` 与 `pnpm check` 全部通过。
 
 ---
 
