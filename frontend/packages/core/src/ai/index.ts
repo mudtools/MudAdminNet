@@ -32,8 +32,6 @@ export type { AiApi, AiHttp, AiUploader } from './client.js';
 export { AiApiPath, createAiApi, createAiUpload } from './client.js';
 export type { ContextUsageSegment } from './context-usage.js';
 export {
-  CONTEXT_USAGE_CATEGORY_COLORS,
-  CONTEXT_USAGE_CATEGORY_ORDER,
   formatCompactTokens,
   resolveContextUsageSegments,
 } from './context-usage.js';

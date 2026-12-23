@@ -16,7 +16,7 @@ public sealed class AiContextBudgetPlannerTests
     private readonly AiContextBudgetPlanner _planner = new();
 
     private static AiChatHistoryRow Row(long seq, string role, string content, string? attachments = null)
-        => new(seq, role, content, attachments, null);
+        => new(seq, role, content, attachments);
 
     /// <summary>构造 N 轮「user + assistant」等长历史（seq 从 1 开始）</summary>
     private static List<AiChatHistoryRow> Turns(int count, int contentLength)

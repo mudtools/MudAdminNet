@@ -487,18 +487,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
 
         var rows = await LoadRecentTurnsAsync(session.Id, session.ContextGeneration, Math.Max(1, maxTurns), ct);
         var split = contextPlanner.Split(rows, maxChars, 0, null);
-        // 保留区是连续时间后缀：throughSeq 之前（含未加载的更早轮次）全部视为被裁剪
-        var retainedRows = split.ThroughSeq > 0
-            ? rows.Where(row => row.Seq > split.ThroughSeq).ToList()
-            : rows;
-
-        var citations = retainedRows
-            .Where(row => string.Equals(row.Role, SysAiChatTurn.RoleAssistant, StringComparison.Ordinal))
-            .SelectMany(row => AiCitationJson.Deserialize(row.CitationsJson!))
-            .ToList();
-        var totalMessages = Math.Max(0, session.TurnCount * 2);
-        var droppedMessages = Math.Max(0, totalMessages - split.Kept.Count);
-        return new AiChatUsageSnapshot(split.Kept, citations, droppedMessages > 0, droppedMessages,
+        return new AiChatUsageSnapshot(split.Kept, split.ThroughSeq > 0,
             session.ContextBreakdownJson);
     }
 
@@ -511,7 +500,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
             .OrderByDescending(a => a.Seq)
             .Limit(maxTurns * 2)
             .ToListAsync(a => new AiChatHistoryRow(a.Seq, a.Role, a.Content ?? string.Empty,
-                a.AttachmentsJson, a.CitationsJson), ct);
+                a.AttachmentsJson), ct);
         rows.Reverse();
         return rows;
     }

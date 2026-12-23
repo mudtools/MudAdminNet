@@ -86,7 +86,7 @@ describe('ChatContextUsage 上下文用量弹层', () => {
     await wrapper.find('.popover-trigger').trigger('click');
 
     const body = wrapper.find('.popover-body');
-    expect(body.text()).toContain('完成本轮对话后展示分类构成明细');
+    expect(body.text()).toContain('完成本轮对话后展示分类明细');
     expect(body.text()).not.toContain('历史已压缩');
     expect(body.find('.bg-primary.h-2, .bg-primary').exists()).toBe(true);
   });

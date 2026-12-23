@@ -6,17 +6,20 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiToolKeys
 {
+    public const string McpKeyPrefix = "mcp:";
+    public const string SkillKeyPrefix = "skill:";
+
     public static string Builtin(string name) => $"builtin:{name}";
 
     public static string Business(string name) => $"business:{name}";
 
-    public static string Mcp(string serverId, string toolName) => $"mcp:{serverId}:{toolName}";
+    public static string Mcp(string serverId, string toolName) => $"{McpKeyPrefix}{serverId}:{toolName}";
 
     /// <summary>子智能体工具键（agent_{id}）：与业务工具同为需授权工具，不进入 MCP 暴露面。</summary>
     public static string Agent(long agentId) => $"agent:{agentId}";
 
     /// <summary>技能工具键（skill_{name}）：需角色授权，不进入 MCP 暴露面。</summary>
-    public static string Skill(string name) => $"skill:{name}";
+    public static string Skill(string name) => $"{SkillKeyPrefix}{name}";
 
     /// <summary>技能资源读取工具键（skill:read-resource）：需角色授权，全端恒定登记。</summary>
     public const string SkillResourceRead = "skill:read-resource";

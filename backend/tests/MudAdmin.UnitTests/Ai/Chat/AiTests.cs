@@ -608,12 +608,8 @@ public class AiTests
             var messages = session.Messages.Count <= take
                 ? session.Messages.ToList()
                 : session.Messages.Skip(session.Messages.Count - take).ToList();
-            var citations = session.Citations
-                .SelectMany(citation => citation ?? [])
-                .ToList();
-            var dropped = Math.Max(0, session.Messages.Count - messages.Count);
             return Task.FromResult<AiChatUsageSnapshot?>(
-                new AiChatUsageSnapshot(messages, citations, dropped > 0, dropped));
+                new AiChatUsageSnapshot(messages, messages.Count < session.Messages.Count));
         }
     }
 

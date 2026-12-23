@@ -82,6 +82,10 @@ public sealed partial class OutboxDispatcher(
                 }
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             // 立即派发失败不影响已提交业务；行仍为 pending，中继会重试
@@ -207,6 +211,11 @@ public sealed partial class OutboxDispatcher(
             }
             // 状态回写不受请求取消/派发超时影响：已投递事实必须落库，否则租约到期会重复投递
             await MarkPublishedAsync(id, CancellationToken.None);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 宿主停止取消不算业务派发失败：不写失败退避，行保留 Pending 待下轮或租约到期重试
+            throw;
         }
         catch (Exception ex)
         {

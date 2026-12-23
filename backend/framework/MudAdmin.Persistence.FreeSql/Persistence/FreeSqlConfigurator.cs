@@ -123,6 +123,9 @@ public static class FreeSqlConfigurator
             // CodeFirst：按显式映射自动同步表/列/索引，DDL 由各数据库 Provider 生成（多库统一）
             .UseAutoSyncStructure(autoSyncStructure)
             .UseNoneCommandParameter(true)
+            // 池释放只交给 FreeSqlHandle.Dispose 随容器停机执行：FreeSql 默认在 Ctrl+C 回调中提前关闭连接池，
+            // 会导致优雅停机尚未完成时后台轮询（如发件箱中继）报 ObjectPool has been disposed。
+            .UseExitAutoDisposePool(false)
             .Build();
 
         // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
