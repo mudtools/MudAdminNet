@@ -2,10 +2,10 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 文档版本 | v1.1 |
+| 文档版本 | v1.2 |
 | 日期 | 2026-12-23 |
 | 评审角色 | 产品经理、系统架构师、高级程序员、QA |
-| 状态 | 已完成全量实施与验收（代码未提交，交由用户自行提交） |
+| 状态 | 已完成全量实施、二次验收与代码审查修复（代理未执行 git commit） |
 | 需求范围 | PC（管理端 `admin` + 业务端 `home`，共用 `@mud/ai`）与移动端 `app` **一起交付**；模型管理端补充「上下文窗口 Token」配置 |
 | 关联基线 | `docs/需求说明-05-AI.md`（FR-2.11 上下文用量口径、FR-5.2 模型上下文配置与 PC 输入区指示、FR-8.9 移动端用量弹层） |
 
@@ -216,7 +216,7 @@ public sealed record AiContextUsage(
      `a.Property(p => p.ContextBreakdownJson).Name("context_breakdown_json").IsNullable(true).StringLength(-1).Position(25);`
 3. `backend/framework/MudAdmin.Application/Ai/Ports/IAiChatSessionStore.cs`
    - `AiChatTurnWrite` 末尾：`bool IsAutomatedRun = false, string? ContextBreakdownJson = null`。
-   - `AiChatUsageSnapshot` 末尾：`int DroppedMessages, string? ContextBreakdownJson = null`。
+   - `AiChatUsageSnapshot`：移除二次审查确认无人消费的 `Citations`、`DroppedMessages`，调整为 `(RetainedMessages, Compacted, ContextBreakdownJson = null)`（`AiChatHistoryRow.CitationsJson` 同步移除）。
    - 检查 Application 内是否有针对 `AiChatTurnWrite` 的 FluentValidation 校验器；若有，补 `ContextBreakdownJson` 最大长度 2000 规则（无则不新增文件）。
 4. `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/Repositories/Ai/AiChatSessionStore.cs`
    - `ResetContextAsync`（67~91 行）：`session.Summary = null;` 附近加 `session.ContextBreakdownJson = null;`（确认该方法用 `SetSource(session)` 落库；若是 `Set(s => ...)` 链式更新则补 `.Set(s => s.ContextBreakdownJson, (string?)null)`，以实际代码为准）。
@@ -385,7 +385,7 @@ return new AiContextUsage(usedTokens, budgetTokens, Math.Round(percent, 4),
 3. i18n 文件 `frontend/packages/foundation/src/i18n/langs/zh-CN/pages/app/ai.json` 与 `en-US/pages/app/ai.json` 的 `usage` 对象：
    - 更新 `budgetLimit`（去掉「字符/characters」表述）。
    - 新增键（中英文键集合严格一致）：
-     - `usedCompact`: `"已使用 {used} / {budget}"` / `"Used {used} / {budget}"`
+     - `used`（直接替换原旧口径的 `used` 键）: `"已使用 {used} / {budget}"` / `"Used {used} / {budget}"`
      - `breakdownPending`: `"完成本轮对话后展示分类明细"` / `"Category details appear after this turn completes"`
      - `estimateHint`: `"按本轮拼装估算，不含工具中间返回与图片视觉 token"` / `"Estimated from assembled prompt; excludes tool loop outputs and image visual tokens"`
      - `catSystemPrompt`（系统提示词 / System prompt）、`catKnowledge`（知识与记忆 / Knowledge & memory）、`catTools`（工具及子智能体 / Tools & sub-agents）、`catMcp`（连接器及 MCP / Connectors & MCP）、`catSkills`（技能 / Skills）、`catMessages`（对话消息 / Messages）。
@@ -472,4 +472,55 @@ return new AiContextUsage(usedTokens, budgetTokens, Math.Round(percent, 4),
 
 ### 7.3 遗留说明
 
-- 无阻塞遗留项。存量旧会话在完成下一轮对话前 `breakdown` 为 `null`，按设计展示单色进度条与待生成提示；模型未配置 `context_window_tokens` 时预算按 `CharsToTokens(maxChars)` 折算并在面板标注口径。
+- 无阻塞遗留项。`breakdown` 为 `null` 仅限运行时态（首轮尚未落库、手动重置上下文后、快照字段缺失或解析失败），按设计展示单色进度条与待生成提示；模型未配置 `context_window_tokens` 时预算按 `CharsToTokens(maxChars)` 折算并在面板标注口径。
+
+## 8. 二次验收、代码审查与修复记录
+
+实施与首轮验收后由用户合入主干，随后按「全链路验证、代码审查、直接修复，项目未发布不保留老数据兼容或过渡方案」的约束做二次审查与修复（本节改动同样未执行 git commit）。
+
+### 8.1 全链路核对结论
+
+- **文档与任务完成度**：后端 `ContextWindowTokens` 模型配置、会话 `ContextBreakdownJson` 快照落库/重置清空、分类计算器、用量提供器统一 token 口径与 OpenAPI 基线均已落地；PC `AiDialog` → `ChatContextUsage` Popover、APP `AiChatUsageSheet`、管理端模型表单 `contextWindowTokens`（0–10,000,000，仅对话模型展示）与双语 i18n 均已生效。
+- **PC 入口覆盖完整性**：管理端助手、智能体预览弹窗、知识库检索验证面板、业务端对话、知识库浏览抽屉 5 处对话面全部复用 `AiDialog`，均走同一 `ChatContextUsage` 弹层，无残留旧版自绘用量指示器。
+- **拼装口径核实无误**：`BuildTurnMessages` 消息顺序为 knowledge → memory → summary → history → user，`AiContextBreakdownCalculator` 以 `[0, knowledge+memory)` 归 `knowledge`、其余归 `messages` 与拼装顺序一致；`Instructions` 经 `ChatOptions.Instructions` 单独下发、不计入 `messages`，只在 `systemPrompt` 计一次，不存在重复计数。
+- **约束适配未发布前提**：删除上一轮为「老数据」措辞预留的表述，需求基线 FR-2.11 与本文统一为「首轮落库前或快照缺失时 `breakdown` 为 `null`」，不保留任何旧口径字段或过渡映射。
+
+### 8.2 四视角审查发现与已修复问题
+
+#### 产品经理视角
+1. **PC / APP 待生成提示文案不一致**：PC 原为「本轮对话后展示分类明细」，APP 为「完成本轮对话后展示分类明细」→ PC 统一为「完成本轮对话后展示分类明细」。
+2. **PC 弹层触发器键盘不可操作**：`role="button"` 的 span 仅有点击事件 → 补充 `Enter` / `Space` 切换 Popover 的键盘处理。
+
+#### 系统架构师视角
+3. **工具分类前缀硬编码重复**：`AiContextBreakdownCalculator` 私有定义 `"mcp:"` / `"skill:"`，与 `AiToolKeys.Mcp` / `AiToolKeys.Skill` 拼接字面量各自维护 → 在 `AiToolKeys` 新增 `McpKeyPrefix`、`SkillKeyPrefix` 常量并同时供生成与分类解析引用（含 `skill:read-resource` 亦归 `skills`，口径一致）。
+4. **barrel 导出冗余**：`@mud/core/ai` 额外导出 `CONTEXT_USAGE_CATEGORY_ORDER` 与 `CONTEXT_USAGE_CATEGORY_COLORS`，外部无消费方且把配色常量固化为公共契约 → 收回为 `context-usage.ts` 模块私有常量，barrel 仅保留 `ContextUsageSegment` 类型与 `formatCompactTokens`、`resolveContextUsageSegments`。
+5. **i18n 冗余词条**：上一轮保留的 `usage.used`（旧字符口径文案）已无引用，新文案却另起 `usage.usedCompact` → 删除旧 `used`、将 `usedCompact` 改名回 `used` 并同步中英文语言包与 `AiChatUsageSheet.vue`，无过渡键残留。
+
+#### 高级程序员视角
+6. **【真实缺陷】`loadContextUsage` 竞态覆盖（`packages/core/src/ai/chat.ts`）**：原实现无请求序号与会话校验，切换会话/作用域/智能体/重置后，在途请求迟到返回会重新写入已清空的 `contextUsage` 或覆盖新会话结果；同一会话并发加载时旧请求的成功或失败（失败分支会置 `null`）也会覆盖新结果 → 引入单调递增 `contextUsageRequestSeq` 与 `clearContextUsage()`（`resetLocal` / `openSession` / `switchScope` / `switchAgent` 统一走它递增序号并清空），`loadContextUsage` 仅在校验 `seq === contextUsageRequestSeq && sessionId.value === targetSessionId` 时写入成功值或清空失败值。
+7. **快照与仓储死代码**：`AiChatUsageSnapshot.Citations`、`AiChatUsageSnapshot.DroppedMessages` 自移除引用 token 计费后无任何消费方，但 `GetUsageSnapshotAsync` 仍为 `Citations` 逐行反序列化 `citations_json` 并多查/多算 `DroppedMessages` → 删除两个 record 字段与反序列化逻辑，`AiChatHistoryRow` 移除未使用的 `CitationsJson` 属性及投影列，`LoadRecentTurnsAsync` 直接复用保留消息列表计算压缩标记。
+8. **过时注释**：`use-ai-runtime.ts` 用量注释仍写「字符预算口径」→ 改为 token 预算口径说明（`usageRemainPercent = 100 - round(percent*100)` 与后端 token 占比一致，逻辑本身无需改）。
+
+#### QA 视角（补充回归用例）
+- `use-ai-chat.test.ts` 新增 2 个竞态回归用例：① 切换会话后旧会话迟到的用量响应不得覆盖新会话结果；② 同一会话并发加载时旧序号请求的迟到成功或迟到失败（reject）均不得覆盖新结果。`beforeEach` 同步对 `api.contextUsage` mock 做 `mockReset()` 避免跨用例调用残留。
+- `context-usage.test.ts` 更新桶导出收窄后的导入，新增反向乱序 6 分类输入校验固定排序及「总和超预算时按总和归一避免堆叠条溢出」断言。
+- 后端同步更新 `AiContextUsageProviderTests`、`AiTests` 仓储 fake 与 `AiContextBudgetPlannerTests` 的 3 参快照 / 4 参历史行构造。
+
+### 8.3 审查确认的非缺陷边界（不改代码）
+
+- **工具多轮中间返回、图片视觉 token 未计入初始快照**：快照描述的是「本轮拼装时」发给模型的上下文构成，工具循环后续追加消息不在快照内；面板脚注已明示「不含工具中间返回与图片视觉 token」，属于既定口径而非漏算。
+- **引用片段（Citations）不计入分子**：引用仅用于前端展示与溯源，不进入模型消息正文，不计费符合拼装事实。
+- **`ContextBreakdownJson` 列长**：实体映射 `StringLength(-1)` 而读取侧限制 2000 字符，写入端固定 6 项键值对（约 300–400 字符）永远不会触达上限，无需收紧列定义。
+
+### 8.4 修复后复验结果（全部实测）
+
+| 项目 | 结果 |
+| --- | --- |
+| 后端 `ArchTests`（net10.0） | 288 通过 / 0 失败（含注释门禁、JSON、命名等架构约束） |
+| 后端 `UnitTests`（net10.0 全量） | 3176 通过 / 0 失败 / 2 环境依赖显式跳过（首次跑发现 `AiContextBudgetPlannerTests` 旧构造未同步，已修复后复跑通过） |
+| 后端 `ContractTests`（net10.0 全量） | 180 通过 / 0 失败（接口签名未变，无需更新基线） |
+| 后端 `IntegrationTests`（`Category=Component`，net10.0） | 645 通过 / 0 失败 / 2 显式跳过（同时验证 `AiChatSessionStore` 仓储改动编译与落库行为） |
+| 前端 `vue-tsc --noEmit --skipLibCheck` | `packages/core`、`packages/ai`、`app` 全部通过（测试 Promise 泛型已显式标注） |
+| 前端 `vitest` | `packages/core` 全量 303 通过；`packages/ai` 组件用例通过；`app` `src/views/ai` 全量 150 通过；`foundation` 全量 164 通过（验证 i18n 词条 parity） |
+| ESLint / Prettier / Stylelint（本轮改动文件） | 全部 clean |
+| `frontend/scripts/check-*.mjs` 10 项 workspace 门禁 | 10/10 全部通过（含边界、重复代码、API drift、i18n、组件预算） |
