@@ -17,6 +17,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 public sealed partial class DomainEventOutboxRelay(
     IServiceScopeFactory scopeFactory,
     IOptions<DomainEventOutboxOptions> options,
+    IHostApplicationLifetime applicationLifetime,
     ILogger<DomainEventOutboxRelay> logger) : BackgroundService
 {
     private long _nextCleanupMs;
@@ -32,6 +33,10 @@ public sealed partial class DomainEventOutboxRelay(
             return;
         }
 
+        // BackgroundService 的 stoppingToken 只在逆序 StopAsync 轮到本服务时才取消，前序服务停得慢时中继仍在跑。
+        // 链接 ApplicationStopping 保证停机一开始就停轮询，不再依赖逆序 StopAsync 的到达顺序。
+        using var shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, applicationLifetime.ApplicationStopping);
+        var token = shutdownCts.Token;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(1, settings.PollIntervalSeconds)));
         try
         {
@@ -39,11 +44,12 @@ public sealed partial class DomainEventOutboxRelay(
             {
                 try
                 {
+                    token.ThrowIfCancellationRequested();
                     using var scope = scopeFactory.CreateScope();
 
                     // 数据库未配置或尚未完成安装：跳过本轮，避免 CodeFirst 在安装向导执行前自动建表，
                     // 导致安装校验误判“目标数据库已存在数据表”而阻断首次安装
-                    if (!await IsDatabaseReadyAsync(scope.ServiceProvider, stoppingToken))
+                    if (!await IsDatabaseReadyAsync(scope.ServiceProvider, token))
                     {
                         continue;
                     }
@@ -51,7 +57,7 @@ public sealed partial class DomainEventOutboxRelay(
                     var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcher>();
 
                     // 先派发再清理：清理为低频批处理，不应阻塞本轮事件投递
-                    await dispatcher.DispatchPendingAsync(stoppingToken);
+                    await dispatcher.DispatchPendingAsync(token);
 
                     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     if (now >= _nextCleanupMs)
@@ -60,20 +66,21 @@ public sealed partial class DomainEventOutboxRelay(
                         try
                         {
                             var cleaner = scope.ServiceProvider.GetRequiredService<OutboxCleaner>();
-                            await cleaner.CleanupAsync(stoppingToken);
+                            await cleaner.CleanupAsync(token);
                         }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
                         {
                             throw;
                         }
-                        catch (Exception ex)
+                        catch (Exception ex) when (!token.IsCancellationRequested)
                         {
                             Log.LogError2(logger, ex);
                         }
                     }
                 }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                catch (Exception) when (token.IsCancellationRequested)
                 {
+                    // 停机途中的取消或先行释放（如作用域/连接池）：按正常退出处理，不打错误日志
                     break;
                 }
                 catch (Exception ex)
@@ -81,9 +88,9 @@ public sealed partial class DomainEventOutboxRelay(
                     Log.LogError3(logger, ex);
                 }
             }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
+            while (await timer.WaitForNextTickAsync(token));
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // 宿主停止：正常退出
         }

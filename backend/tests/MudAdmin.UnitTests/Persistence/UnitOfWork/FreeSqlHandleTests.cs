@@ -220,6 +220,22 @@ public sealed class FreeSqlHandleTests
         await redis.Received(1).ReloadAsync(Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public void 连接池不由系统退出事件提前释放且随容器停机释放()
+    {
+        var database = TempDbPath();
+        var (monitor, _) = CreateMonitor(SqliteOptions(database));
+        var provider = BuildProvider(monitor);
+        var handle = provider.GetRequiredService<FreeSqlHandle>();
+        var primary = handle.Primary;
+
+        Assert.False(primary.Ado.MasterPool.Policy.IsAutoDisposeWithSystem);
+
+        provider.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => _ = handle.Primary);
+    }
+
     private static FreeSqlOptions SqliteOptions(string database) => new()
     {
         Provider = "sqlite",

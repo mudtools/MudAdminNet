@@ -4,6 +4,7 @@ using FreeSql;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -79,6 +80,51 @@ public sealed class DomainEventOutboxRelayTests
 
         reader.IsInstalledAsync(Arg.Any<CancellationToken>()).Returns(true);
         Assert.True(await DomainEventOutboxRelay.IsDatabaseReadyAsync(provider, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 应用进入停止状态后未等StopAsync中继也应退出轮询()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["FreeSql:ConnectionString"] = "Data Source=:memory:"
+        }).Build();
+        var (monitor, _) = CreateMonitor(Options(TempDbPath()));
+        var firstCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = Substitute.For<IInstallStateReader>();
+        reader.IsInstalledAsync(Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            firstCheck.TrySetResult();
+            return Task.FromResult(false);
+        });
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(monitor);
+        services.AddSingleton(reader);
+        services.AddMudAdminFreeSql();
+        using var provider = services.BuildServiceProvider();
+
+        using var appStoppingCts = new CancellationTokenSource();
+        var lifetime = Substitute.For<IHostApplicationLifetime>();
+        lifetime.ApplicationStarted.Returns(CancellationToken.None);
+        lifetime.ApplicationStopped.Returns(CancellationToken.None);
+        lifetime.ApplicationStopping.Returns(_ => appStoppingCts.Token);
+        lifetime.When(x => x.StopApplication()).Do(_ => appStoppingCts.Cancel());
+
+        using var relay = new DomainEventOutboxRelay(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Options.Options.Create(new DomainEventOutboxOptions { PollIntervalSeconds = 10 }),
+            lifetime,
+            NullLogger<DomainEventOutboxRelay>.Instance);
+
+        await relay.StartAsync(CancellationToken.None);
+        await firstCheck.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // 模拟优雅停机已开始但逆序 StopAsync 尚未轮到本中继
+        lifetime.StopApplication();
+
+        await relay.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     private static FreeSqlOptions Options(string database) => new()
