@@ -12,7 +12,6 @@ const emit = defineEmits<{ select: [chip: SummaryChip] }>();
 </script>
 
 <template>
-  <!-- 状态条：10 项快照聚合为总数 + 5 个 Tag；异常项高亮且可点击直达处置 -->
   <div
     class="summary-status flex shrink-0 flex-wrap items-center gap-2 px-1 text-sm"
   >
