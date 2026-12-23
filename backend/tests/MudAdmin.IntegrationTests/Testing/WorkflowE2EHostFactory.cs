@@ -250,8 +250,9 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>写入演示请假流程：start → apply(发起人) → review(审批人) → end</summary>
+    /// <param name="approverPermissionFlag">审批节点办理人标识；缺省取 approverId（支持逗号分隔多人）</param>
     public void SeedDemoLeaveDefinition(long definitionId, long approverId, string flowCode = "demo_leave",
-        string? formPath = null)
+        string? formPath = null, string? approverPermissionFlag = null)
     {
         var raw = Raw;
         raw.Insert(new FlowDefinition
@@ -277,7 +278,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                     ? null
                     : WorkflowFormBinding.Business(formPath).ToStorageJson()
             },
-            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverId.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
+            new() { Id = nodeBase + 3, DefinitionId = definitionId, NodeType = WorkflowNodeType.Between, NodeCode = "review", NodeName = "主管审批", PermissionFlag = approverPermissionFlag ?? approverId.ToString(CultureInfo.InvariantCulture), NodeRatio = "0" },
             new() { Id = nodeBase + 4, DefinitionId = definitionId, NodeType = WorkflowNodeType.End, NodeCode = "end", NodeName = "结束" },
         }).ExecuteAffrows();
 
