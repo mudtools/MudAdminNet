@@ -18,6 +18,7 @@ import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import FeedbackPanel from './components/feedback-panel.vue';
 import MetricCard from './components/metric-card.vue';
 import UsageDetailModal from './components/usage-detail-modal.vue';
 import { usageColumns } from './data';
@@ -42,6 +43,17 @@ const dimensionOptions = computed(() =>
 
 /** 统计窗口（天）：后端夹在 [1, 90] */
 const days = ref(7);
+
+/** 页签：用量总览 / 回答反馈，同一权限码下并列，不新增菜单 */
+const view = ref<'feedback' | 'overview'>('overview');
+const viewOptions = computed(() => [
+  { label: t('pages.ai.usage.viewOverview'), value: 'overview' },
+  { label: t('pages.ai.usage.viewFeedback'), value: 'feedback' },
+]);
+const feedbackRef = useTemplateRef<{ reload: () => Promise<void> }>(
+  'feedbackRef',
+);
+
 const loading = ref(false);
 const overview = ref<AiUsageOverview>();
 
@@ -248,11 +260,26 @@ async function load() {
 /** 显式用事件值再请求：不依赖 v-model 与 @change 的触发顺序 */
 async function handleDaysChange(value: number | string) {
   days.value = Number(value);
-  await load();
+  // 反馈页签自行监听窗口变化并刷新指标与明细，这里只驱动总览
+  if (view.value === 'overview') {
+    await load();
+  }
+}
+
+function handleViewChange(value: number | string) {
+  view.value = value as 'feedback' | 'overview';
 }
 
 async function handleDimensionChange(value: AiUsageDimension) {
   dimension.value = value;
+  await load();
+}
+
+async function handleRefresh() {
+  if (view.value === 'feedback') {
+    await feedbackRef.value?.reload();
+    return;
+  }
   await load();
 }
 
@@ -306,7 +333,7 @@ onMounted(load);
               <Button
                 :icon="h(ReloadOutlined)"
                 :loading="loading"
-                @click="load"
+                @click="handleRefresh"
               >
                 {{ $t('pages.common.refresh') }}
               </Button>
@@ -314,154 +341,175 @@ onMounted(load);
           </div>
         </div>
 
-        <div
-          class="enter-y grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-        >
-          <MetricCard
-            v-for="metric in metrics"
-            :key="metric.label"
-            :color="metric.color"
-            :decimals="metric.decimals"
-            :icon="metric.icon"
-            :label="metric.label"
-            :suffix="metric.suffix"
-            :value="metric.value"
-            :value-title="metric.valueTitle"
+        <div class="enter-y flex shrink-0 items-center gap-3">
+          <Segmented
+            :options="viewOptions"
+            :value="view"
+            @change="handleViewChange"
           />
         </div>
 
         <div
-          class="enter-y card-box flex min-h-0 flex-1 flex-col overflow-hidden"
+          v-show="view === 'overview'"
+          class="flex min-h-0 flex-1 flex-col gap-3"
         >
-          <VxeGrid
-            ref="tableRef"
-            class="pt-0 pb-2"
-            v-bind="gridOptions"
-            v-on="gridEvents"
+          <div
+            class="enter-y grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
           >
-            <template #toolbar-left>
-              <div class="flex flex-wrap items-center gap-3">
-                <Segmented
-                  :options="dimensionOptions"
-                  :value="dimension"
-                  @change="
-                    (value) => handleDimensionChange(value as AiUsageDimension)
-                  "
-                />
-                <span
-                  class="icon-[lucide--server] text-primary size-[18px]"
-                ></span>
-                <span class="text-[16px] font-medium">
-                  {{ summaryTitle }}
-                </span>
-                <span class="text-muted-foreground ml-2 text-xs">
-                  {{ $t('pages.ai.usage.detailHint') }}
-                </span>
-              </div>
-            </template>
-            <template #model="{ row }">
-              <div class="flex items-center gap-2.5">
-                <span
-                  class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
-                >
-                  <span class="icon-[lucide--bot] size-4"></span>
-                </span>
-                <div class="min-w-0">
-                  <div class="truncate">
-                    {{ row.modelName || row.modelKey }}
-                  </div>
-                  <div class="text-muted-foreground truncate text-xs">
-                    {{ row.modelKey }}
-                  </div>
-                </div>
-              </div>
-            </template>
-            <template #target="{ row }">
-              <div class="flex items-center gap-2.5">
-                <span
-                  class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
-                >
-                  <span
-                    :class="
-                      row.dimension === 'dept'
-                        ? 'icon-[lucide--building-2] size-4'
-                        : row.dimension === 'user'
-                          ? 'icon-[lucide--user-round] size-4'
-                          : 'icon-[lucide--bot] size-4'
+            <MetricCard
+              v-for="metric in metrics"
+              :key="metric.label"
+              :color="metric.color"
+              :decimals="metric.decimals"
+              :icon="metric.icon"
+              :label="metric.label"
+              :suffix="metric.suffix"
+              :value="metric.value"
+              :value-title="metric.valueTitle"
+            />
+          </div>
+
+          <div
+            class="enter-y card-box flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <VxeGrid
+              ref="tableRef"
+              class="pt-0 pb-2"
+              v-bind="gridOptions"
+              v-on="gridEvents"
+            >
+              <template #toolbar-left>
+                <div class="flex flex-wrap items-center gap-3">
+                  <Segmented
+                    :options="dimensionOptions"
+                    :value="dimension"
+                    @change="
+                      (value) =>
+                        handleDimensionChange(value as AiUsageDimension)
                     "
+                  />
+                  <span
+                    class="icon-[lucide--server] text-primary size-[18px]"
                   ></span>
-                </span>
-                <div class="min-w-0">
-                  <div class="truncate">{{ targetLabel(row) }}</div>
-                  <div
-                    v-if="row.dimension !== 'model'"
-                    class="text-muted-foreground truncate text-xs"
+                  <span class="text-[16px] font-medium">
+                    {{ summaryTitle }}
+                  </span>
+                  <span class="text-muted-foreground ml-2 text-xs">
+                    {{ $t('pages.ai.usage.detailHint') }}
+                  </span>
+                </div>
+              </template>
+              <template #model="{ row }">
+                <div class="flex items-center gap-2.5">
+                  <span
+                    class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
                   >
-                    {{ sceneLabel(row) }}
+                    <span class="icon-[lucide--bot] size-4"></span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="truncate">
+                      {{ row.modelName || row.modelKey }}
+                    </div>
+                    <div class="text-muted-foreground truncate text-xs">
+                      {{ row.modelKey }}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </template>
-            <template #scene="{ row }">
-              <Tag :color="sceneColor(row)">{{ sceneLabel(row) }}</Tag>
-            </template>
-            <template #failures="{ row }">
-              <Tag :color="row.failures > 0 ? 'red' : 'green'">
-                {{ row.failures }}
-              </Tag>
-            </template>
-            <template #successRate="{ row }">
-              <div class="flex items-center gap-2">
-                <div
-                  class="bg-muted h-1.5 w-14 shrink-0 overflow-hidden rounded-full"
-                >
-                  <div
-                    class="h-full rounded-full transition-all duration-500"
-                    :class="rateClass(itemRate(row))"
-                    :style="{ width: percent(itemRate(row)) }"
-                  ></div>
+              </template>
+              <template #target="{ row }">
+                <div class="flex items-center gap-2.5">
+                  <span
+                    class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
+                  >
+                    <span
+                      :class="
+                        row.dimension === 'dept'
+                          ? 'icon-[lucide--building-2] size-4'
+                          : row.dimension === 'user'
+                            ? 'icon-[lucide--user-round] size-4'
+                            : 'icon-[lucide--bot] size-4'
+                      "
+                    ></span>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="truncate">{{ targetLabel(row) }}</div>
+                    <div
+                      v-if="row.dimension !== 'model'"
+                      class="text-muted-foreground truncate text-xs"
+                    >
+                      {{ sceneLabel(row) }}
+                    </div>
+                  </div>
                 </div>
-                <span class="tabular-nums">{{ percent(itemRate(row)) }}</span>
-              </div>
-            </template>
-            <template #tokens="{ row }">
-              <span
-                class="text-success tabular-nums"
-                :title="formatExactNumber(row.inputTokens)"
-              >
-                {{ formatCompactNumber(row.inputTokens) }}
-              </span>
-              <span class="text-muted-foreground mx-1">/</span>
-              <span
-                class="text-warning tabular-nums"
-                :title="formatExactNumber(row.outputTokens)"
-              >
-                {{ formatCompactNumber(row.outputTokens) }}
-              </span>
-            </template>
-            <template #duration="{ row }">
-              <span
-                class="tabular-nums"
-                :title="`${formatExactNumber(row.avgDurationMs)} ms`"
-              >
-                {{ formatDurationMs(row.avgDurationMs) }}
-              </span>
-            </template>
-            <template #action="{ row }">
-              <Button size="small" type="link" @click.stop="openDetail(row)">
-                {{ $t('pages.ai.usage.detailAction') }}
-              </Button>
-            </template>
-            <template #empty>
-              <div class="flex items-center justify-center py-10">
-                <Empty
-                  :description="$t('pages.ai.usage.empty')"
-                  :image-size="60"
-                />
-              </div>
-            </template>
-          </VxeGrid>
+              </template>
+              <template #scene="{ row }">
+                <Tag :color="sceneColor(row)">{{ sceneLabel(row) }}</Tag>
+              </template>
+              <template #failures="{ row }">
+                <Tag :color="row.failures > 0 ? 'red' : 'green'">
+                  {{ row.failures }}
+                </Tag>
+              </template>
+              <template #successRate="{ row }">
+                <div class="flex items-center gap-2">
+                  <div
+                    class="bg-muted h-1.5 w-14 shrink-0 overflow-hidden rounded-full"
+                  >
+                    <div
+                      class="h-full rounded-full transition-all duration-500"
+                      :class="rateClass(itemRate(row))"
+                      :style="{ width: percent(itemRate(row)) }"
+                    ></div>
+                  </div>
+                  <span class="tabular-nums">{{ percent(itemRate(row)) }}</span>
+                </div>
+              </template>
+              <template #tokens="{ row }">
+                <span
+                  class="text-success tabular-nums"
+                  :title="formatExactNumber(row.inputTokens)"
+                >
+                  {{ formatCompactNumber(row.inputTokens) }}
+                </span>
+                <span class="text-muted-foreground mx-1">/</span>
+                <span
+                  class="text-warning tabular-nums"
+                  :title="formatExactNumber(row.outputTokens)"
+                >
+                  {{ formatCompactNumber(row.outputTokens) }}
+                </span>
+              </template>
+              <template #duration="{ row }">
+                <span
+                  class="tabular-nums"
+                  :title="`${formatExactNumber(row.avgDurationMs)} ms`"
+                >
+                  {{ formatDurationMs(row.avgDurationMs) }}
+                </span>
+              </template>
+              <template #action="{ row }">
+                <Button size="small" type="link" @click.stop="openDetail(row)">
+                  {{ $t('pages.ai.usage.detailAction') }}
+                </Button>
+              </template>
+              <template #empty>
+                <div class="flex items-center justify-center py-10">
+                  <Empty
+                    :description="$t('pages.ai.usage.empty')"
+                    :image-size="60"
+                  />
+                </div>
+              </template>
+            </VxeGrid>
+          </div>
         </div>
+
+        <FeedbackPanel
+          v-if="view === 'feedback'"
+          ref="feedbackRef"
+          class="min-h-0 flex-1"
+          :days="days"
+        />
       </div>
     </Spin>
 

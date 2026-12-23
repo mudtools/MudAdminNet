@@ -1,10 +1,19 @@
 import type { ID, PageResult } from '@/api/common';
 
-import type { AiUsageDimension, AiUsageOverview, AiUsageRecord } from './model';
+import type {
+  AiFeedbackOverview,
+  AiFeedbackQueryFilter,
+  AiFeedbackRecordItem,
+  AiUsageDimension,
+  AiUsageOverview,
+  AiUsageRecord,
+} from './model';
 
 import { runtime } from '@/runtime';
 
 enum Api {
+  feedbackList = '/ai/feedback/list',
+  feedbackOverview = '/ai/feedback/overview',
   usageOverview = '/ai/usage/overview',
   usageRecords = '/ai/usage/records',
 }
@@ -42,5 +51,37 @@ export interface AiUsageRecordsParams {
 export function aiUsageRecords(params: AiUsageRecordsParams) {
   return runtime.http.get<PageResult<AiUsageRecord>>(Api.usageRecords, {
     params,
+  });
+}
+
+/**
+ * 回答反馈总览（权限码 ai:usage:list；days 为统计窗口天数，后端夹在 [1, 90]）。
+ * 比率字段分母为 0 时后端返回 null，页面展示「—」。
+ */
+export function aiFeedbackOverview(days = 7) {
+  return runtime.http.get<AiFeedbackOverview>(Api.feedbackOverview, {
+    params: { days },
+  });
+}
+
+/**
+ * 回答反馈明细分页（权限码 ai:usage:list；仅已评价轮次，默认反馈时间倒序）。
+ * 显式 beginTime/endTime 优先于 days 回退窗口，与后端 ResolveWindow 语义一致。
+ */
+export function aiFeedbackList(params: AiFeedbackQueryFilter = {}) {
+  const query: Record<string, unknown> = {
+    pageNum: params.pageNum ?? 1,
+    pageSize: params.pageSize ?? 20,
+  };
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'pageNum' || key === 'pageSize') {
+      continue;
+    }
+    if (value !== null && value !== undefined) {
+      query[key] = value;
+    }
+  }
+  return runtime.http.get<PageResult<AiFeedbackRecordItem>>(Api.feedbackList, {
+    params: query,
   });
 }

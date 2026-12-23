@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { aiUsageOverview, aiUsageRecords } from '../index';
+import {
+  aiFeedbackList,
+  aiFeedbackOverview,
+  aiUsageOverview,
+  aiUsageRecords,
+} from '../index';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -45,6 +50,47 @@ describe('AI 用量 API', () => {
         pageNum: 2,
         pageSize: 20,
         scene: 'chat',
+      },
+    });
+  });
+
+  it('读取回答反馈总览（默认近 7 天）', async () => {
+    await aiFeedbackOverview();
+
+    expect(get).toHaveBeenCalledWith('/ai/feedback/overview', {
+      params: { days: 7 },
+    });
+  });
+
+  it('读取回答反馈明细（默认第 1 页 20 条）', async () => {
+    await aiFeedbackList();
+
+    expect(get).toHaveBeenCalledWith('/ai/feedback/list', {
+      params: { pageNum: 1, pageSize: 20 },
+    });
+  });
+
+  it('回答反馈明细透传筛选并忽略空值，显式时间区间与回退窗口共存', async () => {
+    await aiFeedbackList({
+      agentId: 3,
+      beginTime: '2026-12-01T00:00:00.000Z',
+      days: 30,
+      endTime: null,
+      modelKey: 'm1',
+      rating: 'bad',
+      reasonTag: 'incorrect',
+    });
+
+    expect(get).toHaveBeenCalledWith('/ai/feedback/list', {
+      params: {
+        agentId: 3,
+        beginTime: '2026-12-01T00:00:00.000Z',
+        days: 30,
+        modelKey: 'm1',
+        pageNum: 1,
+        pageSize: 20,
+        rating: 'bad',
+        reasonTag: 'incorrect',
       },
     });
   });

@@ -4,8 +4,27 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import UsagePage from '../index.vue';
 
-const api = vi.hoisted(() => ({ aiUsageOverview: vi.fn() }));
+/** 测试断言用：取值失败立即抛错，替代非空断言的静默放行 */
+function must<T>(value: null | T | undefined): T {
+  if (value === null || value === undefined) {
+    throw new Error('缺少期望的 DOM/对象');
+  }
+  return value;
+}
+
+const api = vi.hoisted(() => ({
+  aiFeedbackList: vi.fn(),
+  aiFeedbackOverview: vi.fn(),
+  aiUsageOverview: vi.fn(),
+}));
 vi.mock('@/api/ai/usage', () => api);
+
+const optionApi = vi.hoisted(() => ({
+  aiAgentList: vi.fn(),
+  aiModelList: vi.fn(),
+}));
+vi.mock('@/api/ai/agent', () => optionApi);
+vi.mock('@/api/ai/model', () => optionApi);
 
 const captured = vi.hoisted(() => ({
   options: null as any,
@@ -165,6 +184,39 @@ vi.mock('antdv-next', async () => {
           );
       },
     },
+    Alert: {
+      name: 'Alert',
+      props: ['message', 'type'],
+      setup(props: any) {
+        return () => h('div', { class: 'alert' }, props.message);
+      },
+    },
+    DateRangePicker: passthrough('DateRangePicker', ['value', 'valueFormat']),
+    Select: {
+      name: 'Select',
+      props: ['allowClear', 'options', 'placeholder', 'value'],
+      emits: ['update:value', 'change'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h(
+            'div',
+            { class: 'select' },
+            (props.options ?? []).map((option: any) =>
+              h(
+                'button',
+                {
+                  'data-option': String(option.value),
+                  onClick: () => {
+                    emit('update:value', option.value);
+                    emit('change', option.value);
+                  },
+                },
+                option.label,
+              ),
+            ),
+          );
+      },
+    },
     Spin: passthrough('Spin', ['delay', 'size', 'spinning', 'styles']),
     Tag: {
       name: 'Tag',
@@ -204,10 +256,50 @@ const overview = {
   totalCalls: 12,
 };
 
+const feedbackOverview = {
+  days: 7,
+  goodCount: 8,
+  badCount: 2,
+  likeRate: 0.8,
+  ratedCount: 10,
+  feedbackRate: 0.5,
+  totalAssistantTurns: 20,
+};
+
+const feedbackRows = [
+  {
+    agentId: 1,
+    agentName: '客服助手',
+    citationCount: 2,
+    comment: '回答有误',
+    contentSnippet: '摘要内容',
+    degradedFrom: null,
+    feedbackTime: '2026-12-21T10:00:00Z',
+    modelKey: 'm1',
+    modelName: 'm1-pro',
+    rating: 'bad',
+    reasonTags: ['incorrect'],
+    seq: 3,
+    sessionId: 's1',
+    userId: '42',
+    userName: '张三',
+  },
+];
+
 beforeEach(() => {
   vi.clearAllMocks();
   captured.options = null;
   api.aiUsageOverview.mockResolvedValue(overview);
+  api.aiFeedbackOverview.mockResolvedValue(feedbackOverview);
+  api.aiFeedbackList.mockResolvedValue({ rows: feedbackRows, total: 1 });
+  optionApi.aiModelList.mockResolvedValue({
+    rows: [{ displayName: '模型一', modelKey: 'm1' }],
+    total: 1,
+  });
+  optionApi.aiAgentList.mockResolvedValue({
+    rows: [{ id: 1, name: '客服助手' }],
+    total: 1,
+  });
 });
 
 function mountPage() {
@@ -350,5 +442,77 @@ describe('AI 用量分析页', () => {
     expect(modal.props('dimension')).toBe('dept');
     expect(modal.props('deptId')).toBe('30');
     expect(modal.props('deptName')).toBe('研发部');
+  });
+
+  it('切换到回答反馈页签后渲染指标卡与明细，窗口变化同步刷新反馈口径', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    expect(
+      wrapper.findComponent({ name: 'AiUsageFeedbackPanel' }).exists(),
+    ).toBe(false);
+
+    await wrapper
+      .find('.segmented button[data-scope="feedback"]')
+      .trigger('click');
+    await flushPromises();
+
+    const panel = wrapper.findComponent({ name: 'AiUsageFeedbackPanel' });
+    expect(panel.exists()).toBe(true);
+    expect(panel.props('days')).toBe(7);
+    expect(api.aiFeedbackOverview).toHaveBeenLastCalledWith(7);
+    expect(api.aiFeedbackList).toHaveBeenCalledWith(
+      expect.objectContaining({ days: 7, pageNum: 1 }),
+    );
+
+    // 六张指标卡：总数/已评价/好评/差评/好评率/覆盖率
+    const labels = panel
+      .findAllComponents({ name: 'AiUsageMetricCard' })
+      .map((card) => card.props('label'));
+    expect(labels).toEqual([
+      '助手回答总数',
+      '已评价',
+      '好评数',
+      '差评数',
+      '好评率',
+      '反馈覆盖率',
+    ]);
+    expect(panel.text()).toContain('80.0%');
+    expect(panel.text()).toContain('50.0%');
+
+    // 明细行携带 rowKey 映射，避免反馈记录无唯一 id 时复选异常
+    expect(panel.find('.row').text()).toContain('张三');
+    expect(panel.find('.row').text()).toContain('客服助手');
+
+    await wrapper.find('.segmented button[data-scope="30"]').trigger('click');
+    await flushPromises();
+    // 用量总览只请求一次，反馈指标与明细跟随页签窗口重查
+    expect(api.aiUsageOverview).toHaveBeenCalledTimes(1);
+    expect(api.aiFeedbackOverview).toHaveBeenLastCalledWith(30);
+    expect(api.aiFeedbackList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ days: 30 }),
+    );
+    expect(panel.props('days')).toBe(30);
+  });
+
+  it('反馈页签点击刷新只重载面板明细，不重复拉取用量总览', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper
+      .find('.segmented button[data-scope="feedback"]')
+      .trigger('click');
+    await flushPromises();
+    expect(api.aiUsageOverview).toHaveBeenCalledTimes(1);
+
+    const refreshButton = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('刷新'));
+    expect(refreshButton).toBeDefined();
+    await must(refreshButton).trigger('click');
+    await flushPromises();
+    expect(api.aiUsageOverview).toHaveBeenCalledTimes(1);
+    expect(api.aiFeedbackList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ days: 7 }),
+    );
   });
 });

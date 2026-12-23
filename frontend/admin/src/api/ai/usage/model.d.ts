@@ -1,5 +1,15 @@
 import type { ID } from '@/api/common';
 
+/*
+ * 管理端反馈分析契约已上提到 @mud/contracts/ai（三端唯一来源）；
+ * 此处保留 re-export，避免页面内引用路径与 contracts 脱节。
+ */
+export type {
+  AiFeedbackOverview,
+  AiFeedbackQueryFilter,
+  AiFeedbackRecordItem,
+} from '@mud/contracts/ai';
+
 /** 用量聚合行维度：model 按模型 / user 按用户 / dept 按部门 */
 export type AiUsageDimension = 'dept' | 'model' | 'user';
 
