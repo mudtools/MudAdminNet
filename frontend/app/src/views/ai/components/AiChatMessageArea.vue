@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { AiChatAttachment, AiChatCitation } from '@mud/contracts/ai';
+import type {
+  AiAgentModelParameters,
+  AiChatAttachment,
+  AiChatCitation,
+  SetAiTurnFeedbackRequest,
+} from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
@@ -8,22 +13,37 @@ import { Icon } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
 import { resolveCitation } from '@mud/core/ai';
 
+import { createAiBubbleMeta } from './ai-bubble-meta';
+import AiBubbleActions from './AiBubbleActions.vue';
+import AiChatSheets from './AiChatSheets.vue';
+import AiChatWelcome from './AiChatWelcome.vue';
+import { useAiChatPanels } from './use-ai-chat-panels';
+
 const props = defineProps<{
   attachmentUrl: (ossId: string) => string | undefined;
   canSaveDocument: boolean;
+  debugSampling?: boolean;
+  /** 本轮生效采样参数（FR-5.3，仅「参数调试」开启时随最后一轮详情展示） */
+  effectiveParameters?: AiAgentModelParameters | null;
   inKnowledgeScope: boolean;
   knowledgeScopeName: string;
   messages: AiChatBubble[];
+  /** 该消息反馈请求进行中：禁用赞/踩防重复提交 */
+  pendingFor?: (messageId: string) => boolean;
   reasoningOpenFor: (bubble: AiChatBubble) => boolean;
   recommendedQuestions: string[];
+  /** modelKey → 展示名；缺省回退 modelKey 原文 */
+  resolveModelName?: (modelKey?: null | string) => string;
   streaming: boolean;
   welcomeQuestions: string[];
   welcomeScript: string;
 }>();
 
 const emit = defineEmits<{
+  clearFeedback: [messageId: string];
   copy: [bubble: AiChatBubble];
   editResend: [messageId: string, content: string];
+  feedback: [messageId: string, payload: SetAiTurnFeedbackRequest];
   openCitation: [citation: AiChatCitation];
   previewAttachment: [file: AiChatAttachment];
   quickSend: [question: string];
@@ -49,10 +69,7 @@ function openCitationByIndex(bubble: AiChatBubble, index: number) {
 function citationLabelFor(bubble: AiChatBubble, index: number) {
   const citation = resolveCitation(bubble.citations, index);
   return citation?.fileName
-    ? t('pages.app.ai.citation.label', {
-        file: citation.fileName,
-        index,
-      })
+    ? t('pages.app.ai.citation.label', { file: citation.fileName, index })
     : t('pages.app.ai.citation.labelWithoutFile', { index });
 }
 
@@ -60,6 +77,8 @@ function citationLabelFor(bubble: AiChatBubble, index: number) {
 function visibleCitations(citations?: null | readonly AiChatCitation[]) {
   return (citations ?? []).filter((item) => item.snippet.trim().length > 0);
 }
+
+/* ---------------- 气泡可见性（FR-1 / FR-4） ---------------- */
 
 function isLastMessage(bubble: AiChatBubble) {
   return props.messages.at(-1)?.id === bubble.id;
@@ -82,10 +101,96 @@ function isEditable(bubble: AiChatBubble) {
   );
 }
 
-/** 操作条：最后一条消息常显；最后一条用户消息也要常显（保证编辑入口可达） */
-function showActions(bubble: AiChatBubble) {
-  return isLastMessage(bubble) || bubble.id === lastUserId.value;
+/** 操作区常驻（移动端无 hover） */
+function showUserActions(bubble: AiChatBubble) {
+  return bubble.role === 'user' && bubble.id === lastUserId.value;
 }
+
+function showAssistantActions(bubble: AiChatBubble) {
+  return bubble.role === 'assistant' && !props.streaming && Boolean(bubble.seq);
+}
+
+function showStreamingCopy(bubble: AiChatBubble) {
+  return props.streaming && isLastMessage(bubble);
+}
+
+/* ---------------- 元信息与消息详情（FR-5） ---------------- */
+
+const {
+  detailRowsOf,
+  hasDetailOf,
+  hasMetaOf,
+  modelLabelOf,
+  degradeTooltipOf,
+  relativeTimeOf,
+} = createAiBubbleMeta({
+  debugSampling: () => props.debugSampling,
+  effectiveParameters: () => props.effectiveParameters,
+  messages: () => props.messages,
+  resolveModelName: () => props.resolveModelName,
+});
+
+/* ---------------- 弹层焦点回归（FR-9.2） ---------------- */
+
+/**
+ * 各气泡的触发按钮元素（按「气泡 + 角色」区分）：浮层关闭后把焦点还给它。
+ * 同一气泡可能同时存在「踩」与「更多」两个触发键，故 key 带角色后缀。
+ */
+const triggerEls = new Map<string, HTMLElement>();
+
+function registerTrigger(key: string, el: unknown) {
+  if (el instanceof HTMLElement) {
+    triggerEls.set(key, el);
+  }
+}
+
+function focusTriggerOf(key: string) {
+  void nextTick(() => triggerEls.get(key)?.focus());
+}
+
+/* ---------------- 底部弹层与反馈状态机 ---------------- */
+
+const {
+  feedbackFor,
+  menuFor,
+  detailFor,
+  menuBubble,
+  feedbackBubble,
+  detailBubble,
+  closeSheets,
+  openMenu,
+  menuEntriesOf,
+  runMenuEntry,
+  committedFeedbackOf,
+  feedbackDisabledOf,
+  onLike,
+  draftTags,
+  draftComment,
+  draftCommentError,
+  onDislike,
+  toggleTag,
+  onDraftCommentInput,
+  submitFeedback,
+  cancelFeedback,
+} = useAiChatPanels(
+  {
+    canSaveDocument: () => props.canSaveDocument,
+    focusTrigger: focusTriggerOf,
+    hasDetail: hasDetailOf,
+    isLastAssistant,
+    messages: () => props.messages,
+    pendingFor: () => props.pendingFor,
+    streaming: () => props.streaming,
+  },
+  {
+    clearFeedback: (messageId) => emit('clearFeedback', messageId),
+    feedback: (messageId, payload) => emit('feedback', messageId, payload),
+    regenerate: () => emit('regenerate'),
+    saveDocument: (bubble) => emit('saveDocument', bubble),
+  },
+);
+
+/* ---------------- 编辑重发 ---------------- */
 
 const editingId = ref('');
 const editDraft = ref('');
@@ -110,6 +215,8 @@ function saveEdit() {
   emit('editResend', messageId, content);
 }
 
+/* ---------------- 滚动 ---------------- */
+
 function isNearBottom() {
   const el = scrollEl.value;
   if (!el) return true;
@@ -126,8 +233,6 @@ async function scrollToBottom(force = false) {
 }
 
 defineExpose({ isNearBottom, scrollToBottom });
-
-const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
 </script>
 
 <template>
@@ -137,34 +242,14 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
     class="ai-messages"
     role="log"
   >
-    <div v-if="messages.length === 0" class="ai-welcome">
-      <Icon name="chat-o" size="40" />
-      <p class="ai-welcome__title">
-        {{ welcomeScript || t('pages.app.ai.message.welcomeFallback') }}
-      </p>
-      <p v-if="inKnowledgeScope" class="ai-welcome__hint">
-        {{
-          t('pages.app.ai.message.knowledgeScopeHint', {
-            scope: knowledgeScopeName
-              ? t('pages.app.ai.message.knowledgeScopeName', {
-                  name: knowledgeScopeName,
-                })
-              : t('pages.app.ai.message.currentKnowledge'),
-          })
-        }}
-      </p>
-      <div v-if="hasWelcomeQuestions" class="ai-quick">
-        <button
-          v-for="question in welcomeQuestions.slice(0, 4)"
-          :key="question"
-          class="ai-quick__item"
-          type="button"
-          @click="$emit('quickSend', question)"
-        >
-          {{ question }}
-        </button>
-      </div>
-    </div>
+    <AiChatWelcome
+      v-if="messages.length === 0"
+      :in-knowledge-scope="inKnowledgeScope"
+      :knowledge-scope-name="knowledgeScopeName"
+      :welcome-questions="welcomeQuestions"
+      :welcome-script="welcomeScript"
+      @quick-send="(question: string) => emit('quickSend', question)"
+    />
 
     <div
       v-for="bubble in messages"
@@ -182,7 +267,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           class="ai-reasoning__toggle"
           type="button"
           :aria-expanded="reasoningOpenFor(bubble)"
-          @click="$emit('toggleReasoning', bubble)"
+          @click="emit('toggleReasoning', bubble)"
         >
           <Icon
             :name="reasoningOpenFor(bubble) ? 'arrow-up' : 'arrow-down'"
@@ -207,7 +292,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
               v-if="file.kind === 'image' && attachmentUrl(file.ossId)"
               class="ai-bubble__image"
               type="button"
-              @click="$emit('previewAttachment', file)"
+              @click="emit('previewAttachment', file)"
             >
               <img
                 :alt="file.name || t('pages.app.ai.message.imageAttachment')"
@@ -252,66 +337,60 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
         {{ t('pages.app.ai.message.stopped') }}
       </p>
       <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
-      <div v-if="showActions(bubble)" class="ai-bubble__actions">
+
+      <!-- 操作区常驻（FR-1/FR-3/FR-4）：赞/踩仅助手且有 seq；复制始终可达 -->
+      <AiBubbleActions
+        v-if="
+          showUserActions(bubble) ||
+          showAssistantActions(bubble) ||
+          showStreamingCopy(bubble)
+        "
+        :bubble="bubble"
+        :editable="isEditable(bubble)"
+        :editing="editingId === bubble.id"
+        :edit-draft="editDraft"
+        :feedback-disabled="feedbackDisabledOf(bubble)"
+        :feedback-open="feedbackFor === bubble.id"
+        :menu-entries="menuEntriesOf(bubble)"
+        :menu-open="menuFor === bubble.id"
+        :rating="committedFeedbackOf(bubble)?.rating ?? null"
+        :register-trigger="registerTrigger"
+        @copy="emit('copy', bubble)"
+        @dislike="onDislike(bubble)"
+        @edit="startEdit(bubble)"
+        @like="onLike(bubble)"
+        @cancel-edit="cancelEdit"
+        @save-edit="saveEdit"
+        @toggle-more="openMenu(bubble)"
+        @update:edit-draft="editDraft = $event"
+      />
+
+      <!-- 元信息常驻（FR-5）：点击打开消息详情 -->
+      <div
+        v-if="bubble.role === 'assistant' && hasMetaOf(bubble)"
+        class="ai-bubble__meta-row"
+      >
         <button
-          class="ai-bubble__btn"
-          :aria-label="
-            bubble.role === 'user'
-              ? t('pages.app.ai.message.copyQuestionAria')
-              : t('pages.app.ai.message.copyAnswerAria')
-          "
-          :disabled="!bubble.content"
+          class="ai-bubble__meta"
+          :class="{ 'ai-bubble__meta--link': hasDetailOf(bubble) }"
+          :disabled="!hasDetailOf(bubble)"
           type="button"
-          @click="$emit('copy', bubble)"
+          @click="detailFor = bubble.id"
         >
-          <Icon name="description" size="14" />
-          {{ t('pages.app.ai.message.copy') }}
-        </button>
-        <button
-          v-if="bubble.role === 'user' && isEditable(bubble)"
-          class="ai-bubble__btn"
-          type="button"
-          :aria-label="t('pages.app.ai.message.editAria')"
-          @click="startEdit(bubble)"
-        >
-          <Icon name="edit" size="14" />
-          {{ t('pages.app.ai.message.edit') }}
-        </button>
-        <button
-          v-if="
-            bubble.role === 'assistant' && canSaveDocument && bubble.content
-          "
-          class="ai-bubble__btn"
-          :aria-label="t('pages.app.ai.message.saveAsDocumentAria')"
-          type="button"
-          @click="$emit('saveDocument', bubble)"
-        >
-          <Icon name="notes-o" size="14" />
-          {{ t('pages.app.ai.message.saveAsDocument') }}
-        </button>
-        <button
-          v-if="isLastAssistant(bubble)"
-          class="ai-bubble__btn"
-          :aria-label="t('pages.app.ai.message.regenerateAria')"
-          type="button"
-          @click="$emit('regenerate')"
-        >
-          <Icon name="replay" size="14" />
-          {{ t('pages.app.ai.message.regenerate') }}
-        </button>
-        <template v-if="editingId === bubble.id">
-          <button
-            class="ai-bubble__btn ai-bubble__btn--primary"
-            type="button"
-            @click="saveEdit"
+          <span v-if="modelLabelOf(bubble)">{{ modelLabelOf(bubble) }}</span>
+          <span
+            v-if="bubble.degradedFrom"
+            class="ai-bubble__meta-warn"
+            :title="degradeTooltipOf(bubble)"
           >
-            {{ t('pages.app.ai.message.editSave') }}
-          </button>
-          <button class="ai-bubble__btn" type="button" @click="cancelEdit">
-            {{ t('pages.app.ai.message.editCancel') }}
-          </button>
-        </template>
+            {{ t('pages.app.ai.header.degradedShort') }}
+          </span>
+          <span v-if="relativeTimeOf(bubble)">
+            {{ relativeTimeOf(bubble) }}
+          </span>
+        </button>
       </div>
+
       <div
         v-if="visibleCitations(bubble.citations).length"
         class="ai-citations"
@@ -321,13 +400,32 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
           :key="citation.chunkId"
           class="ai-citation"
           type="button"
-          @click="$emit('openCitation', citation)"
+          @click="emit('openCitation', citation)"
         >
           {{ t('pages.app.ai.message.citation', { name: citation.fileName }) }}
         </button>
       </div>
     </div>
   </div>
+
+  <AiChatSheets
+    :detail-bubble="detailBubble"
+    :detail-rows="detailBubble ? detailRowsOf(detailBubble) : []"
+    :detail-tip="detailBubble ? degradeTooltipOf(detailBubble) : ''"
+    :draft-comment="draftComment"
+    :draft-comment-error="draftCommentError"
+    :draft-tags="draftTags"
+    :feedback-bubble="feedbackBubble"
+    :menu-bubble="menuBubble"
+    :menu-entries="menuBubble ? menuEntriesOf(menuBubble) : []"
+    @cancel-feedback="cancelFeedback"
+    @close-detail="closeSheets"
+    @close-menu="closeSheets"
+    @comment-input="onDraftCommentInput"
+    @select-menu="runMenuEntry"
+    @submit-feedback="submitFeedback"
+    @toggle-tag="toggleTag"
+  />
 
   <div
     v-if="recommendedQuestions.length && !streaming"
@@ -338,7 +436,7 @@ const hasWelcomeQuestions = computed(() => props.welcomeQuestions.length > 0);
       :key="question"
       class="ai-quick__item"
       type="button"
-      @click="$emit('quickSend', question)"
+      @click="emit('quickSend', question)"
     >
       {{ question }}
     </button>

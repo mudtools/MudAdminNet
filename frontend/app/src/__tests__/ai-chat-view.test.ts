@@ -16,6 +16,7 @@ function must<T>(value: null | T | undefined): T {
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   cancelPendingAction: vi.fn(),
+  clearTurnFeedback: vi.fn(),
   config: vi.fn(),
   confirm: vi.fn(),
   confirmPendingAction: vi.fn(),
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   remember: vi.fn(),
   remove: vi.fn(),
   send: vi.fn(),
+  setTurnFeedback: vi.fn(),
   stop: vi.fn(),
   switchAgent: vi.fn(),
   switchModel: vi.fn(),
@@ -69,9 +71,15 @@ vi.mock('@mud/core/ai', async () => {
         attachments?: { kind: string; name?: string; ossId: string }[];
         citations?: unknown[];
         content: string;
+        feedback?: {
+          comment?: null | string;
+          rating: string;
+          reasonTags?: unknown[];
+        };
         id: string;
         reasoning?: string;
         role: 'assistant' | 'user';
+        seq?: number;
       }[]
     >([]),
     modelKey: ref('m1'),
@@ -135,8 +143,10 @@ vi.mock('@mud/core/ai', async () => {
   return {
     ...actual,
     createAiApi: () => ({
+      clearTurnFeedback: mocks.clearTurnFeedback,
       config: mocks.config,
       generateDocument: mocks.generateDocument,
+      setTurnFeedback: mocks.setTurnFeedback,
       myQuota: mocks.myQuota,
       grantConsent: vi.fn(),
       upload: vi.fn(),
@@ -279,9 +289,15 @@ type ChatStub = {
       attachments?: { kind: string; name?: string; ossId: string }[];
       citations?: unknown[];
       content: string;
+      feedback?: {
+        comment?: null | string;
+        rating: string;
+        reasonTags?: unknown[];
+      };
       id: string;
       reasoning?: string;
       role: string;
+      seq?: number;
     }[];
   };
   modelKey: { value: string };
@@ -835,16 +851,24 @@ describe('APP AI 对话页', () => {
         content: '# 经营分析\n\n| 指标 | 数值 |\n| --- | --- |\n| 收入 | 10 |',
         id: 'm-2',
         role: 'assistant',
+        seq: 1,
       },
     ];
     mocks.generateDocument.mockResolvedValue(12);
     mocks.confirm.mockResolvedValue(true);
     const root = mountView();
     await vi.waitFor(() =>
-      expect(root.querySelector('[aria-label="保存为文档"]')).not.toBeNull(),
+      expect(root.querySelector('[aria-label="更多操作"]')).not.toBeNull(),
     );
-
-    root.querySelector<HTMLButtonElement>('[aria-label="保存为文档"]')?.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="更多操作"]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-menu')).not.toBeNull(),
+    );
+    const saveEntry = [
+      ...root.querySelectorAll<HTMLButtonElement>('.ai-menu__item'),
+    ].find((item) => item.textContent?.trim() === '存为文档');
+    expect(saveEntry).not.toBeNull();
+    saveEntry?.click();
     await vi.waitFor(() =>
       expect(root.querySelector('.ai-save__submit')).not.toBeNull(),
     );
@@ -859,6 +883,64 @@ describe('APP AI 对话页', () => {
     expect(payload.title).toContain('经营分析');
     expect(payload.format).toBe('docx');
     expect(payload.markdown).toContain('收入');
+  });
+
+  it('点赞调用反馈接口并乐观回显；失败回滚并提示', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    const assistant = { content: '回答', id: 'm-2', role: 'assistant', seq: 7 };
+    (chat.current as ChatStub).messages.value = [assistant];
+    (chat.current as ChatStub).sessionId.value = 's-1';
+    mocks.setTurnFeedback.mockResolvedValue({
+      comment: null,
+      rating: 'good',
+      reasonTags: [],
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[aria-label="点赞"]')).not.toBeNull(),
+    );
+    root.querySelector<HTMLButtonElement>('[aria-label="点赞"]')?.click();
+
+    await vi.waitFor(() =>
+      expect(mocks.setTurnFeedback).toHaveBeenCalledWith('s-1', 7, {
+        comment: null,
+        rating: 'good',
+        reasonTags: [],
+      }),
+    );
+    // 乐观更新 + 成功 toast
+    expect((chat.current as ChatStub).messages.value[0]?.feedback?.rating).toBe(
+      'good',
+    );
+    await vi.waitFor(() =>
+      expect(root.querySelector('[aria-label="取消点赞"]')).not.toBeNull(),
+    );
+    await vi.waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith('反馈已提交'),
+    );
+  });
+
+  it('反馈提交失败时回滚选中态并 toast 提示', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    const assistant = { content: '回答', id: 'm-2', role: 'assistant', seq: 7 };
+    (chat.current as ChatStub).messages.value = [assistant];
+    (chat.current as ChatStub).sessionId.value = 's-1';
+    mocks.setTurnFeedback.mockRejectedValue(new Error('服务开小差'));
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelector('[aria-label="点赞"]')).not.toBeNull(),
+    );
+    root.querySelector<HTMLButtonElement>('[aria-label="点赞"]')?.click();
+
+    await vi.waitFor(() =>
+      expect(
+        (chat.current as ChatStub).messages.value[0]?.feedback ?? null,
+      ).toBeNull(),
+    );
+    expect(root.querySelector('[aria-label="点赞"]')).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledWith('服务开小差'),
+    );
   });
 
   it('思考过程默认收起，展开后可读', async () => {

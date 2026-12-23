@@ -4,9 +4,10 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 import type { AiChatComposerHandle } from './composables/use-ai-chat-ui';
 import type { AiMessageAreaHandle } from './composables/use-ai-session-navigation';
 
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
+import { showToast } from '@/adapters/mobile-ui';
 import MudPage from '@/components/MudPage.vue';
 import { $t as t } from '@/locales';
 import {
@@ -20,6 +21,7 @@ import {
   createAiApi,
   useAiAttachments as createAttachmentStore,
   useAiChat,
+  useAiFeedback,
   useAiSessions,
   useSentAttachmentUrls,
 } from '@mud/core/ai';
@@ -64,6 +66,25 @@ const sessions = useAiSessions(api);
 const attachmentStore = createAttachmentStore(api.upload);
 const sentAttachmentUrls = useSentAttachmentUrls();
 
+// 回答反馈（FR-3）：本壳只做装配，落库/乐观更新/失败回滚都在 core 组合式函数内完成
+const feedback = useAiFeedback({
+  api,
+  sessionId: chat.sessionId,
+  messages: chat.messages,
+});
+watch(
+  () => feedback.notice.value,
+  (notice) => {
+    if (notice) showToast(notice.text);
+  },
+);
+watch(
+  () => feedback.error.value,
+  (message) => {
+    if (message) showToast(message);
+  },
+);
+
 // network.online 是普通 getter，靠事件同步成 ref 供界面消费
 const online = ref(network.online);
 const messageAreaRef = ref<AiMessageAreaHandle>();
@@ -78,6 +99,16 @@ const runtimeFlow = useAiRuntime(chat, api, {
   invalidateSessionLoad: navigation.invalidateSessionLoad,
   network,
 });
+
+/** modelKey → 展示名：与 PC 端同一口径，未命中回退原始标识 */
+function resolveModelName(modelKey?: null | string): string {
+  const key = modelKey?.trim();
+  if (!key) return '';
+  return (
+    runtimeFlow.config.value?.models.find((item) => item.modelKey === key)
+      ?.displayName ?? key
+  );
+}
 const attachmentsFlow = useAiAttachments(
   attachmentStore,
   sentAttachmentUrls,
@@ -234,13 +265,19 @@ const {
         :in-knowledge-scope="inKnowledgeScope"
         :knowledge-scope-name="knowledgeScopeName"
         :messages="messages"
+        :pending-for="feedback.isPending"
         :recommended-questions="recommendedQuestions"
+        :resolve-model-name="resolveModelName"
         :reasoning-open-for="isReasoningOpen"
         :streaming="streaming"
         :welcome-questions="currentAgent?.basic?.openQuestions ?? []"
         :welcome-script="currentAgent?.basic?.openScript ?? ''"
+        @clear-feedback="(messageId) => void feedback.clearFeedback(messageId)"
         @copy="copyText"
         @edit-resend="handleEditResend"
+        @feedback="
+          (messageId, payload) => void feedback.setFeedback(messageId, payload)
+        "
         @open-citation="openCitation"
         @preview-attachment="previewAttachment"
         @quick-send="handleQuickSend"
