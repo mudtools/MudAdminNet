@@ -10,7 +10,7 @@ namespace MudAdmin.ArchTests.Observability;
 /// 1) 生产源码禁止以字面量直接构造 <c>Meter</c> / <c>ActivitySource</c>，名称必须来自 <see cref="TelemetryNames"/>；
 /// 2) 各指标类的 <c>MeterName</c> 只能引用注册表的 Meter 成员，新增指标类无需登记即被覆盖；
 /// 3) 注册表取值固定，改名必须同步订阅方与本文档口径；
-/// 4) Web 宿主不得再手写请求日志富化（统一由 Serilog 富化器注入 TraceId）。
+/// 4) Web 宿主不得使用 UseSerilogRequestLogging / EnrichDiagnosticContext（访问日志由 AccessLogMiddleware 统一输出，TraceId 由全局富化器注入）。
 /// </summary>
 public sealed class ObservabilityArchitectureTests
 {
@@ -96,7 +96,7 @@ public sealed class ObservabilityArchitectureTests
     }
 
     [Fact]
-    public void Web宿主不得手写请求日志富化()
+    public void Web宿主不得使用Serilog请求日志中间件()
     {
         var offenders = ArchScan.Snapshots(ArchScan.HostRoot("MudAdmin.Api"))
             .Where(source => source.Lines.Any(RequestLogEnrichmentPattern.IsMatch))
@@ -104,7 +104,7 @@ public sealed class ObservabilityArchitectureTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            "TraceId/UserName 统一由 Serilog 富化器与日志装配维护，禁止在中间件重复注入：\n  "
+            "访问日志统一由 AccessLogMiddleware 输出、TraceId 由全局富化器注入，禁止引入 UseSerilogRequestLogging/EnrichDiagnosticContext：\n  "
             + string.Join("\n  ", offenders));
     }
 

@@ -174,6 +174,9 @@ if (app.Environment.IsLocalOrDevelopment())
 
 app.UseExceptionHandler();
 
+// 访问日志：每请求一条完成摘要，覆盖下游认证/限流/加解密等非异常短路；健康检查与静态文件前缀豁免
+app.UseMudAdminAccessLog();
+
 if (webOptions.HttpsRedirection)
 {
     app.UseHttpsRedirection();

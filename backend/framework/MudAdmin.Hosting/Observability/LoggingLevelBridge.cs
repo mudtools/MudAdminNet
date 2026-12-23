@@ -6,7 +6,7 @@ using Serilog.Events;
 namespace MudAdmin.Hosting.Observability;
 
 /// <summary>
-/// 把 MEL 的 <c>Logging:LogLevel</c> 映射成 Serilog 最低级别（两宿主共用，避免各写一份漂移）。
+/// 把 MEL 的 <c>Logging:LogLevel</c> 映射成 Serilog 最低级别（四宿主共用，避免各写一份漂移）。
 /// Serilog 装配会以 <c>SerilogLoggerFactory</c> 顶替 <c>ILoggerFactory</c> 且不读取 MEL 的过滤配置，
 /// 因此宿主 appsettings 里的 <c>Microsoft.AspNetCore=Warning</c> / <c>Quartz=Warning</c> 不会自动生效：
 /// 不显式桥接时，框架级 Information（每个请求的 Request starting/Executing endpoint、

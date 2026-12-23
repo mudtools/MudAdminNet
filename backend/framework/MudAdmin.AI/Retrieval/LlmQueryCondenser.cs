@@ -80,16 +80,24 @@ public sealed partial class LlmQueryCondenser(
             ? request.MaxOutputChars
             : rag.QueryCondenseMaxOutputChars, 16, 2000);
 
+        var timeoutSeconds = Math.Clamp(rag.QueryCondenseTimeoutSeconds, 1, 60);
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.QueryCondenseTimeoutSeconds, 1, 60)));
-
             var instruction = await ResolveInstructionAsync(ct);
-            var agent = new ChatClientAgent(clientProvider.GetClient(request.Model), new ChatClientAgentOptions
+            var client = clientProvider.GetClient(request.Model);
+
+            // 超时只覆盖模型调用本身：槽位读取与客户端构建不计入，避免冷启动/读库挤占推理预算
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            var agent = new ChatClientAgent(client, new ChatClientAgentOptions
             {
                 Name = "mudadmin-query-condenser",
-                ChatOptions = new ChatOptions { Instructions = instruction }
+                ChatOptions = new ChatOptions
+                {
+                    Instructions = instruction,
+                    Temperature = 0f,
+                    MaxOutputTokens = Math.Clamp(maxOutputChars * 2, 64, 4096)
+                }
             }, loggerFactory);
             var session = await agent.CreateSessionAsync(timeout.Token);
             var response = await agent.RunAsync([new ChatMessage(ChatRole.User, BuildPrompt(question, history))],
@@ -110,10 +118,10 @@ public sealed partial class LlmQueryCondenser(
             // 调用方（用户）中止：随主流程终止，不吞异常。
             throw;
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // 独立超时：降级为原问题，绝不击穿对话。
-            Log.LogCondenseFailed(_logger, ex, "timeout");
+            // 独立超时：降级为原问题，绝不击穿对话；取消导致的底层 Socket 995 属预期，不输出异常堆栈。
+            Log.LogCondenseTimeout(_logger, timeoutSeconds, request.Model.ModelKey);
             return new QueryCondenseResult(question, false, "timeout");
         }
         catch (Exception ex)
@@ -234,6 +242,9 @@ public sealed partial class LlmQueryCondenser(
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "多轮查询改写返回空输出，已降级为原问题（原问题 {OriginalChars} 字符）")]
         public static partial void LogEmptyOutput(ILogger logger, int originalChars);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "多轮查询改写超时（预算 {TimeoutSeconds}s，模型 {ModelKey}），已降级为原问题")]
+        public static partial void LogCondenseTimeout(ILogger logger, int timeoutSeconds, string? modelKey);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "多轮查询改写失败（原因 {Reason}），已降级为原问题")]
         public static partial void LogCondenseFailed(ILogger logger, Exception exception, string reason);

@@ -159,6 +159,24 @@ public sealed class LlmQueryCondenserTests
     }
 
     [Fact]
+    public async Task 槽位读取耗时与输出上限约束不应触发误超时()
+    {
+        var chat = new ScriptedChatClient("Acme 分页插件是否支持多表查询");
+        var slot = new StubSlotProvider(TimeSpan.FromSeconds(1.5));
+        var condenser = new LlmQueryCondenser(new StubProvider(chat),
+            Options.Create(new AiRagOptions { QueryCondenseTimeoutSeconds = 1 }),
+            NullLoggerFactory.Instance, slot);
+
+        var result = await condenser.CondenseAsync(new QueryCondenseRequest(Model, "那它支持多表吗？", History, 200));
+
+        Assert.True(result.Condensed);
+        Assert.Equal(30, new AiRagOptions().QueryCondenseTimeoutSeconds);
+        Assert.NotNull(chat.LastOptions);
+        Assert.Equal(0f, chat.LastOptions!.Temperature);
+        Assert.Equal(400, chat.LastOptions.MaxOutputTokens);
+    }
+
+    [Fact]
     public async Task 调用方取消时应随主流程终止而不是降级()
     {
         var chat = new ScriptedChatClient("unused") { Delay = TimeSpan.FromSeconds(30) };
@@ -212,6 +230,8 @@ public sealed class LlmQueryCondenserTests
 
         public string? LastUserText { get; private set; }
 
+        public ChatOptions? LastOptions { get; private set; }
+
         public Exception? FailWith { get; init; }
 
         public TimeSpan Delay { get; init; } = TimeSpan.Zero;
@@ -219,6 +239,7 @@ public sealed class LlmQueryCondenserTests
         public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
+            LastOptions = options;
             await PrepareAsync(messages, cancellationToken);
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
         }
@@ -251,6 +272,15 @@ public sealed class LlmQueryCondenserTests
 
         public void Dispose()
         {
+        }
+    }
+
+    private sealed class StubSlotProvider(TimeSpan delay) : IAiPromptSlotProvider
+    {
+        public async Task<string?> ResolveAsync(string slotKey, CancellationToken ct = default)
+        {
+            await Task.Delay(delay, ct);
+            return null;
         }
     }
 }
