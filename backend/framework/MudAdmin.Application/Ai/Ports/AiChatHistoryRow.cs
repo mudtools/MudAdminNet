@@ -7,5 +7,4 @@ public sealed record AiChatHistoryRow(
     long Seq,
     string Role,
     string Content,
-    string? AttachmentsJson,
-    string? CitationsJson);
+    string? AttachmentsJson);

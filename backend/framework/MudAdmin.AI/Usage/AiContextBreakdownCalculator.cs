@@ -14,8 +14,6 @@ namespace MudAdmin.AI.Usage;
 /// </summary>
 internal static class AiContextBreakdownCalculator
 {
-    private const string McpPrefix = "mcp:";
-    private const string SkillPrefix = "skill:";
     private const int MaxJsonChars = 2000;
 
     private static readonly string[] Order =
@@ -115,12 +113,12 @@ internal static class AiContextBreakdownCalculator
 
     private static string ResolveToolCategory(string toolKey)
     {
-        if (toolKey.StartsWith(McpPrefix, StringComparison.Ordinal))
+        if (toolKey.StartsWith(AiToolKeys.McpKeyPrefix, StringComparison.Ordinal))
         {
             return AiContextUsageCategoryKeys.Mcp;
         }
 
-        return toolKey.StartsWith(SkillPrefix, StringComparison.Ordinal)
+        return toolKey.StartsWith(AiToolKeys.SkillKeyPrefix, StringComparison.Ordinal)
             ? AiContextUsageCategoryKeys.Skills
             : AiContextUsageCategoryKeys.Tools;
     }

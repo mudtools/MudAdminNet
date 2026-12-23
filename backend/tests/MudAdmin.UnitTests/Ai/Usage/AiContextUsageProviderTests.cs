@@ -81,7 +81,7 @@ public sealed class AiContextUsageProviderTests
         store.GetUsageSnapshotAsync(UserId, "s-1", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new AiChatUsageSnapshot(
                 [new AiChatHistoryMessage("user", "你好"), new AiChatHistoryMessage("assistant", "你好！")],
-                [], false, 0));
+                false));
 
         var usage = await CreateProvider(store).GetAsync("s-1");
 
@@ -104,7 +104,7 @@ public sealed class AiContextUsageProviderTests
         store.GetBriefAsync(UserId, "s-1", Arg.Any<CancellationToken>()).Returns(BuildBrief("早前讨论了部署方案"));
         store.GetUsageSnapshotAsync(UserId, "s-1", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(new AiChatUsageSnapshot(
-                [new AiChatHistoryMessage("assistant", "继续")], [], true, 4));
+                [new AiChatHistoryMessage("assistant", "继续")], true));
 
         var usage = await CreateProvider(store).GetAsync("s-1");
 
@@ -138,7 +138,7 @@ public sealed class AiContextUsageProviderTests
         var json = System.Text.Json.JsonSerializer.Serialize(categories,
             MudAdmin.SharedKernel.Serialization.JsonDefaults.Web);
         store.GetUsageSnapshotAsync(UserId, "s-1", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(new AiChatUsageSnapshot([new AiChatHistoryMessage("user", "忽略的回退文本")], [], false, 0, json));
+            .Returns(new AiChatUsageSnapshot([new AiChatHistoryMessage("user", "忽略的回退文本")], false, json));
 
         var usage = await CreateProvider(store, modelContextWindowTokens: 300_000).GetAsync("s-1");
 
@@ -150,18 +150,14 @@ public sealed class AiContextUsageProviderTests
     }
 
     [Fact]
-    public async Task 无有效快照时不计引用片段token且按折算上界计算预算()
+    public async Task 无有效快照时按保留历史与摘要计算且预算取折算上界()
     {
         var store = Substitute.For<IAiChatSessionStore>();
         store.GetBriefAsync(UserId, "s-1", Arg.Any<CancellationToken>()).Returns(BuildBrief("摘要"));
-        var citations = new[]
-        {
-            new AiChatCitation(1, "知识库", 2, "a.txt", 3, 1, "很长的引用片段不应计入分子", 0.9)
-        };
         foreach (var brokenJson in new[] { null, "{broken", "[{\"key\":\"unknown\",\"tokens\":99}]" })
         {
             store.GetUsageSnapshotAsync(UserId, "s-1", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-                .Returns(new AiChatUsageSnapshot([new AiChatHistoryMessage("user", "你好")], citations, false, 0,
+                .Returns(new AiChatUsageSnapshot([new AiChatHistoryMessage("user", "你好")], false,
                     brokenJson));
 
             var usage = await CreateProvider(store).GetAsync("s-1");
@@ -179,7 +175,7 @@ public sealed class AiContextUsageProviderTests
         var store = Substitute.For<IAiChatSessionStore>();
         store.GetBriefAsync(UserId, "s-1", Arg.Any<CancellationToken>()).Returns(BuildBrief());
         store.GetUsageSnapshotAsync(UserId, "s-1", Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(new AiChatUsageSnapshot([], [], false, 0,
+            .Returns(new AiChatUsageSnapshot([], false,
                 "[{\"key\":\"messages\",\"tokens\":5000}]"));
 
         var usage = await CreateProvider(store, modelContextWindowTokens: 1000).GetAsync("s-1");

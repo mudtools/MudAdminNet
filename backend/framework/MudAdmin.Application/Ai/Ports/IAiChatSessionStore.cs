@@ -99,14 +99,11 @@ public sealed record AiChatSessionBrief(
     DateTime LastMessageAt);
 
 /// <summary>
-/// 上下文用量快照：按与 <see cref="IAiChatSessionStore.FindContextAsync"/> 相同的轮数/字符预算裁剪，
-/// 返回保留区消息与被裁剪历史覆盖到的 seq；<paramref name="Compacted"/> 为 true 表示有历史被裁剪。
+/// 上下文用量快照：按轮数/字符预算裁剪最近历史，返回保留区消息、是否裁剪标记与最近落库的分类 JSON。
 /// </summary>
 public sealed record AiChatUsageSnapshot(
     IReadOnlyList<AiChatHistoryMessage> RetainedMessages,
-    IReadOnlyList<AiChatCitation> Citations,
     bool Compacted,
-    int DroppedMessages,
     string? ContextBreakdownJson = null);
 
 /// <summary>
