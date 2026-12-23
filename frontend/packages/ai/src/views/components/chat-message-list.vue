@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AiChatCompactionItem } from '@mud/contracts/ai';
+import type {
+  AiAgentModelParameters,
+  AiChatCompactionItem,
+  SetAiTurnFeedbackRequest,
+} from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, nextTick, ref, watch } from 'vue';
@@ -23,17 +27,26 @@ const props = defineProps<{
   commands?: null | string[];
   /** 压缩记录：按轮次插入时间线，展示「第 N 轮前已压缩为摘要」 */
   compactions?: AiChatCompactionItem[] | null;
+  debugSampling?: boolean;
+  /** 本轮生效采样参数（管理端参数调试开启时展示在消息详情里） */
+  effectiveParameters?: AiAgentModelParameters | null;
+  /** 该消息反馈是否提交中（来自 useAiFeedback.isPending） */
+  isPending?: (messageId: string) => boolean;
   messages: AiChatBubble[];
   openQuestions?: null | string[];
   openScript?: null | string;
   recommendedQuestions?: string[];
+  /** modelKey → 展示名（缺省回退原文） */
+  resolveModelName?: (modelKey?: null | string) => string;
   streaming: boolean;
   tools: string[];
 }>();
 
 const emit = defineEmits<{
+  clearFeedback: [id: string];
   configure: [];
   editResend: [id: string, content: string];
+  feedback: [id: string, payload: SetAiTurnFeedbackRequest];
   openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
   saveAsDocument: [id: string];
@@ -253,12 +266,18 @@ defineExpose({ scrollToBottom });
             :attachment-url="attachmentUrl"
             :can-regenerate="row.bubble.id === lastAssistantId"
             :can-save-document="canSaveDocument"
+            :debug-sampling="debugSampling"
             :editable="
               row.bubble.role === 'user' && row.bubble.id === lastUserId
             "
+            :effective-parameters="effectiveParameters"
             :item="row.bubble"
+            :pending="isPending?.(row.bubble.id) ?? false"
+            :resolve-model-name="resolveModelName"
             :streaming="streaming"
+            @clear-feedback="(id) => emit('clearFeedback', id)"
             @edit-resend="(id, content) => emit('editResend', id, content)"
+            @feedback="(id, payload) => emit('feedback', id, payload)"
             @open-citation="(citation) => emit('openCitation', citation)"
             @regenerate="emit('regenerate')"
             @save-as-document="emit('saveAsDocument', row.bubble.id)"

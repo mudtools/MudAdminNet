@@ -12,10 +12,9 @@ import { defineComponent, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AiDialog from '../../ai-dialog.vue';
+import AiDialogOverlays from '../../components/ai-dialog-overlays.vue';
 import ChatComposer from '../../components/chat-composer.vue';
 import ChatHeader from '../../components/chat-header.vue';
-import ConsentDialog from '../../components/consent-dialog.vue';
-import DocumentSaveDialog from '../../components/document-save-dialog.vue';
 import ToolActionCard from '../../components/tool-action-card.vue';
 import { AI_VIEW_CONTEXT } from '../../provider';
 
@@ -317,13 +316,17 @@ describe('ai-dialog.vue 壳', () => {
     const { platform, wrapper } = await mountShell();
     platform.api.upload = vi.fn();
 
-    // 首次带附件需要同意：直接构造待发送态较复杂，这里验证确认后的接口调用路径
-    await wrapper.findComponent(ConsentDialog).vm.$emit('confirm');
+    // 浮层已抽到 AiDialogOverlays：这里从壳的接线层触发确认事件，验证到平台接口的链路
+    const overlays = wrapper.findComponent(AiDialogOverlays);
+    expect(overlays.props('consentOpen')).toBe(false);
+    await overlays.vm.$emit('confirmConsent');
     expect(platform.api.grantConsent).toHaveBeenCalledTimes(1);
 
-    await wrapper
-      .findComponent(DocumentSaveDialog)
-      .vm.$emit('confirm', { format: 'docx', tables: [], title: '标题' });
+    await overlays.vm.$emit('confirmSave', {
+      format: 'docx',
+      tables: [],
+      title: '标题',
+    });
     expect(platform.api.generateDocument).toHaveBeenCalledTimes(1);
   });
 

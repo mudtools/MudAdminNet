@@ -6,7 +6,7 @@ import type { AiViewContext } from './provider';
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 
 import { useAiAttachments, useAiChat, useAiSessions } from '@mud/core/ai';
-import { Alert, Button, Drawer, Spin } from 'antdv-next';
+import { Alert, Button, Spin } from 'antdv-next';
 
 import AgentPicker from './agent-picker.vue';
 import { useAiDialogActions } from './ai-dialog/composables/use-ai-dialog-actions';
@@ -14,17 +14,18 @@ import { useAiDialogAttachments } from './ai-dialog/composables/use-ai-dialog-at
 import { useAiDialogRuntime } from './ai-dialog/composables/use-ai-dialog-runtime';
 import { useAiDialogSave } from './ai-dialog/composables/use-ai-dialog-save';
 import { useAiDialogSessions } from './ai-dialog/composables/use-ai-dialog-sessions';
+import { useAiDialogFeedbackStatus } from './ai-dialog/composables/use-ai-dialog-status';
+import { createModelNameResolver } from './ai-dialog/model-name';
 import { createAiDialogSessionControls } from './ai-dialog/session-controls';
 import { createSessionSidebarBindings } from './ai-dialog/sidebar-bindings';
 import { createAiViewContext } from './ai-dialog/view-context';
-import ChatCitationModal from './components/chat-citation-modal.vue';
+import AiDialogOverlays from './components/ai-dialog-overlays.vue';
 import ChatComposer from './components/chat-composer.vue';
+import ChatContextUsage from './components/chat-context-usage.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
 import ChatReadiness from './components/chat-readiness.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
-import ConsentDialog from './components/consent-dialog.vue';
-import DocumentSaveDialog from './components/document-save-dialog.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import ToolActionCard from './components/tool-action-card.vue';
 import { AI_VIEW_CONTEXT } from './provider';
@@ -186,6 +187,31 @@ const {
 
 const sessionSidebarBindings = createSessionSidebarBindings(chat, sessionsApi);
 
+/**
+ * 回答反馈（PRD-33 FR-3）与状态条装配：与消息列表同源，乐观更新 + 失败回滚；
+ * 错误与成功提示并入顶部状态条，避免在气泡附近再堆一条横幅。
+ */
+const {
+  clearFeedback,
+  closeStatusError,
+  closeStatusNotice,
+  isPending,
+  setFeedback,
+  statusError,
+  statusNotice,
+} = useAiDialogFeedbackStatus({
+  api: props.platform.api,
+  chatError: error,
+  chatNotice: notice,
+  clearChatError: clearError,
+  clearChatNotice: clearNotice,
+  messages,
+  sessionId,
+});
+
+/** 气泡元信息里的模型展示名解析器（FR-5.1） */
+const modelNameOf = createModelNameResolver(() => config.value?.models);
+
 onMounted(() => runtime.loadConfig(sessionsApi.restoreActiveSession));
 
 // 离开页面必须中止在途流，避免后台继续消费 token 并写入已卸载组件的响应式状态
@@ -273,12 +299,12 @@ onBeforeUnmount(chat.stop);
 
         <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <ChatStatusBar
-            :error="error"
-            :notice="notice"
+            :error="statusError"
+            :notice="statusNotice"
             :phases="phases"
             :streaming="streaming"
-            @close-error="clearError"
-            @close-notice="clearNotice"
+            @close-error="closeStatusError"
+            @close-notice="closeStatusNotice"
           />
           <ChatMessageList
             ref="messageListRef"
@@ -293,6 +319,9 @@ onBeforeUnmount(chat.stop);
             "
             :can-save-document="canSaveDocument"
             :compactions="compactions"
+            :debug-sampling="platform.debugSampling === true"
+            :effective-parameters="effectiveParameters"
+            :is-pending="isPending"
             :messages="messages"
             :open-questions="
               previewAgentBasic?.openQuestions ??
@@ -302,10 +331,13 @@ onBeforeUnmount(chat.stop);
               previewAgentBasic?.openScript ?? selectedAgentBasic?.openScript
             "
             :recommended-questions="recommendedQuestions"
+            :resolve-model-name="modelNameOf"
             :streaming="streaming"
             :tools="config?.tools ?? []"
+            @clear-feedback="(id) => void clearFeedback(id)"
             @configure="goModelConfig"
             @edit-resend="handleEditResend"
+            @feedback="(id, payload) => void setFeedback(id, payload)"
             @open-citation="handleOpenCitation"
             @regenerate="handleRegenerate"
             @save-as-document="handleSaveAsDocument"
@@ -332,60 +364,34 @@ onBeforeUnmount(chat.stop);
             @stop="stop"
           >
             <template #usage>
-              <span
+              <ChatContextUsage
                 v-if="contextUsage && sessionId"
-                class="flex shrink-0 items-center gap-1"
-              >
-                <span
-                  >上下文 {{ Math.round(contextUsage.percent * 100) }}%</span
-                >
-                <span
-                  class="bg-muted inline-block h-1 w-16 overflow-hidden rounded"
-                >
-                  <span
-                    class="block h-full rounded"
-                    :class="
-                      contextUsage.percent >= 1
-                        ? 'bg-destructive'
-                        : 'bg-primary'
-                    "
-                    :style="{
-                      width: `${Math.min(100, Math.round(contextUsage.percent * 100))}%`,
-                    }"
-                  />
-                </span>
-                <span v-if="contextUsage.compacted">已压缩</span>
-              </span>
+                :compacted="contextUsage.compacted"
+                :percent="contextUsage.percent"
+              />
             </template>
           </ChatComposer>
         </div>
       </div>
     </Spin>
 
-    <Drawer
-      :open="historyOpen"
-      placement="left"
-      size="min(280px, 80vw)"
-      title="历史会话"
-      @close="historyOpen = false"
-    >
-      <SessionSidebar v-bind="sessionSidebarBindings" />
-    </Drawer>
-
-    <ConsentDialog
-      :loading="consentSaving"
-      :open="consentOpen"
-      @cancel="handleConsentCancel"
-      @confirm="handleConsentConfirm"
+    <AiDialogOverlays
+      :active-citation="activeCitation"
+      :citation-open="citationOpen"
+      :consent-open="consentOpen"
+      :consent-saving="consentSaving"
+      :history-open="historyOpen"
+      :save-dialog-busy="saveDialogBusy"
+      :save-dialog-markdown="saveDialogMarkdown"
+      :save-dialog-open="saveDialogOpen"
+      :save-dialog-title="saveDialogTitle"
+      :session-sidebar-bindings="sessionSidebarBindings"
+      @cancel-consent="handleConsentCancel"
+      @cancel-save="saveDialogOpen = false"
+      @close-history="historyOpen = false"
+      @confirm-consent="handleConsentConfirm"
+      @confirm-save="handleConfirmSaveDocument"
+      @update:citation-open="citationOpen = $event"
     />
-    <DocumentSaveDialog
-      :default-title="saveDialogTitle"
-      :loading="saveDialogBusy"
-      :markdown="saveDialogMarkdown"
-      :open="saveDialogOpen"
-      @cancel="saveDialogOpen = false"
-      @confirm="handleConfirmSaveDocument"
-    />
-    <ChatCitationModal v-model:open="citationOpen" :citation="activeCitation" />
   </div>
 </template>

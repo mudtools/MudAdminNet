@@ -1,30 +1,30 @@
 <script setup lang="ts">
+import type {
+  AiAgentModelParameters,
+  SetAiTurnFeedbackRequest,
+} from '@mud/contracts/ai';
 import type { AiChatBubble } from '@mud/core/ai';
 
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 
 import {
-  CheckOutlined,
   CloseOutlined,
-  CopyOutlined,
   DownOutlined,
-  EditOutlined,
   ExclamationCircleOutlined,
   FileImageOutlined,
   FileTextOutlined,
   ReloadOutlined,
   RightOutlined,
   RobotOutlined,
-  SaveOutlined,
   SendOutlined,
   UserOutlined,
 } from '@antdv-next/icons';
 import { resolveCitation } from '@mud/core/ai';
 import { Alert, Button, Image, Tag, TextArea } from 'antdv-next';
 
-import { copyText } from '../clipboard';
 import ChatCitations from './chat-citations.vue';
 import ChatMarkdown from './chat-markdown.vue';
+import ChatActions from './chat-message-actions.vue';
 
 const props = defineProps<{
   /** 图片附件缩略图地址（本次会话内上传过的图片才有） */
@@ -33,21 +33,28 @@ const props = defineProps<{
   canRegenerate?: boolean;
   /** 是否显示「保存为文档」（需要 document:document:upload 功能权限） */
   canSaveDocument?: boolean;
+  debugSampling?: boolean;
   /** 只有最后一条 user 消息可编辑重发（服务端仅支持回滚最后一轮） */
   editable?: boolean;
+  /** 本轮生效采样参数（管理端「参数调试」开启时展示在消息详情里） */
+  effectiveParameters?: AiAgentModelParameters | null;
   item: AiChatBubble;
+  /** 该消息反馈请求进行中：赞/踩防重复提交 */
+  pending?: boolean;
+  /** modelKey → 展示名；缺省回退 modelKey 原文（FR-5.1） */
+  resolveModelName?: (modelKey?: null | string) => string;
   streaming: boolean;
 }>();
 
 const emit = defineEmits<{
+  clearFeedback: [id: string];
   editResend: [id: string, content: string];
+  feedback: [id: string, payload: SetAiTurnFeedbackRequest];
   openCitation: [citation: NonNullable<AiChatBubble['citations']>[number]];
   regenerate: [];
-  saveAsDocument: [];
+  saveAsDocument: [id: string];
 }>();
 
-const copied = ref(false);
-const copyFailed = ref(false);
 const editing = ref(false);
 const rootRef = ref<HTMLElement>();
 const citationsRef = ref<{ focusCitation: (index: number) => void }>();
@@ -65,21 +72,6 @@ const reasoningOpen = computed(
 
 function toggleReasoning() {
   reasoningManual.value = !reasoningOpen.value;
-}
-
-async function copyContent() {
-  try {
-    await copyText(props.item.content);
-    copied.value = true;
-    copyFailed.value = false;
-  } catch {
-    copied.value = false;
-    copyFailed.value = true;
-  }
-  window.setTimeout(() => {
-    copied.value = false;
-    copyFailed.value = false;
-  }, 1500);
 }
 
 async function startEdit() {
@@ -300,54 +292,24 @@ function handleEditEnter(event: KeyboardEvent) {
         @open="(citation) => emit('openCitation', citation)"
       />
 
-      <!-- 操作条：hover / 键盘聚焦时出现；流式中不打断 -->
-      <div
+      <!-- 操作条：hover / 键盘聚焦时出现；流式中隐藏赞/踩/更多；元信息常驻 -->
+      <ChatActions
         v-if="!editing && (item.content || item.stopped)"
-        class="mt-1 flex gap-2 text-xs opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-      >
-        <Button
-          size="small"
-          type="link"
-          :disabled="!item.content"
-          @click="copyContent"
-        >
-          <template #icon>
-            <CheckOutlined v-if="copied" />
-            <CopyOutlined v-else />
-          </template>
-          {{ copied ? '已复制' : copyFailed ? '复制失败' : '复制' }}
-        </Button>
-        <Button
-          v-if="item.role === 'assistant' && canSaveDocument && item.content"
-          :disabled="streaming"
-          size="small"
-          type="link"
-          @click="emit('saveAsDocument')"
-        >
-          <template #icon><SaveOutlined /></template>
-          保存为文档
-        </Button>
-        <Button
-          v-if="item.role === 'assistant' && canRegenerate"
-          :disabled="streaming"
-          size="small"
-          type="link"
-          @click="emit('regenerate')"
-        >
-          <template #icon><ReloadOutlined /></template>
-          重新生成
-        </Button>
-        <Button
-          v-if="item.role === 'user' && editable"
-          :disabled="streaming"
-          size="small"
-          type="link"
-          @click="startEdit"
-        >
-          <template #icon><EditOutlined /></template>
-          编辑
-        </Button>
-      </div>
+        :can-regenerate="canRegenerate"
+        :can-save-document="canSaveDocument"
+        :debug-sampling="debugSampling"
+        :editable="editable"
+        :effective-parameters="effectiveParameters"
+        :item="item"
+        :pending="pending"
+        :resolve-model-name="resolveModelName"
+        :streaming="streaming"
+        @clear-feedback="emit('clearFeedback', item.id)"
+        @edit="startEdit"
+        @feedback="(payload) => emit('feedback', item.id, payload)"
+        @regenerate="emit('regenerate')"
+        @save-as-document="emit('saveAsDocument', item.id)"
+      />
     </div>
     <span
       v-if="item.role === 'user'"
