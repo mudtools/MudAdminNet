@@ -940,6 +940,8 @@ function handlePick(item: AiKnowledgePreviewItem) {
 
     <KnowledgeChunksDrawer
       v-model:open="chunksOpen"
+      :can-download-original="canRead"
+      :can-view-original="canRead"
       :document-id="chunksDocumentId"
       :file-name="chunksFileName"
       :focus-chunk-id="chunksFocusId"

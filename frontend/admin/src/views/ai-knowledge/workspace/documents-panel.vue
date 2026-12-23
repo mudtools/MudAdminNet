@@ -33,6 +33,7 @@ import { useI18n } from "@mud/ui/locales"
 import { Button, message, Tooltip } from "antdv-next"
 
 import KnowledgeChunksDrawer from "../components/knowledge-chunks-drawer.vue"
+import { canDownloadOriginal } from "../utils/helpers"
 import DocumentTablePanel from "./components/document-table-panel.vue"
 import { DOCUMENTS_PANEL_KEY } from "./composables/documents-panel-context"
 import { useDocumentBatchActions } from "./composables/use-document-batch-actions"
@@ -168,6 +169,9 @@ async function handleExportDocuments() {
 const chunksOpen = ref(false)
 const chunksDocumentId = ref<ID | null>(null)
 const chunksFileName = ref("")
+/** 原文视图与下载能力位：与内容端点同口径，避免展示必然 403 的入口 */
+const chunksCanViewOriginal = ref(false)
+const chunksCanDownloadOriginal = ref(false)
 
 const pickerOpen = ref(false)
 
@@ -184,10 +188,24 @@ function handlePickerChanged() {
   handleChanged()
 }
 
-/** 引用定位只需要 id + 文件名，不依赖当前页列表（分页后仍可用） */
-function openChunks(document: { fileName: string; id: ID }) {
+/**
+ * 文档查看抽屉只需要 id + 文件名，不依赖当前页列表（分页后仍可用）。
+ * 原文入口按行级能力位（Ready + 源文档下载权）与库启用状态求值，与内容端点一致。
+ */
+function openChunks(document: {
+  canDownloadOriginal?: boolean
+  fileName: string
+  id: ID
+  status: AiKnowledgeDocument["status"]
+}) {
   chunksDocumentId.value = document.id
   chunksFileName.value = document.fileName
+  const originalAccessible =
+    permissions.canRead.value &&
+    permissions.knowledgeEnabled.value &&
+    canDownloadOriginal(document)
+  chunksCanViewOriginal.value = originalAccessible
+  chunksCanDownloadOriginal.value = originalAccessible
   chunksOpen.value = true
 }
 
@@ -267,7 +285,14 @@ watch(
 
     <DocumentTablePanel />
 
-    <KnowledgeChunksDrawer v-model:open="chunksOpen" :document-id="chunksDocumentId" :file-name="chunksFileName" :knowledge-id="knowledgeId" />
+    <KnowledgeChunksDrawer
+      v-model:open="chunksOpen"
+      :can-download-original="chunksCanDownloadOriginal"
+      :can-view-original="chunksCanViewOriginal"
+      :document-id="chunksDocumentId"
+      :file-name="chunksFileName"
+      :knowledge-id="knowledgeId"
+    />
 
     <DocumentPickerModal v-model:open="pickerOpen" :knowledge-id="knowledgeId" @changed="handlePickerChanged" />
 

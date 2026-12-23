@@ -5,7 +5,14 @@ import type { SourceChunkFocus } from '@mud/ai/views';
 
 import { computed, ref, watch } from 'vue';
 
-import { aiKnowledgeChunks } from '@/api/ai/knowledge';
+import { aiKnowledgeChunks, aiKnowledgeDownload } from '@/api/ai/knowledge';
+import { downloadFileFromBlob } from '@/utils/download';
+import {
+  DownloadOutlined,
+  FileTextOutlined,
+  ProfileOutlined,
+} from '@antdv-next/icons';
+import { CitationSourceContent } from '@mud/ai/views';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -13,14 +20,21 @@ import {
   Drawer,
   Empty,
   Input,
+  message,
+  Segmented,
   Table,
   Tag,
   Tooltip,
 } from 'antdv-next';
 
-import SourceViewerModal from './source-viewer-modal.vue';
-
 const props = defineProps<{
+  /** 原文下载入口（缺省隐藏，与原文浏览独立） */
+  canDownloadOriginal?: boolean;
+  /**
+   * 原文视图与内容端点同口径（Ready + 读权限 + 源文档下载权），缺省不展示原文入口。
+   * 不在这里重复判权限码：调用方按行级能力位与库启用状态求值后传入。
+   */
+  canViewOriginal?: boolean;
   /**
    * 目标文档 id；为空表示无目标（不请求）。
    * 只接受 id + 文件名：调用方（文档列表分页 / 召回结果）无需持有完整文档对象，
@@ -50,8 +64,15 @@ const pageSize = ref(PAGE_SIZE);
 const keyword = ref('');
 /** 高亮的目标分段 id；null 表示普通浏览 */
 const highlightId = ref<ID | null>(null);
-/** 原文视图：当前查看的分段行与开关 */
-const sourceOpen = ref(false);
+/** 抽屉内视图：分段 / 原文；原文按需挂载，切回分段保留已加载状态 */
+type DrawerView = 'chunks' | 'original';
+const viewMode = ref<DrawerView>('chunks');
+const originalMounted = ref(false);
+const viewOptions = computed(() => [
+  { label: t('pages.ai.knowledge.viewTabChunks'), value: 'chunks' },
+  { label: t('pages.ai.knowledge.viewTabOriginal'), value: 'original' },
+]);
+/** 原文定位信息：点击分段「查看原文」时带入，null 表示整篇浏览 */
 const sourceFocus = ref<null | SourceChunkFocus>(null);
 
 /** 引用来自对话时可能拿不到文件名，此时用不带文档名的标题，避免出现悬空的分隔符 */
@@ -177,8 +198,11 @@ function clearLocate() {
   void load();
 }
 
-/** 打开原文视图并按绝对字符区间 + 页码定位（PRD-20 F5.2） */
+/** 定位原文：切到原文视图并按绝对字符区间 + 页码定位（复用共享原文内容区） */
 function openSource(record: AiKnowledgeChunk) {
+  if (!props.canViewOriginal) {
+    return;
+  }
   sourceFocus.value = {
     endPosition: record.endPosition,
     left: record.left,
@@ -186,7 +210,39 @@ function openSource(record: AiKnowledgeChunk) {
     startPosition: record.startPosition,
     top: record.top,
   };
-  sourceOpen.value = true;
+  viewMode.value = 'original';
+}
+
+/** 原文视图按需读取字节：未打开原文页签前不发起内容请求 */
+function loadOriginalBlob(): Promise<Blob> {
+  if (!props.documentId) {
+    return Promise.reject(new Error('documentId is required'));
+  }
+  return aiKnowledgeDownload(props.knowledgeId, props.documentId);
+}
+
+const downloadingOriginal = ref(false);
+
+async function downloadOriginal(): Promise<void> {
+  if (!props.documentId || downloadingOriginal.value) {
+    return;
+  }
+  downloadingOriginal.value = true;
+  try {
+    const blob = await aiKnowledgeDownload(props.knowledgeId, props.documentId);
+    downloadFileFromBlob({
+      fileName: props.fileName ?? '',
+      source: blob,
+    });
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.downloadFailed'),
+    );
+  } finally {
+    downloadingOriginal.value = false;
+  }
 }
 
 function rowClassName(record: AiKnowledgeChunk) {
@@ -194,6 +250,12 @@ function rowClassName(record: AiKnowledgeChunk) {
     ? 'bg-amber-50 dark:bg-amber-500/15'
     : '';
 }
+
+watch(viewMode, (mode) => {
+  if (mode === 'original') {
+    originalMounted.value = true;
+  }
+});
 
 watch(
   [() => props.open, () => props.documentId, () => props.focusChunkId],
@@ -206,7 +268,8 @@ watch(
       pageSize.value = PAGE_SIZE;
       error.value = '';
       highlightId.value = null;
-      sourceOpen.value = false;
+      viewMode.value = 'chunks';
+      originalMounted.value = false;
       sourceFocus.value = null;
       return;
     }
@@ -223,185 +286,231 @@ watch(
 <template>
   <Drawer
     :open="open"
-    :title="title"
     :size="900"
+    :styles="{
+      body: {
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: 0,
+        overflow: 'hidden',
+      },
+    }"
     @close="emit('update:open', false)"
   >
-    <div class="flex h-full min-h-0 flex-col gap-3">
-      <Alert
-        class="shrink-0"
-        :message="$t('pages.ai.knowledge.chunksAlert')"
-        type="info"
-        show-icon
-      />
-      <div
-        v-if="highlightId"
-        class="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-      >
-        <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
-        <Button size="small" type="link" @click="clearLocate">
-          {{ $t('pages.ai.knowledge.clearLocate') }}
-        </Button>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <Input
-          v-model:value="keyword"
-          allow-clear
-          class="max-w-xs"
-          :placeholder="$t('pages.ai.knowledge.chunksFilterPlaceholder')"
-          @press-enter="handleSearch"
-        />
-        <Button type="primary" @click="handleSearch">
-          {{ $t('pages.ai.knowledge.query') }}
-        </Button>
-        <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
-      </div>
-      <Alert
-        v-if="error"
-        class="shrink-0"
-        :message="error"
-        type="error"
-        show-icon
-      />
-      <div class="chunks-table-region flex min-h-0 flex-1 flex-col">
-        <Table
-          v-if="rows.length > 0 || loading"
-          :columns="columns"
-          :data-source="rows"
-          :loading="loading"
-          :pagination="{
-            current: pageNum,
-            pageSize,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (value: number) =>
-              t('pages.ai.knowledge.totalChunks', { count: value }),
-            total,
-          }"
-          :row-class-name="rowClassName"
-          :scroll="{ y: '100%' }"
-          row-key="id"
+    <template #title>
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="truncate" :title="title">{{ title }}</span>
+        <Button
+          v-if="viewMode === 'original' && canDownloadOriginal"
+          class="shrink-0"
+          :loading="downloadingOriginal"
           size="small"
-          @change="
-            (pagination) => {
-              pageNum = pagination.current ?? 1;
-              pageSize = pagination.pageSize ?? PAGE_SIZE;
-              highlightId = null;
-              load();
-            }
-          "
+          @click="downloadOriginal"
         >
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'content'">
-              <div class="space-y-1">
-                <div
-                  v-if="record.prefixText"
-                  class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
-                >
-                  {{ $t('pages.ai.knowledge.prefixLabel')
-                  }}{{ record.prefixText }}
-                </div>
-                <div class="text-xs whitespace-pre-wrap">
-                  {{ record.content.slice((record.prefixText ?? '').length) }}
-                </div>
-                <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
-                     独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
-                <div
-                  v-if="record.semanticDescription"
-                  class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic dark:bg-blue-500/15"
-                >
-                  <span class="font-medium not-italic"
-                    >{{
-                      $t('pages.ai.knowledge.semanticDescriptionLabel')
-                    }}：</span
-                  >
-                  {{ record.semanticDescription }}
-                </div>
-                <div
-                  v-else-if="!record.content"
-                  class="text-muted-foreground text-xs italic"
-                >
-                  {{ $t('pages.ai.knowledge.noContentPlaceholder') }}
-                </div>
-                <div
-                  v-if="record.heading || record.page"
-                  class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
-                >
-                  <span v-if="record.heading">
-                    {{ $t('pages.ai.knowledge.headingLabel')
-                    }}{{ record.heading }}
-                  </span>
-                  <span v-if="record.page">
-                    {{
-                      $t('pages.ai.knowledge.pageLabel', {
-                        page: record.page,
-                      })
-                    }}
-                  </span>
-                </div>
-                <Tooltip v-if="record.parentKey" :title="record.parentKey">
-                  <div class="text-muted-foreground truncate text-xs">
-                    {{ $t('pages.ai.knowledge.parentLabel')
-                    }}{{ record.parentKey }}
-                  </div>
-                </Tooltip>
-                <Button
-                  class="mt-1! px-0!"
-                  size="small"
-                  type="link"
-                  @click.stop="openSource(record)"
-                >
-                  {{ $t('pages.ai.knowledge.viewSource') }}
-                </Button>
-              </div>
-            </template>
-            <template v-else-if="column.key === 'position'">
-              <span class="text-xs">
-                {{ record.startPosition }}–{{ record.endPosition }}
-              </span>
-              <div class="text-muted-foreground text-xs">
-                {{
-                  $t('pages.ai.knowledge.generationLabel', {
-                    generation: record.indexGeneration,
-                  })
-                }}
-              </div>
-            </template>
-            <template v-else-if="column.key === 'vector'">
-              <Tag v-if="record.hasVector" color="green">
-                {{ $t('pages.ai.knowledge.vectorized') }}
-              </Tag>
-              <Tag v-else color="red">
-                {{ $t('pages.ai.knowledge.vectorMissing') }}
-              </Tag>
-              <div
-                v-if="record.vectorTargetId"
-                class="text-muted-foreground text-xs"
-              >
-                #{{ record.vectorTargetId }}
-              </div>
-            </template>
-          </template>
-        </Table>
-        <div v-else class="flex min-h-0 flex-1 items-center justify-center">
-          <Empty
-            :description="
-              keyword.trim()
-                ? $t('pages.ai.knowledge.noChunksMatch')
-                : $t('pages.ai.knowledge.noChunks')
-            "
+          <template #icon><DownloadOutlined /></template>
+          {{ $t('pages.common.download') }}
+        </Button>
+      </div>
+    </template>
+    <template #extra>
+      <Segmented
+        v-if="canViewOriginal"
+        v-model:value="viewMode"
+        :options="viewOptions"
+      >
+        <template #iconRender="{ value }">
+          <ProfileOutlined v-if="value === 'chunks'" />
+          <FileTextOutlined v-else />
+        </template>
+      </Segmented>
+    </template>
+
+    <div class="flex min-h-0 flex-1 flex-col">
+      <div
+        v-show="viewMode === 'chunks'"
+        class="flex min-h-0 flex-1 flex-col gap-3"
+      >
+        <Alert
+          class="shrink-0"
+          :message="$t('pages.ai.knowledge.chunksAlert')"
+          type="info"
+          show-icon
+        />
+        <div
+          v-if="highlightId"
+          class="flex shrink-0 items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+        >
+          <span>{{ $t('pages.ai.knowledge.locateChunkHint') }}</span>
+          <Button size="small" type="link" @click="clearLocate">
+            {{ $t('pages.ai.knowledge.clearLocate') }}
+          </Button>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <Input
+            v-model:value="keyword"
+            allow-clear
+            class="max-w-xs"
+            :placeholder="$t('pages.ai.knowledge.chunksFilterPlaceholder')"
+            @press-enter="handleSearch"
           />
+          <Button type="primary" @click="handleSearch">
+            {{ $t('pages.ai.knowledge.query') }}
+          </Button>
+          <Button @click="handleReset">{{ $t('pages.common.reset') }}</Button>
+        </div>
+        <Alert
+          v-if="error"
+          class="shrink-0"
+          :message="error"
+          type="error"
+          show-icon
+        />
+        <div class="chunks-table-region flex min-h-0 flex-1 flex-col">
+          <Table
+            v-if="rows.length > 0 || loading"
+            :columns="columns"
+            :data-source="rows"
+            :loading="loading"
+            :pagination="{
+              current: pageNum,
+              pageSize,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              showTotal: (value: number) =>
+                t('pages.ai.knowledge.totalChunks', { count: value }),
+              total,
+            }"
+            :row-class-name="rowClassName"
+            :scroll="{ y: '100%' }"
+            row-key="id"
+            size="small"
+            @change="
+              (pagination) => {
+                pageNum = pagination.current ?? 1;
+                pageSize = pagination.pageSize ?? PAGE_SIZE;
+                highlightId = null;
+                load();
+              }
+            "
+          >
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'content'">
+                <div class="space-y-1">
+                  <div
+                    v-if="record.prefixText"
+                    class="bg-muted/60 text-muted-foreground rounded px-2 py-1 text-xs whitespace-pre-wrap"
+                  >
+                    {{ $t('pages.ai.knowledge.prefixLabel')
+                    }}{{ record.prefixText }}
+                  </div>
+                  <div class="text-xs whitespace-pre-wrap">
+                    {{ record.content.slice((record.prefixText ?? '').length) }}
+                  </div>
+                  <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
+                     独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
+                  <div
+                    v-if="record.semanticDescription"
+                    class="text-muted-foreground rounded bg-blue-50/70 px-2 py-1 text-xs leading-5 whitespace-pre-wrap italic dark:bg-blue-500/15"
+                  >
+                    <span class="font-medium not-italic"
+                      >{{
+                        $t('pages.ai.knowledge.semanticDescriptionLabel')
+                      }}：</span
+                    >
+                    {{ record.semanticDescription }}
+                  </div>
+                  <div
+                    v-else-if="!record.content"
+                    class="text-muted-foreground text-xs italic"
+                  >
+                    {{ $t('pages.ai.knowledge.noContentPlaceholder') }}
+                  </div>
+                  <div
+                    v-if="record.heading || record.page"
+                    class="text-muted-foreground flex flex-wrap gap-x-3 text-xs"
+                  >
+                    <span v-if="record.heading">
+                      {{ $t('pages.ai.knowledge.headingLabel')
+                      }}{{ record.heading }}
+                    </span>
+                    <span v-if="record.page">
+                      {{
+                        $t('pages.ai.knowledge.pageLabel', {
+                          page: record.page,
+                        })
+                      }}
+                    </span>
+                  </div>
+                  <Tooltip v-if="record.parentKey" :title="record.parentKey">
+                    <div class="text-muted-foreground truncate text-xs">
+                      {{ $t('pages.ai.knowledge.parentLabel')
+                      }}{{ record.parentKey }}
+                    </div>
+                  </Tooltip>
+                  <Button
+                    v-if="canViewOriginal"
+                    class="mt-1! px-0!"
+                    size="small"
+                    type="link"
+                    @click.stop="openSource(record)"
+                  >
+                    {{ $t('pages.ai.knowledge.viewSource') }}
+                  </Button>
+                </div>
+              </template>
+              <template v-else-if="column.key === 'position'">
+                <span class="text-xs">
+                  {{ record.startPosition }}–{{ record.endPosition }}
+                </span>
+                <div class="text-muted-foreground text-xs">
+                  {{
+                    $t('pages.ai.knowledge.generationLabel', {
+                      generation: record.indexGeneration,
+                    })
+                  }}
+                </div>
+              </template>
+              <template v-else-if="column.key === 'vector'">
+                <Tag v-if="record.hasVector" color="green">
+                  {{ $t('pages.ai.knowledge.vectorized') }}
+                </Tag>
+                <Tag v-else color="red">
+                  {{ $t('pages.ai.knowledge.vectorMissing') }}
+                </Tag>
+                <div
+                  v-if="record.vectorTargetId"
+                  class="text-muted-foreground text-xs"
+                >
+                  #{{ record.vectorTargetId }}
+                </div>
+              </template>
+            </template>
+          </Table>
+          <div v-else class="flex min-h-0 flex-1 items-center justify-center">
+            <Empty
+              :description="
+                keyword.trim()
+                  ? $t('pages.ai.knowledge.noChunksMatch')
+                  : $t('pages.ai.knowledge.noChunks')
+              "
+            />
+          </div>
         </div>
       </div>
-    </div>
 
-    <SourceViewerModal
-      v-model:open="sourceOpen"
-      :document-id="documentId"
-      :file-name="fileName"
-      :focus="sourceFocus"
-      :knowledge-id="knowledgeId"
-    />
+      <div
+        v-if="originalMounted"
+        v-show="viewMode === 'original'"
+        class="flex min-h-0 flex-1 flex-col"
+      >
+        <CitationSourceContent
+          :file-name="fileName ?? ''"
+          :focus="sourceFocus"
+          :load-blob="loadOriginalBlob"
+          :reset-key="`${knowledgeId}:${documentId ?? ''}`"
+        />
+      </div>
+    </div>
   </Drawer>
 </template>
 

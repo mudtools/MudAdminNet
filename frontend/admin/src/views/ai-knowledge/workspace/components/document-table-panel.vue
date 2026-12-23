@@ -168,7 +168,7 @@ function ocrModeLabel(mode?: null | string): string {
       <template #action="{ row }">
         <Space :size="2">
           <Button v-if="ctx.canRead && row.status === 'Ready'" :icon="h(EyeOutlined)" size="small" type="link" @click="ctx.openChunks(row)">
-            {{ $t('pages.ai.knowledge.viewChunks') }}
+            {{ $t('pages.ai.knowledge.viewDocument') }}
           </Button>
           <Dropdown v-if="ctx.rowActions.rowActionItems(row).length > 0" :menu="{
               items: ctx.rowActions.rowActionItems(row),

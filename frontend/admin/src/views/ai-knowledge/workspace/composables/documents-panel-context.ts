@@ -31,7 +31,13 @@ export interface DocumentsPanelContext {
   handleSelectionChange: (payload: { records: AiKnowledgeDocument[] }) => void;
   importDisabledReason: string;
   knowledgeEnabled: boolean;
-  openChunks: (document: { fileName: string; id: ID }) => void;
+  /** 文档查看抽屉：行级原文能力位随目标一起打开，避免再向抽屉传权限快照 */
+  openChunks: (document: {
+    canDownloadOriginal?: boolean;
+    fileName: string;
+    id: ID;
+    status: AiKnowledgeDocument['status'];
+  }) => void;
   openPicker: () => void;
   openUploadModal: () => void;
   pickerOpen: boolean;

@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   reload: vi.fn(),
   uploadModal: null as any,
   uploadTasks: [] as any[],
+  chunks: null as any,
 }));
 
 const api = vi.hoisted(() => ({
@@ -107,7 +108,21 @@ vi.mock('@antdv-next/icons', () => {
 });
 
 vi.mock('../../components/knowledge-chunks-drawer.vue', () => ({
-  default: { name: 'KnowledgeChunksDrawer', setup: () => () => null },
+  default: {
+    name: 'KnowledgeChunksDrawer',
+    props: [
+      'open',
+      'documentId',
+      'fileName',
+      'knowledgeId',
+      'canViewOriginal',
+      'canDownloadOriginal',
+    ],
+    setup(props: any) {
+      state.chunks = props;
+      return () => null;
+    },
+  },
 }));
 
 vi.mock('../documents-search.vue', () => ({
@@ -361,6 +376,7 @@ beforeEach(() => {
   state.picker = null;
   state.uploadModal = null;
   state.uploadTasks = [];
+  state.chunks = null;
   state.allowed = new Set([
     'ai:knowledge:document:reprocess',
     'ai:knowledge:document:upload',
@@ -628,6 +644,32 @@ describe('知识库文档面板入口与来源', () => {
     await flushPromises();
 
     expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', 'Basic');
+  });
+
+  it('查看文档按行级能力位放开原文入口，源文档不可下载时不放开', async () => {
+    state.rows = [documentRow({ canDownloadOriginal: true, id: '1' })];
+    const wrapper = await mountPanel();
+
+    const view = wrapper
+      .findAll('button.btn')
+      .find((button) => button.text().trim() === '查看文档');
+    expect(view).toBeDefined();
+    await view?.trigger('click');
+    expect(state.chunks?.open).toBe(true);
+    expect(state.chunks?.documentId).toBe('1');
+    expect(state.chunks?.canViewOriginal).toBe(true);
+    expect(state.chunks?.canDownloadOriginal).toBe(true);
+
+    state.chunks = null;
+    state.rows = [documentRow({ canDownloadOriginal: false, id: '2' })];
+    const restrictedWrapper = await mountPanel();
+    const restrictedView = restrictedWrapper
+      .findAll('button.btn')
+      .find((button) => button.text().trim() === '查看文档');
+    await restrictedView?.trigger('click');
+    expect(state.chunks?.open).toBe(true);
+    expect(state.chunks?.canViewOriginal).toBe(false);
+    expect(state.chunks?.canDownloadOriginal).toBe(false);
   });
 
   it('导入完成后回第 1 页并通知父级刷新摘要', async () => {
