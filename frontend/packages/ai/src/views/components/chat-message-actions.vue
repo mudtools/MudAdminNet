@@ -205,10 +205,8 @@ function runMenuEntry(entry: ChatMenuEntry) {
 <template>
   <div :ref="setRootRef" class="relative mt-1">
     <div class="flex items-center justify-between gap-2 text-xs">
-      <!-- 操作行：PC hover / 键盘聚焦时出现；流式生成中隐藏赞/踩/更多（FR-1.3） -->
-      <div
-        class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-      >
+      <!-- 操作行：常驻可见；流式生成中隐藏赞/踩/更多 -->
+      <div class="flex shrink-0 items-center gap-0.5">
         <button
           class="text-muted-foreground hover:text-foreground flex h-6 items-center gap-1 rounded px-1.5 disabled:cursor-not-allowed disabled:opacity-50"
           type="button"

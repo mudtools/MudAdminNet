@@ -147,7 +147,7 @@ function handleEditEnter(event: KeyboardEvent) {
 <template>
   <div
     ref="rootRef"
-    class="group flex gap-3"
+    class="flex gap-3"
     :class="item.role === 'user' ? 'justify-end' : 'justify-start'"
   >
     <!-- 角色标识：对话里区分「我」与「AI 助手」，窄屏也保留 -->
@@ -292,7 +292,7 @@ function handleEditEnter(event: KeyboardEvent) {
         @open="(citation) => emit('openCitation', citation)"
       />
 
-      <!-- 操作条：hover / 键盘聚焦时出现；流式中隐藏赞/踩/更多；元信息常驻 -->
+      <!-- 操作条：常驻可见；流式中隐藏赞/踩/更多；元信息常驻 -->
       <ChatActions
         v-if="!editing && (item.content || item.stopped)"
         :can-regenerate="canRegenerate"

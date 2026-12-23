@@ -113,14 +113,17 @@ describe('ChatMessageActions 操作区显隐', () => {
     expect(labels).not.toContain('更多操作');
   });
 
-  it('操作行默认隐藏，hover / 键盘聚焦时才显现（FR-1.3）', () => {
-    const wrapper = mountActions(assistant());
+  it('操作行与元信息常驻可见，不依赖 hover / 键盘聚焦', () => {
+    const wrapper = mountActions(
+      assistant({ completedAt: new Date().toISOString() }),
+    );
     const html = wrapper.html();
 
-    expect(html).toContain('group-focus-within:opacity-100');
-    expect(html).toContain('group-hover:opacity-100');
-    // 元信息不受显隐策略影响，常驻可见
-    expect(wrapper.text()).not.toContain('刚刚');
+    expect(html).not.toContain('opacity-0');
+    expect(html).not.toContain('group-hover:opacity-100');
+    expect(html).not.toContain('group-focus-within:opacity-100');
+    expect(wrapper.text()).toContain('复制');
+    expect(wrapper.text()).toContain('刚刚');
   });
 });
 
