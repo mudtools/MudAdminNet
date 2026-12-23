@@ -13,9 +13,12 @@ using Microsoft.Extensions.Hosting;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
+using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Numbering;
@@ -31,6 +34,10 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
 {
     /// <summary>客户端标识（仅做请求头与 token claim 的一致性校验，不要求已登记）</summary>
     public const string ClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
+
+    /// <summary>本进程专属的 Redis 逻辑库（1..14），避免并行测试进程间防重键互扰</summary>
+    private static readonly int RedisTestDatabase =
+        1 + (int)(BitConverter.ToUInt32(Guid.NewGuid().ToByteArray(), 0) % 14);
 
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"mudadmin_e2e_{Guid.NewGuid():N}.db");
@@ -72,6 +79,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
 
             raw.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
             SeedClient(raw);
+            SeedUsers(raw);
             SeedLeaveBillCodeRule(raw);
             _schemaReady = true;
         }
@@ -118,10 +126,12 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         // 缓存：本机真实 Redis（会话/防重/幂等不做替身）。
         // 仓库 appsettings 按"首次安装向导写入"策略不预置连接串，这里必须显式给，
         // 否则连接串为空会在首个请求时抛"尚未配置缓存连接"（与 TranslationSqliteTests 同口径）。
+        // 库号按进程随机取 1..14：同一套用例在多 TFM / 多进程并行时若共用 db0，
+        // 防重键（用户+路径+请求体）会互相拦截，出现与业务无关的失败。
         builder.UseSetting("Redis:Configuration",
             Environment.GetEnvironmentVariable("MUDADMIN_TEST_REDIS")
-            ?? "127.0.0.1:6379,password=letmein,defaultDatabase=0");
-        builder.UseSetting("Redis:Database", "0");
+            ?? $"127.0.0.1:6379,password=letmein,defaultDatabase={RedisTestDatabase}");
+        builder.UseSetting("Redis:Database", RedisTestDatabase.ToString(CultureInfo.InvariantCulture));
         // 后台轮询/推送/调度/安装状态初始化一律关闭，只保留请求管道
         builder.UseSetting("Outbox:RelayEnabled", "false");
         builder.UseSetting("Mqtt:Enabled", "false");
@@ -193,6 +203,26 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         return user;
     }
 
+    /// <summary>
+    /// 端到端用例直接使用构造登录态（自签 token），sys_user 无对应行时
+    /// WorkflowStartAuthorizer 的启用目录校验会把用户判为不存在，这里按用例使用的固定 id 补登。
+    /// </summary>
+    private static void SeedUsers(IFreeSql raw)
+    {
+        long[] userIds = [200, 201, 210, 211, 220, 221, 230, 231, 240, 250, 251];
+        var existing = raw.Select<SysUser>().Where(user => userIds.Contains(user.UserId))
+            .ToList(user => user.UserId);
+        foreach (var userId in userIds.Except(existing))
+        {
+            raw.Insert(new SysUser
+            {
+                UserId = userId,
+                UserName = $"u{userId}",
+                NickName = $"用户{userId}",
+            }).ExecuteAffrows();
+        }
+    }
+
     private static void SeedLeaveBillCodeRule(IFreeSql raw)
     {
         const long ruleId = 880_001;
@@ -256,6 +286,20 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             new() { Id = nodeBase + 11, DefinitionId = definitionId, NowNodeCode = "start", NowNodeType = 0, NextNodeCode = "apply", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
             new() { Id = nodeBase + 12, DefinitionId = definitionId, NowNodeCode = "apply", NowNodeType = 1, NextNodeCode = "review", NextNodeType = 1, SkipType = WorkflowSkipType.Pass },
             new() { Id = nodeBase + 13, DefinitionId = definitionId, NowNodeCode = "review", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass },
+        }).ExecuteAffrows();
+
+        // 示例流程对全员开放发起，与安装种子口径一致；
+        // 未配置发起范围的流程按 AdminOnly 兜底，普通用户会被 WorkflowStartAuthorizer 拒绝。
+        raw.Insert(new ResourceGrant
+        {
+            Id = nodeBase + 20,
+            ResourceType = WorkflowResourceAccess.DefinitionType,
+            ResourceId = definitionId,
+            SubjectType = ResourceGrantSubjects.Everyone,
+            SubjectId = 0,
+            Actions = WorkflowResourceAccess.StartBit,
+            CreateBy = SystemConstants.SuperAdminUserId,
+            CreateTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
         }).ExecuteAffrows();
     }
 

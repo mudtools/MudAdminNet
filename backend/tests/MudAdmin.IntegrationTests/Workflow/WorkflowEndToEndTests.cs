@@ -52,9 +52,11 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         var manager = await factory.CreateClientForAsync(
             WorkflowE2EHostFactory.NewUser(ManagerId, 500, ManagerPermissions));
 
-        // 1) 提交并起流程（后端缺省 flowCode = demo_leave，前端不再传流程）
+        // 1) 提交并起流程（后端缺省 flowCode = demo_leave，前端不再传流程；
+        // 期望设计修订号与发起页一致，取自定义当前 DesignRevision）
         var submit = await PostJson(initiator, "/workflow/leave/submitAndFlowStart", new
         {
+            expectedRevision = SeedDesignRevision(),
             leaveType = "年假",
             startDate = "2026-11-20",
             endDate = "2026-11-21",
@@ -95,7 +97,9 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         var current = await GetR(initiator, "/workflow/instance/pageByCurrent?pageNum=1&pageSize=10");
         Assert.Equal(200, Code(current));
         var instance = Data(current).GetProperty("rows").EnumerateArray()
-            .First(row => row.GetProperty("businessId").GetString() == businessId.ToString(CultureInfo.InvariantCulture));
+            .First(row => SameBusinessId(row.GetProperty("businessId").GetString(), businessId));
+        // 详情/轨迹类端点按完整业务标识（带前缀）寻址，这里用列表行里的原值
+        var businessKey = instance.GetProperty("businessId").GetString()!;
         Assert.Equal(WorkflowStatus.Waiting, instance.GetProperty("flowStatus").GetString());
         var currentTaskIds = instance.GetProperty("currentTaskIds").EnumerateArray()
             .Select(ReadLong).ToList();
@@ -111,7 +115,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         AssertOk(complete, "审批通过");
         Assert.True(Data(complete).GetBoolean());
 
-        var info = await GetR(initiator, $"/workflow/instance/getInfo/{businessId}");
+        var info = await GetR(initiator, $"/workflow/instance/getInfo/{Uri.EscapeDataString(businessKey)}");
         AssertOk(info, "查询实例详情");
         Assert.Equal(WorkflowStatus.Finish, Data(info).GetProperty("flowStatus").GetString());
     }
@@ -251,6 +255,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
 
         var body = new
         {
+            expectedRevision = SeedDesignRevision(),
             leaveType = "事假",
             startDate = "2026-11-22",
             endDate = "2026-11-22",
@@ -309,10 +314,18 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         }
     }
 
-    private static async Task<long> SubmitLeaveAsync(HttpClient client, string remark)
+    /// <summary>种子流程定义的当前设计修订号（发起页经 startContext.designRevision 取得，这里直读库对齐同值）</summary>
+    private string SeedDesignRevision()
+        => factory.Raw.Select<FlowDefinition>()
+            .Where(d => d.FlowCode == DemoFlowCode)
+            .First()
+            .DesignRevision.ToString(CultureInfo.InvariantCulture);
+
+    private async Task<long> SubmitLeaveAsync(HttpClient client, string remark)
     {
         var submit = await PostJson(client, "/workflow/leave/submitAndFlowStart", new
         {
+            expectedRevision = SeedDesignRevision(),
             leaveType = "年假",
             startDate = "2026-11-20",
             endDate = "2026-11-21",
@@ -329,7 +342,7 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         AssertOk(page, "查询待办");
         var rows = Data(page).GetProperty("rows").EnumerateArray().ToList();
         var task = rows.FirstOrDefault(row =>
-            row.GetProperty("businessId").GetString() == businessId.ToString(CultureInfo.InvariantCulture)
+            SameBusinessId(row.GetProperty("businessId").GetString(), businessId)
             && row.GetProperty("nodeCode").GetString() == nodeCode);
         Assert.True(task.ValueKind == JsonValueKind.Object,
             $"待办中未找到 businessId={businessId}/nodeCode={nodeCode}；现有待办：" +
@@ -339,11 +352,19 @@ public sealed class WorkflowEndToEndTests(WorkflowE2EHostFactory factory)
         return task;
     }
 
+    /// <summary>任务/实例行的 businessId 可能是带业务前缀的完整标识（如 leave:123），按单据 id 归一比较</summary>
+    private static bool SameBusinessId(string? raw, long businessId)
+    {
+        var key = businessId.ToString(CultureInfo.InvariantCulture);
+        return raw == key
+               || (raw is not null && raw.EndsWith(":" + key, StringComparison.Ordinal));
+    }
+
     private string DumpTasks(long businessId)
     {
-        var businessIdText = businessId.ToString(CultureInfo.InvariantCulture);
-        var instanceIds = factory.Raw.Select<FlowInstance>().Where(item => item.BusinessId == businessIdText)
-            .ToList().Select(item => item.Id).ToArray();
+        var instanceIds = factory.Raw.Select<FlowInstance>().ToList()
+            .Where(item => SameBusinessId(item.BusinessId, businessId))
+            .Select(item => item.Id).ToArray();
         var tasks = factory.Raw.Select<FlowTask>().Where(item => instanceIds.Contains(item.InstanceId)).ToList();
         var taskIds = tasks.Select(item => item.Id).ToArray();
         var users = factory.Raw.Select<FlowTaskUser>().Where(item => taskIds.Contains(item.TaskId)).ToList();
