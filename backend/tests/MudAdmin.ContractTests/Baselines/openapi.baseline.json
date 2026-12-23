@@ -144,6 +144,16 @@
         "200"
       ]
     },
+    "DELETE /ai/session/{sessionId}/turns/{seq}/feedback": {
+      "parameters": [
+        "path:seq",
+        "path:sessionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/skill/versions/{ids}": {
       "parameters": [
         "path:ids"
@@ -737,6 +747,32 @@
     },
     "GET /ai/config": {
       "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/feedback/list": {
+      "parameters": [
+        "query:agentId",
+        "query:beginTime",
+        "query:days",
+        "query:endTime",
+        "query:modelKey",
+        "query:pageNum",
+        "query:pageSize",
+        "query:rating",
+        "query:reasonTag"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/feedback/overview": {
+      "parameters": [
+        "query:days"
+      ],
       "requestBodies": [],
       "responses": [
         "200"
@@ -6287,6 +6323,20 @@
         "200"
       ]
     },
+    "PUT /ai/session/{sessionId}/turns/{seq}/feedback": {
+      "parameters": [
+        "path:seq",
+        "path:sessionId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/skill/status": {
       "parameters": [],
       "requestBodies": [
@@ -7068,7 +7118,9 @@
       "noHitReply": "string?",
       "strictNoHit": "boolean",
       "ids": "array<any>?",
-      "rerankModelKey": "string?"
+      "rerankModelKey": "string?",
+      "retrievalMode": "string?",
+      "agenticDepth": "string?"
     },
     "AiAgentMemoryConfig": {
       "enabled": "boolean"
@@ -7186,6 +7238,8 @@
       "usedTokens": "union(integer|string)",
       "budgetTokens": "union(integer|string)",
       "toolCalls": "array<$ref:AiToolCallTrace>",
+      "retrievalRounds": "union(integer|string)",
+      "retrievalToolCalls": "array<$ref:AiToolCallTrace>",
       "turns": "array<$ref:AiSessionTurnItem>",
       "proposals": "array<$ref:AiAgentRunProposalItem>"
     },
@@ -7255,6 +7309,9 @@
       "effectiveParameters": "oneOf($ref:AiAgentModelParameters|null)",
       "inputTokens": "union(integer|string)",
       "outputTokens": "union(integer|string)",
+      "assistantSeq": "union(integer|string)?",
+      "completedAt": "any",
+      "durationMs": "union(integer|string)?",
       "toolCalls": "union(integer|string)",
       "budgetExceeded": "boolean",
       "toolCallTraces": "array<$ref:AiToolCallTrace>?"
@@ -7276,6 +7333,32 @@
       "summaryTokens": "union(integer|string)",
       "retainedTurns": "union(integer|string)",
       "retainedMessages": "union(integer|string)"
+    },
+    "AiFeedbackOverview": {
+      "days": "union(integer|string)",
+      "totalAssistantTurns": "union(integer|string)",
+      "ratedCount": "union(integer|string)",
+      "goodCount": "union(integer|string)",
+      "badCount": "union(integer|string)",
+      "likeRate": "union(number|string)?",
+      "feedbackRate": "union(number|string)?"
+    },
+    "AiFeedbackRecordItem": {
+      "sessionId": "string",
+      "seq": "union(integer|string)",
+      "userId": "any",
+      "userName": "string?",
+      "modelKey": "string?",
+      "modelName": "string?",
+      "degradedFrom": "string?",
+      "agentId": "string?",
+      "agentName": "string?",
+      "rating": "string",
+      "reasonTags": "array<string>",
+      "comment": "string?",
+      "contentSnippet": "string",
+      "citationCount": "union(integer|string)",
+      "feedbackTime": "any"
     },
     "AiHighlightRange": {
       "start": "union(integer|string)",
@@ -7932,7 +8015,11 @@
       "createTime": "any",
       "attachments": "array<$ref:AiChatAttachment>?",
       "citations": "array<$ref:AiChatCitation>?",
-      "reasoningContent": "string?"
+      "reasoningContent": "string?",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "durationMs": "union(integer|string)",
+      "feedback": "oneOf($ref:AiTurnFeedback|null)"
     },
     "AiSessionTurnsResult": {
       "sessionId": "string",
@@ -8098,6 +8185,12 @@
     "AiToolRoleOption": {
       "id": "any",
       "name": "string"
+    },
+    "AiTurnFeedback": {
+      "rating": "string",
+      "reasonTags": "array<string>",
+      "comment": "string?",
+      "updateTime": "any"
     },
     "AiUsageItem": {
       "dimension": "string",
@@ -9660,6 +9753,10 @@
       "total": "any",
       "rows": "array<$ref:AiAgentRunListItem>?"
     },
+    "PageResultOfAiFeedbackRecordItem": {
+      "total": "any",
+      "rows": "array<$ref:AiFeedbackRecordItem>?"
+    },
     "PageResultOfAiKnowledgeCatalogDocumentVo": {
       "total": "any",
       "rows": "array<$ref:AiKnowledgeCatalogDocumentVo>?"
@@ -9935,6 +10032,12 @@
       "data": "oneOf($ref:AiContextUsage|null)",
       "errorCode": "string?"
     },
+    "ROfAiFeedbackOverview": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiFeedbackOverview|null)",
+      "errorCode": "string?"
+    },
     "ROfAiKnowledgeBatchResultVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -10089,6 +10192,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiToolListResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiTurnFeedback": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiTurnFeedback|null)",
       "errorCode": "string?"
     },
     "ROfAiUsageOverview": {
@@ -10773,6 +10882,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiAgentRunListItem|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiFeedbackRecordItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiFeedbackRecordItem|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfAiKnowledgeCatalogDocumentVo": {
@@ -11518,6 +11633,11 @@
       "processArchitecture": "string?",
       "timeZone": "string?",
       "uptimeSeconds": "any"
+    },
+    "SetAiTurnFeedbackRequest": {
+      "rating": "string",
+      "reasonTags": "array<string>?",
+      "comment": "string?"
     },
     "SkipJson": {
       "nowNodeCode": "string?",
