@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -47,6 +48,23 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
         _fsql.Dispose();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task Sqlite全文索引应直接命中且不触发LIKE回退()
+    {
+        await SeedReadyDocumentAsync();
+        var logger = new CapturingLogger();
+        var terms = AiKnowledgeKeywordSearch.FullTextTerms("知识库权限");
+
+        var readerRows = await Search(logger: logger).ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限"), 10, "知识库权限");
+        var ftsRows = await new SqliteFtsKeywordSearchDialect()
+            .SearchAsync(_fsql, [KnowledgeId], terms, 10, null, CancellationToken.None);
+
+        Assert.Equal([300L], readerRows.Select(a => a.ChunkId));
+        Assert.Equal([300L], ftsRows.Select(a => a.ChunkId));
+        Assert.Empty(logger.Warnings);
     }
 
     [Fact]
@@ -195,10 +213,11 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
         Assert.Equal([300L], rows.Select(a => a.ChunkId));
     }
 
-    private AiKnowledgeKeywordSearchReader Search(AiRagOptions? options = null)
+    private AiKnowledgeKeywordSearchReader Search(AiRagOptions? options = null,
+        ILogger<AiKnowledgeKeywordSearchReader>? logger = null)
         => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
             Options.Create(options ?? new AiRagOptions()),
-            NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+            logger ?? NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
 
     private async Task DropFullTextIndexAsync()
     {
@@ -244,4 +263,22 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
 
     private static byte[] Bytes(float x, float y)
         => MemoryMarshal.AsBytes(new float[] { x, y }.AsSpan()).ToArray();
+
+    private sealed class CapturingLogger : ILogger<AiKnowledgeKeywordSearchReader>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
+    }
 }

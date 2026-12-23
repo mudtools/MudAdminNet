@@ -27,12 +27,12 @@ public sealed class SqliteFtsKeywordSearchDialect : IAiKnowledgeKeywordSearchDia
             select c.id as "ChunkId", c.knowledge_id as "KnowledgeId",
                    c.document_id as "DocumentId", c.content as "Content",
                    c.keywords as "Keywords", c.questions as "Questions"
-            from ai_knowledge_chunk_fts f
-            join ai_knowledge_chunk c on c.id = f.rowid
+            from ai_knowledge_chunk_fts
+            join ai_knowledge_chunk c on c.id = ai_knowledge_chunk_fts.rowid
             join ai_knowledge_document d on d.id = c.document_id
             join ai_knowledge k on k.id = c.knowledge_id
             join ai_knowledge_vector_target t on t.id = c.vector_target_id and t.id = d.published_target_id
-            where f match @match
+            where ai_knowledge_chunk_fts match @match
               and c.knowledge_id in ({string.Join(",", knowledgeIds)}){documentClause}
               and c.index_generation = t.index_generation
               and c.is_visible = 1
