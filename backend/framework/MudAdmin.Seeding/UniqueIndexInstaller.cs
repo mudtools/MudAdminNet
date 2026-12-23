@@ -12,6 +12,13 @@ namespace MudAdmin.Seeding;
 /// </summary>
 internal static partial class UniqueIndexInstaller
 {
+    /// <summary>
+    /// 幂等回执唯一索引安装失败：必须中止启动，否则同键并发会退化为重复发起 / 重复办理。
+    /// 由 <see cref="StartupDataSynchronizer"/> 与 <see cref="ModuleSeedSyncHostedService"/> 放行传播。
+    /// </summary>
+    internal sealed class CriticalUniqueIndexInstallException(string message, Exception innerException)
+        : InvalidOperationException(message, innerException);
+
     private static readonly (string Table, string Name, string Columns)[] Indexes =
     [
         ("sys_user", "uk_sys_user_user_name_del_flag", "user_name, del_flag"),
@@ -79,11 +86,13 @@ internal static partial class UniqueIndexInstaller
             {
                 if (name == TaskWriteReceiptUniqueIndex)
                 {
-                    throw new InvalidOperationException("移动办理幂等唯一索引安装失败，应用拒绝启动", ex);
+                    throw new CriticalUniqueIndexInstallException(
+                        "移动办理幂等唯一索引安装失败，应用拒绝启动", ex);
                 }
                 if (name == StartWriteReceiptUniqueIndex)
                 {
-                    throw new InvalidOperationException("流程发起幂等唯一索引安装失败，应用拒绝启动", ex);
+                    throw new CriticalUniqueIndexInstallException(
+                        "流程发起幂等唯一索引安装失败，应用拒绝启动", ex);
                 }
                 // 其他单个索引失败不阻断其余索引与种子补种（重复脏数据需人工清理）
                 Log.LogWarning1(logger, ex, name, table);

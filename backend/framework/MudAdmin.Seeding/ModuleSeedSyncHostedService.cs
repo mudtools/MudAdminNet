@@ -32,9 +32,10 @@ public sealed partial class ModuleSeedSyncHostedService(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not UniqueIndexInstaller.CriticalUniqueIndexInstallException)
         {
-            // 启动期数据库可能尚未就绪：记录后继续运行，不阻断服务
+            // 启动期数据库可能尚未就绪：记录后继续运行，不阻断服务；
+            // 但幂等回执唯一索引安装失败必须向上抛，由宿主停止服务（BackgroundServiceExceptionBehavior.StopHost）。
             Log.LogWarning1(logger, ex);
         }
     }

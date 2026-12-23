@@ -1,5 +1,7 @@
 using FreeSql;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using MudAdmin.Install;
 using MudAdmin.Seeding;
 
@@ -40,5 +42,37 @@ public sealed class UniqueIndexInstallerSqlTests
         Assert.NotNull(sql);
         Assert.Contains("'o''brien'", sql);
         Assert.Contains("'uk''x'", sql);
+    }
+
+    /// <summary>
+    /// 发起回执唯一索引安装失败必须抛致命异常：否则同键并发会绕过数据库兜底，产生重复实例。
+    /// </summary>
+    [Fact]
+    public async Task 发起回执索引安装失败时抛出致命异常()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"mud-uk-fatal-{Guid.NewGuid():N}.db");
+        IFreeSql? fsql = null;
+        try
+        {
+            fsql = new FreeSqlBuilder()
+                .UseConnectionString(DataType.Sqlite, $"Data Source={dbPath}")
+                .Build();
+            // 办理回执索引正常；发起回执列名缺失，建索引必然失败
+            await fsql.Ado.ExecuteNonQueryAsync(
+                "CREATE TABLE flow_task_write_receipt (user_id INTEGER, idempotency_key TEXT)");
+            await fsql.Ado.ExecuteNonQueryAsync(
+                "CREATE TABLE flow_start_write_receipt (bad_column TEXT)");
+
+            var exception = await Assert.ThrowsAsync<UniqueIndexInstaller.CriticalUniqueIndexInstallException>(
+                () => UniqueIndexInstaller.InstallAsync(fsql, NullLogger.Instance, CancellationToken.None));
+
+            Assert.Contains("流程发起幂等唯一索引安装失败", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            // 先释放连接再删文件，否则 SQLite 仍持有句柄导致删除失败
+            fsql?.Dispose();
+            File.Delete(dbPath);
+        }
     }
 }
