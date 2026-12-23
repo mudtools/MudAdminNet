@@ -4,6 +4,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 using MudAdmin.Api.Serialization.Json;
@@ -20,7 +21,7 @@ namespace MudAdmin.Api.Authentication;
 /// 请求级 clientid 必传/一致性由 ClientIdCheckMiddleware 负责（认证之后、授权之前）。
 /// 属表示层集成：JwtBearer 事件绑定 HTTP 管道，故位于 Api 而非 Infrastructure。
 /// </summary>
-public static class AuthenticationExtensions
+public static partial class AuthenticationExtensions
 {
     /// <summary>安装向导路由前缀：安装期缓存/数据库未就绪，跳过 JWT 会话校验（端点自带一次性令牌）。</summary>
     private const string InstallPathPrefix = "/install";
@@ -104,7 +105,21 @@ public static class AuthenticationExtensions
 
                         // 会话加载/失败分流在 IRequestUserResolver（Identity），此处只做编排与结果映射
                         var resolver = http.RequestServices.GetRequiredService<IRequestUserResolver>();
-                        var result = await resolver.ResolveAsync(new(rawToken, tokenClientId), http.RequestAborted);
+                        RequestUserResult result;
+                        try
+                        {
+                            result = await resolver.ResolveAsync(new(rawToken, tokenClientId), http.RequestAborted);
+                        }
+                        catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+                        {
+                            // 客户端断开在认证阶段不是服务端故障：异常若逸出 OnTokenValidated，
+                            // AuthenticationService 会先以 Error 记「Exception occurred while processing message.」
+                            var logger = http.RequestServices.GetRequiredService<ILogger<AuthenticationLogMarker>>();
+                            Log.LogClientAborted(logger, http.Request.Path);
+                            context.Fail("客户端已断开");
+                            return;
+                        }
+
                         if (result.User is not null)
                         {
                             // 会话加载成功 → LoginUser 交接给 CurrentUserScopeMiddleware 写入环境值。
@@ -125,6 +140,12 @@ public static class AuthenticationExtensions
                     OnChallenge = async context =>
                     {
                         context.HandleResponse();
+                        // 客户端已断开：不再向关闭的连接写响应，避免 Challenge 阶段抛二次异常
+                        if (context.HttpContext.RequestAborted.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
                         context.Response.StatusCode = StatusCodes.Status200OK;
                         context.Response.ContentType = "application/json;charset=utf-8";
                         // 不透出框架异常原文（英文且带令牌时间），按失败原因返回固定中文提示
@@ -177,4 +198,13 @@ public static class AuthenticationExtensions
             AggregateException aggregate => aggregate.InnerExceptions.Any(IsTokenExpired),
             _ => IsTokenExpired(exception.InnerException)
         };
+
+    private sealed class AuthenticationLogMarker;
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Information, Message = "客户端已断开，认证阶段请求取消：{Path}")]
+        public static partial void LogClientAborted(ILogger<AuthenticationLogMarker> logger,
+            Microsoft.AspNetCore.Http.PathString path);
+    }
 }

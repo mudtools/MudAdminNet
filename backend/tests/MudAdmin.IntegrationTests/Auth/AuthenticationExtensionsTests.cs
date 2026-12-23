@@ -31,12 +31,15 @@ public class AuthenticationExtensionsTests
     private sealed class FakeRequestUserResolver : IRequestUserResolver
     {
         public RequestUserResult Result { get; set; } = new(new LoginUser(), null);
+        public Exception? ExceptionToThrow { get; set; }
         public RequestUserQuery? LastQuery { get; private set; }
 
         public Task<RequestUserResult> ResolveAsync(RequestUserQuery query, CancellationToken ct = default)
         {
             LastQuery = query;
-            return Task.FromResult(Result);
+            return ExceptionToThrow is not null
+                ? Task.FromException<RequestUserResult>(ExceptionToThrow)
+                : Task.FromResult(Result);
         }
     }
 
@@ -203,6 +206,75 @@ public class AuthenticationExtensionsTests
         Assert.NotNull(validated.Result?.Failure);
         Assert.Contains("会话校验", validated.Result!.Failure!.Message);
         Assert.False(http.Items.ContainsKey(TokenConstants.LoginUserKey));
+    }
+
+    [Fact]
+    public async Task 客户端断开导致会话加载取消时认证事件应Fail而非抛异常()
+    {
+        var (options, resolver, http) = CreatePipeline();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        http.RequestAborted = cts.Token;
+        resolver.ExceptionToThrow = new TaskCanceledException("A task was canceled.");
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer aborted-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+
+        await options.Events.OnTokenValidated(validated);
+
+        Assert.NotNull(validated.Result?.Failure);
+        Assert.Equal("aborted-token", resolver.LastQuery?.RawToken);
+        Assert.False(http.Items.ContainsKey(TokenConstants.LoginUserKey));
+    }
+
+    [Fact]
+    public async Task 非客户端断开的取消异常不应被认证事件吞掉()
+    {
+        var (options, resolver, http) = CreatePipeline();
+        http.RequestAborted = CancellationToken.None;
+        resolver.ExceptionToThrow = new OperationCanceledException();
+        http.Request.Headers[TokenConstants.Authentication] = "Bearer any-token";
+
+        var received = new MessageReceivedContext(http, Scheme, options);
+        await options.Events.OnMessageReceived(received);
+        var validated = new TokenValidatedContext(http, Scheme, options)
+        {
+            SecurityToken = JwtWithClient("c1"),
+            Principal = new ClaimsPrincipal(new ClaimsIdentity())
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => options.Events.OnTokenValidated(validated));
+    }
+
+    [Fact]
+    public async Task 客户端断开时OnChallenge不应写响应()
+    {
+        var (options, _, http) = CreatePipeline();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        http.RequestAborted = cts.Token;
+
+        var ctxType = options.Events.OnChallenge.Method.GetParameters()[0].ParameterType;
+        var ctor = ctxType.GetConstructors()[0];
+        var args = ctor.GetParameters().Select(p => p.ParameterType switch
+        {
+            var t when t == typeof(HttpContext) => (object)http,
+            var t when t == typeof(AuthenticationScheme) => Scheme,
+            var t when t == typeof(JwtBearerOptions) => options,
+            _ => null!
+        }).ToArray();
+        var challenge = ctor.Invoke(args);
+
+        await options.Events.OnChallenge((dynamic)challenge);
+
+        Assert.Equal(0, http.Response.Body.Length);
     }
 
     [Fact]
