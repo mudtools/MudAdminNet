@@ -8,6 +8,8 @@ public class TreeImportParserTests
     private const int MaxDepth = TreeImportLimits.MaxDepth;
     private const int MaxNameLength = 30;
 
+    private static readonly string[] ExpectedSegments = ["研发中心", "平台组"];
+
     [Fact]
     public void 空路径应报PATH_REQUIRED()
     {
@@ -57,7 +59,7 @@ public class TreeImportParserTests
             out var segments, out _);
 
         Assert.True(ok);
-        Assert.Equal(new[] { "研发中心", "平台组" }, segments);
+        Assert.Equal(ExpectedSegments, segments);
     }
 
     [Fact]

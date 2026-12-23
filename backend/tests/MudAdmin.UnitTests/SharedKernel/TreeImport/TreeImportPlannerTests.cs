@@ -7,6 +7,10 @@ public class TreeImportPlannerTests
 {
     private const int MaxDepth = TreeImportLimits.MaxDepth;
 
+    private static readonly int[] DepthSequence = [1, 2, 3];
+
+    private static readonly int[] OrderSequence = [1, 1, 9];
+
     private static TreeImportInput Row(int rowNumber, params string[] segments)
         => new(rowNumber, segments, null);
 
@@ -21,7 +25,7 @@ public class TreeImportPlannerTests
         Assert.Equal(3, plan.Nodes.Count);
         Assert.All(plan.Nodes.Take(2), node => Assert.Equal(TreeImportNodeKind.Supplement, node.Kind));
         Assert.Equal(TreeImportNodeKind.New, plan.Nodes[2].Kind);
-        Assert.Equal(new[] { 1, 2, 3 }, plan.Nodes.Select(node => node.Depth));
+        Assert.Equal(DepthSequence, plan.Nodes.Select(node => node.Depth));
         Assert.Equal("A/B/C", plan.Nodes[2].Path);
     }
 
@@ -93,7 +97,7 @@ public class TreeImportPlannerTests
 
         var plan = TreeImportPlanner.Plan([input], [], MaxDepth);
 
-        Assert.Equal(new[] { 1, 1, 9 }, plan.Nodes.Select(node => node.Order));
+        Assert.Equal(OrderSequence, plan.Nodes.Select(node => node.Order));
     }
 
     [Fact]
