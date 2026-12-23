@@ -95,6 +95,8 @@
   "maxOutputTokensLabel": "Max Output Tokens",
   "contextMessagesLabel": "Context Messages",
   "contextMessagesHint": "0 means only the agent orchestration budget is used; a non-zero value takes the smaller of the two",
+  "contextWindowTokensLabel": "Context Window Tokens",
+  "contextWindowTokensHint": "0 means unset and uses the converted session char budget; otherwise context usage percent uses this model window",
   "systemPromptLabel": "Model Instructions",
   "systemPromptPlaceholder": "Fallback instructions: effective only when the agent frozen prompt is empty",
   "supportsToolsLabel": "Tool Calling",

@@ -340,6 +340,22 @@ public class AiModelTests
     }
 
     [Fact]
+    public void 上下文窗口token应夹在合法区间并支持修改()
+    {
+        var entity = SysAiModel.Create("ok", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1",
+            "k", "m", 60, 0, null, "Y", "0", "N", null, null, contextWindowTokens: -5);
+        Assert.Equal(0, entity.ContextWindowTokens);
+
+        var oversized = SysAiModel.Create("ok2", SysAiModel.ChatModelType, null, null, "https://api.example.com/v1",
+            "k", "m", 60, 0, null, "Y", "0", "N", null, null, contextWindowTokens: 20_000_000);
+        Assert.Equal(SysAiModel.MaxContextWindowTokensLimit, oversized.ContextWindowTokens);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            contextWindowTokens: 128_000);
+        Assert.Equal(128_000, entity.ContextWindowTokens);
+    }
+
+    [Fact]
     public void 修改时密钥留空应保持原值()
     {
         var entity = Entity("ok");

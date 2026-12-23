@@ -31,6 +31,7 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
                 .Position(22);
             a.Property(p => p.DailyCallLimit).Name("daily_call_limit").IsNullable(false).Position(23);
             a.Property(p => p.DailyTokenLimit).Name("daily_token_limit").IsNullable(false).Position(31);
+            a.Property(p => p.ContextWindowTokens).Name("context_window_tokens").IsNullable(false).Position(32);
             a.Property(p => p.ModelType).Name("model_type").IsNullable(false).StringLength(20).Position(24);
             a.Property(p => p.Temperature).Name("temperature").IsNullable(true).Position(25);
             a.Property(p => p.TopP).Name("top_p").IsNullable(true).Position(26);

@@ -37,6 +37,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>模型级上下文上限（0 表示只使用智能体编排预算）</summary>
     public const int MaxContextMessagesLimit = 200;
 
+    /// <summary>模型上下文窗口 token 上限取值上界（0 表示未配置）</summary>
+    public const int MaxContextWindowTokensLimit = 10_000_000;
+
     /// <summary>每用户每日调用次数上限的取值上界（防止误填天文数字）</summary>
     public const int MaxDailyCallLimit = 100_000;
 
@@ -89,6 +92,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     /// <summary>上下文消息上限（0 = 只使用智能体编排预算；非 0 时与编排预算取较小值）</summary>
     public int MaxContextMessages { get; set; }
+
+    /// <summary>上下文窗口 token 上限（0 = 未配置，按会话字符预算折算）</summary>
+    public int ContextWindowTokens { get; set; }
 
     /// <summary>模型级兜底指令（仅当智能体发布快照的冻结提示词为空时生效，再空则回退 Ai:SystemPrompt）</summary>
     public string? SystemPrompt { get; set; }
@@ -156,7 +162,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         IReadOnlyList<string>? fallbackChain = null, int? dailyCallLimit = null, int? dailyTokenLimit = null,
         string? supportsVision = null,
         double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
-        string? reasoningEffort = null, string? reasoningOutput = null)
+        string? reasoningEffort = null, string? reasoningOutput = null, int? contextWindowTokens = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
@@ -186,6 +192,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             ModelName = modelName!.Trim(),
             TimeoutSeconds = ClampTimeout(timeoutSeconds),
             MaxContextMessages = ClampContextMessages(maxContextMessages),
+            ContextWindowTokens = ClampContextWindowTokens(contextWindowTokens),
             SystemPrompt = TrimToNull(systemPrompt),
             SupportsTools = tools,
             SupportsVision = vision,
@@ -214,7 +221,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         int? dailyCallLimit = null, int? dailyTokenLimit = null,
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
         int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
-        string? reasoningOutput = null)
+        string? reasoningOutput = null, int? contextWindowTokens = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -276,6 +283,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         if (maxContextMessages.HasValue)
         {
             MaxContextMessages = ClampContextMessages(maxContextMessages);
+        }
+        if (contextWindowTokens.HasValue)
+        {
+            ContextWindowTokens = ClampContextWindowTokens(contextWindowTokens);
         }
         if (systemPrompt is not null)
         {
@@ -528,6 +539,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     private static int ClampContextMessages(int? maxContextMessages)
         => Math.Clamp(maxContextMessages ?? 0, 0, MaxContextMessagesLimit);
+
+    private static int ClampContextWindowTokens(int? value)
+        => Math.Clamp(value ?? 0, 0, MaxContextWindowTokensLimit);
 
     private static int ClampCallLimit(int? value)
         => Math.Clamp(value ?? 0, 0, MaxDailyCallLimit);

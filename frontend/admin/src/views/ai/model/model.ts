@@ -24,6 +24,7 @@ export function createAiModelFormValues(): AiModelFormValues {
     id: undefined,
     isDefault: 'N',
     maxContextMessages: 0,
+    contextWindowTokens: 0,
     maxOutputTokens: null,
     modelKey: '',
     modelName: '',

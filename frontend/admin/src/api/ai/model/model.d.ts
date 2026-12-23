@@ -30,6 +30,8 @@ export interface AiModel {
   modelName: string;
   timeoutSeconds?: number;
   maxContextMessages?: number;
+  /** 上下文窗口 token 上限（0/空 = 未配置，按会话预算折算） */
+  contextWindowTokens?: number;
   systemPrompt?: string;
   /** Chat 采样温度，范围 [0, 2] */
   temperature?: null | number;

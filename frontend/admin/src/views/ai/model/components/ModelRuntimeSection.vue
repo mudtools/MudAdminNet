@@ -108,6 +108,19 @@ watch(reasoningActive, (active) => {
           :min="0"
         />
       </FormItem>
+      <FormItem
+        v-if="ctx.isChat"
+        :tooltip="$t('pages.ai.model.contextWindowTokensHint')"
+        :label="$t('pages.ai.model.contextWindowTokensLabel')"
+        name="contextWindowTokens"
+      >
+        <InputNumber
+          v-model:value="ctx.form.contextWindowTokens"
+          class="w-full"
+          :max="10000000"
+          :min="0"
+        />
+      </FormItem>
       <!-- 推理参数单独占满一行两列：嵌在单列里会把 Select 压到只剩箭头、说明文字竖排 -->
       <div v-if="ctx.isChat" class="col-span-2 grid grid-cols-2 gap-x-4">
         <FormItem

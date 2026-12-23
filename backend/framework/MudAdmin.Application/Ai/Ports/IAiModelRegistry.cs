@@ -51,4 +51,5 @@ public sealed record AiModelDescriptor(
     int? MaxOutputTokens = null,
     int? Dimension = null,
     string? ReasoningEffort = null,
-    string? ReasoningOutput = null);
+    string? ReasoningOutput = null,
+    int ContextWindowTokens = 0);

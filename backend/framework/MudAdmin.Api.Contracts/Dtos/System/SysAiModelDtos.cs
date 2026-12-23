@@ -38,6 +38,9 @@ public class SysAiModelVo
     /// <summary>上下文消息上限（0 = 只使用智能体编排预算）</summary>
     public int MaxContextMessages { get; set; }
 
+    /// <summary>上下文窗口 token 上限（0 = 未配置，按会话字符预算折算）</summary>
+    public int ContextWindowTokens { get; set; }
+
     /// <summary>模型级兜底指令（智能体冻结提示词为空时生效）</summary>
     public string? SystemPrompt { get; set; }
 
@@ -127,6 +130,9 @@ public class SysAiModelBo
 
     /// <summary>上下文消息上限（0 = 只使用智能体编排预算）</summary>
     public int? MaxContextMessages { get; set; }
+
+    /// <summary>上下文窗口 token 上限（0 = 未配置，按会话字符预算折算）</summary>
+    public int? ContextWindowTokens { get; set; }
 
     /// <summary>模型级兜底指令（智能体冻结提示词为空时生效）</summary>
     public string? SystemPrompt { get; set; }
