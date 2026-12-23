@@ -129,12 +129,12 @@ public sealed class AiTurnEngineTests
 
     private const string StrictNoHitReply = "未在已绑定知识库中找到相关内容，请补充资料或换一种问法。";
 
-    private static AiTurnPreparation Preparation(bool preview = false, string? noHitReply = null,
+    internal static AiTurnPreparation Preparation(bool preview = false, string? noHitReply = null,
         string sessionId = "session-1", AiChatScope? scope = null, string retrievalMode = AiRetrievalModes.Prefetch)
         => new(sessionId, preview, "你好", null, [], Agent, scope ?? Scope, AiChatModes.Default,
             [], [], [], noHitReply, RetrievalMode: retrievalMode);
 
-    private static AiTurnAttemptPlan Plan(string modelKey = "m1", bool preview = false,
+    internal static AiTurnAttemptPlan Plan(string modelKey = "m1", bool preview = false,
         AiTurnPreparation? preparation = null, IReadOnlyList<string>? fallbackChain = null,
         AiTurnCallContext? call = null, AiSubAgentCallContext? subContext = null,
         IReadOnlyDictionary<long, string>? subAgentNames = null)
@@ -592,12 +592,12 @@ public sealed class AiTurnEngineTests
         Assert.Equal(9, usage.Writes.Single().Plan.Call.ParentTurnId);
     }
 
-    private static AiChatRequest Request(bool preview = false)
+    internal static AiChatRequest Request(bool preview = false)
         => new(preview ? null : "session-1", [new AiChatMessage("user", "你好")],
             PreviewAgentVersionId: preview ? 1 : null);
 
-    private static (AiTurnEngine Engine, FakePlanner Planner) Create(FakeRunner runner,
-        FakeQuotaLedger ledger, FakeRecorder recorder, FakeUsageWriter usage,
+    internal static (AiTurnEngine Engine, FakePlanner Planner) Create(FakeRunner runner,
+        FakeQuotaLedger ledger, IAiTurnRecorder recorder, FakeUsageWriter usage,
         string? noHitReply = null, IReadOnlyList<string>? fallbackKeys = null, bool preview = false,
         FakeFinalizer? finalizer = null, Func<AiChatRequest, AiTurnAttemptPlan>? planFactory = null)
     {
