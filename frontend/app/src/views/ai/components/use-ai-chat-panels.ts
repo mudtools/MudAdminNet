@@ -56,6 +56,11 @@ export function useAiChatPanels(
   const menuFor = ref('');
   const feedbackFor = ref('');
   const detailFor = ref('');
+  /**
+   * 最近一次打开浮层的触发键：关闭时把焦点还给它（FR-9.2）。
+   * 与 PC 的 lastTrigger 同口径——详情既可从「更多」进入，也可从元信息行进入。
+   */
+  let lastTriggerKey = '';
 
   const menuBubble = computed(() =>
     deps.messages().find((item) => item.id === menuFor.value),
@@ -72,7 +77,10 @@ export function useAiChatPanels(
     menuFor.value = '';
     feedbackFor.value = '';
     detailFor.value = '';
-    if (openId) deps.focusTrigger(`${openId}:more`);
+    if (openId) {
+      deps.focusTrigger(lastTriggerKey || `${openId}:more`);
+      lastTriggerKey = '';
+    }
   }
 
   function menuEntriesOf(bubble: AiChatBubble): AiChatMenuEntry[] {
@@ -96,6 +104,7 @@ export function useAiChatPanels(
     feedbackFor.value = '';
     detailFor.value = '';
     menuFor.value = bubble.id;
+    lastTriggerKey = `${bubble.id}:more`;
   }
 
   function runMenuEntry(entry: AiChatMenuEntry) {
@@ -121,10 +130,12 @@ export function useAiChatPanels(
     openDetail(bubble);
   }
 
-  function openDetail(bubble: AiChatBubble) {
+  /** triggerKey：来源触发键；从「更多」进入时与 PC 一致仍归还「更多」。 */
+  function openDetail(bubble: AiChatBubble, triggerKey?: string) {
     menuFor.value = '';
     feedbackFor.value = '';
     detailFor.value = bubble.id;
+    lastTriggerKey = triggerKey || `${bubble.id}:more`;
   }
 
   /* ---------------- 赞 / 踩反馈 ---------------- */
@@ -169,6 +180,7 @@ export function useAiChatPanels(
     menuFor.value = '';
     detailFor.value = '';
     feedbackFor.value = bubble.id;
+    lastTriggerKey = `${bubble.id}:dislike`;
   }
 
   function onDislike(bubble: AiChatBubble) {

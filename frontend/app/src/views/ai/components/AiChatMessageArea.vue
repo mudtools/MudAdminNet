@@ -153,12 +153,12 @@ function focusTriggerOf(key: string) {
 const {
   feedbackFor,
   menuFor,
-  detailFor,
   menuBubble,
   feedbackBubble,
   detailBubble,
   closeSheets,
   openMenu,
+  openDetail,
   menuEntriesOf,
   runMenuEntry,
   committedFeedbackOf,
@@ -371,11 +371,12 @@ defineExpose({ isNearBottom, scrollToBottom });
         class="ai-bubble__meta-row"
       >
         <button
+          :ref="(el) => registerTrigger(`${bubble.id}:meta`, el)"
           class="ai-bubble__meta"
           :class="{ 'ai-bubble__meta--link': hasDetailOf(bubble) }"
           :disabled="!hasDetailOf(bubble)"
           type="button"
-          @click="detailFor = bubble.id"
+          @click="openDetail(bubble, `${bubble.id}:meta`)"
         >
           <span v-if="modelLabelOf(bubble)">{{ modelLabelOf(bubble) }}</span>
           <span
