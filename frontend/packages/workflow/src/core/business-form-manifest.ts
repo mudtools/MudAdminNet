@@ -121,9 +121,14 @@ export function diffBusinessDescriptor(
   return { comparable: true, drifts, routeFound: true };
 }
 
+/** 请假业务详情/编辑路由，登记用于任务详情只读描述对账。 */
+export const LEAVE_FORM_ROUTE = '/workflow/leave';
+/** 请假业务发起路由，供发起中心抽屉复用业务表单视图。 */
+export const LEAVE_START_FORM_ROUTE = '/workflow/leave/start';
+
 export const BUSINESS_FORM_MANIFEST: readonly BusinessFormManifestEntry[] = [
   {
-    route: '/workflow/leave',
+    route: LEAVE_FORM_ROUTE,
     titleKey: 'pages.workflow.mimic.businessForms.leave.title',
     descriptionKey: 'pages.workflow.mimic.businessForms.leave.description',
     // 与 LeaveForm.vue 实际字段、后端 WorkflowDemoFormDescriptor 种子保持一致。
@@ -136,7 +141,7 @@ export const BUSINESS_FORM_MANIFEST: readonly BusinessFormManifestEntry[] = [
     ],
   },
   {
-    route: '/workflow/leave/start',
+    route: LEAVE_START_FORM_ROUTE,
     titleKey: 'pages.workflow.mimic.businessForms.leaveStart.title',
     descriptionKey: 'pages.workflow.mimic.businessForms.leaveStart.description',
   },

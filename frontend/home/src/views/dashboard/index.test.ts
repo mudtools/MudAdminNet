@@ -219,7 +219,7 @@ describe('业务端工作台摘要', () => {
     expect(cards[1]?.textContent).toContain('流程2');
   });
 
-  it('业务流程直达受信业务路由，不再绕行发起中心', async () => {
+  it('业务流程统一进入发起中心，由抽屉承载表单填写', async () => {
     mocks.listStartable.mockResolvedValue([
       {
         definitionId: '1761400000000020001',
@@ -234,13 +234,10 @@ describe('业务端工作台摘要', () => {
     root.querySelector<HTMLButtonElement>('.start-flow-card')?.click();
     await flush();
 
-    expect(mocks.openBusinessForm).toHaveBeenCalledWith(expect.anything(), {
-      definitionId: '1761400000000020001',
-      flowCode: 'demo_leave',
-      formPath: '/workflow/leave/start',
-      from: 'dashboard',
-    });
-    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.push).toHaveBeenCalledWith(
+      '/task/start?definitionId=1761400000000020001',
+    );
+    expect(mocks.openBusinessForm).not.toHaveBeenCalled();
   });
 
   it('常用流程独立请求失败时隐藏卡片且不阻塞其他摘要', async () => {
