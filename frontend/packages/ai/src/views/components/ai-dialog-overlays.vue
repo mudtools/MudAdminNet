@@ -39,33 +39,35 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Drawer
-    :open="historyOpen"
-    placement="left"
-    size="min(280px, 80vw)"
-    title="历史会话"
-    @close="emit('closeHistory')"
-  >
-    <SessionSidebar v-bind="sessionSidebarBindings" />
-  </Drawer>
+  <div>
+    <Drawer
+      :open="historyOpen"
+      placement="left"
+      size="min(280px, 80vw)"
+      title="历史会话"
+      @close="emit('closeHistory')"
+    >
+      <SessionSidebar v-bind="sessionSidebarBindings" />
+    </Drawer>
 
-  <ConsentDialog
-    :loading="consentSaving"
-    :open="consentOpen"
-    @cancel="emit('cancelConsent')"
-    @confirm="emit('confirmConsent')"
-  />
-  <DocumentSaveDialog
-    :default-title="saveDialogTitle"
-    :loading="saveDialogBusy"
-    :markdown="saveDialogMarkdown"
-    :open="saveDialogOpen"
-    @cancel="emit('cancelSave')"
-    @confirm="emit('confirmSave', $event)"
-  />
-  <ChatCitationModal
-    :open="citationOpen"
-    :citation="activeCitation"
-    @update:open="emit('update:citationOpen', $event)"
-  />
+    <ConsentDialog
+      :loading="consentSaving"
+      :open="consentOpen"
+      @cancel="emit('cancelConsent')"
+      @confirm="emit('confirmConsent')"
+    />
+    <DocumentSaveDialog
+      :default-title="saveDialogTitle"
+      :loading="saveDialogBusy"
+      :markdown="saveDialogMarkdown"
+      :open="saveDialogOpen"
+      @cancel="emit('cancelSave')"
+      @confirm="emit('confirmSave', $event)"
+    />
+    <ChatCitationModal
+      :open="citationOpen"
+      :citation="activeCitation"
+      @update:open="emit('update:citationOpen', $event)"
+    />
+  </div>
 </template>
