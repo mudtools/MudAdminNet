@@ -462,8 +462,8 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     public int QueryCondenseMaxOutputChars { get; set; } = 200;
 
-    /// <summary>改写调用的独立超时（秒）；超时降级为原问题</summary>
-    public int QueryCondenseTimeoutSeconds { get; set; } = 3;
+    /// <summary>改写模型调用的独立超时（秒，不含槽位指令读取）；超时降级为原问题。非流式生成 + 冷 TLS 握手常超 3s，默认 30s</summary>
+    public int QueryCondenseTimeoutSeconds { get; set; } = 30;
 
     /// <summary>Multi-Query 查询扩展总开关；默认关闭（成本放大，需评测证明收益）</summary>
     public bool QueryExpandEnabled { get; set; }
