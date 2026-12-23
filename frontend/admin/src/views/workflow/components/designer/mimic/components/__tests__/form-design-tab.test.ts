@@ -10,9 +10,54 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FormDesignTab from '../FormDesignTab.vue';
 
+const routerPush = vi.hoisted(() => vi.fn());
+
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: routerPush }),
 }));
+
+/** 设计器桩：点击即模拟一次内联编辑提交（模块级 mock，保留真实监听链路） */
+vi.mock(
+  '@/views/workflow/form/components/WorkflowFormDesigner.vue',
+  async () => {
+    const { defineComponent, h } = await import('vue');
+    return {
+      default: defineComponent({
+        name: 'WorkflowFormDesigner',
+        emits: ['update:modelValue'],
+        props: {
+          modelValue: { default: null, type: Object },
+          readonly: Boolean,
+        },
+        setup(props, { emit }) {
+          return () =>
+            h(
+              'div',
+              { class: 'fd-stub', 'data-readonly': String(props.readonly) },
+              [
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'fd-emit',
+                    onClick: () =>
+                      emit('update:modelValue', {
+                        engine: 'form-create',
+                        rule: [
+                          { field: 'demo_field', title: '演示', type: 'input' },
+                        ],
+                        schemaVersion: 1,
+                      }),
+                  },
+                  'emit',
+                ),
+              ],
+            );
+        },
+      }),
+    };
+  },
+);
 
 vi.mock('@/api/workflow/form', () => ({
   flowFormCategoryTree: vi.fn(),
@@ -190,9 +235,7 @@ function createWrapper() {
     route: 'system/process/approve',
   };
   editor.commit.mockClear();
-  return mount(FormDesignTab, {
-    global: { stubs: { WorkflowFormDesigner: true } },
-  });
+  return mount(FormDesignTab);
 }
 
 function buttonByText(wrapper: ReturnType<typeof createWrapper>, text: string) {
@@ -307,17 +350,7 @@ describe('FormDesignTab 已绑定在线表单（WP2）', () => {
     document.value.formBinding = binding;
     document.value.formDesign = formDesign as never;
     editor.commit.mockClear();
-    return mount(FormDesignTab, {
-      global: {
-        stubs: {
-          WorkflowFormDesigner: {
-            props: ['readonly', 'disabled'],
-            template:
-              '<div class="fd-stub" :data-readonly="String(readonly)"></div>',
-          },
-        },
-      },
-    });
+    return mount(FormDesignTab);
   }
 
   it('已绑定精确版本：只读预览且不再把 schema 写回文档', async () => {
@@ -338,6 +371,19 @@ describe('FormDesignTab 已绑定在线表单（WP2）', () => {
     expect(flowFormVersion).toHaveBeenCalledWith('form-1', 'ver-1');
     // 只读态不提供内联编辑入口：设计器 update 事件被移除
     expect(wrapper.find('.fd-stub').attributes('data-readonly')).toBe('true');
+
+    const before = document.value.formDesign?.schema;
+    editor.commit.mockClear();
+    await wrapper.find('.fd-emit').trigger('click');
+    expect(editor.commit).not.toHaveBeenCalled();
+    expect(document.value.formDesign?.schema).toBe(before);
+
+    // 唯一编辑入口跳表单库设计页并带上表单 id
+    await buttonByText(wrapper, '去表单库编辑').trigger('click');
+    expect(routerPush).toHaveBeenCalledWith({
+      path: '/workflow/formDesign/index',
+      query: { id: 'form-1' },
+    });
     wrapper.unmount();
   });
 
@@ -353,6 +399,9 @@ describe('FormDesignTab 已绑定在线表单（WP2）', () => {
     expect(wrapper.find('.fd-stub').exists()).toBe(false);
     expect(wrapper.text()).toContain('内容与版本唯一真源在表单库');
     expect(wrapper.text()).not.toContain('加载失败');
+
+    await buttonByText(wrapper, '前往表单库').trigger('click');
+    expect(routerPush).toHaveBeenCalledWith('/workflow/formCenter/library');
     wrapper.unmount();
   });
 
@@ -365,6 +414,11 @@ describe('FormDesignTab 已绑定在线表单（WP2）', () => {
     await flushPromises();
 
     expect(wrapper.find('.fd-stub').attributes('data-readonly')).toBe('false');
+
+    editor.commit.mockClear();
+    await wrapper.find('.fd-emit').trigger('click');
+    expect(editor.commit).toHaveBeenCalledTimes(1);
+    expect(String(document.value.formDesign?.schema)).toContain('demo_field');
     wrapper.unmount();
   });
 });

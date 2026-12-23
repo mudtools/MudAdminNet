@@ -397,7 +397,7 @@ onMounted(async () => {
             :model-value="schema"
             :readonly="disabled || isBoundOnline"
             :disabled="disabled || loading"
-            @update:model-value="isNewOnline ? updateSchema : undefined"
+            @update:model-value="isNewOnline ? updateSchema($event) : undefined"
           />
         </div>
       </Spin>
