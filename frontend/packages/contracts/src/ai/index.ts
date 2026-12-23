@@ -631,13 +631,19 @@ export interface AiRuntimeInfo {
   remoteFileEnabled?: boolean;
 }
 
+/** 上下文分类估算项（key 对应后端 AiContextUsageCategoryKeys 稳定字符串）。 */
+export interface AiContextUsageCategory {
+  key: string;
+  tokens: number;
+}
+
 /** 上下文用量（GET /ai/session/{sessionId}/context-usage）。 */
 export interface AiContextUsage {
-  /** 已用 token（按服务端 tokenizer 估算） */
+  /** 已用 token（最近落库轮次的分类之和；无快照时为保留历史与摘要估算） */
   usedTokens: number;
-  /** 预算 token（按字符预算折算的上界） */
+  /** token 预算（模型上下文窗口 token；未配置模型窗口时为会话字符预算折算的上界） */
   budgetTokens: number;
-  /** 使用率 0–1（按字符口径，与裁剪阈值一致） */
+  /** 使用率 0–1（token 口径，usedTokens / budgetTokens） */
   percent: number;
   /** 是否已裁剪历史（可能已生成摘要） */
   compacted: boolean;
@@ -647,6 +653,8 @@ export interface AiContextUsage {
   retainedTurns: number;
   /** 保留的消息数 */
   retainedMessages: number;
+  /** 最近一次落库轮次的分类 token 估算；首轮完成前为 null */
+  breakdown?: AiContextUsageCategory[] | null;
 }
 
 /** 记忆类型稳定码。 */
