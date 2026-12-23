@@ -1,4 +1,4 @@
-/* 草稿表单布局样式：从原弹窗 <style scoped> 外提，类名保持不变以复用既有结构 */
+/* 草稿表单布局样式：从原弹窗 \3c style scoped> 外提，类名保持不变以复用既有结构 */
 .agent-draft-form .ant-tabs-nav {
   margin-bottom: 16px;
 }
