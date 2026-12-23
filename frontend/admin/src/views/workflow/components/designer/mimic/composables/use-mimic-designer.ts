@@ -1,3 +1,5 @@
+import type { FieldReference } from '@mud/workflow/core';
+
 import type { FlowEditorContext } from './use-flow-editor';
 
 import { computed, ref } from 'vue';
@@ -142,9 +144,7 @@ export function useMimicDesigner(
     fieldDescriptors: lifecycle.fieldDescriptors,
   });
 
-  function locateStaleReference(
-    reference: Parameters<typeof overlays.locateTarget>[0],
-  ) {
+  function locateStaleReference(reference: FieldReference) {
     overlays.locateTarget(reference);
   }
 

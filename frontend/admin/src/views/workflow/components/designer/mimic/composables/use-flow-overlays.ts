@@ -1,5 +1,10 @@
 import type { HandlerAuthVo } from '@/api/workflow/designer/model';
-import type { FlowDocument, FlowIssue, Selection } from '@mud/workflow/core';
+import type {
+  FlowDocument,
+  FlowIssue,
+  FlowIssueAnchor,
+  Selection,
+} from '@mud/workflow/core';
 
 import type { ComputedRef, Ref } from 'vue';
 
@@ -17,6 +22,13 @@ import {
 } from './use-flow-editor';
 
 type DesignerTab = 'basic' | 'flow' | 'form' | 'release';
+
+/** 可定位目标的最小形状：issue 与 FieldReference 均可直接传入 */
+export interface LocatableTarget {
+  anchor?: FlowIssueAnchor;
+  branchId?: string;
+  stepId?: string;
+}
 
 interface HandlerPickerApi {
   open: () => void;
@@ -151,9 +163,8 @@ export function useFlowOverlays(deps: FlowOverlaysDeps) {
     });
   }
 
-  function locateTarget(
-    target: Pick<FlowIssue, 'anchor' | 'branchId' | 'stepId'>,
-  ) {
+  /** 定位目标最小形状：issue 与 FieldReference 都可直接传入 */
+  function locateTarget(target: LocatableTarget) {
     if (target.anchor === 'basic') {
       activeTab.value = 'basic';
       problemOpen.value = false;
