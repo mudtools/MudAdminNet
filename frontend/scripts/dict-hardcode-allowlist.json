@@ -82,6 +82,14 @@
     "admin/src/views/ai/skill/skill-edit-modal.vue:META_FIELD_PLACEHOLDER_KEYS": {
       "reason": "ui-preference",
       "note": "技能元数据表单字段的占位提示键映射，字段集合固定、非业务状态枚举"
+    },
+    "admin/src/views/ai/usage/components/feedback-panel.vue:WINDOW_KEYS": {
+      "reason": "ui-preference",
+      "note": "反馈统计时间窗（7/30/90 天）预设文案键，与 usage-detail-modal 同源"
+    },
+    "app/src/views/ai/components/ai-bubble-meta.ts:PARAMETER_LABEL_KEYS": {
+      "reason": "protocol-constant",
+      "note": "采样参数键到详情文案键的映射，取值来自 AiAgentModelParameters"
     }
   }
 }
