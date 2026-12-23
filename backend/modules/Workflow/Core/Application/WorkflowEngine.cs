@@ -24,11 +24,11 @@ public sealed class WorkflowEngine(
     WorkflowTakeBackService takeBack,
     WorkflowInstanceStarter starter) : IWorkflowInstanceFacade
 {
-    /// <summary>业务表单发起入口：逻辑见 <see cref="WorkflowInstanceStarter.StartAsync"/>。</summary>
+    /// <summary>业务表单发起入口。</summary>
     public Task<long> StartAsync(FlowStartBo bo, CancellationToken ct)
         => starter.StartAsync(bo, ct);
 
-    /// <summary>在线表单发起（变量已归一化）：逻辑见 <see cref="WorkflowInstanceStarter.StartPreparedAsync"/>。</summary>
+    /// <summary>在线表单发起（变量已归一化）。</summary>
     public Task<long> StartPreparedAsync(FlowStartBo bo, WorkflowFormStartPreparation preparation,
         CancellationToken ct)
         => starter.StartPreparedAsync(bo, preparation, ct);
@@ -38,41 +38,40 @@ public sealed class WorkflowEngine(
         CancellationToken ct)
         => starter.StartPreparedAsync(bo, preparation, ct);
 
-    /// <summary>按业务 id 删除流程实例：逻辑见
-    /// <see cref="WorkflowInstanceLifecycleService.DeleteByBusinessIdsAsync(IReadOnlyCollection{string}, CancellationToken)"/>。</summary>
+    /// <summary>按业务 id 删除流程实例。</summary>
     public Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, CancellationToken ct)
         => lifecycle.DeleteByBusinessIdsAsync(businessIds, ct);
 
-    /// <summary>业务模块级联删除（限定流程编码）：逻辑见 <see cref="WorkflowInstanceLifecycleService"/> 同名重载。</summary>
+    /// <summary>业务模块级联删除（限定流程编码）。</summary>
     public Task<bool> DeleteByBusinessIdsAsync(IReadOnlyCollection<string> businessIds, string flowCode,
         CancellationToken ct)
         => lifecycle.DeleteByBusinessIdsAsync(businessIds, flowCode, ct);
 
-    /// <summary>按实例 id 删除流程实例：逻辑见 <see cref="WorkflowInstanceLifecycleService.DeleteByInstanceIdsAsync"/>。</summary>
+    /// <summary>按实例 id 删除流程实例。</summary>
     public Task<bool> DeleteByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
         => lifecycle.DeleteByInstanceIdsAsync(instanceIds, ct);
 
-    /// <summary>办理任务：逻辑见 <see cref="WorkflowTaskCompletionService.CompleteAsync"/>。</summary>
+    /// <summary>办理任务。</summary>
     public Task<bool> CompleteAsync(FlowCompleteBo bo, CancellationToken ct)
         => completion.CompleteAsync(bo, ct);
 
-    /// <summary>终止流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.TerminateAsync"/>。</summary>
+    /// <summary>终止流程。</summary>
     public Task<bool> TerminateAsync(FlowTerminateBo bo, CancellationToken ct)
         => lifecycle.TerminateAsync(bo, ct);
 
-    /// <summary>撤销流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.CancelAsync"/>。</summary>
+    /// <summary>撤销流程。</summary>
     public Task<bool> CancelAsync(FlowCancelBo bo, CancellationToken ct)
         => lifecycle.CancelAsync(bo, ct);
 
-    /// <summary>作废流程：逻辑见 <see cref="WorkflowInstanceLifecycleService.InvalidAsync"/>。</summary>
+    /// <summary>作废流程。</summary>
     public Task<bool> InvalidAsync(FlowInvalidBo bo, CancellationToken ct)
         => lifecycle.InvalidAsync(bo, ct);
 
-    /// <summary>挂起/激活实例：逻辑见 <see cref="WorkflowInstanceLifecycleService.ActivateAsync"/>。</summary>
+    /// <summary>挂起/激活实例。</summary>
     public Task<bool> ActivateAsync(long instanceId, bool active, CancellationToken ct)
         => lifecycle.ActivateAsync(instanceId, active, ct);
 
-    /// <summary>更新流程变量：逻辑见 <see cref="WorkflowInstanceLifecycleService.UpdateVariableAsync"/>。</summary>
+    /// <summary>更新流程变量。</summary>
     public Task<bool> UpdateVariableAsync(FlowVariableBo bo, CancellationToken ct)
         => lifecycle.UpdateVariableAsync(bo, ct);
 
@@ -103,20 +102,14 @@ public sealed class WorkflowEngine(
         IReadOnlyDictionary<string, object?>? variables, long initiatorId, string sourceLabel, CancellationToken ct)
         => starter.StartFromTriggerAsync(definition, businessId, variables, initiatorId, sourceLabel, ct);
 
-    /// <summary>
-    /// 复活已死的等待行：逻辑见 <see cref="WorkflowEventWaitService.ReviveEventAsync"/>。
-    /// </summary>
+    /// <summary>复活已死的等待行。</summary>
     public Task<bool> ReviveEventAsync(long eventWaitId, CancellationToken ct)
         => eventWaits.ReviveEventAsync(eventWaitId, ct);
 
-    /// <summary>删除已结束的流程实例：逻辑见 <see cref="WorkflowInstanceLifecycleService.DeleteFinishedByInstanceIdsAsync"/>。</summary>
+    /// <summary>删除已结束的流程实例。</summary>
     public Task<bool> DeleteFinishedByInstanceIdsAsync(IReadOnlyCollection<long> instanceIds, CancellationToken ct)
         => lifecycle.DeleteFinishedByInstanceIdsAsync(instanceIds, ct);
 
-    /// <summary>
-    /// 驳回到申请人：以 REJECT 跳到申请人节点
-    /// 当前已是申请人节点时拒绝。
-    /// </summary>
     /// <summary>
     /// 驳回（源 warm-flow backProcess）：默认退到申请人节点；显式指定 <paramref name="targetNodeCode"/> 时
     /// 由办理链按落点白名单校验（仅允许已办理过或图中的上游节点），避免借驳回向前跳审批。
@@ -126,42 +119,29 @@ public sealed class WorkflowEngine(
         => completion.BackProcessAsync(taskId, targetNodeCode, message, fileId, ct);
 
     /// <summary>
-    /// 拿回（源 warm-flow <c>TaskServiceImpl.revoke</c> 语义的本端实现）：
-    /// 办理人把自己刚办结的任务拿回，流程回到该节点重新待办。
-    /// 仅当该次办理之后没有任何人继续办理（无更晚的审批类历史）时允许，避免覆盖他人审批结果；
-    /// 仅原办理人或超管可操作，实例须处于运行中且未挂起。
-    /// 副作用：当前待办全部失效（flow_status=take_back 留痕）→ 原节点重建待办与办理人权限
-    /// → 重建边界/超时等待行 → 派发 create 监听器 → 回写业务状态。
+    /// 拿回（源 warm-flow <c>TaskServiceImpl.revoke</c> 语义的本端实现）：办理人把自己刚办结的任务拿回，流程回到该节点重新待办。
+    /// 仅当该次办理之后没有任何人继续办理（无更晚的审批类历史）时允许，避免覆盖他人审批结果；仅原办理人或超管可操作，实例须处于运行中且未挂起。
+    /// 副作用：当前待办全部失效（flow_status=take_back 留痕）→ 原节点重建待办与办理人权限 → 重建边界/超时等待行 → 派发 create 监听器 → 回写业务状态。
     /// </summary>
     public Task<bool> TakeBackAsync(long hisTaskId, string? message, CancellationToken ct)
         => takeBack.TakeBackAsync(hisTaskId, message, ct);
 
-    /// <summary>
-    /// 强制跳转（管理员干预）：逻辑见 <see cref="WorkflowInterventionService.JumpAsync"/>。
-    /// </summary>
+    /// <summary>强制跳转（管理员干预）。</summary>
     public Task<bool> JumpAsync(long taskId, string targetNodeCode, string? message, CancellationToken ct)
         => interventions.JumpAsync(taskId, targetNodeCode, message, ct);
 
-    /// <summary>
-    /// 复活已结束流程：逻辑见 <see cref="WorkflowInterventionService.ReviveAsync"/>。
-    /// </summary>
+    /// <summary>复活已结束流程。</summary>
     public Task<bool> ReviveInstanceAsync(long instanceId, string? targetNodeCode, string? message,
         CancellationToken ct)
         => interventions.ReviveAsync(instanceId, targetNodeCode, message, ct);
 
-    /// <summary>
-    /// 实例版本迁移（E16）：逻辑见 <see cref="WorkflowInterventionService.MigrateAsync"/>。
-    /// </summary>
+    /// <summary>实例版本迁移。</summary>
     public Task<bool> MigrateInstanceAsync(long instanceId, long targetDefinitionId,
         IReadOnlyDictionary<string, string>? nodeMapping, CancellationToken ct)
         => interventions.MigrateAsync(instanceId, targetDefinitionId, nodeMapping, ct);
 
 
-    /// <summary>
-    /// 批量改派
-    /// 删除任务现有办理人记录，按新用户重建 type=1 待办权限，并写一条协作留痕；
-    /// 任务不存在或目标用户非法时抛业务异常，不再静默返回 false。
-    /// </summary>
+    /// <summary>批量改派：删除任务现有办理人记录，按新用户重建 type=1 待办权限并写协作留痕；任务不存在或目标用户非法时抛业务异常，不再静默返回 false。</summary>
     public Task<bool> UpdateAssigneeAsync(IReadOnlyCollection<long> taskIds, string userId, CancellationToken ct)
         => assignments.ReassignAsync(taskIds, userId, ct);
 

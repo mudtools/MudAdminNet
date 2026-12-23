@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     后端注释度量报告（只读，对应 docs/需求说明-01-系统基础设施.md）。
 
@@ -6,6 +6,9 @@
     扫描 backend/{framework,modules,hosts,tests,tools} 下的 .cs（排除 bin/obj），统计：
       总量与按目录分解、/// 与 // 分解、连续注释块分布、Top 20 文件、docs/ 引用分布、
       禁用标记（工单号/里程碑号/章节号）、装饰线、超长行、入口层 Program.cs 密度。
+    软阈值告警：非契约实现类中单文件注释密度超 -DensityWarnPercent 的列入告警清单，
+      用于识别「整段逐行注解式」疑似啰嗦（单行注释块占比仅作展示列，不据此判定），
+      仅提醒人工复核，不参与任何判定。
     只做度量，不做判定：规则权威在 tests/MudAdmin.ArchTests/SourceHygiene/CommentHygieneArchitectureTests.cs；
     本脚本退出码永不因指标超阈值而非零（0 正常 / 2 参数错误）。
 
@@ -15,6 +18,12 @@
 .PARAMETER Output
     将报告写入指定文件（父目录不存在时自动创建）；不给则只打印到控制台。
 
+    告警只针对「非契约实现类」：排除 Dtos/Contracts/Ports/Options/Domain/EntityMappings/Seeding/Install
+      目录与 tests、及总行 < 80 或注释 < 25 的小文件（逐成员 `<summary>` 属 API 文档，不计入啰嗦）。
+
+.PARAMETER DensityWarnPercent
+    非契约实现类的注释密度软告警阈值（行首注释 / 总行，百分比）。默认 40。
+
 .EXAMPLE
     pwsh ./tools/comment-audit.ps1
     pwsh ./tools/comment-audit.ps1 -Format csv -Output artifacts/comment-audit.csv
@@ -22,7 +31,8 @@
 param(
     [ValidateSet('markdown', 'csv')]
     [string]$Format = 'markdown',
-    [string]$Output
+    [string]$Output,
+    [double]$DensityWarnPercent = 40
 )
 
 $ErrorActionPreference = 'Stop'
@@ -84,6 +94,9 @@ foreach ($file in $files) {
 
     $fileComment = 0
     $fileDoc = 0
+    $fileBlocks = 0
+    $fileSingleBlocks = 0
+    $curBlock = 0
     $runDoc = 0
     $runSlash = 0
     $inRawString = $false
@@ -99,6 +112,12 @@ foreach ($file in $files) {
 
         $trimmed = $line.TrimStart()
         if (-not $trimmed.StartsWith('//')) {
+            # 非注释行结束当前注释块：按块长度累计块数（长度=1 记为单行注解块）。
+            if ($curBlock -gt 0) {
+                $fileBlocks++
+                if ($curBlock -eq 1) { $fileSingleBlocks++ }
+                $curBlock = 0
+            }
             $runDoc = 0
             $runSlash = 0
             if ($delimiterCount % 2 -eq 1) { $inRawString = $true }
@@ -108,6 +127,7 @@ foreach ($file in $files) {
         $isDoc = $trimmed.StartsWith('///')
         $commentLines++
         $fileComment++
+        $curBlock++
         $dirStat.Slash++
         if ($isDoc) { $docLines++; $fileDoc++; $dirStat.Doc++; $runDoc++; $runSlash = 0 }
         else { $runSlash++; $runDoc = 0 }
@@ -131,7 +151,17 @@ foreach ($file in $files) {
         if ($line.Length -gt $maxLen) { $maxLen = $line.Length }
     }
 
-    $perFile.Add([pscustomobject]@{ File = $relative; Total = $lines.Count; Comment = $fileComment; Doc = $fileDoc })
+    # 文件末尾仍在注释块内：补结算尾块。
+    if ($curBlock -gt 0) {
+        $fileBlocks++
+        if ($curBlock -eq 1) { $fileSingleBlocks++ }
+        $curBlock = 0
+    }
+
+    $perFile.Add([pscustomobject]@{
+        File = $relative; Total = $lines.Count; Comment = $fileComment; Doc = $fileDoc
+        Blocks = $fileBlocks; SingleBlocks = $fileSingleBlocks
+    })
 }
 
 $forbiddenFiles = $perFileForbidden.Count
@@ -144,6 +174,23 @@ $entryTotal = ($entryFiles | Measure-Object -Property Comment -Sum).Sum
 
 $top20 = @($perFile | Sort-Object -Property Comment -Descending | Select-Object -First 20)
 $topDocsRef = @($perFileDocsRef.GetEnumerator() | Sort-Object -Property Value -Descending | Select-Object -First 10)
+
+# 软阈值告警：只对「非契约实现类」按注释密度判定（排除逐成员 summary 的契约/领域/选项/端口/映射/种子/安装目录与测试、小文件），
+# 仅提醒人工复核，不作阻断依据。单行块占比仅作展示列：逐成员文档天然偏高，不据此告警。
+$contractDirPattern = 'Dtos/|\.Contracts/|/Ports/|/Options/|\.Domain/|/EntityMappings/|/Seeding/|/Install/|^tests/'
+$warnings = [System.Collections.Generic.List[object]]::new()
+foreach ($f in $perFile) {
+    if ($f.File -match $contractDirPattern) { continue }
+    if ($f.Total -lt 80 -or $f.Comment -lt 25) { continue }
+    $density = [math]::Round($f.Comment / $f.Total * 100, 1)
+    $single = if ($f.Blocks -gt 0) { [math]::Round($f.SingleBlocks / $f.Blocks * 100, 1) } else { 0 }
+    if ($density -gt $DensityWarnPercent) {
+        $warnings.Add([pscustomobject]@{
+            File = $f.File; Total = $f.Total; Comment = $f.Comment; Density = $density
+            Blocks = $f.Blocks; SingleBlocks = $f.SingleBlocks; Single = $single
+        })
+    }
+}
 
 if ($Format -eq 'csv') {
     $rows = [System.Collections.Generic.List[string]]::new()
@@ -167,6 +214,10 @@ if ($Format -eq 'csv') {
     $rows.Add("块,≥15行///块,$docBlockOver15")
     $rows.Add("块,>6行//块,$slashBlockOver6")
     $rows.Add("入口层,//合计,$entryTotal")
+    $rows.Add("告警,命中文件数,$($warnings.Count)")
+    foreach ($w in ($warnings | Sort-Object -Property Density -Descending)) {
+        $rows.Add("告警,$($w.File);密度=$($w.Density)%;单行占比=$($w.Single)%")
+    }
     foreach ($kv in $perDirectory.GetEnumerator()) {
         $rows.Add("目录,$($kv.Key)/文件,$($kv.Value.Files)")
         $rows.Add("目录,$($kv.Key)/行首注释,$($kv.Value.Slash)")
@@ -216,6 +267,16 @@ else {
     $sb.Add('|---|---|---|---|')
     foreach ($item in $top20) {
         $sb.Add('| ' + $item.File + ' | ' + $item.Total + ' | ' + $item.Comment + ' | ' + $item.Doc + ' |')
+    }
+    $sb.Add('')
+    $sb.Add('## 软阈值告警（只报告不阻断）')
+    $sb.Add('')
+    $sb.Add("> 仅统计非契约实现类（排除 Dtos/Contracts/Ports/Options/Domain/EntityMappings/Seeding/Install 及 tests、总行 < 80 或注释 < 25 的小文件），注释密度 > $DensityWarnPercent% 才列入；单行占比列仅供参照。仅提醒人工复核，不影响退出码。")
+    $sb.Add('')
+    $sb.Add('| 文件 | 总行 | 行首注释 | 密度 | 注释块 | 单行块 | 单行占比 |')
+    $sb.Add('|---|---|---|---|---|---|---|')
+    foreach ($w in ($warnings | Sort-Object -Property Density -Descending)) {
+        $sb.Add('| ' + $w.File + ' | ' + $w.Total + ' | ' + $w.Comment + ' | ' + $w.Density + '% | ' + $w.Blocks + ' | ' + $w.SingleBlocks + ' | ' + $w.Single + '% |')
     }
     $sb.Add('')
     $sb.Add('## `docs/` 引用 Top 10')
