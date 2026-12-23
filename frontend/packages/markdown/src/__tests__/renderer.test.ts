@@ -32,6 +32,27 @@ describe('renderChatMarkdown', () => {
     expect(renderChatMarkdown('第一行\n第二行')).toContain('<br>');
   });
 
+  it('表格单元格中的裸 br 标签渲染为真实换行，代码中的 br 保持字面量', () => {
+    const html = renderChatMarkdown(
+      [
+        '| 档位 | 约束内容 |',
+        '| --- | --- |',
+        '| 扣5-10分 | ① 打瞌睡。[4]<br>② 不穿工装。[4]<br/>③ 消极怠工。[4] `<br>` |',
+        '',
+        '```html',
+        '<br>',
+        '```',
+      ].join('\n'),
+    );
+
+    expect(html).not.toContain('&lt;br&gt;</td>');
+    expect(html).toContain(
+      '① 打瞌睡。[4]<br>② 不穿工装。[4]<br>③ 消极怠工。[4]',
+    );
+    expect(html).toContain('<code>&lt;br&gt;</code>');
+    expect(html).toContain('&lt;br&gt;\n');
+  });
+
   it('自动识别裸链接并补外链属性', () => {
     const html = renderChatMarkdown('参考 https://example.com/doc 的说明');
     expect(html).toContain('href="https://example.com/doc"');

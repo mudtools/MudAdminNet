@@ -51,6 +51,17 @@ describe('Markdown 渲染安全用例（SEC-01 ~ SEC-08）', () => {
     expect(html).toContain('[图片] x');
   });
 
+  it('SEC-09 br 只放行无属性裸标签，带属性或脚本内容仍被转义', () => {
+    const html = renderChatMarkdown(
+      '甲<br onclick="alert(1)">乙<br class="x">丙<script>alert(2)</script><br/>丁',
+    );
+    expect(html).not.toContain('<br onclick');
+    expect(html).not.toContain('<br class');
+    expect(html).not.toContain('<script');
+    expect(html).toContain('&lt;br onclick=&quot;alert(1)&quot;&gt;');
+    expect(html).toContain('丙&lt;script&gt;alert(2)&lt;/script&gt;<br>丁');
+  });
+
   it('SEC-08 未闭合围栏不抛错，按代码块渲染', () => {
     const source = normalizeStreamingMarkdown('```js\nconst a = 1;');
     expect(source.endsWith('```')).toBe(true);

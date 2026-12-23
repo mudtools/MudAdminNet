@@ -2,7 +2,7 @@
  * 对话 Markdown 渲染器（三端共用）。
  *
  * 安全模型由三层构成：
- * 1. 解析层：`html: false`，原始 HTML 一律转义为文本；
+ * 1. 解析层：`html: false`，原始 HTML 一律转义为文本（仅放行无属性裸 `<br>` 换行）；
  * 2. 协议层：链接/图片地址走 {@link isSafeUrl} 白名单，不安全协议降级为纯文本；
  * 3. 渲染层：默认不加载远程图片（只输出 alt 文本与可点击链接），外链补 `rel`。
  *
@@ -70,6 +70,21 @@ export function createChatMarkdown(
   md.validateLink = () => true;
 
   const escapeHtml = md.utils.escapeHtml;
+
+  // 表格单元格内换行常用 <br>，html:false 下它是 text token；只放行无属性裸标签，其余仍转义。
+  // code_inline 与 fence/code_block 不经过 text 规则，代码中的字面量 <br> 不会被误转换。
+  const BR_TAG_PATTERN = /^<br\s*\/?>$/i;
+  const BR_SPLIT_PATTERN = /(<br\s*\/?>)/gi;
+  md.renderer.rules.text = (tokens, index) => {
+    const token = tokens[index];
+    if (!token) {
+      return '';
+    }
+    return token.content
+      .split(BR_SPLIT_PATTERN)
+      .map((part) => (BR_TAG_PATTERN.test(part) ? '<br>' : escapeHtml(part)))
+      .join('');
+  };
 
   md.renderer.rules.link_open = (tokens, index, renderOptions, _env, self) => {
     const token = tokens[index];

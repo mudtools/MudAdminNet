@@ -235,4 +235,34 @@ describe('ChatMarkdown 引用角标', () => {
       host.remove();
     }
   });
+
+  it('表格单元格中的 br 渲染为真实换行，跨行引用角标正常装饰且不显示字面 br', async () => {
+    const wrapper = mountMarkdown({
+      citations: [
+        makeCitation({ chunkId: 'c1' }),
+        makeCitation({ chunkId: 'c2' }),
+        makeCitation({ chunkId: 'c3' }),
+        makeCitation({ chunkId: 'c4' }),
+      ],
+      content: [
+        '| 档位/情形 | 约束内容 |',
+        '| --- | --- |',
+        '| 扣5-10分 | ① 上班时间打瞌睡者。[4]<br>② 上班时间不按规定穿着工装者。[4]<br>③ 未参加会议者。[4] |',
+      ].join('\n'),
+    });
+    await flushPromises();
+
+    const td = wrapper.findAll('td').at(1);
+    if (!td) {
+      throw new Error('未渲染表格内容单元格');
+    }
+    expect(td.findAll('br')).toHaveLength(2);
+    expect(td.text()).not.toContain('<br>');
+    expect(td.findAll('.mud-md-cite')).toHaveLength(3);
+    expect(td.findAll('.mud-md-cite').map((node) => node.text())).toEqual([
+      '4',
+      '4',
+      '4',
+    ]);
+  });
 });
