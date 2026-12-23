@@ -212,9 +212,13 @@ function handleEditEnter(event: KeyboardEvent) {
             </button>
             <div
               v-if="reasoningOpen"
-              class="border-border max-h-60 overflow-y-auto border-t px-2 py-1.5 leading-5 break-words whitespace-pre-wrap"
+              class="chat-reasoning border-border max-h-60 overflow-y-auto border-t px-2 py-1.5 text-xs"
             >
-              {{ item.reasoning }}
+              <ChatMarkdown
+                :content="item.reasoning"
+                :mermaid="false"
+                :streaming="streaming && !item.content"
+              />
             </div>
           </div>
           <div v-if="item.role === 'user'" class="whitespace-pre-wrap">
@@ -322,6 +326,18 @@ function handleEditEnter(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.chat-reasoning :deep(.chat-markdown) {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.chat-reasoning :deep(.chat-markdown p),
+.chat-reasoning :deep(.chat-markdown ul),
+.chat-reasoning :deep(.chat-markdown ol),
+.chat-reasoning :deep(.chat-markdown pre) {
+  margin-bottom: 4px;
+}
+
 /* 来源编号回跳正文时，短暂高亮对应角标 */
 :deep(.mud-md-cite.mud-cite-flash) {
   background-color: hsl(var(--primary) / 20%);

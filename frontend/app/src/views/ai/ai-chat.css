@@ -215,10 +215,23 @@
   font-size: var(--mud-font-size-xs);
   line-height: var(--mud-line-height-base);
   color: var(--mud-color-text-secondary);
-  white-space: pre-wrap;
   background: var(--mud-color-surface-sunken);
   border-left: 2px solid var(--mud-color-border);
   border-radius: var(--mud-radius-sm);
+}
+
+.ai-reasoning__text .mud-markdown {
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: inherit;
+  white-space: normal;
+}
+
+.ai-reasoning__text .mud-markdown p,
+.ai-reasoning__text .mud-markdown ul,
+.ai-reasoning__text .mud-markdown ol,
+.ai-reasoning__text .mud-markdown pre {
+  margin-bottom: var(--mud-space-1);
 }
 
 .ai-bubble__attachments {

@@ -38,32 +38,42 @@ vi.mock('@/adapters/mobile-ui', () => ({
 vi.mock('@mud/markdown/vue', () => ({
   MarkdownContent: defineComponent({
     // citationLabel 是真实组件透传给装饰器的角标可读名称，测试需声明以免属性穿透告警
-    props: ['citationLabel', 'citations', 'content'],
+    props: ['citationLabel', 'citations', 'content', 'mermaid', 'streaming'],
     emits: ['citationClick'],
     setup(
       props: {
         citationLabel?: (index: number) => string;
         citations?: AiChatCitation[];
         content: string;
+        mermaid?: boolean;
+        streaming?: boolean;
       },
       { emit },
     ) {
       return () =>
-        h('div', { class: 'md-content' }, [
-          props.content,
-          // 真实装饰器只在命中 [k] 时渲染角标，这里按引用数量等价模拟
-          ...(props.citations ?? []).map((_, index) =>
-            h(
-              'button',
-              {
-                'aria-label': props.citationLabel?.(index + 1),
-                class: 'md-cite-stub',
-                onClick: () => emit('citationClick', index + 1),
-              },
-              `[${index + 1}]`,
+        h(
+          'div',
+          {
+            class: 'md-content',
+            'data-mermaid': String(props.mermaid),
+            'data-streaming': String(props.streaming),
+          },
+          [
+            props.content,
+            // 真实装饰器只在命中 [k] 时渲染角标，这里按引用数量等价模拟
+            ...(props.citations ?? []).map((_, index) =>
+              h(
+                'button',
+                {
+                  'aria-label': props.citationLabel?.(index + 1),
+                  class: 'md-cite-stub',
+                  onClick: () => emit('citationClick', index + 1),
+                },
+                `[${index + 1}]`,
+              ),
             ),
-          ),
-        ]);
+          ],
+        );
     },
   }),
 }));
@@ -171,6 +181,43 @@ describe('AiChatMessageArea', () => {
     expect(root.querySelector('.ai-reasoning__text')).toBeNull();
     btn?.dispatchEvent(new Event('click'));
     expect(toggle).toHaveBeenCalledWith(bubble);
+  });
+
+  it('思考过程展开后走 Markdown 渲染：关闭 Mermaid、不带正文引用', async () => {
+    const bubble = {
+      citations: [
+        {
+          chunkId: 'c1',
+          chunkNo: 1,
+          documentId: 'd1',
+          fileName: '制度.txt',
+          knowledgeId: 'k1',
+          knowledgeName: '规章',
+          score: 0.9,
+          snippet: '片段',
+        },
+      ],
+      content: '正文[1]',
+      id: 'b1',
+      reasoning: '- 先分析[1]',
+      role: 'assistant',
+    };
+    const { root } = await mount({
+      messages: [bubble],
+      reasoningOpenFor: () => true,
+      streaming: false,
+    });
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.md-content')).toHaveLength(2),
+    );
+    const reasoningMd = root
+      .querySelector('.ai-reasoning__text')
+      ?.querySelector('.md-content');
+    const bodyMd = root.querySelector('.ai-bubble__body > .md-content');
+    expect(reasoningMd?.textContent).toContain('- 先分析[1]');
+    expect(reasoningMd?.getAttribute('data-mermaid')).toBe('false');
+    expect(reasoningMd?.querySelectorAll('.md-cite-stub')).toHaveLength(0);
+    expect(bodyMd?.querySelectorAll('.md-cite-stub')).toHaveLength(1);
   });
 
   it('已完成的助手消息常驻操作区：复制/赞/踩/更多按序展示，赞即提交', async () => {

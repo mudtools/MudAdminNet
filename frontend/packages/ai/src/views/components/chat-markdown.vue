@@ -45,6 +45,8 @@ const props = defineProps<{
   /** 本轮引用列表；正文 [k] 据此渲染为角标并参与悬浮卡预览 */
   citations?: null | readonly AiChatCitation[];
   content: string;
+  /** 是否渲染 Mermaid 图表（思考区传 false，按普通代码块输出） */
+  mermaid?: boolean;
   /** 流式中：解析与高亮都节流到 80ms，结束后立即补一次 */
   streaming?: boolean;
 }>();
@@ -63,7 +65,7 @@ const HOVER_CARD_SELECTOR = '.citation-hover-card';
 /** 移出角标后的宽限期，覆盖移向卡片时的空隙与路径 */
 const HIDE_DELAY_MS = 180;
 
-const renderer = createChatMarkdown();
+const renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
 const container = ref<HTMLElement>();
 const html = ref('');
 
@@ -87,6 +89,7 @@ const decorator = createMarkdownDecorator({
       ? `引用 ${index} · ${citation.fileName}`
       : `引用 ${index}`;
   },
+  mermaid: props.mermaid ?? true,
   onCitationClick: (index) => emit('citationClick', index),
   highlight: (code, language) => {
     if (language && Prism.languages[language]) {

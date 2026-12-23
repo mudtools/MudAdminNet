@@ -236,6 +236,17 @@ describe('ChatMarkdown 引用角标', () => {
     }
   });
 
+  it('mermaid=false 时围栏按普通代码块输出，不生成图表占位', async () => {
+    const wrapper = mountMarkdown({
+      content: ['```mermaid', 'graph TD;', 'A-->B;', '```'].join('\n'),
+      mermaid: false,
+    });
+    await flushPromises();
+
+    expect(wrapper.find('[data-mermaid-state]').exists()).toBe(false);
+    expect(wrapper.find('pre code').text()).toContain('graph TD;');
+  });
+
   it('表格单元格中的 br 渲染为真实换行，跨行引用角标正常装饰且不显示字面 br', async () => {
     const wrapper = mountMarkdown({
       citations: [

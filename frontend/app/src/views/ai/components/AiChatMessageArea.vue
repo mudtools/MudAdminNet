@@ -275,9 +275,13 @@ defineExpose({ isNearBottom, scrollToBottom });
           />
           {{ t('pages.app.ai.message.reasoning') }}
         </button>
-        <p v-if="reasoningOpenFor(bubble)" class="ai-reasoning__text">
-          {{ bubble.reasoning }}
-        </p>
+        <div v-if="reasoningOpenFor(bubble)" class="ai-reasoning__text">
+          <MarkdownContent
+            :content="bubble.reasoning"
+            :mermaid="false"
+            :streaming="streaming && isLastMessage(bubble) && !bubble.content"
+          />
+        </div>
       </div>
       <div
         class="ai-bubble__body"
