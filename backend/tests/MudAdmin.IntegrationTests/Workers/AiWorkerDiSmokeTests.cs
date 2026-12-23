@@ -8,7 +8,7 @@ namespace MudAdmin.IntegrationTests.Workers;
 /// <summary>
 /// AiWorker 宿主启动冒烟（docs/需求说明-01-系统基础设施.md）：真实拉起 AiWorker 进程，
 /// 验证 Program.cs 的 ConfigureContainer（ValidateOnBuild + ValidateScopes）全图校验通过
-/// 且宿主完成启动（StartupLog.HostStarted 文案出现）。默认配置内存 Quartz（mudadmin-ai/QRTZ_AI_）+ InProcess 广播，不连库。
+/// 且宿主完成启动（StartupLog.HostStarted 文案出现）。冒烟注入 RAMJobStore（mudadmin-ai/QRTZ_AI_）+ InProcess 广播，不连库。
 /// 不引用 Worker 程序集类型（双宿主 Mediator 生成类型会同名冲突），以进程方式端到端验证。
 /// Worker 未构建时跳过（门禁波次先构建全解决方案，产物必然在场）。
 /// </summary>
@@ -44,6 +44,8 @@ public class AiWorkerDiSmokeTests
         // 基线 Shared 配置 Encryption:Enabled=true 且不含密钥（密钥只走部署注入）：
         // 模拟生产注入一个合法长度的开发口令，否则启动自检按设计拒绝启动
         psi.Environment["Encryption__Password"] = "0123456789abcdef";
+        // 冒烟不连库：显式回落 RAMJobStore，避免受共享基线 UseAdoStore=true 影响
+        psi.Environment["Scheduling__UseAdoStore"] = "false";
         using var process = Process.Start(psi);
         Assert.NotNull(process);
 

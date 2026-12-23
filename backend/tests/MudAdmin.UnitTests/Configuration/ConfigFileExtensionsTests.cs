@@ -166,7 +166,7 @@ public sealed class ConfigFileExtensionsTests
         configuration.AddMudAdminSharedConfiguration(environmentName: "Development");
 
         // 共享环境覆盖（appsettings.Shared.Development.json）必须赢共享基线（appsettings.Shared.json）：
-        // 基线 Oss:RootPath=upload / UseAdoStore=false，开发覆盖为 ../../data/upload / true
+        // 基线 Oss:RootPath=upload / UseAdoStore=true，开发覆盖为 ../../data/upload / true
         Assert.Equal("../../data/upload", configuration["Oss:RootPath"]);
         Assert.Equal("True", configuration["Scheduling:UseAdoStore"]);
 
@@ -203,6 +203,6 @@ public sealed class ConfigFileExtensionsTests
 
         // 覆盖文件不存在时静默跳过，基线值原样生效
         Assert.Equal("upload", configuration["Oss:RootPath"]);
-        Assert.Equal("False", configuration["Scheduling:UseAdoStore"]);
+        Assert.Equal("True", configuration["Scheduling:UseAdoStore"]);
     }
 }
