@@ -1,7 +1,7 @@
 # PRD-33 · AI 对话工具栏功能完善方案
 
-> 版本：v1.0　状态：评审通过待实施　日期：2026-12-22
-> 角色：产品经理 + 系统架构师
+> 版本：v1.2　状态：已按 §8 一步到位实施，前后端全门禁通过（2026-12-22）　日期：2026-12-22
+> 角色：产品经理 + 系统架构师 + 高级程序员 + 质量保障
 > 关联需求基线：`docs/需求说明-05-AI.md`（FR-1 对话与流式、FR-5.4 模型选择、FR-5.6 默认与降级、FR-7 配额用量、FR-8 三端形态）、`docs/需求说明-01-系统基础设施.md`
 > 关联文档：`docs/PRD/PRD-32-知识召回前端显示完善方案.md`
 > 落地策略：项目未发布，本次**一步到位重构**：直接调整契约与表结构，不兼容旧响应、不保留过渡开关、不维护双套组件、不写历史数据迁移脚本（表结构由 CodeFirst 自动同步）。
@@ -21,6 +21,62 @@
 | C5 | CodeBuddy 的「积分」是商业化计费口径，本项目无对话计费模型 | 不照搬；如展示消耗统一用 Token，不使用「积分」 |
 | C6 | CodeBuddy 的「分享/转发」在内部知识库场景会引入越权访问面（引用内容按用户权限过滤） | 不照搬；在「更多」菜单提供「复制引用」，不提供公开分享链接 |
 | C7 | 流式新消息缺少服务端轮次标识（`seq`）与完成时间，反馈无法定位到当轮消息 | 结束帧一次性下发 `assistantSeq / completedAt / modelKey / degradedFrom / inputTokens / outputTokens / durationMs` |
+
+---
+
+## 0.1 四视角评审结论（2026-12-22 代码复核后并入）
+
+评审方式：通读本方案全文，并对照后端 `MudAdmin.Domain / Api.Contracts / Application / AI / Persistence.FreeSql / hosts` 与前端 `packages/contracts|core|ai`、`app`、`admin` 的最新实现逐条核验。以下结论已直接回写本文档对应章节（§6.1、§6.3、§6.4、§7.1、§9.4）。
+
+### 0.1.1 产品经理视角
+
+问题真实、方案必要、业务闭环完整：C1–C7 与代码现状一致；复用 `sys_ai_chat_turn` 承载 1:1 反馈、不建独立表，是当前能力下的最优解；不照搬积分与公网分享符合内部知识库定位。两点需修正：
+
+1. 「保存为文档 / 重新生成」迁入「更多」后仍是高频能力，必须完整保留既有出现条件（权限 `canSaveDocument`、仅最后一条助手消息且 `canRegenerate`），并提供键盘可达路径；「查看消息详情」必须作为**菜单项**存在，不能只有悬浮提示（触屏无 hover）。
+2. §7.1 点踩浮层「关闭即提交无原因 bad」的口径存在误触风险，会制造低质量样本。定为：**点踩单击仅进入选中态并展开浮层，不落库；点击「提交反馈」才提交（可带原因/备注）；点击「取消」或 Esc/点击外部关闭浮层则撤销本次点踩选中态，不产生任何反馈**。用户想「只点踩不填原因」时，点踩后再点一次「踩」即提交 `rating=bad`（与 FR-3 再次点击取消语义区分：提交前是撤销，提交后再次点击是取消反馈）。
+
+### 0.1.2 系统架构师视角
+
+前后端闭环成立，但有三处原方案未写清、实施时必须落实的细节：
+
+1. **落库与结束帧时序**：结束帧要携带 `assistantSeq`，而 `AiChatTurnRecorder.AppendTurnAsync` 现在返回 `Task` 且异常仅告警吞掉；流式主路径当前在 `finally` 才落库（`AiTurnEngine.cs` L515→L517→L527），done 帧早于落库，无法携带 seq。实施必须改为：端口 `AppendTurnAsync` 返回本轮 user/assistant seq（新增 `AiChatTurnWriteResult(int UserSeq, int AssistantSeq)`）；引擎主路径**先落库取 seq，再 `OnCompletedAsync`**，并用 `turnAppended` 标志防止 `finally` 重复追加；no-hit 分支已有 `noHitAppended` 同款模式可直接复用。落库失败时返回 null，done 帧不带 `assistantSeq`，前端按 FR-7 隐藏反馈入口——绝不阻塞回复，也绝不伪造 seq。
+2. **命令签名与门禁**：`AppendAiChatTurnCommand` 由 `ICommand<bool>` 改为 `ICommand<AiChatTurnWriteResult>`。写命令只能出现在 `AiChatTurnRecorder.cs`（ArchTests `G_AI_3` 金丝雀明确禁止 `Chat/Turns` 下其他文件出现 `AppendAiChatTurnCommand` 字符串），因此**不得**把落库调用上移到引擎或控制器。
+3. **字段透传链**：`AiChatStreamChunk` / `AiChatReply` 新增字段后，`AiTurnChunkMapper.Build` 与 `AiChunkWriter.OnCompletedAsync` 必须把 reply 的新字段透传进 done 帧；`completedAt` 用 `TimeProvider`，禁止 `DateTime.Now`。非流式三条早退路径（`AiTurnEngine.cs` L125/L185/L205）已是「先落库后 BuildReply」，只需让 `BuildReply` 接收 seq/duration 即可，无需重排。
+4. **映射 Position**：`sys_ai_chat_turn` 现有 `ReasoningContent` 与 `ContextGeneration` 同为 `Position(13)`（既存缺陷，会导致 CodeFirst 列序不确定）。本次一步到位一并修正为不重复序号（建议 `ReasoningContent=13`、`ContextGeneration=19`），新增反馈列使用 `Position(20~23)`；实体属性、`EntityMappings` fluent 映射两处同改，漏配由启动门禁拦截。
+5. **查询落位**：管理端 overview/list 为只读查询，实现必须放 `*ReadModels`（Application 内禁 `ISelect`）；`(FeedbackRating, FeedbackTime)` 组合索引支撑筛选排序；对外长整型 ID 继续字符串化（`sessionId` 已是字符串，`userId/agentId` 在 DTO 中用字符串）。
+
+### 0.1.3 高级程序员视角
+
+未发现必须新建的重复能力，但有三处「必须单一下沉、禁止两端各写一份」的点，以及一处需要删除旧实现：
+
+1. **复制引用**：`@mud/core/ai` 现只有去重（`chat-citation.ts`），无引用文本拼装。新增纯函数 `buildCitationCopyText(citations)` 下沉 core，PC/app 共用；编号按正文角标顺序，格式见 FR-4。
+2. **消息详情**：app 的 `AiChatUsageSheet.vue` 是「上下文用量」面板，语义不同，**不可复用**为消息详情；新建轻量详情弹层/浮层。
+3. **格式化函数**：`formatRelativeTime` / `formatTokenSummary` 单一下沉 core；admin 用量页已有 `usage/format.ts`，不得复制其逻辑，必要时提取到共享包或保持各自领域但禁止交叉引用。
+4. **去冗余**：「保存为文档 / 重新生成」迁入菜单后，删除原常驻按钮实现，不允许新旧两套并存（呼应「一步到位重构」约束）。
+5. **反馈逻辑下沉**：乐观更新、失败回滚、请求中防重统一放 `useAiFeedback`（core），三端只做渲染与事件转发。
+
+### 0.1.4 质量保障视角
+
+原 §9.2 只有概述，可落地性不足。现补齐可执行的测试矩阵（见 §9.4）：后端覆盖 Store 反馈读写、命令校验（枚举/标签数/备注长度/角色）、查询口径、控制器越权与权限；ArchTests/ContractTests 增量明确；前端覆盖纯函数（时间/Token/引用文本/缺失兜底）与组件交互（显隐、赞踩切换与回滚、原因上限、备注超长、菜单条件项、降级与缺失兜底、触摸端常驻）。所有用例须可在无真实 LLM/真实数据库的前提下运行（fake store / fake http）。
+
+---
+
+## 0.2 实施与门禁结果（2026-12-22）
+
+已按 §8 步骤 1–7 完成一步到位重构（后端契约/领域/存储/命令查询/API、前端 contracts+core、PC `@mud/ai` 操作区与浮层、app 移动端操作区与弹层、admin「回答反馈」页签），并按步骤 8 执行全门禁，结果如下。
+
+后端 `backend/tools/gate.ps1`（Fast，net10.0）：构建 0 警告 0 错误；8 个测试工程全部通过——ArchTests 278、ContractTests 177、AiKnowledge 784（跳过 3）、Demo 28、DocumentLibrary 148、Workflow 1061、UnitTests 3152（跳过 2）、IntegrationTests(Fast) 624（跳过 1），合计通过 6252、跳过 6，套件总耗时 280.4s，结论「全部门禁通过」。新增反馈相关用例（Store 读写/越权、命令校验、查询口径、SQLite 集成、引擎时序、契约夹具与 ArchTests 增量）均含在内。
+
+前端（`frontend/`）：
+
+| 门禁 | 结果 |
+| --- | --- |
+| `pnpm lint` | 通过：0 error（288 warning 为存量）；`pnpm check` 全项通过，结构预算检查通过（313 个文件），契约漂移/硬编码文案检查通过 |
+| `pnpm typecheck` | 通过：contracts/core/ai/ui/foundation/stores/shell/workflow/documents/markdown/selectors/styles/app/home/admin 全部 0 错误 |
+| `pnpm test:unit` | 通过：admin 1069、app 513、packages/ai 170、home 114、workflow 352，共 2218 例全绿 |
+| `pnpm check:boundaries` | 通过（仅输出共享包导出的既有提示） |
+
+补充说明：本次将新增测试与重构组件中的 41 处 `@typescript-eslint/no-non-null-assertion` 与 1 处 `vue/no-unused-refs` 全部消除（测试改用「取不到即抛错」的 `must()`/`at()` 断言助手，组件 ref 改回调绑定），最终 lint 为 0 error。
 
 ---
 
@@ -249,7 +305,8 @@ PC 共享组件改动统一落在 `@mud/ai`；移动端通过 `@mud/core/ai` 复
 配套约束：
 - 仅 `Role = assistant` 的行允许写入反馈列；user 行恒为空。
 - 增加 `(FeedbackRating, FeedbackTime)` 组合索引支撑管理端筛选排序（CodeFirst 映射中声明）。
-- 实体映射更新在 `backend/framework/MudAdmin.Persistence.FreeSql/Persistence/EntityMappings/SystemAiEntityMappings.cs`，漏配启动失败门禁会拦截；无手写 DDL。
+- 新列在映射中使用未占用序号 `Position(20~23)`；同时修正既存缺陷：`ReasoningContent` 与 `ContextGeneration` 当前同为 `Position(13)`，改为 `ReasoningContent=13`、`ContextGeneration=19`（项目未发布，一步到位修正列序）。
+- 实体属性与 `EntityMappings` fluent 映射必须同步更新（`SystemAiEntityMappings.cs`），漏配由启动失败门禁拦截；无手写 DDL。
 - 反馈原因码常量放入领域常量（如 `MudAdmin.SharedKernel.Domain.AiFeedbackRatings / AiFeedbackReasons`），对外 DTO 使用同名字符串，避免魔法字符串散落。
 
 ### 6.2 契约变更（`backend/framework/MudAdmin.Api.Contracts/Ai` + `frontend/packages/contracts/src/ai` 同步）
@@ -282,7 +339,7 @@ PC 共享组件改动统一落在 `@mud/ai`；移动端通过 `@mud/core/ai` 复
 
 1. **Domain**：`SysAiChatTurn` 增加反馈列与常量类；无领域事件（反馈为瞬态治理数据，不需要跨模块事件）。
 2. **Store 端口**（`backend/framework/MudAdmin.Application/Ai/Ports/IAiChatSessionStore.cs`）：
-   - `AppendTurnAsync` 返回值调整为包含本轮 user/assistant 的 `seq`（供结束帧下发 `assistantSeq`）；
+   - `AppendTurnAsync` 返回值由 `Task` 改为 `Task<AiChatTurnWriteResult>`，其中 `AiChatTurnWriteResult(int UserSeq, int AssistantSeq)` 为本轮落库的 user/assistant seq（供结束帧下发 `assistantSeq`）；
    - `SetTurnFeedbackAsync(userId, sessionId, seq, feedback)`：按 `userId + sessionId + seq + Role=assistant` 更新；不存在/越权返回 false；
    - `ClearTurnFeedbackAsync(userId, sessionId, seq)`；
    - `GetTurnsAsync` 读取反馈列并映射到 `AiSessionTurnItem`。
@@ -296,9 +353,11 @@ PC 共享组件改动统一落在 `@mud/ai`；移动端通过 `@mud/core/ai` 复
    - `DELETE /ai/session/{sessionId}/turns/{seq}/feedback`（`ai:chat:use`，`[OperLog]`）
    - `GET /ai/feedback/overview`、`GET /ai/feedback/list`（`ai:usage:list`，`[OperLog]`）
    - 沿用 `AiSessionController` 的 `ClientAccess("admin,biz","pc,app")` 与 `@SkipXss` 配置口径；新增端点的权限与越权语义遵循现有会话查询。
-6. **流式与落库时序**：
-   - `AiTurnEngine` 在生成结束时已拿到 token 与耗时；`AppendTurnAsync` 返回 seq；`AiTurnSinks` 的 `done` 帧统一携带 `assistantSeq/completedAt` 与用量字段；`AiChatTurnRecorder` 持久化同一组字段，保证历史与实时一致。
-   - 失败/零产出轮次不落库，结束帧不返回 `assistantSeq`，前端不展示反馈入口。
+6. **流式与落库时序**（关键修正，见 §0.1.2）：
+   - `AppendTurnAsync` 必须先于 done 帧执行并返回 seq：`AiTurnEngine` 流式主路径由「finally 落库」改为「主路径先 `AppendIfNeededAsync` 取 seq → `BuildReply`（携带 `AssistantSeq/DurationMs/CompletedAt`）→ `OnCompletedAsync`」，并引入 `turnAppended` 标志保证 `finally` 不重复追加；no-hit 分支复用既有 `noHitAppended` 模式。
+   - `AiTurnChunkMapper.Build` / `AiChunkWriter.OnCompletedAsync` 把 reply 的新字段透传进 `done` 帧，统一携带 `assistantSeq/completedAt/modelKey/degradedFrom/inputTokens/outputTokens/durationMs`；`completedAt` 取 `TimeProvider`。
+   - `AiChatTurnRecorder` 仍通过 `mediator.Send(new AppendAiChatTurnCommand(...))` 落库（写命令唯一实现点，ArchTests G_AI_3），并把失败结果以 null 返回、仅告警；绝不阻塞回复、绝不伪造 seq。
+   - 失败/零产出/未登录轮次不落库，结束帧不返回 `assistantSeq`，前端不展示反馈入口。
 7. **日志与时间**：只用源生成 `[LoggerMessage]`；所有时间通过 `TimeProvider`；禁止 `DateTime.Now`。反馈更新操作按既有日志源生成方式记录操作摘要（不打印正文/备注原文）。
 
 ### 6.4 前端分层
@@ -320,6 +379,10 @@ PC 共享组件改动统一落在 `@mud/ai`；移动端通过 `@mud/core/ai` 复
    - admin/home 共用 `ai-dialog` 与 `ChatMessageItem`，只需透传 `feedback` 事件到 `useAiChat` 方法。
    - app 在 `AiChatMessageArea.vue` 实现常驻操作区与 ActionSheet 菜单/反馈弹层，复用 core 的反馈逻辑与文案；不要引入 antdv-next/@mud/ui。
    - 平台边界：`@mud/ai` 不读 `import.meta.env`、不使用 `@/` 别名；app 不依赖 PC UI 包。
+5. **前端门禁口径**（评审补充，见 §0.1.3）：
+   - 文案常量与纯函数（反馈原因码、相对时间、Token 汇总、引用文本）单一来源放 `@mud/core/ai` + `@mud/contracts/ai`，三端只消费；禁止在 `.vue` 内重复实现格式化逻辑。
+   - `@mud/ai` 现有组件为中文硬编码风格，本次保持该现状（不为本需求引入 i18n 框架）；但反馈原因文案必须来自 contracts 常量，保证三端一致。admin/app 若已有 i18n 命名空间，新增文案需并入既有命名空间，不得新建平行词条文件。
+   - 组件预算与 `check:dict-hardcode`：views 下不得新增硬编码枚举数组；反馈原因等枚举一律从 contracts 常量导入。新增组件需纳入既有预算清单。
 
 ### 6.5 数据流
 
@@ -373,7 +436,7 @@ AI 助手
   └──────────────────────────────┘
               [取消] [提交反馈]
   ```
-  标签最多选 3 个，选满后其余置灰；点击浮层外或 Esc 关闭时，若尚未提交则保持本次点踩已选状态但视为无原因反馈？**口径**：点踩即视为用户意图，关闭浮层时若尚未提交，仍只提交 `rating=bad` 无原因备注（避免用户关了浮层却丢反馈）；点击「提交反馈」则带上已选标签与备注。
+  标签最多选 3 个，选满后其余置灰。**口径（评审后确定）**：点踩单击仅进入选中态并展开浮层，**不落库**；点击「提交反馈」才提交（可带标签与备注）；点击「取消」、Esc 或点击浮层外部关闭时撤销本次点踩选中态，不产生任何记录。若用户希望「只点踩不填原因」，在点踩已选中（未提交）时再次点击「踩」即提交 `rating=bad`（无标签无备注）；提交后再点击「踩」为取消反馈。
 - 更多菜单：标准下拉/浮层，右对齐。
 
 ### 7.2 Mobile（app）布局示意
@@ -403,13 +466,13 @@ AI 助手
 ## 8. 实施步骤（一次性完成，无过渡态）
 
 1. **后端契约与领域**：更新 `AiChatContracts`、`AiSessionDtos`、新增反馈 DTO；实体增加反馈列与索引；常量类。
-2. **后端存储与引擎**：`IAiChatSessionStore`/FreeSql 实现、`AppendTurnAsync` 返回 seq、`AiTurnSinks`/`AiTurnEngine` 结束帧补充字段、`AiChatTurnRecorder` 对齐；映射更新。
+2. **后端存储与引擎**：`IAiChatSessionStore`/FreeSql 实现、`AppendTurnAsync` 返回 `AiChatTurnWriteResult`、`AppendAiChatTurnCommand` 签名调整、`AiTurnEngine` 改为「先落库后 done 帧」并加 `turnAppended` 防重、`AiTurnSinks`/`AiChunkWriter` 透传新字段、`AiChatTurnRecorder` 返回 seq；映射更新（含反馈列 Position 与 `Position(13)` 重复修正）。
 3. **后端命令/查询/API**：反馈 upsert/clear，管理端 overview/list，控制器与权限、OperLog、契约夹具；单测/ArchTests/ContractTests。
 4. **前端契约与 core**：更新 contracts 类型与常量；core client/sessions/chat 映射和反馈方法；纯函数工具 + 单测。
 5. **前端共享组件**：`chat-message-item.vue` 操作区重构 + 反馈浮层 + 详情浮层 + 菜单；`chat-message-list.vue`/`ai-dialog.vue` 事件串联；单测。
 6. **app 端**：`AiChatMessageArea.vue` 操作区常驻化、ActionSheet 菜单/反馈弹层、元信息展示；复用 core 逻辑；单测。
 7. **管理端反馈分析页**：AI 用量分析页新增「回答反馈」页签、指标卡、筛选与明细分页；请求走现有 runtime http；单测。
-8. **联调与门禁**：后端 `./tools/gate.ps1`；前端 `pnpm lint && pnpm typecheck && pnpm test:unit`、`pnpm check:boundaries`，必要时 `pnpm gate`；三端手测矩阵（见 §9）。
+8. **联调与门禁**：后端 `./tools/gate.ps1`；前端 `pnpm lint && pnpm typecheck && pnpm test:unit`、`pnpm check:boundaries`，必要时 `pnpm gate`；按 §9.4 补齐测试用例并执行；三端手测矩阵（见 §9.3）。
 
 ---
 
@@ -432,7 +495,7 @@ AI 助手
 
 1. 后端 `dotnet test`/`./tools/gate.ps1` 全绿：分层、事务、日志源生成、时间、JSON 序列化、契约门禁通过。
 2. 前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 通过；`pnpm check:boundaries` 通过；契约漂移检查通过。
-3. 新增测试覆盖：反馈 upsert/取消/越权/非法标签/超长备注；结束帧元信息；历史映射；管理端指标与分页；前端交互与降级兜底。
+3. 新增测试覆盖：反馈 upsert/取消/越权/非法标签/超长备注；结束帧元信息；历史映射；管理端指标与分页；前端交互与降级兜底。具体清单见 §9.4。
 
 ### 9.3 手测矩阵（三端）
 
@@ -445,6 +508,31 @@ AI 助手
 | 降级模型展示 | ✓ | ✓ | ✓ |
 | 更多菜单权限条件 | ✓ | ✓ | ActionSheet |
 | 管理端反馈分析 | ✓（admin） | — | — |
+
+### 9.4 测试矩阵（可落地清单）
+
+所有用例须可在无真实 LLM、无真实数据库的前提下运行（fake store / fake http / 内存断言）。
+
+**后端**
+
+| 对象 | 用例 |
+| --- | --- |
+| `AiChatSessionStore`（FreeSql 实现） | 追加返回 user/assistant seq 且递增；反馈 upsert 仅命中 assistant 行；越权 userId 更新 0 行；清空反馈幂等 |
+| 反馈命令 | 合法 good/bad + 标签；未知原因码拒绝；标签 >3 拒绝；备注 >200 拒绝并裁剪空白；非 assistant 轮次拒绝；未登录拒绝 |
+| 反馈查询 | overview 指标口径（总数/已评价/good/bad/两个比率，分母 0 显示「—」）；list 筛选（rating/modelKey/agentId/reasonTag/时间窗）+ 分页 + 默认反馈时间倒序；摘要 ≤200 字截断 |
+| 引擎时序 | 流式主路径先落库后 done 帧；done 帧携带 `assistantSeq/completedAt/inputTokens/outputTokens/durationMs`；落库失败时 done 帧不含 seq 且不阻塞回复；`finally` 不重复追加（计数断言） |
+| 控制器 | `PUT/DELETE /ai/session/{id}/turns/{seq}/feedback` 归属校验与 `[OperLog]`；管理端端点需 `ai:usage:list` |
+| ArchTests / ContractTests | `G_AI_3` 仍绿（写命令只在 Recorder）；新增断言：新字段 JsonPropertyName 与契约夹具一致；无 `DateTime.Now`；无 `ISelect` 泄漏进 Application |
+
+**前端**
+
+| 对象 | 用例 |
+| --- | --- |
+| core 纯函数 | `formatRelativeTime`（刚刚/N 分钟前/昨天/MM-DD/YYYY-MM-DD 边界）；`formatTokenSummary`（undefined/null/0 走缺失态不显示 0）；`buildCitationCopyText`（编号顺序、空引用）；`sessions.loadTurns` 映射 token/耗时/反馈到气泡 |
+| `useAiFeedback` | 乐观更新、失败回滚、请求中防重、切换 good↔bad 清空标签备注 |
+| `chat-message-item.vue` | hover/focus 显隐、触屏常驻；更多菜单条件项；降级标识与缺失兜底；复制成功态 |
+| app `AiChatMessageArea` | 常驻操作区、ActionSheet 菜单、反馈弹层提交流程（点踩→提交/取消/再次点击） |
+| admin 回答反馈页签 | 指标卡渲染、筛选联动、明细分页与空/失败态 |
 
 ---
 
