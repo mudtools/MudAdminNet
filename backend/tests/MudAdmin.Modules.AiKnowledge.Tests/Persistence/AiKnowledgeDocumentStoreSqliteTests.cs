@@ -337,6 +337,28 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 兜底扫描应拾取从未更新且创建已超时的待处理文档()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var fresh = AiKnowledgeDocument.Create(knowledge.Id, knowledge.Id + 8101, "刚上传.txt", "text/plain", 10,
+            1, $"T{Guid.NewGuid():N}");
+        fresh.Id = knowledge.Id + 8102;
+        fresh.CreateTime = _now;
+        await _documentStore.AddDocumentAsync(fresh);
+        var stale = AiKnowledgeDocument.Create(knowledge.Id, knowledge.Id + 8103, "滞留未更新.txt", "text/plain", 10,
+            1, $"T{Guid.NewGuid():N}");
+        stale.Id = knowledge.Id + 8104;
+        stale.CreateTime = _now.AddSeconds(-120);
+        await _documentStore.AddDocumentAsync(stale);
+
+        var fallback = await _documentStore.GetPendingDocumentIdsAsync(100, _now, 60);
+
+        Assert.Null(stale.UpdateTime);
+        Assert.DoesNotContain(fresh.Id, fallback);
+        Assert.Contains(stale.Id, fallback);
+    }
+
+    [Fact]
     public async Task 兜底扫描应在滞留过滤下仍回收过期处理中文档()
     {
         var knowledge = await AddKnowledgeAsync();
