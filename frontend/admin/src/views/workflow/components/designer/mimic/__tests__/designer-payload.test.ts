@@ -9,7 +9,12 @@ import {
   saveDesignerJson,
 } from '@/api/workflow/designer';
 import { flowFormFields, flowFormVersions } from '@/api/workflow/form';
-import { createEmptyDocument, serializeDocument } from '@mud/workflow/core';
+import {
+  createEmptyDocument,
+  serializeConditionAst,
+  serializeDocument,
+} from '@mud/workflow/core';
+import { Select } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MimicDesigner from '../MimicDesigner.vue';
@@ -245,6 +250,209 @@ describe('MimicDesigner 渲染期载荷容错（P0-1/P0-2 回归）', () => {
       formId: '900802',
       formVersionId: '',
     });
+
+    wrapper.unmount();
+  });
+});
+
+describe('FlowPropertiesPanel 表单版本下拉与对账（WP6/WP7）', () => {
+  beforeEach(() => {
+    vi.mocked(queryDefById).mockResolvedValue(makeDef() as never);
+    vi.mocked(handlerFeedback).mockResolvedValue([]);
+  });
+
+  it('表单版本选项携带状态键并禁用已失效版本', async () => {
+    vi.mocked(flowFormVersions).mockResolvedValue([
+      { id: '900812', version: 'v1', isPublish: 1 },
+      { id: '900813', version: 'v2', isPublish: 9 },
+      { id: '900815', version: 'v3', isPublish: 0 },
+    ] as never);
+    const { errors, wrapper } = mountDesigner();
+    await flushPromises();
+    const editor = await editorOf(wrapper);
+    await openTab(wrapper, '基础设置');
+
+    editor.commit((draft: any) => {
+      draft.formBinding = {
+        kind: 'ONLINE',
+        formId: '900802',
+        formVersionId: '',
+      };
+    });
+    await nextTick();
+    await flushPromises();
+
+    expect(errors).toHaveLength(0);
+    const versionSelect = wrapper
+      .findAllComponents(Select)
+      .find((item) =>
+        (item.props('options') as { value?: string }[]).some(
+          (option) => option.value === '900812',
+        ),
+      );
+    if (!versionSelect) throw new Error('未找到表单版本下拉');
+    expect(
+      (
+        versionSelect.props('options') as {
+          disabled: boolean;
+          statusKey: string;
+          value: string;
+        }[]
+      ).map((option) => [option.value, option.statusKey, option.disabled]),
+    ).toEqual([
+      ['900812', 'published', false],
+      ['900813', 'invalid', true],
+      ['900815', 'workingDraft', false],
+    ]);
+
+    wrapper.unmount();
+  });
+
+  it('业务描述符与共享清单对账：一致通过，漂移列出明细', async () => {
+    const { errors, wrapper } = mountDesigner();
+    await flushPromises();
+    const editor = await editorOf(wrapper);
+    await openTab(wrapper, '基础设置');
+
+    const descriptor = (
+      fields: { controlType: string; field: string; valueType?: string }[],
+    ): Record<string, unknown> => ({
+      engine: 'business-descriptor',
+      fields,
+      schemaVersion: 1,
+    });
+    editor.commit((draft: any) => {
+      draft.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+      draft.startExt = {
+        BusinessFormDescriptor: descriptor([
+          { controlType: 'select', field: 'leaveType' },
+          { controlType: 'datePicker', field: 'startDate', valueType: 'date' },
+          { controlType: 'datePicker', field: 'endDate', valueType: 'date' },
+          {
+            controlType: 'inputNumber',
+            field: 'leaveDays',
+            valueType: 'number',
+          },
+          { controlType: 'textarea', field: 'remark' },
+        ]),
+      };
+    });
+    await nextTick();
+    await flushPromises();
+
+    const panel = wrapper.findComponent({ name: 'FlowPropertiesPanel' });
+    expect(panel.text()).toContain('字段对账一致');
+    expect(errors).toHaveLength(0);
+
+    // leaveType 控件漂移、缺 remark、多 extra
+    editor.commit((draft: any) => {
+      draft.startExt = {
+        BusinessFormDescriptor: descriptor([
+          { controlType: 'input', field: 'leaveType' },
+          { controlType: 'datePicker', field: 'startDate', valueType: 'date' },
+          { controlType: 'datePicker', field: 'endDate', valueType: 'date' },
+          {
+            controlType: 'inputNumber',
+            field: 'leaveDays',
+            valueType: 'number',
+          },
+          { controlType: 'input', field: 'extra' },
+        ]),
+      };
+    });
+    await nextTick();
+    await flushPromises();
+
+    const text = panel.text();
+    expect(text).toContain('发现 3 处字段漂移');
+    expect(text).toContain('leaveType');
+    expect(text).toContain('extra');
+    expect(text).toContain('remark');
+
+    wrapper.unmount();
+  });
+});
+
+describe('失效引用修复向导接线（WP5）', () => {
+  function makeRefDef(): DefJson {
+    const document = createEmptyDocument();
+    document.id = '57400566265417728';
+    document.flowCode = 'demo_leave';
+    document.flowName = '请假申请';
+    document.formBinding = { kind: 'BUSINESS', route: '/workflow/leave' };
+    document.startExt = {
+      BusinessFormDescriptor: {
+        engine: 'business-descriptor',
+        fields: [],
+        route: '/workflow/leave',
+        schemaVersion: 1,
+      },
+    };
+    document.steps = [
+      {
+        branches: [
+          {
+            assignments: [],
+            condition: serializeConditionAst({
+              children: [
+                {
+                  field: 'formData.amount',
+                  op: 'compare',
+                  operator: 'gt',
+                  value: 10,
+                },
+              ],
+              op: 'all',
+            }),
+            id: 'rule-1',
+            name: '大额',
+            steps: [],
+          },
+          { condition: '', id: 'else', name: '其他情况', steps: [] },
+        ],
+        gateway: 'serial',
+        id: 'decision',
+        kind: 'branch',
+        name: '规则集',
+      } as never,
+    ];
+    return {
+      ...serializeDocument(document),
+      categoryList: [],
+      formPathList: [],
+    } as DefJson;
+  }
+
+  it('问题抽屉的「修复失效引用」打开失效引用向导', async () => {
+    vi.mocked(queryDefById).mockResolvedValue(makeRefDef() as never);
+    vi.mocked(handlerFeedback).mockResolvedValue([]);
+    const { errors, wrapper } = mountDesigner();
+    await flushPromises();
+
+    const issueButton = wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('个问题'));
+    if (!issueButton) throw new Error('未找到问题入口');
+    await issueButton.trigger('click');
+    await flushPromises();
+
+    const problemDrawer = wrapper.findComponent({ name: 'ProblemDrawer' });
+    expect(problemDrawer.exists()).toBe(true);
+    expect(problemDrawer.props('open')).toBe(true);
+    expect(problemDrawer.props('staleCount')).toBeGreaterThan(0);
+
+    // antd Drawer 内容挂在 body，需在全局 DOM 中查找
+    const fixButton = Array.from(document.querySelectorAll('button')).find(
+      (item) => item.textContent?.includes('修复失效引用'),
+    );
+    if (!fixButton) throw new Error('未找到修复失效引用按钮');
+    fixButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+
+    expect(
+      wrapper.findComponent({ name: 'StaleRefDrawer' }).props('open'),
+    ).toBe(true);
+    expect(errors).toHaveLength(0);
 
     wrapper.unmount();
   });
