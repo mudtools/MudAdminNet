@@ -67,6 +67,28 @@ public sealed class AiSessionController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(new RollbackAiSessionTurnCommand(sessionId), ct));
 
     /// <summary>
+    /// 提交/更新回答反馈（PUT /ai/session/{sessionId}/turns/{seq}/feedback；幂等 upsert）。
+    /// 仅会话归属人可写；请求体与响应都不采集（备注属用户输入，避免进运维日志）。
+    /// </summary>
+    [OperLog("AI 对话", BusinessType.Update, Action = "提交回答反馈", Target = "AI 会话",
+        TargetRouteKey = "sessionId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    [HttpPut("{sessionId}/turns/{seq}/feedback")]
+    public async Task<R<AiTurnFeedback?>> Feedback([FromRoute] string sessionId, [FromRoute] int seq,
+        [FromBody] SetAiTurnFeedbackRequest request, CancellationToken ct)
+        => R.Ok(await mediator.Send(
+            new SetAiTurnFeedbackCommand(sessionId, seq, request.Rating, request.ReasonTags, request.Comment), ct));
+
+    /// <summary>
+    /// 清空回答反馈（DELETE /ai/session/{sessionId}/turns/{seq}/feedback）；幂等，同样不采集请求/响应。
+    /// </summary>
+    [OperLog("AI 对话", BusinessType.Delete, Action = "取消回答反馈", Target = "AI 会话",
+        TargetRouteKey = "sessionId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    [HttpDelete("{sessionId}/turns/{seq}/feedback")]
+    public async Task<R<AiTurnFeedback?>> ClearFeedback([FromRoute] string sessionId, [FromRoute] int seq,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new ClearAiTurnFeedbackCommand(sessionId, seq), ct));
+
+    /// <summary>
     /// 压缩记录（GET /ai/session/{sessionId}/compactions）：会话「详情」抽屉展示每次压缩的时间、跨度与摘要；
     /// 越权与不存在同语义返回空列表。
     /// </summary>

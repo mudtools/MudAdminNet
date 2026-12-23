@@ -32,6 +32,7 @@ internal sealed partial class AiTurnEngine(
     IAiTurnRecorder recorder,
     IAiResponseFinalizer finalizer,
     IIdGenerator idGenerator,
+    TimeProvider timeProvider,
     ILogger<AiTurnEngine> logger,
     AiAutoRunBudget autoRunBudget) : IAiSubAgentInvoker
 {
@@ -104,6 +105,8 @@ internal sealed partial class AiTurnEngine(
         AiTurnAttemptPlan plan = null!;
         var tokens = new TokenUsage(0, 0);
         IReadOnlyList<AiToolCallTrace>? traces = null;
+        // 本轮助手消息 seq（先落库后构建回复，done/响应携带该值供即时反馈定位）
+        AiChatTurnWriteResult? appended = null;
 
         try
         {
@@ -122,14 +125,17 @@ internal sealed partial class AiTurnEngine(
                 var visible = await finalizer.MaskAsync(preparation.NoHitReply, ct);
                 if (!preparation.Preview)
                 {
-                    await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
+                    appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
                     await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                     usageRecorded = true;
                 }
 
                 await sink.OnNoHitAsync(plan, visible, ct);
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens);
+                var completedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
+                    durationMs: DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 success = true;
                 return (noHitReply, tokens);
@@ -182,14 +188,18 @@ internal sealed partial class AiTurnEngine(
                     var strictVisible = await finalizer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
                     if (!preparation.Preview)
                     {
-                        await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom, startedAt);
+                        appended = await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom,
+                            startedAt);
                         await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                             plan.DegradedFrom);
                         usageRecorded = true;
                     }
 
                     await sink.OnNoHitAsync(plan, strictVisible, ct);
-                    var strictReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
+                    var strictCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                    var strictReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens,
+                        assistantSeq: appended?.AssistantSeq, completedAt: strictCompletedAt,
+                        durationMs: DurationMs(startedAt));
                     await sink.OnCompletedAsync(plan, strictReply, ct);
                     success = true;
                     return (strictReply, tokens);
@@ -202,7 +212,7 @@ internal sealed partial class AiTurnEngine(
                 var reasoning = await finalizer.MaskReasoningAsync(result.Reasoning, ct);
                 if (!preparation.Preview)
                 {
-                    await AppendIfNeededAsync(plan, answer, tokens, plan.DegradedFrom, startedAt,
+                    appended = await AppendIfNeededAsync(plan, answer, tokens, plan.DegradedFrom, startedAt,
                         finalizer.PersistableReasoning(reasoning));
                 }
 
@@ -219,8 +229,11 @@ internal sealed partial class AiTurnEngine(
                     await sink.OnRecommendationsAsync(plan, recommendations, ct);
                 }
 
+                var completedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var reply = BuildReply(plan, answer, finalizer.PersistableReasoning(reasoning),
-                    recommendations, tokens, traces);
+                    recommendations, tokens, traces,
+                    assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
+                    durationMs: DurationMs(startedAt));
                 // 先置成功再回调输出端：sink 写失败不应把已服务的一轮改成「失败并归还预扣」
                 success = true;
                 await sink.OnCompletedAsync(plan, reply, ct);
@@ -270,6 +283,9 @@ internal sealed partial class AiTurnEngine(
         var usageRecorded = false;
         // 无命中短路分支已自行落库，收尾不得再追加空内容（否则产生重复轮次记录）
         var noHitAppended = false;
+        // 主路径已「先落库后 done 帧」，收尾据此避免重复追加
+        var turnAppended = false;
+        AiChatTurnWriteResult? appended = null;
         var quotaSettled = false;
         var served = false;
         var firstTokenRecorded = false;
@@ -302,19 +318,23 @@ internal sealed partial class AiTurnEngine(
                 var visible = mask.Push(preparation.NoHitReply) + mask.Flush();
                 if (!preparation.Preview)
                 {
-                    await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
+                    appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
                     await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
                         plan.DegradedFrom);
                 }
 
                 usageRecorded = true;
                 noHitAppended = true;
+                turnAppended = true;
                 completed = true;
                 quotaSettled = visible.Length > 0;
                 served = quotaSettled;
 
                 await sink.OnNoHitAsync(plan, visible, ct);
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens);
+                var noHitCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: noHitCompletedAt,
+                    durationMs: DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 return (noHitReply, tokens);
             }
@@ -528,8 +548,20 @@ internal sealed partial class AiTurnEngine(
                 await sink.OnRecommendationsAsync(plan, recommendations, ct);
             }
 
+            // 先落库拿到本轮助手 seq，再构建回复并下发 done 帧：
+            // 反馈入口依赖 assistantSeq 定位当轮消息，done 帧必须携带真实值。
+            if (!preparation.Preview)
+            {
+                appended = await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
+                    startedAt, finalizer.PersistableReasoning(reasoning.ToString()));
+            }
+
+            turnAppended = true;
+            var completedAt = timeProvider.GetUtcNow().UtcDateTime;
             var reply = BuildReply(plan, answer.ToString(), finalizer.PersistableReasoning(reasoning.ToString()),
-                recommendations, tokens, traces);
+                recommendations, tokens, traces,
+                assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
+                durationMs: DurationMs(startedAt));
             await sink.OnCompletedAsync(plan, reply, ct);
             return (reply, tokens);
         }
@@ -538,13 +570,19 @@ internal sealed partial class AiTurnEngine(
             await DisposeEnumeratorQuietlyAsync(events);
             await DisposeEnumeratorQuietlyAsync(raw);
 
-            if (serviceAttempted && !preparation.Preview && !noHitAppended)
+            if (serviceAttempted && !preparation.Preview)
             {
-                await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt,
-                    finalizer.PersistableReasoning(reasoning.ToString()));
+                // 主路径已先落库；此处只兜底「未完成即退出」的部分产出（失败/取消）
+                if (!noHitAppended && !turnAppended)
+                {
+                    await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt,
+                        finalizer.PersistableReasoning(reasoning.ToString()));
+                }
+
                 if (!usageRecorded)
                 {
-                    await WriteUsageIfNeededAsync(plan, completed, stream: true, startedAt, tokens, plan.DegradedFrom);
+                    await WriteUsageIfNeededAsync(plan, completed, stream: true, startedAt, tokens,
+                        plan.DegradedFrom);
                 }
             }
 
@@ -603,15 +641,20 @@ internal sealed partial class AiTurnEngine(
         }
     }
 
-    /// <summary>构建聚合回复：引用恒为集合（空命中回传空列表），推荐为空列表时回落 null。</summary>
+    /// <summary>
+    /// 构建聚合回复：引用恒为集合（空命中回传空列表），推荐为空列表时回落 null。
+    /// <paramref name="assistantSeq"/> 仅在本轮已落库时携带（done 帧与即时反馈共用同一口径）。
+    /// </summary>
     private AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
         IReadOnlyList<string> recommendations, TokenUsage tokens,
-        IReadOnlyList<AiToolCallTrace>? traces = null)
+        IReadOnlyList<AiToolCallTrace>? traces = null, int? assistantSeq = null,
+        DateTime? completedAt = null, int? durationMs = null)
     {
         var reply = new AiChatReply(plan.Preparation.SessionId, content, plan.Model.ModelName, plan.Model.ModelKey,
             plan.DegradedFrom, plan.Preparation.Citations, reasoning,
             recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
-            InputTokens: tokens.Input, OutputTokens: tokens.Output);
+            InputTokens: tokens.Input, OutputTokens: tokens.Output,
+            AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs);
         if (plan.Preparation.AutoRun is null)
         {
             return reply;
@@ -625,9 +668,12 @@ internal sealed partial class AiTurnEngine(
         };
     }
 
-    /// <summary>落库轮次：空正文由端口短路，子轮标记随计划传入。</summary>
-    private Task AppendIfNeededAsync(AiTurnAttemptPlan plan, string assistantContent, TokenUsage tokens,
-        string? degradedFrom, long startedAt, string? reasoning = null)
+    /// <summary>
+    /// 落库轮次：空正文由端口短路（返回 null），子轮标记随计划传入。
+    /// 返回本轮助手消息 seq；未登录/跳过/持久化失败时为 null（done 帧不带反馈定位信息）。
+    /// </summary>
+    private Task<AiChatTurnWriteResult?> AppendIfNeededAsync(AiTurnAttemptPlan plan, string assistantContent,
+        TokenUsage tokens, string? degradedFrom, long startedAt, string? reasoning = null)
         => recorder.AppendTurnAsync(new AiTurnAppend(
             plan.Preparation.SessionId,
             plan.Model.ModelKey,

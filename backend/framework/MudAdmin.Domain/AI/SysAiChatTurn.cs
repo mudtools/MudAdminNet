@@ -59,4 +59,18 @@ public class SysAiChatTurn : AuditableEntity
 
     /// <summary>思考内容（仅助手行；Ai:Reasoning:Persist 默认开启并可按上限截断，关闭后不落库）</summary>
     public string? ReasoningContent { get; set; }
+
+    // ── 回答反馈（仅助手行；用户行恒为空。反馈随轮次物理删除，无独立反馈表）──
+
+    /// <summary>反馈评级：good/bad；未反馈为 null</summary>
+    public string? FeedbackRating { get; set; }
+
+    /// <summary>点踩原因标签 JSON 数组（最多 3 个稳定码，见 AiFeedbackReasons）</summary>
+    public string? FeedbackReasonTagsJson { get; set; }
+
+    /// <summary>反馈备注（纯文本，服务端裁剪后 ≤200 字符）</summary>
+    public string? FeedbackComment { get; set; }
+
+    /// <summary>最近一次反馈时间（UTC）</summary>
+    public DateTime? FeedbackTime { get; set; }
 }

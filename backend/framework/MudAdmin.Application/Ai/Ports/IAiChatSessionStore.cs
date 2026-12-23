@@ -68,6 +68,22 @@ public sealed record AiChatTurnWrite(
     bool IsAutomatedRun = false);
 
 /// <summary>
+/// 一轮落库的返回：本轮 user / assistant 两行的会话内序号。
+/// <para>供流式结束帧下发 <c>assistantSeq</c>，让前端能把即时反馈定位到当轮消息。</para>
+/// </summary>
+public sealed record AiChatTurnWriteResult(int UserSeq, int AssistantSeq);
+
+/// <summary>
+/// 反馈写入参数：仅助手行；<paramref name="ReasonTags"/> 已在命令层校验（稳定码、≤3、去重），
+/// <paramref name="Comment"/> 已裁剪并限制长度；<paramref name="FeedbackTimeUtc"/> 由命令层用 TimeProvider 生成。
+/// </summary>
+public sealed record AiTurnFeedbackWrite(
+    string Rating,
+    IReadOnlyList<string> ReasonTags,
+    string? Comment,
+    DateTime FeedbackTimeUtc);
+
+/// <summary>
 /// 会话用量所需的轻量头部（只读；用于解析智能体/模型预算，不加载轮次）。
 /// </summary>
 public sealed record AiChatSessionBrief(
@@ -113,8 +129,24 @@ public interface IAiChatSessionStore
     Task ResetContextAsync(long userId, string sessionId, string modelKey, long? agentId,
         long? agentVersionId, string scopeKind, long scopeId, DateTime nowUtc, CancellationToken ct = default);
 
-    /// <summary>追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）</summary>
-    Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);
+    /// <summary>
+    /// 追加一轮（会话不存在则创建；seq 取当前最大值 +1/+2）。
+    /// 返回本轮 user/assistant 的 seq，供结束帧下发 <c>assistantSeq</c>。
+    /// </summary>
+    Task<AiChatTurnWriteResult> AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default);
+
+    /// <summary>
+    /// 写入/更新一条助手轮次反馈：按 <c>userId + sessionId + seq + Role=assistant</c> 定位。
+    /// 会话不存在、不属于该用户或该 seq 不是助手行时返回 false（越权与不存在同语义）。
+    /// </summary>
+    Task<bool> SetTurnFeedbackAsync(long userId, string sessionId, int seq, AiTurnFeedbackWrite feedback,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 清空一条助手轮次的反馈：定位条件同 <see cref="SetTurnFeedbackAsync"/>；
+    /// 原本无反馈时幂等返回 true。
+    /// </summary>
+    Task<bool> ClearTurnFeedbackAsync(long userId, string sessionId, int seq, CancellationToken ct = default);
 
     /// <summary>
     /// 保存上下文摘要：摘要覆盖全部 seq &lt;= <paramref name="throughSeq"/> 的轮次。

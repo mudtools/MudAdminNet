@@ -62,18 +62,21 @@ internal sealed partial class AiChatTurnRecorder(
         }
     }
 
-    /// <summary>追加一轮（user + assistant 两行原子写入）：仅当产出可见内容且已登录时执行。</summary>
-    public async Task AppendTurnAsync(AiTurnAppend append, CancellationToken ct)
+    /// <summary>
+    /// 追加一轮（user + assistant 两行原子写入）：仅当产出可见内容且已登录时执行。
+    /// 成功返回本轮 user/assistant seq；跳过或失败返回 null（失败仅告警，绝不影响已生成的回复）。
+    /// </summary>
+    public async Task<AiChatTurnWriteResult?> AppendTurnAsync(AiTurnAppend append, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(append.AssistantContent))
         {
-            return;
+            return null;
         }
 
         var userId = currentUser.UserId;
         if (userId is null)
         {
-            return;
+            return null;
         }
 
         try
@@ -105,11 +108,12 @@ internal sealed partial class AiChatTurnRecorder(
                 ReasoningContent: append.ReasoningContent,
                 IsSubAgentThread: append.IsSubAgentThread,
                 IsAutomatedRun: append.IsAutomatedRun);
-            await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
+            return await mediator.Send(new AppendAiChatTurnCommand(write), CancellationToken.None);
         }
         catch (Exception ex)
         {
             Log.LogSessionAppendFailed(logger, ex, append.SessionId, append.ModelKey);
+            return null;
         }
     }
 

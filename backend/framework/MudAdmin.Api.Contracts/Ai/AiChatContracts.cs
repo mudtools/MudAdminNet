@@ -238,6 +238,12 @@ public sealed record AiChatReply(
     int InputTokens = 0,
     /// <summary>本轮输出 token；自动运行据此记账</summary>
     int OutputTokens = 0,
+    /// <summary>本轮助手消息 seq（落库成功后填充，供结束帧与即时反馈定位；失败/零产出为 null）</summary>
+    int? AssistantSeq = null,
+    /// <summary>服务端完成时间（UTC）；元信息时间以此为准</summary>
+    DateTime? CompletedAt = null,
+    /// <summary>本轮耗时毫秒</summary>
+    int? DurationMs = null,
     /// <summary>本轮工具调用次数（自动运行轮次预算口径：调用次数为上界）</summary>
     int ToolCalls = 0,
     /// <summary>是否已越过本次运行的轮次预算（越限后模型应直接收口）</summary>
@@ -278,4 +284,14 @@ public sealed record AiChatStreamChunk(
     /// <summary>本轮实际生效的采样参数快照（含临时覆盖后的最终值，调试与回溯用）</summary>
     [property: JsonPropertyName("effectiveParameters")] AiAgentModelParameters? EffectiveParameters = null,
     /// <summary>子智能体调用信息（仅 tool_result 帧携带；供对话时间线展示「已调用子智能体 X（耗时/token）」）</summary>
-    [property: JsonPropertyName("subAgent")] AiSubAgentCallInfo? SubAgent = null);
+    [property: JsonPropertyName("subAgent")] AiSubAgentCallInfo? SubAgent = null,
+    /// <summary>本轮助手消息 seq（done 帧携带）：供即时反馈定位到当轮消息；落库失败时缺省，前端不显示反馈入口</summary>
+    [property: JsonPropertyName("assistantSeq")] int? AssistantSeq = null,
+    /// <summary>服务端完成时间（UTC，done 帧携带）：元信息时间以此为准，缺失兜底本地时间</summary>
+    [property: JsonPropertyName("completedAt")] DateTime? CompletedAt = null,
+    /// <summary>本轮输入 token（done 帧携带）</summary>
+    [property: JsonPropertyName("inputTokens")] int? InputTokens = null,
+    /// <summary>本轮输出 token（done 帧携带）</summary>
+    [property: JsonPropertyName("outputTokens")] int? OutputTokens = null,
+    /// <summary>本轮耗时毫秒（done 帧携带）</summary>
+    [property: JsonPropertyName("durationMs")] int? DurationMs = null);

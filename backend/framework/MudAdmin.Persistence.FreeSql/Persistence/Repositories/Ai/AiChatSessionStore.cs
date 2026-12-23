@@ -106,7 +106,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
             .ExecuteAffrowsAsync(ct);
     }
 
-    public async Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
+    public async Task<AiChatTurnWriteResult> AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
     {
         var session = await fsql.Select<SysAiChatSession>()
             .Where(a => a.UserId == write.UserId && a.SessionId == write.SessionId)
@@ -179,6 +179,65 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
         session.OutputTokens += write.OutputTokens;
         session.LastMessageAt = write.NowUtc;
         await fsql.Update<SysAiChatSession>().SetSource(session).ExecuteAffrowsAsync(ct);
+
+        return new AiChatTurnWriteResult(userTurn.Seq, assistantTurn.Seq);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> SetTurnFeedbackAsync(long userId, string sessionId, int seq,
+        AiTurnFeedbackWrite feedback, CancellationToken ct = default)
+    {
+        // 定位条件：会话归属 + 助手行；不存在/越权/角色不符一律按「不存在」处理，不泄漏存在性
+        var sessionPk = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .Limit(1)
+            .ToOneAsync(a => a.Id, ct);
+        if (sessionPk == 0)
+        {
+            return false;
+        }
+
+        var affected = await fsql.Update<SysAiChatTurn>()
+            .Where(a => a.SessionPk == sessionPk && a.Role == SysAiChatTurn.RoleAssistant && a.Seq == seq)
+            .Set(a => a.FeedbackRating, feedback.Rating)
+            .Set(a => a.FeedbackReasonTagsJson, AiFeedbackReasonTagsJson.Serialize(feedback.ReasonTags))
+            .Set(a => a.FeedbackComment, feedback.Comment)
+            .Set(a => a.FeedbackTime, feedback.FeedbackTimeUtc)
+            .ExecuteAffrowsAsync(ct);
+
+        return affected > 0;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ClearTurnFeedbackAsync(long userId, string sessionId, int seq,
+        CancellationToken ct = default)
+    {
+        var sessionPk = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.UserId == userId && a.SessionId == sessionId)
+            .Limit(1)
+            .ToOneAsync(a => a.Id, ct);
+        if (sessionPk == 0)
+        {
+            return false;
+        }
+
+        var affected = await fsql.Update<SysAiChatTurn>()
+            .Where(a => a.SessionPk == sessionPk && a.Role == SysAiChatTurn.RoleAssistant && a.Seq == seq)
+            .Set(a => a.FeedbackRating, null)
+            .Set(a => a.FeedbackReasonTagsJson, null)
+            .Set(a => a.FeedbackComment, null)
+            .Set(a => a.FeedbackTime, null)
+            .ExecuteAffrowsAsync(ct);
+
+        // 无反馈时幂等成功：仅当该助手行确实存在即视为成功
+        return affected > 0 || await TurnExistsAsync(sessionPk, seq, ct);
+    }
+
+    private async Task<bool> TurnExistsAsync(long sessionPk, int seq, CancellationToken ct)
+    {
+        return await fsql.Select<SysAiChatTurn>()
+            .Where(a => a.SessionPk == sessionPk && a.Role == SysAiChatTurn.RoleAssistant && a.Seq == seq)
+            .AnyAsync(ct);
     }
 
     public async Task<bool> RollbackLastTurnAsync(long userId, string sessionId, CancellationToken ct = default)
@@ -378,10 +437,25 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
                     a.Seq, a.Role, a.Content, a.ModelKey, a.DegradedFrom, a.CreateTime ?? DateTime.UtcNow,
                     attachments.Count > 0 ? attachments : null,
                     citations.Count > 0 ? citations : null,
-                    string.IsNullOrWhiteSpace(a.ReasoningContent) ? null : a.ReasoningContent);
+                    string.IsNullOrWhiteSpace(a.ReasoningContent) ? null : a.ReasoningContent,
+                    a.InputTokens, a.OutputTokens, a.DurationMs,
+                    ResolveFeedback(a));
             })
             .ToList();
         return new AiSessionTurnsResult(sessionId, turns, hasMore, session.AgentId, session.AgentVersionId);
+    }
+
+    /// <summary>反馈映射：仅助手行且已有评级才返回；用户行恒为 null。</summary>
+    private static AiTurnFeedback? ResolveFeedback(SysAiChatTurn turn)
+    {
+        if (turn.Role != SysAiChatTurn.RoleAssistant || string.IsNullOrWhiteSpace(turn.FeedbackRating))
+        {
+            return null;
+        }
+
+        return new AiTurnFeedback(turn.FeedbackRating,
+            AiFeedbackReasonTagsJson.Deserialize(turn.FeedbackReasonTagsJson), turn.FeedbackComment,
+            turn.FeedbackTime);
     }
 
     public async Task<AiChatSessionBrief?> GetBriefAsync(long userId, string sessionId,

@@ -13,7 +13,8 @@ namespace MudAdmin.Application.Ai;
 /// 由 AI 对话流水线在产出可见内容后发送，失败/零产出/未同意一律不发送。
 /// 多表写（会话计数 + 两行）由事务管道保证原子。
 /// </summary>
-public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<bool>, ITransactionalCommand;
+public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<AiChatTurnWriteResult>,
+    ITransactionalCommand;
 
 /// <summary>模型、智能体、发布版本、检索作用域或活跃窗口变化后，递增上下文代际以隔离旧轮次。</summary>
 public sealed record ResetAiChatContextCommand(
@@ -42,9 +43,10 @@ public sealed class ResetAiChatContextCommandHandler(
 
 /// <summary>追加轮次：用户维度以当前登录人覆盖，禁止调用方伪造归属</summary>
 public sealed class AppendAiChatTurnCommandHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)
-    : ICommandHandler<AppendAiChatTurnCommand, bool>
+    : ICommandHandler<AppendAiChatTurnCommand, AiChatTurnWriteResult>
 {
-    public async ValueTask<bool> Handle(AppendAiChatTurnCommand command, CancellationToken cancellationToken)
+    public async ValueTask<AiChatTurnWriteResult> Handle(AppendAiChatTurnCommand command,
+        CancellationToken cancellationToken)
     {
         var userId = currentUser.UserId ?? throw new NotLoginException("未登录，无法写入会话");
         var turn = command.Turn;
@@ -53,8 +55,7 @@ public sealed class AppendAiChatTurnCommandHandler(IAiChatSessionStore sessionSt
             throw new DomainException("会话归属不合法");
         }
 
-        await sessionStore.AppendTurnAsync(turn, cancellationToken);
-        return true;
+        return await sessionStore.AppendTurnAsync(turn, cancellationToken);
     }
 }
 

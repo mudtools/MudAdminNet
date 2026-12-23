@@ -60,8 +60,11 @@ internal interface IAiResponseFinalizer
     string? PersistableReasoning(string? reasoning);
 }
 
-/// <summary>轮次落库端口：引擎只经此访问 CQRS 写入。</summary>
+/// <summary>
+/// 轮次落库端口：引擎只经此访问 CQRS 写入。
+/// 返回本轮 user/assistant seq；空正文/未登录/落库失败时返回 null（调用方据此决定是否在结束帧下发 assistantSeq）。
+/// </summary>
 internal interface IAiTurnRecorder
 {
-    Task AppendTurnAsync(AiTurnAppend append, CancellationToken ct);
+    Task<AiChatTurnWriteResult?> AppendTurnAsync(AiTurnAppend append, CancellationToken ct);
 }

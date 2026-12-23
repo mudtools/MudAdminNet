@@ -54,4 +54,36 @@ public sealed class AiUsageController(IMediator mediator) : ControllerBase
         => R.Ok(await mediator.Send(
             new GetAiUsageRecordsQuery(days, modelKey, scene, userId, deptId, pageNum, pageSize), ct));
 
+    /// <summary>
+    /// 回答反馈总览（GET /ai/feedback/overview?days=7；窗口夹在 [1, 90]）：
+    /// 助手轮次总数、已评价数与好/差占比，供「回答反馈」页签的指标卡使用。
+    /// </summary>
+    [OperLog("AI 用量", BusinessType.Query, Action = "查询回答反馈总览", Target = "AI 用量")]
+    [HttpGet("/ai/feedback/overview")]
+    [RequirePermission("ai:usage:list")]
+    public async Task<R<AiFeedbackOverview>> FeedbackOverview([FromQuery] int days = 7,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetAiFeedbackOverviewQuery(days), ct));
+
+    /// <summary>
+    /// 回答反馈明细（GET /ai/feedback/list；默认最近 30 天、按反馈时间倒序分页）：
+    /// 只返回已评价的助手轮次，摘要服务端截断，不提供打开他人会话正文的入口。
+    /// </summary>
+    [OperLog("AI 用量", BusinessType.Query, Action = "查询回答反馈明细", Target = "AI 用量",
+        IsSaveResponseData = false)]
+    [HttpGet("/ai/feedback/list")]
+    [RequirePermission("ai:usage:list")]
+    public async Task<R<PageResult<AiFeedbackRecordItem>>> FeedbackList(
+        [FromQuery] DateTime? beginTime,
+        [FromQuery] DateTime? endTime,
+        [FromQuery] string? rating,
+        [FromQuery] string? modelKey,
+        [FromQuery] long? agentId,
+        [FromQuery] string? reasonTag,
+        [FromQuery] int days = 30,
+        [FromQuery] int pageNum = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetAiFeedbackListQuery(beginTime, endTime, rating, modelKey, agentId,
+            reasonTag, days, pageNum, pageSize), ct));
 }

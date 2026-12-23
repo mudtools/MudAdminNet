@@ -204,7 +204,12 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);
             a.Property(p => p.CitationsJson).Name("citations_json").IsNullable(true).StringLength(-1).Position(12);
             a.Property(p => p.ReasoningContent).Name("reasoning_content").IsNullable(true).StringLength(-1).Position(13);
-            a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(13);
+            // 反馈列：仅助手行写入；组合索引支撑管理端按评级+时间筛选排序
+            a.Property(p => p.FeedbackRating).Name("feedback_rating").IsNullable(true).StringLength(16).Position(20);
+            a.Property(p => p.FeedbackReasonTagsJson).Name("feedback_reason_tags_json").IsNullable(true).StringLength(-1).Position(21);
+            a.Property(p => p.FeedbackComment).Name("feedback_comment").IsNullable(true).StringLength(200).Position(22);
+            a.Property(p => p.FeedbackTime).Name("feedback_time").IsNullable(true).Position(23);
+            a.Property(p => p.ContextGeneration).Name("context_generation").IsNullable(false).Position(19);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(14);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(15);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(16);
@@ -213,6 +218,8 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
 
             a.Index("uk_sys_ai_chat_turn_session_seq", "session_pk,seq", true);
             a.Index("idx_sys_ai_chat_turn_session_generation_seq", "session_pk,context_generation,seq");
+            // 管理端反馈分析：按评级 + 反馈时间筛选排序
+            a.Index("idx_sys_ai_chat_turn_feedback_rating_time", "feedback_rating,feedback_time");
         });
 
         // ── AI 工具授权（一行 = 工具授权键 × 角色；默认不授权）──
