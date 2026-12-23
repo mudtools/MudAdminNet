@@ -9,11 +9,11 @@ import { registerFormControls } from './form-controls';
 
 type UseApp = (fn: (factory: any, app: App) => void) => void;
 
-/** form-create 会创建独立 Vue 应用，自定义控件从该应用注入表单 API。 */
+/** 运行期表单组件由 FormRender 渲染在宿主树内，自定义控件通过注入读取表单 API。 */
 export const workflowFormRuntimeKey: InjectionKey<null | WorkflowFormRuntimeApi> =
   Symbol('mud-workflow-form-runtime');
 
-/** 当前表单的上传任务按 DOM 根隔离，兼容 form-create 创建独立 Vue 应用 */
+/** 当前表单的上传任务按 DOM 根隔离 */
 const formUploadTasks = new WeakMap<HTMLElement, Set<Promise<void>>>();
 
 export function registerFormUploadTask(
@@ -153,7 +153,7 @@ function registerLayoutComponents(formCreate: any) {
 
 const i18nApplied = new WeakSet<App>();
 
-/** i18n 实例可由宿主安装过，但表单运行在独立应用里时必须单独注册。 */
+/** i18n 实例可由宿主安装过，但运行期组件未随宿主安装时需要单独注册。 */
 function applyI18n(app: App, i18n: I18n) {
   if (i18nApplied.has(app)) {
     return;
@@ -197,11 +197,11 @@ function prepareFormCreate(formCreate: any, antdv: Plugin) {
 }
 
 /**
- * 加载 form-create 运行时，并保证 antdv 组件可被解析：
- * - formCreate.create() 会新建独立的 Vue 应用，必须在其中注册 antdv，否则 aInput 等解析失败；
- * - 表单内的通用选择器控件依赖 vue-i18n，独立应用同样需要宿主 i18n 实例；
+ * 加载 form-create 运行时：
+ * - FormRender 把返回的组件渲染在宿主树内，以继承 ConfigProvider 主题与 i18n；
+ *   因此需要传入宿主应用，由其幂等注册 antdv 并注入表单 API；
  * - 每个表单 API 使用独立 factory，避免并发表单共享模块级注入状态；
- * - 表单设计器画布在宿主应用内渲染，需要显式传入宿主应用。
+ * - 表单设计器画布在宿主应用内渲染，只传宿主应用即可。
  */
 export async function loadFormRuntime(
   hostApp?: App,
@@ -233,9 +233,7 @@ export async function loadFormRuntime(
 
   if (hostApp) {
     applyAntdv(hostApp, antdv);
-    if (i18n) {
-      applyI18n(hostApp, i18n);
-    }
+    // i18n 由宿主应用在启动期安装，组件在宿主树内渲染可直接继承，无需重复注册
     if (formApi) {
       hostApp.provide(workflowFormRuntimeKey, formApi);
     }

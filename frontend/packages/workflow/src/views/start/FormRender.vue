@@ -3,11 +3,23 @@
   - 只在挂载后动态加载 @form-create/antdv-next，避免进入首屏
   - 不注册 html/raw/v-html 组件；不执行任何表达式或函数
   - 字段权限：hidden → 不渲染，readonly → 禁用（服务端仍会二次兜底）
+  - form-create 必须作为宿主应用内的组件渲染：它默认 create() 会另起独立 Vue 应用，
+    拿不到宿主的 ConfigProvider 主题上下文，导致皮肤色与明暗模式失效。
 -->
 <script setup lang="ts">
 import type { FieldPermission } from '@mud/workflow/core';
 
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import type { Component } from 'vue';
+
+import {
+  getCurrentInstance,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 
 import {
   applyFieldPermissions,
@@ -42,21 +54,37 @@ const props = withDefaults(
 const emit = defineEmits<{ change: [data: Record<string, any>] }>();
 
 const context = useWorkflowContext();
+// 当前宿主应用：form-create 运行在宿主树内才能继承 ConfigProvider 主题与 i18n
+const hostApp = getCurrentInstance()?.appContext.app;
 
 const container = useTemplateRef<HTMLDivElement>('container');
 const error = ref('');
+const runtimeComponent = shallowRef<Component | null>(null);
+const appliedRule = ref<any[]>([]);
+const optionSeed = ref<Record<string, any>>({});
 let fapi: any = null;
 let generation = 0;
-/** 已应用字段权限的 rule，提交剥离与公式回算都基于它 */
-let appliedRule: any[] = [];
 /** 公式回写触发 onChange 时避免递归重算 */
 let applyingFormula = false;
+
+function readChangeData(args: any[]): {
+  api: any;
+  data: Record<string, any>;
+} {
+  const api = args[2]?.api ?? fapi;
+  const data =
+    (typeof api?.formData === 'function' ? api.formData() : undefined) ??
+    (typeof fapi?.formData === 'function' ? fapi.formData() : {}) ??
+    {};
+  return { api, data };
+}
 
 /** 创建/重建表单实例（内容或权限变化时销毁重来，避免引擎内部状态残留） */
 async function rebuild() {
   const current = ++generation;
-  destroy();
+  fapi = null;
   error.value = '';
+  runtimeComponent.value = null;
   const element = container.value;
   if (!element) {
     return;
@@ -69,18 +97,9 @@ async function rebuild() {
       }),
       props.fieldPermissions,
     );
-    appliedRule = schema.rule;
-    const formCreate = await loadFormRuntime(
-      undefined,
-      context.api.form,
-      context.i18n,
-    );
-    if (current !== generation) {
-      return;
-    }
-    fapi = formCreate.create(schema.rule, {
+    appliedRule.value = schema.rule;
+    optionSeed.value = {
       ...(schema.option ?? {}),
-      el: element,
       formData: props.modelValue ?? {},
       submitBtn: false,
       resetBtn: false,
@@ -88,11 +107,8 @@ async function rebuild() {
         if (current !== generation || applyingFormula) {
           return;
         }
-        const api = args[2]?.api ?? fapi;
-        const data =
-          (typeof api?.formData === 'function' ? api.formData() : getData()) ??
-          {};
-        const formula = applyFormulaValues(appliedRule, data);
+        const { api, data } = readChangeData(args);
+        const formula = applyFormulaValues(appliedRule.value, data);
         if (formula.changed) {
           applyingFormula = true;
           try {
@@ -108,24 +124,20 @@ async function rebuild() {
               ...data,
               ...(formula.changed ? formula.values : {}),
             },
-            { permissions: props.fieldPermissions, rule: appliedRule },
+            { permissions: props.fieldPermissions, rule: appliedRule.value },
           ),
         );
       },
-    });
-    if (props.disabled && typeof fapi?.disabled === 'function') {
-      fapi.disabled(true);
+    };
+    const formCreate = await loadFormRuntime(
+      hostApp,
+      context.api.form,
+      context.i18n,
+    );
+    if (current !== generation) {
+      return;
     }
-    // 初始数据同样按公式重算（前端只影响交互，服务端发起/办理时再次覆盖）
-    const initial = applyFormulaValues(appliedRule, props.modelValue ?? {});
-    if (initial.changed && typeof fapi?.setValue === 'function') {
-      applyingFormula = true;
-      try {
-        fapi.setValue(initial.values);
-      } finally {
-        applyingFormula = false;
-      }
-    }
+    runtimeComponent.value = formCreate;
   } catch (cause) {
     if (current === generation) {
       error.value = cause instanceof Error ? cause.message : '表单内容解析失败';
@@ -133,14 +145,17 @@ async function rebuild() {
   }
 }
 
-function destroy() {
-  if (fapi && typeof fapi.destroy === 'function') {
-    fapi.destroy();
-  }
-  fapi = null;
-  appliedRule = [];
-  if (container.value) {
-    container.value.innerHTML = '';
+/** form-create 组件 created 时回传 fapi，此时再按公式重算初始值 */
+function bindApi(api: any) {
+  fapi = api;
+  const initial = applyFormulaValues(appliedRule.value, props.modelValue ?? {});
+  if (initial.changed && typeof api?.setValue === 'function') {
+    applyingFormula = true;
+    try {
+      api.setValue(initial.values);
+    } finally {
+      applyingFormula = false;
+    }
   }
 }
 
@@ -161,7 +176,7 @@ function getData(): Record<string, any> {
     fapi && typeof fapi.formData === 'function' ? fapi.formData() : {};
   return stripSubmitFormData(data, {
     permissions: props.fieldPermissions,
-    rule: appliedRule,
+    rule: appliedRule.value,
   });
 }
 
@@ -190,7 +205,7 @@ function reset() {
 onMounted(rebuild);
 onBeforeUnmount(() => {
   ++generation;
-  destroy();
+  fapi = null;
 });
 watch(
   () => [props.content, props.fieldPermissions, props.disabled],
@@ -207,11 +222,17 @@ defineExpose({ validate, getData, setData, reset, waitForUploads });
 <template>
   <div class="w-full">
     <Alert v-if="error" type="error" show-icon :message="error" />
-    <div
-      v-show="!error"
-      ref="container"
-      class="w-full"
-      data-workflow-form-root
-    />
+    <div v-show="!error" ref="container" class="w-full" data-workflow-form-root>
+      <!-- 键随重建代数变化：内容/权限变更时整体卸载重建，避免引擎残留状态 -->
+      <component
+        :is="runtimeComponent"
+        v-if="runtimeComponent"
+        :key="generation"
+        :disabled="props.disabled"
+        :option="optionSeed"
+        :rule="appliedRule"
+        @update:api="bindApi"
+      />
+    </div>
   </div>
 </template>
