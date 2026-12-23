@@ -344,6 +344,9 @@
     "AiQuotaController.Remove": [
       "ai:quota:edit"
     ],
+    "AiSessionController.ClearFeedback": [
+      "ai:chat:use"
+    ],
     "AiSessionController.Compactions": [
       "ai:chat:use"
     ],
@@ -351,6 +354,9 @@
       "ai:chat:use"
     ],
     "AiSessionController.Delete": [
+      "ai:chat:use"
+    ],
+    "AiSessionController.Feedback": [
       "ai:chat:use"
     ],
     "AiSessionController.List": [
@@ -418,6 +424,12 @@
     ],
     "AiToolController.List": [
       "ai:tool:list"
+    ],
+    "AiUsageController.FeedbackList": [
+      "ai:usage:list"
+    ],
+    "AiUsageController.FeedbackOverview": [
+      "ai:usage:list"
     ],
     "AiUsageController.Overview": [
       "ai:usage:list"

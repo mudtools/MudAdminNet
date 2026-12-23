@@ -507,7 +507,8 @@ public sealed class AiTurnEngineTests
             new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
                 NullLogger<AiModelFallbackResolver>.Instance),
             ledger, new FakeUsageWriter(), recorder, new FakeFinalizer(),
-            Substitute.For<IIdGenerator>(), NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+            Substitute.For<IIdGenerator>(), TimeProvider.System,
+            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
 
         var rootA = engine.RunAsync(new AiChatRequest("s-a", [new AiChatMessage("user", "你好")]),
             new FakeSink());
@@ -617,7 +618,7 @@ public sealed class AiTurnEngineTests
         var engine = new AiTurnEngine(planner, runner,
             new AiModelFallbackResolver(fallbackRegistry, NullLogger<AiModelFallbackResolver>.Instance),
             ledger, usage, recorder, finalizer ?? new FakeFinalizer(), ids,
-            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+            TimeProvider.System, NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
         return (engine, planner);
     }
 
@@ -773,15 +774,16 @@ public sealed class AiTurnEngineTests
 
         public List<AiTurnAppend> Appends { get; } = [];
 
-        public Task AppendTurnAsync(AiTurnAppend append, CancellationToken ct)
+        public Task<AiChatTurnWriteResult?> AppendTurnAsync(AiTurnAppend append, CancellationToken ct)
         {
             // 并发轮次会同时收尾，写侧加锁保证记录不丢
             lock (_gate)
             {
                 Appends.Add(append);
+                // 稳定自增 seq：user=2n-1、assistant=2n（断言 done 帧元信息用）
+                var seq = Appends.Count * 2;
+                return Task.FromResult<AiChatTurnWriteResult?>(new AiChatTurnWriteResult(seq - 1, seq));
             }
-
-            return Task.CompletedTask;
         }
     }
 

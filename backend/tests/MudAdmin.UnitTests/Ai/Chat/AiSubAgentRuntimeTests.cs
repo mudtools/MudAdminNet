@@ -61,6 +61,7 @@ public sealed class AiSubAgentRuntimeTests
             Substitute.For<IAiTurnRecorder>(),
             Substitute.For<IAiResponseFinalizer>(),
             Substitute.For<IIdGenerator>(),
+            TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
     }
 

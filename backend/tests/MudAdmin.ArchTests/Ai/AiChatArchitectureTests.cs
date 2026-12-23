@@ -24,7 +24,8 @@ public sealed class AiChatArchitectureTests
 
         var offenders = registered
             .SelectMany(pair => InspectConstructor(pair.Key, pair.Value,
-                pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 10))
+                // 结束帧需要可测时钟，引擎已注入 TimeProvider，依赖上限 10 → 11
+                pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11))
             .ToList();
 
         Assert.True(offenders.Count == 0,
@@ -42,7 +43,7 @@ public sealed class AiChatArchitectureTests
 
         var engine = typeof(AiServiceCollectionExtensions).Assembly.GetTypes()
             .First(type => type.Name == "AiTurnEngine");
-        Assert.Empty(InspectConstructor("AiTurnEngine", engine, 10));
+        Assert.Empty(InspectConstructor("AiTurnEngine", engine, 11));
         Assert.Empty(InspectConstructor(nameof(CanaryCompliantCtor), typeof(CanaryCompliantCtor), 10));
     }
 

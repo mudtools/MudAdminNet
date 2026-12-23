@@ -372,6 +372,9 @@ public class AiTests
         /// <summary>按写入顺序记录原始落库参数（含子链标记等会话层不保留的字段）</summary>
         public List<AiChatTurnWrite> Writes { get; } = [];
 
+        /// <summary>已写入的轮次反馈（同一 session+seq 覆盖更新，供断言反馈链路）</summary>
+        public List<(string SessionId, int Seq, AiTurnFeedbackWrite Feedback)> Feedbacks { get; } = [];
+
         public int RollbackCalls { get; private set; }
 
         public List<(string Summary, long ThroughSeq)> SavedSummaries { get; } = [];
@@ -480,7 +483,8 @@ public class AiTests
             return Task.FromResult<IReadOnlyList<AiChatCompactionItem>>(items);
         }
 
-        public Task AppendTurnAsync(AiChatTurnWrite write, CancellationToken ct = default)
+        public Task<AiChatTurnWriteResult> AppendTurnAsync(AiChatTurnWrite write,
+            CancellationToken ct = default)
         {
             AppendCalls++;
             Writes.Add(write);
@@ -505,7 +509,31 @@ public class AiTests
             session.Title = SysAiChatSession.BuildTitle(write.UserContent,
                 AiAttachmentJson.Deserialize(write.AttachmentsJson)
                     .Select(attachment => attachment.Name ?? string.Empty));
-            return Task.CompletedTask;
+            var seq = session.Messages.Count;
+            return Task.FromResult(new AiChatTurnWriteResult(seq - 1, seq));
+        }
+
+        public Task<bool> SetTurnFeedbackAsync(long userId, string sessionId, int seq,
+            AiTurnFeedbackWrite feedback, CancellationToken ct = default)
+        {
+            var index = Feedbacks.FindIndex(item => item.SessionId == sessionId && item.Seq == seq);
+            if (index >= 0)
+            {
+                Feedbacks[index] = (sessionId, seq, feedback);
+            }
+            else
+            {
+                Feedbacks.Add((sessionId, seq, feedback));
+            }
+
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> ClearTurnFeedbackAsync(long userId, string sessionId, int seq,
+            CancellationToken ct = default)
+        {
+            Feedbacks.RemoveAll(item => item.SessionId == sessionId && item.Seq == seq);
+            return Task.FromResult(true);
         }
 
         public Task<bool> RollbackLastTurnAsync(long userId, string sessionId, CancellationToken ct = default)
@@ -743,11 +771,12 @@ public class AiTests
         // NSubstitute 配置 ValueTask 返回值：先登记调用并消费该次 ValueTask（CA2012 要求单次消费），
         // 再通过 Returns 把返回值挂接到最后一次调用。
         _ = mediator.Send(Arg.Any<AppendAiChatTurnCommand>(), Arg.Any<CancellationToken>()).AsTask();
-        default(ValueTask<bool>).Returns(call =>
+        default(ValueTask<AiChatTurnWriteResult>).Returns(call =>
         {
             var command = call.Arg<AppendAiChatTurnCommand>();
-            sessionStore.AppendTurnAsync(command.Turn, CancellationToken.None).GetAwaiter().GetResult();
-            return ValueTask.FromResult(true);
+            var result = sessionStore.AppendTurnAsync(command.Turn, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            return ValueTask.FromResult(result);
         });
         _ = mediator.Send(Arg.Any<ResetAiChatContextCommand>(), Arg.Any<CancellationToken>()).AsTask();
         default(ValueTask<bool>).Returns(call =>
@@ -809,6 +838,7 @@ public class AiTests
             new AiResponseFinalizer(masker, [], [], monitor, user,
                 NullLogger<AiResponseFinalizer>.Instance, [], []),
             new IncrementingIdGenerator(),
+            TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
         return new AiChatTurnService(engine);
     }
