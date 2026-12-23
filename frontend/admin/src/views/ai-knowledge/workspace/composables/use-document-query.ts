@@ -39,15 +39,13 @@ export const documentColumns: VxeGridProps['columns'] = [
   {
     title: 'pages.ai.knowledge.columnDocumentCode',
     field: 'code',
-    // 文档编号 21 位定长，按等宽字体 12px 完整展示（约 151px + 单元格内边距）
-    width: 176,
-    align: 'left',
+    width: 160,
+    align: 'center',
     slots: { default: 'code' },
   },
   {
     title: 'pages.ai.knowledge.columnFile',
     field: 'fileName',
-    // 唯一弹性列：文件名是主信息，宽度不足时优先保证这里
     minWidth: 200,
     align: 'left',
     slots: { default: 'fileName' },

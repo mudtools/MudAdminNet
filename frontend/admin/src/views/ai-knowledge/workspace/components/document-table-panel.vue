@@ -112,7 +112,7 @@ function ocrModeLabel(mode?: null | string): string {
         </div>
       </template>
       <template #stage="{ row }">
-        <div class="flex min-w-0 flex-col gap-0.5">
+        <div class="flex min-w-0 flex-col items-center gap-0.5">
           <span class="inline-flex items-center gap-1">
             <Tag :color="ctx.presenters.stageOf(row).color">
               {{ ctx.presenters.stageLabel(row) }}
