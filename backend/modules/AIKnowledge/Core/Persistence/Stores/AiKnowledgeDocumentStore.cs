@@ -172,8 +172,10 @@ public sealed class AiKnowledgeDocumentStore(
     public async Task<IReadOnlyList<long>> GetPendingDocumentIdsAsync(int batchSize, DateTime nowUtc,
         int? minPendingAgeSeconds = null, CancellationToken ct = default)
         // 只扫描「启用且未软删」知识库：停用库不会被索引器 Claim（IndexAsync 直接返回），
-        // 若仍进入批次会按 UpdateTime 排序长期占满前 N 条，把启用库的新文档饿死。
+        // 若仍进入批次会按最近活动时间排序长期占满前 N 条，把启用库的新文档饿死。
         // 传入最小滞留时长时只捞超时未派发的 Pending 文档，避免兜底轮询抢走事件驱动刚落库的请求。
+        // 新建文档只有 create_time、update_time 为 NULL（审计 AOP 仅在更新时写 update_time），
+        // 故用 COALESCE(update_time, create_time) 判定滞留时长与排序，避免从未更新的 Pending 行被 SQL 的 NULL 比较漏掉。
     {
         var query = fsql.Select<AiKnowledgeDocument, AiKnowledgeBase>()
             .InnerJoin((document, knowledge) => document.KnowledgeId == knowledge.Id)
@@ -190,13 +192,14 @@ public sealed class AiKnowledgeDocumentStore(
         {
             var cutoff = nowUtc.AddSeconds(-Math.Max(0, minPendingAgeSeconds.Value));
             query = query.Where((document, knowledge) =>
-                (document.Status == AiKnowledgeDocumentStatus.Pending && document.UpdateTime <= cutoff)
+                (document.Status == AiKnowledgeDocumentStatus.Pending
+                    && (document.UpdateTime ?? document.CreateTime) <= cutoff)
                 || (document.Status == AiKnowledgeDocumentStatus.Processing
                     && document.LeaseUntil <= nowUtc));
         }
 
         return await query
-            .OrderBy((document, knowledge) => document.UpdateTime)
+            .OrderBy((document, knowledge) => document.UpdateTime ?? document.CreateTime)
             .OrderBy((document, knowledge) => document.Id)
             .Limit(batchSize)
             .ToListAsync((document, knowledge) => document.Id, ct);
