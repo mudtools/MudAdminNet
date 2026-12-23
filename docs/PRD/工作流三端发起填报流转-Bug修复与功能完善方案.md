@@ -2,9 +2,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 文档版本 | v1.1（源码核验后修订，实施基线） |
-| 编制日期 | 2026-12-22 |
-| 状态 | 待评审；建议按 M1 → M2 → M3 → M4 分阶段落地 |
+| 文档版本 | v1.2（实施完成 + 验收复核修订） |
+| 编制日期 | 2026-12-22（2026-12-23 复核更新） |
+| 状态 | 已实施并验收：M1–M4 全部落地，后端 Fast 门禁与前端 `lint && typecheck && test:unit` 全绿；本文档随验收同步 |
 | 文档性质 | 过程方案（`docs/PRD/`），不替代需求基线；功能验收以 `docs/需求说明-03-工作流.md` 为准 |
 | 适用代码 | 前端三端 `frontend/admin`、`frontend/home`、`frontend/app`；共享包 `frontend/packages/workflow`、`@mud/core`（`runtime/http.ts`）；后端 `backend/modules/Workflow`（发起命令、写协调器、控制器） |
 | 前置依据 | 本仓《工作流三端发起/填报/流转功能审查报告》（2026-12-22）；`docs/需求说明-03-工作流.md`；`backend/AGENTS.md` §6/§9/§10.5/§13；`frontend/AGENTS.md` §5；根 `AGENTS.md` §4/§5 |
@@ -68,7 +68,7 @@
   7. `form/start` 与 `task/startWorkFlow` 的 `[RepeatSubmit]` 改为 `[RepeatSubmit(UseIdempotencyKey = true)]`：带键交给业务幂等，无键仍保留 Redis 弱防重（原行为不变）。
 - **AD-2 无冲突**：`runtime.http.postWithMsg` 已支持 `config` 第三参（`http.ts:473`）；共享 `WorkflowHttpRequestConfig` 已含 `idempotencyKey/expectedVersion`。注意：`admin/src/api/workflow/designer/__tests__/index.test.ts` 对 `executeHandle` 的第三参是精确匹配，新增 config 后需同步断言。
 - **AD-3 无冲突**：`WorkflowDetailPanel` 已经由 `use-workflow-task-detail.executionForm` 拿到执行表单，仅缺 `WorkflowTaskActions → WorkflowActionDialog` 透传；`WorkflowActionDialog.submit()` 目前是同步 emit，改 async 后需保持 `busy` 防重与失败保留弹窗。
-- **AD-4 需对齐语义**：core 下沉的 `evaluateLinkage` 保持与 app 现实现同语义（同层作用域、单轮求值），后端 `WorkflowFormControlRules.ApplyDeclarativeControls` 仍是最终兜底（支持迭代至不动点与行级）；`stripSubmitFormData` 负责字段权限隐藏 + 联动隐藏剥离 + 公式回填，顺序：权限剥离 → 联动剥离 → 公式回填 → 再权限剥离（防公式复活隐藏字段）；`app/services/start-form/linkage.ts` 保留 re-export，避免破坏现有导入。
+- **AD-4 需对齐语义**：core 下沉的 `evaluateLinkage` 保持与 app 现实现同语义（同层作用域、单轮求值），后端 `WorkflowFormControlRules.ApplyDeclarativeControls` 仍是最终兜底（支持迭代至不动点与行级）；`stripSubmitFormData` 负责字段权限隐藏 + 联动隐藏剥离 + 公式回填，顺序：权限剥离 → 联动剥离 → 公式回填 → 再按联动与权限剥离（公式只认静态显隐，回填后必须二次剥离，防联动隐藏字段复活）；`app/services/start-form/linkage.ts` 保留 re-export，避免破坏现有导入。
 - **AD-5 与需求基线冲突需修订**：`docs/需求说明-03-工作流.md` FR-3.18 文案过时，WP8 同次修订。
 - **门禁影响**：OpenAPI 基线需 `-UpdateBaseline` 并人工审查；新表走 CodeFirst；前端 `check:i18n-namespaces`（共享包仅 `core` 命名空间）、`check:component-budgets`、`check:dup`、`check:boundaries`、`check:api-drift` 全部需通过。
 
@@ -333,6 +333,20 @@ FlowStartWriteReceipt : AuditableEntity
 
 > 未发布允许并行，但建议先 M1（契约地基）再前端，避免基线反复。
 
+### 7.1 实施状态（2026-12-23 验收复核）
+
+M1–M4 已全部落地：后端 `./tools/gate.ps1`（Fast）与前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 全绿；`docs/需求说明-03-工作流.md` FR-3.18 已按 WP8 修订为「在线表单可在移动端填写并发起」。
+
+本次验收复核额外发现并修复的缺陷（均已在对应工作包内归零）：
+
+- **app 发起失败后修改内容重试不换键**：后端同键异指纹返回 409，用户改内容重试陷入死循环；现按提交内容快照判断，变更换键、同内容复用。
+- **`stripSubmitFormData` 公式回填复活联动隐藏字段**：公式只认静态 `display/hidden`，回填后二次联动剥离（WP4 顺序修正）。
+- **`collectUnsupportedFields` 未剔除联动隐藏字段**：隐藏的不支持字段仍出现在提示卡；现按作用域求值并随表单值实时重算。
+- **admin 流程监控（`admin`）入口缺 `taskVersion`**：`claimTask` 未带期望版本，CAS 失效；现 `admin` 与 `approve` 一并请求任务详情。
+- **异步校验窗口无本地 busy 锁**：home `WorkflowActionDialog` 与共享 `StartFormDrawer` 在 `waitForUploads/validate` 期间可连点重复提交；现已提前置忙。
+- **幂等回执唯一索引安装失败被吞**：`UniqueIndexInstaller` 声称「拒绝启动」但调用链只记日志；现引入 `CriticalUniqueIndexInstallException` 并放行传播，真正中止启动。
+- **冗余清理**：草稿不再写未消费的 `designRevision`；admin 写 meta 类型统一到 `@mud/workflow/core`，`toWriteConfig` 收敛为 `write-meta.ts` 的 `toWorkflowWriteConfig`。
+
 ---
 
 ## 8. 风险与回滚
@@ -341,8 +355,8 @@ FlowStartWriteReceipt : AuditableEntity
 |---|---|
 | 发起幂等指纹过于严格（含 formData）导致「改了内容同键重试」被拒 | 前端在内容变更即重建 attemptId / 清空意图（`markDirty` / 值签名变化），保证同键只对应同一意图；失败但未改内容重试复用同键 |
 | 迁移基线引入无关 diff | `-UpdateBaseline` 后逐条审查，只接受本次 header/幂等相关变更 |
-| 管理端 `taskVersion` 偶发缺失（列表行无版本） | 统一以 `getTaskByTaskId` 详情为准（`ApprovalPanel` 的 `onlyForBtnPermissionTask`/`apply-modal` 已请求）；缺失则不传 `X-Expected-Version`（退化为仅幂等） |
-| New `flow_start_write_receipt` 唯一索引安装失败阻断启动 | 属预期安全行为；测试夹具全部同步占位表/建表；失败日志给出索引名与表名 |
+| 管理端 `taskVersion` 偶发缺失（列表行无版本） | 统一以 `getTaskByTaskId` 详情为准；`approve` 与流程监控 `admin` 入口均已请求（`ApprovalPanel` 的 `taskDetail`/`apply-modal`）；缺失则不传 `X-Expected-Version`（退化为仅幂等） |
+| New `flow_start_write_receipt` 唯一索引安装失败 | 属致命错误：安装器抛 `CriticalUniqueIndexInstallException`，`StartupDataSynchronizer`/`ModuleSeedSyncHostedService` 不再吞掉，直接中止启动；测试夹具全部同步占位表/建表 |
 | `WorkflowEntityMappings#Configure` 行数白名单棘轮 | 通过替换同一行调用 `MapWriteReceipts(mappings)` 不增行数 |
 | FormRender 改造影响发起态 | 发起/审批/只读三态都用同一组件，先补测试再改；保留快照回归用例 |
 | 回滚 | 各工作包相互独立；后端幂等表与命令参数可保留（无键即旧行为），前端可按端回退 meta 传参 |
