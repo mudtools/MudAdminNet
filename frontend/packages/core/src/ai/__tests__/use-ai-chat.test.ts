@@ -892,4 +892,59 @@ describe('useAiChat', () => {
     expect(assistant?.citations).toHaveLength(1);
     expect(chat.phases.value).toEqual([]);
   });
+
+  it('done 帧应写入轮次序号与元信息，供反馈入口与元信息条消费', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: false,
+        modelKey: 'm-main',
+        degradedFrom: 'm-origin',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: true,
+        assistantSeq: 7,
+        completedAt: '2026-12-22T10:00:00Z',
+        inputTokens: 120,
+        outputTokens: 45,
+        durationMs: 3200,
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    // 元信息与落库状态只在 done 帧出现；失败/中止自然没有这些字段
+    expect(assistant).toMatchObject({
+      seq: 7,
+      completedAt: '2026-12-22T10:00:00Z',
+      inputTokens: 120,
+      outputTokens: 45,
+      durationMs: 3200,
+      modelKey: 'm-main',
+      degradedFrom: 'm-origin',
+    });
+  });
+
+  it('失败或中止的助手气泡不带 seq（因此不展示反馈入口）', async () => {
+    mocks.stream.mockImplementation(async () => {
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    expect(assistant?.stopped).toBe(true);
+    expect(assistant?.seq).toBeUndefined();
+    expect(assistant?.completedAt).toBeUndefined();
+  });
 });

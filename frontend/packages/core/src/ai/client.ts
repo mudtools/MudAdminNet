@@ -2,13 +2,18 @@
   AiChatCompactionItem,
   AiChatId,
   AiContextUsage,
+  AiFeedbackOverview,
+  AiFeedbackQueryFilter,
+  AiFeedbackRecordItem,
   AiMyQuotaVo,
   AiPageResult,
   AiRuntimeInfo,
   AiSessionSummaryItem,
   AiSessionTurnsResult,
   AiToolActionResult,
+  AiTurnFeedback,
   AiUploadResult,
+  SetAiTurnFeedbackRequest,
 } from '@mud/contracts/ai';
 
 import type { AiDocumentGeneratePayload } from '../api/document';
@@ -26,6 +31,11 @@ import { createDocumentApi } from '../api/document';
 export interface AiHttp {
   get<T>(url: string, config?: Record<string, unknown>): PromiseLike<T>;
   post<T>(
+    url: string,
+    data?: unknown,
+    config?: Record<string, unknown>,
+  ): PromiseLike<T>;
+  put<T>(
     url: string,
     data?: unknown,
     config?: Record<string, unknown>,
@@ -51,12 +61,20 @@ export enum AiApiPath {
   Attachment = '/ai/attachment',
   Config = '/ai/config',
   Consent = '/ai/consent',
+  /** 管理端回答反馈分析（ai:usage:list） */
+  FeedbackList = '/ai/feedback/list',
+  FeedbackOverview = '/ai/feedback/overview',
   Preference = '/ai/preference',
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
   QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
   /** M4 提议 + 确认：工具动作确认/取消 */
   ToolAction = '/ai/tool/action',
+}
+
+/** 单条助手回答反馈的写入路径（会话归属校验在服务端）。 */
+export function aiTurnFeedbackPath(sessionId: string, seq: number): string {
+  return `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns/${seq}/feedback`;
 }
 
 export interface AiApi {
@@ -90,6 +108,23 @@ export interface AiApi {
     beforeSeq?: null | number,
     limit?: number,
   ): Promise<AiSessionTurnsResult>;
+  /** 提交/更新反馈（PUT，幂等 upsert）；返回服务端校准后的反馈，清空后为 null。 */
+  setTurnFeedback(
+    sessionId: string,
+    seq: number,
+    payload: SetAiTurnFeedbackRequest,
+  ): Promise<AiTurnFeedback | null>;
+  /** 清空反馈（DELETE，幂等）；返回 null（已无反馈）。 */
+  clearTurnFeedback(
+    sessionId: string,
+    seq: number,
+  ): Promise<AiTurnFeedback | null>;
+  /** 管理端回答反馈总览（权限 ai:usage:list）。 */
+  feedbackOverview(days?: number): Promise<AiFeedbackOverview>;
+  /** 管理端反馈明细分页（权限 ai:usage:list）。 */
+  feedbackList(
+    filter?: AiFeedbackQueryFilter,
+  ): Promise<AiPageResult<AiFeedbackRecordItem>>;
   upload(file: File, onProgress?: AiUploadProgress): Promise<AiUploadResult>;
 }
 
@@ -170,6 +205,51 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
       await http.post<boolean>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/rollback`,
       ),
+    setTurnFeedback: async (sessionId, seq, payload) =>
+      await http.put<AiTurnFeedback | null>(
+        aiTurnFeedbackPath(sessionId, seq),
+        payload,
+      ),
+    clearTurnFeedback: async (sessionId, seq) =>
+      await http.delete<AiTurnFeedback | null>(
+        aiTurnFeedbackPath(sessionId, seq),
+      ),
+    feedbackOverview: async (days = 7) =>
+      await http.get<AiFeedbackOverview>(AiApiPath.FeedbackOverview, {
+        params: { days },
+      }),
+    feedbackList: async (filter) => {
+      const params: Record<string, unknown> = {
+        pageNum: filter?.pageNum ?? 1,
+        pageSize: filter?.pageSize ?? 20,
+      };
+      // 显式时间区间优先；未传区间时按 days 回退窗口（后端同样语义，默认 30）
+      if (filter?.days != null) {
+        params.days = filter.days;
+      }
+      if (filter?.beginTime) {
+        params.beginTime = filter.beginTime;
+      }
+      if (filter?.endTime) {
+        params.endTime = filter.endTime;
+      }
+      if (filter?.rating) {
+        params.rating = filter.rating;
+      }
+      if (filter?.modelKey) {
+        params.modelKey = filter.modelKey;
+      }
+      if (filter?.agentId !== null && filter?.agentId !== undefined) {
+        params.agentId = filter.agentId;
+      }
+      if (filter?.reasonTag) {
+        params.reasonTag = filter.reasonTag;
+      }
+      return await http.get<AiPageResult<AiFeedbackRecordItem>>(
+        AiApiPath.FeedbackList,
+        { params },
+      );
+    },
     deleteSession: async (sessionId) =>
       await http.delete<boolean>(
         `${AiApiPath.Session}/${encodeURIComponent(sessionId)}`,

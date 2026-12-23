@@ -193,6 +193,10 @@ export interface AiChatReply {
   recommendedQuestions?: null | string[];
   /** 本轮实际生效的采样参数快照（含覆盖后的终值，调试与回溯用） */
   effectiveParameters?: AiAgentModelParameters | null;
+  /** 本轮助手消息 seq（供即时反馈定位；落库失败/零产出时缺省） */
+  assistantSeq?: null | number;
+  /** 本轮耗时毫秒（上游未返回时缺省） */
+  durationMs?: null | number;
 }
 
 /** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
@@ -347,6 +351,97 @@ export interface AiChatStreamChunk {
   subAgent?: AiSubAgentCallInfo | null;
   /** 本轮实际生效的采样参数快照（首帧携带；调试入口回显用） */
   effectiveParameters?: AiAgentModelParameters | null;
+  /**
+   * 以下字段仅在 done=true 的结束帧携带：供气泡落盘 seq 与元信息，
+   * 让工具栏出现即带反馈定位与模型/时间信息（缺 seq 不展示反馈入口）。
+   */
+  /** 本轮助手消息 seq（会话内递增；落库失败/零产出时缺省） */
+  assistantSeq?: null | number;
+  /** 服务端完成时间（UTC ISO 8601） */
+  completedAt?: null | string;
+  /** 本轮输入 Token（上游未返回时缺省，前端不得渲染为 0） */
+  inputTokens?: null | number;
+  /** 本轮输出 Token（上游未返回时缺省） */
+  outputTokens?: null | number;
+  /** 本轮耗时毫秒（上游未返回时缺省） */
+  durationMs?: null | number;
+}
+
+/* ==================== 回答反馈（三端共享文案与上限，单一来源） ==================== */
+
+/** 反馈评级（与后端 AiFeedbackRatings 对齐）。 */
+export const AI_FEEDBACK_RATINGS = ['good', 'bad'] as const;
+
+export type AiFeedbackRating = (typeof AI_FEEDBACK_RATINGS)[number];
+
+export function isAiFeedbackRating(
+  value: null | string | undefined,
+): value is AiFeedbackRating {
+  return value === 'good' || value === 'bad';
+}
+
+/** 反馈原因标签稳定码（禁止自由录入未知码；前后端共享同一清单）。 */
+export const AI_FEEDBACK_REASON_CODES = [
+  'incorrect',
+  'irrelevant',
+  'incomplete',
+  'outdated',
+  'citation_mismatch',
+  'other',
+] as const;
+
+export type AiFeedbackReasonCode = (typeof AI_FEEDBACK_REASON_CODES)[number];
+
+export interface AiFeedbackReasonOption {
+  code: AiFeedbackReasonCode;
+  label: string;
+}
+
+/**
+ * 原因标签文案（PRD-33 FR-3）：三端只消费本常量，不在组件内重复硬编码枚举。
+ */
+export const AI_FEEDBACK_REASONS: readonly AiFeedbackReasonOption[] = [
+  { code: 'incorrect', label: '内容错误' },
+  { code: 'irrelevant', label: '答非所问' },
+  { code: 'incomplete', label: '回答不完整' },
+  { code: 'outdated', label: '信息过时' },
+  { code: 'citation_mismatch', label: '引用不匹配' },
+  { code: 'other', label: '其他' },
+];
+
+/** 单条反馈最多可勾选的原因标签数（与服务端 AiFeedbackReasons.MaxTagsPerFeedback 一致）。 */
+export const AI_FEEDBACK_MAX_REASON_TAGS = 3;
+
+/** 备注最大字符数（与服务端 AiFeedbackReasons.MaxCommentLength 一致）。 */
+export const AI_FEEDBACK_MAX_COMMENT_LENGTH = 200;
+
+/** 原因码是否合法（用于历史脏数据兜底过滤，未知码直接忽略）。 */
+export function isAiFeedbackReasonCode(
+  value: null | string | undefined,
+): value is AiFeedbackReasonCode {
+  return AI_FEEDBACK_REASON_CODES.includes(value as AiFeedbackReasonCode);
+}
+
+/** 原因码 → 中文文案；未知码原样返回，避免展示空白。 */
+export function aiFeedbackReasonLabel(code: string): string {
+  return AI_FEEDBACK_REASONS.find((item) => item.code === code)?.label ?? code;
+}
+
+/** 一条助手回答的反馈（会话归属人可见；未反馈为 null）。 */
+export interface AiTurnFeedback {
+  rating: AiFeedbackRating;
+  /** 稳定码，已去重且 ≤3；缺省按空数组处理 */
+  reasonTags: string[];
+  comment?: null | string;
+  /** 最近一次反馈时间（UTC ISO 8601） */
+  updateTime?: null | string;
+}
+
+/** 提交/更新反馈请求体（PUT；幂等 upsert）。 */
+export interface SetAiTurnFeedbackRequest {
+  rating: AiFeedbackRating;
+  reasonTags?: null | string[];
+  comment?: null | string;
 }
 
 /**
@@ -403,6 +498,68 @@ export interface AiSessionTurnItem {
   citations?: AiChatCitation[] | null;
   /** 已落库的思考内容（非空时历史气泡按实时流同样的折叠区回放） */
   reasoningContent?: null | string;
+  /** 本轮输入 Token（仅助手行有值；用户行恒 0，前端不展示） */
+  inputTokens?: number;
+  /** 本轮输出 Token（仅助手行有值） */
+  outputTokens?: number;
+  /** 本轮耗时毫秒（仅助手行有值；缺省按缺失态处理，不渲染为 0） */
+  durationMs?: number;
+  /** 历史反馈回显；未反馈为 null */
+  feedback?: AiTurnFeedback | null;
+}
+
+/* ==================== 管理端回答反馈分析（只读） ==================== */
+
+/** 回答反馈总览指标（GET /ai/feedback/overview）。 */
+export interface AiFeedbackOverview {
+  /** 统计窗口天数（含今天，夹在 1–90） */
+  days: number;
+  totalAssistantTurns: number;
+  ratedCount: number;
+  goodCount: number;
+  badCount: number;
+  /** 好评率 = good / rated；分母为 0 时为 null（前端展示「—」） */
+  likeRate?: null | number;
+  /** 反馈覆盖率 = rated / total；分母为 0 时为 null */
+  feedbackRate?: null | number;
+}
+
+/** 管理端反馈明细行（GET /ai/feedback/list）；只读脱敏，不提供会话跳转。 */
+export interface AiFeedbackRecordItem {
+  sessionId: string;
+  seq: number;
+  userId?: null | number | string;
+  userName?: null | string;
+  modelKey?: null | string;
+  modelName?: null | string;
+  /** 降级来源模型标识（非空表示本轮发生过降级） */
+  degradedFrom?: null | string;
+  agentId?: null | number | string;
+  agentName?: null | string;
+  rating: string;
+  reasonTags: string[];
+  comment?: null | string;
+  /** 回答摘要（服务端截断 ≤200 字） */
+  contentSnippet: string;
+  citationCount: number;
+  feedbackTime?: null | string;
+}
+
+/** 反馈明细分页查询参数（GET /ai/feedback/list）。 */
+export interface AiFeedbackQueryFilter {
+  /**
+   * 未显式传时间区间时的回退窗口（天，夹在 1–90）。
+   * 与 beginTime/endTime 同时存在时以显式区间为准（后端 ResolveWindow 语义）。
+   */
+  days?: number;
+  beginTime?: null | string;
+  endTime?: null | string;
+  rating?: null | string;
+  modelKey?: null | string;
+  agentId?: null | number | string;
+  reasonTag?: null | string;
+  pageNum?: number;
+  pageSize?: number;
 }
 
 /** 压缩记录（GET /ai/session/{sessionId}/compactions）：某轮之前的历史被折叠为摘要。 */

@@ -126,7 +126,61 @@ describe('useAiSessions', () => {
     expect(session.error.value).toBe('');
   });
 
-  it('打开会话应把服务端轮次映射为气泡', async () => {
+  it('打开会话应把服务端轮次映射为气泡（含元信息与历史反馈）', async () => {
+    mocks.turns.mockResolvedValue({
+      sessionId: 'a',
+      hasMore: false,
+      turns: [
+        { seq: 1, role: 'user', content: '问题', createTime: '' },
+        {
+          seq: 2,
+          role: 'assistant',
+          content: '回答',
+          modelKey: 'm1',
+          degradedFrom: 'm0',
+          createTime: '2026-12-22T09:00:00Z',
+          inputTokens: 80,
+          outputTokens: 20,
+          durationMs: 1500,
+          feedback: {
+            rating: 'bad',
+            reasonTags: ['incorrect'],
+            comment: '答非所问',
+            updateTime: '2026-12-22T09:05:00Z',
+          },
+        },
+      ],
+    });
+
+    const session = useAiSessions(api);
+    const bubbles = await session.loadTurns('a');
+
+    expect(mocks.turns).toHaveBeenCalledWith('a', null, 40);
+    expect(bubbles).toEqual([
+      { id: 'history-1', role: 'user', content: '问题', seq: 1 },
+      {
+        id: 'history-2',
+        role: 'assistant',
+        content: '回答',
+        seq: 2,
+        modelKey: 'm1',
+        degradedFrom: 'm0',
+        // 历史完成时间用轮次创建时间兜底
+        completedAt: '2026-12-22T09:00:00Z',
+        inputTokens: 80,
+        outputTokens: 20,
+        durationMs: 1500,
+        feedback: {
+          rating: 'bad',
+          reasonTags: ['incorrect'],
+          comment: '答非所问',
+          updateTime: '2026-12-22T09:05:00Z',
+        },
+      },
+    ]);
+  });
+
+  it('用户行与缺失元信息不污染气泡（避免 UI 渲染假 0）', async () => {
     mocks.turns.mockResolvedValue({
       sessionId: 'a',
       hasMore: false,
@@ -146,15 +200,20 @@ describe('useAiSessions', () => {
     const bubbles = await session.loadTurns('a');
 
     expect(mocks.turns).toHaveBeenCalledWith('a', null, 40);
-    expect(bubbles).toEqual([
-      { id: 'history-1', role: 'user', content: '问题', seq: 1 },
-      {
-        id: 'history-2',
-        role: 'assistant',
-        content: '回答',
-        seq: 2,
-        reasoning: '先分析再作答',
-      },
-    ]);
+    expect(bubbles[0]).toEqual({
+      id: 'history-1',
+      role: 'user',
+      content: '问题',
+      seq: 1,
+    });
+    expect(bubbles[1]).toEqual({
+      id: 'history-2',
+      role: 'assistant',
+      content: '回答',
+      seq: 2,
+      // 已落库思考内容回放 + 历史完成时间用轮次创建时间兜底
+      reasoning: '先分析再作答',
+      completedAt: '',
+    });
   });
 });

@@ -92,6 +92,8 @@ export function useAiSessions(api: AiApi) {
     const result = await api.sessionTurns(sessionId, null, TURNS_PAGE_SIZE);
     return result.turns.map((turn) => {
       const citations = dedupeAiChatCitations(turn.citations);
+      // Token/耗时/反馈仅助手行有意义；缺失按缺失态处理（不落 0 字段）
+      const isAssistant = turn.role === 'assistant';
       return {
         id: `history-${turn.seq}`,
         role: turn.role,
@@ -101,6 +103,28 @@ export function useAiSessions(api: AiApi) {
         ...(citations.length > 0 ? { citations } : {}),
         // 已落库的思考内容按实时流气泡同口径回放，重新打开历史会话不丢推理
         ...(turn.reasoningContent ? { reasoning: turn.reasoningContent } : {}),
+        ...(isAssistant && turn.modelKey ? { modelKey: turn.modelKey } : {}),
+        ...(isAssistant && turn.degradedFrom
+          ? { degradedFrom: turn.degradedFrom }
+          : {}),
+        ...(isAssistant &&
+        typeof turn.inputTokens === 'number' &&
+        turn.inputTokens > 0
+          ? { inputTokens: turn.inputTokens }
+          : {}),
+        ...(isAssistant &&
+        typeof turn.outputTokens === 'number' &&
+        turn.outputTokens > 0
+          ? { outputTokens: turn.outputTokens }
+          : {}),
+        ...(isAssistant &&
+        typeof turn.durationMs === 'number' &&
+        turn.durationMs > 0
+          ? { durationMs: turn.durationMs }
+          : {}),
+        // 历史完成时间用轮次创建时间兜底（服务端成功轮次的真实完成时间即落库时刻）
+        ...(isAssistant ? { completedAt: turn.createTime } : {}),
+        ...(isAssistant && turn.feedback ? { feedback: turn.feedback } : {}),
       };
     });
   }

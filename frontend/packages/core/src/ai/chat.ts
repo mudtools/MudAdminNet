@@ -10,6 +10,7 @@ import type {
   AiPendingAction,
   AiSamplingOverride,
   AiToolActionResult,
+  AiTurnFeedback,
 } from '@mud/contracts/ai';
 
 import type { AiApi } from './client.js';
@@ -59,10 +60,23 @@ export interface AiChatBubble {
   /** 用户在本轮产出任何内容前主动停止（保留占位以便重新生成） */
   stopped?: boolean;
   /**
-   * 会话内轮次序号（仅历史轮次携带，来自服务端）；
-   * 供压缩记录按「第 N 轮之前」插入时间线定位。
+   * 会话内轮次序号（来自服务端）；
+   * 供压缩记录定位与反馈提交寻址（无 seq 即未落库，不展示反馈入口）。
    */
   seq?: number;
+  /** 本轮实际服务模型标识（仅助手行；done 帧/历史轮次回填） */
+  modelKey?: string;
+  /** 降级来源模型（非空表示本轮发生过降级，用于气泡角标提示） */
+  degradedFrom?: string;
+  /** 回答完成时间（ISO；仅成功完成的助手行有值） */
+  completedAt?: string;
+  /** 输入 / 输出 Token（仅助手行；缺失或 0 视为未采集，UI 走缺失态） */
+  inputTokens?: number;
+  outputTokens?: number;
+  /** 端到端耗时毫秒（仅助手行；同上缺失态） */
+  durationMs?: number;
+  /** 本会话归属人可见的本轮反馈（乐观更新由 useAiFeedback 写入并回滚） */
+  feedback?: AiTurnFeedback | null;
 }
 
 let fallbackId = 0;
@@ -280,6 +294,30 @@ export function useAiChat(deps: AiChatDeps) {
               assistant.citations = chunk.citations?.length
                 ? dedupeAiChatCitations(chunk.citations)
                 : [];
+              // PRD-33 FR-2：done 帧携带本轮落库后的轮次元信息（seq/耗时/token），
+              // 失败与用户中止不会走到这里，天然不带反馈入口。
+              if (typeof chunk.assistantSeq === 'number') {
+                assistant.seq = chunk.assistantSeq;
+              }
+              if (chunk.completedAt) {
+                assistant.completedAt = chunk.completedAt;
+              }
+              if (typeof chunk.inputTokens === 'number') {
+                assistant.inputTokens = chunk.inputTokens;
+              }
+              if (typeof chunk.outputTokens === 'number') {
+                assistant.outputTokens = chunk.outputTokens;
+              }
+              if (typeof chunk.durationMs === 'number') {
+                assistant.durationMs = chunk.durationMs;
+              }
+              // 模型/降级取本轮最终值（流内可能被多帧刷新）
+              if (activeModelKey.value) {
+                assistant.modelKey = activeModelKey.value;
+              }
+              if (degradedFrom.value) {
+                assistant.degradedFrom = degradedFrom.value;
+              }
             }
             // 文档生成提案：模型只提议，等待用户确认后才写入（M4）
             if (chunk.pendingAction) {

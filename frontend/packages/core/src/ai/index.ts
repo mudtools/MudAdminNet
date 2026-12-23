@@ -31,6 +31,21 @@ export {
 export type { AiApi, AiHttp, AiUploader } from './client.js';
 export { AiApiPath, createAiApi, createAiUpload } from './client.js';
 export { deriveDocumentTitle } from './document-title.js';
+export type {
+  AiFeedbackDeps,
+  AiFeedbackNotice,
+  AiTokenSummary,
+} from './feedback.js';
+export {
+  buildCitationCopyText,
+  formatDuration,
+  formatFullTime,
+  formatRelativeTime,
+  formatTokenCount,
+  formatTokenSummary,
+  normalizeFeedbackPayload,
+  useAiFeedback,
+} from './feedback.js';
 export type { HighlightSegment } from './highlight-segments.js';
 export {
   buildHighlightSegments,
