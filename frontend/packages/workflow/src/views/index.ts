@@ -24,6 +24,7 @@ export type {
 } from './preview/types.js';
 export { default as StartFlowCard } from './start/components/StartFlowCard.vue';
 export { default as FlowStartCenter } from './start/FlowStartCenter.vue';
+export { default as OnlineStartView } from './start/OnlineStartView.vue';
 export { default as MyApplicationsView } from './task/MyApplicationsView.vue';
 export { default as TaskCopyView } from './task/TaskCopyView.vue';
 export { default as TaskFinishedView } from './task/TaskFinishedView.vue';

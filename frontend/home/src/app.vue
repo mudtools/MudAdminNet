@@ -5,7 +5,10 @@ import { useRouter } from 'vue-router';
 
 import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
-import { BIZ_TASK_LIST_PATHS } from '@/constants/workflow-paths';
+import {
+  BIZ_FORM_START_PATH,
+  BIZ_TASK_LIST_PATHS,
+} from '@/constants/workflow-paths';
 import { antdLocale, i18n } from '@/locales';
 import { useAccessStore } from '@/stores';
 import { ALL_PERMISSION_CODE } from '@mud/foundation';
@@ -26,6 +29,13 @@ function openTaskList(kind: WorkflowTaskListKind) {
   if (path) void router.push(path).catch(() => undefined);
 }
 
+/** 在线表单发起页跳转由业务端注入：统一为独立整页表单。 */
+function openOnlineStart(definitionId: string) {
+  void router
+    .push({ path: BIZ_FORM_START_PATH, query: { definitionId } })
+    .catch(() => undefined);
+}
+
 function hasAccess(codes: string[]) {
   // 与后端超管约定一致：`*:*:*` 表示全部按钮权限。
   if (accessStore.accessCodes.includes(ALL_PERMISSION_CODE)) {
@@ -43,6 +53,7 @@ function hasAccess(codes: string[]) {
       :i18n="i18n"
       :namespace="BIZ_NAMESPACE"
       :open-task-list="openTaskList"
+      :open-online-start="openOnlineStart"
     >
       <RouterView />
     </WorkflowProvider>

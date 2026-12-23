@@ -4,5 +4,6 @@
   "dashboard": "工作台",
   "profile": "个人中心",
   "messages": "消息中心",
-  "leaveStart": "请假申请"
+  "leaveStart": "请假申请",
+  "formStart": "流程发起"
 }

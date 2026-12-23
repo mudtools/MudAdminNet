@@ -24,3 +24,5 @@ export const BIZ_TASK_LIST_PATHS = {
   started: BIZ_TASK_PATHS.started,
   waiting: BIZ_TASK_PATHS.waiting,
 } as const;
+/** 在线表单发起页（独立整页表单，非抽屉）。 */
+export const BIZ_FORM_START_PATH = '/workflow/form/start';

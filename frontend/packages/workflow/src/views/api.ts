@@ -29,6 +29,11 @@ export interface WorkflowViewContext {
    * 共享包因此不出现任何业务端路由字面量。
    */
   openTaskList?: (kind: WorkflowTaskListKind) => void;
+  /**
+   * 在线表单发起页跳转（宿主注入）：发起中心点击在线表单卡片跳转到独立整页表单，
+   * 共享包不出现业务端路由字面量；未注入表示宿主不提供在线表单发起页。
+   */
+  openOnlineStart?: (definitionId: string) => void;
 }
 
 export type WorkflowTaskListKind = 'copy' | 'finished' | 'started' | 'waiting';

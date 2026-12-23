@@ -10,7 +10,10 @@ import { myBusinessApps } from '@/api';
 import { getMessageBox } from '@/api/system/message';
 import { workflowApiResolver } from '@/api/workflow';
 import { BIZ_NAMESPACE } from '@/config';
-import { BIZ_TASK_PATHS } from '@/constants/workflow-paths';
+import {
+  BIZ_FORM_START_PATH,
+  BIZ_TASK_PATHS,
+} from '@/constants/workflow-paths';
 import { useUserStore } from '@/stores';
 import { ReloadOutlined } from '@antdv-next/icons';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
@@ -187,7 +190,7 @@ async function openStart(item: StartableDefinition) {
   }
   void router
     .push(
-      `${BIZ_TASK_PATHS.start}?definitionId=${encodeURIComponent(definitionId)}`,
+      `${BIZ_FORM_START_PATH}?definitionId=${encodeURIComponent(definitionId)}`,
     )
     .catch(() => {
       message.error(t('pages.home.dashboard.errors.startForm'));

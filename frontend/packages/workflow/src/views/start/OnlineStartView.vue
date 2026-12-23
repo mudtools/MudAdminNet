@@ -1,7 +1,7 @@
-﻿﻿<!--
-  发起抽屉：标题 → 动态表单（字段权限）→ 抄送 → 附件 → 发起 → 成功态。
-  - 修订号只用详情返回的 startContext.designRevision
-  - 成功后停留抽屉：可「再发起一条」；「查看待办」仅在宿主提供 openTaskList 时显示
+<!--
+  在线表单发起独立页视图：与业务表单（如请假）统一为居中卡片整页，不再使用右侧抽屉。
+  - 进入即按 definitionId 加载流程定义与在线表单详情；含流程标题、动态表单、抄送、附件
+  - 底部操作为「取消 / 保存草稿 / 发起」；成功后停留本页展示成功态，可再发起或返回列表
 -->
 <script setup lang="ts">
 import type {
@@ -9,68 +9,62 @@ import type {
   WorkflowDirectoryUser,
   WorkflowExecutionForm,
   WorkflowOnlineStartResult,
-} from '../../../core/index.js';
-import type { WorkflowAttachmentFile } from '../../task/WorkflowAttachmentCopy.vue';
-import type { StartDraft } from '../composables/use-start-draft.js';
+} from '../../core/index.js';
+import type { WorkflowAttachmentFile } from '../task/WorkflowAttachmentCopy.vue';
+import type { StartDraft } from './composables/use-start-draft.js';
 
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 
-import {
-  Alert,
-  Button,
-  Drawer,
-  Input,
-  message,
-  Result,
-  Spin,
-  Tag,
-} from 'antdv-next';
+import { Alert, Button, Input, message, Result, Spin, Tag } from 'antdv-next';
 
 import {
   createStartAttemptId,
   createStartIdempotencyKey,
   normalizeFieldPermissions,
   recordWorkflowStartUsage,
-} from '../../../core/index.js';
-import { useWorkflowContext } from '../../context.js';
-import WorkflowAttachmentCopy from '../../task/WorkflowAttachmentCopy.vue';
+} from '../../core/index.js';
+import { useWorkflowContext } from '../context.js';
+import WorkflowAttachmentCopy from '../task/WorkflowAttachmentCopy.vue';
+import StartDraftPrompt from './components/StartDraftPrompt.vue';
+import StartFlowPreview from './components/StartFlowPreview.vue';
 import {
   isStartDraftStale,
   readStartDraft,
   removeStartDraft,
   startDraftKey,
   writeStartDraft,
-} from '../composables/use-start-draft.js';
+} from './composables/use-start-draft.js';
 import {
   classifyStartFailure,
   expectedRevisionOf,
   fieldPermissionsOf,
   formVersionIdOf,
   startFailureMessage,
-} from '../composables/use-start-submit.js';
-import FormRender from '../FormRender.vue';
-import StartDraftPrompt from './StartDraftPrompt.vue';
-import StartFlowPreview from './StartFlowPreview.vue';
+} from './composables/use-start-submit.js';
+import FormRender from './FormRender.vue';
 
-const props = defineProps<{
-  definition?: StartableDefinition | null;
-  error?: string;
-  form?: WorkflowExecutionForm | null;
-  loading?: boolean;
-  namespace: string;
-  open: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    definitionId: string;
+    /** 是否渲染内部标题；宿主已提供页面标题时关闭，避免标题重复 */
+    showHeading?: boolean;
+    /** 内部标题文案（showHeading 为真时生效） */
+    title?: string;
+  }>(),
+  { showHeading: true },
+);
 
-const emit = defineEmits<{
-  accessFailed: [error: unknown];
-  close: [];
-  restart: [];
-  revisionConflict: [];
-  started: [result: WorkflowOnlineStartResult];
-}>();
+const emit = defineEmits<{ cancel: [] }>();
 
 const context = useWorkflowContext();
-const title = ref('');
+const storageNamespace = context.namespace?.trim() || 'workflow';
+
+const loading = ref(false);
+const loadError = ref('');
+const definition = ref<null | StartableDefinition>(null);
+const form = ref<null | WorkflowExecutionForm>(null);
+
+const businessTitle = ref('');
 const initialData = ref<Record<string, unknown>>({});
 const submitting = ref(false);
 const submitError = ref('');
@@ -88,17 +82,21 @@ const renderRef = useTemplateRef<InstanceType<typeof FormRender>>('renderRef');
 
 let dirty = false;
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
-let inspectedKey = '';
+
 let token = 0;
+let loadToken = 0;
 let startAttemptId = createStartAttemptId();
 let submitFailed = false;
 
-const formVo = computed(() => props.form?.form);
-const formVersionId = computed(() => formVersionIdOf(props.form));
-const revision = computed(() => expectedRevisionOf(props.form));
+const headingText = computed(
+  () => props.title || definition.value?.flowName || '发起流程',
+);
+const formVo = computed(() => form.value?.form);
+const formVersionId = computed(() => formVersionIdOf(form.value));
+const revision = computed(() => expectedRevisionOf(form.value));
 const fieldPermissions = computed(() =>
   normalizeFieldPermissions(
-    fieldPermissionsOf(props.form) ?? props.definition?.fieldPermissions,
+    fieldPermissionsOf(form.value) ?? definition.value?.fieldPermissions,
   ),
 );
 const canViewTaskList = computed(() => Boolean(context.openTaskList));
@@ -108,13 +106,13 @@ function defaultTitle(item: StartableDefinition) {
 }
 
 function draftKey() {
-  return props.definition
-    ? startDraftKey(props.namespace, props.definition)
+  return definition.value
+    ? startDraftKey(storageNamespace, definition.value)
     : '';
 }
 
 function resetState() {
-  title.value = props.definition ? defaultTitle(props.definition) : '';
+  businessTitle.value = definition.value ? defaultTitle(definition.value) : '';
   initialData.value = {};
   restoredFromDraft.value = false;
   submitError.value = '';
@@ -131,16 +129,23 @@ function saveDraft() {
     clearTimeout(draftTimer);
     draftTimer = undefined;
   }
-  if (!dirty || success.value || !props.definition || !formVersionId.value) {
+  if (!dirty || success.value || !definition.value || !formVersionId.value) {
     return;
   }
   writeStartDraft(draftKey(), {
-    title: title.value,
+    title: businessTitle.value,
     formData: renderRef.value?.getData() ?? {},
     updatedAt: Date.now(),
     formVersionId: formVersionId.value,
   });
   dirty = false;
+}
+
+function saveDraftNow() {
+  if (!definition.value) return;
+  dirty = true;
+  saveDraft();
+  if (!dirty) message.success('草稿已保存');
 }
 
 function markDirty() {
@@ -156,13 +161,13 @@ function markDirty() {
 function discardDraft() {
   dirty = false;
   draftMode.value = 'prompt';
-  if (props.definition) removeStartDraft(draftKey());
+  if (definition.value) removeStartDraft(draftKey());
   draftOpen.value = false;
 }
 
 /** 详情到位后判定草稿：版本失配只提示，不阻止继续填写。 */
 function inspectDraft() {
-  if (!props.definition || !formVersionId.value) return;
+  if (!definition.value || !formVersionId.value) return;
   const stored = readStartDraft(draftKey());
   if (!stored) {
     resetState();
@@ -185,7 +190,7 @@ function continueDraft() {
   draftMode.value = 'prompt';
   if (!stored) return;
   restoredFromDraft.value = true;
-  title.value = stored.title || title.value;
+  businessTitle.value = stored.title || businessTitle.value;
   initialData.value = { ...stored.formData };
 }
 
@@ -196,20 +201,19 @@ function restartDraft() {
 }
 
 async function submit() {
-  const item = props.definition;
+  const item = definition.value;
   // 上传等待与表单校验期间同样置忙：确认按钮连点会发出第二次发起
   if (!item || !formVo.value || submitting.value) return;
   submitting.value = true;
   const current = ++token;
   try {
     submitError.value = '';
-    if (!title.value.trim()) {
+    if (!businessTitle.value.trim()) {
       message.warning('请输入流程标题');
       return;
     }
     if (!revision.value) {
-      submitError.value = '流程信息已过期，请重新打开该流程后再发起';
-      emit('revisionConflict');
+      submitError.value = '流程信息已过期，请刷新页面后重新发起';
       return;
     }
     const renderer = renderRef.value;
@@ -222,7 +226,7 @@ async function submit() {
       {
         definitionId: String(item.definitionId),
         expectedRevision: revision.value,
-        businessTitle: title.value.trim(),
+        businessTitle: businessTitle.value.trim(),
         formData: renderer?.getData() ?? {},
         ...(attachmentsRef.value?.fileId()
           ? { fileId: attachmentsRef.value.fileId() }
@@ -243,25 +247,12 @@ async function submit() {
     submitFailed = false;
     success.value = result;
     dirty = false;
-    if (props.definition) {
-      removeStartDraft(draftKey());
-      recordWorkflowStartUsage(
-        props.namespace,
-        String(props.definition.definitionId),
-      );
-    }
-    emit('started', result);
+    removeStartDraft(draftKey());
+    recordWorkflowStartUsage(storageNamespace, String(item.definitionId));
   } catch (error) {
     submitFailed = true;
     const kind = classifyStartFailure(error);
-    if (kind === 'access') {
-      emit('accessFailed', error);
-      return;
-    }
     submitError.value = startFailureMessage(error, kind);
-    if (kind === 'revision') {
-      emit('revisionConflict');
-    }
   } finally {
     if (current === token) submitting.value = false;
   }
@@ -269,73 +260,81 @@ async function submit() {
 
 function restart() {
   resetState();
-  emit('restart');
+  renderRef.value?.reset();
 }
 
-function close() {
+function cancel() {
   saveDraft();
-  emit('close');
+  emit('cancel');
 }
 
-// 打开/切换流程时只重置一次；详情刷新（修订冲突后）必须保留用户输入与错误提示
-watch(
-  () =>
-    [
-      props.open,
-      props.definition ? String(props.definition.definitionId) : '',
-    ] as const,
-  ([open]) => {
-    if (!open) {
-      saveDraft();
+async function load() {
+  const current = ++loadToken;
+  loading.value = true;
+  loadError.value = '';
+  form.value = null;
+  try {
+    const items = await context.api.start.list();
+    if (current !== loadToken) return;
+    const item = items.find(
+      (candidate: StartableDefinition) =>
+        String(candidate.definitionId) === props.definitionId,
+    );
+    if (!item) {
+      loadError.value = '未找到该可发起流程，可能已下线或无权发起';
       return;
     }
-    inspectedKey = '';
-    resetState();
-  },
-  { immediate: true },
-);
+    definition.value = item;
+    const detail = await context.api.start.loadOnlineForm(props.definitionId);
+    if (current !== loadToken) return;
+    if (!detail?.form) {
+      loadError.value = '该流程未绑定可发起的在线表单';
+      return;
+    }
+    form.value = detail;
 
-watch(
-  () => props.form,
-  (form) => {
-    if (!props.open || !form?.form) {
-      return;
-    }
-    const key = draftKey();
-    if (!key || key === inspectedKey) {
-      return;
-    }
-    inspectedKey = key;
     inspectDraft();
+  } catch (error) {
+    if (current !== loadToken) return;
+    if (classifyStartFailure(error) === 'access') {
+      loadError.value = '该流程的发起权限已变更，无法继续发起';
+      return;
+    }
+    loadError.value =
+      error instanceof Error ? error.message : '在线表单加载失败';
+  } finally {
+    if (current === loadToken) loading.value = false;
+  }
+}
+
+watch(
+  () => props.definitionId,
+  (id) => {
+    if (id) void load();
   },
-  { immediate: true },
 );
 
-onBeforeUnmount(() => {
-  saveDraft();
+onMounted(() => {
+  if (props.definitionId) void load();
 });
 </script>
 
 <template>
-  <Drawer
-    :open="open"
-    :width="560"
-    destroy-on-close
-    placement="right"
-    :title="definition?.flowName || '发起流程'"
-    @close="close"
-  >
+  <div class="mx-auto max-w-3xl space-y-4">
+    <div v-if="showHeading">
+      <h2 class="m-0 text-lg font-semibold">{{ headingText }}</h2>
+      <p class="text-muted-foreground mt-1 mb-0 text-sm">
+        填写表单信息并提交，提交后按流程流转。
+      </p>
+    </div>
+
     <Spin :spinning="loading">
-      <Alert v-if="error" :message="error" show-icon type="error">
-        <template #action>
-          <Button size="small" @click="emit('restart')">重试</Button>
-        </template>
-      </Alert>
+      <Alert v-if="loadError" :message="loadError" show-icon type="error" />
 
       <Result
         v-else-if="success"
         status="success"
-        :sub-title="`实例号 ${success.instanceId} · ${title}`"
+        :sub-title="`实例号 ${success.instanceId} · ${businessTitle}`"
         title="发起成功"
       >
         <template #extra>
@@ -352,12 +351,18 @@ onBeforeUnmount(() => {
           >
             再发起一条
           </Button>
-          <Button type="text" @click="close">关闭</Button>
+          <Button type="text" @click="cancel">返回列表</Button>
         </template>
       </Result>
 
-      <template v-else-if="formVo">
+      <div
+        v-else-if="formVo"
+        class="rounded-lg border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] p-5"
+      >
         <div class="text-muted-foreground mb-3 flex items-center gap-2 text-xs">
+          <span class="text-foreground text-sm font-medium">{{
+            definition?.flowName
+          }}</span>
           <Tag v-if="formVo.version">{{ formVo.version }}</Tag>
           <Tag>在线表单</Tag>
           <span v-if="definition?.categoryName">{{
@@ -388,7 +393,7 @@ onBeforeUnmount(() => {
             </span>
           </div>
           <Input
-            v-model:value="title"
+            v-model:value="businessTitle"
             allow-clear
             :maxlength="1000"
             placeholder="请输入流程标题"
@@ -415,17 +420,18 @@ onBeforeUnmount(() => {
           />
         </div>
 
-        <div class="mt-6 flex items-center gap-2">
+        <div class="mt-6 flex justify-end gap-2">
+          <Button :disabled="submitting" @click="cancel">取消</Button>
+          <Button :disabled="submitting" @click="saveDraftNow">保存草稿</Button>
           <Button type="primary" :loading="submitting" @click="submit"
             >发起</Button
           >
-          <Button :disabled="submitting" @click="restartDraft">清空</Button>
         </div>
-      </template>
+      </div>
 
       <Alert
-        v-else
-        message="该流程未绑定可发起的在线表单，请从业务流程页面发起。"
+        v-else-if="!loading"
+        message="该流程未绑定可发起的在线表单，请联系管理员。"
         show-icon
         type="info"
       />
@@ -447,5 +453,5 @@ onBeforeUnmount(() => {
       v-model:open="previewOpen"
       :definition-id="definition ? String(definition.definitionId) : undefined"
     />
-  </Drawer>
+  </div>
 </template>

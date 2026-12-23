@@ -190,7 +190,7 @@ describe('业务端工作台摘要', () => {
     start.click();
 
     expect(mocks.push).toHaveBeenCalledWith(
-      '/task/start?definitionId=1761400000000020001',
+      '/workflow/form/start?definitionId=1761400000000020001',
     );
   });
 
