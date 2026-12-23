@@ -23,14 +23,12 @@ describe('移动端发起草稿读写', () => {
 
   it('写入后可读回，删除后返回 undefined', () => {
     writeStartFormDraft(KEY, {
-      designRevision: '12',
       formData: { name: '张三' },
       formVersionId: '7',
       title: '草稿标题',
       updatedAt: 100,
     });
     expect(readStartFormDraft(KEY)).toEqual({
-      designRevision: '12',
       formData: { name: '张三' },
       formVersionId: '7',
       title: '草稿标题',

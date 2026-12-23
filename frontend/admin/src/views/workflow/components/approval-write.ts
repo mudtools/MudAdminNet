@@ -1,5 +1,5 @@
 import type { ID } from '@/api/common';
-import type { WorkflowWriteMeta } from '@/api/workflow/task/model';
+import type { WorkflowWriteMeta } from '@/api/workflow/write-meta';
 
 import {
   createTaskAttemptId,

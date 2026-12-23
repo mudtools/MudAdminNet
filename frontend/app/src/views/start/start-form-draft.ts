@@ -1,10 +1,9 @@
 /**
  * 移动端在线表单发起草稿：仅本地保存标题与表单值，不跨设备同步。
- * 存储键口径与共享端一致：`mud:${namespace}:start:draft:${definitionId}:${formId}`。
+ * 键带 `mud:` 前缀，与共享端（PC）草稿键天然隔离，避免同一浏览器互相覆盖。
  */
 
 export interface StartFormDraft {
-  designRevision?: string;
   formData: Record<string, unknown>;
   /** 草稿写入时的表单精确版本；失配时提示旧版本。 */
   formVersionId?: string;
@@ -48,9 +47,6 @@ export function readStartFormDraft(key: string): StartFormDraft | undefined {
       updatedAt: Number(record.updatedAt ?? 0) || 0,
       ...(typeof record.formVersionId === 'string'
         ? { formVersionId: record.formVersionId }
-        : {}),
-      ...(typeof record.designRevision === 'string'
-        ? { designRevision: record.designRevision }
         : {}),
     };
   } catch {

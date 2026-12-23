@@ -1,5 +1,6 @@
 import type { ID, IDS, PageQuery, PageResult } from '@/api/common';
 
+import type { WorkflowWriteMeta } from '../write-meta';
 import type {
   BackProcessReqData,
   BatchApproveReqData,
@@ -12,20 +13,11 @@ import type {
   StartWorkFlowReqData,
   TaskOperationData,
   TaskOperationType,
-  WorkflowWriteMeta,
 } from './model';
 
 import { runtime } from '@/runtime';
 
-function toWriteConfig(meta?: WorkflowWriteMeta) {
-  if (!meta) return undefined;
-  return {
-    idempotencyKey: meta.idempotencyKey,
-    ...(meta.expectedVersion === undefined
-      ? {}
-      : { expectedVersion: meta.expectedVersion }),
-  };
-}
+import { toWorkflowWriteConfig } from '../write-meta';
 
 export function getStartContext(flowCode: string) {
   return runtime.http.get<FlowStartContextVo>(
@@ -45,7 +37,7 @@ export function startWorkFlow(
     ? runtime.http.post<{
         processInstanceId: string;
         taskId: string;
-      }>('/workflow/task/startWorkFlow', data, toWriteConfig(meta))
+      }>('/workflow/task/startWorkFlow', data, toWorkflowWriteConfig(meta))
     : runtime.http.post<{
         processInstanceId: string;
         taskId: string;
@@ -65,7 +57,7 @@ export function completeTask(
     ? runtime.http.postWithMsg<void>(
         '/workflow/task/completeTask',
         data,
-        toWriteConfig(meta),
+        toWorkflowWriteConfig(meta),
       )
     : runtime.http.postWithMsg<void>('/workflow/task/completeTask', data);
 }
@@ -167,7 +159,7 @@ export function taskOperation(
     ? runtime.http.postWithMsg<void>(
         path,
         taskOperationData,
-        toWriteConfig(meta),
+        toWorkflowWriteConfig(meta),
       )
     : runtime.http.postWithMsg<void>(path, taskOperationData);
 }
@@ -196,7 +188,7 @@ export function backProcess(
     ? runtime.http.postWithMsg<void>(
         '/workflow/task/backProcess',
         data,
-        toWriteConfig(meta),
+        toWorkflowWriteConfig(meta),
       )
     : runtime.http.postWithMsg<void>('/workflow/task/backProcess', data);
 }
@@ -209,7 +201,11 @@ export function backProcess(
 export function claimTask(taskId: ID, meta?: WorkflowWriteMeta) {
   const path = `/workflow/task/claimTask/${taskId}`;
   return meta
-    ? runtime.http.postWithMsg<boolean>(path, undefined, toWriteConfig(meta))
+    ? runtime.http.postWithMsg<boolean>(
+        path,
+        undefined,
+        toWorkflowWriteConfig(meta),
+      )
     : runtime.http.postWithMsg<boolean>(path);
 }
 

@@ -1,7 +1,6 @@
 import type { StartableDefinition } from '../../../core/index.js';
 
 export interface StartDraft {
-  designRevision?: string;
   formData: Record<string, unknown>;
   /** 草稿写入时的表单精确版本；失配时提示「旧版本表单」。 */
   formVersionId?: string;
@@ -44,9 +43,6 @@ export function readStartDraft(key: string): StartDraft | undefined {
       ...(typeof record.formVersionId === 'string'
         ? { formVersionId: record.formVersionId }
         : {}),
-      ...(typeof record.designRevision === 'string'
-        ? { designRevision: record.designRevision }
-        : {}),
     };
   } catch {
     return undefined;
@@ -69,10 +65,7 @@ export function removeStartDraft(key: string): void {
   }
 }
 
-/**
- * 草稿是否过期：只按表单精确版本判定。
- * designRevision 变化不拦截——流程元数据变更不一定影响表单结构。
- */
+/** 草稿是否过期：只按表单精确版本判定；流程元数据变更不影响表单结构，不单独拦截。 */
 export function isStartDraftStale(
   draft: StartDraft,
   currentFormVersionId?: null | string,
