@@ -94,4 +94,96 @@ public sealed class AiChatContractFieldTests(ApiHostFactory factory) : IClassFix
         Assert.False(minimalJson.RootElement.TryGetProperty("reasoningDelta", out _));
         Assert.False(minimalJson.RootElement.TryGetProperty("recommendations", out _));
     }
+
+    /// <summary>
+    /// done 帧与 reply 的新字段名必须与前端契约类型（assistantSeq/completedAt/
+    /// inputTokens/outputTokens/durationMs）逐字一致，且缺省省略，避免旧解析路径误判。
+    /// </summary>
+    [Fact]
+    public void 结束帧元信息字段应与契约夹具同名且缺省省略()
+    {
+        var completedAt = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var chunk = new AiChatStreamChunk("s-1", string.Empty, true, ModelKey: "gpt-test",
+            AssistantSeq: 2, CompletedAt: completedAt, InputTokens: 5, OutputTokens: 6,
+            DurationMs: 1500);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(chunk, JsonOptions()));
+        Assert.True(json.RootElement.GetProperty("done").GetBoolean());
+        Assert.Equal(2, json.RootElement.GetProperty("assistantSeq").GetInt32());
+        Assert.Equal("gpt-test", json.RootElement.GetProperty("modelKey").GetString());
+        Assert.Contains("2026-01-02", json.RootElement.GetProperty("completedAt").GetString());
+        Assert.Equal(5, json.RootElement.GetProperty("inputTokens").GetInt32());
+        Assert.Equal(6, json.RootElement.GetProperty("outputTokens").GetInt32());
+        Assert.Equal(1500, json.RootElement.GetProperty("durationMs").GetInt32());
+
+        // 落库失败/零产出轮次不得伪造这些字段（前端据此隐藏反馈入口）
+        var failed = new AiChatStreamChunk("s-1", "回答", true);
+        using var failedJson = JsonDocument.Parse(JsonSerializer.Serialize(failed, JsonOptions()));
+        Assert.False(failedJson.RootElement.TryGetProperty("assistantSeq", out _));
+        Assert.False(failedJson.RootElement.TryGetProperty("completedAt", out _));
+        Assert.False(failedJson.RootElement.TryGetProperty("inputTokens", out _));
+        Assert.False(failedJson.RootElement.TryGetProperty("outputTokens", out _));
+        Assert.False(failedJson.RootElement.TryGetProperty("durationMs", out _));
+    }
+
+    [Fact]
+    public void 非流式回复元信息字段应与契约夹具同名()
+    {
+        var reply = new AiChatReply("s-1", "回答", "gpt-test", InputTokens: 7, OutputTokens: 8,
+            AssistantSeq: 4, CompletedAt: new DateTime(2026, 2, 3, 4, 5, 6, DateTimeKind.Utc),
+            DurationMs: 900);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(reply, JsonOptions()));
+        Assert.Equal(4, json.RootElement.GetProperty("assistantSeq").GetInt32());
+        Assert.Equal(7, json.RootElement.GetProperty("inputTokens").GetInt32());
+        Assert.Equal(8, json.RootElement.GetProperty("outputTokens").GetInt32());
+        Assert.Equal(900, json.RootElement.GetProperty("durationMs").GetInt32());
+        Assert.Contains("2026-02-03", json.RootElement.GetProperty("completedAt").GetString());
+    }
+
+    /// <summary>反馈请求/回显与管理端 DTO 的 JSON 名与前端 contracts 类型一致。</summary>
+    [Fact]
+    public void 反馈契约字段名应与前端类型一致()
+    {
+        var request = new SetAiTurnFeedbackRequest("bad", ["inaccurate"], "备注");
+        using var requestJson = JsonDocument.Parse(JsonSerializer.Serialize(request, JsonOptions()));
+        Assert.Equal("bad", requestJson.RootElement.GetProperty("rating").GetString());
+        Assert.Equal("inaccurate", requestJson.RootElement.GetProperty("reasonTags")[0].GetString());
+        Assert.Equal("备注", requestJson.RootElement.GetProperty("comment").GetString());
+
+        var history = new AiSessionTurnItem(3, "assistant", "回答", "gpt-test", null,
+            new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Feedback: new AiTurnFeedback("good", [], null, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)));
+        using var historyJson = JsonDocument.Parse(JsonSerializer.Serialize(history, JsonOptions()));
+        var feedback = historyJson.RootElement.GetProperty("feedback");
+        Assert.Equal("good", feedback.GetProperty("rating").GetString());
+        Assert.Equal(0, feedback.GetProperty("reasonTags").GetArrayLength());
+        Assert.Contains("2026-01-02", feedback.GetProperty("updateTime").GetString());
+
+        var overview = new AiFeedbackOverview(7, 10, 0, 0, 0, null, null);
+        using var overviewJson = JsonDocument.Parse(JsonSerializer.Serialize(overview, JsonOptions()));
+        Assert.Equal(7, overviewJson.RootElement.GetProperty("days").GetInt32());
+        Assert.Equal(10, overviewJson.RootElement.GetProperty("totalAssistantTurns").GetInt32());
+        // 分母为 0 的比率缺省省略（前端展示「—」）
+        Assert.False(overviewJson.RootElement.TryGetProperty("likeRate", out _));
+        Assert.False(overviewJson.RootElement.TryGetProperty("feedbackRate", out _));
+
+        var item = new AiFeedbackRecordItem
+        {
+            SessionId = "s-1",
+            Seq = 2,
+            UserId = 1234567890123,
+            Rating = "bad",
+            ReasonTags = ["inaccurate"],
+            ContentSnippet = "摘要",
+            CitationCount = 1,
+            FeedbackTime = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)
+        };
+        using var itemJson = JsonDocument.Parse(JsonSerializer.Serialize(item, JsonOptions()));
+        Assert.Equal("s-1", itemJson.RootElement.GetProperty("sessionId").GetString());
+        Assert.Equal(2, itemJson.RootElement.GetProperty("seq").GetInt32());
+        Assert.Equal("bad", itemJson.RootElement.GetProperty("rating").GetString());
+        Assert.Equal("inaccurate", itemJson.RootElement.GetProperty("reasonTags")[0].GetString());
+        Assert.Equal("摘要", itemJson.RootElement.GetProperty("contentSnippet").GetString());
+        Assert.Equal(1, itemJson.RootElement.GetProperty("citationCount").GetInt32());
+        Assert.Contains("2026-01-02", itemJson.RootElement.GetProperty("feedbackTime").GetString());
+    }
 }
