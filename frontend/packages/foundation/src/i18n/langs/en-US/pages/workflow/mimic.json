@@ -619,7 +619,13 @@
     "onlineDesc": "Use an online form designed in the form center",
     "businessDesc": "Reference a page route and field declaration implemented by the business system",
     "noneDesc": "The flow node has no attached form",
-    "unregisteredRoute": "This route is not registered in the shared manifest, so the runtime cannot enter it. Complete business-side registration first."
+    "unregisteredRoute": "This route is not registered in the shared manifest, so the runtime cannot enter it. Complete business-side registration first.",
+    "reconcileOk": "Business descriptor matches the page fields",
+    "reconcileDriftTitle": "{count} field drift(s) detected",
+    "reconcileHint": "Sync the business page fields and the descriptor declaration.",
+    "reconcileKindAdded": "Field only in descriptor",
+    "reconcileKindMissing": "Page field not declared",
+    "reconcileKindTypeMismatch": "Control or value type mismatch"
   },
   "businessForms": {
     "leave": {

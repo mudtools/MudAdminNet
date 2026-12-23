@@ -24,6 +24,7 @@ import {
   TreeSelect,
 } from 'antdv-next';
 
+import BusinessDescriptorReconcile from '../components/BusinessDescriptorReconcile.vue';
 import { useFlowEditor } from '../composables/use-flow-editor';
 
 defineOptions({ name: 'FlowPropertiesPanel' });
@@ -579,6 +580,7 @@ const formBindingError = computed(() =>
       <span v-if="routeHintText" class="text-xs text-amber-500">
         {{ routeHintText }}
       </span>
+      <BusinessDescriptorReconcile :document="document" />
     </div>
     <div v-else class="text-muted-foreground text-xs">
       {{ $t('pages.workflow.mimic.flowProperties.noForm') }}

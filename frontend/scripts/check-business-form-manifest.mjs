@@ -61,7 +61,11 @@ export function collectManifestFields(source) {
   return rows;
 }
 
-/** 读取示例描述符（填充示例）中的字段与控件类型，作为设计器侧声明样本。 */
+/**
+ * 读取示例描述符（填充示例）中的字段、控件类型与值类型，作为设计器侧声明样本。
+ * 差异判定口径与 core 的 diffBusinessDescriptor 保持一致：
+ * 本门禁做源码字面量的快速校验，管理端运行期对账走 core 纯函数。
+ */
 export function collectExampleFields(source) {
   const sf = ts.createSourceFile('examples.ts', source, ts.ScriptTarget.Latest);
   const names = [];
@@ -136,10 +140,13 @@ export function run({
       } else if (
         declared &&
         described &&
-        declared.controlType !== described.type
+        (declared.controlType !== described.type ||
+          (declared.valueType !== undefined &&
+            described.valueType !== undefined &&
+            declared.valueType !== described.valueType))
       ) {
         drifts.push(
-          `控件不一致：${field} 页面=${declared.controlType} 描述符=${described.type}`,
+          `控件或值类型不一致：${field} 页面=${declared.controlType}${declared.valueType ? `/${declared.valueType}` : ''} 描述符=${described.type}${described.valueType ? `/${described.valueType}` : ''}`,
         );
       }
     }

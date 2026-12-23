@@ -619,7 +619,13 @@
     "onlineDesc": "使用表单中心设计的在线表单",
     "businessDesc": "引用业务系统已实现的页面路由与字段声明",
     "noneDesc": "流程节点不挂接表单",
-    "unregisteredRoute": "该路由未在共享清单登记，运行时将无法进入；请先完成业务端注册"
+    "unregisteredRoute": "该路由未在共享清单登记，运行时将无法进入；请先完成业务端注册",
+    "reconcileOk": "字段对账一致",
+    "reconcileDriftTitle": "发现 {count} 处字段漂移",
+    "reconcileHint": "请同步业务页面字段与描述符声明。",
+    "reconcileKindAdded": "描述符多出字段",
+    "reconcileKindMissing": "页面新增字段未声明",
+    "reconcileKindTypeMismatch": "控件或值类型不一致"
   },
   "businessForms": {
     "leave": {
