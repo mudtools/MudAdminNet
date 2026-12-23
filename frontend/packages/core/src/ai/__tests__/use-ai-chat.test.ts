@@ -1,3 +1,5 @@
+import type { AiContextUsage } from '@mud/contracts/ai';
+
 import type { AiApi } from '../client';
 
 import { watch } from 'vue';
@@ -109,6 +111,7 @@ describe('useAiChat', () => {
     mocks.confirmAction.mockReset();
     mocks.cancelAction.mockReset();
     mocks.logout.mockReset();
+    vi.mocked(api.contextUsage).mockReset().mockResolvedValue(null);
   });
 
   it('发送时每轮只提交一条 user 消息并累积增量', async () => {
@@ -946,5 +949,63 @@ describe('useAiChat', () => {
     expect(assistant?.stopped).toBe(true);
     expect(assistant?.seq).toBeUndefined();
     expect(assistant?.completedAt).toBeUndefined();
+  });
+
+  it('切换会话后旧会话迟到的用量响应不得覆盖新会话用量', async () => {
+    const pending = new Map<string, (value: AiContextUsage) => void>();
+    vi.mocked(api.contextUsage).mockImplementation(
+      (id: string) =>
+        new Promise<AiContextUsage>((resolve) => {
+          pending.set(id, resolve);
+        }),
+    );
+
+    const chat = useAiChat(deps);
+    chat.openSession('s-old', 'm1', []);
+    const oldLoad = chat.loadContextUsage();
+    chat.openSession('s-new', 'm1', []);
+    const newLoad = chat.loadContextUsage();
+
+    pending.get('s-new')?.({ percent: 0.2 } as AiContextUsage);
+    await newLoad;
+    expect(chat.contextUsage.value?.percent).toBe(0.2);
+
+    pending.get('s-old')?.({ percent: 0.9 } as AiContextUsage);
+    await oldLoad;
+    expect(chat.contextUsage.value?.percent).toBe(0.2);
+  });
+
+  it('同一会话并发加载时旧序号请求的迟到成功或失败均不覆盖新结果', async () => {
+    const deferreds: Array<{
+      reject: (reason: unknown) => void;
+      resolve: (value: AiContextUsage) => void;
+    }> = [];
+    vi.mocked(api.contextUsage).mockImplementation(
+      () =>
+        new Promise<AiContextUsage>((resolve, reject) => {
+          deferreds.push({ resolve, reject });
+        }),
+    );
+
+    const chat = useAiChat(deps);
+    chat.openSession('s-1', 'm1', []);
+    const first = chat.loadContextUsage();
+    const second = chat.loadContextUsage();
+
+    deferreds[1]?.resolve({ percent: 0.4 } as AiContextUsage);
+    await second;
+    expect(chat.contextUsage.value?.percent).toBe(0.4);
+
+    deferreds[0]?.resolve({ percent: 0.95 } as AiContextUsage);
+    await first;
+    expect(chat.contextUsage.value?.percent).toBe(0.4);
+
+    const third = chat.loadContextUsage();
+    const fourth = chat.loadContextUsage();
+    deferreds[3]?.resolve({ percent: 0.5 } as AiContextUsage);
+    await fourth;
+    deferreds[2]?.reject(new Error('network'));
+    await third;
+    expect(chat.contextUsage.value?.percent).toBe(0.5);
   });
 });

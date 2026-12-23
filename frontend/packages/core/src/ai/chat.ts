@@ -160,6 +160,7 @@ export function useAiChat(deps: AiChatDeps) {
   const recommendedQuestions = ref<string[]>([]);
   /** 会话上下文用量（服务端裁剪口径；空表示尚未加载或会话不存在）。 */
   const contextUsage = ref<AiContextUsage | null>(null);
+  let contextUsageRequestSeq = 0;
   let controller: AbortController | null = null;
   /** 切换 Agent/会话时使旧流的迟到帧失效，避免把旧引用或旧 Agent 写回新上下文。 */
   let requestGeneration = 0;
@@ -468,17 +469,35 @@ export function useAiChat(deps: AiChatDeps) {
     return assistant.content.length > 0 || !assistant.error;
   }
 
+  function clearContextUsage() {
+    contextUsageRequestSeq += 1;
+    contextUsage.value = null;
+  }
+
   /** 加载当前会话的上下文用量（推荐在每轮结束后与打开会话时调用）。 */
   async function loadContextUsage() {
-    if (!sessionId.value) {
+    const targetSessionId = sessionId.value;
+    const seq = ++contextUsageRequestSeq;
+    if (!targetSessionId) {
       contextUsage.value = null;
       return null;
     }
     try {
-      contextUsage.value = await api.contextUsage(sessionId.value);
+      const usage = await api.contextUsage(targetSessionId);
+      if (
+        seq === contextUsageRequestSeq &&
+        sessionId.value === targetSessionId
+      ) {
+        contextUsage.value = usage;
+      }
     } catch {
-      // 用量是旁路可观测信息：失败不影响对话
-      contextUsage.value = null;
+      // 用量是旁路可观测信息：失败不影响对话，且不得覆盖更新请求的迟到结果
+      if (
+        seq === contextUsageRequestSeq &&
+        sessionId.value === targetSessionId
+      ) {
+        contextUsage.value = null;
+      }
     }
     return contextUsage.value;
   }
@@ -565,7 +584,7 @@ export function useAiChat(deps: AiChatDeps) {
     controller?.abort();
     controller = null;
     resetRecommendations();
-    contextUsage.value = null;
+    clearContextUsage();
     streaming.value = false;
     messages.value = [];
     error.value = '';
@@ -615,7 +634,7 @@ export function useAiChat(deps: AiChatDeps) {
     controller?.abort();
     controller = null;
     resetRecommendations();
-    contextUsage.value = null;
+    clearContextUsage();
     streaming.value = false;
     messages.value = bubbles;
     sessionId.value = id;
@@ -673,7 +692,7 @@ export function useAiChat(deps: AiChatDeps) {
     controller?.abort();
     controller = null;
     resetRecommendations();
-    contextUsage.value = null;
+    clearContextUsage();
     streaming.value = false;
     knowledgeBaseId.value = next;
     agentId.value = null;
@@ -708,7 +727,7 @@ export function useAiChat(deps: AiChatDeps) {
     controller?.abort();
     controller = null;
     resetRecommendations();
-    contextUsage.value = null;
+    clearContextUsage();
     streaming.value = false;
     agentId.value = next;
     // 切换智能体即离开知识库作用域：两个作用域同时存在会被服务端拒绝
