@@ -35,7 +35,7 @@ export interface AiBubbleDetailRow {
 }
 
 /**
- * 移动端气泡元信息与「消息详情」的计算（FR-5 / FR-5.3）。
+ * 移动端气泡元信息与「消息详情」的计算。
  * 全部为纯函数 + 一个「最后一轮助手」标记，模板与弹层共用，避免重复实现。
  */
 export function createAiBubbleMeta(deps: AiBubbleMetaDeps) {

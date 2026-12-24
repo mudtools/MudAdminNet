@@ -54,7 +54,7 @@ export function useAdminAiPlatform(): AiDialogPlatform {
         ? parts.join(' · ')
         : t('pages.ai-quota.myQuotaUnlimited');
     },
-    // 采样覆盖是调试能力：仅管理端开放（PRD-23 G3）
+    // 采样覆盖是调试能力：仅管理端开放
     debugSampling: true,
     onUnauthorized: () => runtime.handleUnauthorized(),
     // 管理端保留原有的阻塞式确认弹窗；共享视图只拿到 Promise<boolean>

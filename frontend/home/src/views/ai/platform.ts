@@ -82,7 +82,7 @@ export function useBizAiPlatform(): AiDialogPlatform {
         : $t('pages.ai-quota.myQuotaUnlimited');
     },
     onUnauthorized: () => runtime.handleUnauthorized(),
-    // 业务端与全局弹窗一致：统一样式、危险色与自定义按钮文案（PRD-08 §6.4）
+    // 业务端与全局弹窗一致：统一样式、危险色与自定义按钮文案
     confirm: (options) =>
       new Promise<boolean>((resolve) => {
         Modal.confirm({
@@ -134,7 +134,7 @@ export function useBizAiPlatform(): AiDialogPlatform {
     downloadCitation,
     // 生成文档后跳「我的文档」，形成保存 → 查看的闭环
     openDocumentCenter: () => void router.push('/document/mine'),
-    // 无原文读取权限时只展示引用片段，不提供跳转定位与内嵌查看（需求 06 FR-4 口径）
+    // 无原文读取权限时只展示引用片段，不提供跳转定位与内嵌查看
     ...(canReadKnowledge() ? { loadCitationBlob, openCitationSource } : {}),
   };
 }

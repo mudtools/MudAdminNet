@@ -7,7 +7,7 @@ import { Icon } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
 
 /**
- * 单条气泡的操作区（FR-1/FR-3/FR-4）：复制 / 编辑 / 赞 / 踩 / 更多。
+ * 单条气泡的操作区：复制 / 编辑 / 赞 / 踩 / 更多。
  * 纯展示 + 事件上抛，状态由父级与 use-ai-chat-panels 持有。
  */
 const props = defineProps<{
@@ -26,7 +26,7 @@ const props = defineProps<{
   menuOpen: boolean;
   /** 已提交反馈的评级；null 表示未反馈 */
   rating: 'bad' | 'good' | null;
-  /** 注册触发按钮元素，供浮层关闭后焦点回归（FR-9.2） */
+  /** 注册触发按钮元素，供浮层关闭后焦点回归 */
   registerTrigger: (key: string, el: unknown) => void;
 }>();
 

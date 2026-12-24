@@ -26,7 +26,7 @@ import { Button, Popover, Select, Tag } from 'antdv-next';
 import SamplingOverridePopover from './sampling-override-popover.vue';
 
 /**
- * 对话头部（PRD-08 §6.1 信息分层）：
+ * 对话头部（信息分层）：
  * - 单行：作用域图标 + 标题 + 状态标签（仅检索本库 / 已降级）+ 智能体与模型选择
  *   + 右侧低频入口（窄屏「历史」/「详情」/「更多」），窄屏自动换行；
  * - 次级：上下文条数、活跃窗口、工具数、今日额度收进「详情」Popover，默认不可见；
@@ -43,7 +43,7 @@ const props = withDefaults(
     /** 是否有模型治理权限：工具数属运维信息，仅管理端可见 */
     canManageModels?: boolean;
     config?: AiRuntimeInfo;
-    /** 参数调试仅管理端注入（PRD-23 G3），默认不出现在头部 */
+    /** 参数调试仅管理端注入，默认不出现在头部 */
     debugSampling?: boolean;
     degradedFrom: string;
     /** 服务端回显的本轮生效采样参数，供参数调试面板核对覆盖是否被采纳 */

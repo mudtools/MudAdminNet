@@ -55,7 +55,7 @@ export interface SelectorPage<T extends SelectorItem = SelectorItem> {
 /**
  * 数据源契约。
  *
- * `resolve` 必填而非可选：只给 ID 也能显示名称是 P0 需求，
+ * `resolve` 必填而非可选：只给 ID 也能显示名称是基础需求，
  * 允许省略会让实现方漏掉水合并静默地把 ID 显示给用户。
  * 确实没有批量查询能力的数据源，需显式声明 `capabilities.resolve = false`，
  * 此时 `resolve` 应抛出 `SelectorUnsupportedError`，UI 渲染“无法解析”而不是 ID。

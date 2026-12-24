@@ -4,7 +4,7 @@ import type {
 } from '@/api/ai/knowledge/model';
 
 /**
- * 元数据过滤条件构造（PRD-20 F5.3）：把手写 JSON 升级为「字段下拉（来自库级 schema）
+ * 元数据过滤条件构造：把手写 JSON 升级为「字段下拉（来自库级 schema）
  * → 操作符下拉 → 值输入」的结构化条件组，并在提交前本地校验，避免静默忽略非法条件。
  * 纯函数、无组件依赖，配套单测见 __tests__/metadata-filter.test.ts。
  */

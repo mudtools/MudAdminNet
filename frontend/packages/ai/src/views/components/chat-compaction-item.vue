@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 import { DownOutlined, ScissorOutlined, UpOutlined } from '@antdv-next/icons';
 
 /**
- * 压缩记录时间线条目（PRD-23 T4）：
+ * 压缩记录时间线条目：
  * 会话上下文超过预算时，服务端把较早轮次折叠为摘要；此处按轮次位置展示
  * 「第 N 轮前的内容已压缩为摘要」，展开可见摘要原文，避免用户误以为历史丢失。
  */

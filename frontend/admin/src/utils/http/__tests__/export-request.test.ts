@@ -73,7 +73,7 @@ function lastFinalUrl(): string {
 }
 
 /**
- * 请求层用例（方案 §1.4 缺口 1 / §14.1）：
+ * 请求层用例：
  * "序列化函数输出正确" ≠ "导出请求真的带上 query"。这里经真实 alova + @alova/adapter-axios
  * 把配置交给假 axios，再用 axios 自己的 URL 构建规则断言最终地址；
  * alova/适配器升级导致筛选丢失会立刻红。

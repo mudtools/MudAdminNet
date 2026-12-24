@@ -311,7 +311,7 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
       if (!ok) return;
     }
     activeTab.value = 'release';
-    // F2：进入发布设置后若未预检/预检过期，自动补一次预检，避免静默禁用。
+    // 进入发布设置后若未预检/预检过期，自动补一次预检，避免静默禁用。
     await nextTick();
     releasePanel.value?.autoValidate();
   }

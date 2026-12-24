@@ -11,13 +11,13 @@ import {
 } from '@mud/contracts/ai';
 
 /**
- * 点踩原因浮层（FR-3）：本地只维护草稿，落库由父级统一提交。
+ * 点踩原因浮层：本地只维护草稿，落库由父级统一提交。
  * 打开即聚焦第一个原因标签，Esc / 点击外部由父级的全局监听关闭。
  */
 const props = withDefaults(
   defineProps<{
     initialComment?: string;
-    /** 再次编辑已有反馈时的初始选中（FR-3.4） */
+    /** 再次编辑已有反馈时的初始选中 */
     initialTags?: string[];
     maxLength?: number;
     maxTags?: number;

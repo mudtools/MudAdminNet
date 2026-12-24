@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
       </div>
     </Spin>
 
-    <!-- PDF 引用定位：单页跳页 + 命中框（FR-2.14） -->
+    <!-- PDF 引用定位：单页跳页 + 命中框 -->
     <div
       v-else-if="contentMode === 'pdf-focus'"
       class="flex min-h-0 flex-1 flex-col gap-3"

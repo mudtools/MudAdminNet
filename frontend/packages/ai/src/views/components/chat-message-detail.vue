@@ -6,7 +6,7 @@ import { CloseOutlined } from '@antdv-next/icons';
 
 import { useChatMessageMeta } from './chat-message-meta';
 
-/** 消息详情浮层（FR-5.3）：完整时间、Token、耗时、降级与采样参数 */
+/** 消息详情浮层：完整时间、Token、耗时、降级与采样参数 */
 const props = defineProps<{
   debugSampling?: boolean;
   effectiveParameters?: AiAgentModelParameters | null;

@@ -166,7 +166,7 @@ async function loadTimeline() {
 }
 
 /**
- * 增量拉取（FR-F.3）：仅当基准运行仍在执行时按 seq 增量续拉，避免整表重取。
+ * 增量拉取：仅当基准运行仍在执行时按 seq 增量续拉，避免整表重取。
  */
 function startPollingIfNeeded() {
   stopPolling();

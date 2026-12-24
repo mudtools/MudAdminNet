@@ -29,7 +29,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
 }>();
 
-/** 来源信息：文档编码缺失时不占位（FR-4.1） */
+/** 来源信息：文档编码缺失时不占位 */
 const metaText = computed(() => {
   const citation = props.citation;
   if (!citation) {

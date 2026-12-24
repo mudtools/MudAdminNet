@@ -323,7 +323,7 @@
   transform: scaleY(-1);
 }
 
-/* 元信息行（FR-5）：小字、无背景块；有详情时可点击 */
+/* 元信息行：小字、无背景块；有详情时可点击 */
 .ai-bubble__meta-row {
   display: flex;
   justify-content: flex-start;

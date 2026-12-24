@@ -136,7 +136,7 @@ export function useAiChat(deps: AiChatDeps) {
   /** 本轮实际服务的模型标识（流式首帧回传；未降级时与所选一致） */
   const activeModelKey = ref<string>('');
   /**
-   * 本轮临时采样覆盖（PRD-23 G3）：仅当轮生效、不落库，一轮结束后自动清空；
+   * 本轮临时采样覆盖：仅当轮生效、不落库，一轮结束后自动清空；
    * 页面调试入口通过 setSamplingOverride 注入。
    */
   const samplingOverride = ref<AiSamplingOverride | null>(null);
@@ -151,7 +151,7 @@ export function useAiChat(deps: AiChatDeps) {
    * 供状态条展示「检索中（第 N 轮）」，不暴露内部工具入参。
    */
   let retrievalRound = 0;
-  /** 文档生成提案（M4 提议 + 确认）：流式 pendingAction 帧下发，确认/取消后清空 */
+  /** 文档生成提案（提议 + 确认）：流式 pendingAction 帧下发，确认/取消后清空 */
   const pendingAction = ref<AiPendingAction | null>(null);
   /** 提案确认/取消进行中（防重复点击） */
   const pendingActionBusy = ref(false);
@@ -295,7 +295,7 @@ export function useAiChat(deps: AiChatDeps) {
               assistant.citations = chunk.citations?.length
                 ? dedupeAiChatCitations(chunk.citations)
                 : [];
-              // PRD-33 FR-2：done 帧携带本轮落库后的轮次元信息（seq/耗时/token），
+              //    ：done 帧携带本轮落库后的轮次元信息（seq/耗时/token），
               // 失败与用户中止不会走到这里，天然不带反馈入口。
               if (typeof chunk.assistantSeq === 'number') {
                 assistant.seq = chunk.assistantSeq;
@@ -320,7 +320,7 @@ export function useAiChat(deps: AiChatDeps) {
                 assistant.degradedFrom = degradedFrom.value;
               }
             }
-            // 文档生成提案：模型只提议，等待用户确认后才写入（M4）
+            // 文档生成提案：模型只提议，等待用户确认后才写入
             if (chunk.pendingAction) {
               pendingAction.value = chunk.pendingAction;
             }
@@ -377,7 +377,7 @@ export function useAiChat(deps: AiChatDeps) {
             if (chunk.recommendations?.length && recommendationEnabled.value) {
               recommendedQuestions.value = chunk.recommendations;
             }
-            // 引用重写终帧（PRD-20 F5.1）：服务端已把 [ID:n] 替换为正式引用标记，
+            // 引用重写终帧：服务端已把 [ID:n] 替换为正式引用标记，
             // 必须整体替换而非追加，否则流式增量会与重写后的文本重复；
             // 空 delta（如紧随后的 done 帧）不得清空已重写的正文。
             if (chunk.phase === 'answer_final') {
@@ -388,7 +388,7 @@ export function useAiChat(deps: AiChatDeps) {
               assistant.content += chunk.delta ?? '';
             }
           } else if (event.event === 'citations') {
-            // 引用补帧（FR-E.1）：正文与重写帧之后下发，仅刷新引用面板；
+            // 引用补帧：正文与重写帧之后下发，仅刷新引用面板；
             // delta 恒为空，不参与正文拼接。仍按 chunkId 去重，兼容重复补帧。
             const frame = JSON.parse(event.data) as AiChatCitationsFrame;
             if (frame.sessionId) {
@@ -787,7 +787,7 @@ export function useAiChat(deps: AiChatDeps) {
     }
   }
 
-  /** 取消文档提案（M4）：已取消视为成功；失败抛出可读错误由视图提示。 */
+  /** 取消文档提案：已取消视为成功；失败抛出可读错误由视图提示。 */
   async function cancelPendingAction(): Promise<boolean> {
     const action = pendingAction.value;
     if (!action || pendingActionBusy.value) {

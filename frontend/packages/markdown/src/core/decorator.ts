@@ -166,7 +166,7 @@ function restoreCitationButtons(root: HTMLElement) {
 }
 
 /**
- * 把正文中的 [k] 标记替换为引用角标（PRD-32 FR-1.1~1.6）。
+ * 把正文中的 [k] 标记替换为引用角标。
  *
  * 约束：只处理纯文本节点（跳过 a/code/pre）；只识别 1..citationCount 的编号，
  * 越界保持原样；重复调用先还原旧角标再重建，因此流式重绘与 citations 补帧都幂等。

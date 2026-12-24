@@ -79,7 +79,7 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
             return;
           }
           if (!binding.formVersionId) {
-            // 非 blocking：目录未就绪保持 undefined，由 onlineVersionWarning 提示补选精确版本（D9）。
+            // 非 blocking：目录未就绪保持 undefined，由 onlineVersionWarning 提示补选精确版本。
             // 只有「就绪且为空」才是 []，避免把未就绪误判成空目录而报字段未声明。
             fieldDescriptors.value = undefined;
             return;
@@ -116,7 +116,7 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
   );
 
   /**
-   * 模式切换 / 撤销 / 草稿恢复后的残留清理（I2/I3）：
+   * 模式切换 / 撤销 / 草稿恢复后的残留清理：
    * formBinding 不再是 BUSINESS 而 startExt 仍带描述符时直接修正当前态；
    * 不产生历史记录，避免污染撤销栈。
    */

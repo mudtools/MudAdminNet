@@ -14,7 +14,7 @@ import { Spin } from 'antdv-next';
 import { buildStatusEntries } from './chat-status';
 
 /**
- * 消息区状态条（PRD-08 §6.3）：
+ * 消息区状态条：
  * 错误、一次性提示与处理阶段合并为一条，默认只显示最高优先级的一条，
  * 需要时展开查看全部阶段，避免多条横幅把消息区挤成窄缝。
  */
