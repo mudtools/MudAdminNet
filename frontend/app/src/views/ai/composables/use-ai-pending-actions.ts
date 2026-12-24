@@ -70,7 +70,7 @@ export function useAiPendingActions(
     }
     const kind = pendingActionKind(action);
     try {
-      // 编排挂起（runId 非空）：卡片已渲染表单/审批动作，统一走恢复端点（FR-B.2/B.3）
+      // 编排挂起（runId 非空）：卡片已渲染表单/审批动作，统一走恢复端点
       if (action.runId != null) {
         const result = await chat.submitWaitingAction(
           payload ?? { approved: true },

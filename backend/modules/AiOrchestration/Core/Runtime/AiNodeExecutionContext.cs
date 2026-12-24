@@ -72,7 +72,7 @@ public sealed class AiNodeExecutionContext(
     public IReadOnlyList<AiNodeAttachmentRef>? Attachments => Run.Attachments;
 
     /// <summary>
-    /// inputMap 别名视图（FR-A.4）：仅本节点可见，模板可用 <c>{{别名.字段}}</c> 引用指定上游输出；
+    /// inputMap 别名视图：仅本节点可见，模板可用 <c>{{别名.字段}}</c> 引用指定上游输出；
     /// 未声明或上游无输出时为空表。
     /// </summary>
     public IReadOnlyDictionary<string, AiNodeOutput> UpstreamInputs { get; } = BuildAliasOutputs(node, canvas);

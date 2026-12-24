@@ -108,7 +108,7 @@ public sealed partial class AiAgentRuntime(
                 Log.LogLeaseReclaimed(logger, reclaimed);
             }
 
-            // 编排运行同口径回收（FR-B.5）：执行端失联留下的 Running 租约过期即归位 Failed。
+            // 编排运行同口径回收：执行端失联留下的 Running 租约过期即归位 Failed。
             // 编排没有「回 Pending 自动重跑」语义（重跑会重复写副作用），只保留已完成输出并告警。
             var workflowRuns = reclaimScope.ServiceProvider.GetRequiredService<IAiWorkflowRunStore>();
             foreach (var expiredRun in await workflowRuns.ListExpiredRunningAsync(now, MaxReclaimBatch, ct))
@@ -119,7 +119,7 @@ public sealed partial class AiAgentRuntime(
                 }
 
                 if (await workflowRuns.CompleteAsync(expiredRun.Id, AiWorkflowRunStatuses.Failed,
-                        AiOrchestrationRunCodes.LeaseExpired, "编排运行租约过期，执行端失联（FR-B.5）",
+                        AiOrchestrationRunCodes.LeaseExpired, "编排运行租约过期，执行端失联",
                         expiredRun.UsedNodes, expiredRun.UsedTokens, null, now, ct))
                 {
                     Log.LogOrchestrationLeaseReclaimed(logger, expiredRun.Id);
@@ -198,7 +198,7 @@ public sealed partial class AiAgentRuntime(
         public static partial void LogLeaseReclaimed(ILogger logger, int count);
 
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "编排运行 {RunId} 租约过期且执行端失联，已归位 Failed（FR-B.5）")]
+            Message = "编排运行 {RunId} 租约过期且执行端失联，已归位 Failed")]
         public static partial void LogOrchestrationLeaseReclaimed(ILogger logger, long runId);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "自动运行 {RunId} 执行异常（该记录保持原状待回收）")]

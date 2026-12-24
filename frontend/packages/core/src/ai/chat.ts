@@ -156,7 +156,7 @@ export function useAiChat(deps: AiChatDeps) {
   /** 提案确认/取消进行中（防重复点击） */
   const pendingActionBusy = ref(false);
   /**
-   * 编排挂起表单草稿（FR-B.2 `user_fillup`）：由待办卡片写入，
+   * 编排挂起表单草稿（`user_fillup`）：由待办卡片写入，
    * 提交时作为 `runs/{runId}/resume` 的 payload。
    */
   const waitingDraft = ref<Record<string, unknown>>({});
@@ -183,7 +183,7 @@ export function useAiChat(deps: AiChatDeps) {
 
   const canSend = computed(() => !streaming.value);
 
-  /** 当前挂起是否来自编排运行（runId 非空即走 `runs/{runId}/resume`，FR-B.2） */
+  /** 当前挂起是否来自编排运行（runId 非空即走 `runs/{runId}/resume`） */
   const waitingRunId = computed<AiChatId | null>(
     () => pendingAction.value?.runId ?? null,
   );
@@ -436,7 +436,7 @@ export function useAiChat(deps: AiChatDeps) {
         }
       } else {
         assistant.error = resolveTransportError(caught);
-        // 传输中断时若服务端已挂起编排运行，按 runId 拉回快照重渲染待办卡片（FR-B.2）
+        // 传输中断时若服务端已挂起编排运行，按 runId 拉回快照重渲染待办卡片
         if (
           pendingAction.value?.runId !== null &&
           pendingAction.value?.runId !== undefined
@@ -683,7 +683,7 @@ export function useAiChat(deps: AiChatDeps) {
     // 切换会话即丢弃上一会话的未确认提案卡片（提案仍可在有效期内用原入口确认）
     pendingAction.value = null;
     waitingDraft.value = {};
-    // 断线重连：若该会话存在 WaitingForUser 运行，按 runId 拉快照重渲染待办卡片（FR-B.2）。
+    // 断线重连：若该会话存在 WaitingForUser 运行，按 runId 拉快照重渲染待办卡片。
     // 本地内存态仅作即时展示，唯一真相始终是服务端快照。
     void restoreWaitingAction();
   }
@@ -794,7 +794,7 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
-   * 恢复编排挂起（FR-B.2/B.3）：先按 runId 拉服务端快照取 runKey，再显式提交；
+   * 恢复编排挂起：先按 runId 拉服务端快照取 runKey，再显式提交；
    * runKey 不落本地，避免断线重连后依赖过期内存态。CAS 未获取执行权时卡片同步收起。
    */
   async function submitWaitingAction(
@@ -844,7 +844,7 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
-   * 按当前会话拉取最近 `WaitingForUser` 运行并重渲染待办卡片（FR-B.2）。
+   * 按当前会话拉取最近 `WaitingForUser` 运行并重渲染待办卡片。
    * 无挂起、端点不可用或请求失败时静默返回 null，不影响对话主链。
    */
   async function restoreWaitingAction() {
@@ -881,7 +881,7 @@ export function useAiChat(deps: AiChatDeps) {
   /**
    * 确认 AI 提案：成功后返回执行结果（文档提案 billCode 为文档 id），失败抛出可读错误由视图提示。
    * 提案已处理/已过期时服务端会拒绝，本地同步清空卡片。
-   * 编排挂起（runId 非空）走恢复端点：填表提交草稿，审批提交通过结论（FR-B.2/B.3）。
+   * 编排挂起（runId 非空）走恢复端点：填表提交草稿，审批提交通过结论。
    */
   async function confirmPendingAction(): Promise<AiToolActionResult | null> {
     const action = pendingAction.value;
@@ -912,7 +912,7 @@ export function useAiChat(deps: AiChatDeps) {
       return false;
     }
     // 编排挂起无独立取消端点：审批类提交驳回结论继续运行；填表类仅本地收起卡片，
-    // 运行保持挂起，可经断线重连再次取回（禁止超时自动继续，FR-B.2）。
+    // 运行保持挂起，可经断线重连再次取回（禁止超时自动继续）。
     if (action.runId !== null && action.runId !== undefined) {
       if (action.actionKind === 'user_fillup') {
         pendingAction.value = null;

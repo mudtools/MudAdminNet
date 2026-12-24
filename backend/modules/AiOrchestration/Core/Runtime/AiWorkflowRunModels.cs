@@ -65,7 +65,7 @@ public static class AiOrchestrationRunCodes
     /// <summary>结构化输出经有界修复重试后仍不符合 schema。</summary>
     public const string StructuredOutputInvalid = "STRUCTURED_OUTPUT_INVALID";
 
-    /// <summary>运行租约过期被后台回收（执行端失联，FR-B.5）。</summary>
+    /// <summary>运行租约过期被后台回收（执行端失联）。</summary>
     public const string LeaseExpired = "LEASE_EXPIRED";
 
     /// <summary>预算越限类错误码：这些错误保留已完成节点输出并收敛为 NeedsAttention。</summary>
@@ -157,7 +157,7 @@ public sealed record AiWorkflowRunContext(
     public IAiRunObserver? Observer { get; set; }
 
     /// <summary>
-    /// 续跑恢复的挂起明细（FR-B.2/B.4）：仅续跑运行非空，调度器在清除画布待办前捕获，
+    /// 续跑恢复的挂起明细：仅续跑运行非空，调度器在清除画布待办前捕获，
     /// 供被挂起节点在恢复执行时读取提案主键等明细（画布上的 PendingSuspend 已清空）。
     /// </summary>
     public AiNodeSuspend? ResumeSuspend { get; set; }
@@ -210,7 +210,7 @@ public sealed record AiWorkflowRunResume(string NodeId, JsonElement Payload, AiC
 public interface IAiRunObserver
 {
     /// <summary>
-    /// 是否消费节点增量帧（FR-G.1）：仅展示型观察者（SSE）为 true；持久化型/离线为 false，
+    /// 是否消费节点增量帧：仅展示型观察者（SSE）为 true；持久化型/离线为 false，
     /// 调度器据此判定是否启用延迟流式，避免非交互链路误走流式端口。
     /// </summary>
     bool AcceptsStreaming => false;

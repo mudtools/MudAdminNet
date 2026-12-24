@@ -6,7 +6,7 @@ import { computed, reactive } from 'vue';
 import { Button, Tag } from 'antdv-next';
 
 /**
- * 编排挂起待办卡片（FR-B.2）：graph 运行在 UserFillUp / Approval / 工具审批节点挂起时，
+ * 编排挂起待办卡片：graph 运行在 UserFillUp / Approval / 工具审批节点挂起时，
  * 由 SSE `phase=waiting_user` 帧或断线重连快照渲染。确认/驳回统一走
  * `POST ai/orchestration/runs/{runId}/resume`，绝不调用 config 链路的工具确认端点。
  */

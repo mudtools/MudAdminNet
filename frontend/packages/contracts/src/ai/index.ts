@@ -312,7 +312,7 @@ export interface AiPendingAction {
   /** 卡片渲染数据（JSON 字符串）：流程名、字段值与出处对照、动作、意见等 */
   detailsJson?: null | string;
   /**
-   * 所属编排运行 id（仅 graph 挂起帧携带，FR-B.2）；交互链路的工具确认动作恒为 null。
+   * 所属编排运行 id（仅 graph 挂起帧携带）；交互链路的工具确认动作恒为 null。
    * 非空即表示该提案由编排挂起产生，确认/驳回必须走 `runs/{runId}/resume`。
    */
   runId?: AiChatId | null;

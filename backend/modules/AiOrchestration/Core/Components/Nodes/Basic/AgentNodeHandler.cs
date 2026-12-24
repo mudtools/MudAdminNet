@@ -23,7 +23,7 @@ public sealed class AgentNodeHandler : IAiNodeHandler
             ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed, "Agent 节点缺少 modelKey");
 
         // 恢复执行：挂起必由写动作提案引起（BuildSuspend 仅此时产生），确认后按提案主键幂等执行一次；
-        // 重放多轮 ReAct 会二次生成提案并重复工具副作用，禁止（FR-B.4）。
+        // 重放多轮 ReAct 会二次生成提案并重复工具副作用，禁止。
         if (context.ResumePayload is { } payload)
         {
             if (!IsConfirmed(payload))

@@ -57,7 +57,7 @@ public sealed partial class AiWorkflowRunner
         IReadOnlyDictionary<string, IReadOnlyList<AiCompiledEdge>> Outgoing,
         string EntryId,
         IReadOnlyList<AiCompiledNode> Exits,
-        /// <summary>宏级 failFast：为 false 时子节点失败只记 failedNodes 并剪枝，不整体快速失败（FR-A.12）。</summary>
+        /// <summary>宏级 failFast：为 false 时子节点失败只记 failedNodes 并剪枝，不整体快速失败。</summary>
         bool FailFast);
 
     private async Task<InFlightOutcome> RunMacroAsync(

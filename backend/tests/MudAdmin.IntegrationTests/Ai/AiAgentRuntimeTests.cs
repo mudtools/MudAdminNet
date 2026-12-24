@@ -121,7 +121,7 @@ public sealed class AiAgentRuntimeTests
         Assert.Equal(SysAiAgentRun.StatusPending, (await store.FindByIdAsync(1))!.Status);
     }
 
-    /// <summary>过期 Running 编排运行回收：归位 Failed(LEASE_EXPIRED)，不回 Pending、不重跑（FR-B.5）。</summary>
+    /// <summary>过期 Running 编排运行回收：归位 Failed(LEASE_EXPIRED)，不回 Pending、不重跑。</summary>
     [Fact]
     public async Task 过期_Running_编排运行应归位_租约过期失败()
     {

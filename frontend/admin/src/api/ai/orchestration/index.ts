@@ -33,7 +33,7 @@ export function aiOrchestrationCompile(dsl: AiWorkflowDsl) {
 }
 
 /**
- * 会话维度「我的运行」时间线（交互链路 graph 运行列表，FR-B.2）。
+ * 会话维度「我的运行」时间线（交互链路 graph 运行列表）。
  * sessionId 为空时后端返回空列表而非报错。
  */
 export function aiOrchestrationRuns(sessionId: string, limit?: number) {

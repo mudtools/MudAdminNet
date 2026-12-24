@@ -96,7 +96,7 @@ public static class AiReplayPorts
         public Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
             CancellationToken ct = default)
         {
-            // 回放不触发任何对外/写副作用：提案一律按已确认的冻结口径跳过（FR-F.5）
+            // 回放不触发任何对外/写副作用：提案一律按已确认的冻结口径跳过
             return offlineTools
                 ? Task.FromResult(new AiToolInvokeResult(FrozenToolSkipContent))
                 : inner.ConfirmAsync(proposalId, call, ct);

@@ -98,7 +98,7 @@ public sealed partial class AiWorkflowRunner
         canvas.Attachments = request.Attachments;
         canvas.ErrorCode = null;
         // 续跑目标可能是宏内子节点（宏节点是检查点载体）：先取出挂起明细指向的真实节点，再清除待办。
-        // 明细本身留在运行上下文：被挂起节点恢复执行时要按提案主键幂等确认（FR-B.4），此时画布已无待办可查。
+        // 明细本身留在运行上下文：被挂起节点恢复执行时要按提案主键幂等确认，此时画布已无待办可查。
         var resumeTargetNodeId = canvas.PendingSuspend?.NodeId;
         run.ResumeSuspend = canvas.PendingSuspend;
         canvas.PendingSuspend = null;
@@ -655,7 +655,7 @@ public sealed partial class AiWorkflowRunner
         }
 
         // 宏进度写在分支画布上（宏以独立克隆运行），挂起合并时必须带回主画布：
-        // 否则检查点丢失迭代索引/已完成项，续跑会整图重跑并重复副作用（FR-B.2）。
+        // 否则检查点丢失迭代索引/已完成项，续跑会整图重跑并重复副作用。
         foreach (var pair in branch.MacroProgress)
         {
             target.SetMacroProgress(pair.Key, AiCanvasState.JsonElementParse(pair.Value.GetRawText()));

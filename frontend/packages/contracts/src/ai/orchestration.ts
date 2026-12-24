@@ -9,7 +9,7 @@
  * - `AiAgentTemplateDto/AiAgentTemplateApplyRequest` → `ai/orchestration/templates/**`
  * - `AiWorkflowRunSummary` → `GET ai/orchestration/runs`；`AiOrchestrationPendingSnapshot` →
  *   `GET ai/orchestration/runs/{runId}/pending`；`AiOrchestrationResumeResult` →
- *   `POST ai/orchestration/runs/{runId}/resume`（FR-B.2/B.3 前端通道）
+ *   `POST ai/orchestration/runs/{runId}/resume`（前端通道）
  *
  * 该文件禁止引入任何运行时依赖：只用 type/interface。雪花 ID 在全局 JSON 管线中
  * 按字符串返回，这里保持内联联合，避免子路径产物耦合。
@@ -103,7 +103,7 @@ export interface AiOrchestrationCompileResult {
 }
 
 /**
- * 挂起快照（FR-B.2）：断线重连按 runId 拉取后重渲染待办卡片。
+ * 挂起快照：断线重连按 runId 拉取后重渲染待办卡片。
  * 状态非挂起或检查点无挂起明细时端点返回 null，禁止依赖本地内存态。
  */
 export interface AiOrchestrationPendingSnapshot {
@@ -117,7 +117,7 @@ export interface AiOrchestrationPendingSnapshot {
   requiredFields: string[];
 }
 
-/** 恢复提交（FR-B.3）：注入用户填写内容或审批结论，按幂等键推进一次 */
+/** 恢复提交：注入用户填写内容或审批结论，按幂等键推进一次 */
 export interface AiOrchestrationResumeRequest {
   runKey: string;
   payload: Record<string, unknown>;

@@ -849,7 +849,7 @@ describe('useAiChat', () => {
     expect(assistant?.citations).toStrictEqual([]);
   });
 
-  it('citations 补帧应刷新引用面板且不重复拼接正文（FR-E.1）', async () => {
+  it('citations 补帧应刷新引用面板且不重复拼接正文', async () => {
     const citation = {
       chunkId: '300',
       documentId: '200',

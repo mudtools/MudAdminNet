@@ -43,7 +43,7 @@ export function useAiDialogActions(
 
   /**
    * 确认 AI 提案：模型只提议，用户点击后由服务端执行；按提案种类给出结果提示。
-   * 编排挂起（runId 非空）走恢复端点，payload 由卡片给出（FR-B.2/B.3）。
+   * 编排挂起（runId 非空）走恢复端点，payload 由卡片给出。
    */
   async function handleConfirmPendingAction(payload?: Record<string, unknown>) {
     const action = chat.pendingAction.value;

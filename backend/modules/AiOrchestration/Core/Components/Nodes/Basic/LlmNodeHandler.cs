@@ -61,7 +61,7 @@ public sealed class LlmNodeHandler : IAiNodeHandler
 
         try
         {
-            // 结构化输出节点不参与延迟流式：契约要求收束后解析校验（FR-G.1）
+            // 结构化输出节点不参与延迟流式：契约要求收束后解析校验
             if (context.AllowStreaming && string.IsNullOrWhiteSpace(structured))
             {
                 return await RunStreamAsync(context, ports, lease, modelRequest, modelKey, estimated, ct)

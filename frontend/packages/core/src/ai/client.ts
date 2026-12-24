@@ -67,7 +67,7 @@ export enum AiApiPath {
   /** 管理端回答反馈分析（ai:usage:list） */
   FeedbackList = '/ai/feedback/list',
   FeedbackOverview = '/ai/feedback/overview',
-  /** FR-B.2/B.3：编排运行时间线、挂起快照与显式恢复 */
+  /** 编排运行时间线、挂起快照与显式恢复 */
   OrchestrationRuns = '/ai/orchestration/runs',
   Preference = '/ai/preference',
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
@@ -99,7 +99,7 @@ export interface AiApi {
   confirmToolAction(actionId: AiChatId): Promise<AiToolActionResult>;
   /** 取消文档提案：仅 Pending 可取消，已取消视为成功。 */
   cancelToolAction(actionId: AiChatId): Promise<boolean>;
-  /** 会话维度编排运行列表（FR-B.2；sessionId 为空返回空列表）。 */
+  /** 会话维度编排运行列表（sessionId 为空返回空列表）。 */
   listOrchestrationRuns(
     sessionId: string,
     limit?: number,
@@ -108,7 +108,7 @@ export interface AiApi {
   orchestrationPending(
     runId: number | string,
   ): Promise<AiOrchestrationPendingSnapshot | null>;
-  /** 恢复挂起运行（FR-B.3）：CAS + 租约单飞推进一次。 */
+  /** 恢复挂起运行：CAS + 租约单飞推进一次。 */
   resumeOrchestration(
     runId: number | string,
     runKey: string,
