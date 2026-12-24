@@ -13,6 +13,7 @@ function mountComposer(
       attachments: [],
       canUpload: true,
       modelValue: '',
+      preemptable: false,
       streaming: false,
       uploading: false,
       ...props,

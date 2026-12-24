@@ -72,11 +72,9 @@ export enum AiApiPath {
   /** 管理端回答反馈分析（ai:usage:list） */
   FeedbackList = '/ai/feedback/list',
   FeedbackOverview = '/ai/feedback/overview',
-  /** 编排运行时间线、挂起快照与显式恢复 */
+  /** 编排运行时间线、挂起快照、显式恢复与 Push 运行态（纠偏 / 分级停止 / 状态查询） */
   OrchestrationRuns = '/ai/orchestration/runs',
   Preference = '/ai/preference',
-  /** Push 运行态：纠偏 / 分级停止 / 状态查询 */
-  PushRun = '/ai/orchestration/runs',
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
   QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
@@ -97,7 +95,7 @@ export function aiPushRunPath(
   runId: AiPushTurnId,
   action: 'preempt' | 'state' | 'stop',
 ): string {
-  return `${AiApiPath.PushRun}/${encodeURIComponent(String(runId))}/${action}`;
+  return `${AiApiPath.OrchestrationRuns}/${encodeURIComponent(String(runId))}/${action}`;
 }
 
 export interface AiApi {
