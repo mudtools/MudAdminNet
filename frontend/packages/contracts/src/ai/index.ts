@@ -1095,8 +1095,10 @@ export interface AiKnowledgeLimits {
 }
 
 /**
- * 自动运行记录契约拆分为独立文件：本文件已 57+ 导出，
- * 新增运行态类型时写入 `./agent-run.js` 并在此 re-export。
+ * 自动运行记录 / 编排契约拆分为独立文件：本文件已 57+ 导出，
+ * 新增运行态或编排类型时写入 `./agent-run.js`、`./orchestration.js` 并在此 re-export。
  */
 export * from './agent-run.js';
+export * from './eval.js';
+export * from './orchestration.js';
 export * from './retrieval-tools.js';

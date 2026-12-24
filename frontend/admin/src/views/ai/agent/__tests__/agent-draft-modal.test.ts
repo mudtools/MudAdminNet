@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   aiAgentInfo: vi.fn(),
   aiAgentList: vi.fn(),
   aiAgentSaveDraft: vi.fn(),
+  aiAgentTemplateApply: vi.fn(),
   aiAgentUpdateDraft: vi.fn(),
   aiAgentVersionInfo: vi.fn(),
   aiKnowledgeList: vi.fn(),
@@ -52,6 +53,8 @@ const state = vi.hoisted(() => ({
   confirm: vi.fn(),
   validate: vi.fn(),
   warning: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
 }));
 
 vi.mock('@/views/ai/prompt/prompt-modal.vue', () => ({
@@ -62,6 +65,12 @@ vi.mock('@/views/ai/agent/agent-preview-dialog.vue', () => ({
 }));
 
 vi.mock('@/api/ai/agent', () => api);
+// 编排页在 graph 模式才请求组件清单；默认 config，这里只需替身避免真实网络
+vi.mock('@/api/ai/orchestration', () => ({
+  aiAgentTemplateApply: api.aiAgentTemplateApply,
+  aiOrchestrationCompile: vi.fn(),
+  aiOrchestrationComponents: vi.fn(),
+}));
 
 // 字典链路依赖运行时网络；推理档位/思考输出/会话模式选项由后端字典下发，这里按种子文案替身
 const dictOptions = vi.hoisted(() => ({
@@ -233,6 +242,7 @@ vi.mock('antdv-next', () => {
     },
     TabPane: passthrough('AntTabPane', ['tab', 'forceRender']),
     Segmented: passthrough('AntSegmented', ['disabled', 'options', 'value']),
+    RadioGroup: passthrough('AntRadioGroup', ['options', 'value']),
     Row: passthrough('AntRow', ['gutter']),
     Col: passthrough('AntCol', ['span']),
     // IconPicker（图标字段）依赖：仅挂载不展开面板，透传 default/content 插槽即可
@@ -320,7 +330,11 @@ beforeEach(() => {
   });
   Object.defineProperty(window, 'message', {
     configurable: true,
-    value: { warning: state.warning },
+    value: {
+      error: state.error,
+      success: state.success,
+      warning: state.warning,
+    },
   });
   Object.defineProperty(window, 'modal', {
     configurable: true,
@@ -1284,5 +1298,50 @@ describe('智能体草稿编辑', () => {
     expect(harness(wrapper.vm).activeTab).toBe('skills');
     expect(harness(wrapper.vm).skillSubTab).toBe('mcp');
     expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
+  });
+
+  it('从模板创建走套用端点：预填草稿并切到编排页，不触发提示词弹窗', async () => {
+    state.modalApi.getData.mockReturnValue({ templateKey: 'knowledge-qa' });
+    api.aiAgentTemplateApply.mockResolvedValue({
+      agentKey: 'knowledge-qa-250101120000',
+      configJson: JSON.stringify({
+        ...JSON.parse(configJson),
+        orchestrationMode: 'graph',
+        workflow: {
+          edges: [],
+          nodes: [{ name: '大模型', nodeId: 'llm_1', type: 'Llm' }],
+          schemaVersion: 1,
+        },
+      }),
+      description: '模板说明',
+      knowledgeIds: ['700'],
+      name: '知识问答',
+    });
+    const wrapper = mountModal();
+
+    await state.modalOptions.onOpenChange(true);
+
+    expect(api.aiAgentTemplateApply).toHaveBeenCalledWith('knowledge-qa');
+    expect(state.promptModalApi.open).not.toHaveBeenCalled();
+    expect(harness(wrapper.vm).form).toMatchObject({
+      agentKey: 'knowledge-qa-250101120000',
+      description: '模板说明',
+      name: '知识问答',
+      orchestrationMode: 'graph',
+    });
+    expect(harness(wrapper.vm).form.workflow?.nodes).toHaveLength(1);
+    expect(harness(wrapper.vm).activeTab).toBe('orchestration');
+    expect(state.success).toHaveBeenCalled();
+  });
+
+  it('套用端点失败时保留空白表单并提示，不清空已加载草稿', async () => {
+    state.modalApi.getData.mockReturnValue({ templateKey: 'broken-template' });
+    api.aiAgentTemplateApply.mockRejectedValue(new Error('boom'));
+    const wrapper = mountModal();
+
+    await state.modalOptions.onOpenChange(true);
+
+    expect(harness(wrapper.vm).form.orchestrationMode).toBe('config');
+    expect(state.error).toHaveBeenCalled();
   });
 });

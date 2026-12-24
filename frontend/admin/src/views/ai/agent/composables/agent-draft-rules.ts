@@ -166,6 +166,20 @@ export function useAgentDraftRules(
         { required: true, message: t('pages.ai.agent.nameRequired') },
         { max: 100, message: t('pages.ai.agent.nameMaxLength') },
       ],
+      // graph 模式的编排图是运行期唯一分流依据：空图保存后必然被发布体检拒绝，
+      // 在表单层提前拦截并引导用户到编排页补图（config 模式不受约束）
+      orchestrationMode: [
+        {
+          validator: async (_rule: unknown, value: string) => {
+            if (
+              value === 'graph' &&
+              (form.workflow?.nodes?.length ?? 0) === 0
+            ) {
+              throw new Error(t('pages.ai.agent.workflowRequired'));
+            }
+          },
+        },
+      ],
       modelKey: [
         { required: true, message: t('pages.ai.agent.modelRequired') },
       ],

@@ -1,4 +1,5 @@
 import type { ID } from '@/api/common';
+import type { AiOrchestrationMode, AiWorkflowDsl } from '@mud/contracts/ai';
 
 /** 智能体状态：0 启用 / 1 停用（与后端 SysAiAgent 一致） */
 export type AiAgentStatus = '0' | '1';
@@ -52,10 +53,16 @@ export type AiAgenticDepth = 'high' | 'low' | 'medium';
 
 export type AiAgentPublishIssueLevel = 'blocking' | 'warning';
 
+/**
+ * 发布体检问题（后端 AiAgentPublishIssue）：graph 编译问题携带节点 id + 字段，
+ * 供前端按二元组回显定位；config 模式规则可能只给全局信息。
+ */
 export interface AiAgentPublishIssue {
   code: string;
   level: AiAgentPublishIssueLevel;
   message: string;
+  nodeId?: null | string;
+  field?: null | string;
 }
 
 export interface AiAgentPublishCheckResult {
@@ -95,12 +102,20 @@ export interface AiAgentDraftConfig {
   basic?: AiAgentBasicConfig | null;
   governance?: AiAgentGovernanceConfig | null;
   knowledge?: AiAgentKnowledgeConfig | null;
+  /** 会话工作模式：single / hierarchical；与编排模式相互独立，不得复用 */
   mode: string;
   modelKey: string;
+  /**
+   * 编排模式：config 单 Agent 配置式 / graph 声明式 DAG。
+   * 缺省 config；graph 时 workflow 必须非空，随草稿保存与发布快照冻结。
+   */
+  orchestrationMode?: AiOrchestrationMode | null;
   orchestration?: AiAgentOrchestrationConfig | null;
   parameters?: AiAgentModelParameters | null;
   prompt?: AiAgentPromptReference | null;
   skills?: AiAgentSkillsConfig | null;
+  /** graph 模式 DSL；config 模式为 null */
+  workflow?: AiWorkflowDsl | null;
 }
 
 /** 智能体视图（后端 SysAiAgentVo） */
@@ -178,6 +193,26 @@ export interface AiAgentDraftResult {
   agentId: ID;
   agentVersionId: ID;
   versionNo: number;
+}
+
+/**
+ * 「从模板创建」套用返回的预填载荷（后端 SysAiAgentDraftBo）。
+ * 服务端不落库：前端携带该载荷调用既有 POST ai/agent/draft。
+ */
+export interface AiAgentDraftPrefill {
+  agentId?: ID | null;
+  agentKey?: null | string;
+  name?: null | string;
+  description?: null | string;
+  icon?: null | string;
+  status?: null | string;
+  visibleDomains?: null | string;
+  version?: null | number;
+  agentVersionId?: ID | null;
+  draftVersion?: null | number;
+  config?: AiAgentDraftConfig | null;
+  configJson?: null | string;
+  knowledgeIds?: ID[] | null;
 }
 
 /** 发布入参：agentVersionId 指向要发布的草稿版本 */

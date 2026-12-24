@@ -90,6 +90,10 @@
     "app/src/views/ai/components/ai-bubble-meta.ts:PARAMETER_LABEL_KEYS": {
       "reason": "protocol-constant",
       "note": "采样参数键到详情文案键的映射，取值来自 AiAgentModelParameters"
+    },
+    "admin/src/views/ai/agent/composables/use-workflow-editor.ts:EDGE_KIND_LABEL_KEYS": {
+      "reason": "protocol-constant",
+      "note": "编排边语义（sequential/branch/fan_out/fan_in），取值由后端 AiEdgeKinds 契约定义"
     }
   }
 }

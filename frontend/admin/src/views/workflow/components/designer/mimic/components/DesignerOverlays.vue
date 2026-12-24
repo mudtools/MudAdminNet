@@ -53,10 +53,34 @@ function removeAll() {
 </script>
 
 <template>
-  <div>
-    <ProblemDrawer :issues="issues" :open="problemOpen" :stale-count="staleCount" @close="emit('closeProblem')" @fix="emit('fixStale')" @locate="emit('locateIssue', $event)" @revalidate="emit('revalidate')" />
+  <!-- 页面外层 transition 要求单根：容器不参与布局（display: contents） -->
+  <div class="overlays">
+    <ProblemDrawer
+      :issues="issues"
+      :open="problemOpen"
+      :stale-count="staleCount"
+      @close="emit('closeProblem')"
+      @fix="emit('fixStale')"
+      @locate="emit('locateIssue', $event)"
+      @revalidate="emit('revalidate')"
+    />
 
-    <StaleRefDrawer :open="staleOpen" :candidates="candidates" :describe="describe" :refs="refs" @close="closeStale" @locate="emit('locateRef', $event)" @map="(reference, target) => emit('mapRef', reference, target)"
-                    @remove="emit('removeRef', $event)" @remove-all="removeAll" />
+    <StaleRefDrawer
+      :open="staleOpen"
+      :candidates="candidates"
+      :describe="describe"
+      :refs="refs"
+      @close="closeStale"
+      @locate="emit('locateRef', $event)"
+      @map="(reference, target) => emit('mapRef', reference, target)"
+      @remove="emit('removeRef', $event)"
+      @remove-all="removeAll"
+    />
   </div>
 </template>
+
+<style lang="scss" scoped>
+.overlays {
+  display: contents;
+}
+</style>

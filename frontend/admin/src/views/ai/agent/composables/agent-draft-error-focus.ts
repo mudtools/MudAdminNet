@@ -40,6 +40,8 @@ const FIELD_TAB: Record<string, AgentDraftTabKey> = {
   subAgentIds: 'skills',
   skillVersionIds: 'skills',
   mode: 'skills',
+  orchestrationMode: 'orchestration',
+  workflow: 'orchestration',
   maxMessages: 'skills',
   maxContextChars: 'skills',
   maxReferenceDepth: 'skills',
