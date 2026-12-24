@@ -58,6 +58,8 @@ public sealed class TransactionEventDispatchTests : IDisposable
         services.AddSingleton<IConfiguration>(configuration);
         // 存储启动诊断需要宿主环境名（生产由宿主提供），缺失时 ValidateOnBuild 会拒绝装配
         services.AddSingleton(Substitute.For<IHostEnvironment>());
+        // 发件箱中继订阅停机令牌（生产由 Generic Host 提供），缺失时 ValidateOnBuild 会拒绝装配
+        services.AddSingleton(Substitute.For<IHostApplicationLifetime>());
         services.AddSingleton<DomainEventObservedProbe>();
         services.AddMudAdminApplication();
         services.AddMediator(o =>
