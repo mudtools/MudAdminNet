@@ -81,7 +81,7 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
 
     /// <summary>
     /// 真实来源 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原，
-    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段打散限流分区，docs/需求说明-02-组织机构权限架构.md P0）。
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段打散限流分区，docs/需求说明-02-组织机构权限架构.md）。
     /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {

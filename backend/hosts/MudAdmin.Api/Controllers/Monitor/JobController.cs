@@ -305,7 +305,7 @@ public async Task<R<object?>> Trigger([FromBody] TriggerJobRequest request, Canc
     }
 
     /// <summary>
-    /// 列表快照：定义 + 运行态的合并口径统一收敛在 <see cref="JobListSnapshotBuilder"/>（GAP-9），AI 工具同口径复用。
+    /// 列表快照：定义 + 运行态的合并口径统一收敛在 <see cref="JobListSnapshotBuilder"/>，AI 工具同口径复用。
     /// </summary>
     private async Task<List<JobInfoVo>> BuildJobInfosAsync(CancellationToken ct)
         => JobListSnapshotBuilder.Build(

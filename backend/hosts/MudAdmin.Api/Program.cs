@@ -112,7 +112,7 @@ builder.Services.AddMudAdminCaptcha(builder.Configuration);
 var ossLimit = (builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions()).MaxFileSize;
 var documentLimit = (builder.Configuration.GetSection(DocumentLibraryOptions.SectionName)
     .Get<DocumentLibraryOptions>() ?? new DocumentLibraryOptions()).MaxUploadBytes;
-// 知识库单文件上限独立上调（FR-A.6），请求体闸门需同步覆盖，否则大文件在 Kestrel 层即被 413 拦截。
+// 知识库单文件上限独立上调，请求体闸门需同步覆盖，否则大文件在 Kestrel 层即被 413 拦截。
 var knowledgeLimit = (builder.Configuration.GetSection("Ai:Rag").Get<AiRagOptions>() ?? new AiRagOptions())
     .MaxDocumentBytes;
 var uploadLimit = ossLimit <= 0 || documentLimit <= 0
