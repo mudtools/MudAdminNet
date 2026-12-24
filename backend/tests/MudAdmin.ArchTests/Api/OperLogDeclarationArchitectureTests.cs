@@ -224,7 +224,9 @@ public class OperLogDeclarationArchitectureTests
                 typeof(MudAdmin.Api.Controllers.System.SysUserController).Assembly,
                 // 模块三拆后控制器位于 Api 程序集；扫描面沿用既有清单（AiKnowledge / DocumentLibrary）
                 typeof(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule).Assembly,
-                typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule).Assembly
+                typeof(MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule).Assembly,
+                // 智能体编排：组件/编译/运行/恢复与模板库端点（GET 查询、写动作均显式声明）
+                typeof(MudAdmin.Modules.AiOrchestration.AiOrchestrationApiModule).Assembly
             }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(static type => !type.IsAbstract && typeof(ControllerBase).IsAssignableFrom(type));
