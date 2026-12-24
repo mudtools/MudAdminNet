@@ -21,12 +21,19 @@ import type {
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
   AiKnowledgePreviewTarget,
+  AiKnowledgeProofreadItem,
+  AiKnowledgeProofreadPublishResult,
+  AiKnowledgeProofreadSaveResult,
+  AiKnowledgeProofreadStatusResult,
+  AiKnowledgeProofreadVersionPayload,
+  AiKnowledgeProofreadWorkspace,
   AiKnowledgeRerankModelOption,
   AiKnowledgeUpdatePayload,
   AiKnowledgeVectorDelete,
   AiKnowledgeVectorSyncStatus,
   AiKnowledgeVisionModelOption,
   AiKnowledgeWorkspace,
+  SaveAiKnowledgeProofreadPagePayload,
 } from './model';
 
 import { ContentTypeEnum } from '@/api/helper';
@@ -180,10 +187,11 @@ export function aiKnowledgeReprocess(
   id: ID,
   documentId: ID,
   ocrMode?: AiKnowledgeOcrMode,
+  keepProofread?: boolean,
 ) {
   return runtime.http.postWithMsg<void>(
     `${Api.root}/${id}/documents/${documentId}/reprocess`,
-    { ocrMode },
+    { keepProofread, ocrMode },
   );
 }
 
@@ -356,4 +364,141 @@ export function aiKnowledgePreviewExportMulti(
 
 export function aiKnowledgeLimits() {
   return runtime.http.get<AiKnowledgeLimits>(`${Api.root}/limits`);
+}
+
+// —— OCR 人工校对（PRD-35）——
+
+/**
+ * 加载指定页工作区；不传 page 时后端落在首个低置信/不可读页。
+ * 页面图在此一次性取回，避免仅第一次进页时出现短暂破图。
+ */
+export async function aiKnowledgeProofreadWorkspace(
+  id: ID,
+  documentId: ID,
+  page?: number,
+) {
+  const workspace = await runtime.http.get<AiKnowledgeProofreadWorkspace>(
+    `${Api.root}/${id}/documents/${documentId}/proofread`,
+    { params: page ? { page } : undefined },
+  );
+  try {
+    const image = await aiKnowledgeProofreadPageImage(
+      id,
+      documentId,
+      workspace.currentPage,
+    );
+    return { image, workspace };
+  } catch {
+    // 页面图失败不阻断文本编辑：画布回退无底图，错误在画布内提示
+    return { image: null, workspace };
+  }
+}
+
+/** 保存载荷只提交契约字段（版本 + 页内行），剥离前端展示态 */
+export function toProofreadSavePayload(
+  version: number,
+  items: AiKnowledgeProofreadItem[],
+): SaveAiKnowledgeProofreadPagePayload {
+  return {
+    items: items.map((item) => ({
+      bottom: item.bottom ?? null,
+      convertibleTable: false,
+      itemType: item.itemType,
+      left: item.left ?? null,
+      lockedKind: item.lockedKind ?? null,
+      modified: item.modified,
+      needsReview: item.needsReview,
+      origin: item.origin,
+      originGroupKey: item.originGroupKey ?? null,
+      originLineIds: [...item.originLineIds],
+      right: item.right ?? null,
+      score: item.score ?? null,
+      tableLines: null,
+      text: item.text,
+      top: item.top ?? null,
+    })),
+    version,
+  };
+}
+
+/** 保存单页草稿（稀疏差异），返回更新后的版本号 */
+export async function aiKnowledgeProofreadSavePage(
+  id: ID,
+  documentId: ID,
+  page: number,
+  payload: SaveAiKnowledgeProofreadPagePayload,
+) {
+  return runtime.http.put<AiKnowledgeProofreadSaveResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/pages/${page}`,
+    { items: payload.items, version: payload.version },
+  );
+}
+
+/** 发布增量：当前用户改动落成人工修正记录并重建分段，返回发布与同步状态 */
+export async function aiKnowledgeProofreadPublish(
+  id: ID,
+  documentId: ID,
+  version: number,
+) {
+  return runtime.http.post<AiKnowledgeProofreadPublishResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/publish`,
+    { version } satisfies AiKnowledgeProofreadVersionPayload,
+  );
+}
+
+/** 丢弃全部草稿改动（已生效修正保留） */
+export async function aiKnowledgeProofreadDiscardDraft(
+  id: ID,
+  documentId: ID,
+  version: number,
+) {
+  return runtime.http.post<AiKnowledgeProofreadSaveResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/discard-draft`,
+    { version } satisfies AiKnowledgeProofreadVersionPayload,
+  );
+}
+
+/** 恢复机器文本：先丢弃草稿，再停用当前生效的人工修正记录 */
+export async function aiKnowledgeProofreadRestoreMachine(
+  id: ID,
+  documentId: ID,
+  version: number,
+) {
+  return runtime.http.post<AiKnowledgeProofreadPublishResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/restore-machine`,
+    { version } satisfies AiKnowledgeProofreadVersionPayload,
+  );
+}
+
+/** 标记「低置信已确认」：不改文本、不留修改痕迹，后续重跑/重建不再重复提示 */
+export async function aiKnowledgeProofreadMarkReviewed(
+  id: ID,
+  documentId: ID,
+  page: number,
+  reviewed: boolean,
+  version: number,
+) {
+  return runtime.http.put<AiKnowledgeProofreadSaveResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/pages/${page}/reviewed`,
+    { reviewed, version },
+  );
+}
+
+/** 校对状态总览：供抽屉头部展示生效/草稿/同步三态 */
+export async function aiKnowledgeProofreadStatus(id: ID, documentId: ID) {
+  return runtime.http.get<AiKnowledgeProofreadStatusResult>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/status`,
+  );
+}
+
+/** 页图 JPEG：必须 blob 直取，避免 base64 中转撑爆响应体 */
+export function aiKnowledgeProofreadPageImage(
+  id: ID,
+  documentId: ID,
+  page?: number,
+) {
+  return runtime.http.get<Blob>(
+    `${Api.root}/${id}/documents/${documentId}/proofread/pages/${page ?? 1}/image`,
+    { isTransformResponse: false, responseType: 'blob' },
+  );
 }

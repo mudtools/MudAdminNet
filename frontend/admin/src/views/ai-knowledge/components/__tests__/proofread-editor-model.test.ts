@@ -1,0 +1,196 @@
+import type { AiKnowledgeProofreadItem } from '@/api/ai/knowledge/model';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  createPageState,
+  orderChanged,
+  reduceProofreadEditor,
+  removedOriginLineIds,
+} from '../proofread-editor-model';
+
+const boxOf = (top: number) => ({
+  bottom: top + 20,
+  left: 10,
+  right: 200,
+  top,
+});
+
+function line(
+  id: string,
+  text: string,
+  overrides: Partial<AiKnowledgeProofreadItem> = {},
+): AiKnowledgeProofreadItem {
+  return {
+    ...boxOf(90),
+    convertibleTable: false,
+    itemType: 'line',
+    lockedKind: null,
+    modified: false,
+    needsReview: false,
+    origin: 'baseline',
+    originGroupKey: 'g0',
+    originLineIds: [id],
+    score: 0.9,
+    text,
+    ...overrides,
+  };
+}
+
+const makeBaseState = () =>
+  createPageState([line('g0l0', '第一行'), line('g0l1', '第二行')]);
+
+describe('proofread-editor-model', () => {
+  it('基线状态记录行 ID 顺序且未变更', () => {
+    const state = makeBaseState();
+    expect(state.baselineSequence).toEqual(['g0l0', 'g0l1']);
+    expect(orderChanged(state)).toBe(false);
+    expect(removedOriginLineIds(state)).toEqual([]);
+  });
+
+  it('编辑文本裁剪首尾空白并标记修改', () => {
+    const state = reduceProofreadEditor(makeBaseState(), {
+      key: 'b0',
+      text: '  修正文本  ',
+      type: 'edit',
+    });
+    expect(state.items[0]?.text).toBe('修正文本');
+    expect(state.items[0]?.modified).toBe(true);
+    expect(orderChanged(state)).toBe(false);
+  });
+
+  it('合并相邻行拼接文本并集框与加权置信度', () => {
+    const state = reduceProofreadEditor(makeBaseState(), {
+      key: 'b0',
+      type: 'mergeNext',
+    });
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]?.text).toBe('第一行第二行');
+    expect(state.items[0]?.originLineIds).toEqual(['g0l0', 'g0l1']);
+    expect(state.items[0]?.score).toBeCloseTo(0.9, 5);
+    expect(removedOriginLineIds(state)).toEqual([]);
+  });
+
+  it('英文断行合并补空格且跨末行不合并', () => {
+    const state = reduceProofreadEditor(
+      createPageState([line('a', 'inter'), line('b', 'national')]),
+      { key: 'b0', type: 'mergeNext' },
+    );
+    expect(state.items[0]?.text).toBe('inter national');
+
+    const tail = reduceProofreadEditor(state, { key: 'b0', type: 'mergeNext' });
+    expect(tail).toBe(state);
+  });
+
+  it('剔除行进入派生剔除集合且不影响其余行顺序判定', () => {
+    const removed = reduceProofreadEditor(makeBaseState(), {
+      key: 'b0',
+      type: 'remove',
+    });
+    expect(removedOriginLineIds(removed)).toEqual(['g0l0']);
+    expect(orderChanged(removed)).toBe(false);
+
+    const reordered = reduceProofreadEditor(makeBaseState(), {
+      delta: 1,
+      key: 'b0',
+      type: 'move',
+    });
+    expect(reordered.items.map((item) => item.text)).toEqual([
+      '第二行',
+      '第一行',
+    ]);
+    expect(orderChanged(reordered)).toBe(true);
+  });
+
+  it('下方补录使用参考行下方默认框且键单调递增', () => {
+    const state = reduceProofreadEditor(makeBaseState(), {
+      key: 'b0',
+      type: 'insertBelow',
+    });
+    expect(state.items).toHaveLength(3);
+    expect(state.items[1]?.clientKey).toBe('m1');
+    expect(state.items[1]?.origin).toBe('manual');
+    expect(state.items[1]?.box).not.toBeNull();
+
+    const again = reduceProofreadEditor(state, { type: 'append' });
+    expect(again.items.at(-1)?.clientKey).toBe('m2');
+  });
+
+  it('画框补录按框中心纵向插入到对应阅读位置', () => {
+    const state = reduceProofreadEditor(
+      createPageState([
+        line('g0l0', '上', boxOf(180)),
+        line('g0l1', '下', boxOf(380)),
+      ]),
+      {
+        box: { bottom: 300, left: 20, right: 120, top: 280 },
+        type: 'drawInsert',
+      },
+    );
+    expect(state.items.map((item) => item.clientKey)).toEqual([
+      'b0',
+      'm1',
+      'b1',
+    ]);
+    expect(state.items[1]?.origin).toBe('manual');
+  });
+
+  it('锁定表格块解锁为可编辑文本行', () => {
+    const locked = line('', '', {
+      convertibleTable: true,
+      itemType: 'lockedSection',
+      originGroupKey: 'g1',
+      originLineIds: [],
+      tableLines: [
+        {
+          bottom: 70,
+          left: 10,
+          score: 0.8,
+          right: 90,
+          text: '单元格一',
+          top: 60,
+        },
+        {
+          bottom: 90,
+          left: 10,
+          score: 0.7,
+          right: 90,
+          text: '单元格二',
+          top: 80,
+        },
+      ],
+    });
+    const state = reduceProofreadEditor(createPageState([locked]), {
+      groupKey: 'g1',
+      type: 'convertTable',
+    });
+    expect(state.items).toHaveLength(2);
+    expect(state.items[0]?.text).toBe('单元格一');
+    expect(state.items[0]?.itemType).toBe('line');
+    expect(state.items[0]?.origin).toBe('manual');
+    expect(state.items[0]?.modified).toBe(true);
+  });
+
+  it('整页粘贴按换行拆分多行补录', () => {
+    const state = reduceProofreadEditor(makeBaseState(), {
+      text: '整页一\n\n 整页二 \n',
+      type: 'pastePage',
+    });
+    expect(state.items).toHaveLength(4);
+    expect(state.items[2]?.text).toBe('整页一');
+    expect(state.items[3]?.text).toBe('整页二');
+  });
+
+  it('重置本页丢弃全部编辑回到基线', () => {
+    const edited = reduceProofreadEditor(makeBaseState(), {
+      key: 'b0',
+      text: '改动',
+      type: 'edit',
+    });
+    const reset = reduceProofreadEditor(edited, {
+      baseline: [line('g0l0', '第一行'), line('g0l1', '第二行')],
+      type: 'reset',
+    });
+    expect(reset).toEqual(makeBaseState());
+  });
+});

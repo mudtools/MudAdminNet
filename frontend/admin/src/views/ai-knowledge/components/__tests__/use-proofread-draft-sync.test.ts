@@ -1,0 +1,148 @@
+import type { AiKnowledgeProofreadItem } from '@/api/ai/knowledge/model';
+
+import type { Ref } from 'vue';
+
+import { ref } from 'vue';
+
+import { BusinessException } from '@mud/contracts/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  isProofreadVersionConflict,
+  useProofreadDraftSync,
+} from '../use-proofread-draft-sync';
+
+const api = vi.hoisted(() => ({
+  aiKnowledgeProofreadSavePage: vi.fn(),
+  toProofreadSavePayload: vi.fn((version: number, items: unknown[]) => ({
+    items,
+    version,
+  })),
+}));
+vi.mock('@/api/ai/knowledge', () => api);
+
+function item(lineId: number, text: string): AiKnowledgeProofreadItem {
+  return {
+    bottom: null,
+    convertibleTable: false,
+    itemType: 'line',
+    left: null,
+    lockedKind: null,
+    modified: false,
+    needsReview: false,
+    origin: 'machine',
+    originGroupKey: null,
+    originLineIds: [String(lineId)],
+    right: null,
+    score: 0.9,
+    tableLines: null,
+    text,
+    top: null,
+  };
+}
+
+function createSync() {
+  const knowledgeId = ref('k1') as Ref<string>;
+  const documentId = ref('100') as Ref<string>;
+  const version = ref(5);
+  const sync = useProofreadDraftSync({
+    documentId,
+    getVersion: () => version.value,
+    knowledgeId,
+    onSaved: (_page, next) => {
+      version.value = next;
+    },
+    setVersion: (next) => {
+      version.value = next;
+    },
+  });
+  return { documentId, knowledgeId, sync, version };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers();
+  api.aiKnowledgeProofreadSavePage.mockResolvedValue({ version: 6 });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('isProofreadVersionConflict', () => {
+  it('只认后端稳定错误码 PROOFREAD_VERSION_CONFLICT', () => {
+    expect(
+      isProofreadVersionConflict(
+        new BusinessException(
+          601,
+          '校对草稿版本已变化',
+          'PROOFREAD_VERSION_CONFLICT',
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      isProofreadVersionConflict(new BusinessException(601, '其他冲突')),
+    ).toBe(false);
+    expect(isProofreadVersionConflict(new Error('版本已过期'))).toBe(false);
+  });
+});
+
+describe('useProofreadDraftSync', () => {
+  it('脏页 1.5s 防抖自动保存并回写最新版本', async () => {
+    const { sync, version } = createSync();
+    sync.rememberPage(
+      1,
+      // 该函数只读取 state.items / originLineIds 等字段构造保存项
+      {
+        items: [
+          {
+            box: null,
+            clientKey: 'b0',
+            convertibleTable: false,
+            itemType: 'line',
+            lockedKind: null,
+            modified: true,
+            needsReview: false,
+            origin: 'machine',
+            originGroupKey: null,
+            originLineIds: ['g0l0'],
+            score: 0.9,
+            tableLines: null,
+            text: '修正后',
+          },
+        ],
+        manualSeq: 0,
+      } as never,
+      [item(1, '原文')],
+    );
+
+    sync.markDirty(1);
+    expect(api.aiKnowledgeProofreadSavePage).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledTimes(1);
+    expect(version.value).toBe(6);
+  });
+
+  it('flush 立即落库脏页且不重复保存干净页', async () => {
+    const { sync, version } = createSync();
+    sync.rememberPage(1, { items: [], manualSeq: 0 } as never, [
+      item(1, '原文'),
+    ]);
+    sync.rememberPage(2, { items: [], manualSeq: 0 } as never, [
+      item(2, '第二页'),
+    ]);
+
+    sync.markDirty(1);
+    await sync.flush();
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledTimes(1);
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledWith(
+      'k1',
+      '100',
+      1,
+      expect.objectContaining({ version: 5 }),
+    );
+    expect(sync.dirtyPages()).toEqual([]);
+    expect(version.value).toBe(6);
+  });
+});

@@ -59,6 +59,8 @@ builder.Services.AddMediator(options =>
 var moduleAssemblies = new[] { AiKnowledgeModule.Assembly };
 builder.Services.AddMudAdminAiKnowledgeModule(builder.Configuration);
 builder.Services.AddMudAdminAiKnowledgeIndexDispatcher();
+// 校对增量计算与 AI 索引同属一类工作负载：执行端恒注册派发服务
+builder.Services.AddMudAdminAiKnowledgeOcrProofreadDispatcher();
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);

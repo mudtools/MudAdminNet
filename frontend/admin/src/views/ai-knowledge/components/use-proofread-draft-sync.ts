@@ -1,0 +1,194 @@
+/**
+ * 校对草稿按页缓存与自动保存：1.5s 防抖、单飞串行队列、版本号随保存结果回写。
+ * 发布前由抽屉调用 flush()，确保脏页全部落库再发起发布。
+ */
+
+import type { AiKnowledgeProofreadItem } from '@/api/ai/knowledge/model';
+import type { ID } from '@/api/common';
+
+import type { Ref } from 'vue';
+
+import type { ProofreadEditorState } from './proofread-editor-model';
+
+import { ref } from 'vue';
+
+import {
+  aiKnowledgeProofreadSavePage,
+  toProofreadSavePayload,
+} from '@/api/ai/knowledge';
+import { BusinessException } from '@mud/contracts/http';
+
+interface PageEntry {
+  baseline: AiKnowledgeProofreadItem[];
+  dirty: boolean;
+  state: ProofreadEditorState;
+}
+
+export interface ProofreadDraftSyncOptions {
+  documentId: Ref<ID>;
+  /** 读取当前已确认的草稿版本（冲突检测基准） */
+  getVersion: () => number;
+  knowledgeId: Ref<ID>;
+  onSaved?: (page: number, version: number) => void;
+  onSaveFailed?: (error: unknown) => void;
+  /** 保存成功后回写最新版本 */
+  setVersion: (version: number) => void;
+}
+
+export interface ProofreadDraftSync {
+  clear: () => void;
+  dirtyPages: () => number[];
+  flush: () => Promise<void>;
+  markDirty: (page: number) => void;
+  rememberPage: (
+    page: number,
+    state: ProofreadEditorState,
+    baseline: AiKnowledgeProofreadItem[],
+  ) => void;
+  saving: Ref<boolean>;
+}
+
+const AutosaveDelayMs = 1500;
+
+/** 版本冲突按后端稳定错误码判定，不依赖错误文案（文案可本地化/改动） */
+export function isProofreadVersionConflict(error: unknown): boolean {
+  return (
+    error instanceof BusinessException &&
+    error.errorCode === 'PROOFREAD_VERSION_CONFLICT'
+  );
+}
+
+type TimerHandle = ReturnType<typeof setTimeout>;
+
+/** 页内草稿行转契约项；锁定块未解锁时不参与重建，直接过滤 */
+function toSaveItems(state: ProofreadEditorState): AiKnowledgeProofreadItem[] {
+  return state.items
+    .filter((line) => line.itemType === 'line')
+    .map((line) => ({
+      bottom: line.box?.bottom ?? null,
+      convertibleTable: false,
+      itemType: 'line',
+      left: line.box?.left ?? null,
+      lockedKind: null,
+      modified: line.modified,
+      needsReview: line.needsReview,
+      origin: line.origin,
+      originGroupKey: line.originGroupKey,
+      originLineIds: [...line.originLineIds],
+      right: line.box?.right ?? null,
+      score: line.score,
+      tableLines: null,
+      text: line.text,
+      top: line.box?.top ?? null,
+    }));
+}
+
+export function useProofreadDraftSync(
+  options: ProofreadDraftSyncOptions,
+): ProofreadDraftSync {
+  const pages = new Map<number, PageEntry>();
+  const saving = ref(false);
+  const timers = new Map<number, TimerHandle>();
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function rememberPage(
+    page: number,
+    state: ProofreadEditorState,
+    baseline: AiKnowledgeProofreadItem[],
+  ) {
+    const existing = pages.get(page);
+    pages.set(page, {
+      baseline,
+      dirty: existing?.dirty ?? false,
+      state,
+    });
+  }
+
+  async function savePage(page: number): Promise<boolean> {
+    const entry = pages.get(page);
+    if (!entry || !entry.dirty) {
+      return true;
+    }
+    try {
+      const result = await aiKnowledgeProofreadSavePage(
+        options.knowledgeId.value,
+        options.documentId.value,
+        page,
+        toProofreadSavePayload(options.getVersion(), toSaveItems(entry.state)),
+      );
+      entry.dirty = false;
+      const version = result?.version ?? options.getVersion();
+      options.setVersion(version);
+      options.onSaved?.(page, version);
+      return true;
+    } catch (caught) {
+      options.onSaveFailed?.(caught);
+      return false;
+    }
+  }
+
+  function enqueueSave(page: number) {
+    if (!saving.value) {
+      saving.value = true;
+    }
+    queue = queue
+      .then(() => savePage(page))
+      .finally(() => {
+        if ([...pages.values()].every((entry) => !entry.dirty)) {
+          saving.value = false;
+        }
+      });
+  }
+
+  function markDirty(page: number) {
+    const entry = pages.get(page);
+    if (entry) {
+      entry.dirty = true;
+    }
+    const previous = timers.get(page);
+    if (previous) {
+      clearTimeout(previous);
+    }
+    timers.set(
+      page,
+      setTimeout(() => {
+        timers.delete(page);
+        enqueueSave(page);
+      }, AutosaveDelayMs),
+    );
+  }
+
+  async function flush() {
+    for (const handle of timers.values()) {
+      clearTimeout(handle);
+    }
+    timers.clear();
+    const pending = [...pages.entries()]
+      .filter(([, entry]) => entry.dirty)
+      .map(([page]) => page);
+    for (const page of pending) {
+      enqueueSave(page);
+    }
+    await queue;
+  }
+
+  function clear() {
+    for (const handle of timers.values()) {
+      clearTimeout(handle);
+    }
+    timers.clear();
+    pages.clear();
+  }
+
+  return {
+    clear,
+    dirtyPages: () =>
+      [...pages.entries()]
+        .filter(([, entry]) => entry.dirty)
+        .map(([page]) => page),
+    flush,
+    markDirty,
+    rememberPage,
+    saving,
+  };
+}

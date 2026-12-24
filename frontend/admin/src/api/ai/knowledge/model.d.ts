@@ -189,6 +189,10 @@ export interface AiKnowledgeDocument {
   ocrPages?: null | string;
   /** 未能识别文字的页码（逗号分隔，升序）；全部可读时为 null */
   unreadablePages?: null | string;
+  /** OCR 低置信页码（逗号分隔，升序）；无则 null，用于列表「低置信」标签与校对入口定位 */
+  lowConfidencePages?: null | string;
+  /** OCR 平均置信度；无 OCR 结果时为 null */
+  ocrAverageConfidence?: null | number;
   /** OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted） */
   ocrFailureKind?: null | string;
   /** 解析档位：Basic 基础 / Enhanced 增强 */
@@ -201,6 +205,15 @@ export interface AiKnowledgeDocument {
   indexProgress: number;
   /** 是否已请求取消；处理中且为 true 时为「取消中」过渡态 */
   cancelRequested: boolean;
+  /** 是否可进入 OCR 人工校对：存在基线快照且当前用户对库有编辑权限 */
+  canProofread?: boolean;
+  /** 人工校对生效状态：none / draft / active */
+  proofreadStatus?: string;
+  /** 校对增量发布同步状态：idle / pending / processing / syncing / failed */
+  proofreadSyncStatus?: string;
+  proofreadSyncError?: null | string;
+  /** 是否存在未终结的校对发布任务（待执行/处理中/向量同步中） */
+  hasActiveProofread?: boolean;
   version?: null | number;
   createTime?: null | string;
   updateTime?: null | string;
@@ -409,4 +422,102 @@ export interface AiKnowledgePreviewTarget {
   embeddingModelUnavailable: boolean;
   /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
   queryExpansionEnabled?: boolean;
+}
+
+/** 校对锁定表格块附带的只读行明细（仅可转换表格块返回） */
+export interface AiKnowledgeProofreadTableLine {
+  text: string;
+  left?: null | number;
+  top?: null | number;
+  right?: null | number;
+  bottom?: null | number;
+  score?: null | number;
+}
+
+/** 校对编辑行项：可编辑行或锁定只读块 */
+export interface AiKnowledgeProofreadItem {
+  /** line / lockedSection */
+  itemType: string;
+  originGroupKey?: null | string;
+  originLineIds: string[];
+  text: string;
+  left?: null | number;
+  top?: null | number;
+  right?: null | number;
+  bottom?: null | number;
+  score?: null | number;
+  /** baseline / manual */
+  origin: string;
+  modified: boolean;
+  needsReview: boolean;
+  /** 锁定块展示类别（如 Table / Figure） */
+  lockedKind?: null | string;
+  convertibleTable: boolean;
+  /** 可转换表格块的组内只读行明细，供「转为可编辑文本行」本地展开 */
+  tableLines?: AiKnowledgeProofreadTableLine[] | null;
+}
+
+/** OCR 校对工作区：基线元信息 + 当前页生效行（服务端已合并草稿） */
+export interface AiKnowledgeProofreadWorkspace {
+  knowledgeId: ID;
+  documentId: ID;
+  fileName: string;
+  /** none / draft / active */
+  proofreadStatus: string;
+  /** idle / pending / processing / syncing / failed */
+  proofreadSyncStatus: string;
+  proofreadSyncError?: null | string;
+  hasActiveProofread: boolean;
+  hasUnpublishedDraft: boolean;
+  /** 草稿乐观锁版本 */
+  version: number;
+  pageCount: number;
+  currentPage: number;
+  ocrPages: number[];
+  unreadablePages: number[];
+  lowConfidencePages: number[];
+  modifiedPages: number[];
+  reviewedPages: number[];
+  ocrAverageConfidence?: null | number;
+  /** 当前页显示 pt 宽高 */
+  pageWidth: number;
+  pageHeight: number;
+  lowConfidenceThreshold: number;
+  items: AiKnowledgeProofreadItem[];
+}
+
+/** 按页保存草稿请求：整页最终行序列 + 乐观锁版本 */
+export interface SaveAiKnowledgeProofreadPagePayload {
+  version: number;
+  items: AiKnowledgeProofreadItem[];
+}
+
+/** 草稿保存结果：新版本号与变更页统计 */
+export interface AiKnowledgeProofreadSaveResult {
+  version: number;
+  savedAt: string;
+  changedPageCount: number;
+  /** none / draft / active */
+  proofreadStatus: string;
+}
+
+/** 校对发布结果：任务号与同步态 */
+export interface AiKnowledgeProofreadPublishResult {
+  taskId: ID;
+  proofreadSyncStatus: string;
+}
+
+/** 校对发布进度轮询快照 */
+export interface AiKnowledgeProofreadStatusResult {
+  proofreadStatus: string;
+  proofreadSyncStatus: string;
+  proofreadSyncError?: null | string;
+  hasActiveProofread: boolean;
+  latestTaskStatus?: null | string;
+  activeTaskId?: ID | null;
+}
+
+/** 仅带版本的校对动作请求（发布/放弃/恢复机器原文） */
+export interface AiKnowledgeProofreadVersionPayload {
+  version: number;
 }

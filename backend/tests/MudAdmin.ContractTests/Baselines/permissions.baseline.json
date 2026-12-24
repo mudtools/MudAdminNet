@@ -215,6 +215,30 @@
     "AiKnowledgeOpsController.VectorDeletes": [
       "ai:knowledge:document:reprocess"
     ],
+    "AiKnowledgeProofreadController.DiscardDraft": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.MarkReviewed": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.PageImage": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.Publish": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.RestoreMachine": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.SavePageDraft": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.Status": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeProofreadController.Workspace": [
+      "ai:knowledge:document:reprocess"
+    ],
     "AiMcpServerController.Add": [
       "ai:mcp:add"
     ],
