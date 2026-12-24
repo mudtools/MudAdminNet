@@ -1,0 +1,28 @@
+namespace MudAdmin.Modules.AiOrchestration;
+
+/// <summary>
+/// 回放/评测部署级配置（<c>Ai:Replay</c>）。登记于 <c>backend/config.manifest.json</c>；
+/// 与既有选项同口径，以 <see cref="GetValidationError"/> 供启动期 ValidateOnStart 校验。
+/// </summary>
+public sealed class AiReplayOptions
+{
+    /// <summary>配置节名。</summary>
+    public const string SectionName = "Ai:Replay";
+
+    /// <summary>回放/评测总闸：关闭时评测批跑拒绝发起（只读回放亦一并收敛）。</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>评测批跑的并发上限（用例 × 策略维度的同时在途执行数）。</summary>
+    public int MaxEvalParallel { get; set; } = 2;
+
+    /// <summary>校验必填与非负区间；启动期 ValidateOnStart 调用。</summary>
+    public string? GetValidationError()
+    {
+        if (MaxEvalParallel is <= 0 or > 16)
+        {
+            return $"{SectionName}:MaxEvalParallel 必须在 1~16 之间";
+        }
+
+        return null;
+    }
+}
