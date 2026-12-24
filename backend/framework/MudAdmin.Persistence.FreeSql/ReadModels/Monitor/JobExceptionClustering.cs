@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
@@ -9,7 +8,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 /// 任务失败异常的内存归一与聚类：数字/路径/引号内容先归一，避免同一类被拆散。
 /// 纯函数、无 IO，供诊断 Handler 与测试直接复用。
 /// </summary>
-internal static class JobExceptionClustering
+internal static partial class JobExceptionClustering
 {
     /// <summary>返回给模型的异常聚类上限</summary>
     public const int MaxExceptionClusters = 8;
@@ -105,24 +104,32 @@ internal static class JobExceptionClustering
         return normalized.Length <= MaxFirstLineLength ? normalized : normalized[..MaxFirstLineLength] + "…";
     }
 
-    private static readonly Regex ExceptionTypePattern = new(@"\b[A-Za-z_][\w.]*(?:Exception|Error)\b",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex ExceptionTypePattern = GetExceptionTypePattern();
 
-    private static readonly Regex IsExceptionTypePattern = new(@"^(?:[A-Za-z_][\w.]*)?(?:Exception|Error)$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex IsExceptionTypePattern = GetIsExceptionTypePattern();
 
-    private static readonly Regex QuotedContentPattern = new(@"'[^']*'|""[^""]*""|`[^`]*`|“[^”]*”|‘[^’]*’",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex QuotedContentPattern = GetQuotedContentPattern();
 
-    private static readonly Regex WindowsPathPattern = new(@"[A-Za-z]:\\[^\s]+",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex WindowsPathPattern = GetWindowsPathPattern();
 
-    private static readonly Regex UnixPathPattern = new(@"(?<!\w)/[\w.-]+(?:/[\w.-]+)+",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex UnixPathPattern = GetUnixPathPattern();
 
-    private static readonly Regex NumberPattern = new(@"\d+(?:\.\d+)?",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex NumberPattern = GetNumberPattern();
 
-    private static readonly Regex WhitespacePattern = new(@"\s+",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex WhitespacePattern = GetWhitespacePattern();
+
+    [GeneratedRegex(@"\b[A-Za-z_][\w.]*(?:Exception|Error)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetExceptionTypePattern();
+    [GeneratedRegex(@"\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetWhitespacePattern();
+    [GeneratedRegex(@"\d+(?:\.\d+)?", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetNumberPattern();
+    [GeneratedRegex(@"(?<!\w)/[\w.-]+(?:/[\w.-]+)+", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetUnixPathPattern();
+    [GeneratedRegex(@"[A-Za-z]:\\[^\s]+", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetWindowsPathPattern();
+    [GeneratedRegex(@"'[^']*'|""[^""]*""|`[^`]*`|“[^”]*”|‘[^’]*’", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetQuotedContentPattern();
+    [GeneratedRegex(@"^(?:[A-Za-z_][\w.]*)?(?:Exception|Error)$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetIsExceptionTypePattern();
 }

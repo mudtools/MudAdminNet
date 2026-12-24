@@ -2,9 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
-using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.System;
 
@@ -13,15 +11,13 @@ namespace MudAdmin.Application.System;
 /// priority / bound_tools / required_permissions / mcp_server_ids / variables），返回去掉 frontmatter 的正文。
 /// 仅支持本项目声明的 YAML 子集（标量、行内/块级字符串列表、整数），未知字段一律拒绝。
 /// </summary>
-internal static class SkillFrontmatterParser
+internal static partial class SkillFrontmatterParser
 {
-    private static readonly Regex FrontmatterDelimiter = new("^-{3,}\\s*$", RegexOptions.Compiled);
+    private static readonly Regex FrontmatterDelimiter = GetFrontmatterDelimiter();
 
-    private static readonly HashSet<string> ScalarKeys = new(StringComparer.OrdinalIgnoreCase)
-        { "name", "description", "version", "priority" };
+    private static readonly HashSet<string> ScalarKeys = [with(StringComparer.OrdinalIgnoreCase), "name", "description", "version", "priority"];
 
-    private static readonly HashSet<string> ListKeys = new(StringComparer.OrdinalIgnoreCase)
-        { "tags", "intents", "bound_tools", "required_permissions", "mcp_server_ids", "variables" };
+    private static readonly HashSet<string> ListKeys = [with(StringComparer.OrdinalIgnoreCase), "tags", "intents", "bound_tools", "required_permissions", "mcp_server_ids", "variables"];
 
     internal static (string Name, string Description, AiSkillMetadata Metadata, string Body) Parse(string content)
     {
@@ -271,4 +267,6 @@ internal static class SkillFrontmatterParser
 
     private static string BodyOf(string[] lines, int end)
         => string.Join('\n', lines[(end + 1)..]).TrimStart('\r', '\n');
+    [GeneratedRegex("^-{3,}\\s*$", RegexOptions.Compiled)]
+    private static partial Regex GetFrontmatterDelimiter();
 }

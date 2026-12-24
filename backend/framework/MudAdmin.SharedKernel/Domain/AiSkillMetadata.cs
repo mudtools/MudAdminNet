@@ -13,7 +13,7 @@ namespace MudAdmin.SharedKernel.Domain;
 /// 仅承载声明，不执行；存在性校验（工具键 / 权限码 / MCP 服务）由应用层按可装配端口补充。
 /// </summary>
 [NonPersistentDomainType]
-public sealed record AiSkillMetadata
+public sealed partial record AiSkillMetadata
 {
     public const int MaxTags = 10;
     public const int MaxIntents = 10;
@@ -26,8 +26,7 @@ public sealed record AiSkillMetadata
     public const int MaxToolKeyChars = 200;
     public const int MaxVersionChars = 50;
 
-    private static readonly Regex VariableNamePattern = new("^[a-z][a-z0-9_]*$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex VariableNamePattern = GetVariableNamePattern();
 
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
@@ -196,4 +195,7 @@ public sealed record AiSkillMetadata
             }
         }
     }
+
+    [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetVariableNamePattern();
 }

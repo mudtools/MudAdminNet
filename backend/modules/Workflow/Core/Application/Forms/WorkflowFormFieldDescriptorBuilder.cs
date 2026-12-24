@@ -18,8 +18,8 @@ public static partial class WorkflowFormFieldDescriptorBuilder
     private static readonly string[] Text = [.. Ordering, WorkflowConditionOperators.Like, WorkflowConditionOperators.NotLike];
     private static readonly string[] Membership = [WorkflowConditionOperators.In, WorkflowConditionOperators.NotIn];
     private static readonly string[] Range = [WorkflowConditionOperators.Between, WorkflowConditionOperators.NotBetween];
-    private static readonly Regex FieldNamePattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
-    private static readonly Regex RemoteSourceKeyPattern = new("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+    private static readonly Regex FieldNamePattern = GetFieldNamePattern();
+    private static readonly Regex RemoteSourceKeyPattern = GetRemoteSourceKeyPattern();
 
     /// <summary>从 form-create 包装 JSON 构建描述符；空内容返回空列表。</summary>
     public static IReadOnlyList<WorkflowFieldDescriptor> Build(string? json)
@@ -329,4 +329,8 @@ public static partial class WorkflowFormFieldDescriptorBuilder
         => props is { } element && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled)]
+    private static partial Regex GetFieldNamePattern();
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled)]
+    private static partial Regex GetRemoteSourceKeyPattern();
 }

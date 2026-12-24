@@ -2,15 +2,12 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using MudAdmin.SharedKernel.Attributes;
-using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Serialization;
-using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Domain.AI;
 
 /// <summary>MCP 服务聚合；端点与加密请求头可热更新，名称唯一且状态仅支持启用/停用。</summary>
-public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
+public sealed partial class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
 {
     public const int MaxNameLength = 50;
     public const int MaxEndpointLength = 500;
@@ -42,9 +39,7 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
     /// <summary>启用工具 JSON 长度上限</summary>
     public const int MaxEnabledToolsJsonLength = 8000;
 
-    private static readonly Regex HeaderNamePattern = new(
-        "^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex HeaderNamePattern = GetHeaderNamePattern();
 
     /// <summary>配置 JSON 序列化选项（camelCase + 保留 null，落库往返一致）</summary>
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
@@ -552,4 +547,6 @@ public sealed class SysAiMcpServer : ConcurrencyEntity, IAggregateRoot
 
     private static string? NormalizeDescription(string? description)
         => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+    [GeneratedRegex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetHeaderNamePattern();
 }

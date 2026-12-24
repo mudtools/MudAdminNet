@@ -1,8 +1,5 @@
 using System.Text.RegularExpressions;
 
-using MudAdmin.SharedKernel.Constants;
-using MudAdmin.SharedKernel.Domain;
-
 namespace MudAdmin.Domain.AI;
 
 /// <summary>
@@ -10,7 +7,7 @@ namespace MudAdmin.Domain.AI;
 /// 发布版本独立保存，源资产变更不改变已发布快照。
 /// 可见端是<b>资产级治理属性</b>（与状态同级），变更立即影响已发布版本对外可见性。
 /// </summary>
-public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
+public sealed partial class SysAiAgent : ConcurrencyEntity, IAggregateRoot
 {
     public const int MaxAgentKeyLength = 100;
     public const int MaxNameLength = 100;
@@ -25,7 +22,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     /// <summary>可见端串最大长度（admin,biz,app 全集 13 字符，留冗余）</summary>
     public const int MaxVisibleDomainsLength = 32;
 
-    private static readonly Regex KeyPattern = new("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled);
+    private static readonly Regex KeyPattern = GetKeyPattern();
 
     /// <summary>支持的端取值（取值见 SharedKernel AiAgentDomains；新增端必须同步 SysMenuDomains 与客户端种子）</summary>
     public static IReadOnlySet<string> SupportedDomains { get; } =
@@ -233,4 +230,7 @@ public sealed class SysAiAgent : ConcurrencyEntity, IAggregateRoot
             ? value
             : throw new DomainException("智能体状态只支持 0（启用）或 1（停用）");
     }
+
+    [GeneratedRegex("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled)]
+    private static partial Regex GetKeyPattern();
 }

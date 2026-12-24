@@ -16,7 +16,7 @@ namespace MudAdmin.Documents.Generation;
 /// xlsx 不走本端口：复用既有 <c>IExcelExporter.ExportSheetsAsync</c>，避免第二套导出实现（F5）。
 /// </para>
 /// </summary>
-public sealed class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
+public sealed partial class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
 {
     /// <summary>正文字体（东亚字体统一声明，不依赖系统字体渲染）</summary>
     private const string BodyFont = "微软雅黑";
@@ -27,9 +27,9 @@ public sealed class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
     private const int MaxMarkdownChars = 200_000;
     private const int MaxTitleChars = 100;
 
-    private static readonly Regex HeadingPattern = new(@"^(#{1,6})\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex OrderedItemPattern = new(@"^(\d+)\.\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex InlinePattern = new(@"(\*\*.+?\*\*|\*.+?\*)", RegexOptions.Compiled);
+    private static readonly Regex HeadingPattern = GetHeadingPattern();
+    private static readonly Regex OrderedItemPattern = GetOrderedItemPattern();
+    private static readonly Regex InlinePattern = GetInlinePattern();
 
     /// <inheritdoc />
     public DocumentGenerateResult Generate(DocumentDocxRequest request)
@@ -262,4 +262,11 @@ public sealed class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
         var name = builder.ToString().Trim();
         return name.Length == 0 ? "AI生成文档" : name;
     }
+
+    [GeneratedRegex(@"^(#{1,6})\s+(.*)$", RegexOptions.Compiled)]
+    private static partial Regex GetHeadingPattern();
+    [GeneratedRegex(@"^(\d+)\.\s+(.*)$", RegexOptions.Compiled)]
+    private static partial Regex GetOrderedItemPattern();
+    [GeneratedRegex(@"(\*\*.+?\*\*|\*.+?\*)", RegexOptions.Compiled)]
+    private static partial Regex GetInlinePattern();
 }

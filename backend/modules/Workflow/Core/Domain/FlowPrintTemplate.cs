@@ -41,10 +41,10 @@ public class FlowPrintTemplate : LogicalDeleteEntity, IAggregateRoot
 }
 
 /// <summary>打印模板规则：名称/引擎/文件/字段映射的形状校验（文件内容校验由应用层经存储端口完成）</summary>
-public static class FlowPrintTemplateRules
+public static partial class FlowPrintTemplateRules
 {
     /// <summary>占位符与数据路径合法字符（与渲染器占位符正则一致）</summary>
-    private static readonly Regex TokenPattern = new("^[A-Za-z0-9_.\\[\\]]{1,128}$", RegexOptions.Compiled);
+    private static readonly Regex TokenPattern = GetTokenPattern();
 
     /// <summary>Word 模板扩展名</summary>
     private static readonly string[] WordExtensions = [".docx"];
@@ -171,4 +171,7 @@ public static class FlowPrintTemplateRules
                 : "HTML 模板文件必须是 .html 或 .htm");
         }
     }
+
+    [GeneratedRegex("^[A-Za-z0-9_.\\[\\]]{1,128}$", RegexOptions.Compiled)]
+    private static partial Regex GetTokenPattern();
 }

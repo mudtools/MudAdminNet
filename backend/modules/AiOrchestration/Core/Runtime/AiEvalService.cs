@@ -40,8 +40,7 @@ public sealed partial class AiEvalService(
     private const int JudgeMaxOutputTokens = 512;
 
     /// <summary>裁判输出的兜底分数提取（模型常在 JSON 外裹解释性文字）。</summary>
-    private static readonly Regex ScorePattern =
-        new("\"score\"\\s*:\\s*(?:0?\\.\\d+|1(?:\\.0+)?|0)", RegexOptions.CultureInvariant);
+    private static readonly Regex ScorePattern = GetScorePattern();
 
     private readonly IAiEvalSetStore _sets = sets ?? throw new ArgumentNullException(nameof(sets));
     private readonly IAiEvalCaseStore _cases = cases ?? throw new ArgumentNullException(nameof(cases));
@@ -504,4 +503,7 @@ public sealed partial class AiEvalService(
             Message = "评测批跑收口 CAS 未命中（已被接管或已收口）：runId={RunId}")]
         public static partial void LogEvalCompleteConflict(ILogger logger, long runId);
     }
+
+    [GeneratedRegex("\"score\"\\s*:\\s*(?:0?\\.\\d+|1(?:\\.0+)?|0)", RegexOptions.CultureInvariant)]
+    private static partial Regex GetScorePattern();
 }

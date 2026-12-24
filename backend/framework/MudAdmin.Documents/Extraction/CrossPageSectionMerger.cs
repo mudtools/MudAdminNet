@@ -18,8 +18,7 @@ internal static partial class CrossPageSectionMerger
     /// <summary>表头行完全一致才续接，避免把两张相似表误并。</summary>
     private const double TableHeaderThreshold = 1.0;
 
-    private static readonly Regex TableRow = new(@"<tr\b[^>]*>.*?</tr>",
-        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex TableRow = GetTableRow();
 
     public static IReadOnlyList<DocumentSection> Merge(List<DocumentSection> sections)
     {
@@ -232,6 +231,8 @@ internal static partial class CrossPageSectionMerger
         return char.IsLower(first) || char.IsLetterOrDigit(first) || IsCjk(first);
     }
 
-    private static bool IsCjk(char value)
-        => value is >= '\u4E00' and <= '\u9FFF';
+    private static bool IsCjk(char value) => value is >= '\u4E00' and <= '\u9FFF';
+
+    [GeneratedRegex(@"<tr\b[^>]*>.*?</tr>", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline, "zh-CN")]
+    private static partial Regex GetTableRow();
 }
