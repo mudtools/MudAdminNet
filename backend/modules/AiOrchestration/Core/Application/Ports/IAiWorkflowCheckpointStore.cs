@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 namespace MudAdmin.Modules.AiOrchestration.Application.Ports;
 
 /// <summary>
-/// 图执行检查点端口（FR-B.1/B.7）：追加只读；恢复时按游标取最近一条，
+/// 图执行检查点端口：追加只读；恢复时按游标取最近一条，
 /// 并以 <c>dsl_hash</c>/<c>workflow_schema_version</c>/<c>compiler_version</c> 三元组拒绝旧图续跑。
 /// </summary>
 public interface IAiWorkflowCheckpointStore

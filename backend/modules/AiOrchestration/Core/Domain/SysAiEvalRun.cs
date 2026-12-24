@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Modules.AiOrchestration.Domain;
 
 /// <summary>
-/// 评测运行（sys_ai_eval_run）：一批用例 × 多个策略的批跑记录与回归报告（FR-F.4）。
+/// 评测运行（sys_ai_eval_run）：一批用例 × 多个策略的批跑记录与回归报告。
 /// <para>状态迁移一律条件更新（CAS），终态不可逆；报告 JSON 承载按策略聚合的分数、达标数与逐用例理由。</para>
 /// </summary>
 public class SysAiEvalRun : AuditableEntity, IAggregateRoot

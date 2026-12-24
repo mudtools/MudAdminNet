@@ -67,7 +67,7 @@ public sealed class AiKnowledgeController(
         => R.Ok(await mediator.Send(new GetAiKnowledgePreviewTargetsQuery(), ct));
 
     /// <summary>
-    /// 导出召回测试结果（PRD F5.4）：问题、命中块、分数与引用证据。
+    /// 导出召回测试结果：问题、命中块、分数与引用证据。
     /// 只导出单库预览，权限与入参口径复用召回测试；入参校验与 <see cref="Preview"/> 完全一致。
     /// </summary>
     [HttpPost("{id:long}/preview/export")]
@@ -301,7 +301,7 @@ public sealed class AiKnowledgeController(
     }
 
     /// <summary>
-    /// 召回测试入参校验（PRD F5.3/F5.4）：库数、问题长度、TopK、重排模型标识与逐库读权限。
+    /// 召回测试入参校验：库数、问题长度、TopK、重排模型标识与逐库读权限。
     /// 召回测试与导出共用，避免导出端点绕过校验。
     /// </summary>
     private async Task<long[]> ValidatePreviewRequestAsync(AiKnowledgePreviewBo body, CancellationToken ct)

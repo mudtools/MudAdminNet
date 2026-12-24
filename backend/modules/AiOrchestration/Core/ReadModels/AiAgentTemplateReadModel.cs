@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiOrchestration.ReadModels;
 
 /// <summary>
-/// 模板读模型（FR-E.4）：把 <c>sys_ai_agent_template</c> 行映射为管理端预览/列表 DTO，
+/// 模板读模型：把 <c>sys_ai_agent_template</c> 行映射为管理端预览/列表 DTO，
 /// 并统一 DSL 与草稿配置的解析口径，避免控制器与套用逻辑各自反序列化产生第二套规则。
 /// </summary>
 public static class AiAgentTemplateReadModel

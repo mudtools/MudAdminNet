@@ -6,7 +6,7 @@ namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
 /// LLM 节点：单次模型调用，走节点端口复用既有模型目录与降级链；
-/// 配额按端口三段式预扣/结算/归还，输出统一脱敏（FR-B.3）。
+/// 配额按端口三段式预扣/结算/归还，输出统一脱敏。
 /// </summary>
 public sealed class LlmNodeHandler : IAiNodeHandler
 {
@@ -75,7 +75,7 @@ public sealed class LlmNodeHandler : IAiNodeHandler
     }
 
     /// <summary>
-    /// 延迟流式（FR-G.1）：结构化输出节点不参与（契约要求收束后解析校验），其余与 Agent 同口径。
+    /// 延迟流式：结构化输出节点不参与（契约要求收束后解析校验），其余与 Agent 同口径。
     /// </summary>
     private static async Task<AiNodeExecutionData> RunStreamAsync(AiNodeExecutionContext context,
         AiNodePorts ports, AiNodeQuotaLease lease, AiNodeModelRequest modelRequest, string modelKey,

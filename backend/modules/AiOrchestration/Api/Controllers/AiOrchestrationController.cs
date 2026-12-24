@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Modules.AiOrchestration.Controllers;
 
 /// <summary>
-/// 编排运行 REST 端点（FR-A.11 / FR-B.2 / FR-B.3）：组件描述符下发、DSL 编译校验、会话运行时间线、
+/// 编排运行 REST 端点：组件描述符下发、DSL 编译校验、会话运行时间线、
 /// 挂起快照与显式恢复。<para>
 /// 权限复用现有 <c>ai:agent:*</c> 与 <c>ai:chat:use</c>——graph 只是智能体的一种编排模式，无独立治理对象；
 /// 全部动作显式返回 <c>R&lt;T&gt;</c> 并标注 <c>[OperLog]</c>，落 OpenAPI <c>/ai</c> 资源组。
@@ -37,7 +37,7 @@ public sealed class AiOrchestrationController(
 
     /// <summary>
     /// 下发全部组件描述符（调色板分组 + paramSchema + 输出契约）。
-    /// 前端只缓存渲染，不得持有 schema 副本（FR-A.11 单一事实来源）。
+    /// 前端只缓存渲染，不得持有 schema 副本（单一事实来源）。
     /// </summary>
     [HttpGet("components")]
     [RequirePermission("ai:agent:query")]
@@ -46,7 +46,7 @@ public sealed class AiOrchestrationController(
         => R.Ok(components.List());
 
     /// <summary>
-    /// 编译校验 DSL（保存/发布校验与前端即时镜像共用同一后端编译器，FR-A.3）。
+    /// 编译校验 DSL（保存 发布校验与前端即时镜像共用同一后端编译器）。
     /// 失败时 Issues 携带节点 id + 字段，供画布按二元组回显中文定位。
     /// </summary>
     [HttpPost("compile")]
@@ -76,7 +76,7 @@ public sealed class AiOrchestrationController(
     }
 
     /// <summary>
-    /// 按运行 ID 拉取 <c>WaitingForUser</c> 快照（断线重连重渲染待办卡片，FR-B.2）。
+    /// 按运行 ID 拉取 <c>WaitingForUser</c> 快照（断线重连重渲染待办卡片）。
     /// 状态非挂起或检查点无挂起明细时返回 null，禁止依赖本地内存态。
     /// </summary>
     [HttpGet("runs/{runId:long}/pending")]
@@ -86,7 +86,7 @@ public sealed class AiOrchestrationController(
         => R.Ok(await runner.GetPendingSnapshotAsync(runId, ct).ConfigureAwait(false));
 
     /// <summary>
-    /// 恢复挂起运行：注入用户填写内容或审批结论，CAS + 租约单飞推进一次（FR-B.3）。
+    /// 恢复挂起运行：注入用户填写内容或审批结论，CAS + 租约单飞推进一次。
     /// </summary>
     [HttpPost("runs/{runId:long}/resume")]
     [RequirePermission("ai:chat:use")]

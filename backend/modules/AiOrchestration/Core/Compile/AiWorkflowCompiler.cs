@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.AiOrchestration.Compile;
 
 /// <summary>
-/// 编排编译器（FR-A.3）：保存/发布的唯一权威校验。
+/// 编排编译器：保存/发布的唯一权威校验。
 /// 覆盖拒绝矩阵：DSL/版本、节点身份与类型、paramSchema、边语义与端点、作用域（parentId）与宏结构、
 /// Begin 与终态可达、分层环、fan_out/fan_in 配对、输入规则（dataFrom/inputMap）、分支门条件、
 /// 变量声明与引用、模板占位引用。

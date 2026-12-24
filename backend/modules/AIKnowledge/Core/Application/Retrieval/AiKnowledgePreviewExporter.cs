@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 召回测试结果导出行装配（PRD F5.4）：把预览结果映射为「问题、命中块、分数、引用证据」列。
+/// 召回测试结果导出行装配：把预览结果映射为「问题、命中块、分数、引用证据」列。
 /// 独立成纯函数便于单测；Excel 写出仍由控制器的 <c>IExcelExporter</c> 负责。
 /// </summary>
 public static class AiKnowledgePreviewExporter

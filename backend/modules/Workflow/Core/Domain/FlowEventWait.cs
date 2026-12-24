@@ -68,7 +68,7 @@ public static class WorkflowEventTriggerType
     /// <summary>相对时长（如 PT5M / P1D）</summary>
     public const string After = "AFTER";
 
-    /// <summary>固定间隔重复（如 R3/PT10M，次数取 max_repeat_count）</summary>
+    /// <summary>固定间隔重复（如 PT10M 次数取 max_repeat_count）</summary>
     public const string Fixed = "FIXED";
 
     /// <summary>绝对时间点（yyyy-MM-dd HH:mm:ss）</summary>

@@ -136,7 +136,7 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("idx_sys_ai_agent_template_category", "canvas_category");
         });
 
-        // ── 评测集（FR-F.4；由生产轨迹转换的回归用例集合）──
+        // ── 评测集（由生产轨迹转换的回归用例集合）──
         mappings.Map<SysAiEvalSet>("sys_ai_eval_set", ["DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);

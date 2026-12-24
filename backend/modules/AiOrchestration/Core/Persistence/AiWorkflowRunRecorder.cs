@@ -12,11 +12,11 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Persistence;
 
 /// <summary>
-/// 检查点/事件持久化观察者（FR-B.1/B.2）：把调度器回调落到 sys_ai_workflow_checkpoint 与
+/// 检查点/事件持久化观察者：把调度器回调落到 sys_ai_workflow_checkpoint 与
 /// sys_ai_execution_event，并在节点边界续租；挂起时同步把运行置为 WaitingForUser 并释放租约。
 /// <para>
 /// 本观察者属于「持久化型」：落库失败即上抛，由编排层收敛为运行失败——不允许出现
-/// 「节点副作用已提交但没有检查点」的静默裂口（FR-B.1）。SSE 等展示型观察者应独立组合，不混入本类。
+/// 「节点副作用已提交但没有检查点」的静默裂口。SSE 等展示型观察者应独立组合，不混入本类。
 /// </para>
 /// <para>实例按运行创建（<paramref name="runId"/> 注入），非共享单例。</para>
 /// </summary>

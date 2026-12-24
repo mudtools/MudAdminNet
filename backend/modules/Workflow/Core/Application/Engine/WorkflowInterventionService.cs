@@ -174,7 +174,7 @@ public sealed partial class WorkflowInterventionService(
     }
 
     /// <summary>
-    /// 实例版本迁移（E16）：把在途待办从当前定义版本迁到同一流程编码的另一个已发布版本。
+    /// 实例版本迁移：把在途待办从当前定义版本迁到同一流程编码的另一个已发布版本。
     /// 只负责编排：<see cref="WorkflowMigrationValidator"/> 完成加载与判定并产出执行计划，
     /// <see cref="WorkflowMigrationApplier"/> 按计划落库；校验全部先于写入，命令事务保证失败回滚。
     /// </summary>

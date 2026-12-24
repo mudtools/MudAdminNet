@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Human;
 
 /// <summary>
-/// 人工审批挂起：标题 + 摘要模板渲染为待审批内容；恢复时注入结论并放行下游（FR-B.2）。
+/// 人工审批挂起：标题 + 摘要模板渲染为待审批内容；恢复时注入结论并放行下游。
 /// <para>
 /// 写动作的实际执行幂等由工具提案链路承接（确认后按幂等键仅执行一次）；本节点只负责审批结论装配。
 /// </para>

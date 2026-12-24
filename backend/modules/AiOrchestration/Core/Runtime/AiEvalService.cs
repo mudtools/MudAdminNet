@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 回归评测服务（FR-F.4）：由生产轨迹转换评测集，多策略批量执行并用 LLM-as-judge 打分汇总为回归报告。
+/// 回归评测服务：由生产轨迹转换评测集，多策略批量执行并用 LLM-as-judge 打分汇总为回归报告。
 /// <para>
 /// 批跑受 <see cref="AiReplayOptions"/> 总闸与并发上限约束；执行统一经 <see cref="IAiEvalExecutionPort"/>
 /// （AI 层按发布快照编译并以策略模型键执行），模块不解析快照、不直接接触适配器。
@@ -434,7 +434,7 @@ public sealed partial class AiEvalService(
         {
             query = canvas?.Query ?? string.Empty,
             variables,
-            // 来源轨迹：执行适配器据此重建工具冻结表（FR-F.5 离线只读）
+            // 来源轨迹：执行适配器据此重建工具冻结表（离线只读）
             sourceRunId = (long?)runId,
         };
         return JsonSerializer.Serialize(payload, JsonDefaults.Storage);

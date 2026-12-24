@@ -88,7 +88,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>块在源文本中的结束字符偏移（不含）。</summary>
     public int EndPosition { get; set; }
 
-    /// <summary>所属标题（P2 结构化解析前为空）。</summary>
+    /// <summary>所属标题（结构化解析前为空）。</summary>
     public string? Heading { get; set; }
 
     /// <summary>所属页码（分页格式；无分页概念时为空）。</summary>
@@ -145,7 +145,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
 
     /// <summary>
     /// 块级媒体引用 JSON（图片 UTF-16 偏移锚点 + OSS 缩略图键）；无媒体或未启用时为 <c>null</c>。
-    /// <para>媒体描述只参与关键词通道，不作为可引用正文（docs/PRD/RAG能力完善方案.md FR-A.4）。</para>
+    /// <para>媒体描述只参与关键词通道，不作为可引用正文（docs/PRD/RAG能力完善方案.md）。</para>
     /// </summary>
     public string? MediaRefsJson { get; set; }
 

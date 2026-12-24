@@ -18,11 +18,11 @@ public sealed record AiNodeOutput(
     IReadOnlyList<AiToolCallTrace>? ToolCalls = null,
     bool Terminal = false);
 
-/// <summary>失败节点明细：不允许静默吞错后按成功继续（FR-A.4）。</summary>
+/// <summary>失败节点明细：不允许静默吞错后按成功继续。</summary>
 public sealed record AiFailedNode(string NodeId, string Code, string Message);
 
 /// <summary>
-/// 运行态画布（FR-B.1）：全局变量 + 已完成节点输出 + 失败明细 + 用量累计。
+/// 运行态画布：全局变量 + 已完成节点输出 + 失败明细 + 用量累计。
 /// 是检查点序列化的唯一对象；不保存 MAF <c>AgentSession</c>、不保存引擎内部态。
 /// <para>
 /// 并行分支执行时各分支持有本对象的独立副本（<see cref="Clone"/>），
@@ -117,7 +117,7 @@ public sealed class AiCanvasState
     public string? ErrorCode { get; set; }
 
     /// <summary>
-    /// 最近一次人工挂起明细（FR-B.2）：随挂起前最后一份检查点落库，
+    /// 最近一次人工挂起明细：随挂起前最后一份检查点落库，
     /// 供断线重连按 runId 重渲染待办卡片，不依赖事件表或本地内存态。
     /// </summary>
     public AiNodeSuspend? PendingSuspend { get; set; }

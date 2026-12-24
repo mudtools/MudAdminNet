@@ -53,7 +53,7 @@ public static class AiOrchestrationModule
         // 组件描述符是前端调色板与后端编译校验的唯一事实来源，进程内单例即可（清单不可变）
         services.TryAddSingleton<IAiNodeComponentRegistry, AiNodeComponentRegistry>();
         services.AddScoped<AiWorkflowCompiler>();
-        // 发布体检复用同一编译器实例：Application 只依赖契约端口，模块保证唯一实现（FR-A.3）
+        // 发布体检复用同一编译器实例：Application 只依赖契约端口，模块保证唯一实现
         services.AddScoped<IAiWorkflowCompilePort>(static provider =>
             provider.GetRequiredService<AiWorkflowCompiler>());
         services.AddScoped<AiVariableTemplateRenderer>();
@@ -63,7 +63,7 @@ public static class AiOrchestrationModule
         services.AddScoped<IAiWorkflowCheckpointStore, AiWorkflowCheckpointStore>();
         services.AddScoped<IExecutionEventStore, AiExecutionEventStore>();
 
-        // 回归评测（FR-F.4）：轨迹转用例、多策略批跑与 LLM-as-judge 报告
+        // 回归评测：轨迹转用例、多策略批跑与 LLM-as-judge 报告
         services.AddScoped<IAiEvalSetStore, AiEvalSetStore>();
         services.AddScoped<IAiEvalCaseStore, AiEvalCaseStore>();
         services.AddScoped<IAiEvalRunStore, AiEvalRunStore>();
@@ -76,7 +76,7 @@ public static class AiOrchestrationModule
             services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(IAiNodeHandler), handler.GetType()));
         }
 
-        // 回放/差异对比（FR-F.3）：事件时间线 → 冻结画布；纯读取，重放执行由编排层以种子画布驱动
+        // 回放/差异对比：事件时间线 → 冻结画布；纯读取，重放执行由编排层以种子画布驱动
         services.AddScoped<IAiReplayStateBuilder, AiReplayStateBuilder>();
         services.AddScoped<AiReplayService>();
 

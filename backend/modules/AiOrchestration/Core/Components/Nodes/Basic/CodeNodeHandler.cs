@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
-/// 代码节点（FR-C.1）：把 lang/script/timeout 组装为 <c>execute_code</c> 工具调用，
+/// 代码节点：把 lang/script/timeout 组装为 <c>execute_code</c> 工具调用，
 /// 与 Tool 节点共用同一工具端口，因而同样经过授权、护栏、审计与结果脱敏。
 /// <para>沙箱未启用时由编译器在保存/发布期拒绝（<c>SANDBOX_DISABLED</c>），运行期兜底由工具源不可见处理。</para>
 /// </summary>

@@ -49,7 +49,7 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
                 stack.Add((level, region.Heading!));
             }
 
-            // 纯标题区域只入栈不成块（R12）：标题已是后续块的面包屑前缀，
+            // 纯标题区域只入栈不成块：标题已是后续块的面包屑前缀，
             // 再产出一个"只有标题"的块只会稀释召回并抬高 embedding 成本。
             if (region.IsHeadingOnly)
             {

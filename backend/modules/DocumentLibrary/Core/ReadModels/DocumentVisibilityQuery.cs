@@ -10,7 +10,7 @@ internal sealed record DocumentVisibilityFilter(string? Keyword, string? Status,
     IReadOnlyList<long>? TagIds);
 
 /// <summary>
-/// 文档过滤组合器（唯一实现，docs/需求说明-05-AI.md F2）：
+/// 文档过滤组合器（唯一实现 docs/需求说明-05-AI.md）：
 /// 分页列表与 AI 检索共用“关键字（名称/编号）+ 状态 + 分类子树 + 标签交集”口径，
 /// 不允许再写第二套过滤逻辑，否则两处必然漂移。
 /// </summary>

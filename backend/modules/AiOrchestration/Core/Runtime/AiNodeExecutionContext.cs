@@ -8,7 +8,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
 /// 单个节点的执行上下文：节点定义 + 画布快照 + 端口 + 边集合 + 模板渲染。
-/// 处理器只依赖本对象，不接触调度器内部结构（FR-B.2）。
+/// 处理器只依赖本对象，不接触调度器内部结构。
 /// </summary>
 public sealed class AiNodeExecutionContext(
     AiCompiledNode node,
@@ -43,7 +43,7 @@ public sealed class AiNodeExecutionContext(
     public AiCompiledWorkflow? Workflow { get; } = workflow;
 
     /// <summary>
-    /// 允许延迟流式（FR-G.1）：调度器判定本节点唯一直接下游均为 Message 终止节点且存在展示型观察者时为 true。
+    /// 允许延迟流式：调度器判定本节点唯一直接下游均为 Message 终止节点且存在展示型观察者时为 true。
     /// 仅在该模式下处理器才走流式端口并转发增量帧；其余情形保持非流式，语义与路径不变。
     /// </summary>
     public bool AllowStreaming { get; } = allowStreaming;
@@ -57,7 +57,7 @@ public sealed class AiNodeExecutionContext(
         => Run.Observer is null ? ValueTask.CompletedTask : Run.Observer.NodeStreamingAsync(Node, frame, ct);
 
     /// <summary>
-    /// 人工挂起恢复时注入的用户提交载荷（FR-B.2）：非恢复执行为 null。
+    /// 人工挂起恢复时注入的用户提交载荷：非恢复执行为 null。
     /// 形状由挂起节点声明：<c>user_fillup</c> 为表单字段对象，<c>approval</c> 为审批结论对象。
     /// </summary>
     public JsonElement? ResumePayload { get; } = resumePayload;

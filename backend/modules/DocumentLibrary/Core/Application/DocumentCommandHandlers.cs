@@ -89,7 +89,7 @@ public sealed class GenerateDocumentCommandHandler(
             throw new ServiceException("文档标题不能为空");
         }
 
-        // 分类兜底（F8）：请求分类缺失或已删除时回退到“未分类”/首个分类，仍无分类则给出可读错误
+        // 分类兜底：请求分类缺失或已删除时回退到“未分类”/首个分类，仍无分类则给出可读错误
         var categoryId = await ResolveCategoryAsync(categories, body.CategoryId, cancellationToken);
         await DocumentCommandGuard.EnsureTagsAsync(tags, body.TagIds, cancellationToken);
 
@@ -124,7 +124,7 @@ public sealed class GenerateDocumentCommandHandler(
         return document.Id;
     }
 
-    /// <summary>xlsx 复用既有导出端口（多工作表），不写第二套 NPOI 实现（F5）。</summary>
+    /// <summary>xlsx 复用既有导出端口（多工作表），不写第二套 NPOI 实现。</summary>
     private static Task<byte[]> ExportExcelAsync(IExcelExporter exporter, DocumentGenerateBo body, string title,
         CancellationToken ct)
     {

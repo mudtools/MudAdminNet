@@ -70,7 +70,7 @@ public sealed class RetrievalCitationAssembler(
         var rag = ragOptions.Value;
         var request = plan.Request;
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
-        // 请求级预算优先（graph 检索节点按 FR-G.2 显式放大），为空回落全局选项；<=0 视为不限制。
+        // 请求级预算优先（graph 检索节点按 显式放大），为空回落全局选项；<=0 视为不限制。
         var tokenBudget = request.CitationTokenBudget ?? rag.CitationContextTokenBudget;
         var context = new StringBuilder("<knowledge_context>");
         var citations = new List<AiChatCitation>();

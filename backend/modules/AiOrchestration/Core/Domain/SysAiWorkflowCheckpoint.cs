@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.AiOrchestration.Domain;
 /// <para>
 /// 只存 <c>CanvasState</c> 序列化与运行绑定三元组，不持久化 MAF 会话/引擎态；
 /// 恢复时校验 <see cref="DslHash"/> / <see cref="WorkflowSchemaVersion"/> / <see cref="CompilerVersion"/>
-/// 与运行绑定快照一致，禁止用旧检查点执行新图（FR-B.7）。
+/// 与运行绑定快照一致，禁止用旧检查点执行新图。
 /// </para>
 /// <para>
 /// 追加写入、只读不改：行永不删除覆盖；<see cref="Version"/> 仅作单行乐观锁占位，

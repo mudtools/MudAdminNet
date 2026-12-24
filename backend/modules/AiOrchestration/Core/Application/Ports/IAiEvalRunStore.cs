@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 namespace MudAdmin.Modules.AiOrchestration.Application.Ports;
 
 /// <summary>
-/// 评测运行持久化端口（FR-F.4）：状态迁移一律 CAS，终态不可逆。
+/// 评测运行持久化端口：状态迁移一律 CAS，终态不可逆。
 /// </summary>
 public interface IAiEvalRunStore
 {

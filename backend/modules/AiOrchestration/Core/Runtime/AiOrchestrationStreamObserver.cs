@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 展示型流观察者（FR-B.2）：把调度器事件映射为 <see cref="AiChatStreamChunk"/>，
+/// 展示型流观察者：把调度器事件映射为 <see cref="AiChatStreamChunk"/>，
 /// 帧口径与既有 config 链路一致（phase/phaseText/pendingAction/done），供 <c>/ai/chat/stream</c> 复用同一协议。
 /// <para>
 /// 本观察者属于「展示型」：写入失败只放弃该帧（不得把通道故障放大为业务失败）；
@@ -32,7 +32,7 @@ internal sealed class AiOrchestrationStreamObserver(
         => ValueTask.CompletedTask;
 
     /// <summary>
-    /// 节点增量帧（FR-G.1）：仅对符合「唯一直接下游均为 Message 终止节点」的顶层 Agent/LLM 节点转发，
+    /// 节点增量帧：仅对符合「唯一直接下游均为 Message 终止节点」的顶层 Agent/LLM 节点转发，
     /// 文本增量作为无相位增量帧（追加到终答正文），推理增量走 <c>reasoning</c> 相位。
     /// </summary>
     public ValueTask NodeStreamingAsync(AiCompiledNode node, AiNodeStreamFrame frame,
@@ -82,7 +82,7 @@ internal sealed class AiOrchestrationStreamObserver(
         => ValueTask.FromResult(0L);
 
     /// <summary>
-    /// 挂起帧（FR-B.2）：<c>phase=waiting_user</c> + <see cref="AiChatStreamChunk.PendingAction"/>，
+    /// 挂起帧：<c>phase=waiting_user</c> + <see cref="AiChatStreamChunk.PendingAction"/>，
     /// 携带 runId/节点 id/表单 schema，断线重连可按 runId 拉取同一待办快照。
     /// </summary>
     public ValueTask SuspendedAsync(AiNodeSuspend suspend, AiRunCheckpoint checkpoint,

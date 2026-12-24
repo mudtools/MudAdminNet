@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Dsl;
 
 /// <summary>
-/// 编排 DSL 的归一化与语义哈希口径（FR-A.2）：
+/// 编排 DSL 的归一化与语义哈希口径：
 /// <list type="bullet">
 /// <item>语义哈希只覆盖 schemaVersion / nodes(nodeId,type,name,params,displayName,parentId) /
 /// edges(from,to,kind,condition,dataFrom) / variables；</item>

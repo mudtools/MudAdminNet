@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 编排运行入口（FR-B.3/B.4/B.7）：graph 分流的模块侧实现，只依赖 Contracts 端口，不反向引用 <c>MudAdmin.AI</c>。
+/// 编排运行入口：graph 分流的模块侧实现，只依赖 Contracts 端口，不反向引用 <c>MudAdmin.AI</c>。
 /// <para>
 /// 职责边界：AI 层负责「装配」（发布快照解析、历史/附件装载、节点端口构造），本类型只负责
 /// 「执行」——编译、建运行行、开跑 CAS、调度器执行、终态收口与挂起恢复。检查点/事件持久化由
@@ -26,7 +26,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// </para>
 /// <para>
 /// 幂等与并发：交互流按本轮生成全新 <c>runId/runKey</c>；续跑以 <c>WaitingForUser → Running</c> 的 CAS
-/// 作为单飞第一道闸，重复提交只会有一方 <c>Advanced=true</c>（FR-B.3）。
+/// 作为单飞第一道闸，重复提交只会有一方 <c>Advanced=true</c>。
 /// </para>
 /// </summary>
 internal sealed partial class AiOrchestrationRunner(
@@ -72,7 +72,7 @@ internal sealed partial class AiOrchestrationRunner(
         });
         var streamObserver = new AiOrchestrationStreamObserver(channel.Writer, prepared.SessionId,
             prepared.AgentId, prepared.AgentVersionId, prepared.ModelKey);
-        // 事件收录装饰器与检查点/事件观察者同源：模型/工具调用边界追加细粒度事件（FR-F.1）
+        // 事件收录装饰器与检查点/事件观察者同源：模型/工具调用边界追加细粒度事件
         var recorder = CreateRecorder(run.Id);
         var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder);
         var observer = new AiRunObserverPipeline([recorder, streamObserver]);
@@ -134,7 +134,7 @@ internal sealed partial class AiOrchestrationRunner(
 
         if (result.Suspend is not null)
         {
-            // 非流式路径没有 waiting_user 相位可用：以错误码向调用方表达待办（FR-B.2）
+            // 非流式路径没有 waiting_user 相位可用：以错误码向调用方表达待办
             throw new AiChatException(AiChatErrorCodes.WaitingUser,
                 $"graph 运行已挂起等待人工处理（runId={run.Id}，节点 {result.Suspend.NodeId}）");
         }
@@ -196,7 +196,7 @@ internal sealed partial class AiOrchestrationRunner(
             throw new AiChatException(AiChatErrorCodes.WorkflowResumeRejected, "缺少可恢复的检查点");
         }
 
-        // AI 层按运行绑定重建端口/历史/知识配置；DSL 三元组校验仍由本层执行（FR-B.7）
+        // AI 层按运行绑定重建端口/历史/知识配置；DSL 三元组校验仍由本层执行
         var canvas = AiCanvasState.Restore(checkpoint.StateJson);
         var binding = new AiOrchestrationRunBinding(run.AgentId, run.AgentVersionId, run.SessionId,
             canvas.UserId, canvas.UserName, canvas.Query, canvas.Attachments, run.Source);
@@ -217,7 +217,7 @@ internal sealed partial class AiOrchestrationRunner(
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         if (!await runs.TryResumeAsync(runId, nowUtc, Lease, ct).ConfigureAwait(false))
         {
-            // CAS 未获取执行权：并发重复提交或已被回收，返回当前状态而不抛错（FR-B.3）
+            // CAS 未获取执行权：并发重复提交或已被回收，返回当前状态而不抛错
             AiOrchestrationMetrics.OnCheckpointRecovered("conflict");
             var current = await runs.GetAsync(runId, ct).ConfigureAwait(false);
             return new AiOrchestrationResumeResult(false, runId, current?.Status ?? run.Status);
@@ -414,7 +414,7 @@ internal sealed partial class AiOrchestrationRunner(
             options.Value.LeaseSeconds);
 
     /// <summary>
-    /// 三元组校验（FR-B.7）：当前快照与运行绑定、检查点三者必须一致，任何漂移都拒绝续跑，
+    /// 三元组校验：当前快照与运行绑定、检查点三者必须一致，任何漂移都拒绝续跑，
     /// 避免用旧检查点在新图上重放产生错误副作用。
     /// </summary>
     private static void EnsureTripleMatched(AiCompiledWorkflow compiled, SysAiWorkflowRun run,

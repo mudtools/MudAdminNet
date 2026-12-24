@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 namespace MudAdmin.Modules.AiOrchestration.Application.Ports;
 
 /// <summary>
-/// 编排运行态持久化端口（FR-B.3/B.5）：状态迁移一律 CAS，租约过期时刻参与回收扫描。
+/// 编排运行态持久化端口：状态迁移一律 CAS，租约过期时刻参与回收扫描。
 /// 实现位于模块 Persistence，模块外只依赖本接口。
 /// </summary>
 public interface IAiWorkflowRunStore
@@ -25,7 +25,7 @@ public interface IAiWorkflowRunStore
     Task<bool> TryStartAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default);
 
     /// <summary>
-    /// 恢复 CAS：<c>WaitingForUser → Running</c> 并刷新租约（单飞的第一道闸，FR-B.3）。
+    /// 恢复 CAS：<c>WaitingForUser → Running</c> 并刷新租约（单飞的第一道闸）。
     /// </summary>
     Task<bool> TryResumeAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default);
 
@@ -52,12 +52,12 @@ public interface IAiWorkflowRunStore
         CancellationToken ct = default);
 
     /// <summary>
-    /// 按智能体读取最近运行（管理端评测集来源轨迹与回放候选，FR-F.4）：倒序、限量。
+    /// 按智能体读取最近运行（管理端评测集来源轨迹与回放候选）：倒序、限量。
     /// </summary>
     Task<IReadOnlyList<SysAiWorkflowRun>> ListByAgentAsync(long agentId, int limit,
         CancellationToken ct = default);
 
-    /// <summary>回收扫描：租约已过期的 Running 记录（FR-B.5，供后台归位为 Pending/Failed）。</summary>
+    /// <summary>回收扫描：租约已过期的 Running 记录（供后台归位为 Pending Failed）。</summary>
     Task<IReadOnlyList<SysAiWorkflowRun>> ListExpiredRunningAsync(DateTime nowUtc, int limit,
         CancellationToken ct = default);
 }

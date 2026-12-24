@@ -25,7 +25,7 @@ public sealed class AiOrchestrationOptions
     public int NodeTimeoutSeconds { get; set; } = 300;
 
     /// <summary>
-    /// 运行租约时长（秒）：单飞与超时归位的共同时间基（FR-B.3/B.5）。
+    /// 运行租约时长（秒）：单飞与超时归位的共同时间基。
     /// 检查点边界自动续租；过期后允许其他执行体回收。必须大于单节点超时，避免长节点执行被误判接管。
     /// </summary>
     public int LeaseSeconds { get; set; } = 120;

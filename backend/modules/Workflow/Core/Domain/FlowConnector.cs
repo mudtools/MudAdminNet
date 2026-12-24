@@ -68,7 +68,7 @@ public static class WorkflowConnectorCredentialType
     /// <summary>HMAC-SHA256 请求签名（密钥 + 时间戳 + nonce 头）</summary>
     public const string Hmac = "HMAC";
 
-    /// <summary>OAuth2 客户端凭据（预留；V1 不发起取 token 流程）</summary>
+    /// <summary>OAuth2 客户端凭据（预留 不发起取 token 流程）</summary>
     public const string OAuth2Client = "OAUTH2_CLIENT";
 
     /// <summary>全部类型</summary>

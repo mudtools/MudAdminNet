@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
 /// Agent 节点：多轮 ReAct 智能体，工具/子智能体/MCP 均经节点端口复用既有工具源与提案机制；
-/// 出现写动作提案时返回挂起数据，由调度器收敛为 WaitingForUser（S1-g 续跑）。
+/// 出现写动作提案时返回挂起数据，由调度器收敛为 WaitingForUser（续跑）。
 /// </summary>
 public sealed class AgentNodeHandler : IAiNodeHandler
 {
@@ -69,7 +69,7 @@ public sealed class AgentNodeHandler : IAiNodeHandler
     }
 
     /// <summary>
-    /// 延迟流式（FR-G.1）：增量帧实时转发，正文就地聚合；只有完整收束后才返回节点结果，
+    /// 延迟流式：增量帧实时转发，正文就地聚合；只有完整收束后才返回节点结果，
     /// 检查点因此只在流成功后写入。消费端取消会沿迭代器上抛，按「不落检查点」收口。
     /// </summary>
     private static async Task<AiNodeExecutionData> RunStreamAsync(AiNodeExecutionContext context,

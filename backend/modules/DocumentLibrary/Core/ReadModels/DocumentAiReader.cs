@@ -19,7 +19,7 @@ namespace MudAdmin.Modules.DocumentLibrary.ReadModels;
 /// <para>
 /// 放在 ReadModels 而不是 Application：搜索需要 <see cref="ISelect{T}"/>，按 CQRS 约定
 /// 查询实现只能在读模型层。读取正文仍走 <c>ReadDocumentContentCommand</c>，
-/// 由后者完成 ACL 复核、取文件与 <c>AiRead</c> 访问日志（不写第二套实现，F2）。
+/// 由后者完成 ACL 复核、取文件与 <c>AiRead</c> 访问日志（不写第二套实现）。
 /// </para>
 /// </summary>
 public sealed class DocumentAiReader(
