@@ -44,17 +44,21 @@ public sealed partial class IndexLeaseCoordinator(
 
     public async Task<bool> CompleteAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeIndexChunk> chunks,
         AiVectorTargetSnapshot target, string? enhanceNote, string? metaFieldsJson, string? mediaMetaJson,
-        string digest, AiKnowledgeExtractionDiagnostics diagnostics, CancellationToken ct)
+        string digest, AiKnowledgeExtractionDiagnostics diagnostics, AiKnowledgeOcrSnapshot? baseline = null,
+        string? effectiveProofreadJson = null, string? effectiveProofreadHash = null,
+        CancellationToken ct = default)
     {
         if (string.Equals(target.Provider, AiVectorStoreOptions.BuiltIn, StringComparison.OrdinalIgnoreCase))
         {
             return await mediator.Send(
                 new CompleteAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
-                    metaFieldsJson, mediaMetaJson, digest, diagnostics), ct);
+                    metaFieldsJson, mediaMetaJson, digest, diagnostics, baseline, effectiveProofreadJson,
+                    effectiveProofreadHash), ct);
         }
         await mediator.Send(
             new PrepareExternalAiKnowledgeDocumentCommand(lease, chunks, target, enhanceNote,
-                metaFieldsJson, mediaMetaJson, digest, diagnostics), ct);
+                metaFieldsJson, mediaMetaJson, digest, diagnostics, baseline, effectiveProofreadJson,
+                effectiveProofreadHash), ct);
         return true;
     }
 

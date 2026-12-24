@@ -118,11 +118,13 @@ public sealed class GetAiKnowledgeVisionModelsQueryHandler(IAiModelCatalog model
 /// 避免"无权限"与"不存在"退化成两种可区分响应。
 /// </summary>
 public sealed class GetAiKnowledgeDocumentsQueryHandler(
-    IFreeSql fsql,
-    IAiKnowledgeStore store,
-    IAiKnowledgeAccessGuard accessGuard,
-    IDocumentDownloadAccessReader documentDownloadAccess)
-    : IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
+IFreeSql fsql,
+IAiKnowledgeStore store,
+IAiKnowledgeAccessGuard accessGuard,
+IAiKnowledgeOcrSnapshotStore snapshotStore,
+IAiKnowledgeOcrCorrectionStore correctionStore,
+IDocumentDownloadAccessReader documentDownloadAccess)
+: IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
 {
     /// <summary>治理端默认页大小：一屏一行。</summary>
     private const int DefaultPageSize = 20;
@@ -151,10 +153,24 @@ public sealed class GetAiKnowledgeDocumentsQueryHandler(
             .Page(pageNum, pageSize).ToListAsync(cancellationToken);
         var downloadable = await AiKnowledgeDownloadCapability.ResolveAsync(documentDownloadAccess,
             rows.Select(row => row.SourceDocumentId), cancellationToken);
+        // 校对入口与编辑权限、就绪状态、机器基线三者同时满足才可用（默认 fail-closed）。
+        var canEdit = await accessGuard.CanAccessAsync(query.KnowledgeId, AiKnowledgeResourceAccess.EditBit,
+            cancellationToken);
+        var documentIds = rows.Select(row => row.Id).ToList();
+        var snapshotDocumentIds = new HashSet<long>(await snapshotStore.ListSnapshotDocumentIdsAsync(
+            documentIds, cancellationToken));
+        var activeDocumentIds = new HashSet<long>(
+            from correction in await correctionStore.GetCorrectionsByDocumentIdsAsync(documentIds,
+                cancellationToken)
+            where correction.IsActive
+            select correction.DocumentId);
         var items = rows.Select(row =>
         {
             var vo = AiKnowledgeMapping.ToDocumentVo(row);
             vo.CanDownloadOriginal = AiKnowledgeDownloadCapability.CanDownload(row.SourceDocumentId, downloadable);
+            vo.CanProofread = canEdit && row.Status == AiKnowledgeDocumentStatus.Ready
+                              && snapshotDocumentIds.Contains(row.Id);
+            vo.HasActiveProofread = activeDocumentIds.Contains(row.Id);
             return vo;
         }).ToArray();
         return PageResult.Build(items, total);
@@ -295,15 +311,26 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         // 也不先查存在性（否则"无权限"与"不存在"会退化成两种可区分的响应，形成存在性泄露）。
         await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ReadBit, cancellationToken);
 
+        // 抽屉与召回必须同源：非阻断校对发布期间新旧两代分段并存，只展示 PublishedTargetId 指向的那一代
+        var publishedTargetId = (await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.Id == query.DocumentId && a.KnowledgeId == query.KnowledgeId)
+            .FirstAsync(cancellationToken))?.PublishedTargetId;
+        if (publishedTargetId is null)
+        {
+            return PageResult.Build<AiKnowledgeChunkVo>();
+        }
+
         var page = PageRequest.Of(query.Page);
         var pageSize = query.Page.PageSize is { } size ? Math.Clamp(size, 1, MaxPageSize) : DefaultPageSize;
         var pageNum = Math.Max(1, page.PageNum);
         var keyword = AiKnowledgeQueryGuards.NormalizeKeyword(query.Keyword);
         var select = fsql.Select<AiKnowledgeChunk>()
             .Where(a => a.KnowledgeId == query.KnowledgeId && a.DocumentId == query.DocumentId)
+            .Where(a => a.VectorTargetId == publishedTargetId)
             // 隐藏父行只服务于父子提升，不进入分段查看（否则正文重复且行数翻倍）。
             .Where(a => a.IsVisible)
             .WhereIf(query.ChunkId is > 0, a => a.Id == query.ChunkId)
+            .WhereIf(query.PageNumber is > 0, a => a.Page == query.PageNumber)
             // 关键词框同时命中正文与关键词/语义描述：的图内信息只存在于描述里，
             // 只看 Content 会让“描述可被检索到”在分段查看中无法自证。
             .WhereIf(!string.IsNullOrEmpty(keyword), a => a.Content.Contains(keyword!)

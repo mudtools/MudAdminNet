@@ -67,6 +67,32 @@ public sealed record DocumentSection(
     DocumentSectionMedia? Media = null);
 
 /// <summary>
+/// 单页几何（显示 pt 尺寸，左上角原点）；与 <c>IDocumentPageRenderer</c> 的渲染页宽高同口径。
+/// </summary>
+public sealed record DocumentPageGeometry(int Page, double Width, double Height);
+
+/// <summary>
+/// 用于人工校对导出的单行文本与显示 pt 框；<see cref="Score"/> 为字符识别置信度，文字层或视觉转录行为 null。
+/// </summary>
+public sealed record DocumentLineBox(
+    string Text, double? Left, double? Top, double? Right, double? Bottom, double? Score);
+
+/// <summary>
+/// 一个基线片段的行明细；<see cref="GroupIndex"/> 与 <see cref="DocumentTextResult.Sections"/> 下标一一对应。
+/// </summary>
+public sealed record DocumentSectionLineGroup(
+    int GroupIndex, int? Page, IReadOnlyList<DocumentLineBox> Lines);
+
+/// <summary>
+/// 校对基线原始材料（仅本地 PDF 抽取产出）：页几何 + 片段行组，供知识库 OCR 人工校对重建文本使用。
+/// 坐标已是显示 pt（旋转页经归一化逆映射回源显示坐标系），可直接按页宽高做百分比定位。
+/// </summary>
+public sealed record DocumentLineSnapshot(
+    int PageCount,
+    IReadOnlyList<DocumentPageGeometry> Pages,
+    IReadOnlyList<DocumentSectionLineGroup> SectionGroups);
+
+/// <summary>
 /// 抽取诊断：只进日志与索引注记；回答做了多少结构、表格/图形/印章数量、方向校正与降级原因。
 /// <see cref="OcrProfileDigest"/> 变化必须让缓存键与索引摘要失效。
 /// </summary>
@@ -132,6 +158,11 @@ public sealed record DocumentTextResult(string Text, bool Truncated, string? Err
 
     /// <summary>邮件/Epub 内嵌附件（未超限部分）；非邮件类文档为空。</summary>
     public IReadOnlyList<DocumentAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
+    /// 页级行明细快照（仅本地 PDF 抽取填充，供知识库 OCR 人工校对基线使用）；其余格式或字符截断场景为 null。
+    /// </summary>
+    public DocumentLineSnapshot? LineSnapshot { get; init; }
 
     /// <summary>是否抽取成功</summary>
     public bool Success => Error is null;

@@ -35,6 +35,7 @@ public sealed class AiCanvasState
     private readonly Dictionary<string, JsonElement> _variables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonElement> _scope = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AiNodeOutput> _outputs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, JsonElement> _macroProgress = new(StringComparer.Ordinal);
     private readonly List<AiFailedNode> _failedNodes = [];
     private readonly List<string> _completedNodes = [];
     private readonly List<string> _skippedNodes = [];
@@ -88,6 +89,32 @@ public sealed class AiCanvasState
 
     /// <summary>清空宏作用域（宏结束时调用，避免作用域泄漏到后继节点）。</summary>
     public void ClearScope() => _scope.Clear();
+
+    /// <summary>
+    /// 宏迭代进度（key=宏节点 id）：Loop 存下一轮索引与已完成轮结果，Parallel 存条目、完成项与逐项结果。
+    /// 挂起时写入、恢复时读回，是「续跑仅跳过本轮已完成子节点」的唯一依据。
+    /// </summary>
+    public IReadOnlyDictionary<string, JsonElement> MacroProgress => _macroProgress;
+
+    /// <summary>读取宏进度；不存在返回 null。</summary>
+    public JsonElement? GetMacroProgress(string macroNodeId)
+        => _macroProgress.TryGetValue(macroNodeId ?? string.Empty, out var value) ? value : null;
+
+    /// <summary>写入宏进度（由宏执行层序列化自身形状后调用）。</summary>
+    public void SetMacroProgress(string macroNodeId, JsonElement value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(macroNodeId);
+        _macroProgress[macroNodeId] = value;
+    }
+
+    /// <summary>清除宏进度（宏正常结束或截断收敛后调用，避免残留影响重跑/回放）。</summary>
+    public void ClearMacroProgress(string macroNodeId)
+    {
+        if (!string.IsNullOrEmpty(macroNodeId))
+        {
+            _macroProgress.Remove(macroNodeId);
+        }
+    }
 
     /// <summary>已完成节点输出（nodeId → 输出）。</summary>
     public IReadOnlyDictionary<string, AiNodeOutput> Outputs => _outputs;
@@ -215,6 +242,11 @@ public sealed class AiCanvasState
             clone._outputs[pair.Key] = pair.Value;
         }
 
+        foreach (var pair in _macroProgress)
+        {
+            clone._macroProgress[pair.Key] = JsonElementParse(pair.Value.GetRawText());
+        }
+
         clone._failedNodes.AddRange(_failedNodes);
         clone._completedNodes.AddRange(_completedNodes);
         clone._skippedNodes.AddRange(_skippedNodes);
@@ -235,6 +267,7 @@ public sealed class AiCanvasState
             Variables = _variables.ToDictionary(static pair => pair.Key, static pair => pair.Value),
             Scope = _scope.ToDictionary(static pair => pair.Key, static pair => pair.Value),
             Outputs = _outputs.ToDictionary(static pair => pair.Key, static pair => pair.Value),
+            MacroProgress = _macroProgress.ToDictionary(static pair => pair.Key, static pair => pair.Value),
             FailedNodes = _failedNodes.ToList(),
             UsedNodes = UsedNodes,
             InputTokens = InputTokens,
@@ -294,6 +327,11 @@ public sealed class AiCanvasState
             state._outputs[pair.Key] = pair.Value;
         }
 
+        foreach (var pair in snapshot.MacroProgress)
+        {
+            state._macroProgress[pair.Key] = pair.Value;
+        }
+
         state._failedNodes.AddRange(snapshot.FailedNodes);
         state._completedNodes.AddRange(snapshot.CompletedNodes);
         state._skippedNodes.AddRange(snapshot.SkippedNodes);
@@ -318,6 +356,8 @@ public sealed class AiCanvasState
         /// <summary>宏作用域（item/index）；旧检查点缺该键时按空字典恢复。</summary>
         public Dictionary<string, JsonElement> Scope { get; set; } = new(StringComparer.Ordinal);
         public Dictionary<string, AiNodeOutput> Outputs { get; set; } = new(StringComparer.Ordinal);
+        /// <summary>宏迭代进度；旧检查点缺该键时按空字典恢复。</summary>
+        public Dictionary<string, JsonElement> MacroProgress { get; set; } = new(StringComparer.Ordinal);
         public List<AiFailedNode> FailedNodes { get; set; } = [];
         public int UsedNodes { get; set; }
         public int InputTokens { get; set; }

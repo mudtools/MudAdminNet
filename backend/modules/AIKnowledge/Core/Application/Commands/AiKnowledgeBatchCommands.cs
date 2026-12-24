@@ -15,7 +15,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 /// 不标记事务时每条 <c>Send</c> 各自 Begin/Commit，失败只影响该条。
 /// </remarks>
 public sealed record BatchReprocessAiKnowledgeDocumentsCommand(long KnowledgeId,
-    IReadOnlyList<long> DocumentIds, string? OcrMode = null) : ICommand<AiKnowledgeBatchResultVo>;
+    IReadOnlyList<long> DocumentIds, string? OcrMode = null, bool? KeepProofread = null)
+    : ICommand<AiKnowledgeBatchResultVo>;
 
 /// <summary>批量删除：逐条复用 <see cref="DeleteAiKnowledgeDocumentCommand"/>（含直传文档 OSS 清理）。</summary>
 public sealed record BatchRemoveAiKnowledgeDocumentsCommand(long KnowledgeId, IReadOnlyList<long> DocumentIds)
@@ -34,7 +35,7 @@ public sealed class BatchReprocessAiKnowledgeDocumentsCommandHandler(
         var ids = AiKnowledgeBatchGuards.Normalize(command.DocumentIds);
         return await AiKnowledgeBatchRunner.RunAsync(ids, async (documentId, ct) =>
                 await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(command.KnowledgeId, documentId,
-                    command.OcrMode), ct),
+                    command.OcrMode, null, command.KeepProofread), ct),
             cancellationToken);
     }
 }

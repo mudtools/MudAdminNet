@@ -27,55 +27,29 @@ internal static class PdfTextLines
                 continue;
             }
             var box = word.BoundingBox;
-            words.Add(new TextSpan(word.Text,
-                box.Left, height - box.Top, box.Right, height - box.Bottom));
+            var (left, top, right, bottom) = ToDisplayBox(
+                height, box.Left, box.Top, box.Right, box.Bottom);
+            words.Add(new TextSpan(word.Text, left, top, right, bottom));
         }
         return words;
     }
 
+    /// <summary>
+    /// PDF 空间框（y 向上）换算为显示坐标（y 向下）。
+    /// PdfPig 对旋转文字（页边竖排页号等）可能给出上下颠倒的框，统一取 min/max，
+    /// 否则聚行与 OCR 校对行框会拿到负高度（实测真实扫描件第 1 页竖排编号即为此形态）。
+    /// </summary>
+    internal static (double Left, double Top, double Right, double Bottom) ToDisplayBox(
+        double pageHeight, double left, double top, double right, double bottom)
+    {
+        var minX = Math.Min(left, right);
+        var maxX = Math.Max(left, right);
+        return (minX, pageHeight - Math.Max(top, bottom), maxX, pageHeight - Math.Min(top, bottom));
+    }
+
     /// <summary>按竖向重叠 ≥ 较矮者一半聚成行；行按 top、行内按 left 排序并拼接文本。</summary>
     public static IReadOnlyList<TextLine> GroupLines(IReadOnlyList<TextSpan> spans)
-    {
-        if (spans.Count == 0)
-        {
-            return [];
-        }
-
-        var bands = new List<List<TextSpan>>();
-        foreach (var span in spans.OrderBy(item => item.Top).ThenBy(item => item.Left))
-        {
-            var placed = false;
-            foreach (var band in bands)
-            {
-                var top = band.Min(item => item.Top);
-                var bottom = band.Max(item => item.Bottom);
-                var overlap = Math.Min(bottom, span.Bottom) - Math.Max(top, span.Top);
-                var minHeight = Math.Max(1, Math.Min(bottom - top, span.Height));
-                if (overlap >= minHeight * 0.5)
-                {
-                    band.Add(span);
-                    placed = true;
-                    break;
-                }
-            }
-            if (!placed)
-            {
-                bands.Add([span]);
-            }
-        }
-
-        return [.. bands
-            .Select(band => band.OrderBy(item => item.Left).ToList())
-            .Select(band => new TextLine(
-                JoinWords(band),
-                band.Min(item => item.Left),
-                band.Min(item => item.Top),
-                band.Max(item => item.Right),
-                band.Max(item => item.Bottom)))
-            .Where(line => line.Text.Length > 0)
-            .OrderBy(line => line.Top)
-            .ThenBy(line => line.Left)];
-    }
+        => [.. PdfScoredTextLines.GroupLinesDetailed(spans).Select(item => item.Line)];
 
     /// <summary>
     /// 片段拼接：中日韩字符之间不补空格（PDF 常逐字成词），其余按字符间距补空格。

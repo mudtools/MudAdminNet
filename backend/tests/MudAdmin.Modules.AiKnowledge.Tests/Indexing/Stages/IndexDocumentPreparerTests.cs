@@ -6,6 +6,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -22,6 +23,8 @@ public sealed class IndexDocumentPreparerTests
     private readonly IAiKnowledgeDocumentStore _documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IStoredFileReader _fileReader = Substitute.For<IStoredFileReader>();
     private readonly IDocumentTextExtractor _extractor = Substitute.For<IDocumentTextExtractor>();
+    private readonly IAiKnowledgeOcrSnapshotStore _snapshotStore = Substitute.For<IAiKnowledgeOcrSnapshotStore>();
+    private readonly IAiKnowledgeOcrCorrectionStore _correctionStore = Substitute.For<IAiKnowledgeOcrCorrectionStore>();
 
     [Fact]
     public async Task 文件缺失或空文件或超过大小上限应拒绝()
@@ -96,6 +99,63 @@ public sealed class IndexDocumentPreparerTests
 
         Assert.NotNull(prepared.ReusableChunks);
         Assert.Single(prepared.ReusableChunks!);
+        Assert.Null(prepared.Extracted);
+        await _extractor.DidNotReceive().ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PDF缺少基线快照时不得复用上一代分段()
+    {
+        SetupReadableFile();
+        var context = CreateContext(fileName: "文件.pdf");
+        context.Document.IndexDigest = IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge,
+            context.Document.OcrMode, new AiRagOptions(),
+            new IndexDigest.DocumentParseInputs(context.Document.ParseProfile,
+                context.Document.AttachIndexEnabled));
+        context.Document.IndexGeneration = 2;
+        _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
+            [
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
+                    null, null, null)
+            ]));
+        _snapshotStore.GetSnapshotAsync(DocumentId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiKnowledgeOcrSnapshot?>(null));
+
+        var prepared = await CreatePreparer().PrepareAsync(context, CancellationToken.None);
+
+        Assert.Null(prepared.ReusableChunks);
+        Assert.NotNull(prepared.Extracted);
+        await _extractor.Received(1).ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PDF已有基线快照时摘要一致可复用()
+    {
+        SetupReadableFile();
+        var context = CreateContext(fileName: "文件.pdf");
+        context.Document.IndexDigest = IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge,
+            context.Document.OcrMode, new AiRagOptions(),
+            new IndexDigest.DocumentParseInputs(context.Document.ParseProfile,
+                context.Document.AttachIndexEnabled));
+        context.Document.IndexGeneration = 2;
+        _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
+            [
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
+                    null, null, null)
+            ]));
+        _snapshotStore.GetSnapshotAsync(DocumentId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiKnowledgeOcrSnapshot?>(
+                AiKnowledgeOcrSnapshot.Create(DocumentId, KnowledgeId, 300, new string('a', 64),
+                    AiKnowledgeParseProfile.Local, "basic", DocumentExtractionPipeline.Version,
+                    "[]", "[]", new string('b', 64), pageCount: 1, lineCount: 1)));
+
+        var prepared = await CreatePreparer().PrepareAsync(context, CancellationToken.None);
+
+        Assert.NotNull(prepared.ReusableChunks);
         Assert.Null(prepared.Extracted);
         await _extractor.DidNotReceive().ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
             Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
@@ -258,10 +318,12 @@ public sealed class IndexDocumentPreparerTests
         var visionStage = new AiVisionTranscriptionStage(
             transcriber is null ? [] : [transcriber], renderer is null ? [] : [renderer],
             NullLogger<AiVisionTranscriptionStage>.Instance);
-        return new(_documentStore, _fileReader, _extractor, visionStage,
-            attachmentProcessor, Options.Create(rag ?? new AiRagOptions()),
+        return new(_documentStore, _fileReader, _extractor,
+            new AiKnowledgeExtractionPostProcessor(visionStage, attachmentProcessor),
+            Options.Create(rag ?? new AiRagOptions()),
             NullLogger<IndexDocumentPreparer>.Instance,
-            externalParser ?? new NullExternalDocumentParser());
+            externalParser ?? new NullExternalDocumentParser(),
+            new AiKnowledgeOcrProofreadSource(_snapshotStore, _correctionStore));
     }
 
     private static AiKnowledgeIndexRunContext CreateContext(string? ocrMode = null, string fileName = "文件.txt",

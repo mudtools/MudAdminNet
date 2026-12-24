@@ -3,12 +3,8 @@ import type { AiPendingAttachment } from '@mud/core/ai';
 
 import { computed, ref } from 'vue';
 
-import {
-  PaperClipOutlined,
-  SendOutlined,
-  StopOutlined,
-} from '@antdv-next/icons';
-import { Button, TextArea, Tooltip } from 'antdv-next';
+import { PaperClipOutlined, SendOutlined } from '@antdv-next/icons';
+import { TextArea, Tooltip } from 'antdv-next';
 
 import AttachmentChip from './attachment-chip.vue';
 
@@ -81,6 +77,12 @@ function handleEnter(event: KeyboardEvent) {
   }
 }
 
+function handleSendClick() {
+  if (canSubmit.value) {
+    emit('send');
+  }
+}
+
 function focus() {
   textareaRef.value?.focus();
 }
@@ -124,48 +126,287 @@ defineExpose({ focus });
           <template v-else-if="streaming && preemptable"
             >生成中，可输入纠偏指令</template
           >
-          <template v-else-if="streaming">生成中，可随时停止</template>
+          <template v-else-if="streaming">
+            正在生成回复，点击「停止生成」可中断
+          </template>
           <template v-else>Enter 发送，Shift+Enter 换行</template>
         </span>
         <!-- 上下文用量：并入输入区底栏，不再单占消息区一行 -->
         <slot name="usage"></slot>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2.5">
         <Tooltip
           v-if="attachmentEnabled"
-          :title="canUpload ? '添加附件' : '管理员未开启对话附件'"
+          :title="
+            !canUpload
+              ? '管理员未开启对话附件'
+              : streaming
+                ? '生成中不可添加附件'
+                : '添加附件'
+          "
         >
-          <Button
+          <button
+            class="attach-btn"
+            type="button"
+            aria-label="添加附件"
             :disabled="streaming || !canUpload"
             title="添加附件"
             @click="pickFiles"
           >
-            <PaperClipOutlined />
-          </Button>
+            <PaperClipOutlined class="text-base" />
+          </button>
         </Tooltip>
-        <Button
+        <!-- Push 运行中可提交纠偏指令；停止生成为同位置互斥开关 -->
+        <button
           v-if="streaming && preemptable"
+          class="action-btn preempt-btn"
+          type="button"
+          aria-label="发送纠偏指令"
           :disabled="!canPreempt"
-          type="primary"
+          title="发送纠偏指令（Enter）"
           @click="emit('send')"
         >
-          <template #icon><SendOutlined /></template>
-          发送纠偏
-        </Button>
-        <Button v-if="streaming" danger @click="emit('stop')">
-          <template #icon><StopOutlined /></template>
-          停止生成
-        </Button>
-        <Button
-          v-if="!streaming"
+          <SendOutlined class="text-base" />
+          <span>发送纠偏</span>
+        </button>
+
+        <!-- 发送 / 停止生成合并为同一位置的互斥开关按钮 -->
+        <button
+          v-if="streaming"
+          class="action-btn stop-btn"
+          type="button"
+          aria-label="停止生成"
+          title="停止生成"
+          @click="emit('stop')"
+        >
+          <span class="stop-indicator" aria-hidden="true">
+            <span class="stop-square"></span>
+          </span>
+          <span>停止生成</span>
+        </button>
+        <button
+          v-else
+          class="action-btn send-btn"
+          type="button"
+          aria-label="发送消息"
           :disabled="!canSubmit"
-          type="primary"
-          @click="emit('send')"
+          :title="canSubmit ? '发送（Enter）' : '输入内容或选择附件后可发送'"
+          @click="handleSendClick"
         >
-          <template #icon><SendOutlined /></template>
-          发送
-        </Button>
+          <SendOutlined class="send-icon text-base" />
+          <span>发送</span>
+          <kbd class="send-shortcut">Enter</kbd>
+        </button>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.action-btn {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 12px;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.action-btn:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+
+.send-btn {
+  color: var(--ant-color-text-light-solid, #fff);
+  background: linear-gradient(
+    135deg,
+    var(--ant-color-primary) 0%,
+    var(--ant-color-primary-active) 100%
+  );
+  border: 1px solid transparent;
+  box-shadow: 0 6px 16px -6px
+    color-mix(in srgb, var(--ant-color-primary) 50%, transparent);
+}
+
+.send-btn:hover:not(:disabled) {
+  box-shadow: 0 10px 22px -8px
+    color-mix(in srgb, var(--ant-color-primary) 62%, transparent);
+  transform: translateY(-1px);
+}
+
+.send-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+.send-btn:disabled {
+  color: var(--ant-color-text-quaternary);
+  cursor: not-allowed;
+  background: var(--ant-color-fill-secondary);
+  box-shadow: none;
+}
+
+.send-icon {
+  transition: transform 0.2s ease;
+}
+
+.send-btn:hover:not(:disabled) .send-icon {
+  transform: translate(2px, -2px);
+}
+
+.send-shortcut {
+  padding: 2px 6px;
+  margin-left: 2px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: inherit;
+  background: rgb(255 255 255 / 18%);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 6px;
+}
+
+.send-btn:disabled .send-shortcut {
+  background: transparent;
+  border-color: var(--ant-color-border);
+}
+
+.stop-btn {
+  color: var(--ant-color-error-text);
+  background: var(--ant-color-error-bg);
+  border: 1px solid var(--ant-color-error-border);
+  box-shadow: 0 4px 12px -6px
+    color-mix(in srgb, var(--ant-color-error) 40%, transparent);
+}
+
+.stop-btn:hover {
+  color: var(--ant-color-text-light-solid, #fff);
+  background: var(--ant-color-error);
+  border-color: var(--ant-color-error);
+  box-shadow: 0 8px 20px -6px
+    color-mix(in srgb, var(--ant-color-error) 55%, transparent);
+  transform: translateY(-1px);
+}
+
+.stop-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.stop-btn:focus-visible {
+  outline-color: var(--ant-color-error);
+}
+
+.stop-indicator {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+}
+
+.stop-indicator::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: var(--ant-color-error);
+  border-radius: 4px;
+  animation: stop-pulse 1.8s ease-out infinite;
+}
+
+.stop-square {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  background: var(--ant-color-error);
+  border-radius: 2px;
+  transition: background-color 0.2s ease;
+}
+
+.stop-btn:hover .stop-indicator::before {
+  background: #fff;
+}
+
+.stop-btn:hover .stop-square {
+  background: #fff;
+}
+
+.attach-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ant-color-text-secondary);
+  cursor: pointer;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
+  transition: all 0.2s ease;
+}
+
+.attach-btn:hover:not(:disabled) {
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
+}
+
+.attach-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.preempt-btn {
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border: 1px solid var(--ant-color-primary-border);
+}
+
+.preempt-btn:hover:not(:disabled) {
+  color: var(--ant-color-text-light-solid, #fff);
+  background: var(--ant-color-primary);
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 8px 20px -6px
+    color-mix(in srgb, var(--ant-color-primary) 55%, transparent);
+  transform: translateY(-1px);
+}
+
+.preempt-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+.preempt-btn:focus-visible {
+  outline-color: var(--ant-color-primary);
+}
+
+.preempt-btn:disabled {
+  color: var(--ant-color-text-quaternary);
+  cursor: not-allowed;
+  background: var(--ant-color-fill-secondary);
+}
+
+@keyframes stop-pulse {
+  0% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+</style>

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Pdf;
 
 namespace MudAdmin.Documents.Extraction;
 
@@ -15,16 +16,29 @@ namespace MudAdmin.Documents.Extraction;
 /// </summary>
 internal static partial class CrossPageSectionMerger
 {
+    /// <summary>跨页合并结果：保留段与同步合并后的行框组（严格同序同长）。</summary>
+    internal sealed record CrossPageMergeResult(
+        IReadOnlyList<DocumentSection> Sections,
+        IReadOnlyList<IReadOnlyList<DocumentLineBox>> LineGroups);
+
     /// <summary>表头行完全一致才续接，避免把两张相似表误并。</summary>
     private const double TableHeaderThreshold = 1.0;
 
     private static readonly Regex TableRow = GetTableRow();
 
     public static IReadOnlyList<DocumentSection> Merge(List<DocumentSection> sections)
+        => Merge(sections, null).Sections;
+
+    /// <summary>
+    /// 跨页合并并同步合并行框组：被吸收段的行保序追加进保留段，最终两列表严格一一对应。
+    /// </summary>
+    public static CrossPageMergeResult Merge(List<DocumentSection> sections,
+        List<IReadOnlyList<DocumentLineBox>>? lineGroups)
     {
+        var groups = PdfSectionLines.Align(sections, lineGroups);
         if (sections.Count < 2)
         {
-            return sections;
+            return new CrossPageMergeResult(sections, groups);
         }
 
         var removed = new bool[sections.Count];
@@ -35,24 +49,37 @@ internal static partial class CrossPageSectionMerger
                 continue;
             }
             var current = sections[index];
-            if (IsTable(current))
+            if (CrossPageMergeRules.IsTable(current))
             {
-                MergeFollowingTables(sections, removed, index, ref current);
+                MergeFollowingTables(sections, groups, removed, index, ref current);
             }
             else if (TryMergeFollowingParagraph(sections, removed, index, current, out var paragraph))
             {
                 removed[index + 1] = true;
+                PdfSectionLines.Absorb(groups, index, index + 1);
                 current = paragraph;
                 sections[index] = current;
             }
             sections[index] = current;
         }
 
-        return sections.Where((_, index) => !removed[index]).ToArray();
+        var keptSections = new List<DocumentSection>();
+        var keptGroups = new List<IReadOnlyList<DocumentLineBox>>();
+        for (var index = 0; index < sections.Count; index++)
+        {
+            if (removed[index])
+            {
+                continue;
+            }
+            keptSections.Add(sections[index]);
+            keptGroups.Add(groups[index]);
+        }
+        return new CrossPageMergeResult(keptSections, keptGroups);
     }
 
     /// <summary>表格续页：沿页码连续方向寻找下一张表，表头一致时吸收其数据行并标记删除。</summary>
-    private static void MergeFollowingTables(List<DocumentSection> sections, bool[] removed,
+    private static void MergeFollowingTables(List<DocumentSection> sections,
+        List<IReadOnlyList<DocumentLineBox>> groups, bool[] removed,
         int index, ref DocumentSection current)
     {
         var guard = 0;
@@ -60,12 +87,12 @@ internal static partial class CrossPageSectionMerger
         while (guard++ < sections.Count)
         {
             var nextIndex = FindNextPageIndex(sections, removed, index, cursorPage);
-            if (nextIndex < 0 || !IsTable(sections[nextIndex]))
+            if (nextIndex < 0 || !CrossPageMergeRules.IsTable(sections[nextIndex]))
             {
                 return;
             }
             var next = sections[nextIndex];
-            if (!HeaderEquals(current.Text, next.Text))
+            if (!CrossPageMergeRules.HeaderEquals(current.Text, next.Text))
             {
                 return;
             }
@@ -76,6 +103,7 @@ internal static partial class CrossPageSectionMerger
                 Html = JoinTableHtml(current.Html, next.Html)
             };
             sections[index] = current;
+            PdfSectionLines.Absorb(groups, index, nextIndex);
             removed[nextIndex] = true;
             // 已吸收到该页，下一次从该页继续找它的下一页，否则游标停留起始页导致多页断链
             cursorPage = next.Page;
@@ -106,7 +134,7 @@ internal static partial class CrossPageSectionMerger
         {
             return false;
         }
-        if (!LooksLikeBrokenWord(current.Text, next.Text))
+        if (!CrossPageMergeRules.LooksLikeBrokenWord(current.Text, next.Text))
         {
             return false;
         }
@@ -135,32 +163,6 @@ internal static partial class CrossPageSectionMerger
             return candidatePage == page.Value + 1 ? candidate : -1;
         }
         return -1;
-    }
-
-    private static bool IsTable(DocumentSection section)
-        => section.Kind == DocumentSectionKind.Table
-           && section.Text.Length > 0
-           && (section.Html is not null || section.Text.Contains('\t'));
-
-    /// <summary>两张表的表头行单元格文本集合是否完全一致。</summary>
-    private static bool HeaderEquals(string first, string second)
-    {
-        var firstHeader = FirstGridRow(first);
-        var secondHeader = FirstGridRow(second);
-        if (firstHeader.Length == 0 || firstHeader.Length != secondHeader.Length)
-        {
-            return false;
-        }
-        return firstHeader.SequenceEqual(secondHeader);
-    }
-
-    /// <summary>取首行网格单元格（`\t` 切分，剔除空片）。</summary>
-    private static string[] FirstGridRow(string text)
-    {
-        var line = text.Split('\n').FirstOrDefault(candidate => candidate.Trim().Length > 0);
-        return line is null
-            ? []
-            : line.Split('\t', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>合并文本网格：续页去掉重复表头，其余行直接追加。</summary>
@@ -209,29 +211,6 @@ internal static partial class CrossPageSectionMerger
             ? first
             : first.Insert(insertAt, appended.ToString());
     }
-
-    /// <summary>
-    /// 断词/标点续接判定：上段以字母或数字收尾（未完结语句），下段以小写字母、汉字或数字起头。
-    /// 页尾已是句末标点的不合并——绝大多数正常分页属于此类。
-    /// </summary>
-    private static bool LooksLikeBrokenWord(string left, string right)
-    {
-        var tail = left.TrimEnd();
-        var head = right.TrimStart();
-        if (tail.Length == 0 || head.Length == 0)
-        {
-            return false;
-        }
-        var last = tail[^1];
-        var first = head[0];
-        if (!char.IsLetterOrDigit(last))
-        {
-            return false;
-        }
-        return char.IsLower(first) || char.IsLetterOrDigit(first) || IsCjk(first);
-    }
-
-    private static bool IsCjk(char value) => value is >= '\u4E00' and <= '\u9FFF';
 
     [GeneratedRegex(@"<tr\b[^>]*>.*?</tr>", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline, "zh-CN")]
     private static partial Regex GetTableRow();

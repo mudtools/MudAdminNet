@@ -20,6 +20,9 @@ public sealed class AiNodeExecutionContext(
     bool allowStreaming = false,
     AiCompiledWorkflow? workflow = null)
 {
+    private static readonly IReadOnlyDictionary<string, AiNodeOutput> EmptyAliases =
+        new Dictionary<string, AiNodeOutput>(StringComparer.Ordinal);
+
     private readonly AiVariableTemplateRenderer _templates = new(run.Clock);
 
     /// <summary>当前编译节点。</summary>
@@ -68,8 +71,14 @@ public sealed class AiNodeExecutionContext(
     /// <summary>本轮用户附件引用。</summary>
     public IReadOnlyList<AiNodeAttachmentRef>? Attachments => Run.Attachments;
 
+    /// <summary>
+    /// inputMap 别名视图：仅本节点可见，模板可用 <c>{{别名.字段}}</c> 引用指定上游输出；
+    /// 未声明或上游无输出时为空表。
+    /// </summary>
+    public IReadOnlyDictionary<string, AiNodeOutput> UpstreamInputs { get; } = BuildAliasOutputs(node, canvas);
+
     /// <summary>取值委托：供表达式求值器与模板引擎使用。</summary>
-    public AiValueResolver Resolve => path => AiCanvasValueResolver.Resolve(Canvas, Run, path);
+    public AiValueResolver Resolve => path => AiCanvasValueResolver.Resolve(Canvas, Run, path, UpstreamInputs);
 
     /// <summary>
     /// 上游输出：显式 <c>dataFrom</c> 优先；否则在单入边时取该上游。
@@ -94,7 +103,8 @@ public sealed class AiNodeExecutionContext(
                 return single;
             }
 
-            return null;
+            // inputMap 唯一映射等价于单一数据来源；多映射时由处理器经 UpstreamInputs 自行聚合。
+            return UpstreamInputs.Count == 1 ? UpstreamInputs.Values.FirstOrDefault() : null;
         }
     }
 
@@ -126,6 +136,32 @@ public sealed class AiNodeExecutionContext(
         }
 
         return messages;
+    }
+
+    /// <summary>解析本节点 inputMap：别名 → 上游输出；上游尚未产出时忽略该条目。</summary>
+    private static IReadOnlyDictionary<string, AiNodeOutput> BuildAliasOutputs(AiCompiledNode node,
+        AiCanvasState canvas)
+    {
+        if (node.Params is not { ValueKind: JsonValueKind.Object } parameters
+            || !parameters.TryGetProperty("inputMap", out var map)
+            || map.ValueKind != JsonValueKind.Object)
+        {
+            return EmptyAliases;
+        }
+
+        var aliases = new Dictionary<string, AiNodeOutput>(StringComparer.Ordinal);
+        foreach (var entry in map.EnumerateObject())
+        {
+            if (entry.Value.ValueKind != JsonValueKind.String
+                || !canvas.Outputs.TryGetValue(entry.Value.GetString() ?? string.Empty, out var output))
+            {
+                continue;
+            }
+
+            aliases[entry.Name] = output;
+        }
+
+        return aliases;
     }
 
     /// <summary>按字符数粗估输入 token（与既有 tokenizer 口径同量级的保守回退）。</summary>

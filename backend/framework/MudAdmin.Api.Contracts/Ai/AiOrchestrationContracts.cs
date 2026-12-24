@@ -134,6 +134,7 @@ public static class AiExecutionEventTypes
     public const string ToolInvoke = "tool_invoke";
     public const string ToolResult = "tool_result";
     public const string ModelCall = "model_call";
+    public const string ProposalConfirmed = "proposal_confirmed";
     public const string Checkpoint = "checkpoint";
     public const string Interrupt = "interrupt";
     public const string Approval = "approval";

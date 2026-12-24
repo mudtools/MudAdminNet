@@ -1,13 +1,12 @@
 using System.Diagnostics;
 
 using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Exceptions;
-using MudAdmin.SharedKernel.Options;
 
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
@@ -84,6 +83,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 return reused;
             }
             var extracted = prepared.Extracted!;
+            // 基线快照随完成命令同事务落库；无行级快照（非 PDF/文字层/截断）时为 null，不影响索引成功
+            context.Baseline = prepared.Baseline;
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
                 context.Plan.ParseEnd, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
@@ -101,8 +102,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             }
             var chunkNotes = new List<string>();
             var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
-            var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease, extracted, sizing, sentenceVectors,
-                chunkNotes);
+            var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease.DocumentId, lease.FileName, extracted,
+                sizing, sentenceVectors, chunkNotes);
             // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）
             textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
@@ -138,7 +139,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.CheckCancelAsync(lease, ct);
             stage = "vector";
             var published = await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
-                metadata?.FieldsJson, prepared.MediaMetaJson, prepared.Digest, diagnostics, reused: false, ct);
+                metadata?.FieldsJson, prepared.MediaMetaJson, prepared.Digest, diagnostics, reused: false,
+                context.Baseline, ct);
             outcome = published ? "success" : "failed";
             if (!published)
             {
@@ -257,10 +259,11 @@ public sealed partial class AiKnowledgeIndexingPipeline(
         }
         await progressReporter.CheckCancelAsync(lease, ct);
         var degradedNote = embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes);
+        // digest 命中复用上一代分段：源文件未变、上一代基线快照仍在，无需重复写快照
         return await vectorPublisher.PublishAsync(context, chunks, dimension,
             IndexingText.CombineNotes(document.EnhanceNote, degradedNote),
             document.MetaFieldsJson, document.MediaMetaJson, context.Digest,
-            AiKnowledgeExtractionDiagnostics.FromDocument(document), reused: true, ct);
+            AiKnowledgeExtractionDiagnostics.FromDocument(document), reused: true, baseline: null, ct);
     }
 
     private static partial class Log

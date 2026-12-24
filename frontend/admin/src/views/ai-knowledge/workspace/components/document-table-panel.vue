@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiKnowledgeDocument } from '@/api/ai/knowledge/model';
+
 import { h } from 'vue';
 
 import { dictLabel, getDictOptions } from '@/utils/dict';
@@ -27,6 +29,46 @@ function ocrModeLabel(mode?: null | string): string {
     ocrModeOptions,
     !mode || mode === 'Default' ? 'Enhanced' : mode,
   );
+}
+
+/** 首个低置信页：供列表标签直接定位校对起点 */
+function firstLowConfidencePage(row: AiKnowledgeDocument) {
+  const pages = row.lowConfidencePages?.split(',').map(Number).filter(Boolean);
+  return pages && pages.length > 0 ? pages[0] : undefined;
+}
+
+/** 校对状态徽章：同步失败 / 更新中 / 已生效 / 草稿未发布 */
+function proofreadStatusOf(row: AiKnowledgeDocument) {
+  if (row.proofreadSyncStatus === 'failed') {
+    return {
+      className: 'text-red-500',
+      key: 'pages.ai.knowledge.proofread.statusFailed',
+    };
+  }
+  if (
+    row.hasActiveProofread ||
+    row.proofreadSyncStatus === 'pending' ||
+    row.proofreadSyncStatus === 'processing' ||
+    row.proofreadSyncStatus === 'syncing'
+  ) {
+    return {
+      className: 'text-blue-500',
+      key: 'pages.ai.knowledge.proofread.statusUpdating',
+    };
+  }
+  if (row.proofreadStatus === 'active') {
+    return {
+      className: 'text-emerald-600',
+      key: 'pages.ai.knowledge.proofread.statusActive',
+    };
+  }
+  if (row.proofreadStatus === 'draft') {
+    return {
+      className: 'text-orange-500',
+      key: 'pages.ai.knowledge.proofread.statusDraft',
+    };
+  }
+  return null;
 }
 </script>
 
@@ -132,6 +174,27 @@ function ocrModeLabel(mode?: null | string): string {
                 }}
               </span>
             </Tooltip>
+            <!-- 低置信标签点击直达校对抽屉并定位首个低置信页 -->
+            <button
+              v-if="firstLowConfidencePage(row)"
+              class="shrink-0 cursor-pointer text-[11px] text-amber-600 underline decoration-dashed underline-offset-2 hover:text-amber-700"
+              @click="ctx.openProofread(row, firstLowConfidencePage(row))"
+            >
+              {{
+                $t('pages.ai.knowledge.lowConfidenceBadge', {
+                  count: ctx.presenters
+                    .pageListText(row.lowConfidencePages)
+                    .split('、').length,
+                })
+              }}
+            </button>
+            <span
+              v-if="proofreadStatusOf(row)"
+              class="shrink-0 text-[11px]"
+              :class="[proofreadStatusOf(row)?.className]"
+            >
+              {{ $t(proofreadStatusOf(row)!.key) }}
+            </span>
           </div>
         </div>
       </template>
@@ -205,6 +268,15 @@ function ocrModeLabel(mode?: null | string): string {
       </template>
       <template #action="{ row }">
         <Space :size="2">
+          <Button
+            v-if="row.canProofread"
+            v-access:code="['ai:knowledge:document:reprocess']"
+            size="small"
+            type="link"
+            @click="ctx.openProofread(row)"
+          >
+            {{ $t('pages.ai.knowledge.proofread.entry') }}
+          </Button>
           <Button
             v-if="ctx.canRead && row.status === 'Ready'"
             :icon="h(EyeOutlined)"

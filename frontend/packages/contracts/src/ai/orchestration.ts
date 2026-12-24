@@ -7,10 +7,15 @@
  * - `AiNodeComponentDescriptor` → `IAiNodeComponentRegistry.List()`（GET /ai/orchestration/components）
  * - `AiOrchestrationCompileIssue/Result` → `POST /ai/orchestration/compile`
  * - `AiAgentTemplateDto/AiAgentTemplateApplyRequest` → `ai/orchestration/templates/**`
+ * - `AiWorkflowRunSummary` → `GET ai/orchestration/runs`；`AiOrchestrationPendingSnapshot` →
+ *   `GET ai/orchestration/runs/{runId}/pending`；`AiOrchestrationResumeResult` →
+ *   `POST ai/orchestration/runs/{runId}/resume`（前端通道）
  *
  * 该文件禁止引入任何运行时依赖：只用 type/interface。雪花 ID 在全局 JSON 管线中
  * 按字符串返回，这里保持内联联合，避免子路径产物耦合。
  */
+
+import type { AiPendingAction } from './index.js';
 
 /** 编排模式：config 单 Agent 配置式（现状）/ graph 声明式 DAG；与 Mode(single/hierarchical) 语义隔离 */
 export type AiOrchestrationMode = 'config' | 'graph';
@@ -26,6 +31,11 @@ export interface AiWorkflowNode {
   /** 节点参数为可扩展 JSON；null/缺省表示未配置，编译期按 paramSchema 判定 */
   params?: null | Record<string, unknown>;
   displayName?: null | string;
+  /**
+   * 非空表示该节点是 Loop/Parallel 子图宏的成员（宏作用域内唯一归属）。
+   * 语义哈希同步覆盖，顶层调度器据此排除子节点重复调度。
+   */
+  parentId?: null | string;
 }
 
 /** 图边：dataFrom 指向唯一上游节点时才携带数据；否则仅表达执行次序 */
@@ -90,6 +100,35 @@ export interface AiOrchestrationCompileResult {
   semanticHash?: null | string;
   schemaVersion: number;
   compilerVersion: string;
+}
+
+/**
+ * 挂起快照：断线重连按 runId 拉取后重渲染待办卡片。
+ * 状态非挂起或检查点无挂起明细时端点返回 null，禁止依赖本地内存态。
+ */
+export interface AiOrchestrationPendingSnapshot {
+  runId: number | string;
+  runKey: string;
+  nodeId: string;
+  nodeType: string;
+  actionKind: string;
+  formSchemaJson?: null | string;
+  pendingAction?: AiPendingAction | null;
+  requiredFields: string[];
+}
+
+/** 恢复提交：注入用户填写内容或审批结论，按幂等键推进一次 */
+export interface AiOrchestrationResumeRequest {
+  runKey: string;
+  payload: Record<string, unknown>;
+}
+
+/** 恢复结果：`advanced=false` 表示 CAS/租约未获取到执行权（并发重复提交或已被回收） */
+export interface AiOrchestrationResumeResult {
+  advanced: boolean;
+  runId: number | string;
+  status: string;
+  errorCode?: null | string;
 }
 
 /** 内置智能体模板（Seeding 声明，模板与用户草稿解耦） */

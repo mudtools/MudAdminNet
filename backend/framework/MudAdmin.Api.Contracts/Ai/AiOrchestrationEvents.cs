@@ -31,6 +31,18 @@ public sealed record AiToolCallEvent(
     long DurationMs);
 
 /// <summary>
+/// 提案确认事件载荷：只记录提案主键、执行结论与单号，
+/// 业务细节以提案表与审计为准。
+/// </summary>
+public sealed record AiProposalConfirmedEvent(
+    long RunId,
+    string NodeId,
+    long ProposalId,
+    bool Success,
+    string? BillCode,
+    long DurationMs);
+
+/// <summary>
 /// 执行事件写入端口（的细粒度补充）：由编排层在节点端口装饰器边界调用，
 /// 与 <see cref="IExecutionEventStore"/> 同源落库；不承载节点起止等调度器事件。
 /// </summary>
@@ -41,4 +53,7 @@ public interface IAiExecutionEventSink
 
     /// <summary>追加工具调用与结果摘要事件。</summary>
     ValueTask ToolInvokedAsync(AiToolCallEvent tool, CancellationToken ct = default);
+
+    /// <summary>追加一条写动作提案确认事件（幂等执行结论）。</summary>
+    ValueTask ProposalConfirmedAsync(AiProposalConfirmedEvent proposal, CancellationToken ct = default);
 }

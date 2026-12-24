@@ -443,17 +443,20 @@ const chunksKnowledgeId = ref('');
 const chunksDocumentId = ref<ID | null>(null);
 const chunksFileName = ref('');
 const chunksFocusId = ref<ID | null>(null);
+const chunksFocusKeyword = ref('');
 
 function openChunks(target: {
   chunkId?: ID | null;
   documentId: ID;
   fileName: string;
+  keyword?: string;
   knowledgeId: ID;
 }) {
   chunksKnowledgeId.value = String(target.knowledgeId);
   chunksDocumentId.value = target.documentId;
   chunksFileName.value = target.fileName;
   chunksFocusId.value = target.chunkId ?? null;
+  chunksFocusKeyword.value = target.keyword ?? '';
   chunksOpen.value = true;
 }
 
@@ -467,6 +470,10 @@ function handlePick(item: AiKnowledgePreviewItem) {
     chunkId: item.chunkId,
     documentId: item.documentId,
     fileName: item.fileName,
+    keyword: item.snippet
+      .replace(/[…\s]+/g, ' ')
+      .trim()
+      .slice(0, 40),
     knowledgeId: item.knowledgeId,
   });
 }
@@ -945,6 +952,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
       :document-id="chunksDocumentId"
       :file-name="chunksFileName"
       :focus-chunk-id="chunksFocusId"
+      :focus-keyword="chunksFocusKeyword"
       :knowledge-id="chunksKnowledgeId"
     />
   </div>

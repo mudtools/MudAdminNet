@@ -84,4 +84,8 @@ public static partial class ValidationPatterns
     /// <summary>orderBy 白名单：匹配任何不允许出现在排序串中的字符（用于剔除注入）</summary>
     [GeneratedRegex("[^a-zA-Z0-9_ ,]", RegexOptions.CultureInvariant)]
     public static partial Regex OrderByUnsafeChars();
+
+    /// <summary>答案中的裸引用编号 <c>[n]</c>（相对规范 <c>[ID:n]</c> 的简写），统一归一化后进入引用绑定。</summary>
+    [GeneratedRegex(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    public static partial Regex BareCitationMarker();
 }

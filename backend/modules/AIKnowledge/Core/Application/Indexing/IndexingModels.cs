@@ -25,6 +25,21 @@ public sealed class AiKnowledgeIndexRunContext(long documentId, CancellationToke
     public DocumentOcrFailureKind OcrFailureKind { get; set; } = DocumentOcrFailureKind.None;
 
     public string Digest { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 本代抽取构建的 OCR 校对基线快照（仅本地 PDF 行级抽取产出）；随完成命令同事务落库。
+    /// 无行级快照（非 PDF / 文字层 / 截断）时为 null，文档照常索引成功但暂不可按行校对。
+    /// </summary>
+    public AiKnowledgeOcrSnapshot? Baseline { get; set; }
+
+    /// <summary>
+    /// 本轮重跑实际生效的人工合并载荷（稀疏差异页 JSON）：与 <see cref="Baseline"/> 行 ID 对齐，
+    /// 完成时随快照一起回写校对稿，保证后续发布任务仍基于最新基线且 digest 口径一致。
+    /// </summary>
+    public string? EffectiveProofreadJson { get; set; }
+
+    /// <summary>本轮重跑生效载荷指纹，参与 <c>IndexDigest</c> 计算并与校对稿发布载荷哈希保持一致。</summary>
+    public string? EffectiveProofreadHash { get; set; }
 }
 
 /// <summary>租约协调结果：抢占成功带文档/知识库/租约，抢占失败带可选的终态失败通知。</summary>
@@ -47,7 +62,8 @@ public sealed record PreparedDocument(
     DocumentTextResult? Extracted,
     IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks,
     string? MediaMetaJson = null,
-    IReadOnlyList<DocumentMediaRef>? MediaRefs = null);
+    IReadOnlyList<DocumentMediaRef>? MediaRefs = null,
+    AiKnowledgeOcrSnapshot? Baseline = null);
 
 /// <summary>索引期文本注记合并：空串视为缺省，非空以分号连接。</summary>
 public static class IndexingText

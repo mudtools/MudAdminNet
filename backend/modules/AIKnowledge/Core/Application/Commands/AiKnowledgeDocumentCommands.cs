@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -101,7 +102,8 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId,
-    string? OcrMode = null, string? ParseProfile = null) : ICommand<bool>, ITransactionalCommand;
+    string? OcrMode = null, string? ParseProfile = null, bool? KeepProofread = null)
+    : ICommand<bool>, ITransactionalCommand;
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeStore store,
@@ -115,9 +117,10 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
         var knowledge = await store.GetAsync(command.KnowledgeId, cancellationToken)
                         ?? throw new ServiceException("知识库不存在");
         // 重跑未指定档位即保持文档当前档（含外部档回落后的实际值），避免静默改回库级默认。
+        // KeepProofread 缺省视为保留；显式 false 才在重跑入口清空校对生效状态。
         return await documentStore.ReprocessAsync(command.KnowledgeId, command.DocumentId,
             command.OcrMode ?? knowledge.DefaultOcrMode, timeProvider.GetUtcNow().UtcDateTime,
-            command.ParseProfile, cancellationToken);
+            command.ParseProfile, command.KeepProofread != false, cancellationToken);
     }
 }
 
@@ -268,13 +271,16 @@ public sealed class ClaimAiKnowledgeDocumentCommandHandler(
 public sealed record CompleteAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
     string? EnhanceNote = null, string? MetaFieldsJson = null, string? MediaMetaJson = null,
-    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null)
+    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null,
+    AiKnowledgeOcrSnapshot? Baseline = null, string? EffectiveProofreadJson = null,
+    string? EffectiveProofreadHash = null)
     : ICommand<bool>, ITransactionalCommand;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeIndexLeaseStore leaseStore,
     IAiKnowledgeIndexPublicationStore publicationStore,
+    AiKnowledgeProofreadSnapshotMigrator proofreadSnapshotMigrator,
     TimeProvider timeProvider) : ICommandHandler<CompleteAiKnowledgeDocumentCommand, bool>
 {
     public async ValueTask<bool> Handle(CompleteAiKnowledgeDocumentCommand command, CancellationToken cancellationToken)
@@ -306,7 +312,10 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray(),
             command.Target, command.Lease.RunId, now, command.EnhanceNote,
             command.MetaFieldsJson, command.MediaMetaJson, command.IndexDigest, command.Diagnostics,
-            cancellationToken);
+            command.Baseline, cancellationToken);
+        // 重跑应用了人工合并时同事务对齐校对稿到新基线，保证后续发布任务仍锚定最新快照。
+        await proofreadSnapshotMigrator.MigrateAsync(document, command.Baseline!,
+            command.EffectiveProofreadJson, command.EffectiveProofreadHash, cancellationToken);
         return true;
     }
 }
@@ -314,11 +323,15 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
 public sealed record PrepareExternalAiKnowledgeDocumentCommand(
     AiKnowledgeIndexLease Lease, IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target,
     string? EnhanceNote = null, string? MetaFieldsJson = null, string? MediaMetaJson = null,
-    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null)
+    string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null,
+    AiKnowledgeOcrSnapshot? Baseline = null, string? EffectiveProofreadJson = null,
+    string? EffectiveProofreadHash = null)
     : ICommand<long>, ITransactionalCommand;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore,
+    IAiKnowledgeDocumentStore documentStore,
+    AiKnowledgeProofreadSnapshotMigrator proofreadSnapshotMigrator,
     TimeProvider timeProvider) : ICommandHandler<PrepareExternalAiKnowledgeDocumentCommand, long>
 {
     public async ValueTask<long> Handle(PrepareExternalAiKnowledgeDocumentCommand command,
@@ -334,9 +347,15 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
                 pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray();
-        return await publicationStore.PrepareExternalAsync(command.Lease, chunks, command.Target,
+        var targetId = await publicationStore.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
-            command.MediaMetaJson, command.IndexDigest, command.Diagnostics, cancellationToken);
+            command.MediaMetaJson, command.IndexDigest, command.Diagnostics, command.Baseline, cancellationToken);
+        // 与内置向量同口径：外部档收尾后同样对齐校对稿到新基线。
+        var document = await documentStore.GetDocumentAsync(command.Lease.DocumentId, cancellationToken)
+                       ?? throw new ServiceException("知识文档不存在");
+        await proofreadSnapshotMigrator.MigrateAsync(document, command.Baseline!,
+            command.EffectiveProofreadJson, command.EffectiveProofreadHash, cancellationToken);
+        return targetId;
     }
 }
 

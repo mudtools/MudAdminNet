@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 using FreeSql;
 
@@ -10,6 +10,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -29,6 +30,7 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
     private readonly AiKnowledgeIndexLeaseStore _leaseStore;
     private readonly AiKnowledgeDocumentStore _documentStore;
     private readonly AiKnowledgeIndexPublicationStore _publicationStore;
+    private readonly AiKnowledgeOcrSnapshotStore _snapshotStore;
     private readonly DateTime _now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
     public AiKnowledgeIndexPublicationStoreTests()
@@ -42,6 +44,9 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
@@ -56,8 +61,12 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
             NullLogger<AiKnowledgeIndexLeaseStore>.Instance);
         _documentStore = new AiKnowledgeDocumentStore(_fsql, new FixedTimeProvider(_now), queryScope,
             outboxWriter, Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+        _snapshotStore = new AiKnowledgeOcrSnapshotStore(_fsql, new SequentialIdGenerator(7000));
         _publicationStore = new AiKnowledgeIndexPublicationStore(_fsql, outboxWriter,
-            Options.Create(new AiRagOptions()));
+            Options.Create(new AiRagOptions()),
+            new AiKnowledgeIndexPublicationWriter(_fsql,
+                _snapshotStore, Substitute.For<IAiKnowledgeOcrPublishTaskStore>()),
+            new SequentialIdGenerator(8100));
     }
 
     public void Dispose()
@@ -120,6 +129,61 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task 完成索引应把OCR基线快照随分段同代落库()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
+        var current = await _documentStore.GetDocumentAsync(document.Id);
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0, 0 }.AsSpan()).ToArray();
+        var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
+        chunks[0].Id = row.Id + 5000;
+        var baseline = AiKnowledgeOcrSnapshot.Create(document.Id, row.Id, document.OssId,
+            new string('a', 64), AiKnowledgeParseProfile.Local, "enhanced", DocumentExtractionPipeline.Version,
+            "[]", "[]", new string('b', 64), pageCount: 3, lineCount: 12, ocrProfileDigest: "profile-1");
+
+        await _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(970,
+                row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+                "collection", 3, "embedding"), lease!.RunId, _now.AddSeconds(1), default, baseline: baseline);
+
+        var snapshot = await _snapshotStore.GetSnapshotAsync(document.Id);
+        Assert.NotNull(snapshot);
+        Assert.Equal(1, snapshot!.Version);
+        Assert.Equal(document.OssId, snapshot.SourceOssId);
+        Assert.Equal(new string('a', 64), snapshot.SourceSha256);
+        Assert.Equal(AiKnowledgeParseProfile.Local, snapshot.ParseProfile);
+        Assert.Equal("enhanced", snapshot.OcrMode);
+        Assert.Equal(DocumentExtractionPipeline.Version, snapshot.ExtractionVersion);
+        Assert.Equal(3, snapshot.PageCount);
+        Assert.Equal(12, snapshot.LineCount);
+        Assert.Equal(new string('b', 64), snapshot.BaselineHash);
+        // 快照失败不得留下半成品：同事务内分段已替换且文档转 Ready
+        var saved = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, saved!.Status);
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().ToListAsync());
+    }
+
+    [Fact]
+    public async Task 完成索引未携带行级快照时不写基线()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
+        var current = await _documentStore.GetDocumentAsync(document.Id);
+        var vector = MemoryMarshal.AsBytes(new float[] { 1, 0, 0 }.AsSpan()).ToArray();
+        var chunks = new[] { AiKnowledgeChunk.Create(document.Id, row.Id, 1, "第一段", 3, vector) };
+        chunks[0].Id = row.Id + 6000;
+
+        await _publicationStore.ReplaceChunksAsync(current!, chunks, new AiVectorTargetSnapshot(980,
+                row.Id, document.Id, current!.IndexGeneration, current.Attempts, AiVectorStoreOptions.BuiltIn,
+                "collection", 3, "embedding"), lease!.RunId, _now.AddSeconds(1), default);
+
+        Assert.Null(await _snapshotStore.GetSnapshotAsync(document.Id));
+        var saved = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeDocumentStatus.Ready, saved!.Status);
+    }
+
+    [Fact]
     public async Task 完成索引应把实际生效解析档位与摘要代次一同落库()
     {
         var row = await AddKnowledgeAsync();
@@ -162,5 +226,11 @@ public sealed class AiKnowledgeIndexPublicationStoreTests : IDisposable
     private sealed class FixedTimeProvider(DateTime now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(now, TimeSpan.Zero);
+    }
+
+    private sealed class SequentialIdGenerator(long start) : IIdGenerator
+    {
+        private long _next = start;
+        public long NextId() => Interlocked.Increment(ref _next);
     }
 }

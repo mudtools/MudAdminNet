@@ -53,6 +53,8 @@ public static class WorkerCompositionExtensions
         services.AddMudAdminAiKnowledgeModule(configuration);
         // 事件驱动索引派发：即时消费上传/导入/重跑产生的索引请求，Job 降为兜底
         services.AddMudAdminAiKnowledgeIndexDispatcher();
+        // 事件驱动校对增量派发：即时消费发布/恢复机器结果请求，Job 降为兜底
+        services.AddMudAdminAiKnowledgeOcrProofreadDispatcher();
         services.AddMudAdminAiEmbedding(configuration);
         services.AddMudAdminDocuments(configuration);
 

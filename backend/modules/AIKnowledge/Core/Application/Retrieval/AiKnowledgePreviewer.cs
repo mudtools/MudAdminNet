@@ -1,7 +1,7 @@
 using System.Diagnostics;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;

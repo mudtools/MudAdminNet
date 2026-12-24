@@ -33,6 +33,7 @@ import { useI18n } from '@mud/ui/locales';
 import { Button, message, Tooltip } from 'antdv-next';
 
 import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
+import KnowledgeOcrProofreadDrawer from '../components/knowledge-ocr-proofread-drawer.vue';
 import { canDownloadOriginal } from '../utils/helpers';
 import DocumentTablePanel from './components/document-table-panel.vue';
 import { DOCUMENTS_PANEL_KEY } from './composables/documents-panel-context';
@@ -40,6 +41,7 @@ import { useDocumentBatchActions } from './composables/use-document-batch-action
 import { useDocumentPermissions } from './composables/use-document-permissions';
 import { useDocumentQuery } from './composables/use-document-query';
 import { useDocumentRowActions } from './composables/use-document-row-actions';
+import { useProofreadEntry } from './composables/use-proofread-entry';
 import DocumentPickerModal from './document-picker-modal.vue';
 import DocumentUploadModal from './document-upload-modal.vue';
 import DocumentsSearchForm from './documents-search.vue';
@@ -169,6 +171,10 @@ async function handleExportDocuments() {
 const chunksOpen = ref(false);
 const chunksDocumentId = ref<ID | null>(null);
 const chunksFileName = ref('');
+
+// —— OCR 人工校对抽屉 ——
+
+const proofread = useProofreadEntry(handleChanged, query.refresh);
 /** 原文视图与下载能力位：与内容端点同口径，避免展示必然 403 的入口 */
 const chunksCanViewOriginal = ref(false);
 const chunksCanDownloadOriginal = ref(false);
@@ -224,6 +230,7 @@ provide(
     chunksOpen,
     openChunks,
     openPicker,
+    openProofread: proofread.openProofread,
     openUploadModal,
     pickerOpen,
     presenters,
@@ -323,6 +330,16 @@ watch(
       :document-id="chunksDocumentId"
       :file-name="chunksFileName"
       :knowledge-id="knowledgeId"
+    />
+
+    <KnowledgeOcrProofreadDrawer
+      v-if="proofread.documentId"
+      v-model:open="proofread.open"
+      :document-id="proofread.documentId"
+      :file-name="proofread.fileName"
+      :initial-page="proofread.initialPage"
+      :knowledge-id="knowledgeId"
+      @changed="proofread.handleChanged"
     />
 
     <DocumentPickerModal

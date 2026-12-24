@@ -822,7 +822,8 @@
         "query:PageNum",
         "query:PageSize",
         "query:chunkId",
-        "query:keyword"
+        "query:keyword",
+        "query:pageNumber"
       ],
       "requestBodies": [],
       "responses": [
@@ -995,7 +996,8 @@
         "query:PageNum",
         "query:PageSize",
         "query:chunkId",
-        "query:keyword"
+        "query:keyword",
+        "query:pageNumber"
       ],
       "requestBodies": [],
       "responses": [
@@ -1003,6 +1005,38 @@
       ]
     },
     "GET /ai/knowledge/{id}/documents/{documentId}/content": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/documents/{documentId}/proofread": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "query:page"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/documents/{documentId}/proofread/pages/{page}/image": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "path:page"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/documents/{documentId}/proofread/status": {
       "parameters": [
         "path:documentId",
         "path:id"
@@ -4333,6 +4367,48 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/{id}/documents/{documentId}/proofread/discard-draft": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/documents/{documentId}/proofread/publish": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/documents/{documentId}/proofread/restore-machine": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/{id}/documents/{documentId}/recompile": {
       "parameters": [
         "path:documentId",
@@ -6476,6 +6552,36 @@
         "200"
       ]
     },
+    "PUT /ai/knowledge/{id}/documents/{documentId}/proofread/pages/{page}": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "path:page"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/knowledge/{id}/documents/{documentId}/proofread/pages/{page}/reviewed": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "path:page"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/knowledge/{id}/grants": {
       "parameters": [
         "path:id"
@@ -7770,7 +7876,8 @@
     },
     "AiKnowledgeBatchReprocessBo": {
       "documentIds": "array<any>",
-      "ocrMode": "string?"
+      "ocrMode": "string?",
+      "keepProofread": "boolean?"
     },
     "AiKnowledgeBatchResultVo": {
       "succeeded": "union(integer|string)",
@@ -7935,6 +8042,8 @@
       "ocrApplied": "boolean",
       "ocrPages": "string?",
       "unreadablePages": "string?",
+      "lowConfidencePages": "string?",
+      "ocrAverageConfidence": "union(number|string)?",
       "ocrFailureKind": "string?",
       "ocrMode": "string",
       "parseProfile": "string",
@@ -7942,6 +8051,11 @@
       "indexStage": "union(integer|string)",
       "indexProgress": "union(integer|string)",
       "cancelRequested": "boolean",
+      "canProofread": "boolean",
+      "proofreadStatus": "string",
+      "proofreadSyncStatus": "string",
+      "proofreadSyncError": "string?",
+      "hasActiveProofread": "boolean",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -7978,6 +8092,72 @@
       "defaultTopK": "union(integer|string)",
       "defaultThreshold": "union(number|string)",
       "maxPreviewTargets": "union(integer|string)"
+    },
+    "AiKnowledgeOcrProofreadItemVo": {
+      "itemType": "string",
+      "originGroupKey": "string?",
+      "originLineIds": "array<string>",
+      "text": "string",
+      "left": "union(number|string)?",
+      "top": "union(number|string)?",
+      "right": "union(number|string)?",
+      "bottom": "union(number|string)?",
+      "score": "union(number|string)?",
+      "origin": "string",
+      "modified": "boolean",
+      "needsReview": "boolean",
+      "lockedKind": "string?",
+      "convertibleTable": "boolean",
+      "tableLines": "array<$ref:AiKnowledgeOcrProofreadTableLineVo>"
+    },
+    "AiKnowledgeOcrProofreadPublishVo": {
+      "taskId": "any",
+      "proofreadSyncStatus": "string"
+    },
+    "AiKnowledgeOcrProofreadSaveResultVo": {
+      "version": "union(integer|string)",
+      "savedAt": "any",
+      "changedPageCount": "union(integer|string)",
+      "proofreadStatus": "string"
+    },
+    "AiKnowledgeOcrProofreadStatusVo": {
+      "proofreadStatus": "string",
+      "proofreadSyncStatus": "string",
+      "proofreadSyncError": "string?",
+      "hasActiveProofread": "boolean",
+      "latestTaskStatus": "string?",
+      "activeTaskId": "any"
+    },
+    "AiKnowledgeOcrProofreadTableLineVo": {
+      "text": "string",
+      "left": "union(number|string)?",
+      "top": "union(number|string)?",
+      "right": "union(number|string)?",
+      "bottom": "union(number|string)?",
+      "score": "union(number|string)?"
+    },
+    "AiKnowledgeOcrProofreadWorkspaceVo": {
+      "knowledgeId": "any",
+      "documentId": "any",
+      "fileName": "string",
+      "proofreadStatus": "string",
+      "proofreadSyncStatus": "string",
+      "proofreadSyncError": "string?",
+      "hasActiveProofread": "boolean",
+      "hasUnpublishedDraft": "boolean",
+      "version": "union(integer|string)",
+      "pageCount": "union(integer|string)",
+      "currentPage": "union(integer|string)",
+      "ocrPages": "array<union(integer|string)>",
+      "unreadablePages": "array<union(integer|string)>",
+      "lowConfidencePages": "array<union(integer|string)>",
+      "modifiedPages": "array<union(integer|string)>",
+      "reviewedPages": "array<union(integer|string)>",
+      "ocrAverageConfidence": "union(number|string)?",
+      "pageWidth": "union(number|string)",
+      "pageHeight": "union(number|string)",
+      "lowConfidenceThreshold": "union(number|string)",
+      "items": "array<$ref:AiKnowledgeOcrProofreadItemVo>"
     },
     "AiKnowledgeOpsDocumentVo": {
       "id": "any",
@@ -8116,12 +8296,16 @@
       "elapsedMilliseconds": "any",
       "trace": "oneOf($ref:AiKnowledgePreviewTrace|null)"
     },
+    "AiKnowledgeProofreadVersionBo": {
+      "version": "union(integer|string)"
+    },
     "AiKnowledgeRebuildAllIndexesBo": {
       "ocrMode": "string?"
     },
     "AiKnowledgeReprocessBo": {
       "ocrMode": "string?",
-      "parseProfile": "string?"
+      "parseProfile": "string?",
+      "keepProofread": "boolean?"
     },
     "AiKnowledgeRerankModelOption": {
       "modelKey": "string",
@@ -10215,6 +10399,11 @@
       "scope": "string?",
       "openid": "string?"
     },
+    "MarkAiKnowledgeProofreadPageReviewedBo": {
+      "version": "union(integer|string)",
+      "page": "union(integer|string)",
+      "reviewed": "boolean"
+    },
     "MobileAttachmentVo": {
       "id": "string",
       "name": "string",
@@ -10597,6 +10786,17 @@
       "prefix": "string?",
       "content": "string?"
     },
+    "ProofreadItemBo": {
+      "itemType": "string",
+      "originGroupKey": "string?",
+      "originLineIds": "array<string>",
+      "text": "string",
+      "left": "union(number|string)?",
+      "top": "union(number|string)?",
+      "right": "union(number|string)?",
+      "bottom": "union(number|string)?",
+      "score": "union(number|string)?"
+    },
     "PublishFlowDefinitionBo": {
       "expectedRevision": "string?",
       "expectedFormContentHash": "string?"
@@ -10707,6 +10907,30 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeLimitsVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOcrProofreadPublishVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOcrProofreadPublishVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOcrProofreadSaveResultVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOcrProofreadSaveResultVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOcrProofreadStatusVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOcrProofreadStatusVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeOcrProofreadWorkspaceVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeOcrProofreadWorkspaceVo|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgeOpsStatusVo": {
@@ -12304,6 +12528,10 @@
       "alwaysShow": "boolean?",
       "meta": "oneOf($ref:RouterMetaVo|null)",
       "children": "array<$ref:RouterVo>?"
+    },
+    "SaveAiKnowledgeProofreadPageBo": {
+      "version": "union(integer|string)",
+      "items": "array<$ref:ProofreadItemBo>"
     },
     "SaveResourceGrantsBo": {
       "version": "union(integer|string)",

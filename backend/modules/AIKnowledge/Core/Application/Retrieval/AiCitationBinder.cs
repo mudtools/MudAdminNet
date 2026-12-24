@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
@@ -27,6 +28,8 @@ public sealed partial class AiCitationBinder(
 
     /// <summary>答案中的注入片段标记；与 prompt 规范中的 <c>[ID:n]</c> 一一对应。</summary>
     private static readonly Regex MarkerRegex = GetMarkerRegex();
+
+    private static readonly Regex BareMarkerRegex = ValidationPatterns.BareCitationMarker();
 
     /// <summary>抽取答案中出现的全部片段序号：按首次出现去重、保持出现顺序（含越界值，重写时删除）。</summary>
     public static IReadOnlyList<int> ExtractCitedIds(string answer)
@@ -69,11 +72,23 @@ public sealed partial class AiCitationBinder(
         });
     }
 
+    /// <summary>
+    /// 模型偶尔把规范要求的 [ID:n] 简写成裸 [n]，统一归一化为 [ID:n] 后进入绑定；
+    /// 越界编号与 [ID:n] 一样在重写阶段剔除，避免残留不可点击的死编号。
+    /// </summary>
+    public static string NormalizeBareMarkers(string answer)
+        => BareMarkerRegex.Replace(answer, "[ID:$1]");
+
     public async Task<AiCitationBindResult> BindAsync(AiCitationBindRequest request, CancellationToken ct = default)
     {
         var injected = request.Injected;
-        var citedIds = ExtractCitedIds(request.Answer);
-        if (request.UserId <= 0 || injected.Count == 0 || citedIds.Count == 0)
+        if (request.UserId <= 0 || injected.Count == 0)
+        {
+            return new AiCitationBindResult(request.Answer, []);
+        }
+        var normalized = NormalizeBareMarkers(request.Answer);
+        var citedIds = ExtractCitedIds(normalized);
+        if (citedIds.Count == 0)
         {
             return new AiCitationBindResult(request.Answer, []);
         }
@@ -105,7 +120,7 @@ public sealed partial class AiCitationBinder(
             });
         }
 
-        var rewritten = RewriteAnswer(request.Answer, injected, kept);
+        var rewritten = RewriteAnswer(normalized, injected, kept);
         Log.LogCitationBound(_logger, injected.Count, citedIds.Count, kept.Count);
         return new AiCitationBindResult(rewritten, kept);
     }

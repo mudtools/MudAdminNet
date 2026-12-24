@@ -9,10 +9,10 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 public static class AiKnowledgePreviewExporter
 {
     /// <summary>导出表头；与 <see cref="BuildRows"/> 的列序严格一致。</summary>
-    public static readonly IReadOnlyList<string> Headers = new string[]
-    {
+    public static readonly IReadOnlyList<string> Headers =
+    [
         "问题", "知识库", "文档编号", "文件名称", "块号", "分数", "命中区间", "标题", "页码", "引用证据"
-    };
+    ];
 
     public static IReadOnlyList<IReadOnlyList<object?>> BuildRows(AiKnowledgePreviewVo preview, string query)
         => preview.Items

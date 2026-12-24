@@ -52,6 +52,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")

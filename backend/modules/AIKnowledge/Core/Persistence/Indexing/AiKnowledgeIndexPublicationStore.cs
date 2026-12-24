@@ -3,6 +3,7 @@ using FreeSql;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
@@ -13,12 +14,15 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 public sealed class AiKnowledgeIndexPublicationStore(
     IFreeSql fsql,
     AiKnowledgeVectorOutboxWriter outboxWriter,
-    IOptions<AiRagOptions> ragOptions) : IAiKnowledgeIndexPublicationStore
+    IOptions<AiRagOptions> ragOptions,
+    AiKnowledgeIndexPublicationWriter publicationWriter,
+    IIdGenerator idGenerator) : IAiKnowledgeIndexPublicationStore
 {
     public async Task ReplaceChunksAsync(AiKnowledgeDocument document, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, string runId, DateTime completedAtUtc, string? enhanceNote = null,
         string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
-        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default)
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, AiKnowledgeOcrSnapshot? baseline = null,
+        CancellationToken ct = default)
     {
         if (document.Status != AiKnowledgeDocumentStatus.Processing)
         {
@@ -27,11 +31,15 @@ public sealed class AiKnowledgeIndexPublicationStore(
         ValidateTarget(target, document);
         var currentVersion = document.Version ?? 1;
         var currentLeaseUntil = document.LeaseUntil;
-        await InsertTargetAsync(target, ct);
+        await publicationWriter.InsertTargetAsync(target, ct);
         await fsql.Delete<AiKnowledgeChunk>()
             .Where(a => a.DocumentId == document.Id && a.IndexGeneration == target.Generation)
             .ExecuteAffrowsAsync(ct);
-        await InsertChunksAsync(chunks, target, ct);
+        await publicationWriter.InsertChunksAsync(chunks, target, ct);
+        if (baseline is not null)
+        {
+            await AiKnowledgeOcrSnapshotAppender.AppendAsync(fsql, idGenerator, baseline, expectedVersion: null, ct);
+        }
         // 分段计数只算可见分段：隐藏父行是父子提升的内部结构，不计入用户可见分段数。
         var chunkCount = chunks.Count(chunk => chunk.IsVisible);
         document.Complete(target.Generation, target.TargetId, chunkCount, completedAtUtc, enhanceNote,
@@ -67,7 +75,8 @@ public sealed class AiKnowledgeIndexPublicationStore(
     public async Task<long> PrepareExternalAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeChunk> chunks,
         AiVectorTargetSnapshot target, DateTime preparedAtUtc, string? enhanceNote = null,
         string? metaFieldsJson = null, string? mediaMetaJson = null, string? indexDigest = null,
-        AiKnowledgeExtractionDiagnostics? diagnostics = null, CancellationToken ct = default)
+        AiKnowledgeExtractionDiagnostics? diagnostics = null, AiKnowledgeOcrSnapshot? baseline = null,
+        CancellationToken ct = default)
     {
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == lease.DocumentId).FirstAsync(ct)
             ?? throw new ConcurrencyConflictException("知识文档不存在");
@@ -84,11 +93,15 @@ public sealed class AiKnowledgeIndexPublicationStore(
             await outboxWriter.CancelIndexCoreAsync(lease, preparedAtUtc, ct);
             throw new ConcurrencyConflictException("文档已请求取消索引");
         }
-        await InsertTargetAsync(target, ct);
+        await publicationWriter.InsertTargetAsync(target, ct);
         await fsql.Delete<AiKnowledgeChunk>()
             .Where(a => a.DocumentId == document.Id && a.IndexGeneration == target.Generation)
             .ExecuteAffrowsAsync(ct);
-        await InsertChunksAsync(chunks, target, ct);
+        await publicationWriter.InsertChunksAsync(chunks, target, ct);
+        if (baseline is not null)
+        {
+            await AiKnowledgeOcrSnapshotAppender.AppendAsync(fsql, idGenerator, baseline, expectedVersion: null, ct);
+        }
         // FreeSql 无法在 Set 表达式中翻译集合 Count，先算好可见块数再落库。
         var visibleChunkCount = chunks.Count(chunk => chunk.IsVisible);
         await fsql.Insert(new AiKnowledgeVectorOutbox
@@ -126,6 +139,19 @@ public sealed class AiKnowledgeIndexPublicationStore(
         }
         return target.TargetId;
     }
+
+    /// <inheritdoc />
+    public Task ReplaceProofreadChunksAsync(AiKnowledgeProofreadPublishContext context,
+        IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, string runId,
+        DateTime completedAtUtc, string indexDigest, CancellationToken ct = default)
+        => publicationWriter.ReplaceProofreadChunksAsync(context, chunks, target, runId, completedAtUtc,
+            indexDigest, ct);
+
+    /// <inheritdoc />
+    public Task<long> PrepareExternalProofreadAsync(AiKnowledgeProofreadPublishContext context,
+        IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, DateTime preparedAtUtc,
+        string indexDigest, CancellationToken ct = default)
+        => publicationWriter.PrepareExternalProofreadAsync(context, chunks, target, preparedAtUtc, indexDigest, ct);
 
     /// <summary>
     /// 索引结果落库的唯一字段映射：本地完成与外部向量准备两条发布路径共用，
@@ -166,52 +192,6 @@ public sealed class AiKnowledgeIndexPublicationStore(
             || string.IsNullOrWhiteSpace(target.Collection))
         {
             throw new DomainException("向量目标快照与知识文档不一致");
-        }
-    }
-
-    private async Task InsertTargetAsync(AiVectorTargetSnapshot target, CancellationToken ct)
-    {
-        await fsql.Insert(new AiKnowledgeVectorTarget
-        {
-            Id = target.TargetId,
-            KnowledgeId = target.KnowledgeId,
-            DocumentId = target.DocumentId,
-            IndexGeneration = target.Generation,
-            Attempts = target.Attempts,
-            Provider = target.Provider,
-            CollectionName = target.Collection,
-            Dimension = target.Dimension,
-            EmbeddingModelKey = target.EmbeddingModelKey
-        }).ExecuteAffrowsAsync(ct);
-    }
-
-    /// <summary>
-    /// 分段分批写入：长文档在 BuiltIn 向量模式下每行携带向量 BLOB，一次性 INSERT 可达数十 MB，
-    /// 极易触发 MySQL max_allowed_packet 或命令超时并导致连接 Broken；按批提交可把单条 SQL 控制在安全范围内。
-    /// </summary>
-    private async Task InsertChunksAsync(IReadOnlyList<AiKnowledgeChunk> chunks,
-        AiVectorTargetSnapshot target, CancellationToken ct)
-    {
-        const int insertBatchSize = 200;
-        foreach (var chunk in chunks)
-        {
-            chunk.IndexGeneration = target.Generation;
-            chunk.VectorTargetId = target.TargetId;
-        }
-        if (chunks.Count == 0)
-        {
-            return;
-        }
-        var list = chunks.ToList();
-        var inserted = 0;
-        for (var offset = 0; offset < list.Count; offset += insertBatchSize)
-        {
-            var take = Math.Min(insertBatchSize, list.Count - offset);
-            inserted += await fsql.Insert(list.GetRange(offset, take)).ExecuteAffrowsAsync(ct);
-        }
-        if (inserted != chunks.Count)
-        {
-            throw new ServiceException("知识分段写入数量不一致");
         }
     }
 }

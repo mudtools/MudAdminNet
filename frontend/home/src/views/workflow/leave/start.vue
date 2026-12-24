@@ -3,11 +3,13 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { BIZ_TASK_PATHS } from '@/constants/workflow-paths';
+import { useTabs } from '@/hooks';
 import { Page } from '@mud/ui/business';
 import { LeaveStartView, StartActionsFooter } from '@mud/workflow/views';
 
 const route = useRoute();
 const router = useRouter();
+const { closeCurrentTab } = useTabs();
 
 const definitionId = computed(() =>
   typeof route.query.definitionId === 'string'
@@ -16,15 +18,18 @@ const definitionId = computed(() =>
 );
 const viewRef = ref<InstanceType<typeof LeaveStartView>>();
 
-function onCancel() {
-  void router.push(BIZ_TASK_PATHS.start).catch(() => undefined);
+async function onCancel() {
+  const path = route.path;
+  await closeCurrentTab().catch(() => undefined);
+  if (route.path === path) {
+    await router.push(BIZ_TASK_PATHS.start).catch(() => undefined);
+  }
 }
 </script>
 
 <template>
   <Page
     auto-content-height
-    footer-fixed
     :description="$t('pages.home.extra.workflow.leave.description')"
     icon="icon-[lucide--calendar-plus]"
     :title="$t('pages.home.extra.workflow.leave.title')"

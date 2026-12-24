@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Events;
@@ -44,7 +45,9 @@ internal static class AiKnowledgeComposition
         IDocumentPageRenderer? pageRenderer = null,
         IKnowledgeFileWriter? fileWriter = null,
         IMediaRefExtractor? mediaRefExtractor = null,
-        IExternalDocumentParser? externalParser = null)
+        IExternalDocumentParser? externalParser = null,
+        IAiKnowledgeOcrSnapshotStore? snapshotStore = null,
+        IAiKnowledgeOcrCorrectionStore? correctionStore = null)
     {
         var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
@@ -58,10 +61,14 @@ internal static class AiKnowledgeComposition
             visionTranscriber is null ? [] : [visionTranscriber],
             pageRenderer is null ? [] : [pageRenderer],
             NullLogger<AiVisionTranscriptionStage>.Instance);
+        var ocrSnapshotStore = snapshotStore ?? Substitute.For<IAiKnowledgeOcrSnapshotStore>();
         var documentPreparer = new IndexDocumentPreparer(documentStore, fileReader, textExtractor,
-            visionStage, attachmentProcessor, ragOptions,
+            new AiKnowledgeExtractionPostProcessor(visionStage, attachmentProcessor), ragOptions,
             NullLogger<IndexDocumentPreparer>.Instance,
-            externalParser ?? new NullExternalDocumentParser());
+            externalParser ?? new NullExternalDocumentParser(),
+            new AiKnowledgeOcrProofreadSource(
+                ocrSnapshotStore,
+                correctionStore ?? Substitute.For<IAiKnowledgeOcrCorrectionStore>()));
         var chunkBuilder = new IndexChunkBuilder(chunker, ragOptions, vectorOptions,
             NullLogger<IndexChunkBuilder>.Instance);
         var enrichmentPipeline = new IndexEnrichmentPipeline(

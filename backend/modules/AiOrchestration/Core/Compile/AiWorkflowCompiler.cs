@@ -509,7 +509,7 @@ public sealed partial class AiWorkflowCompiler(
                     if (node.Type == AiNodeTypes.Condition)
                     {
                         ValidateCondition(edge.Condition, node.NodeId, $"edges[{edge.From}->{edge.To}]",
-                            allowedRoots, issues);
+                            WithInputMapRoots(node, allowedRoots), issues);
                     }
                     else
                     {
@@ -733,6 +733,58 @@ public sealed partial class AiWorkflowCompiler(
         }
     }
 
+    /// <summary>读取节点 <c>params.inputMap</c> 的别名集合；非对象或空对象按未声明处理。</summary>
+    private static HashSet<string> InputMapAliases(AiCompiledNode node)
+    {
+        var aliases = new HashSet<string>(StringComparer.Ordinal);
+        if (node.Params is { ValueKind: JsonValueKind.Object } parameters
+            && parameters.TryGetProperty("inputMap", out var map)
+            && map.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var entry in map.EnumerateObject())
+            {
+                aliases.Add(entry.Name);
+            }
+        }
+
+        return aliases;
+    }
+
+    /// <summary>读取 <c>inputMap</c> 的「别名 → 上游 nodeId」条目（值非字符串的条目被忽略）。</summary>
+    private static IEnumerable<(string Alias, string Upstream)> InputMapEntries(AiCompiledNode node)
+    {
+        if (node.Params is { ValueKind: JsonValueKind.Object } parameters
+            && parameters.TryGetProperty("inputMap", out var map)
+            && map.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var entry in map.EnumerateObject())
+            {
+                if (entry.Value.ValueKind == JsonValueKind.String)
+                {
+                    yield return (entry.Name, entry.Value.GetString() ?? string.Empty);
+                }
+            }
+        }
+    }
+
+    /// <summary>构造节点级模板根集合：在全局根之上追加本节点 inputMap 声明的别名。</summary>
+    private static IReadOnlySet<string> WithInputMapRoots(AiCompiledNode node, IReadOnlySet<string> allowedRoots)
+    {
+        var aliases = InputMapAliases(node);
+        if (aliases.Count == 0)
+        {
+            return allowedRoots;
+        }
+
+        var roots = new HashSet<string>(allowedRoots, StringComparer.Ordinal);
+        foreach (var alias in aliases)
+        {
+            roots.Add(alias);
+        }
+
+        return roots;
+    }
+
     private static void ValidateInputRules(Dictionary<string, AiCompiledNode> nodes,
         IReadOnlyList<AiCompiledEdge> edges, List<AiOrchestrationCompileIssue> issues)
     {
@@ -759,8 +811,8 @@ public sealed partial class AiWorkflowCompiler(
                 }
             }
 
-            var hasInputMap = node.Params is { ValueKind: JsonValueKind.Object } parameters
-                              && parameters.TryGetProperty("inputMap", out _);
+            var aliases = InputMapAliases(node);
+            var hasInputMap = aliases.Count > 0;
 
             if (declaredSources.Length > 1)
             {
@@ -778,6 +830,22 @@ public sealed partial class AiWorkflowCompiler(
 
             if (declaredSources.Length == 0 && hasInputMap)
             {
+                foreach (var (alias, upstream) in InputMapEntries(node))
+                {
+                    if (!NodeIdPattern.IsMatch(alias) || ReservedRoots.Contains(alias))
+                    {
+                        issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromConflict,
+                            $"inputMap 别名非法或与保留根冲突：{alias}"));
+                        continue;
+                    }
+
+                    if (!incoming.Any(candidate => string.Equals(candidate.From, upstream, StringComparison.Ordinal)))
+                    {
+                        issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromUnknown,
+                            $"inputMap 指向的上游不在该节点入边集合中：{upstream}"));
+                    }
+                }
+
                 continue;
             }
 
@@ -799,9 +867,10 @@ public sealed partial class AiWorkflowCompiler(
                 continue;
             }
 
+            var roots = WithInputMapRoots(node, allowedRoots);
             foreach (var property in parameters.EnumerateObject())
             {
-                WalkStrings(property.Value, node.NodeId, $"params.{property.Name}", allowedRoots, issues);
+                WalkStrings(property.Value, node.NodeId, $"params.{property.Name}", roots, issues);
             }
         }
     }

@@ -134,6 +134,21 @@ public sealed class AiResponseFinalizerTests
     }
 
     [Fact]
+    public async Task 本轮无注入引用时应剥离模型模仿历史的裸引用编号()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        var finalizer = Create(PassthroughMasker.Instance, [binder]);
+
+        var (answer, citations) = await finalizer.FinalizeAnswerAsync(
+            Preparation(citations: false), "依据[3][1]可知，负数[-1]与年份[2026]保留。", default);
+
+        Assert.Equal("依据可知，负数[-1]与年份[2026]保留。", answer);
+        Assert.Empty(citations);
+        await binder.DidNotReceive().BindAsync(
+            Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 句级Claim过滤先于句级归因且绑定层只处理过滤后答案()
     {
         var claimFilter = Substitute.For<IAiClaimFilter>();

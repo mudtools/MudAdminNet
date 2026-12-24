@@ -1,6 +1,6 @@
 using System.Diagnostics;
+
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Options;
 

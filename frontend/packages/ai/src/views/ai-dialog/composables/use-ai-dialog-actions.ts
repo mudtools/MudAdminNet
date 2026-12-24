@@ -43,11 +43,16 @@ export function useAiDialogActions(
 
   /**
    * 确认 AI 提案：模型只提议，用户点击后由服务端执行；按提案种类给出结果提示。
+   * 编排挂起（runId 非空）走恢复端点，payload 由卡片给出。
    */
-  async function handleConfirmPendingAction() {
-    const actionKind = chat.pendingAction.value?.actionKind ?? 'document';
+  async function handleConfirmPendingAction(payload?: Record<string, unknown>) {
+    const action = chat.pendingAction.value;
+    const actionKind = action?.actionKind ?? 'document';
     try {
-      const result = await chat.confirmPendingAction();
+      const result =
+        action?.runId !== null && action?.runId !== undefined
+          ? await chat.submitWaitingAction(payload ?? { approved: true })
+          : await chat.confirmPendingAction();
       if (result === null) {
         return;
       }
@@ -65,8 +70,24 @@ export function useAiDialogActions(
     }
   }
 
-  /** 取消文档提案：不写任何业务数据，仅关闭卡片 */
+  /**
+   * 取消提案：config 链路仅关闭卡片；编排挂起无独立取消端点——
+   * 审批类提交驳回结论继续运行，填表类由本地收起卡片（运行保持挂起可重连恢复）。
+   */
   async function handleCancelPendingAction() {
+    const action = chat.pendingAction.value;
+    if (action?.runId !== null && action?.runId !== undefined) {
+      try {
+        if (action.actionKind === 'user_fillup') {
+          await chat.cancelPendingAction();
+          return;
+        }
+        await chat.submitWaitingAction({ approved: false });
+      } catch (caught) {
+        message.error(caught instanceof Error ? caught.message : '驳回失败');
+      }
+      return;
+    }
     try {
       await chat.cancelPendingAction();
     } catch (caught) {

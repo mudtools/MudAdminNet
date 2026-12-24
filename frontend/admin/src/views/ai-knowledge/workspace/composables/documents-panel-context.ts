@@ -38,6 +38,11 @@ export interface DocumentsPanelContext {
     id: ID;
     status: AiKnowledgeDocument['status'];
   }) => void;
+  /** OCR 人工校对抽屉：低置信标签可带起始页直接定位 */
+  openProofread: (
+    document: { fileName: string; id: ID },
+    initialPage?: number,
+  ) => void;
   openPicker: () => void;
   openUploadModal: () => void;
   pickerOpen: boolean;

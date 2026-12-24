@@ -100,6 +100,10 @@ public sealed class AiKnowledgeDocumentStore(
         await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
         // 分段物理删除：删除后检索（含手写全文/trigram SQL）不再命中，避免软删文档的旧分段泄漏。
         await fsql.Delete<AiKnowledgeChunk>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        // 校对三表无软删列，随文档删除在同一事务物理清理，避免唯一索引与残留行。
+        await fsql.Delete<AiKnowledgeOcrPublishTask>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeOcrCorrection>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeOcrSnapshot>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         return true;
     }
 
@@ -112,7 +116,7 @@ public sealed class AiKnowledgeDocumentStore(
             .ToListAsync(a => a.OssId, ct);
 
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
-        string? parseProfile = null, CancellationToken ct = default)
+        string? parseProfile = null, bool keepProofread = true, CancellationToken ct = default)
     {
         if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
         {
@@ -124,7 +128,12 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return false;
         }
-        document.Reprocess(nowUtc, ocrMode, parseProfile);
+        // 保留校对时代跑不得清掉旧值：先快照旧列，更新语句按开关回填。
+        var keptStatus = document.ProofreadStatus;
+        var keptSyncStatus = document.ProofreadSyncStatus;
+        var keptSyncError = document.ProofreadSyncError;
+        var keptAppliedHash = document.ProofreadAppliedHash;
+        document.Reprocess(nowUtc, ocrMode, parseProfile, keepProofread);
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.Status, document.Status)
             .Set(a => a.IndexGeneration, document.IndexGeneration)
@@ -151,6 +160,11 @@ public sealed class AiKnowledgeDocumentStore(
                 IndexProgress = 0,
                 CancelRequested = false
             })
+            .Set(a => a.ProofreadStatus, keepProofread ? keptStatus : AiKnowledgeProofreadStatus.None)
+            .Set(a => a.ProofreadSyncStatus,
+                keepProofread ? keptSyncStatus : AiKnowledgeProofreadSyncStatus.Idle)
+            .Set(a => a.ProofreadSyncError, keepProofread ? keptSyncError : null)
+            .Set(a => a.ProofreadAppliedHash, keepProofread ? keptAppliedHash : null)
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, nowUtc)
             .Where(a => a.Id == document.Id && a.Version == document.Version)
@@ -161,6 +175,25 @@ public sealed class AiKnowledgeDocumentStore(
         }
         document.Version = (document.Version ?? 1) + 1;
         document.UpdateTime = nowUtc;
+        // 校对任务与重跑互斥：旧任务结果不得覆盖新一代机器文本，终态任务保留作审计。
+        await fsql.Update<AiKnowledgeOcrPublishTask>()
+            .Set(a => new AiKnowledgeOcrPublishTask
+            {
+                Status = AiKnowledgeOcrPublishTaskStatus.Superseded,
+                LeaseUntil = null,
+                Version = (a.Version ?? 1) + 1
+            })
+            .Where(a => a.DocumentId == document.Id
+                        && a.Status != AiKnowledgeOcrPublishTaskStatus.Succeeded
+                        && a.Status != AiKnowledgeOcrPublishTaskStatus.Failed
+                        && a.Status != AiKnowledgeOcrPublishTaskStatus.Superseded)
+            .ExecuteAffrowsAsync(ct);
+        // 不保留校对时连同校对稿一并清空，避免旧草稿在新基线上被误发布。
+        if (!keepProofread)
+        {
+            await fsql.Delete<AiKnowledgeOcrCorrection>().Where(a => a.DocumentId == documentId)
+                .ExecuteAffrowsAsync(ct);
+        }
         await outboxWriter.CreateUnpublishedDeleteTombstonesAsync(document.Id, document.PublishedTargetId, nowUtc,
             TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
         await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
@@ -220,5 +253,41 @@ public sealed class AiKnowledgeDocumentStore(
                 a.StartPosition, a.EndPosition, a.Heading, a.HeadingLevel, a.Page, a.Top, a.Left, a.ParentKey,
                 a.IsVisible, a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription,
                 a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
+    }
+
+    /// <inheritdoc />
+    public async Task SetProofreadStatusAsync(long documentId, string proofreadStatus, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == documentId).FirstAsync(ct);
+        if (document is null)
+        {
+            return;
+        }
+        document.SetProofreadStatus(proofreadStatus, nowUtc);
+        await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.ProofreadStatus, document.ProofreadStatus)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == document.Id)
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task AcceptProofreadPublishAsync(long documentId, bool isActive, DateTime nowUtc,
+        CancellationToken ct = default)
+    {
+        var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == documentId).FirstAsync(ct);
+        if (document is null)
+        {
+            return;
+        }
+        document.AcceptProofreadPublish(isActive, nowUtc);
+        await fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.ProofreadStatus, document.ProofreadStatus)
+            .Set(a => a.ProofreadSyncStatus, document.ProofreadSyncStatus)
+            .Set(a => a.ProofreadSyncError, document.ProofreadSyncError)
+            .Set(a => a.UpdateTime, nowUtc)
+            .Where(a => a.Id == document.Id)
+            .ExecuteAffrowsAsync(ct);
     }
 }

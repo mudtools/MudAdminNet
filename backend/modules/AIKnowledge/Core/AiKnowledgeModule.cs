@@ -16,6 +16,8 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Compile;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
@@ -65,6 +67,8 @@ public static class AiKnowledgeModule
         services.AddScoped<IndexProgressReporter>();
         services.AddScoped<IndexAttachmentProcessor>();
         services.AddScoped<AiVisionTranscriptionStage>();
+        services.AddScoped<AiKnowledgeOcrProofreadSource>();
+        services.AddScoped<AiKnowledgeExtractionPostProcessor>();
         // 外部解析器兜底：执行端未装配 MinerU/Docling 适配器时始终按本地档降级
         services.TryAddSingleton<IExternalDocumentParser, NullExternalDocumentParser>();
         // 多模态引用兜底：执行端未装配文档适配器时返回空引用
@@ -94,7 +98,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiCitationBinder, AiCitationBinder>();
         services.AddScoped<IAiSentenceCitationAnnotator, AiSentenceCitationAnnotator>();
-services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
+        services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<AiKnowledgeQueryScope>();
         // 索引请求通道为单例：通知处理器入队、派发服务消费，跨作用域共享同一进程内通道。
         services.AddSingleton<AiKnowledgeIndexRequestChannel>();
@@ -113,12 +117,22 @@ services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<IAiKnowledgeGrepReader, AiKnowledgeGrepReader>();
         services.AddScoped<IAiKnowledgeMetadataSearcher, AiKnowledgeMetadataSearcher>();
         services.AddScoped<IAiKnowledgeCompiler, AiKnowledgeCompiler>();
+        // 校对发布请求通道同构：发布/恢复命令即时入队，执行端单读者串行消费。
+        services.AddSingleton<AiKnowledgeOcrProofreadRequestChannel>();
         services.AddScoped<AiKnowledgeVectorOutboxWriter>();
         services.AddScoped<IAiKnowledgeStore, AiKnowledgeStore>();
         services.AddScoped<IAiKnowledgeDocumentStore, AiKnowledgeDocumentStore>();
+        services.AddScoped<IAiKnowledgeOcrSnapshotStore, AiKnowledgeOcrSnapshotStore>();
+        services.AddScoped<IAiKnowledgeOcrCorrectionStore, AiKnowledgeOcrCorrectionStore>();
+        services.AddScoped<IAiKnowledgeOcrPublishTaskStore, AiKnowledgeOcrPublishTaskStore>();
+        services.AddScoped<AiKnowledgeProofreadDraftService>();
+        services.AddScoped<AiKnowledgeProofreadSnapshotMigrator>();
+        services.AddScoped<AiKnowledgeOcrProofreadIndexer>();
         services.AddScoped<IAiKnowledgeIndexLeaseStore, AiKnowledgeIndexLeaseStore>();
         services.AddScoped<IAiKnowledgeIndexPublicationStore, AiKnowledgeIndexPublicationStore>();
+        services.AddScoped<AiKnowledgeIndexPublicationWriter>();
         services.AddScoped<IAiKnowledgeVectorOutboxStore, AiKnowledgeVectorOutboxStore>();
+        services.AddScoped<AiKnowledgeProofreadOutboxSynchronizer>();
         services.AddScoped<IAiKnowledgeRetrievalReadStore, AiKnowledgeRetrievalReadStore>();
         services.AddScoped<IAiKnowledgeKeywordSearch, AiKnowledgeKeywordSearchReader>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, SqliteFtsKeywordSearchDialect>();

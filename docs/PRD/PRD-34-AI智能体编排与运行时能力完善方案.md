@@ -557,6 +557,13 @@ AiChatRequest(graph agent)
 - 契约兼容：`Mode`（single/hierarchical）与 `OrchestrationMode`（config/graph）可分别序列化往返且校验互不干扰；`Workflow` 的 `schemaVersion`/未知参数/未知节点类型在保存、发布、恢复三处均被校验。
 - 门禁全绿：`./tools/gate.ps1`、`pnpm gate`、ArchTests、ContractTests、SeedSmoke。
 
+**本轮复检后的验收补充（事实登记见 §19.10）**：
+
+- 宏级 `failFast:false` 必须真正生效：宏内子节点失败记录在 `failedNodes` 并继续执行其余条目（Loop 剩余轮次 / Parallel 其余项），仅宏整体收敛；宏声明与子节点自身声明叠加裁决，不再出现「参数存在但行为不变」。
+- 挂起检查点必须携带宏迭代进度：续跑跳过本轮已完成子节点、不重跑已执行轮次；实测缺陷为同一写提案被确认 3 次（整段重跑所致）。
+- 顶层与宏内的 Tool/Agent 写提案确认必须按提案主键幂等执行恰好一次：续跑恢复要经运行上下文的挂起明细取到原提案主键，禁止重放生成新提案或重复发起调用。
+- token 与 `UsedNodes` 只按「输出对」口径单一落账：顶层合并与宏内合并不叠加增量口径，实测缺陷为 LLM(10/5) 被记成 20/10。
+
 ---
 
 ## 16. 风险与开放问题
@@ -687,7 +694,7 @@ PDCA 证明了三件事可工程化落地：**数据库外置 DAG 定义与版�
 
 ---
 
-## 19. 实施记录（S1 ~ S5）
+## 19. 实施记录（S1 ~ S5 与验收复检修复批）
 
 > 本节为实施过程的事实登记，用于消除正文口径与实际交付的偏差；未注明的章节仍为需求/设计口径。
 
@@ -764,6 +771,23 @@ S3b 在 S1 执行器之上落地 Loop/Parallel 子图宏与 Switch/Categorize/Sc
 **S5-5 前端全量门禁收口**：`use-workflow-editor.ts` 的对外类型（`WorkflowEditorApi`/`WorkflowComponentGroup`/`WorkflowVariableEntry`）抽至同目录 `workflow-editor-types.ts`，组合式函数回落到 312 行、满足 350 行预算；§19.3 登记的两处基线多根节点以 `display: contents` 容器收束为单根（不改变浮层布局）；新增页面所用图标经 `pnpm generate-offline-icons` 同步进 `offline-icons.ts`。最终 `pnpm gate` 全绿：`check`/`typecheck`/`lint`（0 error，余既有告警）、`test:gates`、admin 全量单测 1157/1157、admin/biz/app h5/native 四构建、体积检查与产物检查均通过（native 构建按部署手册注入 `VITE_API_BASE_URL=https://api.example.com`）。
 
 **画布交互增强（VueFlow）结论**：复核 workspace catalog 与全部 `package.json`，全仓确无 `@vue-flow/*` 依赖，v1.3-R-11 的判断成立；本期不引入 VueFlow，画布拖拽/连线/自动布局仍为未实施可选项、需独立评审。若后续引入，须登记进 workspace catalog、仅限 admin 使用，并通过边界（无跨包引用）、体积与组件预算门禁。
+
+### 19.10 实施记录（验收复检与缺陷修复批）
+
+本批为 S5 之后的全链路复检（文档任务完成度 / 前后端逻辑完整性 / 单测与文档同步），只修缺陷、不改需求与对外契约。
+
+**复检发现并修复的四类运行期缺陷**
+
+- **token 与 `UsedNodes` 重复累计**：顶层 `MergeBranch` 曾同时存在「增量口径」与「输出对口径」两条落账路径，二者叠加把 LLM(输入 10/输出 5) 记成 20/10。现只保留「输出对」单一落账：删除 `InFlightOutcome.BaseInputTokens/BaseOutputTokens` 与 `countTokenDelta` 增量分支，宏内合并同口径，`MergeBranch(target, branch, includeVariables)` 单一入口，无残留双轨。
+- **恢复确认取不到提案主键**：调度器开跑前清空 `canvas.PendingSuspend`，而 Tool/Agent 处理器从画布读 `PendingAction.Id` 做幂等确认，续跑恢复时该值必为 0 并抛「恢复确认缺少可执行的提案明细」。修复为在 `AiWorkflowRunContext` 保留 `ResumeSuspend` 挂起明细，处理器优先读运行上下文再回退画布（FR-B.4）。
+- **宏级 `failFast:false` 未生效**：子图 pass 只看子节点自身声明，宏参数形同虚设，任一子节点失败即整宏中断。修复为 `SubgraphShape.FailFast`（编译期由宏声明填充）+ `RunBranchAsync(suppressFailFast)`，超时 / `AiWorkflowExecutionException` / 通用异常三条失败分支统一按宏级口径裁决，零命中分支门同步；失败仍记入 `failedNodes`，仅宏整体收敛。
+- **挂起检查点丢失宏进度**：宏以独立克隆画布运行，`SetMacroProgress` 只落分支画布，挂起合并时不回带导致检查点缺失迭代索引与已完成项，续跑从第 1 轮重跑整段（实测同一写提案被确认 3 次）。修复为 `MergeBranch` 合并变量后回带 `MacroProgress`。
+
+**测试装配补全**：`AiAgentRuntimeTests` 此前未注册 `IAiWorkflowRunStore`，自动运行作用域解析即抛异常；补 `InMemoryWorkflowRunStore` 假件并新增「过期 Running 编排运行应归位租约过期失败」用例。运行期用例扩充墙钟预算越限、流式用量帧累加与缺失回退、结构化输出围栏容忍 / 非对象解包 / 有界重试、`inputMap` 别名解析与保留根拒绝、宏内续跑不重复执行、宏级 failFast、宏子图 token 单一落账、Tool/Agent 提案确认幂等。
+
+**前端同步修复**：`@mud/ai` 壳改用 `PendingActionCard` 分流后，`ai-dialog.test.ts` 仍直接断言内层 `ToolActionCard`（浅挂载下分流组件被 stub、内部卡片不渲染），属用例与实现失同步；改为断言壳实际渲染的分流组件，并补 config / 编排两条确认与驳回分流用例，另补 `orchestration-pending-card` 组件级用例（审批、schema 字段与必填禁用、损坏降级）。
+
+**门禁结论**：后端 `./tools/gate.ps1` Fast 全绿（总计 510.2s，stderr 为空）——`MudAdmin.Modules.AiOrchestration.Tests` 214/214、`ArchTests` 288/288、`ContractTests` 183/183、`UnitTests` 3290 通过 / 2 显式跳过、`IntegrationTests(Fast)` 通过；契约基线与权限目录无变更，未触发基线重生成。前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 全绿（lint 0 error，余既有告警）：共享包合计 1356 用例（`@mud/ai` 187）、app 530、home 114、admin 1163，共 3163 通过、0 失败。
 
 ---
 

@@ -238,6 +238,62 @@ public sealed class PdfRegionAssemblerTests
         Assert.Empty(sections);
     }
 
+    [Fact]
+    public void 装配片段池应与输出段一一对应且含表格区域行()
+    {
+        var layout = Layout(
+            [Region(DocumentRegionKind.Body, "paragraph_text", 0, 0, 50, 20),
+             Region(DocumentRegionKind.Table, "table", 0, 30, 50, 50)], tables: null);
+        TextSpan[] spans = [Span("正文", top: 2), Span("单元格", top: 32)];
+
+        var assembly = PdfRegionAssembler.AssembleDetailed(new RegionAssemblyContext(
+            "页文本", spans, layout, null, 1, PageImage, Limits,
+            new Dictionary<int, string>(), new PdfPageTally(), null));
+
+        Assert.Equal(assembly.Sections.Count, assembly.Groups.Count);
+        Assert.Contains(assembly.Groups, group => group.Any(span => span.Text == "单元格"));
+    }
+
+    [Fact]
+    public void 行框应按旋转角度逆映射回显示坐标()
+    {
+        // 原始显示页 100×200，正向光栅 100×100；归一化坐标 (10,20)-(30,40)
+        var raster = new DocumentPageImage(1, "image/png", [], 100, 100, 100, 100);
+        var normalized = new DocumentNormalizedPage(raster, 100, 200, 90, false);
+        var display = new DocumentPageImage(1, "image/png", [], 100, 200, 100, 200);
+        var ctx = new RegionAssemblyContext("字",
+            [new TextSpan("字", 10, 20, 30, 40)], null, normalized, 1, display, Limits,
+            new Dictionary<int, string>(), new PdfPageTally(), null);
+
+        var lines = PdfSectionLines.FromGroups(ctx,
+            [new DocumentSection("字", Page: 1)], [[new TextSpan("字", 10, 20, 30, 40)]]);
+
+        var box = Assert.Single(Assert.Single(lines));
+        Assert.Equal("字", box.Text);
+        Assert.Equal(20, box.Left);
+        Assert.Equal(170, box.Top);
+        Assert.Equal(40, box.Right);
+        Assert.Equal(190, box.Bottom);
+        Assert.Null(box.Score);
+    }
+
+    [Fact]
+    public void 行框应钳制在页几何内()
+    {
+        var ctx = new RegionAssemblyContext("越界",
+            [new TextSpan("越界", -5, -5, 200, 200)], null, null, 1, PageImage, Limits,
+            new Dictionary<int, string>(), new PdfPageTally(), null);
+
+        var box = Assert.Single(Assert.Single(PdfSectionLines.FromGroups(ctx,
+            [new DocumentSection("越界", Page: 1)],
+            [[new TextSpan("越界", -5, -5, 200, 200)]])));
+
+        Assert.Equal(0, box.Left);
+        Assert.Equal(0, box.Top);
+        Assert.Equal(100, box.Right);
+        Assert.Equal(100, box.Bottom);
+    }
+
     private static List<DocumentSection> Assemble(PdfPageTally tally, string pageText,
         IReadOnlyList<TextSpan>? spans = null, DocumentLayoutPage? layout = null,
         IReadOnlyDictionary<int, string>? seals = null,

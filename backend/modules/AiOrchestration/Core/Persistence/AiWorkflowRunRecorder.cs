@@ -180,6 +180,18 @@ public sealed partial class AiWorkflowRunRecorder(
         return AppendPairAsync();
     }
 
+    ///<inheritdoc />
+    ValueTask IAiExecutionEventSink.ProposalConfirmedAsync(AiProposalConfirmedEvent proposal, CancellationToken ct)
+        => AppendAsync(AiExecutionEventTypes.ProposalConfirmed, proposal.NodeId, null,
+            Payload(new
+            {
+                proposal.NodeId,
+                proposal.ProposalId,
+                proposal.Success,
+                proposal.BillCode,
+                proposal.DurationMs
+            }), ct);
+
     private async ValueTask AppendAsync(string eventType, string? nodeId, long? parentEventId, string payloadJson,
         CancellationToken ct)
     {

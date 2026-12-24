@@ -4,7 +4,10 @@ import type {
   AiAgentTemplateDto,
   AiNodeComponentDescriptor,
   AiOrchestrationCompileResult,
+  AiOrchestrationPendingSnapshot,
+  AiOrchestrationResumeResult,
   AiWorkflowDsl,
+  AiWorkflowRunSummary,
 } from '@mud/contracts/ai';
 
 import { runtime } from '@/runtime';
@@ -12,6 +15,7 @@ import { runtime } from '@/runtime';
 enum Api {
   compile = '/ai/orchestration/compile',
   components = '/ai/orchestration/components',
+  runs = '/ai/orchestration/runs',
   templateRoot = '/ai/orchestration/templates',
 }
 
@@ -26,6 +30,38 @@ export function aiOrchestrationComponents() {
  */
 export function aiOrchestrationCompile(dsl: AiWorkflowDsl) {
   return runtime.http.post<AiOrchestrationCompileResult>(Api.compile, { dsl });
+}
+
+/**
+ * 会话维度「我的运行」时间线（交互链路 graph 运行列表）。
+ * sessionId 为空时后端返回空列表而非报错。
+ */
+export function aiOrchestrationRuns(sessionId: string, limit?: number) {
+  return runtime.http.get<AiWorkflowRunSummary[]>(Api.runs, {
+    params: {
+      sessionId,
+      ...(limit !== undefined && limit > 0 ? { limit } : {}),
+    },
+  });
+}
+
+/** 按 runId 拉取挂起快照（断线重连重渲染待办卡片）；非挂起态返回 null。 */
+export function aiOrchestrationPending(runId: number | string) {
+  return runtime.http.get<AiOrchestrationPendingSnapshot | null>(
+    `${Api.runs}/${runId}/pending`,
+  );
+}
+
+/** 恢复挂起运行：注入用户填写内容或审批结论，CAS + 租约单飞推进一次。 */
+export function aiOrchestrationResume(
+  runId: number | string,
+  runKey: string,
+  payload: Record<string, unknown>,
+) {
+  return runtime.http.post<AiOrchestrationResumeResult>(
+    `${Api.runs}/${runId}/resume`,
+    { runKey, payload },
+  );
 }
 
 /** 内置模板库列表：可按画布分类筛选，按主键升序 */

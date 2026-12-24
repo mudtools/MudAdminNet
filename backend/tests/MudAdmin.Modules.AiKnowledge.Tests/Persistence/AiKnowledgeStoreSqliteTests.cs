@@ -49,6 +49,9 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
@@ -219,6 +222,8 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
             .Handle(new GetAiKnowledgeQuery(hidden.Id), default);
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store,
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
+                Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
                 Substitute.For<IDocumentDownloadAccessReader>())
             .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id, new PageQuery()), default);
         var reader = new AiKnowledgeContentReader(_fsql, store, knowledgeStore,
@@ -272,7 +277,9 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         await files.DidNotReceive().ReadAsync(502, Arg.Any<CancellationToken>());
 
         // 列表能力位与同一判定一致。
-        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard, downloadAccess)
+        var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard,
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                downloadAccess)
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         var importedVo = Assert.Single(documents.Rows, row => row.Id == imported.Id);
         Assert.Equal(902, importedVo.SourceDocumentId);
@@ -283,7 +290,9 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         downloadAccess.GetDownloadableIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new HashSet<long> { 902 });
         Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, imported.Id));
-        var granted = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard, downloadAccess)
+        var granted = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard,
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                downloadAccess)
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         Assert.True(Assert.Single(granted.Rows, row => row.Id == imported.Id).CanDownloadOriginal);
     }

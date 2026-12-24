@@ -316,6 +316,62 @@ public sealed class AiWorkflowCompilerTests
     }
 
     [Fact]
+    public void inputMap_与_dataFrom_同时声明应被拒绝()
+    {
+        var result = Compile(
+            N(Begin("b"), Message("a", """{"template":"a"}"""), Message("c", """{"template":"c"}"""),
+                Llm("l",
+                    """{"modelKey":"k","systemInstruction":"s","inputMap":{"left":"a","right":"c"}}""")),
+            E(Seq("b", "a"), Seq("b", "c"), DataFrom("a", "l", "a"), Seq("c", "l")));
+
+        Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.DataFromConflict);
+    }
+
+    [Fact]
+    public void inputMap_指向非入边上游应被拒绝()
+    {
+        var result = Compile(
+            N(Begin("b"), Message("a", """{"template":"a"}"""), Message("c", """{"template":"c"}"""),
+                Llm("l",
+                    """{"modelKey":"k","systemInstruction":"s","inputMap":{"left":"ghost","right":"c"}}""")),
+            E(Seq("b", "a"), Seq("b", "c"), Seq("a", "l"), Seq("c", "l")));
+
+        Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.DataFromUnknown);
+    }
+
+    [Theory]
+    [InlineData("sys")]
+    [InlineData("env")]
+    [InlineData("item")]
+    [InlineData("index")]
+    [InlineData("now")]
+    public void inputMap_别名占用保留根应被拒绝(string reserved)
+    {
+        var result = Compile(
+            N(Begin("b"), Message("a", """{"template":"a"}"""), Message("c", """{"template":"c"}"""),
+                Llm("l",
+                    $"{{\"modelKey\":\"k\",\"systemInstruction\":\"s\",\"inputMap\":{{\"{reserved}\":\"a\",\"right\":\"c\"}}}}")),
+            E(Seq("b", "a"), Seq("b", "c"), Seq("a", "l"), Seq("c", "l")));
+
+        Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.DataFromConflict);
+    }
+
+    [Fact]
+    public void 合法_inputMap_应编译通过()
+    {
+        var result = Compile(
+            N(Begin("b"), Message("a", """{"template":"左"}"""), Message("c", """{"template":"右"}"""),
+                Llm("l",
+                    """{"modelKey":"k","systemInstruction":"s","inputMap":{"left":"a","right":"c"}}""")),
+            E(Seq("b", "a"), Seq("b", "c"), Seq("a", "l"), Seq("c", "l")));
+
+        Assert.DoesNotContain(result.Issues,
+            issue => issue.Code is AiWorkflowCompileCodes.InputRuleMissing
+                or AiWorkflowCompileCodes.DataFromConflict
+                or AiWorkflowCompileCodes.DataFromUnknown);
+    }
+
+    [Fact]
     public void 模板未知引用与未知变量声明应被拒绝()
     {
         var template = Compile(

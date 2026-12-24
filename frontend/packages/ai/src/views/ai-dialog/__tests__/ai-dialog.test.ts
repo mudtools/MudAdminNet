@@ -15,7 +15,7 @@ import AiDialog from '../../ai-dialog.vue';
 import AiDialogOverlays from '../../components/ai-dialog-overlays.vue';
 import ChatComposer from '../../components/chat-composer.vue';
 import ChatHeader from '../../components/chat-header.vue';
-import ToolActionCard from '../../components/tool-action-card.vue';
+import PendingActionCard from '../../components/pending-action-card.vue';
 import { AI_VIEW_CONTEXT } from '../../provider';
 
 /** 测试断言用：取值失败立即抛错，替代非空断言的静默放行 */
@@ -66,6 +66,9 @@ function createChat() {
     clearNotice: vi.fn(),
     confirmPendingAction: vi.fn(
       async () => ({ billCode: 'doc-1', success: true }) as AiToolActionResult,
+    ),
+    submitWaitingAction: vi.fn(
+      async () => ({ success: true }) as AiToolActionResult,
     ),
     contextUsage: ref(null),
     degradedFrom: ref(''),
@@ -333,32 +336,48 @@ describe('ai-dialog.vue 壳', () => {
     expect(platform.api.generateDocument).toHaveBeenCalledTimes(1);
   });
 
-  it('待办卡片确认接线到提案执行', async () => {
+  it('config 链路待办卡片确认接线到提案执行', async () => {
     must(coreMock.chat).pendingAction.value = { actionKind: 'document' };
-    const { wrapper } = await mountShell(
-      {},
-      {},
-      {
-        agents: [
-          {
-            agentId: 'a1',
-            agentKey: 'agent-a',
-            allowModelOverride: true,
-            basic: {},
-            modelKey: 'm1',
-            name: '智能体一',
-            versionNo: 1,
-          },
-        ],
-      },
-    );
+    const { wrapper } = await mountShell();
 
-    const card = wrapper.findComponent(ToolActionCard);
+    const card = wrapper.findComponent(PendingActionCard);
     expect(card.exists()).toBe(true);
     await card.vm.$emit('confirm');
 
     expect(must(coreMock.chat).confirmPendingAction).toHaveBeenCalledTimes(1);
     expect(messageMock.success).toHaveBeenCalledWith('已生成文档（ID：doc-1）');
+  });
+
+  it('编排挂起确认应走恢复端点并透传卡片载荷', async () => {
+    must(coreMock.chat).pendingAction.value = {
+      actionKind: 'user_fillup',
+      runId: 7,
+    };
+    const { wrapper } = await mountShell();
+
+    const card = wrapper.findComponent(PendingActionCard);
+    expect(card.exists()).toBe(true);
+    await card.vm.$emit('confirm', { email: 'a@b.c' });
+
+    expect(must(coreMock.chat).submitWaitingAction).toHaveBeenCalledWith({
+      email: 'a@b.c',
+    });
+    expect(must(coreMock.chat).confirmPendingAction).not.toHaveBeenCalled();
+  });
+
+  it('编排挂起驳回应按动作类型分流', async () => {
+    const chat = must(coreMock.chat);
+    chat.pendingAction.value = { actionKind: 'approval', runId: 7 };
+    const approval = await mountShell();
+    await approval.wrapper.findComponent(PendingActionCard).vm.$emit('cancel');
+    expect(chat.submitWaitingAction).toHaveBeenCalledWith({ approved: false });
+
+    chat.submitWaitingAction.mockClear();
+    chat.pendingAction.value = { actionKind: 'user_fillup', runId: 7 };
+    const fillUp = await mountShell();
+    await fillUp.wrapper.findComponent(PendingActionCard).vm.$emit('cancel');
+    expect(chat.cancelPendingAction).toHaveBeenCalledTimes(1);
+    expect(chat.submitWaitingAction).not.toHaveBeenCalled();
   });
 
   it('卸载时中止在途流', async () => {

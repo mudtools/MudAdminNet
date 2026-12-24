@@ -11,8 +11,12 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// </summary>
 internal static class AiCanvasValueResolver
 {
-    /// <summary>解析变量路径；无法解析时返回 null。</summary>
-    public static object? Resolve(AiCanvasState canvas, AiWorkflowRunContext run, AiVariablePathNode path)
+    /// <summary>
+    /// 解析变量路径；无法解析时返回 null。<paramref name="aliasOutputs"/> 为节点 inputMap 声明的
+    /// 「别名 → 上游输出」视图，仅本节点可见，优先于画布输出与变量表。
+    /// </summary>
+    public static object? Resolve(AiCanvasState canvas, AiWorkflowRunContext run, AiVariablePathNode path,
+        IReadOnlyDictionary<string, AiNodeOutput>? aliasOutputs = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(run);
@@ -51,6 +55,12 @@ internal static class AiCanvasValueResolver
         {
             var scoped = canvas.GetScope(root);
             return scoped is { } element ? ToClr(element) : null;
+        }
+
+        // 节点 inputMap 别名优先于画布输出：仅声明该别名的节点能解析到（编译期已按节点白名单校验）。
+        if (aliasOutputs is not null && aliasOutputs.TryGetValue(root, out var aliased))
+        {
+            return SelectFromDictionary(OutputRoot(aliased), path.Selectors, 0);
         }
 
         // 画布输出以 nodeId 原样存储（检查点直读同名键），表达式根即 nodeId。

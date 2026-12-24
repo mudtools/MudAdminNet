@@ -240,6 +240,9 @@ public sealed class AiKnowledgeReprocessBo
 
     /// <summary>外部解析档（local/mineru/docling）；留空表示不改动。</summary>
     public string? ParseProfile { get; set; }
+
+    /// <summary>是否保留已有人工校对（默认保留）；置 false 时丢弃校对稿与未发布草稿。</summary>
+    public bool? KeepProofread { get; set; }
 }
 
 /// <summary>批量重跑：文档集 + 本次解析档位（留空取库级默认）。</summary>
@@ -247,6 +250,9 @@ public sealed class AiKnowledgeBatchReprocessBo
 {
     public IReadOnlyList<long> DocumentIds { get; set; } = [];
     public string? OcrMode { get; set; }
+
+    /// <summary>是否保留已有人工校对（默认保留）；批量入口通常不传，由后端按默认策略处理。</summary>
+    public bool? KeepProofread { get; set; }
 }
 
 /// <summary>全量重建索引：<c>ocrMode</c> 指定本次解析档位；留空表示取各库默认档位。</summary>
@@ -469,6 +475,12 @@ public sealed class AiKnowledgeDocumentVo
     /// <summary>未能识别文字的页码（逗号分隔，升序）；无则 <c>null</c>。</summary>
     public string? UnreadablePages { get; set; }
 
+    /// <summary>OCR 低置信页码（逗号分隔，升序）；无则 <c>null</c>，供列表标签与校对入口定位。</summary>
+    public string? LowConfidencePages { get; set; }
+
+    /// <summary>OCR 平均置信度；无 OCR 结果时为 <c>null</c>。</summary>
+    public double? OcrAverageConfidence { get; set; }
+
     /// <summary>最近一次 OCR/解析失败分类（EngineUnavailable / BudgetExhausted / NoTextFound / Unsupported / Corrupted）；成功或重跑前为 <c>null</c>。</summary>
     public string? OcrFailureKind { get; set; }
 
@@ -489,6 +501,20 @@ public sealed class AiKnowledgeDocumentVo
 
     /// <summary>是否已请求取消；处理中且为 <c>true</c> 时为「取消中」过渡态。</summary>
     public bool CancelRequested { get; set; }
+
+    /// <summary>是否可进入 OCR 人工校对：存在基线快照且当前用户对库有编辑权限（列表批量组装）。</summary>
+    public bool CanProofread { get; set; }
+
+    /// <summary>人工校对生效状态：none / draft / active。</summary>
+    public string ProofreadStatus { get; set; } = AiKnowledgeProofreadStatus.None;
+
+    /// <summary>校对增量发布同步状态：idle / pending / processing / syncing / failed。</summary>
+    public string ProofreadSyncStatus { get; set; } = AiKnowledgeProofreadSyncStatus.Idle;
+
+    public string? ProofreadSyncError { get; set; }
+
+    /// <summary>是否存在未终结的校对发布任务（待执行/处理中/向量同步中）。</summary>
+    public bool HasActiveProofread { get; set; }
 
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }

@@ -26,8 +26,8 @@ import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
 import ChatReadiness from './components/chat-readiness.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
+import PendingActionCard from './components/pending-action-card.vue';
 import SessionSidebar from './components/session-sidebar.vue';
-import ToolActionCard from './components/tool-action-card.vue';
 import { AI_VIEW_CONTEXT } from './provider';
 import { isQuotaLimited } from './quota';
 
@@ -344,7 +344,7 @@ onBeforeUnmount(chat.abort);
             @save-as-document="handleSaveAsDocument"
             @send-text="handleQuickSend"
           />
-          <ToolActionCard
+          <PendingActionCard
             v-if="pendingAction"
             :action="pendingAction"
             :loading="pendingActionBusy"

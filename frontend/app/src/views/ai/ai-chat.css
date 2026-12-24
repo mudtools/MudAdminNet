@@ -644,6 +644,37 @@
   word-break: break-all;
 }
 
+.ai-pending__form {
+  gap: var(--mud-space-2);
+}
+
+.ai-pending__form-row {
+  display: flex;
+  gap: var(--mud-space-2);
+  align-items: center;
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+}
+
+.ai-pending__form-label {
+  flex: 0 0 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-pending__required {
+  margin-left: var(--mud-space-1);
+  color: var(--mud-color-danger-text);
+}
+
+.ai-pending__hint {
+  margin: 0;
+  font-size: var(--mud-font-size-xs);
+  line-height: var(--mud-line-height-base);
+  color: var(--mud-color-text-secondary);
+}
+
 .ai-pending__actions {
   display: flex;
   gap: var(--mud-space-2);

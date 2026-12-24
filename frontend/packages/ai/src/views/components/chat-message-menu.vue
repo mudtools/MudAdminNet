@@ -18,7 +18,7 @@ const emit = defineEmits<{ select: [entry: ChatMenuEntry] }>();
 
 <template>
   <div
-    class="bg-card border-border absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border py-1 shadow-md"
+    class="ant bg-card text-card-foreground border-border fixed top-0 left-0 w-44 overflow-hidden rounded-lg border py-1 shadow-md"
     role="menu"
     aria-label="更多操作"
   >

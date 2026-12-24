@@ -35,7 +35,20 @@ public sealed partial class AiWorkflowRunner
         string? FailureMessage,
         string? FailedChildId,
         AiNodeSuspend? Suspend,
-        string Result);
+        string Result,
+        bool FailFast,
+        IReadOnlyList<string> RoundCompleted);
+
+    /// <summary>Loop 宏进度快照：下一轮索引、已完成轮结果、本轮已完成子节点（恢复时跳过用）。</summary>
+    private sealed record AiLoopProgress(int Index, List<string> Results, List<string> RoundCompleted);
+
+    /// <summary>Parallel 宏进度快照：条目、已完成项索引、逐项结果与挂起项的本轮已完成子节点。</summary>
+    private sealed record AiParallelProgress(
+        List<JsonElement> Items,
+        List<int> Done,
+        List<string> Results,
+        int? SuspendIndex,
+        List<string>? SuspendRoundCompleted);
 
     private sealed record SubgraphShape(
         IReadOnlyList<AiCompiledNode> Children,
@@ -43,15 +56,15 @@ public sealed partial class AiWorkflowRunner
         IReadOnlyDictionary<string, IReadOnlyList<AiCompiledEdge>> Incoming,
         IReadOnlyDictionary<string, IReadOnlyList<AiCompiledEdge>> Outgoing,
         string EntryId,
-        IReadOnlyList<AiCompiledNode> Exits);
+        IReadOnlyList<AiCompiledNode> Exits,
+        /// <summary>宏级 failFast：为 false 时子节点失败只记 failedNodes 并剪枝，不整体快速失败。</summary>
+        bool FailFast);
 
     private async Task<InFlightOutcome> RunMacroAsync(
         AiCompiledWorkflow workflow,
         AiCompiledNode node,
         int cursor,
         AiCanvasState branch,
-        int baseInputTokens,
-        int baseOutputTokens,
         AiWorkflowRunRequest request,
         AiWorkflowRunContext run,
         AiWorkflowRunResume? resume,
@@ -80,7 +93,7 @@ public sealed partial class AiWorkflowRunner
             if (execution.Truncated)
             {
                 const string message = "Loop 达到 maxIterations 上限被截断";
-                return new InFlightOutcome(node, branch, cursor, baseInputTokens, baseOutputTokens,
+                return new InFlightOutcome(node, branch, cursor,
                     execution.Data, AiOrchestrationRunCodes.LoopMaxIterations, message, FailFast: false, null);
             }
 
@@ -89,7 +102,7 @@ public sealed partial class AiWorkflowRunner
                 await observer.NodeFinishedAsync(node, execution.Data, cursor, ct).ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInputTokens, baseOutputTokens,
+            return new InFlightOutcome(node, branch, cursor,
                 execution.Data, null, null, FailFast: true, execution.Data.Suspend);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -105,7 +118,7 @@ public sealed partial class AiWorkflowRunner
                     .ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInputTokens, baseOutputTokens, null,
+            return new InFlightOutcome(node, branch, cursor, null,
                 exception.Code, exception.Message, failFast, null);
         }
         catch (Exception exception)
@@ -116,7 +129,7 @@ public sealed partial class AiWorkflowRunner
                     FailFastOf(node), ct).ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInputTokens, baseOutputTokens, null,
+            return new InFlightOutcome(node, branch, cursor, null,
                 AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node), null);
         }
     }
@@ -124,6 +137,7 @@ public sealed partial class AiWorkflowRunner
     /// <summary>
     /// Loop：iterations/itemsTemplate/while 至少其一（编译期已校验）；while 采用 do-while 语义，
     /// 每轮执行完子图后再判继续条件；达 maxIterations 时置 truncated 并由上层收敛 NeedsAttention。
+    /// 迭代进度（下一轮索引 + 已完成轮结果 + 本轮已完成子节点）随画布落检查点，挂起恢复后从挂起轮继续。
     /// </summary>
     private async Task<MacroExecution> ExecuteLoopAsync(
         AiCompiledWorkflow workflow,
@@ -149,12 +163,13 @@ public sealed partial class AiWorkflowRunner
             items = await RenderItemsAsync(itemsTemplate, canvas, run, ct).ConfigureAwait(false);
         }
 
-        var results = new List<string>();
-        var index = 0;
+        // 续跑：进度由检查点画布带回，索引即挂起轮（下一轮待执行），结果只含此前已完成的迭代。
+        var progress = RestoreLoopProgress(canvas, macro.NodeId);
+        var results = progress?.Results ?? new List<string>();
+        var index = progress?.Index ?? 0;
+        var roundCompletedSeed = progress?.RoundCompleted;
         var truncated = false;
-        // 「跳过已完成子节点」只服务于续跑：恢复后的第一轮不得重复已完成的副作用；
-        // 该轮走完后后续迭代必须整图重跑，否则循环退化为只执行首轮。
-        var resumeSkip = resumeTargetNodeId is not null;
+
         while (true)
         {
             if (index >= max)
@@ -176,11 +191,19 @@ public sealed partial class AiWorkflowRunner
             canvas.SetScope(ScopeItemKey, items is not null ? items[index] : JsonNull());
             canvas.SetScope(ScopeIndexKey, NumberElement(index));
 
+            // 仅恢复后的首轮沿用挂起前的本轮完成集合；其后各轮整图重跑（do-while 语义）。
+            var roundCompleted = roundCompletedSeed is null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(roundCompletedSeed, StringComparer.Ordinal);
+            roundCompletedSeed = null;
+
             var pass = await RunSubgraphPassAsync(workflow, shape, canvas, request, run, resumePayload,
-                resumeTargetNodeId, observer, ct, skipCompleted: resumeSkip).ConfigureAwait(false);
+                resumeTargetNodeId, observer, ct, roundCompleted).ConfigureAwait(false);
             if (pass.Suspend is not null)
             {
-                canvas.ClearScope();
+                // 作用域保留：恢复仍在同一轮内继续；进度落画布，随宏节点检查点持久化。
+                canvas.SetMacroProgress(macro.NodeId,
+                    SerializeLoopProgress(new AiLoopProgress(index, results, roundCompleted.ToList())));
                 return new MacroExecution(new AiNodeExecutionData(MacroSummary(index, truncated, results))
                 {
                     Suspend = pass.Suspend
@@ -197,7 +220,6 @@ public sealed partial class AiWorkflowRunner
 
             results.Add(pass.Result);
             index++;
-            resumeSkip = false;
 
             if (whileText is not null && !EvaluateWhile(whileText, canvas, run))
             {
@@ -208,12 +230,14 @@ public sealed partial class AiWorkflowRunner
         }
 
         canvas.ClearScope();
+        canvas.ClearMacroProgress(macro.NodeId);
         return new MacroExecution(new AiNodeExecutionData(MacroSummary(index, truncated, results)), truncated);
     }
 
     /// <summary>
     /// Parallel：itemsTemplate 渲染为 JSON 数组后逐项执行；信号量按 maxConcurrency 限流，
-    /// 全部完成后按输入索引顺序受控合并（输出顺序与输入严格对应），任一项失败即整体失败。
+    /// 全部完成后按输入索引顺序受控合并（输出顺序与输入严格对应），任一项快速失败即整体失败。
+    /// 条目、已完成项与逐项结果随画布落检查点；续跑跳过已完成项（避免重复副作用），仅未完成项继续。
     /// </summary>
     private async Task<MacroExecution> ExecuteParallelAsync(
         AiCompiledWorkflow workflow,
@@ -227,10 +251,24 @@ public sealed partial class AiWorkflowRunner
         IAiRunObserver? observer,
         CancellationToken ct)
     {
-        var itemsTemplate = macro.StringParam("itemsTemplate")
-            ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.MacroItemsInvalid,
-                "Parallel 缺少 itemsTemplate");
-        var items = await RenderItemsAsync(itemsTemplate, canvas, run, ct).ConfigureAwait(false);
+        var progress = RestoreParallelProgress(canvas, macro.NodeId);
+        List<JsonElement> items;
+        if (progress is not null)
+        {
+            items = progress.Items;
+        }
+        else
+        {
+            var itemsTemplate = macro.StringParam("itemsTemplate")
+                ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.MacroItemsInvalid,
+                    "Parallel 缺少 itemsTemplate");
+            items = await RenderItemsAsync(itemsTemplate, canvas, run, ct).ConfigureAwait(false);
+        }
+
+        var done = progress?.Done ?? [];
+        var results = NormalizeResults(progress?.Results, items.Count);
+        var suspendIndex = progress?.SuspendIndex;
+        var suspendRoundCompleted = progress?.SuspendRoundCompleted;
 
         var concurrency = Math.Clamp(
             AiNodeParams.IntParam(macro, "maxConcurrency") ?? Math.Max(1, _options.MaxConcurrentNodes), 1, 32);
@@ -242,6 +280,11 @@ public sealed partial class AiWorkflowRunner
         var tasks = new List<Task>(items.Count);
         for (var index = 0; index < items.Count; index++)
         {
+            if (done.Contains(index))
+            {
+                continue;
+            }
+
             var captured = index;
             tasks.Add(Task.Run(async () =>
             {
@@ -251,9 +294,14 @@ public sealed partial class AiWorkflowRunner
                     var itemCanvas = canvas.Clone();
                     itemCanvas.SetScope(ScopeItemKey, items[captured]);
                     itemCanvas.SetScope(ScopeIndexKey, NumberElement(captured));
+
+                    // 恢复轮：仅挂起项沿用其本轮已完成子节点，其余项整图执行。
+                    HashSet<string>? seed = captured == suspendIndex && suspendRoundCompleted is not null
+                        ? new HashSet<string>(suspendRoundCompleted, StringComparer.Ordinal)
+                        : null;
+                    var roundCompleted = seed ?? new HashSet<string>(StringComparer.Ordinal);
                     itemOutcomes[captured] = await RunSubgraphPassAsync(workflow, shape, itemCanvas, request,
-                        run, resumePayload, resumeTargetNodeId, observer, ct,
-                        skipCompleted: resumeTargetNodeId is not null).ConfigureAwait(false);
+                        run, resumePayload, resumeTargetNodeId, observer, ct, roundCompleted).ConfigureAwait(false);
                     itemCanvases[captured] = itemCanvas;
                 }
                 finally
@@ -265,24 +313,43 @@ public sealed partial class AiWorkflowRunner
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        // 先按输入索引顺序合并成功项，保证结果顺序与变量终值确定性。
+        // 先按输入索引顺序合并本次实际执行的项，保证结果顺序与变量终值确定性；已完成项的输出此前已合并且 token 已入账。
         for (var index = 0; index < items.Count; index++)
         {
-            var outcome = itemOutcomes[index];
-            if (outcome.Ok && itemCanvases[index] is { } itemCanvas)
+            if (itemCanvases[index] is not { } itemCanvas)
             {
-                // token 已由 RunSubgraphPassAsync 的 SetOutput 计入 itemCanvas，合并时只按输出对落账。
-                MergeBranch(canvas, itemCanvas, canvas.InputTokens, canvas.OutputTokens,
-                    includeVariables: true, countTokenDelta: false);
+                continue;
             }
+
+            // token 已由 RunSubgraphPassAsync 的 SetOutput 计入 itemCanvas，合并时只按输出对落账。
+            MergeBranch(canvas, itemCanvas, includeVariables: true);
         }
 
-        canvas.ClearScope();
-
+        // 挂起优先收敛：即使存在已记录的失败项也先保留挂起，待人工处理后再统一收口。
         var suspended = Array.Find(itemOutcomes, outcome => outcome.Suspend is not null);
         if (suspended.Suspend is not null)
         {
-            var results = CollectResults(itemCanvases, shape.Exits);
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (itemOutcomes[index].Ok)
+                {
+                    results[index] = itemOutcomes[index].Result;
+                }
+            }
+
+            var suspendAt = Array.FindIndex(itemOutcomes, outcome => outcome.Suspend is not null);
+            // 挂起时其余项均已执行完毕（含可跳过的失败项）：全部计入 done，避免续跑重复副作用。
+            var finished = new List<int>(done);
+            for (var index = 0; index < items.Count; index++)
+            {
+                if (index != suspendAt && !finished.Contains(index))
+                {
+                    finished.Add(index);
+                }
+            }
+
+            canvas.SetMacroProgress(macro.NodeId, SerializeParallelProgress(new AiParallelProgress(
+                items, finished, results, suspendAt, suspended.RoundCompleted.ToList())));
             return new MacroExecution(new AiNodeExecutionData(ParallelSummary(results))
             {
                 Suspend = suspended.Suspend
@@ -290,7 +357,7 @@ public sealed partial class AiWorkflowRunner
         }
 
         var failed = Array.Find(itemOutcomes, outcome => !outcome.Ok);
-        if (failed.FailureCode is not null)
+        if (failed.FailureCode is not null && failed.FailFast)
         {
             throw new AiWorkflowExecutionException(failed.FailureCode,
                 string.IsNullOrEmpty(failed.FailedChildId)
@@ -298,13 +365,23 @@ public sealed partial class AiWorkflowRunner
                     : $"并行项 {failed.FailedChildId} 失败：{failed.FailureMessage}");
         }
 
-        var ordered = CollectResults(itemCanvases, shape.Exits);
-        return new MacroExecution(new AiNodeExecutionData(ParallelSummary(ordered)), Truncated: false);
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (itemOutcomes[index].Ok)
+            {
+                results[index] = itemOutcomes[index].Result;
+            }
+        }
+
+        canvas.ClearScope();
+        canvas.ClearMacroProgress(macro.NodeId);
+        return new MacroExecution(new AiNodeExecutionData(ParallelSummary(results)), Truncated: false);
     }
 
     /// <summary>
-    /// 子图一轮调度：仅在本作用域入边/出边上做入度计数与就绪推进；已完成的子节点跳过（续跑续算），
-    /// 子节点失败/挂起原样上抛给宏层收敛；门选路复用 <see cref="AiBranchGateEvaluator"/> 的产出。
+    /// 子图一轮调度：仅在本作用域入边/出边上做入度计数与就绪推进；<paramref name="resumeCompleted"/>
+    /// 为本轮已完成子节点集合（恢复轮以挂起前集合为种子，同时持续累积），门选路复用 <see cref="AiBranchGateEvaluator"/> 的产出。
+    /// 子节点快速失败原样上抛给宏层；<c>failFast:false</c> 失败记录后负向剪枝，本轮继续执行其余可达节点。
     /// </summary>
     private async Task<PassOutcome> RunSubgraphPassAsync(
         AiCompiledWorkflow workflow,
@@ -316,22 +393,12 @@ public sealed partial class AiWorkflowRunner
         string? resumeTargetNodeId,
         IAiRunObserver? observer,
         CancellationToken ct,
-        bool skipCompleted = false)
+        HashSet<string>? resumeCompleted = null)
     {
-        // 已完成集合只在续跑时生效（避免重复副作用）；正常迭代每轮都整图执行。
-        var completed = new HashSet<string>(StringComparer.Ordinal);
-        if (skipCompleted)
-        {
-            foreach (var nodeId in passCanvas.CompletedNodes)
-            {
-                completed.Add(nodeId);
-            }
-
-            foreach (var nodeId in passCanvas.Outputs.Keys)
-            {
-                completed.Add(nodeId);
-            }
-        }
+        // 画布的 CompletedNodes/Outputs 是跨迭代累积的（Loop 单张递进画布），不能直接当作本轮完成集合，
+        // 否则恢复轮会把挂起轮尚未执行的节点误判为已完成而整批跳过。
+        var roundCompleted = resumeCompleted ?? new HashSet<string>(StringComparer.Ordinal);
+        var completed = new HashSet<string>(roundCompleted, StringComparer.Ordinal);
 
         var remaining = new Dictionary<string, int>(StringComparer.Ordinal);
         var ready = new PriorityQueue<string, int>();
@@ -367,6 +434,11 @@ public sealed partial class AiWorkflowRunner
             }
 
             ready.TryDequeue(out var childId, out _);
+            if (passCanvas.SkippedNodes.Contains(childId!))
+            {
+                continue;
+            }
+
             var child = workflow.NodesById[childId!];
             var childResume = resumeTargetNodeId is not null && string.Equals(resumeTargetNodeId, childId,
                 StringComparison.Ordinal)
@@ -375,30 +447,37 @@ public sealed partial class AiWorkflowRunner
 
             // 宏内子节点带 parentId，不参与顶层延迟流式候选判定，此处传 null。
             var outcome = await RunBranchAsync(workflow, child, shape.CursorOf[childId!], passCanvas, request,
-                run, childResume, null, observer, null, ct).ConfigureAwait(false);
+                run, childResume, null, observer, null, ct, suppressFailFast: !shape.FailFast).ConfigureAwait(false);
             if (outcome.Suspend is not null)
             {
-                return new PassOutcome(false, null, null, childId, outcome.Suspend, string.Empty);
+                return new PassOutcome(false, null, null, childId, outcome.Suspend, string.Empty,
+                    FailFast: false, [.. roundCompleted]);
             }
 
             if (outcome.FailureCode is not null)
             {
-                MergeBranch(passCanvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                    includeVariables: false);
+                MergeBranch(passCanvas, outcome.Canvas, includeVariables: false);
                 passCanvas.AddFailedNode(new AiFailedNode(childId!, outcome.FailureCode,
                     outcome.FailureMessage ?? string.Empty));
                 passCanvas.MarkSkipped(childId!);
-                return new PassOutcome(false, outcome.FailureCode, outcome.FailureMessage, childId, null,
-                    string.Empty);
+                if (outcome.FailFast || IsAttention(outcome.FailureCode))
+                {
+                    return new PassOutcome(false, outcome.FailureCode, outcome.FailureMessage, childId, null,
+                        string.Empty, FailFast: true, [.. roundCompleted]);
+                }
+
+                // failFast:false：记录在 failedNodes/时间线，剪枝其后继，宏不因此整体失败（最终状态由顶层按失败明细收敛）。
+                PruneSubtree(shape, passCanvas, childId!);
+                continue;
             }
 
-            MergeBranch(passCanvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                includeVariables: true);
+            MergeBranch(passCanvas, outcome.Canvas, includeVariables: true);
             // 子节点输出必须落进本子图画布：宏摘要（ExitResult）、下游 {{子节点.字段}} 引用、
             // 以及续跑完成集合（Outputs.Keys）都以此为唯一事实来源。
             passCanvas.SetOutput(childId!, ToOutput(outcome.Data!));
             passCanvas.MarkCompleted(childId!);
             completed.Add(childId!);
+            roundCompleted.Add(childId!);
 
             if (AiGateConditions.IsGate(child.Type))
             {
@@ -415,7 +494,8 @@ public sealed partial class AiWorkflowRunner
                     const string code = AiOrchestrationRunCodes.ConditionNoMatch;
                     passCanvas.AddFailedNode(new AiFailedNode(childId!, code, "分支门零命中且无默认边"));
                     passCanvas.MarkSkipped(childId!);
-                    return new PassOutcome(false, code, "分支门零命中且无默认边", childId, null, string.Empty);
+                    return new PassOutcome(false, code, "分支门零命中且无默认边", childId, null, string.Empty,
+                        FailFast: shape.FailFast && FailFastOf(child), [.. roundCompleted]);
                 }
 
                 if (observer is not null)
@@ -433,7 +513,8 @@ public sealed partial class AiWorkflowRunner
             }
         }
 
-        return new PassOutcome(true, null, null, null, null, ExitResult(passCanvas, shape.Exits));
+        return new PassOutcome(true, null, null, null, null, ExitResult(passCanvas, shape.Exits),
+            FailFast: false, [.. roundCompleted]);
 
         void Release(string next)
         {
@@ -448,6 +529,26 @@ public sealed partial class AiWorkflowRunner
             {
                 ready.Enqueue(next, shape.CursorOf[next]);
             }
+        }
+    }
+
+    /// <summary>宏内负向剪枝：把失败节点在子图内的后继标记为跳过，避免其永远不就绪造成本轮空转。</summary>
+    private static void PruneSubtree(SubgraphShape shape, AiCanvasState passCanvas, string nodeId)
+    {
+        if (!shape.Children.Any(child => string.Equals(child.NodeId, nodeId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        if (passCanvas.SkippedNodes.Contains(nodeId))
+        {
+            return;
+        }
+
+        passCanvas.MarkSkipped(nodeId);
+        foreach (var edge in shape.Outgoing[nodeId])
+        {
+            PruneSubtree(shape, passCanvas, edge.To);
         }
     }
 
@@ -492,7 +593,8 @@ public sealed partial class AiWorkflowRunner
                 $"宏子图结构非法（入口 {entries.Count} 个，出口 {exits.Count} 个）：{macro.NodeId}");
         }
 
-        return new SubgraphShape(children, cursorOf, incoming, outgoing, entries[0].NodeId, exits);
+        return new SubgraphShape(children, cursorOf, incoming, outgoing, entries[0].NodeId, exits,
+            FailFastOf(macro));
     }
 
     private static async Task<List<JsonElement>> RenderItemsAsync(
@@ -580,16 +682,59 @@ public sealed partial class AiWorkflowRunner
         return builder.ToString();
     }
 
-    private static List<string> CollectResults(
-        AiCanvasState?[] itemCanvases, IReadOnlyList<AiCompiledNode> exits)
+    private static AiLoopProgress? RestoreLoopProgress(AiCanvasState canvas, string macroNodeId)
     {
-        var results = new List<string>(itemCanvases.Length);
-        foreach (var itemCanvas in itemCanvases)
+        var raw = canvas.GetMacroProgress(macroNodeId);
+        if (raw is not { } element)
         {
-            results.Add(itemCanvas is null ? string.Empty : ExitResult(itemCanvas, exits));
+            return null;
         }
 
-        return results;
+        var progress = JsonSerializer.Deserialize<AiLoopProgress>(element.GetRawText(), JsonDefaults.Web);
+        return progress is null
+            ? null
+            : progress with
+            {
+                Results = progress.Results ?? [],
+                RoundCompleted = progress.RoundCompleted ?? []
+            };
+    }
+
+    private static JsonElement SerializeLoopProgress(AiLoopProgress progress)
+        => JsonSerializer.SerializeToElement(progress, JsonDefaults.Web);
+
+    private static AiParallelProgress? RestoreParallelProgress(AiCanvasState canvas, string macroNodeId)
+    {
+        var raw = canvas.GetMacroProgress(macroNodeId);
+        if (raw is not { } element)
+        {
+            return null;
+        }
+
+        var progress = JsonSerializer.Deserialize<AiParallelProgress>(element.GetRawText(), JsonDefaults.Web);
+        return progress is null
+            ? null
+            : progress with
+            {
+                Items = progress.Items ?? [],
+                Done = progress.Done ?? [],
+                Results = progress.Results ?? [],
+                SuspendRoundCompleted = progress.SuspendRoundCompleted ?? []
+            };
+    }
+
+    private static JsonElement SerializeParallelProgress(AiParallelProgress progress)
+        => JsonSerializer.SerializeToElement(progress, JsonDefaults.Web);
+
+    private static List<string> NormalizeResults(List<string>? results, int count)
+    {
+        var normalized = new List<string>(count);
+        for (var index = 0; index < count; index++)
+        {
+            normalized.Add(results is not null && index < results.Count ? results[index] : string.Empty);
+        }
+
+        return normalized;
     }
 
     private static string MacroSummary(int iterations, bool truncated, List<string> results)

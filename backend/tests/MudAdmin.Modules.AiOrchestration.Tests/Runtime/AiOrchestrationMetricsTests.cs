@@ -99,6 +99,9 @@ public class AiOrchestrationMetricsTests
 
         public ValueTask ToolInvokedAsync(AiToolCallEvent tool, CancellationToken ct = default)
             => ValueTask.CompletedTask;
+
+        public ValueTask ProposalConfirmedAsync(AiProposalConfirmedEvent proposal, CancellationToken ct = default)
+            => ValueTask.CompletedTask;
     }
 
     private sealed class FakeEventStore : IExecutionEventStore

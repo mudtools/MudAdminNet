@@ -17,7 +17,7 @@ public sealed partial class IndexVectorPublisher(
     public async Task<bool> PublishAsync(AiKnowledgeIndexRunContext context,
         IReadOnlyList<AiKnowledgeIndexChunk> chunks, int dimension, string? enhanceNote, string? metaFieldsJson,
         string? mediaMetaJson, string digest, AiKnowledgeExtractionDiagnostics diagnostics, bool reused,
-        CancellationToken ct)
+        AiKnowledgeOcrSnapshot? baseline = null, CancellationToken ct = default)
     {
         var knowledge = context.Knowledge;
         var lease = context.Lease;
@@ -30,7 +30,7 @@ public sealed partial class IndexVectorPublisher(
             Log.ChunksReused(logger, lease.DocumentId, chunks.Count);
         }
         return await leaseCoordinator.CompleteAsync(lease, chunks, target, enhanceNote, metaFieldsJson, mediaMetaJson,
-            digest, diagnostics, ct);
+            digest, diagnostics, baseline, context.EffectiveProofreadJson, context.EffectiveProofreadHash, ct);
     }
 
     private static partial class Log

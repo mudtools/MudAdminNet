@@ -36,6 +36,9 @@ function mountActions(
       streaming: false,
       ...props,
     },
+    global: {
+      stubs: { Teleport: true },
+    },
   });
 }
 
@@ -129,6 +132,35 @@ describe('ChatMessageActions 更多菜单', () => {
     document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     await wrapper.vm.$nextTick();
     expect(wrapper.text()).not.toContain('重新生成');
+  });
+
+  it('真实 Teleport 挂到 body，菜单项可点击且不被误判为外部点击', async () => {
+    const wrapper = mount(ChatMessageActions, {
+      props: { item: assistant(), streaming: false, canRegenerate: true },
+      attachTo: document.body,
+    });
+    try {
+      await buttonByLabel(wrapper, '更多操作').trigger('click');
+      const menu = document.body.querySelector<HTMLElement>('[role="menu"]');
+      expect(menu).not.toBeNull();
+      expect(wrapper.element.contains(menu)).toBe(false);
+
+      const regenItem = Array.from(
+        menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+      ).find((el) => el.textContent?.includes('重新生成'));
+      expect(regenItem).toBeDefined();
+
+      regenItem?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true }),
+      );
+      regenItem?.click();
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.emitted('regenerate')).toHaveLength(1);
+      expect(document.body.querySelector('[role="menu"]')).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
   });
 });
 

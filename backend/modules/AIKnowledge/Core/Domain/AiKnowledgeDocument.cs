@@ -183,6 +183,18 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>已发布的向量目标主键。</summary>
     public long? PublishedTargetId { get; set; }
 
+    /// <summary>人工校对状态（见 <see cref="AiKnowledgeProofreadStatus"/>）。</summary>
+    public string ProofreadStatus { get; set; } = AiKnowledgeProofreadStatus.None;
+
+    /// <summary>校对增量发布同步状态（见 <see cref="AiKnowledgeProofreadSyncStatus"/>）。</summary>
+    public string ProofreadSyncStatus { get; set; } = AiKnowledgeProofreadSyncStatus.Idle;
+
+    /// <summary>最近一次校对发布失败原因。</summary>
+    public string? ProofreadSyncError { get; set; }
+
+    /// <summary>当前已发布索引应用的人工载荷哈希；为空表示当前索引为纯机器文本。</summary>
+    public string? ProofreadAppliedHash { get; set; }
+
     /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
@@ -427,7 +439,8 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <paramref name="ocrMode"/> 为本次解析档位，模式随文档持久化，digest 也包含该模式，
     /// 避免复用旧档位的解析结果。
     /// </summary>
-    public void Reprocess(DateTime nowUtc, string ocrMode, string? parseProfile = null)
+    public void Reprocess(DateTime nowUtc, string ocrMode, string? parseProfile = null,
+        bool keepProofread = false)
     {
         if (Status == AiKnowledgeDocumentStatus.Processing && LeaseUntil > nowUtc)
         {
@@ -472,6 +485,104 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         LowConfidenceLines = 0;
         LowConfidencePages = null;
         DegradedReasons = null;
+        // 校对冗余列随代次失效；显式保留校对（默认）时维持原值，待索引完成后按源文件哈希合并。
+        if (!keepProofread)
+        {
+            ResetProofreadState(nowUtc);
+        }
+    }
+
+    /// <summary>草稿保存/丢弃后重算生效状态；未知状态直接拒绝。</summary>
+    public void SetProofreadStatus(string status, DateTime nowUtc)
+    {
+        if (!AiKnowledgeProofreadStatus.IsValid(status))
+        {
+            throw new DomainException($"未知的人工校对状态：{status}");
+        }
+        ProofreadStatus = status;
+        UpdateTime = nowUtc;
+    }
+
+    /// <summary>接受校对发布：进入待同步态并把生效状态推进为 active/none。</summary>
+    public void AcceptProofreadPublish(bool isActive, DateTime nowUtc)
+    {
+        RequestProofreadSync(nowUtc);
+        ProofreadStatus = isActive ? AiKnowledgeProofreadStatus.Active : AiKnowledgeProofreadStatus.None;
+    }
+
+    /// <summary>请求发布校对更新：仅已就绪文档可进入待同步态。</summary>
+    public void RequestProofreadSync(DateTime nowUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Ready)
+        {
+            throw new DomainException("只有已就绪的文档可以发布 OCR 校对更新");
+        }
+        ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Pending;
+        ProofreadSyncError = null;
+        UpdateTime = nowUtc;
+    }
+
+    /// <summary>外部向量发件箱已写好：从待发布或处理中转入同步中。</summary>
+    public void MarkProofreadSyncing(DateTime nowUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Ready)
+        {
+            throw new DomainException("只有已就绪的文档可以发布 OCR 校对更新");
+        }
+        if (ProofreadSyncStatus is not (AiKnowledgeProofreadSyncStatus.Pending
+            or AiKnowledgeProofreadSyncStatus.Processing))
+        {
+            throw new DomainException("当前没有待同步的 OCR 校对更新");
+        }
+        ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Syncing;
+        ProofreadSyncError = null;
+        UpdateTime = nowUtc;
+    }
+
+    /// <summary>
+    /// 校对结果切换生效：原子更新目标代次与校对标记，主索引状态保持不变。
+    /// </summary>
+    public void CompleteProofreadSync(bool isActive, string? payloadHash, string? statusAfter,
+        string? digest, long publishedTargetId, int generation, int chunkCount, DateTime nowUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Ready || publishedTargetId <= 0)
+        {
+            throw new DomainException("只有已就绪的文档可以收口 OCR 校对更新");
+        }
+        PublishedTargetId = publishedTargetId;
+        IndexGeneration = generation;
+        ChunkCount = chunkCount;
+        IndexedAt = nowUtc;
+        IndexDigest = NormalizeDigest(digest);
+        ProofreadAppliedHash = isActive ? NormalizeDigest(payloadHash) : null;
+        ProofreadStatus = statusAfter ?? (isActive ? AiKnowledgeProofreadStatus.Active : AiKnowledgeProofreadStatus.None);
+        ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Idle;
+        ProofreadSyncError = null;
+        UpdateTime = nowUtc;
+    }
+
+    /// <summary>校对发布失败：只写校对同步态与错误，绝不改动主索引状态与目标。</summary>
+    public void FailProofreadSync(string errorMessage, DateTime nowUtc)
+    {
+        if (Status != AiKnowledgeDocumentStatus.Ready)
+        {
+            return;
+        }
+        ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Failed;
+        ProofreadSyncError = errorMessage.Length > MaxErrorLength
+            ? errorMessage[..MaxErrorLength]
+            : errorMessage;
+        UpdateTime = nowUtc;
+    }
+
+    /// <summary>重置校对同步态与冗余标记，供普通重跑或放弃校对时收口。</summary>
+    public void ResetProofreadState(DateTime nowUtc)
+    {
+        ProofreadStatus = AiKnowledgeProofreadStatus.None;
+        ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Idle;
+        ProofreadSyncError = null;
+        ProofreadAppliedHash = null;
+        UpdateTime = nowUtc;
     }
 
     /// <summary>把抽取诊断写入文档行的 OCR 相关字段。</summary>

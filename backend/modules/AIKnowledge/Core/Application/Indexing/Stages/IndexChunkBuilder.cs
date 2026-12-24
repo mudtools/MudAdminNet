@@ -1,11 +1,11 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 
@@ -31,14 +31,14 @@ public sealed partial class IndexChunkBuilder(
     public static bool IsQaPreset(AiKnowledgeBase knowledge)
         => string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa, StringComparison.OrdinalIgnoreCase);
 
-    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, AiKnowledgeIndexLease lease,
+    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, long documentId, string fileName,
         DocumentTextResult extracted, ChunkSizingOverride sizing, IReadOnlyList<SentenceVector>? sentenceVectors,
         ICollection<string> chunkNotes)
     {
         var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
         return chunker.Chunk(
-            new ChunkRequest(extracted.Sections, extracted.Text, sentenceVectors, lease.FileName,
-                knowledge.Id, lease.DocumentId),
+            new ChunkRequest(extracted.Sections, extracted.Text, sentenceVectors, fileName,
+                knowledge.Id, documentId),
             new ChunkPolicy(knowledge.ChunkingPreset, sizing, knowledge.ChunkOverlapPercent,
                 parentChild, knowledge.TableRowsPerChunk),
             chunkNotes);

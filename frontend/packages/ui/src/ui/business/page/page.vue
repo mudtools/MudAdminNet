@@ -11,6 +11,7 @@ import {
   onMounted,
   ref,
   useTemplateRef,
+  watch,
 } from 'vue';
 
 import { cn, CSS_VARIABLE_LAYOUT_CONTENT_HEIGHT } from '@mud/foundation';
@@ -19,11 +20,8 @@ defineOptions({
   name: 'Page',
 });
 
-const {
-  autoContentHeight = false,
-  heightOffset = 0,
-  footerFixed = false,
-} = defineProps<PageProps>();
+const { autoContentHeight = false, heightOffset = 0 } =
+  defineProps<PageProps>();
 
 const headerHeight = ref(0);
 const footerHeight = ref(0);
@@ -65,7 +63,7 @@ function measureContentHeight() {
     return;
   }
   headerHeight.value = headerRef.value?.offsetHeight || 0;
-  footerHeight.value = footerFixed ? 0 : footerRef.value?.offsetHeight || 0;
+  footerHeight.value = footerRef.value?.offsetHeight || 0;
 
   const viewHeight =
     document.documentElement.clientHeight || window.innerHeight;
@@ -97,17 +95,27 @@ function handleWindowResize() {
   resizeFrame = requestAnimationFrame(measureContentHeight);
 }
 
-let headerObserver: ResizeObserver | undefined;
+let resizeObserver: ResizeObserver | undefined;
 
 onMounted(() => {
   void calcContentHeight();
   window.addEventListener('resize', handleWindowResize);
-  // 页头/页脚内容高度变化（如页头内嵌的搜索栏展开）时重新测量内容区可用高度
-  if (autoContentHeight && typeof ResizeObserver !== 'undefined') {
-    headerObserver = new ResizeObserver(handleWindowResize);
-    if (headerRef.value) headerObserver.observe(headerRef.value);
-    if (footerRef.value) headerObserver.observe(footerRef.value);
+  if (!autoContentHeight || typeof ResizeObserver === 'undefined') {
+    return;
   }
+  // 页头/页脚可能晚于页面挂载才渲染（如操作栏随数据加载出现），
+  // 需在节点变化时重新绑定监听并测量，否则内容区不会让出页脚高度
+  resizeObserver = new ResizeObserver(handleWindowResize);
+  watch(
+    [headerRef, footerRef],
+    ([header, footer]) => {
+      resizeObserver?.disconnect();
+      if (header) resizeObserver?.observe(header);
+      if (footer) resizeObserver?.observe(footer);
+      handleWindowResize();
+    },
+    { flush: 'post', immediate: true },
+  );
 });
 
 onActivated(() => {
@@ -119,7 +127,7 @@ onActivated(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleWindowResize);
   cancelAnimationFrame(resizeFrame);
-  headerObserver?.disconnect();
+  resizeObserver?.disconnect();
 });
 </script>
 

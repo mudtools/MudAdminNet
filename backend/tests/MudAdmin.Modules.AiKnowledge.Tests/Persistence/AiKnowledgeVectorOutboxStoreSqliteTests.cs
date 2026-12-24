@@ -13,6 +13,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
@@ -27,7 +28,10 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
 {
     private const long KnowledgeId = 100;
     private const long DocumentId = 200;
+    private const long SourceOssId = 300;
     private const string Provider = "Fake";
+    private const string ProofreadSourceSha256 =
+        "1111111111111111111111111111111111111111111111111111111111111111";
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_ai_vector_sync_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly MutableTimeProvider _time = new(new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Utc));
@@ -36,6 +40,9 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
     private readonly AiKnowledgeIndexLeaseStore _leaseStore;
     private readonly AiKnowledgeIndexPublicationStore _publicationStore;
     private readonly AiKnowledgeRetrievalReadStore _readStore;
+    private readonly AiKnowledgeOcrPublishTaskStore _publishTaskStore;
+    private readonly AiKnowledgeOcrSnapshotStore _snapshotStore;
+    private readonly SequentialIdGenerator _idGenerator = new(1000);
     private readonly FakeVectorStore _store = new();
 
     public AiKnowledgeVectorOutboxStoreSqliteTests()
@@ -49,6 +56,9 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
@@ -58,14 +68,18 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
         var queryScope = new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
             Substitute.For<IAiKnowledgeAccessGuard>());
         var outboxWriter = new AiKnowledgeVectorOutboxWriter(_fsql);
-        _outboxStore = new AiKnowledgeVectorOutboxStore(_fsql, outboxWriter);
+        _publishTaskStore = new AiKnowledgeOcrPublishTaskStore(_fsql, _idGenerator);
+        _snapshotStore = new AiKnowledgeOcrSnapshotStore(_fsql, _idGenerator);
+        var publicationWriter = new AiKnowledgeIndexPublicationWriter(_fsql, _snapshotStore, _publishTaskStore);
+        _outboxStore = new AiKnowledgeVectorOutboxStore(_fsql, outboxWriter,
+            new AiKnowledgeProofreadOutboxSynchronizer(_fsql, outboxWriter, _publishTaskStore));
         _documentStore = new AiKnowledgeDocumentStore(_fsql, _time, queryScope, outboxWriter,
             Substitute.For<IDocumentKnowledgeImportGuard>(),
             Options.Create(new AiRagOptions()));
         _leaseStore = new AiKnowledgeIndexLeaseStore(_fsql, _time, queryScope, outboxWriter,
             NullLogger<AiKnowledgeIndexLeaseStore>.Instance);
         _publicationStore = new AiKnowledgeIndexPublicationStore(_fsql, outboxWriter,
-            Options.Create(new AiRagOptions()));
+            Options.Create(new AiRagOptions()), publicationWriter, _idGenerator);
         _readStore = new AiKnowledgeRetrievalReadStore(_fsql);
     }
 
@@ -317,6 +331,205 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
         Assert.Null(tombstone.DeadLetteredAt);
     }
 
+    [Fact]
+    public async Task 校对发件箱应按文档抢占并切换目标而不动主同步态()
+    {
+        var (taskId, targetId) = await SeedProofreadTargetAsync();
+
+        var work = await _outboxStore.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(work);
+        Assert.Equal(targetId, work!.Target.TargetId);
+        Assert.True(work.RequiresUpsert);
+        await _outboxStore.MarkVectorUpsertedAsync(work.OutboxId, work.Version, work.OwnerId, work.LeaseUntil);
+        await _outboxStore.PublishVectorOutboxAsync(work.OutboxId, work.Version, work.OwnerId,
+            work.LeaseUntil, _time.Now, TimeSpan.FromMinutes(10));
+
+        var document = (await _documentStore.GetDocumentAsync(DocumentId))!;
+        Assert.Equal(targetId, document.PublishedTargetId);
+        Assert.Equal(2, document.IndexGeneration);
+        Assert.Equal(1, document.ChunkCount);
+        Assert.Equal("digest-proofread", document.IndexDigest);
+        Assert.Equal("hash-proofread", document.ProofreadAppliedHash);
+        Assert.Equal(AiKnowledgeProofreadStatus.Active, document.ProofreadStatus);
+        Assert.Equal(AiKnowledgeProofreadSyncStatus.Idle, document.ProofreadSyncStatus);
+        Assert.Equal(AiKnowledgeVectorSyncStatus.Synced, document.VectorSyncStatus);
+        Assert.Null(document.VectorSyncError);
+
+        var task = await _publishTaskStore.GetTaskAsync(taskId);
+        Assert.Equal(AiKnowledgeOcrPublishTaskStatus.Succeeded, task!.Status);
+        var outbox = await _fsql.Select<AiKnowledgeVectorOutbox>().FirstAsync();
+        Assert.Equal(AiKnowledgeVectorOutboxStatus.Succeeded, outbox!.Status);
+        var tombstone = await _fsql.Select<AiKnowledgeVectorDelete>().FirstAsync();
+        Assert.Equal([$"500:500"], JsonSerializer.Deserialize<string[]>(tombstone.VectorIdsJson) ?? []);
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().Where(a => a.DocumentId == DocumentId).ToListAsync());
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().Where(a => a.VectorTargetId == targetId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task 校对任务被取代时应终态关闭旧发件箱且不切换文档()
+    {
+        var (_, targetId) = await SeedProofreadTargetAsync();
+        var task = await _publishTaskStore.GetLatestActiveTaskAsync(DocumentId);
+        task!.Supersede();
+        await _publishTaskStore.SaveTaskAsync(task, task.Version);
+
+        Assert.Null(await _outboxStore.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2)));
+
+        var outbox = await _fsql.Select<AiKnowledgeVectorOutbox>().FirstAsync();
+        Assert.Equal(AiKnowledgeVectorOutboxStatus.Failed, outbox!.Status);
+        Assert.Equal("校对发布已被更新的重跑或校对任务取代", outbox.LastError);
+        var document = (await _documentStore.GetDocumentAsync(DocumentId))!;
+        Assert.Equal(500, document.PublishedTargetId);
+        Assert.Equal(1, document.IndexGeneration);
+        // 旧代次分段与目标行均不得被移除，留给后续新任务重新发布。
+        Assert.True(await _fsql.Select<AiKnowledgeVectorTarget>().Where(a => a.Id == targetId).AnyAsync());
+        Assert.True(await _fsql.Select<AiKnowledgeChunk>().Where(a => a.VectorTargetId == targetId).AnyAsync());
+    }
+
+    [Fact]
+    public async Task 校对同步失败应只写校对错误且不动主代次目标()
+    {
+        var (taskId, _) = await SeedProofreadTargetAsync();
+        var work = await _outboxStore.ClaimVectorOutboxAsync("owner", _time.Now, TimeSpan.FromMinutes(2));
+        Assert.NotNull(work);
+
+        await _outboxStore.FailVectorOutboxAsync(work!.OutboxId, work.Version, work.OwnerId, work.LeaseUntil,
+            "向量服务不可用", _time.Now.AddSeconds(30));
+
+        var document = (await _documentStore.GetDocumentAsync(DocumentId))!;
+        Assert.Equal(AiKnowledgeProofreadSyncStatus.Failed, document.ProofreadSyncStatus);
+        Assert.Equal("向量服务不可用", document.ProofreadSyncError);
+        Assert.Equal(500, document.PublishedTargetId);
+        Assert.Equal(1, document.IndexGeneration);
+        Assert.Equal(AiKnowledgeVectorSyncStatus.Synced, document.VectorSyncStatus);
+        Assert.Null(document.VectorSyncError);
+        var task = await _publishTaskStore.GetTaskAsync(taskId);
+        Assert.Equal(AiKnowledgeOcrPublishTaskStatus.Failed, task!.Status);
+    }
+
+    [Fact]
+    public async Task 外部向量校对预写应保留主代次并登记校对发件箱()
+    {
+        var (taskId, _) = await SeedProofreadTargetAsync();
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => a.ProofreadSyncStatus, AiKnowledgeProofreadSyncStatus.Pending)
+            .Where(a => a.Id == DocumentId)
+            .ExecuteAffrowsAsync();
+        var task = await _publishTaskStore.GetTaskAsync(taskId);
+        task!.Status = AiKnowledgeOcrPublishTaskStatus.Processing;
+        await _publishTaskStore.SaveTaskAsync(task, task.Version);
+        await _snapshotStore.SaveSnapshotAsync(AiKnowledgeOcrSnapshot.Create(DocumentId, KnowledgeId,
+            SourceOssId, ProofreadSourceSha256, "default", AiKnowledgeOcrMode.Default, 1, "[]", "[]",
+            "baseline-hash", 1, 1), null);
+
+        // 种子已占用第 2 代目标，这里用第 3 代验证同文档预写路径。
+        const int prepareGeneration = 3;
+        const long prepareTargetId = 901;
+        var context = new AiKnowledgeProofreadPublishContext(DocumentId, KnowledgeId, taskId, "run-proofread",
+            500, prepareGeneration, ProofreadSourceSha256);
+        var chunk = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 1, "人工片段", 2,
+            MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray(), prepareGeneration, prepareTargetId);
+        chunk.Id = 1901;
+        var target = new AiVectorTargetSnapshot(prepareTargetId, KnowledgeId, DocumentId, prepareGeneration, 1,
+            Provider, "collection", 2, "embedding");
+
+        var prepared = await _publicationStore.PrepareExternalProofreadAsync(context, [chunk], target,
+            _time.Now, "digest-proofread");
+
+        Assert.Equal(prepareTargetId, prepared);
+        var document = (await _documentStore.GetDocumentAsync(DocumentId))!;
+        Assert.Equal(500, document.PublishedTargetId);
+        Assert.Equal(1, document.IndexGeneration);
+        Assert.Equal(1, document.ChunkCount);
+        Assert.Equal(AiKnowledgeProofreadSyncStatus.Syncing, document.ProofreadSyncStatus);
+        Assert.Equal(AiKnowledgeVectorSyncStatus.Synced, document.VectorSyncStatus);
+        Assert.True(await _fsql.Select<AiKnowledgeVectorOutbox>()
+            .Where(a => a.PublishMode == AiKnowledgeVectorPublishMode.Proofread && a.ProofreadTaskId == taskId
+                && a.TargetId == prepareTargetId)
+            .AnyAsync());
+        var preparedTask = await _publishTaskStore.GetTaskAsync(taskId);
+        Assert.Equal(AiKnowledgeOcrPublishTaskStatus.VectorSyncing, preparedTask!.Status);
+
+        // 已处于同步中的同代次重放应在进入更新前被领域态拒绝，避免重复插目标/分段。
+        await Assert.ThrowsAsync<DomainException>(() =>
+            _publicationStore.PrepareExternalProofreadAsync(context, [chunk], target, _time.Now,
+                "digest-proofread"));
+        Assert.Single(await _fsql.Select<AiKnowledgeChunk>().Where(a => a.VectorTargetId == prepareTargetId)
+            .ToListAsync());
+    }
+
+    private async Task<(long TaskId, long TargetId)> SeedProofreadTargetAsync()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = KnowledgeId;
+        await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
+        var document = AiKnowledgeDocument.Create(KnowledgeId, SourceOssId, "文件.txt", "text/plain", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        document.Id = DocumentId;
+        await _documentStore.AddDocumentAsync(document);
+        await _fsql.Update<AiKnowledgeDocument>()
+            .Set(a => new AiKnowledgeDocument
+            {
+                Status = AiKnowledgeDocumentStatus.Ready,
+                VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced,
+                PublishedTargetId = 500,
+                IndexGeneration = 1,
+                Attempts = 1,
+                ChunkCount = 1,
+                ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Syncing
+            })
+            .Where(a => a.Id == DocumentId)
+            .ExecuteAffrowsAsync();
+        await InsertTargetAsync(500, 1);
+        await InsertTargetAsync(900, 2);
+        await InsertChunkAsync(500, 1, "旧片段");
+        await InsertChunkAsync(900, 2, "人工片段");
+
+        var task = AiKnowledgeOcrPublishTask.Create(DocumentId, KnowledgeId, 400, 1,
+            AiKnowledgeOcrPublishMode.Correction, "hash-proofread", 2,
+            ProofreadSourceSha256, 500);
+        task.Status = AiKnowledgeOcrPublishTaskStatus.VectorSyncing;
+        task.PublishDigest = "digest-proofread";
+        task.LastRunId = "run-proofread";
+        await _publishTaskStore.SaveTaskAsync(task, null);
+        await _fsql.Insert(new AiKnowledgeVectorOutbox
+        {
+            Id = 900,
+            TargetId = 900,
+            KnowledgeId = KnowledgeId,
+            DocumentId = DocumentId,
+            IndexGeneration = 2,
+            Attempts = 1,
+            PublishMode = AiKnowledgeVectorPublishMode.Proofread,
+            ProofreadTaskId = task.Id
+        }).ExecuteAffrowsAsync();
+        return (task.Id, 900);
+    }
+
+    private async Task InsertTargetAsync(long targetId, int generation)
+    {
+        await _fsql.Insert(new AiKnowledgeVectorTarget
+        {
+            Id = targetId,
+            KnowledgeId = KnowledgeId,
+            DocumentId = DocumentId,
+            IndexGeneration = generation,
+            Attempts = 1,
+            Provider = Provider,
+            CollectionName = "collection",
+            Dimension = 2,
+            EmbeddingModelKey = "embedding"
+        }).ExecuteAffrowsAsync();
+    }
+
+    private async Task InsertChunkAsync(long targetId, int generation, string content)
+    {
+        var chunk = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 1, content, 2,
+            MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray(), generation, targetId);
+        chunk.Id = targetId;
+        await _fsql.Insert(chunk).ExecuteAffrowsAsync();
+    }
+
     private async Task<AiKnowledgeIndexLease> SeedProcessingAsync()
     {
         var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
@@ -352,6 +565,12 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
     {
         public DateTime Now { get; set; } = now;
         public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
+    }
+
+    private sealed class SequentialIdGenerator(long start) : IIdGenerator
+    {
+        private long _next = start;
+        public long NextId() => Interlocked.Increment(ref _next);
     }
 
     private sealed class FakeVectorStore : IVectorStore

@@ -78,6 +78,8 @@ services.AddMudAdminStorage(configuration);
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobExecutorRegistry>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.ICronScheduleValidator>());
         services.AddMudAdminDemoModule();
+        // 本用例用裸 ServiceCollection 自建提供者，没有 Generic Host 的停机令牌注册，ValidateOnBuild 需要显式补齐
+        services.AddSingleton(Substitute.For<IHostApplicationLifetime>());
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions
         {

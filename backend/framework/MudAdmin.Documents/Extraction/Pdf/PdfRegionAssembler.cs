@@ -17,10 +17,18 @@ internal static class PdfRegionAssembler
     /// 区域级装配：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；无版面时退化为整页单段，避免“模型缺失=内容消失”。
     /// </summary>
     internal static List<DocumentSection> Assemble(RegionAssemblyContext ctx)
+        => [.. AssembleDetailed(ctx).Sections];
+
+    /// <summary>
+    /// 区域级装配（含片段池）：有版面时按区域成段并带 <see cref="DocumentSection.Kind"/>；无版面时退化为整页单段。
+    /// </summary>
+    internal static RegionAssemblyResult AssembleDetailed(RegionAssemblyContext ctx)
     {
         if (ctx.Layout is null || ctx.Layout.Regions.Count == 0)
         {
-            return AssembleWithoutLayout(ctx);
+            var fallback = AssembleWithoutLayout(ctx);
+            return new RegionAssemblyResult(fallback,
+                fallback.Count == 0 ? [] : [ctx.Spans]);
         }
 
         var draft = new RegionAssemblyDraft(ctx.Layout.Regions.Count);
@@ -36,7 +44,7 @@ internal static class PdfRegionAssembler
         FigureCaptionBinder.Bind(ctx, draft);
         SectionOrderEmitter.Emit(ctx, draft);
         SectionOrderEmitter.ReportSkippedRegions(ctx, draft);
-        return draft.Sections;
+        return new RegionAssemblyResult(draft.Sections, draft.SectionSpanGroups);
     }
 
     /// <summary>无结构整页：文本单段，坐标取首个片段（若有）。</summary>
@@ -57,15 +65,13 @@ internal static class PdfRegionAssembler
 
     /// <summary>区域语义描述查询（调用方预生成，避免每段重复推断）。</summary>
     internal static string? DescriptionOf(RegionAssemblyContext ctx, DocumentLayoutRegion? region)
-        => region is not null && ctx.RegionDescriptions is not null
-           && ctx.RegionDescriptions.TryGetValue(region, out var text)
+        => region is not null && ctx.RegionDescriptions is not null && ctx.RegionDescriptions.TryGetValue(region, out var text)
             ? text
             : null;
 
     /// <summary>区域图片载荷查询（图形裁剪图，供多模态引用生成缩略图）。</summary>
     internal static DocumentSectionMedia? MediaOf(RegionAssemblyContext ctx, DocumentLayoutRegion? region)
-        => region is not null && ctx.RegionMedia is not null
-           && ctx.RegionMedia.TryGetValue(region, out var media)
+        => region is not null && ctx.RegionMedia is not null && ctx.RegionMedia.TryGetValue(region, out var media)
             ? media
             : null;
 
@@ -255,12 +261,10 @@ internal static class PdfRegionAssembler
     /// <summary>两矩形交集面积</summary>
     internal static double Overlap(double left, double top, double right, double bottom,
         double otherLeft, double otherTop, double otherRight, double otherBottom)
-        => Math.Max(0, Math.Min(right, otherRight) - Math.Max(left, otherLeft))
-           * Math.Max(0, Math.Min(bottom, otherBottom) - Math.Max(top, otherTop));
+        => Math.Max(0, Math.Min(right, otherRight) - Math.Max(left, otherLeft)) * Math.Max(0, Math.Min(bottom, otherBottom) - Math.Max(top, otherTop));
 
     /// <summary>点是否落在矩形内（含边界）</summary>
-    internal static bool InBox(double x, double y, double left, double top, double right, double bottom)
-        => x >= left && x <= right && y >= top && y <= bottom;
+    internal static bool InBox(double x, double y, double left, double top, double right, double bottom) => x >= left && x <= right && y >= top && y <= bottom;
 
     /// <summary>取首个非空行</summary>
     internal static string FirstLine(string text)

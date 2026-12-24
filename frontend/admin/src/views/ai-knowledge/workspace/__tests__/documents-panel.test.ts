@@ -596,6 +596,7 @@ describe('知识库文档面板入口与来源', () => {
       '77',
       '1',
       'Enhanced',
+      true,
     );
     expect(wrapper.emitted('changed')).toHaveLength(1);
   });
@@ -620,7 +621,12 @@ describe('知识库文档面板入口与来源', () => {
     await confirm.onOk();
     await flushPromises();
 
-    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', 'Vision');
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith(
+      '77',
+      '1',
+      'Vision',
+      true,
+    );
   });
 
   it('按基础档位重跑以 Basic 档位提交', async () => {
@@ -643,7 +649,12 @@ describe('知识库文档面板入口与来源', () => {
     await confirm.onOk();
     await flushPromises();
 
-    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', 'Basic');
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith(
+      '77',
+      '1',
+      'Basic',
+      true,
+    );
   });
 
   it('查看文档按行级能力位放开原文入口，源文档不可下载时不放开', async () => {
@@ -770,6 +781,11 @@ describe('知识库文档面板入口与来源', () => {
     await flushPromises();
 
     // 未显式选档位即回到库默认（ocrMode 缺省由后端取库级默认）
-    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith('77', '1', undefined);
+    expect(api.aiKnowledgeReprocess).toHaveBeenCalledWith(
+      '77',
+      '1',
+      undefined,
+      true,
+    );
   });
 });

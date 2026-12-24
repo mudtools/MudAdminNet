@@ -1,8 +1,8 @@
 using System.Net.Sockets;
 
-using Npgsql;
-
 using MudAdmin.SharedKernel.Options;
+
+using Npgsql;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 

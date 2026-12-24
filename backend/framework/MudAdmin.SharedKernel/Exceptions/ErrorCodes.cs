@@ -17,4 +17,7 @@ public static class ErrorCodes
 
     /// <summary>流程设计修订号冲突（与普通 601 区分，前端据此提示刷新设计器/发起页）</summary>
     public const string WorkflowRevisionConflict = "WORKFLOW_REVISION_CONFLICT";
+
+    /// <summary>校对草稿版本冲突（前端据此弹冲突确认并重新拉取工作区）</summary>
+    public const string ProofreadVersionConflict = "PROOFREAD_VERSION_CONFLICT";
 }
