@@ -117,8 +117,8 @@ public sealed class IndexDocumentPreparerTests
         _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
             [
-                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
-                    null, null, null)
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, null, 1, null, null, null, true, "",
+                    null, null, null, null, null)
             ]));
         _snapshotStore.GetSnapshotAsync(DocumentId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<AiKnowledgeOcrSnapshot?>(null));
@@ -144,8 +144,8 @@ public sealed class IndexDocumentPreparerTests
         _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
             [
-                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, 1, null, null, null, true, "", null, null,
-                    null, null, null)
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 1, 2, null, null, 1, null, null, null, true, "",
+                    null, null, null, null, null)
             ]));
         _snapshotStore.GetSnapshotAsync(DocumentId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<AiKnowledgeOcrSnapshot?>(

@@ -125,9 +125,10 @@ public sealed class AiKnowledgeOcrProofreadJobSqliteTests : IDisposable
                 var chunks = command.Chunks.Select(chunk => AiKnowledgeChunk.Create(command.Target.DocumentId,
                     command.Target.KnowledgeId, chunk.ChunkNo, chunk.Content, chunk.TokenCount,
                     MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(), command.Target.Generation,
-                    command.Target.TargetId, chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page,
-                    chunk.Top, chunk.Left, chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords,
-                    chunk.Questions, chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary,
+                    command.Target.TargetId, chunk.StartPosition, chunk.EndPosition, chunk.Heading,
+                    chunk.HeadingLevel, chunk.Page, chunk.Top, chunk.Left, chunk.ParentKey, chunk.IsVisible,
+                    chunk.PrefixText, chunk.Keywords, chunk.Questions, chunk.SemanticSource,
+                    chunk.SemanticDescription, chunk.Summary,
                     sourceKind: chunk.SourceKind, pipelineVersionId: chunk.PipelineVersionId,
                     mediaRefsJson: chunk.MediaRefsJson)).ToArray();
                 _publicationStore.ReplaceProofreadChunksAsync(command.Context, chunks, command.Target,
