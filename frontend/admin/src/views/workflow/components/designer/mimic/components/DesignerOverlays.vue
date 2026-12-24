@@ -3,22 +3,22 @@ import type {
   FieldReference,
   FlowIssue,
   WorkflowFieldDescriptor,
-} from "@mud/workflow/core"
+} from '@mud/workflow/core';
 
-import ProblemDrawer from "./ProblemDrawer.vue"
-import StaleRefDrawer from "./StaleRefDrawer.vue"
+import ProblemDrawer from './ProblemDrawer.vue';
+import StaleRefDrawer from './StaleRefDrawer.vue';
 
-defineOptions({ name: "DesignerOverlays" })
+defineOptions({ name: 'DesignerOverlays' });
 
 withDefaults(
   defineProps<{
-    candidates?: readonly WorkflowFieldDescriptor[]
-    describe?: (reference: FieldReference) => string
-    issues?: FlowIssue[]
-    problemOpen?: boolean
-    refs?: readonly FieldReference[]
-    staleCount?: number
-    staleOpen?: boolean
+    candidates?: readonly WorkflowFieldDescriptor[];
+    describe?: (reference: FieldReference) => string;
+    issues?: FlowIssue[];
+    problemOpen?: boolean;
+    refs?: readonly FieldReference[];
+    staleCount?: number;
+    staleOpen?: boolean;
   }>(),
   {
     candidates: () => [],
@@ -28,27 +28,27 @@ withDefaults(
     refs: () => [],
     staleCount: 0,
     staleOpen: false,
-  }
-)
+  },
+);
 
 const emit = defineEmits<{
-  closeProblem: []
-  fixStale: []
-  locateIssue: [issue: FlowIssue]
-  locateRef: [reference: FieldReference]
-  mapRef: [reference: FieldReference, target: string]
-  removeAllRefs: []
-  removeRef: [reference: FieldReference]
-  revalidate: []
-  "update:staleOpen": [value: boolean]
-}>()
+  closeProblem: [];
+  fixStale: [];
+  locateIssue: [issue: FlowIssue];
+  locateRef: [reference: FieldReference];
+  mapRef: [reference: FieldReference, target: string];
+  removeAllRefs: [];
+  removeRef: [reference: FieldReference];
+  revalidate: [];
+  'update:staleOpen': [value: boolean];
+}>();
 
 function closeStale() {
-  emit("update:staleOpen", false)
+  emit('update:staleOpen', false);
 }
 
 function removeAll() {
-  emit("removeAllRefs")
+  emit('removeAllRefs');
 }
 </script>
 
