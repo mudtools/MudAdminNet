@@ -76,6 +76,8 @@ services.AddMudAdminStorage(configuration);
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobExecutorRegistry>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.ICronScheduleValidator>());
         services.AddMudAdminDemoModule();
+        // 本容器非 Generic Host：发件箱中继需 IHostApplicationLifetime 才能通过 ValidateOnBuild
+        services.AddSingleton(Substitute.For<IHostApplicationLifetime>());
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
