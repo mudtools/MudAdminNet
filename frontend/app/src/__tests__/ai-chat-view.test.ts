@@ -1014,7 +1014,7 @@ describe('APP AI 对话页', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('.ai-usage-detail')).not.toBeNull(),
     );
-    expect(root.textContent).toContain('已用约 820 tokens');
+    expect(root.textContent).toContain('已使用 820 / 1K');
     // 预算口径是字符、已用是 token 估算，剩余只能按百分比展示
     expect(root.textContent).toContain('剩余 18%');
     expect(root.textContent).not.toContain('剩余 180 tokens');
