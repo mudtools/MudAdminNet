@@ -23,7 +23,7 @@ using MudAdmin.SharedKernel.Options;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Identity.Authentication;
 
-/// <summary>注册命令日志事件测试（L1 同族）：成功/验证码失败/重名各恰好一条登录日志。</summary>
+/// <summary>注册命令日志事件测试（同族）：成功/验证码失败/重名各恰好一条登录日志。</summary>
 public class RegisterLoginInfoTests
 {
     private readonly IMediator _mediator = Substitute.For<IMediator>();

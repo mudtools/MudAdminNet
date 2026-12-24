@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// P5 结构收敛回归用例：抄送接收行（flow_cc）已读状态与参与人校验。
+/// 结构收敛回归用例：抄送接收行（flow_cc）已读状态与参与人校验。
 /// 抄送轨迹仍保留 flow_his_task(flow_status=copy)，接收人与已读只认 flow_cc。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

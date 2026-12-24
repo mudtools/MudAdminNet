@@ -8,7 +8,7 @@ using NSubstitute;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// 回放服务用例（FR-F.3，S4-2）：冻结画布重建（含分支门剪枝）、两次运行 diff、
+/// 回放服务用例：冻结画布重建（含分支门剪枝）、两次运行 diff、
 /// 以及模型替换/工具结果注入端口的隔离性。
 /// </summary>
 public class AiReplayServiceTests

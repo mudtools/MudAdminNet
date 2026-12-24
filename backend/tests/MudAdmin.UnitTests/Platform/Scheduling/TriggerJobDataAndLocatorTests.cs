@@ -12,7 +12,7 @@ using MudAdmin.Platform.Scheduling.Management;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 手动触发拼装与 JobKey 解析的唯一来源（P0-3）：显式参数覆盖规则、缺省回退、大小写不敏感寻址。
+/// 手动触发拼装与 JobKey 解析的唯一来源：显式参数覆盖规则、缺省回退、大小写不敏感寻址。
 /// Quartz 4.x 的 IScheduler 读方法多为默认接口方法（替身无法拦截），故触发链路一律用真实 RAMJobStore 验证。
 /// </summary>
 public sealed class TriggerJobDataAndLocatorTests : IAsyncDisposable

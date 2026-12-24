@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.IntegrationTests.Api;
 
 /// <summary>
-/// 异常响应唯一映射（C1/A2）：MVC 过滤器与最外层异常中间件共用同一份 (code, message, errorCode) 口径。
+/// 异常响应唯一映射：MVC 过滤器与最外层异常中间件共用同一份 (code, message, errorCode) 口径。
 /// 用例锁定"分层异常分类 + 稳定错误码词条优先 + 词条缺失回退异常消息 + 开发/生产文案 + 客户端断开判定"。
 /// </summary>
 [Trait("Category", "Component")]

@@ -30,7 +30,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>
-/// 提示词中心 SQLite 实库测试：引用读模型、删除拦截、版本历史与槽位保存校验（T6/T7/T9）。
+/// 提示词中心 SQLite 实库测试：引用读模型、删除拦截、版本历史与槽位保存校验。
 /// </summary>
 public sealed class AiPromptCenterRepositoryTests : IAsyncLifetime
 {

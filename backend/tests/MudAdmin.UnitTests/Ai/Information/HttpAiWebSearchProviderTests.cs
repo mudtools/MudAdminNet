@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Information;
 
 /// <summary>
-/// HTTP Web 搜索/抓取端口（FR-D.1）：双闸门、解析兼容、topN 收敛、抓取截断与错误信封。
+/// HTTP Web 搜索/抓取端口：双闸门、解析兼容、topN 收敛、抓取截断与错误信封。
 /// 全部使用假 <see cref="HttpMessageHandler"/>，不触真实网络；公网校验用例用公网 IPv4 字面量。
 /// </summary>
 public sealed class HttpAiWebSearchProviderTests

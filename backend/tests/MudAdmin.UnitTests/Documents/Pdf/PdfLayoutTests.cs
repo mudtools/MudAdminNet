@@ -17,7 +17,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Documents.Pdf;
 
 /// <summary>
-/// 版面阅读顺序、类别映射与表格结构（docs/需求说明-06-AI知识库.md/）：
+/// 版面阅读顺序、类别映射与表格结构（docs/需求说明-06-AI知识库.md）：
 /// 排序/映射/网格用纯数据单测；抽取链路用假渲染 + 假版面；
 /// 真实模型冒烟由 <c>MUDADMIN_LAYOUT_MODEL_SMOKE=1</c> 显式开启（模型加载约 1GB 内存）。
 /// </summary>
@@ -62,7 +62,7 @@ public sealed class PdfLayoutTests
     [Fact]
     public async Task 版面标题区域应独立成标题段()
     {
-        // A4 高 842pt：y=760 的标题在渲染坐标里位于页面顶部，y=700 的正文在其下方。
+        // 高 842pt：y=760 的标题在渲染坐标里位于页面顶部，y=700 的正文在其下方。
         var pdf = BuildPdf(("1.2 Background", 25, 760), ("BODY", 25, 700));
         var analyzer = Layout(
             Region(DocumentRegionKind.Title, "paragraph_title", 20, 60, 300, 100, order: 1),
@@ -83,7 +83,7 @@ public sealed class PdfLayoutTests
     public async Task 表格区域应输出HTML片段并由同一HTML渲染文本()
     {
         var pdf = BuildPdf(("hello", 25, 700), ("world", 180, 700));
-        // 2×2 网格；结构快照按渲染桩几何（A4 → 595×842px，比例≈1）以裁剪相对像素给出
+        // 2×2 网格；结构快照按渲染桩几何（→ 595×842px 比例≈1）以裁剪相对像素给出
         var tokens = new[]
         {
             "<html>", "<body>", "<table>",
@@ -259,7 +259,7 @@ public sealed class PdfLayoutTests
             result.Text);
     }
 
-    /// <summary>构造抽取器：真实渲染（A4 几何）+ 假归一化 + 指定版面 + 不可用 OCR。</summary>
+    /// <summary>构造抽取器：真实渲染（几何）+ 假归一化 + 指定版面 + 不可用 OCR。</summary>
     private static DocumentTextExtractor Create(IDocumentLayoutAnalyzer analyzer,
         IDocumentPageRenderer? renderer = null)
         => DocumentExtractorFactory.Create(Options.Create(new AiOptions()), renderer ?? new StubPageRenderer(),

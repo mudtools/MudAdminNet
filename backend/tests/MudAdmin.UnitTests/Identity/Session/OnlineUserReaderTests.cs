@@ -18,7 +18,7 @@ using StackExchange.Redis;
 namespace MudAdmin.UnitTests.Identity.Session;
 
 /// <summary>
-/// 在线用户读取（docs/需求说明-01-系统基础设施.md C6，离线）：
+/// 在线用户读取（docs/需求说明-01-系统基础设施.md 离线）：
 /// RedisCacheAdmin SCAN 键枚举的安全上限截断（默认 MonitorScanMaxKeys / 显式 maxKeys），
 /// OnlineUserReader 有界并发（峰值 ≤16）与过期/登出（null 会话）键跳过。
 /// </summary>

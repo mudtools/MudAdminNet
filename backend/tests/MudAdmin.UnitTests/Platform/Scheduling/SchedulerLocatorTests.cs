@@ -8,7 +8,7 @@ using MudAdmin.Platform.Scheduling.Management;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 跨具名调度器的统一探测（P2-6）：严格/宽松解析、按 JobKey 找持有者、按执行器名路由。
+/// 跨具名调度器的统一探测：严格/宽松解析、按 JobKey 找持有者、按执行器名路由。
 /// Quartz 读方法多为默认接口方法，替身不可靠，故一律使用真实 RAMJobStore。
 /// </summary>
 public sealed class SchedulerLocatorTests : IAsyncDisposable

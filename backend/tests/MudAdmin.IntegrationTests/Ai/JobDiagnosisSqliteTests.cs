@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 单任务失败诊断读模型（AI 工具 A4，Sqlite 临时库）：
+/// 单任务失败诊断读模型（AI 工具 Sqlite 临时库）：
 /// 窗口内执行/成功/失败计数、失败时间线、异常聚类（按归一化首行）与 misfire 计数/规则命中。
 /// 聚合 SQL 必须保持方言可移植：条件聚合 + COALESCE，不依赖窗口函数或 LIMIT。
 /// </summary>

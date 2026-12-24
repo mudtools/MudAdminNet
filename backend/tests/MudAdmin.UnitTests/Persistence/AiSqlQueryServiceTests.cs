@@ -10,7 +10,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 namespace MudAdmin.UnitTests.Persistence;
 
 /// <summary>
-/// 只读 SQL 查询服务（FR-D.2）：SQLite 真实库验证列/行/NULL/上限，
+/// 只读 SQL 查询服务：SQLite 真实库验证列/行/NULL/上限，
 /// 以及不存在、停用、非只读、无凭证、不支持 provider 与 SSRF 公网门禁。
 /// </summary>
 public sealed class AiSqlQueryServiceTests : IDisposable

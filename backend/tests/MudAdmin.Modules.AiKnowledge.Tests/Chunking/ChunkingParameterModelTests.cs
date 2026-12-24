@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
 
 /// <summary>
-/// W6 分块参数模型：自定义分隔符、重叠百分比、子块分隔符、表格/图片上下文，
+/// 分块参数模型：自定义分隔符、重叠百分比、子块分隔符、表格/图片上下文，
 /// 以及新增预设的解析与 manual/DSL 占位拒绝。
 /// </summary>
 public sealed class ChunkingParameterModelTests
@@ -127,7 +127,7 @@ public sealed class ChunkingParameterModelTests
             new(body, Page: 1),
             new(string.Empty, Kind: DocumentSectionKind.Figure, Page: 1, RegionLabel: "image")
         };
-        // 目标刻意小于全文，避免 B3「全文不超过一个目标块」先短路绕过演示分块。
+        // 目标刻意小于全文，避免「全文不超过一个目标块」先短路绕过演示分块。
         var rag = new AiRagOptions { ChunkTargetChars = 5, ChunkOverlapChars = 0, ImageContextSize = 20 };
 
         var chunks = new KnowledgeChunker(Options.Create(rag))

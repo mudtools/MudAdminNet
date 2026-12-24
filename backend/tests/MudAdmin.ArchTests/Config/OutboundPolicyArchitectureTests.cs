@@ -1,7 +1,7 @@
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 出站策略门禁（docs/需求说明-01-系统基础设施.md FR-2.5，方案 G-9）：
+/// 出站策略门禁（docs/需求说明-01-系统基础设施.md）：
 /// 主机白名单只允许在 <c>OutboundPolicyOptions</c>（声明）、<c>OutboundPolicyGuard</c>（唯一判定）、
 /// <c>OutboundPolicyOptionsValidator</c>（启动校验）三处被触碰。
 /// <para>

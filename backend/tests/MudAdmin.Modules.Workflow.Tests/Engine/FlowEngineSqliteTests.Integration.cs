@@ -28,7 +28,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// P7 触发与连接器回归用例：Webhook 签名/时间窗/幂等收敛、事件观察匹配、定时 CAS 抢占、
+/// 触发与连接器回归用例：Webhook 签名/时间窗/幂等收敛、事件观察匹配、定时 CAS 抢占、
 /// 失败记录退避重试。与主链路用例共用同一套 Sqlite 夹具。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

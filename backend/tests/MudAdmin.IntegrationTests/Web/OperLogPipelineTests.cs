@@ -27,7 +27,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.IntegrationTests.Web;
 
 /// <summary>
-/// 操作日志真实 MVC 管道测试（docs/需求说明-01-系统基础设施.md O1 / docs/需求说明-01-系统基础设施.md）：
+/// 操作日志真实 MVC 管道测试（docs/需求说明-01-系统基础设施.md）：
 /// 业务异常经 GlobalExceptionFilter 转 HTTP 200 + R 错误体后，Items 标记交接 OperLogMiddleware，
 /// 日志成败以标记为准（状态码不再可信）；NotRoleException 归一 403。
 /// 采集面用真实 EndpointMetadata 验证：类级标注不会让 GET 查询被记录，动作级标注的 GET 照常记录（手工元数据集合测不出该缺陷）。

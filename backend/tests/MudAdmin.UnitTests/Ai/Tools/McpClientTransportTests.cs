@@ -14,7 +14,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// MCP 传输选择（docs/需求说明-05-AI.md FR-6）：
+/// MCP 传输选择（docs/需求说明-05-AI.md）：
 /// HTTP 三类映射到 SDK 的 HttpClientTransport，stdio 要求开关 + 命令白名单。
 /// </summary>
 public sealed class McpClientTransportTests

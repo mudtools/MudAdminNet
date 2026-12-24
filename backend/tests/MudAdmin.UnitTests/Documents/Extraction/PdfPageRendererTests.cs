@@ -32,7 +32,7 @@ public class PdfPageRendererTests
         Assert.Equal([PngMagic0, PngMagic1, PngMagic2, PngMagic3], image.Bytes.Take(4));
         // 几何是“文字层页也要渲染一次拿版面”的前提：缺几何的图无法把版面/行框换算回页面坐标
         Assert.True(image.HasGeometry);
-        Assert.InRange(image.PageWidth, 594, 596);   // A4 显示宽 595.28pt
+        Assert.InRange(image.PageWidth, 594, 596);   // 显示宽 595.28pt
         Assert.InRange(image.PageHeight, 841, 843);
         Assert.InRange(image.PixelWidth, 1230, 1250);  // 595.28pt × 150/72 ≈ 1240px
     }

@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Dsl;
 
 namespace MudAdmin.Modules.AiOrchestration.Tests;
 
-/// <summary>组件描述符注册表：内置节点（含 FR-C 代码节点）的存在性、唯一性与参数 schema 约束。</summary>
+/// <summary>组件描述符注册表：内置节点（含 代码节点）的存在性、唯一性与参数 schema 约束。</summary>
 public sealed class AiNodeComponentRegistryTests
 {
     private readonly AiNodeComponentRegistry _registry = new();

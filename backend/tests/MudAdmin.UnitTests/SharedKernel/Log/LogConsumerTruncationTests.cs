@@ -20,7 +20,7 @@ using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.SharedKernel.Log;
 
 /// <summary>
-/// 日志消费者落库截断测试（docs/需求说明-01-系统基础设施.md O2，Sqlite 临时库）：
+/// 日志消费者落库截断测试（docs/需求说明-01-系统基础设施.md Sqlite 临时库）：
 /// 超长字段按列宽截断不丢整行；纯日志处理器跳过收件箱（[SkipInbox] 回归守卫）。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

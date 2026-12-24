@@ -270,7 +270,7 @@ public class WebPipelineTests
     }
 
     /// <summary>
-    /// 路径豁免收窄（S4）：SSE 端点改由 [SkipXss] 端点声明豁免，
+    /// 路径豁免收窄：SSE 端点改由 [SkipXss] 端点声明豁免，
     /// 不再用 <c>/resource/message</c> 前缀把消息盒子等普通端点一并豁免。
     /// </summary>
     [Theory]

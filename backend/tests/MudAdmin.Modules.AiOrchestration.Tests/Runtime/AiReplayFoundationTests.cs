@@ -11,7 +11,7 @@ using NSubstitute;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// 回放基础用例（FR-F.3，S4-1）：种子画布注入执行器后，已完成节点不得重复执行（不触发模型/工具副作用），
+/// 回放基础用例：种子画布注入执行器后，已完成节点不得重复执行（不触发模型/工具副作用），
 /// 调度从其就绪边界继续；这是确定性重放与任意事件点 fork 的骨架。
 /// </summary>
 public class AiReplayFoundationTests

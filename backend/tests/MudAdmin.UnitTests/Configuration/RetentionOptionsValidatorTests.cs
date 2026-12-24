@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Configuration;
 
 /// <summary>
-/// 保留期启动校验（docs/需求说明-01-系统基础设施.md FR-2.2）：
+/// 保留期启动校验（docs/需求说明-01-系统基础设施.md）：
 /// <c>&lt;= 0</c> 是合法语义（不自动清理），越界上限拒绝启动。
 /// </summary>
 public sealed class RetentionOptionsValidatorTests

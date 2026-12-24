@@ -6,7 +6,7 @@ using NSubstitute.ExceptionExtensions;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// 编排指标用例（FR-F.6）：工具成功率、审批时延、重试率分母、检查点恢复结果、回放通过率的埋点与标签口径。
+/// 编排指标用例：工具成功率、审批时延、重试率分母、检查点恢复结果、回放通过率的埋点与标签口径。
 /// 采集走 Meter 真实订阅，验证的是「调用确实发生且标签闭合」，而不是内部计数变量。
 /// </summary>
 public class AiOrchestrationMetricsTests

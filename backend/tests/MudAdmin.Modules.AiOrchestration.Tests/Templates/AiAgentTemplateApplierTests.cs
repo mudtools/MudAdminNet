@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Templates;
 
 /// <summary>
-/// 「从模板创建」映射（FR-E.3）：只组装草稿载荷，知识库占位替换、显式覆盖与序列化口径必须与
+/// 「从模板创建」映射：只组装草稿载荷，知识库占位替换、显式覆盖与序列化口径必须与
 /// 草稿命令的既有解析链路一致。
 /// </summary>
 public class AiAgentTemplateApplierTests : IDisposable

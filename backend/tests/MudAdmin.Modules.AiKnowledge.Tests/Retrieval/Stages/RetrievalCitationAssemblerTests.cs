@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval.Stages;
 
 /// <summary>
-/// 引用装配预算测试：请求级 token 预算优先于全局选项（graph 检索节点按 FR-G.2 显式放大），
+/// 引用装配预算测试：请求级 token 预算优先于全局选项（graph 检索节点按 显式放大），
 /// 保证注入上下文的裁剪口径与节点声明一致。
 /// </summary>
 public sealed class RetrievalCitationAssemblerTests

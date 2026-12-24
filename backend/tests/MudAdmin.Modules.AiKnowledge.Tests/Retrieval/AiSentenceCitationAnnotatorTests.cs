@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 句级引用归因（FR-E.1 / ALG-5）：分句保代码块、短句丢弃、阈值递减、每句上限、
+/// 句级引用归因：分句保代码块、短句丢弃、阈值递减、每句上限、
 /// 显式 marker 优先、超长答案与失败降级。
 /// </summary>
 public sealed class AiSentenceCitationAnnotatorTests

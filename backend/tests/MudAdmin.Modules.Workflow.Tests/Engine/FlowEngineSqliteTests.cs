@@ -186,7 +186,7 @@ services.AddMudAdminStorage(configuration);
         raw.CodeFirst.SyncStructure<FlowFormData>();
         // 待办/抄送通知经 SysMessageService 落消息盒子
         raw.CodeFirst.SyncStructure<SysMessage>();
-        // P7 集成子系统：触发器 / 执行记录 / 连接器
+        // 集成子系统：触发器 / 执行记录 / 连接器
         raw.CodeFirst.SyncStructure<FlowTrigger>();
         raw.CodeFirst.SyncStructure<FlowTriggerRecord>();
         raw.CodeFirst.SyncStructure<FlowTriggerDelivery>();
@@ -202,7 +202,7 @@ services.AddMudAdminStorage(configuration);
             "CREATE UNIQUE INDEX IF NOT EXISTS uk_flow_trigger_delivery_outbox_trigger ON flow_trigger_delivery(outbox_id, trigger_id)");
         // 打印模板（绑定表单版本）
         raw.CodeFirst.SyncStructure<FlowPrintTemplate>();
-        // P9 委托代理
+        // 委托代理
         raw.CodeFirst.SyncStructure<FlowDelegation>();
         raw.CodeFirst.SyncStructure<FlowDelegateLock>();
     }
@@ -342,7 +342,7 @@ services.AddMudAdminStorage(configuration);
             new() { Id = 52, DefinitionId = 2, NowNodeCode = "timer", NowNodeType = 1, NextNodeCode = "end", NextNodeType = 2, SkipType = WorkflowSkipType.Pass }
         }).ExecuteAffrows();
 
-        // 定时启动流程（未发布，由发布用例驱动）：start(TIMER_START R2/PT1M) → apply → approve(106) → end
+        // 定时启动流程（未发布，由发布用例驱动）：start(TIMER_START PT1M) → apply → approve(106) → end
         raw.Insert(new FlowDefinition
         {
             Id = 3,
@@ -1403,7 +1403,7 @@ services.AddMudAdminStorage(configuration);
         var engine = scope.ServiceProvider.GetRequiredService<WorkflowEngine>();
         var publish = scope.ServiceProvider.GetRequiredService<IMediator>();
 
-        // 发布 → 开始节点上的 TIMER_START 生成等待行（无实例，按 FIXED R2 排期）
+        // 发布 → 开始节点上的 TIMER_START 生成等待行（无实例 按 FIXED 排期）
         Assert.True(await publish.Send(new PublishFlowDefinitionCommand(3, new PublishFlowDefinitionBo { ExpectedRevision = "0" }), default));
         var wait = Assert.Single(await fsql.Select<FlowEventWait>()
             .Where(a => a.DefinitionId == 3 && (a.DelFlag == null || a.DelFlag != "1"))
@@ -1451,7 +1451,7 @@ services.AddMudAdminStorage(configuration);
         Assert.Equal(1, advanced.RepeatCount);
         Assert.NotNull(advanced.NextTriggerAt);
 
-        // 第二次到点 → 达到 R2 上限，等待行终结
+        // 第二次到点 → 达到重复上限，等待行终结
         // 计划时间与首轮错开，避免生成相同的业务主键（源端业务键含计划时间，秒级精度）
         advanced.NextTriggerAt = DateTime.UtcNow.AddMinutes(-3);
         Assert.True(await repository.UpdateEventWaitAsync(advanced, default));

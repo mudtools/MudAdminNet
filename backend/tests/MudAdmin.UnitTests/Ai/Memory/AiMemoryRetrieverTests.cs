@@ -15,7 +15,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Memory;
 
 /// <summary>
-/// 记忆召回（docs/需求说明-05-AI.md FR-1）：
+/// 记忆召回（docs/需求说明-05-AI.md）：
 /// 开关/短查询短路、无向量关键词退化、阈值过滤、TopN 与失败降级。
 /// </summary>
 public sealed class AiMemoryRetrieverTests

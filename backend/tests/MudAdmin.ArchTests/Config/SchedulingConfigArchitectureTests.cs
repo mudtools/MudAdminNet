@@ -32,7 +32,7 @@ namespace MudAdmin.ArchTests;
 /// 3) Job 与 Ai 切片不得共享同一执行器（两个执行端会重复触发）。
 /// <para>
 /// 清单上移共享文件后，本门禁必须跟着改读取位置：否则 <c>ReadJobs</c> 读不到任何项，
-/// 三条断言会全部变成空断言的"假绿"（历史教训，见整改方案 v2.0）。
+/// 三条断言会全部变成空断言的"假绿"（历史教训）。
 /// </para>
 /// </summary>
 public sealed class SchedulingConfigArchitectureTests
@@ -193,7 +193,7 @@ public sealed class SchedulingConfigArchitectureTests
             "documentAccessLogCleanup", "workflowRetentionClean",
             // AI 自动运行触发器：策略随任务走，必须对自定义调度开放
             "aiAgentRun",
-            // AI 自动运行记录保留期清理（P3）
+            // AI 自动运行记录保留期清理
             "aiAgentRunClean",
         };
         var missing = expected.Where(name => !open.Contains(name)).ToList();

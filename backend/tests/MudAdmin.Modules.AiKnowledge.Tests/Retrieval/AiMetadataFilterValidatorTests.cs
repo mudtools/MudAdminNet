@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// PRD F5.3：元数据过滤条件的 schema/操作符/枚举取值校验。
+/// 元数据过滤条件的 schema/操作符/枚举取值校验。
 /// 非法条件必须被拒绝并给出明确文案，不允许静默忽略。
 /// </summary>
 public class AiMetadataFilterValidatorTests

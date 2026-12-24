@@ -5,7 +5,7 @@ using MudAdmin.Platform.Scheduling.Persistence;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 调度持久化方言单一来源（P1-5）：配置拼写归一、FreeSql 类型映射、MySQL/SQLite 特例判定共用同一入口。
+/// 调度持久化方言单一来源：配置拼写归一、FreeSql 类型映射、MySQL/SQLite 特例判定共用同一入口。
 /// </summary>
 public sealed class SchedulingDialectsTests
 {

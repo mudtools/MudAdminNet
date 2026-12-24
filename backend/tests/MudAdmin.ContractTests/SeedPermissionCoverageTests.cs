@@ -29,7 +29,7 @@ public sealed class SeedPermissionCoverageTests
     private static readonly string[] McpPermissions =
         ["ai:mcp:query", "ai:mcp:add", "ai:mcp:edit", "ai:mcp:remove", "ai:mcp:probe"];
 
-    /// <summary>模板库（FR-E）：列表/预览/套用共用一个只读权限，写入仍由草稿命令的 ai:agent:* 把关</summary>
+    /// <summary>模板库：列表/预览/套用共用一个只读权限，写入仍由草稿命令的 ai:agent:* 把关</summary>
     private static readonly string[] TemplatePermissions = ["ai:template:list"];
 
     /// <summary>核心种子中全部"按钮"权限码</summary>

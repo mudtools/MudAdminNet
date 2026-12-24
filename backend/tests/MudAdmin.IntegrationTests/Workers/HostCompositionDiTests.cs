@@ -16,7 +16,7 @@ namespace MudAdmin.IntegrationTests.Workers;
 
 /// <summary>
 /// 宿主组合根 DI 契约测试：对 <see cref="ApiCompositionExtensions.AddMudAdminApiComposition"/>
-/// 的产物做构建期全图校验（ValidateOnBuild + ValidateScopes），并断言 P0 治理后的单一有效描述符。
+/// 的产物做构建期全图校验（ValidateOnBuild + ValidateScopes），并断言单一有效描述符。
 /// 不连库（SQLite 临时库 + 关闭自动同步）、不连 Redis；工厂注册端口的解析冒烟单独一条用例。
 /// </summary>
 [Trait("Category", "Component")]
@@ -72,7 +72,7 @@ public class HostCompositionDiTests
     }
 
     /// <summary>
-    /// P0 单一有效描述符：同一服务类型只允许一份注册。重复注册在 TryAdd 语义下后者静默失效，
+    /// 单一有效描述符：同一服务类型只允许一份注册。重复注册在 TryAdd 语义下后者静默失效，
     /// 在 Add 语义下会按注册顺序取最后一个，两类都是难以排查的行为漂移，必须由契约测试钉住。
     /// </summary>
     [Fact]

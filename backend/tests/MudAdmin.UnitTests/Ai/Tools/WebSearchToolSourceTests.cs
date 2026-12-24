@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// <c>web_search</c> / <c>web_fetch</c> 工具源（FR-D.1）：授权页占位、快照裁剪、启用门禁、
+/// <c>web_search</c> / <c>web_fetch</c> 工具源：授权页占位、快照裁剪、启用门禁、
 /// 脱敏截断与不可信内容声明。provider 以 NSubstitute 代替。
 /// </summary>
 public sealed class WebSearchToolSourceTests

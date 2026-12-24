@@ -15,7 +15,7 @@ using NSubstitute.ExceptionExtensions;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// 回归评测服务用例（FR-F.4，S4-3）：生产轨迹转用例、多策略批跑聚合、阈值判定、
+/// 回归评测服务用例：生产轨迹转用例、多策略批跑聚合、阈值判定、
 /// 评判/执行失败的 0 分收敛、总闸拒绝与并发上限。
 /// </summary>
 public class AiEvalServiceTests

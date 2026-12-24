@@ -4,7 +4,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// PRD F5.4：召回测试导出行装配——表头与列数一致、逐列取值正确、空结果可导出。
+/// 召回测试导出行装配——表头与列数一致、逐列取值正确、空结果可导出。
 /// </summary>
 public class AiKnowledgePreviewExporterTests
 {

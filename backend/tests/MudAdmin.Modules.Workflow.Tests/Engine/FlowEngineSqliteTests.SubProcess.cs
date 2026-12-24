@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 子流程（P6）：父节点启动子实例并挂起令牌 → 子实例办结 → 输出映射回写并恢复父流程；
+/// 子流程：父节点启动子实例并挂起令牌 → 子实例办结 → 输出映射回写并恢复父流程；
 /// 父流程作废/删除时级联终止/清理子实例；引用成环与深度上限在保存期与运行期双重拦截。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

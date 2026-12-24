@@ -12,7 +12,7 @@ using MudAdmin.IntegrationTests.Testing;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// 回答反馈真实链路（PRD FR-3/FR-5/FR-6）：临时 SQLite 库 + 本机 Redis 会话 + 完整请求管道。
+/// 回答反馈真实链路：临时 SQLite 库 + 本机 Redis 会话 + 完整请求管道。
 /// 覆盖提交/更新/清空、历史回显（含 Token 与耗时）、越权同语义、服务端校验，以及管理端只读统计明细。
 /// </summary>
 [Trait("Category", "E2E")]
@@ -58,7 +58,7 @@ public sealed class AiFeedbackEndToEndTests(WorkflowE2EHostFactory factory)
             Assert.Equal(200, Code(history));
             var assistant = Turn(history, 2);
             Assert.Equal("good", assistant.GetProperty("feedback").GetProperty("rating").GetString());
-            // FR-5：历史轮次同时回显本轮运行指标，供详情浮层展示
+            //  ：历史轮次同时回显本轮运行指标，供详情浮层展示
             Assert.Equal(80, assistant.GetProperty("inputTokens").GetInt32());
             Assert.Equal(20, assistant.GetProperty("outputTokens").GetInt32());
             Assert.Equal(1500, assistant.GetProperty("durationMs").GetInt32());
@@ -82,7 +82,7 @@ public sealed class AiFeedbackEndToEndTests(WorkflowE2EHostFactory factory)
             Assert.Equal("incorrect|irrelevant", string.Join('|',
                 Feedback(bad).GetProperty("reasonTags").EnumerateArray().Select(node => node.GetString())));
 
-            // 4) 管理端总览与明细（FR-6）：只读、窗口过滤、摘要截断与引用数
+            // 4) 管理端总览与明细：只读、窗口过滤、摘要截断与引用数
             var overview = await GetJson(admin, "/ai/feedback/overview?days=7");
             Assert.Equal(200, Code(overview));
             Assert.True(overview.GetProperty("data").GetProperty("totalAssistantTurns").GetInt64() >= 1);

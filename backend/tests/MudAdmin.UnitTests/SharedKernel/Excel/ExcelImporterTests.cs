@@ -270,7 +270,7 @@ public class ExcelImporterTests
     [Fact]
     public void HSSF公式单元格应读取缓存结果()
     {
-        // HSSF 的 cell.ToString 返回公式文本（"SUM(B2:B3)"），必须按缓存结果读（E12）
+        // HSSF 的 cell.ToString 返回公式文本（"SUM"），必须按缓存结果读
         using var workbook = new NPOI.HSSF.UserModel.HSSFWorkbook();
         var sheet = workbook.CreateSheet("Sheet1");
         var header = sheet.CreateRow(0);

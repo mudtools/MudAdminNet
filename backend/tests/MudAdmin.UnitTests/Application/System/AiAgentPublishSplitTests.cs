@@ -212,7 +212,7 @@ public sealed class AiAgentPublishSplitTests
                 draft: Draft(knowledge: new AiAgentKnowledgeConfig(RetrievalMode: AiRetrievalModes.Agentic))),
             CancellationToken.None);
 
-        // FR-7.3：不阻断发布，但必须提示「有检索工具没资料可查」
+        //  ：不阻断发布，但必须提示「有检索工具没资料可查」
         var issue = Assert.Single(result.Issues);
         Assert.Equal("knowledge_bindings_empty", issue.Code);
         Assert.Equal(AiAgentPublishIssueLevels.Warning, issue.Level);

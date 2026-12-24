@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 真汇聚（P2/P5）回归用例：并行/包容分支必须集齐才展开下游，退回/终止取消作用域，
+/// 真汇聚回归用例：并行/包容分支必须集齐才展开下游，退回/终止取消作用域，
 /// 包容网关未命中的分支不进入期望值；汇聚状态落在 flow_token（作用域令牌 + 到达停放令牌）。
 /// 与主链路用例共用同一套 Sqlite 夹具。
 /// </summary>

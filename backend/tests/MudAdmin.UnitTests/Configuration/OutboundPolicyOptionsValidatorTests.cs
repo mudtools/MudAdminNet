@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Configuration;
 
 /// <summary>
-/// 出站策略启动校验（docs/需求说明-01-系统基础设施.md FR-2.5）：
+/// 出站策略启动校验（docs/需求说明-01-系统基础设施.md）：
 /// 白名单只在 <see cref="OutboundMode.AllowList"/> 下有意义，其余模式带白名单即配置错误。
 /// </summary>
 public sealed class OutboundPolicyOptionsValidatorTests

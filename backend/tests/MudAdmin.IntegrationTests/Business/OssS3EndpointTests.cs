@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.IntegrationTests.Business;
 
 /// <summary>
-/// S3 兼容对象存储**实端点**验证（AWSSDK.S3 对 MinIO 的真实连通性）：
+/// 兼容对象存储**实端点**验证（AWSSDK.S3 对 MinIO 的真实连通性）：
 /// 上传 → 存在性 → 读回 → 预签名直链下载 → 删除，覆盖 checksum 关闭、path-style、私有桶签名三处易踩坑。
 ///
 /// 该用例默认跳过（不访问外网）：需显式提供

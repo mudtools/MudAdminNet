@@ -307,7 +307,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         var reader = new AiKnowledgeContentReader(_fsql, store, knowledgeStore, guard, files,
             Substitute.For<IDocumentDownloadAccessReader>());
 
-        // 治理端（requirePublishedReference=false）跳过已发布约束 → 成功（修复 FIX-01）。
+        // 治理端（requirePublishedReference=false）跳过已发布约束 → 成功（修复）。
         Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, document.Id));
         // 业务端（requirePublishedReference=true）但未被引用 → 拒绝。
         Assert.Null(await reader.GetForUserAsync(1, true, knowledge.Id, document.Id));
@@ -329,7 +329,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         Assert.NotNull(after);
         Assert.Equal(2, after!.Version);
 
-        // 仍用旧版本 1 再次保存 → 并发冲突（修复 FIX-04）。
+        // 仍用旧版本 1 再次保存 → 并发冲突（修复）。
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
             handler.Handle(new SaveAiKnowledgeGrantsCommand(knowledge.Id,
                 new SaveResourceGrantsBo { Version = 1 }), default).AsTask());

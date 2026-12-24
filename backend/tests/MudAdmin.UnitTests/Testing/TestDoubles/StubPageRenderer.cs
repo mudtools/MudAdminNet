@@ -5,7 +5,7 @@ using SkiaSharp;
 namespace MudAdmin.UnitTests.Testing.TestDoubles;
 
 /// <summary>
-/// 渲染桩：对每页产出带几何的固定 PNG（默认 A4），并记录每页渲染次数。
+/// 渲染桩：对每页产出带几何的固定 PNG（默认），并记录每页渲染次数。
 /// 像素尺寸必须与页面几何成比例（默认 1/5 缩放）：否则印章识别换算出的裁剪窗会缩到 1~2 像素被丢弃，用例假失败。
 /// 验证版面/坐标的用例用它；只验证「不渲染」的用例用 <see cref="NoopDocumentPageRenderer"/>。
 /// </summary>
