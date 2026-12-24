@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using MudAdmin.SharedKernel.Utils;
+
 namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
 /// <summary>
@@ -17,10 +19,10 @@ public static partial class WorkflowFormSchemaValidator
     internal const int PatternTimeoutMs = 200;
 
     /// <summary>字段名格式：字母/数字/下划线，且以字母或下划线开头</summary>
-    internal static readonly Regex FieldPattern = GetFieldPattern();
+    internal static readonly Regex FieldPattern = ValidationPatterns.Identifier64();
 
     /// <summary>远程数据源键：只允许后台登记的标识，绝不接受 URL</summary>
-    private static readonly Regex RemoteSourceKeyPattern = GetRemoteSourceKeyPattern();
+    private static readonly Regex RemoteSourceKeyPattern = ValidationPatterns.DashedIdentifier64();
 
     /// <summary>远程选择控件允许的属性（地址/请求头/脚本属性一律拒绝）</summary>
     internal static readonly HashSet<string> RemoteSelectPropKeys = new(StringComparer.Ordinal)
@@ -29,7 +31,7 @@ public static partial class WorkflowFormSchemaValidator
     };
 
     /// <summary>单据编号规则编码格式（与系统域编码规则校验一致）</summary>
-    private static readonly Regex BillRuleCodePattern = GetBillRuleCodePattern();
+    private static readonly Regex BillRuleCodePattern = ValidationPatterns.BillRuleCode();
 
     /// <summary>
     /// 允许的控件/布局类型：取自设计器实际产物类型（见 docs/contracts/workflow-form-controls.json），
@@ -198,10 +200,4 @@ public static partial class WorkflowFormSchemaValidator
         }
     }
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetFieldPattern();
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetRemoteSourceKeyPattern();
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetBillRuleCodePattern();
 }

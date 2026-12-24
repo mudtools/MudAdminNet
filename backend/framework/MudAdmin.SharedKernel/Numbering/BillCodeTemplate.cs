@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.SharedKernel.Numbering;
 
@@ -59,7 +60,7 @@ public sealed partial class BillCodeTemplate
     public static readonly IReadOnlyList<string> SegmentKinds =
         ["literal", "date", "field", "serial", "random", "uuid"];
 
-    private static readonly Regex FieldNamePattern = GetFieldNamePattern();
+    private static readonly Regex FieldNamePattern = ValidationPatterns.Identifier64();
     private static readonly Regex FieldValuePattern = GetFieldValuePattern();
 
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
@@ -625,8 +626,6 @@ public sealed partial class BillCodeTemplate
 
     private static DomainException Error(int index, string message)
         => new($"模板第 {index + 1} 段：{message}");
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetFieldNamePattern();
     [GeneratedRegex("^[A-Za-z0-9_-]+$", RegexOptions.Compiled)]
     private static partial Regex GetFieldValuePattern();
 }

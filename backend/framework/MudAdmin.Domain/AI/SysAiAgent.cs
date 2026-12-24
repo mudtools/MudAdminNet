@@ -22,7 +22,7 @@ public sealed partial class SysAiAgent : ConcurrencyEntity, IAggregateRoot
     /// <summary>可见端串最大长度（admin,biz,app 全集 13 字符，留冗余）</summary>
     public const int MaxVisibleDomainsLength = 32;
 
-    private static readonly Regex KeyPattern = GetKeyPattern();
+    private static readonly Regex KeyPattern = ValidationPatterns.AiAssetKey();
 
     /// <summary>支持的端取值（取值见 SharedKernel AiAgentDomains；新增端必须同步 SysMenuDomains 与客户端种子）</summary>
     public static IReadOnlySet<string> SupportedDomains { get; } =
@@ -230,7 +230,4 @@ public sealed partial class SysAiAgent : ConcurrencyEntity, IAggregateRoot
             ? value
             : throw new DomainException("智能体状态只支持 0（启用）或 1（停用）");
     }
-
-    [GeneratedRegex("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled)]
-    private static partial Regex GetKeyPattern();
 }

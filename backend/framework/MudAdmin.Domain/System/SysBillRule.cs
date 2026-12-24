@@ -28,7 +28,7 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
     /// <summary>备注长度上限</summary>
     public const int MaxRemarkLength = 500;
 
-    private static readonly Regex CodePattern = GetCodePatternRegex();
+    private static readonly Regex CodePattern = ValidationPatterns.BillRuleCode();
 
     /// <summary>规则主键</summary>
     public long Id { get; set; }
@@ -271,7 +271,4 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
         }
         return normalized;
     }
-
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetCodePatternRegex();
 }

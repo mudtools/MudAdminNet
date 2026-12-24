@@ -9,6 +9,7 @@ using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.AiOrchestration.Compile;
 
@@ -44,8 +45,7 @@ public sealed partial class AiWorkflowCompiler(
             AiNodeTypes.Message, AiNodeTypes.Approval, AiNodeTypes.UserFillUp
         };
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
-    private static partial Regex NodeIdPattern();
+    private static readonly Regex NodeIdPattern = ValidationPatterns.Identifier64();
 
     private readonly IAiNodeComponentRegistry _components = components ?? throw new ArgumentNullException(nameof(components));
 
@@ -130,7 +130,7 @@ public sealed partial class AiWorkflowCompiler(
                 continue;
             }
 
-            if (!NodeIdPattern().IsMatch(node.NodeId))
+            if (!NodeIdPattern.IsMatch(node.NodeId))
             {
                 issues.Add(Issue(node.NodeId, "nodeId", AiWorkflowCompileCodes.NodeIdMalformed,
                     $"nodeId 非法：{node.NodeId}（须为字母/下划线开头的 1~64 位标识）"));

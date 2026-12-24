@@ -31,7 +31,7 @@ public sealed partial class ChunkEnhancer(
     private const int MaxSummaryChars = 512;
 
     private static readonly Regex KeywordSeparators = GetKeywordSeparators();
-    private static readonly Regex QuestionNumberPrefix = GetQuestionNumberPrefix();
+    private static readonly Regex QuestionNumberPrefix = QuestionTextPatterns.NumberPrefix();
 
     public async Task<AiKnowledgeChunkEnhanceResult> EnhanceAsync(AiKnowledgeChunkEnhanceRequest request,
         CancellationToken ct = default)
@@ -332,6 +332,4 @@ Summarize a given piece of text content into ONE concise sentence.
 
     [GeneratedRegex(@"[,，;；、\r\n]+", RegexOptions.Compiled)]
     private static partial Regex GetKeywordSeparators();
-    [GeneratedRegex(@"^\d+[\.、:：\)]\s*", RegexOptions.Compiled)]
-    private static partial Regex GetQuestionNumberPrefix();
 }

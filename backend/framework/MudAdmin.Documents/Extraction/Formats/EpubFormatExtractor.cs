@@ -195,7 +195,7 @@ internal sealed partial class EpubFormatExtractor : IDocumentFormatExtractor
         var position = 0;
         while (position < html.Length)
         {
-            var match = TagRegex().Match(html, position);
+            var match = HtmlTagStripPatterns.AnyTag().Match(html, position);
             if (!match.Success)
             {
                 buffer.Append(DecodeHtml(html[position..]));
@@ -299,9 +299,6 @@ internal sealed partial class EpubFormatExtractor : IDocumentFormatExtractor
         }
         return WebUtility.HtmlDecode(text);
     }
-
-    [GeneratedRegex(@"(?s)<[^>]+>")]
-    private static partial Regex TagRegex();
 
     [GeneratedRegex(@"(?i)^<(p|div|li|tr|table|ul|ol|blockquote|pre|section|article|br|dd|dt)\b[^>]*/?>$")]
     private static partial Regex BlockBoundaryRegex();

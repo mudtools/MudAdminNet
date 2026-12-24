@@ -560,6 +560,7 @@ public sealed class GodClassArchitectureTests
         ["ExternalDocumentParser"] = 200,
         ["ExternalDocumentResponseMapper"] = 237,
         ["MimeMessageParser"] = 453,
+        ["HtmlTagStripPatterns"] = 12,
         ["MsgPropertyReader"] = 154,
         ["OleCompoundFile"] = 259,
         ["MediaRefExtractor"] = 130,

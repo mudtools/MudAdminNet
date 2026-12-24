@@ -179,7 +179,7 @@ public sealed partial class AiQuestionRecommender(
         }
 
         var value = candidate.Trim().Trim('"', '\'', '“', '”', '‘', '’', '-', '*', ' ');
-        value = Regex.Replace(value, @"^\d+[\.、:：\)]\s*", string.Empty);
+        value = QuestionTextPatterns.NumberPrefix().Replace(value, string.Empty);
         return value.Trim();
     }
 
