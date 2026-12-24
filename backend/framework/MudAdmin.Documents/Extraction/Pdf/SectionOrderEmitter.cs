@@ -33,22 +33,28 @@ internal static class SectionOrderEmitter
     private static bool EmitStructured(RegionAssemblyContext ctx, RegionAssemblyDraft draft,
         int index, DocumentLayoutRegion region)
     {
+        var section = ResolveStructuredSection(draft, index);
+        if (section is null)
+        {
+            return false;
+        }
+        draft.Add(PdfRegionAssembler.WithOutputPoint(section, region, ctx.Normalized),
+            PdfRegionAssembler.SpansInRegion(ctx.Spans, region));
+        return true;
+    }
+
+    /// <summary>同一区域同时命中多类预置段时按表格 → 印章 → 图注合并取先者。</summary>
+    private static DocumentSection? ResolveStructuredSection(RegionAssemblyDraft draft, int index)
+    {
         if (draft.TableSections.TryGetValue(index, out var tableSection))
         {
-            draft.Sections.Add(PdfRegionAssembler.WithOutputPoint(tableSection, region, ctx.Normalized));
-            return true;
+            return tableSection;
         }
         if (draft.SealSections.TryGetValue(index, out var sealSection))
         {
-            draft.Sections.Add(PdfRegionAssembler.WithOutputPoint(sealSection, region, ctx.Normalized));
-            return true;
+            return sealSection;
         }
-        if (draft.FigureMerges.TryGetValue(index, out var merged))
-        {
-            draft.Sections.Add(PdfRegionAssembler.WithOutputPoint(merged, region, ctx.Normalized));
-            return true;
-        }
-        return false;
+        return draft.FigureMerges.GetValueOrDefault(index);
     }
 
     private static void EmitByKind(RegionAssemblyContext ctx, RegionAssemblyDraft draft,
@@ -129,10 +135,7 @@ internal static class SectionOrderEmitter
     private static void EmitTitle(RegionAssemblyContext ctx, RegionAssemblyDraft draft,
         DocumentLayoutRegion region, string text, IReadOnlyList<TextSpan> inside)
     {
-        if (text.Length == 0)
-        {
-            return;
-        }
+        if (text.Length == 0) return;
         var heading = PdfRegionAssembler.FirstLine(text);
         var level = HeadingGuards.TryInferLevel(heading)
                                 ?? LayoutLabelMapper.TitleLevel(region.RawLabel);
@@ -143,10 +146,7 @@ internal static class SectionOrderEmitter
     private static void EmitBody(RegionAssemblyContext ctx, RegionAssemblyDraft draft,
         DocumentLayoutRegion region, string text, IReadOnlyList<TextSpan> inside)
     {
-        if (text.Length == 0)
-        {
-            return;
-        }
+        if (text.Length == 0) return;
         Append(ctx, draft, new DocumentSection(text, Page: ctx.PageNumber,
             Kind: PdfRegionAssembler.ToSectionKind(region.Kind)), region, inside);
     }
@@ -154,8 +154,8 @@ internal static class SectionOrderEmitter
     private static void Append(RegionAssemblyContext ctx, RegionAssemblyDraft draft,
         DocumentSection section, DocumentLayoutRegion region, IReadOnlyList<TextSpan> inside)
     {
-        draft.Sections.Add(PdfRegionAssembler.WithOutputPoint(
-            PdfRegionAssembler.WithConfidence(section, inside), region, ctx.Normalized));
+        draft.Add(PdfRegionAssembler.WithOutputPoint(
+            PdfRegionAssembler.WithConfidence(section, inside), region, ctx.Normalized), inside);
     }
 
     private static void EmitOrphans(RegionAssemblyContext ctx, RegionAssemblyDraft draft)
@@ -177,8 +177,8 @@ internal static class SectionOrderEmitter
         }
 
         var point = PdfRegionAssembler.ToOutput(orphanSpans[0], ctx.Normalized);
-        draft.Sections.Add(PdfRegionAssembler.WithConfidence(new DocumentSection(orphanText, Page: ctx.PageNumber,
-            Top: point.Top, Left: point.Left), orphanSpans));
+        draft.Add(PdfRegionAssembler.WithConfidence(new DocumentSection(orphanText, Page: ctx.PageNumber,
+            Top: point.Top, Left: point.Left), orphanSpans), orphanSpans);
     }
 
     /// <summary>

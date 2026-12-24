@@ -155,16 +155,16 @@ internal static partial class MimeMessageParser
     }
 
     private static readonly Regex ScriptAndStyleBlock =
-        new(@"(?is)<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>", RegexOptions.Compiled);
+        GetScriptAndStyleBlock();
 
-    private static readonly Regex Comment = new(@"(?s)<!--.*?-->", RegexOptions.Compiled);
+    private static readonly Regex Comment = GetComment();
 
-    private static readonly Regex BreakTag = new(@"(?i)<br\s*/?>", RegexOptions.Compiled);
+    private static readonly Regex BreakTag = GetBreakTag();
 
     private static readonly Regex BlockCloseTag =
-        new(@"(?i)</(p|div|h[1-6]|tr|li|ul|ol|table|blockquote|pre|section|article)>", RegexOptions.Compiled);
+        GetBlockCloseTag();
 
-    private static readonly Regex StandaloneTag = new(@"(?s)<[^>]+>", RegexOptions.Compiled);
+    private static readonly Regex StandaloneTag = GetStandaloneTag();
 
     private static bool IsTokenChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or '.';
 
@@ -509,4 +509,15 @@ internal static partial class MimeMessageParser
         }
         return true;
     }
+
+    [GeneratedRegex(@"(?is)<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetScriptAndStyleBlock();
+    [GeneratedRegex(@"(?s)<!--.*?-->", RegexOptions.Compiled)]
+    private static partial Regex GetComment();
+    [GeneratedRegex(@"(?i)<br\s*/?>", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetBreakTag();
+    [GeneratedRegex(@"(?i)</(p|div|h[1-6]|tr|li|ul|ol|table|blockquote|pre|section|article)>", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetBlockCloseTag();
+    [GeneratedRegex(@"(?s)<[^>]+>", RegexOptions.Compiled)]
+    private static partial Regex GetStandaloneTag();
 }

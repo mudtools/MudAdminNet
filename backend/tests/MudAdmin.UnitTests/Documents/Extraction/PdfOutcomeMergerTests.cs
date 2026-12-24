@@ -83,6 +83,46 @@ public sealed class PdfOutcomeMergerTests
         Assert.Equal(DocumentOcrFailureKind.BudgetExhausted, result.OcrFailureKind);
     }
 
+    [Fact]
+    public void 行快照应随归并结果返回且与段下标对应()
+    {
+        using var overflow = new CancellationTokenSource();
+        var outcome = Outcome(1, "一页文本") with
+        {
+            Lines = new PdfSectionLines.PdfPageLineData(
+                new DocumentPageGeometry(1, 100, 200),
+                [new List<DocumentLineBox> { new("一页文本", 0, 0, 10, 10, null) }])
+        };
+        var run = new PdfPipelineRun([outcome], [1], false);
+
+        var result = Merge(run, overflow);
+
+        var snapshot = result.LineSnapshot;
+        Assert.NotNull(snapshot);
+        Assert.Equal(1, snapshot.PageCount);
+        var group = Assert.Single(snapshot.SectionGroups);
+        Assert.Equal(0, group.GroupIndex);
+        Assert.Equal("一页文本", Assert.Single(group.Lines).Text);
+    }
+
+    [Fact]
+    public void 字符截断时不应放行快照()
+    {
+        using var overflow = new CancellationTokenSource();
+        var outcome = Outcome(1, "第一页内容") with
+        {
+            Lines = new PdfSectionLines.PdfPageLineData(
+                new DocumentPageGeometry(1, 100, 200),
+                [new List<DocumentLineBox> { new("第一页内容", 0, 0, 10, 10, null) }])
+        };
+        var run = new PdfPipelineRun([outcome], [1], false);
+
+        var result = Merge(run, overflow, maxChars: 3);
+
+        Assert.True(result.Truncated);
+        Assert.Null(result.LineSnapshot);
+    }
+
     private static DocumentTextResult Merge(PdfPipelineRun run, CancellationTokenSource overflow,
         int maxChars = 10_000, bool engineAvailable = true, int maxPdfPages = 10)
     {

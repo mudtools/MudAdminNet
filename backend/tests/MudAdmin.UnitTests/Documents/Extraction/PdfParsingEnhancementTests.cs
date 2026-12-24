@@ -132,6 +132,21 @@ public sealed class PdfParsingEnhancementTests
         Assert.Equal(120, section.Top);
     }
 
+    [Theory]
+    [InlineData(700, 100, 200, 80, 60)]
+    [InlineData(700, 100, 80, 200, 60)]
+    [InlineData(700, 200, 100, 80, 60)]
+    [InlineData(700, 200, 80, 100, 60)]
+    public void 文字层框换算应把旋转文字的颠倒边归一为正宽高(
+        double pageHeight, double left, double top, double right, double bottom)
+    {
+        var box = PdfTextLines.ToDisplayBox(pageHeight, left, top, right, bottom);
+
+        Assert.Equal(Math.Min(left, right), box.Left);
+        Assert.Equal(Math.Max(left, right), box.Right);
+        Assert.True(box.Top < box.Bottom);
+    }
+
     [Fact]
     public async Task 无版面时页眉页脚不会丢正文()
     {
@@ -242,6 +257,53 @@ public sealed class PdfParsingEnhancementTests
 
         var nonAdjacent = new List<DocumentSection> { TableSection(1, "1\t2"), TableSection(3, "5\t6") };
         Assert.Equal(2, CrossPageSectionMerger.Merge(nonAdjacent).Count);
+    }
+
+    [Fact]
+    public void 跨页表格合并应同步合并行框组()
+    {
+        var sections = new List<DocumentSection> { TableSection(1, "1\t2"), TableSection(2, "3\t4") };
+        var groups = new List<IReadOnlyList<DocumentLineBox>>
+        {
+            new List<DocumentLineBox> { new("A", 0, 0, 10, 10, null), new("1", 0, 20, 10, 30, null) },
+            new List<DocumentLineBox> { new("A", 0, 0, 10, 10, null), new("3", 0, 20, 10, 30, null) }
+        };
+
+        var merged = CrossPageSectionMerger.Merge(sections, groups);
+
+        Assert.Single(merged.Sections);
+        Assert.Equal(["A", "1", "A", "3"], Assert.Single(merged.LineGroups).Select(line => line.Text));
+    }
+
+    [Fact]
+    public void 跨页段落合并应同步合并行框组()
+    {
+        var sections = new List<DocumentSection>
+        {
+            new("第一页末尾没有标点符号", Page: 1),
+            new("续接的第二页内容", Page: 2)
+        };
+        var groups = new List<IReadOnlyList<DocumentLineBox>>
+        {
+            new List<DocumentLineBox> { new("甲", 0, 0, 5, 5, null) },
+            new List<DocumentLineBox> { new("乙", 0, 0, 5, 5, null) }
+        };
+
+        var merged = CrossPageSectionMerger.Merge(sections, groups);
+
+        Assert.Single(merged.Sections);
+        Assert.Equal(["甲", "乙"], Assert.Single(merged.LineGroups).Select(line => line.Text));
+    }
+
+    [Fact]
+    public void 未提供行框组时按段数补空组()
+    {
+        var sections = new List<DocumentSection> { TableSection(1, "1\t2"), TableSection(2, "3\t4") };
+
+        var merged = CrossPageSectionMerger.Merge(sections, null);
+
+        Assert.Single(merged.Sections);
+        Assert.Empty(Assert.Single(merged.LineGroups));
     }
 
     private static DocumentSection TableSection(int page, string row)

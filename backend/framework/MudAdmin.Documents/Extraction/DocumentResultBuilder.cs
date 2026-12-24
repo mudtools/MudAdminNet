@@ -49,6 +49,7 @@ internal static class DocumentResultBuilder
 
         if (full.Length > limits.MaxChars)
         {
+            // 字符截断后结构不再与正文对应，行快照必须置空，避免前端拿到错位框
             var truncatedText = full[..limits.MaxChars];
             return DocumentTextResult.Ok(truncatedText, [new DocumentSection(truncatedText)], truncated: true);
         }

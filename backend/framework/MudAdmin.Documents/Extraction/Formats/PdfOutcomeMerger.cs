@@ -17,6 +17,8 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         var pageNumbers = Enumerable.Range(1, pipelineRun.Outcomes.Length).ToList();
         var run = new PdfPageRun();
         var sections = new List<DocumentSection>();
+        var pages = new List<DocumentPageGeometry>();
+        var lineGroups = new List<IReadOnlyList<DocumentLineBox>>();
         // 只承载字符截断止损；页数上限标记由最终结果表达式单独引用，不能短路归并
         var truncated = false;
         var budgetSkipped = 0;
@@ -37,7 +39,12 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             run.Merge(outcome);
             budgetSkipped += outcome.BudgetSkipped;
             sections.AddRange(outcome.Sections);
-            producedChars += CharsOf(outcome.Sections);
+            if (outcome.Lines?.Geometry is not null)
+            {
+                pages.Add(outcome.Lines.Geometry);
+            }
+            lineGroups.AddRange(PdfSectionLines.FromPageOutcome(outcome));
+            producedChars += outcome.Sections.Sum(section => section.Text.Length);
             if (producedChars > limits.MaxChars)
             {
                 truncated = true;
@@ -49,20 +56,14 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         // 渲染/识别失败、没有文字层也没有可解内嵌位图，都归入此列，
         // 由消费方决定是否补一次视觉模型转录（不能只统计“产出了空片段”的页，
         // 否则预算跳过的页会静默消失，扫描件看起来像“只有 1 页不可读”）。
-        var readablePages = sections
-            .Where(section => !string.IsNullOrWhiteSpace(section.Text))
-            .Select(section => section.Page ?? 0)
-            .Where(page => page > 0)
-            .ToHashSet();
-        var unreadable = pageNumbers
-            .Where(page => !readablePages.Contains(page))
-            .ToList();
+        var unreadable = PdfReadablePageStats.Unreadable(sections, pageNumbers);
         var distinctOcrPages = run.OcrPages.Order().ToList();
 
-        // 跨页元素合并：只让 Body 参与段落续接、Table 参与表头续接
+        // 跨页元素合并：只让 Body 参与段落续接、Table 参与表头续接；行框组同步合并，保持与段下标一一对应
         if (sections.Count > 1)
         {
-            sections = [.. CrossPageSectionMerger.Merge(sections)];
+            var merged = CrossPageSectionMerger.Merge(sections, lineGroups);
+            sections = [.. merged.Sections]; lineGroups = [.. merged.LineGroups];
         }
 
         if (logger.IsEnabled(LogLevel.Information))
@@ -87,7 +88,7 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             };
         }
 
-        var result = DocumentResultBuilder.BuildFromSections(sections, limits);
+        var result = DocumentResultBuilder.BuildFromSections(sections, limits) with { LineSnapshot = truncated ? null : PdfSectionLines.BuildSnapshot(sections, pages, lineGroups) };
         return result with
         {
             Truncated = pipelineRun.PageCountTruncated || truncated || result.Truncated,
@@ -99,9 +100,6 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             Diagnostics = run.ToDiagnostics(limits),
         };
     }
-
-    private static int CharsOf(IReadOnlyList<DocumentSection> sections)
-        => sections.Sum(section => section.Text.Length);
 
     private int ElapsedMs(long start) => checked((int)timeProvider.GetElapsedTime(start).TotalMilliseconds);
 
