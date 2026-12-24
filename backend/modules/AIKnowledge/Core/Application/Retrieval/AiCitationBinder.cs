@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
@@ -28,7 +29,7 @@ public sealed partial class AiCitationBinder(
     /// <summary>答案中的注入片段标记；与 prompt 规范中的 <c>[ID:n]</c> 一一对应。</summary>
     private static readonly Regex MarkerRegex = GetMarkerRegex();
 
-    private static readonly Regex BareMarkerRegex = GetBareMarkerRegex();
+    private static readonly Regex BareMarkerRegex = ValidationPatterns.BareCitationMarker();
 
     /// <summary>抽取答案中出现的全部片段序号：按首次出现去重、保持出现顺序（含越界值，重写时删除）。</summary>
     public static IReadOnlyList<int> ExtractCitedIds(string answer)
@@ -168,6 +169,4 @@ public sealed partial class AiCitationBinder(
 
     [GeneratedRegex(@"\[ID:(\d{1,9})\]", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex GetMarkerRegex();
-    [GeneratedRegex(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex GetBareMarkerRegex();
 }

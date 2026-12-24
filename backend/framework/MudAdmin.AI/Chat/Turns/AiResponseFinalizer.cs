@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -19,7 +20,7 @@ internal sealed partial class AiResponseFinalizer(
     IEnumerable<IAiSentenceCitationAnnotator> sentenceAnnotators,
     IEnumerable<IAiClaimFilter> claimFilters) : IAiResponseFinalizer
 {
-    private static readonly Regex BareCitationRegex = GetBareCitationRegex();
+    private static readonly Regex BareCitationRegex = ValidationPatterns.BareCitationMarker();
 
     /// <summary>完整文本掩码（用户输入、非流式回答、无命中回复等）。</summary>
     public Task<string> MaskAsync(string content, CancellationToken ct)
@@ -209,7 +210,4 @@ internal sealed partial class AiResponseFinalizer(
             Message = "Claim Filter 失败，按原文进入句级归因")]
         public static partial void LogClaimFilterFailed(ILogger logger, Exception exception);
     }
-
-    [GeneratedRegex(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
-    private static partial Regex GetBareCitationRegex();
 }
