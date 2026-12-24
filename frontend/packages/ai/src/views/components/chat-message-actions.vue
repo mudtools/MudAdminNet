@@ -101,9 +101,7 @@ function setMoreRef(el: unknown) {
 
 function setMenuRef(el: unknown) {
   const target = el as
-    | { $el?: HTMLElement | undefined }
-    | HTMLElement
-    | undefined;
+    HTMLElement | undefined | { $el?: HTMLElement | undefined };
   const node = target && '$el' in target ? target.$el : target;
   menuRef.value = node instanceof HTMLElement ? node : undefined;
 }

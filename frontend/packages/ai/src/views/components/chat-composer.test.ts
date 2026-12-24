@@ -1,9 +1,12 @@
 import { shallowMount } from '@vue/test-utils';
+
 import { describe, expect, it } from 'vitest';
 
 import ChatComposer from './chat-composer.vue';
 
-function mountComposer(props: Partial<{ streaming: boolean; modelValue: string }> = {}) {
+function mountComposer(
+  props: Partial<{ modelValue: string; streaming: boolean }> = {},
+) {
   return shallowMount(ChatComposer, {
     props: {
       attachmentEnabled: true,

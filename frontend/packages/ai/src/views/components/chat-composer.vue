@@ -182,17 +182,17 @@ defineExpose({ focus });
 <style scoped>
 .action-btn {
   display: inline-flex;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   height: 40px;
   padding: 0 20px;
-  border-radius: 12px;
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
   user-select: none;
+  border-radius: 12px;
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,
@@ -207,21 +207,21 @@ defineExpose({ focus });
 }
 
 .send-btn {
-  border: 1px solid transparent;
+  color: var(--ant-color-text-light-solid, #fff);
   background: linear-gradient(
     135deg,
     var(--ant-color-primary) 0%,
     var(--ant-color-primary-active) 100%
   );
-  color: var(--ant-color-text-light-solid, #fff);
+  border: 1px solid transparent;
   box-shadow: 0 6px 16px -6px
     color-mix(in srgb, var(--ant-color-primary) 50%, transparent);
 }
 
 .send-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
   box-shadow: 0 10px 22px -8px
     color-mix(in srgb, var(--ant-color-primary) 62%, transparent);
+  transform: translateY(-1px);
 }
 
 .send-btn:active:not(:disabled) {
@@ -229,10 +229,10 @@ defineExpose({ focus });
 }
 
 .send-btn:disabled {
-  background: var(--ant-color-fill-secondary);
   color: var(--ant-color-text-quaternary);
-  box-shadow: none;
   cursor: not-allowed;
+  background: var(--ant-color-fill-secondary);
+  box-shadow: none;
 }
 
 .send-icon {
@@ -244,35 +244,35 @@ defineExpose({ focus });
 }
 
 .send-shortcut {
-  margin-left: 2px;
   padding: 2px 6px;
-  border-radius: 6px;
-  border: 1px solid rgb(255 255 255 / 30%);
-  background: rgb(255 255 255 / 18%);
-  color: inherit;
+  margin-left: 2px;
   font-family: inherit;
   font-size: 11px;
   font-weight: 400;
   line-height: 1.2;
+  color: inherit;
+  background: rgb(255 255 255 / 18%);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 6px;
 }
 
 .send-btn:disabled .send-shortcut {
-  border-color: var(--ant-color-border);
   background: transparent;
+  border-color: var(--ant-color-border);
 }
 
 .stop-btn {
-  border: 1px solid var(--ant-color-error-border);
-  background: var(--ant-color-error-bg);
   color: var(--ant-color-error-text);
+  background: var(--ant-color-error-bg);
+  border: 1px solid var(--ant-color-error-border);
   box-shadow: 0 4px 12px -6px
     color-mix(in srgb, var(--ant-color-error) 40%, transparent);
 }
 
 .stop-btn:hover {
-  border-color: var(--ant-color-error);
-  background: var(--ant-color-error);
   color: var(--ant-color-text-light-solid, #fff);
+  background: var(--ant-color-error);
+  border-color: var(--ant-color-error);
   box-shadow: 0 8px 20px -6px
     color-mix(in srgb, var(--ant-color-error) 55%, transparent);
   transform: translateY(-1px);
@@ -296,11 +296,11 @@ defineExpose({ focus });
 }
 
 .stop-indicator::before {
-  content: '';
   position: absolute;
   inset: 0;
-  border-radius: 4px;
+  content: '';
   background: var(--ant-color-error);
+  border-radius: 4px;
   animation: stop-pulse 1.8s ease-out infinite;
 }
 
@@ -308,8 +308,8 @@ defineExpose({ focus });
   position: relative;
   width: 10px;
   height: 10px;
-  border-radius: 2px;
   background: var(--ant-color-error);
+  border-radius: 2px;
   transition: background-color 0.2s ease;
 }
 
@@ -327,18 +327,18 @@ defineExpose({ focus });
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  border: 1px solid var(--ant-color-border-secondary);
-  background: var(--ant-color-bg-container);
   color: var(--ant-color-text-secondary);
   cursor: pointer;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 12px;
   transition: all 0.2s ease;
 }
 
 .attach-btn:hover:not(:disabled) {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
   color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
 }
 
 .attach-btn:disabled {
@@ -351,6 +351,7 @@ defineExpose({ focus });
     opacity: 0.45;
     transform: scale(1);
   }
+
   100% {
     opacity: 0;
     transform: scale(1.9);

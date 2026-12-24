@@ -190,9 +190,8 @@ function proofreadStatusOf(row: AiKnowledgeDocument) {
             </button>
             <span
               v-if="proofreadStatusOf(row)"
-              class="shrink-0 text-[11px]" :class="[
-                proofreadStatusOf(row)?.className,
-              ]"
+              class="shrink-0 text-[11px]"
+              :class="[proofreadStatusOf(row)?.className]"
             >
               {{ $t(proofreadStatusOf(row)!.key) }}
             </span>
