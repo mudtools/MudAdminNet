@@ -14,9 +14,11 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Compile;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Install;
@@ -69,6 +71,7 @@ public static class AiKnowledgeModule
         services.TryAddSingleton<IMediaRefExtractor, NullMediaRefExtractor>();
         services.AddScoped<IndexDocumentPreparer>();
         services.AddScoped<IndexChunkBuilder>();
+        services.AddScoped<IndexCompileStage>();
         services.AddScoped<IndexEnrichmentPipeline>();
         services.AddScoped<IndexEmbeddingService>();
         services.AddScoped<IndexVectorPublisher>();
@@ -95,6 +98,15 @@ services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<AiKnowledgeQueryScope>();
         // 索引请求通道为单例：通知处理器入队、派发服务消费，跨作用域共享同一进程内通道。
         services.AddSingleton<AiKnowledgeIndexRequestChannel>();
+        // 编译请求通道同为单例：索引完成钩子与管理端重编入队、编译派发服务消费。
+        services.AddSingleton<AiKnowledgeCompileRequestChannel>();
+        services.AddScoped<IAiKnowledgeCompileStore, AiKnowledgeCompileStore>();
+        services.AddScoped<StructureTreeBuilder>();
+        services.AddScoped<PageIndexBuilder>();
+        services.AddScoped<WikiSummarizer>();
+        services.AddScoped<AiKnowledgeCompileExecutor>();
+        services.AddScoped<IKnowledgeStructureReader, KnowledgeStructureReader>();
+        services.AddScoped<IAiKnowledgeCompiler, AiKnowledgeCompiler>();
         services.AddScoped<AiKnowledgeVectorOutboxWriter>();
         services.AddScoped<IAiKnowledgeStore, AiKnowledgeStore>();
         services.AddScoped<IAiKnowledgeDocumentStore, AiKnowledgeDocumentStore>();

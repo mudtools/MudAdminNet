@@ -138,7 +138,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public const string ListDocumentsToolName = AiRetrievalToolNames.ListDocuments;
 
     /// <summary>工具名：读取知识文档大纲</summary>
-    public const string GetDocumentOutlineToolName = AiRetrievalToolNames.GetDocumentOutline;
+    public const string NavigateTreeToolName = AiRetrievalToolNames.NavigateTree;
 
     public const string WebSearchToolName = AiInformationToolNames.WebSearch;
     public const string WebFetchToolName = AiInformationToolNames.WebFetch;

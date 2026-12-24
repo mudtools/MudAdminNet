@@ -156,6 +156,9 @@
     "AiKnowledgeController.Chunks": [
       "ai:knowledge:read"
     ],
+    "AiKnowledgeController.CompileHealth": [
+      "ai:knowledge:document:list"
+    ],
     "AiKnowledgeController.Content": [
       "ai:knowledge:read"
     ],
@@ -198,6 +201,12 @@
     ],
     "AiKnowledgeController.PreviewTargets": [
       "ai:knowledge:query"
+    ],
+    "AiKnowledgeController.Recompile": [
+      "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeController.RecompileDocument": [
+      "ai:knowledge:document:reprocess"
     ],
     "AiKnowledgeController.References": [
       "ai:knowledge:reference:list"

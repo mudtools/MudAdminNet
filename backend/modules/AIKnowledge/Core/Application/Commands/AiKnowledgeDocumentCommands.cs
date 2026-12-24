@@ -156,6 +156,7 @@ public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long Doc
 
 public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeDocumentStore documentStore,
+    IAiKnowledgeCompileStore compileStore,
     IAiKnowledgeAccessGuard accessGuard,
     IKnowledgeFileStore fileStore,
     ILogger<DeleteAiKnowledgeDocumentCommandHandler> logger)
@@ -170,6 +171,18 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
             return false;
         }
         var deleted = await documentStore.DeleteDocumentAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+        // 编译产物是文档的只读派生物、无独立生命周期：文档删除即随之清理（失败不改变删除结果）。
+        if (deleted)
+        {
+            try
+            {
+                await compileStore.PurgeAsync(command.KnowledgeId, command.DocumentId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogCompilePurgeFailed(logger, ex, command.KnowledgeId, command.DocumentId);
+            }
+        }
         // 直传文档（SourceDocumentId 为 NULL）的 OSS 归知识库独占，删除文档时一并清理；
         // 文档中心导入的文件由文档中心持有 OSS，不能在这里删。
         // 知识直传文件不经文档中心上传，键没有 private/document-library 前缀，
@@ -211,6 +224,11 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
         [LoggerMessage(Level = LogLevel.Warning, Message = "删除知识文档 {DocumentId} 的 OSS {OssId} 失败，已保留待人工清理")]
         public static partial void LogDocumentOssCleanupFailed(ILogger logger, Exception exception, long documentId,
             long ossId);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "删除知识文档 {DocumentId} 后清理编译产物失败（不影响删除结果）")]
+        public static partial void LogCompilePurgeFailed(ILogger logger, Exception exception, long knowledgeId,
+            long documentId);
     }
 }
 
@@ -281,7 +299,8 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
             AiKnowledgeChunk.Create(document.Id, document.KnowledgeId, chunk.ChunkNo, chunk.Content,
                 chunk.TokenCount, System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
+                chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
                 pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray(),
@@ -310,7 +329,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.Content, chunk.TokenCount,
                 System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vector.Span).ToArray(),
                 command.Target.Generation, command.Target.TargetId,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
+                chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
                 pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray();

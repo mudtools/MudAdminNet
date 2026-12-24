@@ -44,6 +44,7 @@ internal static partial class PresentationChunker
                             StartPosition = region.Start,
                             EndPosition = region.Start,
                             Heading = region.Heading,
+                            HeadingLevel = region.HeadingLevel,
                             Page = region.Page,
                             SemanticDescription = region.SemanticDescription,
                             RegionLabel = region.RegionLabel
@@ -73,6 +74,7 @@ internal static partial class PresentationChunker
                     StartPosition = region.Start + chunk.StartPosition,
                     EndPosition = region.Start + chunk.EndPosition,
                     Heading = region.Heading,
+                    HeadingLevel = region.HeadingLevel,
                     Page = region.Page,
                     SemanticDescription = region.SemanticDescription,
                     RegionLabel = region.RegionLabel

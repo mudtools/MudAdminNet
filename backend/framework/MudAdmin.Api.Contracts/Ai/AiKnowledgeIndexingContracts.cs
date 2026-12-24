@@ -10,6 +10,7 @@ public sealed record AiKnowledgeIndexChunk(
     int StartPosition = 0,
     int EndPosition = 0,
     string? Heading = null,
+    int? HeadingLevel = null,
     int? Page = null,
     double? Top = null,
     double? Left = null,

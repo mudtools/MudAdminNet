@@ -81,6 +81,7 @@ public sealed class HierarchicalMergerChunkingStrategy : IChunkingStrategy
                     StartPosition = start,
                     EndPosition = end,
                     Heading = region.Heading,
+                    HeadingLevel = region.HeadingLevel,
                     Page = region.Page,
                     SemanticDescription = region.SemanticDescription,
                     RegionLabel = region.RegionLabel

@@ -91,6 +91,12 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>所属标题（P2 结构化解析前为空）。</summary>
     public string? Heading { get; set; }
 
+    /// <summary>
+    /// 所属标题层级（1 起，对齐抽取契约 <c>DocumentSection.HeadingLevel</c>）；
+    /// 编译期结构树据此还原“章—节—小节”层级，无层级信息时为空。
+    /// </summary>
+    public int? HeadingLevel { get; set; }
+
     /// <summary>所属页码（分页格式；无分页概念时为空）。</summary>
     public int? Page { get; set; }
 
@@ -155,7 +161,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>新建分段并校验标识、正文、向量与位置区间，超长文本字段按列宽截断。</summary>
     public static AiKnowledgeChunk Create(long documentId, long knowledgeId, int chunkNo,
         string content, int tokenCount, byte[] vector, int indexGeneration = 1, long? vectorTargetId = null,
-        int startPosition = 0, int endPosition = 0, string? heading = null, int? page = null,
+        int startPosition = 0, int endPosition = 0, string? heading = null, int? headingLevel = null,
+        int? page = null,
         double? top = null, double? left = null,
         string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
         string? questions = null, string? semanticSource = null, string? semanticDescription = null,
@@ -208,6 +215,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             StartPosition = startPosition,
             EndPosition = endPosition,
             Heading = heading,
+            HeadingLevel = headingLevel is > 0 ? headingLevel : null,
             Page = page,
             Top = top,
             Left = left,

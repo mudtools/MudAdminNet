@@ -23,11 +23,13 @@ public static class AiKnowledgeJobsModule
     /// <summary>
     /// 注册事件驱动的索引请求派发服务与单篇执行入口。只在会执行调度的宿主调用：
     /// 执行端恒调用，Api 仅在其自行执行任务的形态（管理端模式关闭）调用。
+    /// 编译请求与索引请求同构消费：同一宿主内一并装配编译派发服务。
     /// </summary>
     public static IServiceCollection AddMudAdminAiKnowledgeIndexDispatcher(this IServiceCollection services)
     {
         services.AddMudAdminAiKnowledgeIndexRunner();
         services.AddHostedService<AiKnowledgeIndexDispatcher>();
+        services.AddHostedService<AiKnowledgeCompileDispatcher>();
         return services;
     }
 }

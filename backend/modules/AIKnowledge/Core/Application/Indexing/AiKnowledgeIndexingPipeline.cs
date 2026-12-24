@@ -249,7 +249,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var chunk = reusable[index];
             var vector = chunk.IsVisible ? vectors[visibleIndex++] : ReadOnlyMemory<float>.Empty;
             chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
+                chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, chunk.SourceKind,
                 chunk.PipelineVersionId, chunk.MediaRefsJson);

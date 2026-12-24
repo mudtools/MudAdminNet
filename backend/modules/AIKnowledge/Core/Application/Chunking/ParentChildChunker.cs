@@ -74,6 +74,7 @@ internal static class ParentChildChunker
                     StartPosition = parentStart,
                     EndPosition = parentEnd,
                     Heading = region.Heading,
+                    HeadingLevel = region.HeadingLevel,
                     Page = region.Page,
                     ParentKey = parentKey,
                     IsVisible = false,
@@ -97,6 +98,7 @@ internal static class ParentChildChunker
                         StartPosition = parentStart + child.StartPosition,
                         EndPosition = parentStart + child.EndPosition,
                         Heading = region.Heading,
+                        HeadingLevel = region.HeadingLevel,
                         Page = region.Page,
                         ParentKey = parentKey,
                         IsVisible = true,
@@ -118,6 +120,7 @@ internal static class ParentChildChunker
                 StartPosition = region.Start,
                 EndPosition = region.End,
                 Heading = region.Heading,
+                HeadingLevel = region.HeadingLevel,
                 Page = region.Page,
                 IsVisible = true
             });

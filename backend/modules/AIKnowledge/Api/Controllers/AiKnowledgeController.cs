@@ -34,6 +34,7 @@ public sealed class AiKnowledgeController(
     IExcelExporter excelExporter,
     IExportNaming exportNaming,
     IAiKnowledgeRetrievalReadStore readStore,
+    IAiKnowledgeCompiler compiler,
     IOptions<AiRagOptions> ragOptions) : ControllerBase
 {
     /// <summary>管理后台客户端标识；治理端原文下载不受"已被已发布智能体引用"约束。</summary>
@@ -218,6 +219,27 @@ public sealed class AiKnowledgeController(
         CancellationToken ct)
         => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId,
             body?.OcrMode, body?.ParseProfile), ct));
+
+    [HttpGet("{id:long}/compile/health")]
+    [RequirePermission("ai:knowledge:document:list")]
+    [OperLog("查询知识编译健康", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<AiKnowledgeCompileHealthVo>> CompileHealth(long id, [FromQuery] long? documentId,
+        CancellationToken ct)
+        => R.Ok(await compiler.GetHealthAsync(id, documentId, ct));
+
+    [HttpPost("{id:long}/documents/{documentId:long}/recompile")]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("重新编译知识文档", BusinessType.Update, Action = "重新编译", Target = "知识文档")]
+    public async Task<R<AiKnowledgeCompileEnqueueResult>> RecompileDocument(long id, long documentId,
+        [FromQuery] bool force, CancellationToken ct)
+        => R.Ok(await compiler.RecompileAsync(id, documentId, force, ct));
+
+    [HttpPost("{id:long}/recompile")]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("整库重新编译", BusinessType.Update, Action = "重新编译", Target = "知识库")]
+    public async Task<R<AiKnowledgeCompileEnqueueResult>> Recompile(long id, [FromQuery] bool force,
+        CancellationToken ct)
+        => R.Ok(await compiler.RecompileAsync(id, null, force, ct));
 
     [HttpPost("{id:long}/documents/{documentId:long}/cancel")]
     [RequirePermission("ai:knowledge:document:reprocess")]

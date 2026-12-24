@@ -25,7 +25,7 @@ public sealed class AiRetrievalTraceAggregatorTests
             new(AiRetrievalToolNames.SearchKnowledge, null, 120),
             new(AiRetrievalToolNames.ReadChunk, null, 80),
             new(AiRetrievalToolNames.ListDocuments, null, 20),
-            new(AiRetrievalToolNames.GetDocumentOutline, null, 30),
+            new(AiRetrievalToolNames.NavigateTree, null, 30),
             new(AiRetrievalToolNames.SearchKnowledge, null, 150)
         };
 
@@ -35,7 +35,7 @@ public sealed class AiRetrievalTraceAggregatorTests
             AiRetrievalToolNames.SearchKnowledge,
             AiRetrievalToolNames.ReadChunk,
             AiRetrievalToolNames.ListDocuments,
-            AiRetrievalToolNames.GetDocumentOutline,
+            AiRetrievalToolNames.NavigateTree,
             AiRetrievalToolNames.SearchKnowledge
         ], AiRetrievalTraceAggregator.SelectCalls(traces).Select(call => call.Name));
         // 耗时摘要原样保留，供轨迹展示
@@ -62,6 +62,6 @@ public sealed class AiRetrievalTraceAggregatorTests
         Assert.Equal(AiToolCatalog.SearchKnowledgeToolName, AiRetrievalToolNames.SearchKnowledge);
         Assert.Equal(AiToolCatalog.ReadChunkToolName, AiRetrievalToolNames.ReadChunk);
         Assert.Equal(AiToolCatalog.ListDocumentsToolName, AiRetrievalToolNames.ListDocuments);
-        Assert.Equal(AiToolCatalog.GetDocumentOutlineToolName, AiRetrievalToolNames.GetDocumentOutline);
+        Assert.Equal(AiToolCatalog.NavigateTreeToolName, AiRetrievalToolNames.NavigateTree);
     }
 }

@@ -31,6 +31,12 @@ public sealed record TextChunk
     /// <summary>所属标题（结构化解析未覆盖时为 null）。</summary>
     public string? Heading { get; init; }
 
+    /// <summary>
+    /// 所属标题层级（1 起，与 <see cref="MudAdmin.Api.Contracts.Documents.DocumentSection.HeadingLevel"/> 对齐）；
+    /// 编译期结构树据此还原“章—节—小节”层级，无层级信息时为 null。
+    /// </summary>
+    public int? HeadingLevel { get; init; }
+
     /// <summary>所属页码（PDF 等分页格式；无分页概念时为 null）。</summary>
     public int? Page { get; init; }
 

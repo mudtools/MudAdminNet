@@ -20,4 +20,10 @@ public static class AiUsageScenes
 
     /// <summary>长期记忆向量生成</summary>
     public const string Memory = "memory";
+
+    /// <summary>知识编译链路（结构树/页索引/Wiki 摘要与关键词抽取）</summary>
+    public const string Compile = "compile";
+
+    /// <summary>知识图谱链路（实体/关系/本体断言抽取）</summary>
+    public const string Graph = "graph";
 }

@@ -48,6 +48,7 @@ public sealed record AiKnowledgeReusableChunk(
     int StartPosition,
     int EndPosition,
     string? Heading,
+    int? HeadingLevel,
     int? Page,
     double? Top,
     double? Left,

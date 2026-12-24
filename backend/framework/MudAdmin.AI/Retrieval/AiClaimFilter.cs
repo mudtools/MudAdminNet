@@ -42,6 +42,12 @@ public sealed partial class AiClaimFilter(
     /// <summary>单条证据片段进入判定的最大字符数，超出截断（控制 prompt 体积）。</summary>
     internal const int MaxEvidenceCharsPerSnippet = 2_000;
 
+    /// <summary>Warning 档下单次最多产出的无证据断言提示条数（超出只计数不展开）。</summary>
+    internal const int MaxWarnings = 5;
+
+    /// <summary>单条提示中句子片段的展示长度上限。</summary>
+    internal const int MaxWarningSentenceChars = 120;
+
     private readonly ILogger _logger = loggerFactory.CreateLogger<AiClaimFilter>();
 
     public async Task<AiClaimFilterResult> FilterAsync(AiClaimFilterRequest request, CancellationToken ct = default)
@@ -103,20 +109,20 @@ public sealed partial class AiClaimFilter(
                 return new AiClaimFilterResult(answer, eligible.Length, 0, false, "parse_failed");
             }
 
-            var (filtered, removed, degraded, threshold) = ApplyThreshold(answer, eligible, probs, rag);
             await RecordAsync(request.UserId, model, startedAt, 0, 0, success: true).ConfigureAwait(false);
-            if (degraded)
+            var mode = AiRagOptions.NormalizeClaimFilterMode(rag.ClaimFilterMode);
+            if (mode == AiRagOptions.ClaimFilterModeStrict)
             {
-                Log.LogClaimFilterDegraded(_logger, removed, eligible.Length, threshold);
-                return new AiClaimFilterResult(UncertainText, eligible.Length, removed, true, "removal_guard");
+                return ApplyStrict(answer, eligible, probs, rag);
             }
 
-            if (removed > 0)
+            var warning = ApplyWarning(answer, eligible, probs, rag);
+            if (warning.Reason == "warning")
             {
-                Log.LogClaimsFiltered(_logger, removed, eligible.Length, threshold);
+                Log.LogClaimsWarned(_logger, warning.WarningList.Count);
             }
 
-            return new AiClaimFilterResult(filtered, eligible.Length, removed, false, removed > 0 ? "filtered" : null);
+            return warning;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -283,6 +289,67 @@ public sealed partial class AiClaimFilter(
         }
     }
 
+    /// <summary>Strict 档：低相关句改写为「根据资料无法确认」；删除比例超护栏整答案回退。</summary>
+    private AiClaimFilterResult ApplyStrict(string answer, IReadOnlyList<AiAnswerSentence> sentences,
+        IReadOnlyList<double> probs, AiRagOptions rag)
+    {
+        var (filtered, removed, degraded, threshold) = ApplyThreshold(answer, sentences, probs, rag);
+        if (degraded)
+        {
+            Log.LogClaimFilterDegraded(_logger, removed, sentences.Count, threshold);
+            return new AiClaimFilterResult(UncertainText, sentences.Count, removed, true, "removal_guard");
+        }
+
+        if (removed > 0)
+        {
+            Log.LogClaimsFiltered(_logger, removed, sentences.Count, threshold);
+        }
+
+        return new AiClaimFilterResult(filtered, sentences.Count, removed, false,
+            removed > 0 ? "filtered" : null);
+    }
+
+    /// <summary>
+    /// Warning 档（默认）：不篡改原文语义，仅产出无证据断言提示；
+    /// 超出处置上限只收敛条数，提示语保持可定位（含句子片段）。
+    /// </summary>
+    internal static AiClaimFilterResult ApplyWarning(string answer, IReadOnlyList<AiAnswerSentence> sentences,
+        IReadOnlyList<double> probs, AiRagOptions rag)
+    {
+        var threshold = Math.Clamp(rag.ClaimThreshold, 0d, 1d);
+        var warnings = new List<string>();
+        var truncated = 0;
+        for (var i = 0; i < sentences.Count; i++)
+        {
+            if (probs[i] >= threshold)
+            {
+                continue;
+            }
+
+            if (warnings.Count >= MaxWarnings)
+            {
+                truncated++;
+                continue;
+            }
+
+            var text = sentences[i].Text.Trim();
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            warnings.Add(text.Length <= MaxWarningSentenceChars ? text : string.Concat(text[..MaxWarningSentenceChars], "…"));
+        }
+
+        if (truncated > 0)
+        {
+            warnings.Add($"另有 {truncated} 处未展开");
+        }
+
+        return new AiClaimFilterResult(answer, sentences.Count, 0, false,
+            warnings.Count > 0 ? "warning" : null, warnings);
+    }
+
     private static int CountRemoved(IReadOnlyList<double> probs, double threshold)
     {
         var count = 0;
@@ -326,6 +393,9 @@ public sealed partial class AiClaimFilter(
     {
         [LoggerMessage(Level = LogLevel.Debug, Message = "Claim Filter 完成（改写 {Removed}/{Total} 句，阈值 {Threshold}）")]
         public static partial void LogClaimsFiltered(ILogger logger, int removed, int total, double threshold);
+
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Claim Filter Warning 档产出 {Count} 条无证据断言提示（未改写原文）")]
+        public static partial void LogClaimsWarned(ILogger logger, int count);
 
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "Claim Filter 删除比例超过护栏（{Removed}/{Total} 句，阈值 {Threshold}），整答案已回退为「根据资料无法确认」")]

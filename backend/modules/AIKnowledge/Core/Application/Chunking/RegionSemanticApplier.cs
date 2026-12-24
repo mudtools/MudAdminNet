@@ -97,6 +97,7 @@ internal static class RegionSemanticApplier
         StartPosition = region.Start,
         EndPosition = region.End,
         Heading = region.Heading,
+        HeadingLevel = region.HeadingLevel,
         Page = region.Page,
         Top = region.Top,
         Left = region.Left,

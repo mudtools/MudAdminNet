@@ -120,7 +120,8 @@ public sealed partial class IndexChunkBuilder(
                 visibleIndex++;
             }
             chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,
-                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
+                chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
+                chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
                 MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                 chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,

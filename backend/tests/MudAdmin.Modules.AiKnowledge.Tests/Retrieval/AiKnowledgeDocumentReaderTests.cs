@@ -147,57 +147,6 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task 大纲应只派生就绪文档的有正文分段并按位置排序()
-    {
-        await AddKnowledgeAsync(KnowledgeId);
-        await GrantReadAsync(KnowledgeId);
-        var document = await AddDocumentAsync(101, KnowledgeId, "制度.txt");
-        await AddChunkAsync(1001, document.Id, KnowledgeId, 1, "第一章正文", 100, heading: "第一章", page: 1);
-        await AddChunkAsync(1002, document.Id, KnowledgeId, 2, "", 200, keywords: "占位");
-        await AddChunkAsync(1003, document.Id, KnowledgeId, 3, "第三章正文", 300, heading: "第三章", page: 2);
-
-        var pendingDocument = await AddDocumentAsync(102, KnowledgeId, "待索引.txt",
-            status: AiKnowledgeDocumentStatus.Pending);
-        await AddChunkAsync(1004, pendingDocument.Id, KnowledgeId, 1, "待定正文", 50);
-
-        var entries = await Reader().GetOutlineAsync(UserId, document.Id);
-
-        Assert.Equal(2, entries.Count);
-        Assert.Equal(1, entries[0].ChunkNo);
-        Assert.Equal("第一章", entries[0].Heading);
-        Assert.Equal(1, entries[0].Page);
-        Assert.Equal(3, entries[1].ChunkNo);
-        Assert.Equal("第三章", entries[1].Heading);
-        Assert.Equal(2, entries[1].Page);
-    }
-
-    [Fact]
-    public async Task 大纲应拒绝未授权文档且条目数不超过二百()
-    {
-        await AddKnowledgeAsync(KnowledgeId);
-        await GrantReadAsync(KnowledgeId);
-        var document = await AddDocumentAsync(101, KnowledgeId, "长文档.txt");
-        for (var index = 1; index <= 210; index++)
-        {
-            await AddChunkAsync(1000 + index, document.Id, KnowledgeId, index, $"第{index}段正文", index - 1,
-                heading: $"H{index}");
-        }
-
-        await AddKnowledgeAsync(OtherKnowledgeId);
-        var hiddenDocument = await AddDocumentAsync(201, OtherKnowledgeId, "越权库文档.txt");
-        await AddChunkAsync(9999, hiddenDocument.Id, OtherKnowledgeId, 1, "越权正文", 0);
-
-        var reader = Reader();
-        var entries = await reader.GetOutlineAsync(UserId, document.Id);
-        Assert.Equal(200, entries.Count);
-        Assert.Equal(0, entries[0].StartPosition);
-        Assert.Equal(199, entries[^1].StartPosition);
-        Assert.Equal(200, entries[^1].ChunkNo);
-
-        Assert.Empty(await reader.GetOutlineAsync(UserId, hiddenDocument.Id));
-    }
-
-    [Fact]
     public async Task 非法标识应直接拒绝且不触发查询异常()
     {
         await AddKnowledgeAsync(KnowledgeId);
@@ -211,9 +160,6 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         Assert.Null(await reader.ReadChunkAsync(UserId, 0, 1001));
         Assert.Null(await reader.ReadChunkAsync(UserId, 101, 0));
         Assert.Null(await reader.ReadChunkAsync(-1, 101, 1001));
-        Assert.Empty(await reader.GetOutlineAsync(0, 101));
-        Assert.Empty(await reader.GetOutlineAsync(UserId, 0));
-        Assert.Empty(await reader.GetOutlineAsync(-1, 101));
     }
 
     private AiKnowledgeDocumentReader Reader()

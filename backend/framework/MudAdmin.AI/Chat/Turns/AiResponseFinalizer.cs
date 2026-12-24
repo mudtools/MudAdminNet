@@ -47,8 +47,12 @@ internal sealed partial class AiResponseFinalizer(
         {
             try
             {
-                filtered = (await claimFilter.FilterAsync(
-                    new AiClaimFilterRequest(currentUser.UserId ?? 0, masked, citations), ct)).Answer;
+                var result = await claimFilter.FilterAsync(
+                    new AiClaimFilterRequest(currentUser.UserId ?? 0, masked, citations), ct);
+                // Warning 档不改写原文，仅追加无证据断言提示；Strict 档结果即最终答案。
+                filtered = result.WarningList.Count == 0
+                    ? result.Answer
+                    : AppendWarningNotice(result.Answer, result.WarningList);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -101,6 +105,23 @@ internal sealed partial class AiResponseFinalizer(
             Log.LogCitationBindFailed(logger, ex, preparation.SessionId);
             return (annotated, citations);
         }
+    }
+
+    /// <summary>
+    /// 把无证据断言提示追加到答案末尾（Warning 档专用）：只增提示、不改写正文，
+    /// 保证提示与答案边界清晰、可回溯到 Claim Filter 结果。
+    /// </summary>
+    private static string AppendWarningNotice(string answer, IReadOnlyList<string> warnings)
+    {
+        var builder = new System.Text.StringBuilder(answer.Length + warnings.Count * 48 + 64);
+        builder.Append(answer).AppendLine().AppendLine("---");
+        builder.AppendLine("以下表述未在检索资料中找到充分依据，请谨慎参考：");
+        foreach (var warning in warnings)
+        {
+            builder.Append("- ").AppendLine(warning);
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>

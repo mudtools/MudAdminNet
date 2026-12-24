@@ -135,6 +135,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
         // 答案 Claim Filter：默认关闭，库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope
         services.AddScoped<IAiClaimFilter, AiClaimFilter>();
+        // 候选相关性判官：检索链路可选打分过滤；模型不可用/熔断时「全部保留」降级，不阻断主链
+        services.AddScoped<IDecisionJudge, DecisionJudge>();
         // 对话编排阶段：依赖单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
         services.AddScoped<AiAgentTurnResolver>();
@@ -215,6 +217,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeChunkEnhancer, ChunkEnhancer>();
         // 索引期文档元数据抽取：按库级 schema 调默认 Chat 模型，失败留空并注记
         services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
+        // Wiki 摘要编译端口：结构树节点摘要/关键词的唯一产出入口；必须在执行端最小装配注册，保证 JobWorker 可解析
+        services.AddScoped<IAiKnowledgeWikiSummarizer, KnowledgeWikiSummarizer>();
         // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用，索引跑在执行端必须在此注册
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 索引期视觉转录：库级模型解析 + 视觉能力校验（不占对话配额），页面串流复用上面的转录器

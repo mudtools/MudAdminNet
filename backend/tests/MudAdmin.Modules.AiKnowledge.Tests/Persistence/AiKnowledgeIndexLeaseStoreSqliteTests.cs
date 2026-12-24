@@ -12,6 +12,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;

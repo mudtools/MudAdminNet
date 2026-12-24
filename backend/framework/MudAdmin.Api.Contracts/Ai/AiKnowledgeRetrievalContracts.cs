@@ -90,15 +90,6 @@ public sealed record AiDocumentMeta(
     int ChunkCount,
     DateTime? IndexedAtUtc);
 
-/// <summary>
-/// 文档大纲条目：由可见分段的 Heading/Page/StartPosition 派生，供模型决定先读哪一段。
-/// </summary>
-public sealed record AiDocumentOutlineEntry(
-    int ChunkNo,
-    string? Heading,
-    int? Page,
-    int StartPosition);
-
 /// <summary>分段读取结果：含正文、所属知识库名与源位置，供工具原样回给模型（脱敏由调用方完成）。</summary>
 public sealed record AiDocumentChunkReadResult(
     long ChunkId,
@@ -115,10 +106,11 @@ public sealed record AiDocumentChunkReadResult(
     int EndPosition);
 
 /// <summary>
-/// 知识文档只读端口（Agentic 检索工具用）：列文档、读分段、取大纲。
+/// 知识文档只读端口（Agentic 检索工具用）：列文档、读分段。
 /// <para>
 /// 只读、不引入新解析；权限裁决与原文读取同口径（ReadBit ∩ 库启用 ∩ 文档 Ready），
-/// 实现位于 AIKnowledge 模块，对话框架只依赖本契约。
+/// 实现位于 AIKnowledge 模块，对话框架只依赖本契约。结构树导航走
+/// <see cref="IKnowledgeStructureReader"/>，不复用本端口。
 /// </para>
 /// </summary>
 public interface IAiKnowledgeDocumentReader
@@ -129,9 +121,5 @@ public interface IAiKnowledgeDocumentReader
 
     /// <summary>按文档与分段主键读取正文；不存在、未就绪、库停用或无权限统一返回 <c>null</c>（两者同文案，避免探测存在性）。</summary>
     Task<AiDocumentChunkReadResult?> ReadChunkAsync(long userId, long documentId, long chunkId,
-        CancellationToken ct = default);
-
-    /// <summary>按分段位置派生文档大纲（章节/页码/起始偏移）；无权限或文档不存在返回空清单。</summary>
-    Task<IReadOnlyList<AiDocumentOutlineEntry>> GetOutlineAsync(long userId, long documentId,
         CancellationToken ct = default);
 }

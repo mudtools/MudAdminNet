@@ -244,8 +244,8 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         var chunks = textChunks.Select((chunk, index) =>
         {
             var entity = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, index + 1, chunk.Text, 3, Bytes(1, 0), 1,
-                400, chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.Page, chunk.Top, chunk.Left,
-                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText);
+                400, chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
+                chunk.Top, chunk.Left, chunk.ParentKey, chunk.IsVisible, chunk.PrefixText);
             entity.Id = 1000 + index;
             return entity;
         }).ToArray();

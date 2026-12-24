@@ -36,7 +36,7 @@ public sealed class RetrievalToolSourceTests
             AiToolCatalog.SearchKnowledgeToolName,
             AiToolCatalog.ReadChunkToolName,
             AiToolCatalog.ListDocumentsToolName,
-            AiToolCatalog.GetDocumentOutlineToolName
+            AiToolCatalog.NavigateTreeToolName
         ], functions.Select(item => item.Descriptor.Name));
     }
 
@@ -62,24 +62,86 @@ public sealed class RetrievalToolSourceTests
     }
 
     [Fact]
-    public async Task 未装配文档读取端口_精读与清单降级为不可用错误()
+    public async Task 未装配模块端口_精读清单与导航分别降级为不可用错误()
     {
-        var source = Create(reader: null);
+        var source = Create(reader: null, structureReader: null);
 
         var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
         var read = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ReadChunkToolName);
         var list = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ListDocumentsToolName);
-        var outline = functions.Single(item => item.Descriptor.Name == AiToolCatalog.GetDocumentOutlineToolName);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
 
         var readResult = await read.Function.InvokeAsync(
             new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 101L });
         var listResult = await list.Function.InvokeAsync(new AIFunctionArguments());
-        var outlineResult = await outline.Function.InvokeAsync(
-            new AIFunctionArguments { ["documentId"] = 11L });
+        var navigateResult = await navigate.Function.InvokeAsync(
+            new AIFunctionArguments { ["knowledgeId"] = 1L, ["documentId"] = 11L, ["path"] = null, ["depth"] = null });
 
         Assert.Contains("知识文档读取服务当前不可用", readResult?.ToString(), StringComparison.Ordinal);
         Assert.Contains("知识文档读取服务当前不可用", listResult?.ToString(), StringComparison.Ordinal);
-        Assert.Contains("知识文档读取服务当前不可用", outlineResult?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("知识结构导航服务当前不可用", navigateResult?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 未编译文档_导航返回not_compiled并提示回退检索()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(false, "not_compiled", "该文档尚未编译结构树", [], null));
+        var source = Create(structureReader: structureReader);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var result = await navigate.Function.InvokeAsync(
+            new AIFunctionArguments { ["knowledgeId"] = 1L, ["documentId"] = 11L, ["path"] = null, ["depth"] = null });
+
+        Assert.Contains("\"status\":\"not_compiled\"", result?.ToString(), StringComparison.Ordinal);
+        await structureReader.Received(1).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 绑定库外的知识库标识_导航拒绝且不触达读取端口()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        var source = Create(structureReader: structureReader);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var result = await navigate.Function.InvokeAsync(
+            new AIFunctionArguments { ["knowledgeId"] = 99L, ["documentId"] = 11L, ["path"] = null, ["depth"] = null });
+
+        Assert.Contains("\"forbidden\"", result?.ToString(), StringComparison.Ordinal);
+        await structureReader.DidNotReceive().ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 相同导航参数重复调用_第二次被LoopGuard拦截且不执行()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(true, "ok", null,
+            [
+                new KnowledgeStructureNode(1, null, "toc", "根", 0, 1, "1", null, [101], null)
+            ], null));
+        var source = Create(structureReader: structureReader);
+        var scope = Scope();
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var first = await navigate.Function.InvokeAsync(
+            new AIFunctionArguments { ["knowledgeId"] = 1L, ["documentId"] = 11L, ["path"] = "1", ["depth"] = 2 });
+        var second = await navigate.Function.InvokeAsync(
+            new AIFunctionArguments { ["knowledgeId"] = 1L, ["documentId"] = 11L, ["path"] = "1", ["depth"] = 2 });
+
+        Assert.Contains("\"status\":\"ok\"", first?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("retrieval_repeat_blocked", second?.ToString(), StringComparison.Ordinal);
+        await structureReader.Received(1).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -291,7 +353,8 @@ public sealed class RetrievalToolSourceTests
     };
 
     private static RetrievalToolSource Create(IKnowledgeRetriever? retriever = null,
-        IAiKnowledgeDocumentReader? reader = null, bool enabled = true)
+        IAiKnowledgeDocumentReader? reader = null, IKnowledgeStructureReader? structureReader = null,
+        bool enabled = true)
     {
         var options = Substitute.For<IOptionsMonitor<AiOptions>>();
         options.CurrentValue.Returns(new AiOptions
@@ -309,6 +372,7 @@ public sealed class RetrievalToolSourceTests
         return new RetrievalToolSource(
             retriever is null ? [] : [retriever],
             reader is null ? [] : [reader],
+            structureReader is null ? [] : [structureReader],
             masker,
             options,
             NullLogger<RetrievalToolSource>.Instance);

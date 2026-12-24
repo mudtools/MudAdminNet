@@ -20,9 +20,6 @@ public sealed class AiKnowledgeDocumentReader(IFreeSql fsql, IAiKnowledgeAccessG
     /// <summary>列文档默认上限（与 PRD 工具契约一致，防御调用方传入超大值）。</summary>
     public const int MaxListLimit = 20;
 
-    /// <summary>大纲最多返回条目数：超出按位置截断，避免把整篇目录塞进上下文。</summary>
-    public const int MaxOutlineEntries = 200;
-
     public async Task<IReadOnlyList<AiDocumentMeta>> ListVisibleDocumentsAsync(long userId,
         IReadOnlyCollection<long> knowledgeIds, int limit, CancellationToken ct = default)
     {
@@ -79,31 +76,6 @@ public sealed class AiKnowledgeDocumentReader(IFreeSql fsql, IAiKnowledgeAccessG
         return new AiDocumentChunkReadResult(row.Id, row.DocumentId, row.KnowledgeId, row.KnowledgeName,
             row.ChunkNo, row.FileName, row.Code, row.Content, row.Heading, row.Page, row.StartPosition,
             row.EndPosition);
-    }
-
-    public async Task<IReadOnlyList<AiDocumentOutlineEntry>> GetOutlineAsync(long userId, long documentId,
-        CancellationToken ct = default)
-    {
-        if (userId <= 0 || documentId <= 0)
-        {
-            return [];
-        }
-        var document = await fsql.Select<AiKnowledgeDocument>()
-            .Where(a => a.Id == documentId && a.Status == AiKnowledgeDocumentStatus.Ready)
-            .FirstAsync(a => new { a.Id, a.KnowledgeId }, ct);
-        if (document is null || !await CanReadKnowledgeAsync(document.KnowledgeId, ct))
-        {
-            return [];
-        }
-        var entries = await fsql.Select<AiKnowledgeChunk>()
-            .Where(a => a.DocumentId == documentId && !string.IsNullOrEmpty(a.Content))
-            .OrderBy(a => a.StartPosition)
-            .OrderBy(a => a.ChunkNo)
-            .Limit(MaxOutlineEntries)
-            .ToListAsync(a => new AiDocumentOutlineEntry(a.ChunkNo, a.Heading, a.Page, a.StartPosition), ct);
-        return entries
-            .Distinct()
-            .ToArray();
     }
 
     /// <summary>当前用户可见（ReadBit）且仍启用的库标识集合。</summary>

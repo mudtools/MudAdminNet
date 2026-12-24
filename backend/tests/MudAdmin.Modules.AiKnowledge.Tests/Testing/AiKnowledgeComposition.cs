@@ -15,6 +15,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Testing;
@@ -70,10 +71,12 @@ internal static class AiKnowledgeComposition
             embeddingCache is null ? [] : [embeddingCache], ragOptions, NullLogger<IndexEmbeddingService>.Instance);
         var vectorPublisher = new IndexVectorPublisher(leaseCoordinator, idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);
+        var compileStage = new IndexCompileStage(new AiKnowledgeCompileRequestChannel(),
+            NullLogger<IndexCompileStage>.Instance);
         var pipeline = new AiKnowledgeIndexingPipeline(leaseCoordinator, documentPreparer, chunkBuilder,
             enrichmentPipeline, embeddingService, vectorPublisher, progressReporter,
             NullLogger<AiKnowledgeIndexingPipeline>.Instance);
-        return new AiKnowledgeIndexer(pipeline);
+        return new AiKnowledgeIndexer(pipeline, compileStage);
     }
 
     public static AiKnowledgeRetrievalPipeline CreateRetrievalPipeline(
@@ -87,7 +90,8 @@ internal static class AiKnowledgeComposition
         IAiKnowledgeAccessGuard accessGuard,
         IOptions<AiRagOptions> ragOptions,
         IAiKnowledgeQueryExpander? queryExpander = null,
-        IEmbeddingCache? embeddingCache = null)
+        IEmbeddingCache? embeddingCache = null,
+        IDecisionJudge? decisionJudge = null)
     {
         var targetPreparer = new RetrievalTargetPreparer(readStore, knowledgeCatalog, accessGuard, ragOptions,
             NullLogger<RetrievalTargetPreparer>.Instance);
@@ -102,7 +106,8 @@ internal static class AiKnowledgeComposition
         var knnRefiner = new AiKnowledgeKnnRefiner(readStore);
         var citationAssembler = new RetrievalCitationAssembler(readStore, ragOptions);
         return new AiKnowledgeRetrievalPipeline(targetPreparer, queryEmbeddingService, recallOrchestrator,
-            postRetrievalPipeline, knnRefiner, citationAssembler);
+            postRetrievalPipeline, knnRefiner, citationAssembler,
+            decisionJudge is null ? [] : [decisionJudge]);
     }
 
     public static AiKnowledgeRetriever CreateRetriever(

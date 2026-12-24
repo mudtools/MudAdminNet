@@ -55,6 +55,7 @@ public sealed class AiClaimFilterTests
         var filter = Create(chat, new AiRagOptions
         {
             ClaimFilterEnabled = true,
+            ClaimFilterMode = AiRagOptions.ClaimFilterModeStrict,
             ClaimMaxRemovalRatio = 0.6
         }, enabledScope: true);
 
@@ -96,6 +97,7 @@ public sealed class AiClaimFilterTests
             new AiRagOptions
             {
                 ClaimFilterEnabled = true,
+                ClaimFilterMode = AiRagOptions.ClaimFilterModeStrict,
                 ClaimThreshold = 0.5,
                 ClaimThresholdRelaxFactor = 0.8,
                 ClaimThresholdFloor = 0.2,
@@ -108,6 +110,44 @@ public sealed class AiClaimFilterTests
         Assert.True(result.Degraded);
         Assert.Equal(AiClaimFilter.UncertainText, result.Answer);
         Assert.Equal(2, result.RemovedSentences);
+    }
+
+    [Fact]
+    public async Task Warning档默认不改写原文并给出无证据提示()
+    {
+        var chat = new ScriptedChatClient(Json(new[] { (0, 0.9), (1, 0.1) }));
+        var filter = Create(chat, new AiRagOptions
+        {
+            ClaimFilterEnabled = true,
+            ClaimThreshold = 0.5
+        }, enabledScope: true);
+
+        var result = await filter.FilterAsync(Request("甲公司从事软件开发。乙公司主营餐饮业务。"));
+
+        Assert.Equal("warning", result.Reason);
+        Assert.Equal("甲公司从事软件开发。乙公司主营餐饮业务。", result.Answer);
+        Assert.Equal(0, result.RemovedSentences);
+        Assert.Contains(result.WarningList,
+            item => item.Contains("乙公司主营餐饮业务", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Warning档_超出处置上限只收敛条数()
+    {
+        const string answer = "第一句话的内容足够长。第二句话的内容也足够长。第三句话的内容同样足够长。"
+            + "第四句话的内容依然足够长。第五句话的内容还是足够长。第六句话的内容的确足够长。第七句话的内容真的足够长。";
+        var chat = new ScriptedChatClient(Json(Enumerable.Range(0, 7).Select(index => (index, 0.1)).ToArray()));
+        var filter = Create(chat, new AiRagOptions
+        {
+            ClaimFilterEnabled = true,
+            ClaimThreshold = 0.5
+        }, enabledScope: true);
+
+        var result = await filter.FilterAsync(Request(answer));
+
+        Assert.Equal(answer, result.Answer);
+        Assert.Equal(6, result.WarningList.Count);
+        Assert.Contains(result.WarningList, item => item.StartsWith("另有 ", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -123,11 +123,13 @@ public sealed class AiKnowledgeCommandTests
         documentStore.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
 
         Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9001), default));
+        await compileStore.Received(1).PurgeAsync(100, 9001, Arg.Any<CancellationToken>());
         await fileStore.Received(1).DeleteAsync(7001, Arg.Any<CancellationToken>());
     }
 
@@ -141,11 +143,13 @@ public sealed class AiKnowledgeCommandTests
         documentStore.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
 
         Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9002), default));
+        await compileStore.Received(1).PurgeAsync(100, 9002, Arg.Any<CancellationToken>());
         await fileStore.DidNotReceive().DeleteAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
@@ -162,11 +166,13 @@ public sealed class AiKnowledgeCommandTests
         documentStore.GetDocumentAsync(9003, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9003, Arg.Any<CancellationToken>()).Returns(true);
         var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
-        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore,
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
             NullLogger<DeleteAiKnowledgeDocumentCommandHandler>.Instance);
 
         Assert.True(await handler.Handle(new DeleteAiKnowledgeDocumentCommand(100, 9003), default));
+        await compileStore.Received(1).PurgeAsync(100, 9003, Arg.Any<CancellationToken>());
 
         await fileStore.Received(1).DeleteAsync(8001, Arg.Any<CancellationToken>());
         await fileStore.Received(1).DeleteAsync(8002, Arg.Any<CancellationToken>());

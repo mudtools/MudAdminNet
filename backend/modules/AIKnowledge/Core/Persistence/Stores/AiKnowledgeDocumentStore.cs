@@ -217,8 +217,8 @@ public sealed class AiKnowledgeDocumentStore(
             .Where(a => a.DocumentId == documentId && a.IndexGeneration == generation)
             .OrderBy(a => a.ChunkNo)
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
-                a.StartPosition, a.EndPosition, a.Heading, a.Page, a.Top, a.Left, a.ParentKey, a.IsVisible,
-                a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription, a.Summary,
-                a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
+                a.StartPosition, a.EndPosition, a.Heading, a.HeadingLevel, a.Page, a.Top, a.Left, a.ParentKey,
+                a.IsVisible, a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription,
+                a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
     }
 }

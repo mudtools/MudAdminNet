@@ -51,7 +51,7 @@ public static class AiToolDisplayNames
             [AiToolCatalog.SearchKnowledgeToolName] = "知识检索",
             [AiToolCatalog.ReadChunkToolName] = "知识精读",
             [AiToolCatalog.ListDocumentsToolName] = "知识文档清单",
-            [AiToolCatalog.GetDocumentOutlineToolName] = "知识文档大纲",
+            [AiToolCatalog.NavigateTreeToolName] = "知识结构导航",
             [AiToolCatalog.WebSearchToolName] = "联网搜索",
             [AiToolCatalog.WebFetchToolName] = "网页抓取",
             [AiToolCatalog.QuerySqlToolName] = "SQL 问数",

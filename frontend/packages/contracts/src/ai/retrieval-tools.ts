@@ -13,8 +13,8 @@ export const AiRetrievalToolNames = {
   ReadChunk: 'read_chunk',
   /** 列出知识库文档 */
   ListDocuments: 'list_documents',
-  /** 读取文档大纲 */
-  GetDocumentOutline: 'get_document_outline',
+  /** 结构树逐层下钻导航 */
+  NavigateTree: 'navigate_tree',
 } as const;
 
 export type AiRetrievalToolName =
@@ -25,7 +25,7 @@ export const AI_RETRIEVAL_TOOL_NAMES: readonly AiRetrievalToolName[] = [
   AiRetrievalToolNames.SearchKnowledge,
   AiRetrievalToolNames.ReadChunk,
   AiRetrievalToolNames.ListDocuments,
-  AiRetrievalToolNames.GetDocumentOutline,
+  AiRetrievalToolNames.NavigateTree,
 ];
 
 /**
@@ -39,5 +39,5 @@ export const AI_RETRIEVAL_TOOL_DISPLAY_NAMES: readonly string[] = [
   '知识检索',
   '知识精读',
   '知识文档清单',
-  '知识文档大纲',
+  '知识结构导航',
 ];

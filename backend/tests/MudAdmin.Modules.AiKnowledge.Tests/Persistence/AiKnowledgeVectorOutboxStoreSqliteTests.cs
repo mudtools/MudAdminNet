@@ -60,7 +60,8 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
         var outboxWriter = new AiKnowledgeVectorOutboxWriter(_fsql);
         _outboxStore = new AiKnowledgeVectorOutboxStore(_fsql, outboxWriter);
         _documentStore = new AiKnowledgeDocumentStore(_fsql, _time, queryScope, outboxWriter,
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+            Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
         _leaseStore = new AiKnowledgeIndexLeaseStore(_fsql, _time, queryScope, outboxWriter,
             NullLogger<AiKnowledgeIndexLeaseStore>.Instance);
         _publicationStore = new AiKnowledgeIndexPublicationStore(_fsql, outboxWriter,
@@ -205,7 +206,8 @@ public sealed class AiKnowledgeVectorOutboxStoreSqliteTests : IDisposable
             new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
                 Substitute.For<IAiKnowledgeAccessGuard>()),
             new AiKnowledgeVectorOutboxWriter(uow.Orm),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+            Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
         Assert.True(await transactionalDocumentStore.DeleteDocumentAsync(KnowledgeId, DocumentId));
         uow.Rollback();
 

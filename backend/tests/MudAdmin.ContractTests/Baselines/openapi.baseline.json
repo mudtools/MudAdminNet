@@ -937,6 +937,16 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/compile/health": {
+      "parameters": [
+        "path:id",
+        "query:documentId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/documents": {
       "parameters": [
         "path:id",
@@ -4296,6 +4306,17 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/{id}/documents/{documentId}/recompile": {
+      "parameters": [
+        "path:documentId",
+        "path:id",
+        "query:force"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/{id}/documents/{documentId}/reprocess": {
       "parameters": [
         "path:documentId",
@@ -4319,6 +4340,16 @@
         "application/json",
         "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/knowledge/{id}/recompile": {
+      "parameters": [
+        "path:id",
+        "query:force"
+      ],
+      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -7745,6 +7776,38 @@
       "semanticSource": "string?",
       "semanticDescription": "string?"
     },
+    "AiKnowledgeCompileArtifactCounts": {
+      "structureNodes": "union(integer|string)",
+      "pageIndexRows": "union(integer|string)",
+      "wikiEntries": "union(integer|string)"
+    },
+    "AiKnowledgeCompileEnqueueResult": {
+      "accepted": "boolean",
+      "status": "string",
+      "message": "string"
+    },
+    "AiKnowledgeCompileHealthVo": {
+      "knowledgeId": "any",
+      "compileEnabled": "boolean",
+      "documentCount": "union(integer|string)",
+      "readyCount": "union(integer|string)",
+      "failedCount": "union(integer|string)",
+      "pendingCount": "union(integer|string)",
+      "skippedCount": "union(integer|string)",
+      "details": "array<$ref:AiKnowledgeCompileStateVo>"
+    },
+    "AiKnowledgeCompileStateVo": {
+      "documentId": "any",
+      "fileName": "string",
+      "status": "string",
+      "digest": "string?",
+      "stage": "string?",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "counts": "$ref:AiKnowledgeCompileArtifactCounts",
+      "startedAtUtc": "any",
+      "finishedAtUtc": "any"
+    },
     "AiKnowledgeDocumentVo": {
       "id": "any",
       "code": "string",
@@ -10470,6 +10533,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeCatalogDetailVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeCompileEnqueueResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeCompileEnqueueResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeCompileHealthVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeCompileHealthVo|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgeDocumentVo": {

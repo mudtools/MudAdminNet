@@ -66,6 +66,7 @@ public sealed partial class SemanticChunkingStrategy(ILogger? logger = null)
                 {
                     ChunkIndex = result.Count,
                     Heading = region.Heading,
+                    HeadingLevel = region.HeadingLevel,
                     Page = region.Page,
                     SemanticDescription = region.SemanticDescription,
                     RegionLabel = region.RegionLabel

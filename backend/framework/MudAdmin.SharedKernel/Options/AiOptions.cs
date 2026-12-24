@@ -538,6 +538,20 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>Claim Filter 总开关（FR-E.3 / ALG-9）：默认关闭；仅在智能体模式或库级开关开启时生效</summary>
     public bool ClaimFilterEnabled { get; set; }
 
+    /// <summary>
+    /// 无证据断言处理档位：Warning（默认，只提示不篡改原文）/ Strict（低相关句改写为「根据资料无法确认」）。
+    /// </summary>
+    public string ClaimFilterMode { get; set; } = ClaimFilterModeWarning;
+
+    public const string ClaimFilterModeWarning = "Warning";
+    public const string ClaimFilterModeStrict = "Strict";
+
+    /// <summary>把配置值归一化为两种档位之一；未知值按 Warning 处理</summary>
+    public static string NormalizeClaimFilterMode(string? mode)
+        => string.Equals(mode, ClaimFilterModeStrict, StringComparison.OrdinalIgnoreCase)
+            ? ClaimFilterModeStrict
+            : ClaimFilterModeWarning;
+
     /// <summary>句子被判定「无证据支持」的 prob 阈值（0~1），默认 0.5</summary>
     public double ClaimThreshold { get; set; } = 0.5;
 
@@ -690,6 +704,75 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public int VectorSyncBatchSize { get; set; } = 20;
     public int VectorSyncRetrySeconds { get; set; } = 30;
     public int VectorDeleteRetentionMinutes { get; set; } = 10;
+
+    /// <summary>知识编译底座（Ai:Rag:Compile）：结构树/页索引/Wiki 与图谱抽取护栏</summary>
+    public AiRagCompileOptions Compile { get; set; } = new();
+
+    /// <summary>结构导航工具护栏（Ai:Rag:Navigate）</summary>
+    public AiRagNavigateOptions Navigate { get; set; } = new();
+
+    /// <summary>检索候选判官护栏（Ai:Rag:Judge）</summary>
+    public AiRagJudgeOptions Judge { get; set; } = new();
+}
+
+/// <summary>知识编译底座护栏（Ai:Rag:Compile）。</summary>
+public sealed class AiRagCompileOptions
+{
+    /// <summary>编译总开关（Tree/PageIndex/Wiki）；关闭后不写产物、状态置 Skipped。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Wiki 摘要总开关；关闭后只产出结构树与页索引，不调用模型。</summary>
+    public bool WikiSummaryEnabled { get; set; } = true;
+
+    /// <summary>图谱实体关系抽取全局默认（按库可覆盖，默认关闭）。</summary>
+    public bool GraphEnabled { get; set; }
+
+    /// <summary>本体断言抽取全局默认（按库可覆盖，默认关闭）。</summary>
+    public bool OntologyEnabled { get; set; }
+
+    /// <summary>单文档实体抽取上限（防爆）。</summary>
+    public int MaxEntitiesPerDoc { get; set; } = 200;
+
+    /// <summary>单文档关系抽取上限（防爆）。</summary>
+    public int MaxRelationsPerDoc { get; set; } = 1_000;
+}
+
+/// <summary>结构导航工具护栏（Ai:Rag:Navigate）：下钻深度与单次节点数收敛。</summary>
+public sealed class AiRagNavigateOptions
+{
+    /// <summary>单次下钻最大层数（1~3）。</summary>
+    public int MaxDepth { get; set; } = 3;
+
+    /// <summary>单次返回节点数上限，超出时给出 nextPath 提示继续下钻。</summary>
+    public int MaxNodesPerCall { get; set; } = 50;
+}
+
+/// <summary>检索候选相关性判官护栏（Ai:Rag:Judge）。</summary>
+public sealed class AiRagJudgeOptions
+{
+    /// <summary>判官总开关；关闭时候选全部保留。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>保留阈值（0~1）；低于该分数的候选被过滤。</summary>
+    public double Threshold { get; set; } = 0.3;
+
+    /// <summary>单文档候选并发打分上限（1~8）。</summary>
+    public int MaxConcurrent { get; set; } = 4;
+
+    /// <summary>判官模型键；为空取默认聊天模型。</summary>
+    public string? ModelKey { get; set; }
+
+    /// <summary>单次打分调用的独立超时（秒，1~60）。</summary>
+    public int TimeoutSeconds { get; set; } = 5;
+
+    /// <summary>单次调用纳入打分的最大候选数；超出按批切分并行处理。</summary>
+    public int MaxCandidatesPerCall { get; set; } = 20;
+
+    /// <summary>连续失败达到该次数即熔断，期间直接走「全部保留」降级。</summary>
+    public int BreakerFailureThreshold { get; set; } = 3;
+
+    /// <summary>熔断开启时长（秒），到期后放行一次试探调用。</summary>
+    public int BreakerRecoverySeconds { get; set; } = 30;
 }
 
 /// <summary>rank feature 加分权重（查询期参数，不进入索引 digest）</summary>

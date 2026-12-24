@@ -406,7 +406,8 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             new AiKnowledgeQueryScope(Substitute.For<ICurrentUser>(),
                 Substitute.For<IAiKnowledgeAccessGuard>()),
             new AiKnowledgeVectorOutboxWriter(_fsql),
-            Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+            Substitute.For<IDocumentKnowledgeImportGuard>(),
+            Options.Create(new AiRagOptions()));
 
         Assert.True(await documentStore.ReprocessAsync(VisibleKnowledgeId, 200, AiKnowledgeOcrMode.Enhanced,
             BaseTime.AddMinutes(5)));

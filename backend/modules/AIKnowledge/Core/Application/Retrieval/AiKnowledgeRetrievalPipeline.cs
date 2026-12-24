@@ -12,8 +12,11 @@ public sealed class AiKnowledgeRetrievalPipeline(
     AiKnowledgeRecallOrchestrator recallOrchestrator,
     AiKnowledgePostRetrievalPipeline postRetrievalPipeline,
     AiKnowledgeKnnRefiner knnRefiner,
-    RetrievalCitationAssembler citationAssembler)
+    RetrievalCitationAssembler citationAssembler,
+    IEnumerable<IDecisionJudge> decisionJudges)
 {
+    /// <summary>候选片段进入判官 prompt 的字符上限，超出截断（与判官侧预算一致）。</summary>
+    private const int JudgeSnippetChars = 1_500;
     public async Task<AiKnowledgeRetrievalResult> RetrieveAsync(AiKnowledgeRetrievalRequest request,
         bool expandQueries, IRetrievalTraceSink trace, Dictionary<long, AiKnowledgeSimilarityBreakdown>? breakdowns,
         CancellationToken ct)
@@ -69,6 +72,55 @@ public sealed class AiKnowledgeRetrievalPipeline(
         {
             return RetrievalResultFactory.Empty();
         }
+        ordered = await ApplyDecisionJudgeAsync(plan, ordered, trace, timeoutToken);
+        if (ordered.Count == 0)
+        {
+            return RetrievalResultFactory.Empty();
+        }
         return await citationAssembler.AssembleAsync(plan, ordered, trace, timeoutToken);
+    }
+
+    /// <summary>
+    /// 候选相关性判官：对进入上下文的候选按问题意图打分过滤。
+    /// 判官未装配 / 关闭 / 熔断或调用失败时返回「全部保留」并记录轨迹，不阻断检索。
+    /// </summary>
+    private async Task<List<CitationCandidate>> ApplyDecisionJudgeAsync(RetrievalPlan plan,
+        List<CitationCandidate> ordered, IRetrievalTraceSink trace, CancellationToken ct)
+    {
+        var decisionJudge = decisionJudges.FirstOrDefault();
+        if (decisionJudge is null)
+        {
+            trace.AddStage("judge", ordered.Count, ordered.Count, "未装配候选判官，全部保留");
+            return ordered;
+        }
+
+        var request = new AiDecisionJudgeRequest(plan.Request.UserId, plan.Request.Question,
+            ordered.Select(candidate => new AiDecisionJudgeCandidate(candidate.Row.ChunkId,
+                    candidate.Row.DocumentId,
+                    candidate.Row.KnowledgeId,
+                    candidate.Row.FileName,
+                    candidate.Row.Heading,
+                    candidate.Row.Content.Length <= JudgeSnippetChars
+                        ? candidate.Row.Content
+                        : candidate.Row.Content[..JudgeSnippetChars],
+                    candidate.Score))
+                .ToArray());
+        var outcome = await decisionJudge.JudgeAsync(request, ct);
+        if (outcome.Degraded)
+        {
+            // 降级口径：全部保留 + 轨迹记原因（指标由判官实现统一记录）；调用方不重试（判官内部已有超时与熔断）。
+            trace.AddStage("judge", ordered.Count, ordered.Count, $"判官降级（{outcome.Reason}），全部保留");
+            return ordered;
+        }
+
+        var kept = outcome.KeptChunkIds.ToHashSet();
+        var filtered = ordered.Where(candidate => kept.Contains(candidate.Row.ChunkId)).ToList();
+        trace.AddStage("judge", ordered.Count, filtered.Count, $"判官过滤后保留 {filtered.Count}/{ordered.Count}");
+        if (filtered.Count != ordered.Count)
+        {
+            AiKnowledgeMetrics.OnJudge(ordered.Count - filtered.Count, "dropped");
+        }
+
+        return filtered;
     }
 }

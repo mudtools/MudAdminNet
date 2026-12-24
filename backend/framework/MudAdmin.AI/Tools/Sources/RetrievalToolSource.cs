@@ -15,20 +15,22 @@ namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 知识检索工具来源（Agentic 模式）：<c>search_knowledge</c> / <c>read_chunk</c> /
-/// <c>list_documents</c> / <c>get_document_outline</c>。
+/// <c>list_documents</c> / <c>navigate_tree</c>。
 /// <para>
 /// 仅在真实对话构建且有效检索模式为 agentic、部署总闸开启、智能体绑定库非空时产出；
 /// 列举/授权页口径返回占位描述符，保证授权目录可见可授权。工具只读：不写库、不触发提案、
 /// 不进入 MCP；命中统一写入本轮 <see cref="AiRetrievalLedger"/>，脱敏在源内完成。
 /// </para>
 /// <para>
-/// 模块端口均为可选依赖（<see cref="IKnowledgeRetriever"/> / <see cref="IAiKnowledgeDocumentReader"/>）：
-/// 核心组合/执行端未装配知识模块时服务仍可构建，缺失侧的调用按不可用错误信封降级。
+/// 模块端口均为可选依赖（<see cref="IKnowledgeRetriever"/> / <see cref="IAiKnowledgeDocumentReader"/> /
+/// <see cref="IKnowledgeStructureReader"/>）：核心组合/执行端未装配知识模块时服务仍可构建，
+/// 缺失侧的调用按不可用错误信封降级。
 /// </para>
 /// </summary>
 internal sealed partial class RetrievalToolSource(
     IEnumerable<IKnowledgeRetriever> knowledgeRetrievers,
     IEnumerable<IAiKnowledgeDocumentReader> documentReaders,
+    IEnumerable<IKnowledgeStructureReader> structureReaders,
     IAiContentMasker contentMasker,
     IOptionsMonitor<AiOptions> options,
     ILogger<RetrievalToolSource> logger) : IAiToolSource
@@ -39,7 +41,12 @@ internal sealed partial class RetrievalToolSource(
     /// <summary>列文档单次上限（与 PRD 工具契约一致）。</summary>
     public const int MaxListLimit = 20;
 
+    /// <summary>结构树单次下钻最大层数（与 PRD 工具契约一致）。</summary>
+    public const int MaxNavigateDepth = 3;
+
     private readonly IAiKnowledgeDocumentReader? _documentReader = documentReaders.FirstOrDefault();
+
+    private readonly IKnowledgeStructureReader? _structureReader = structureReaders.FirstOrDefault();
 
     private static readonly JsonSerializerOptions SerializerOptions =
         JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
@@ -79,8 +86,8 @@ internal sealed partial class RetrievalToolSource(
         var readDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.ReadChunkToolName, descriptions.readChunk);
         var listDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.ListDocumentsToolName,
             descriptions.listDocuments);
-        var outlineDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.GetDocumentOutlineToolName,
-            descriptions.outline);
+        var navigateDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.NavigateTreeToolName,
+            descriptions.navigateTree);
         var items = new List<AiToolFunction>
         {
             new(searchDescriptor, AIFunctionFactory.Create(
@@ -96,10 +103,11 @@ internal sealed partial class RetrievalToolSource(
                 (Func<CancellationToken, Task<string>>)(async callCt =>
                     await ListDocumentsAsync(context.TurnScope, budget, knowledgeIds, callCt)),
                 AiToolCatalog.ListDocumentsToolName, descriptions.listDocuments)),
-            new(outlineDescriptor, AIFunctionFactory.Create(
-                (Func<long, CancellationToken, Task<string>>)(async (documentId, callCt) =>
-                    await GetOutlineAsync(context.TurnScope, budget, documentId, callCt)),
-                AiToolCatalog.GetDocumentOutlineToolName, descriptions.outline))
+            new(navigateDescriptor, AIFunctionFactory.Create(
+                (Func<long?, long?, string?, int?, CancellationToken, Task<string>>)(async (knowledgeId, documentId,
+                    path, depth, callCt) => await NavigateTreeAsync(context.TurnScope, budget, knowledgeIds,
+                    knowledgeId, documentId, path, depth, callCt)),
+                AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree))
         };
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
             .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
@@ -107,7 +115,7 @@ internal sealed partial class RetrievalToolSource(
     }
 
     /// <summary>按预算生成四个工具的说明文案（轮次上限对模型可见，便于其规划多步检索）。</summary>
-    internal static (string search, string readChunk, string listDocuments, string outline) Descriptions(
+    internal static (string search, string readChunk, string listDocuments, string navigateTree) Descriptions(
         int maxRounds)
         => (
             "在多步检索模式下检索当前智能体绑定的知识库，返回带稳定编号 [ID:n] 的命中片段（含文件名、"
@@ -118,7 +126,9 @@ internal sealed partial class RetrievalToolSource(
             + "先看 search_knowledge 的命中编号再精读；同分段只需读一次。",
             "列出当前用户在这些知识库中有权查看的已就绪文档（最多 20 条），"
             + "用于在检索前确认资料范围。",
-            "读取某个知识文档的大纲（章节标题、页码与分段位置），用于决定精读哪一段。"
+            "在已编译的知识文档结构树上逐层下钻导航：返回本层节点的标题、层级、页码、摘要与可精读的 "
+            + "chunk 引用，并给出 nextPath 继续下钻；入参 knowledgeId?/documentId? 定位文档，path 指定起点，"
+            + "depth 最大 3。该文档尚未编译时返回 not_compiled，请改用 search_knowledge。"
         );
 
     private async Task<string> SearchAsync(AiTurnToolScope scope, long agentId, long agentVersionId,
@@ -289,34 +299,77 @@ internal sealed partial class RetrievalToolSource(
         return Serialize(new { status = "ok", documents = items, hint = HintPrefix });
     }
 
-    private async Task<string> GetOutlineAsync(AiTurnToolScope scope, AiAgenticBudget budget, long documentId,
+    /// <summary>
+    /// 结构树导航：按 (knowledgeId?, documentId?) 定位文档后从 path 起逐层下钻。
+    /// 未编译返回 <c>not_compiled</c>（提示回退 search_knowledge），不抛错、不计检索轮次。
+    /// </summary>
+    private async Task<string> NavigateTreeAsync(AiTurnToolScope scope, AiAgenticBudget budget,
+        IReadOnlyList<long> knowledgeIds, long? knowledgeId, long? documentId, string? path, int? depth,
         CancellationToken ct)
     {
-        if (documentId <= 0)
+        if (_structureReader is null)
         {
-            return Error("error", "documentId 必须为正数");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "error");
+            return Error("error", "知识结构导航服务当前不可用，请稍后重试");
         }
-        if (_documentReader is null)
+        var effectiveKnowledgeId = knowledgeId is > 0 ? knowledgeId : null;
+        if (effectiveKnowledgeId is not null && !knowledgeIds.Contains(effectiveKnowledgeId.Value))
         {
-            return Error("error", "知识文档读取服务当前不可用，请稍后重试");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "forbidden");
+            return Error("forbidden", "该知识库不在当前智能体的绑定范围内");
         }
-        if (!scope.Retrieval.TryBeginSameCall($"outline|{documentId}", budget.MaxSameCall))
+        var effectiveDocumentId = documentId is > 0 ? documentId : null;
+        var normalizedPath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+        var callKey = $"navigate|{effectiveKnowledgeId}|{effectiveDocumentId}|{normalizedPath ?? "-"}|{depth}";
+        if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
-            return BlockedEnvelope("retrieval_repeat_blocked", "同一文档大纲每轮只需读取一次。");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "blocked");
+            return BlockedEnvelope("retrieval_repeat_blocked", "同一导航参数每轮只需读取一次。");
         }
-        var outline = await _documentReader.GetOutlineAsync(scope.UserId, documentId, ct);
-        var entries = new List<object>(outline.Count);
-        foreach (var entry in outline)
+
+        var query = new KnowledgeStructureQuery(scope.UserId, effectiveKnowledgeId, effectiveDocumentId,
+            normalizedPath, Math.Clamp(depth ?? 1, 1, MaxNavigateDepth));
+        var slice = await _structureReader.ReadAsync(query, ct);
+        if (!slice.Compiled)
         {
-            entries.Add(new
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "not_compiled");
+            return Serialize(new
             {
-                chunkNo = entry.ChunkNo,
-                heading = await MaskAsync(entry.Heading, ct),
-                page = entry.Page,
-                startPosition = entry.StartPosition
+                status = "not_compiled",
+                message = await MaskAsync(slice.Message, ct),
+                hint = HintPrefix
             });
         }
-        return Serialize(new { status = "ok", documentId, outline = entries, hint = HintPrefix });
+
+        var nodes = new List<object>(slice.Nodes.Count);
+        foreach (var node in slice.Nodes)
+        {
+            nodes.Add(new
+            {
+                nodeId = node.NodeId,
+                parentNodeId = node.ParentId,
+                nodeType = node.NodeType,
+                title = await MaskAsync(node.Title, ct),
+                level = node.Level,
+                orderNo = node.OrderNo,
+                path = node.Path,
+                pageNo = node.PageNo,
+                summary = await MaskAsync(node.Summary, ct),
+                chunkRefs = node.ChunkRefs
+            });
+        }
+        AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "ok");
+        return Serialize(new
+        {
+            status = "ok",
+            knowledgeId = effectiveKnowledgeId,
+            documentId = effectiveDocumentId,
+            path = normalizedPath,
+            depth = query.Depth,
+            nodes,
+            nextPath = slice.NextPath,
+            hint = HintPrefix
+        });
     }
 
     /// <summary>
@@ -360,9 +413,9 @@ internal sealed partial class RetrievalToolSource(
             new(AiToolDescriptors.Retrieval(AiToolCatalog.ListDocumentsToolName, descriptions.listDocuments),
                 AIFunctionFactory.Create((Func<Task<string>>)(() => Task.FromResult(string.Empty)),
                     AiToolCatalog.ListDocumentsToolName, descriptions.listDocuments)),
-            new(AiToolDescriptors.Retrieval(AiToolCatalog.GetDocumentOutlineToolName, descriptions.outline),
+            new(AiToolDescriptors.Retrieval(AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree),
                 AIFunctionFactory.Create((Func<Task<string>>)(() => Task.FromResult(string.Empty)),
-                    AiToolCatalog.GetDocumentOutlineToolName, descriptions.outline))
+                    AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree))
         ];
     }
 

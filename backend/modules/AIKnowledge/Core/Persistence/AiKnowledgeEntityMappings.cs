@@ -169,6 +169,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.StartPosition).Name("start_position").IsNullable(false).Position(11);
             a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(12);
             a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(13);
+            // 标题层级：编译期结构树还原“章—节—小节”用，可空（无版面结构时为 NULL）。
+            a.Property(p => p.HeadingLevel).Name("heading_level").IsNullable(true).Position(33);
             a.Property(p => p.Page).Name("page").IsNullable(true).Position(14);
             // 页内坐标：块起始字符在页面中的位置，为原文页内高亮铺路；可空。
             a.Property(p => p.Top).Name("top").IsNullable(true).Position(25);

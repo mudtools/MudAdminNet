@@ -12,14 +12,20 @@ public sealed record AiClaimFilterRequest(
 
 /// <summary>
 /// Claim Filter 结果：<see cref="RemovedSentences"/> 为被改写为「根据资料无法确认」的句子数；
-/// <see cref="Degraded"/> 表示删除比例超过护栏后整答案回退。
+/// <see cref="Degraded"/> 表示删除比例超过护栏后整答案回退；
+/// <see cref="Warnings"/> 为 Warning 档下的无证据断言提示（不篡改原文，仅提示）。
 /// </summary>
 public sealed record AiClaimFilterResult(
     string Answer,
     int TotalSentences,
     int RemovedSentences,
     bool Degraded,
-    string? Reason = null);
+    string? Reason = null,
+    IReadOnlyList<string>? Warnings = null)
+{
+    /// <summary>无提示时的空集合视图，避免调用方判空。</summary>
+    public IReadOnlyList<string> WarningList => Warnings ?? [];
+}
 
 /// <summary>
 /// 答案 Claim Filter 端口（ALG-9）：逐句与证据块做相关性判定，低相关句改写或删除。
