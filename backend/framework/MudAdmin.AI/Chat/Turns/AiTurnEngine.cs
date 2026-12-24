@@ -385,8 +385,7 @@ internal sealed partial class AiTurnEngine(
                             toolCalls[started.CallId] = (display, started.ToolName, Stopwatch.GetTimestamp(),
                                 subAgentName);
                             await sink.OnPhaseAsync(plan, "tool_call",
-                                subAgentName is null ? $"正在调用「{display}」" : $"正在调用子智能体「{display}」",
-                                null, ct);
+                                ResolveToolPhaseText(subAgentName, started.ToolName, display), null, ct);
                             break;
 
                         case AiModelToolCompleted completedTool:
@@ -630,6 +629,25 @@ internal sealed partial class AiTurnEngine(
         }
 
         return name;
+    }
+
+    /// <summary>
+    /// 工具调用阶段文案：导航类工具给出可辨识的检索阶段（浏览目录/关系扩展/全文定位），
+    /// 其余工具维持既有「正在调用「展示名」」口径。
+    /// </summary>
+    private static string ResolveToolPhaseText(string? subAgentName, string toolName, string display)
+    {
+        if (subAgentName is not null)
+        {
+            return $"正在调用子智能体「{display}」";
+        }
+
+        if (string.Equals(toolName, AiRetrievalToolNames.NavigateTree, StringComparison.Ordinal))
+        {
+            return "正在浏览文档目录";
+        }
+
+        return $"正在调用「{display}」";
     }
 
     /// <summary>顶层请求只初始化一次自动运行预算；子轮复用同一作用域实例，不重置已消耗计数。</summary>

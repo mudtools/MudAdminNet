@@ -4,7 +4,7 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 import type { AiChatComposerHandle } from './composables/use-ai-chat-ui';
 import type { AiMessageAreaHandle } from './composables/use-ai-session-navigation';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { showToast } from '@/adapters/mobile-ui';
@@ -30,6 +30,7 @@ import AiChatAttachmentList from './components/AiChatAttachmentList.vue';
 import AiChatComposer from './components/AiChatComposer.vue';
 import AiChatHeader from './components/AiChatHeader.vue';
 import AiChatMessageArea from './components/AiChatMessageArea.vue';
+import AiChatNoticeBar from './components/AiChatNoticeBar.vue';
 import AiChatOverlays from './components/AiChatOverlays.vue';
 import AiChatPageState from './components/AiChatPageState.vue';
 import AiChatPendingActionCard from './components/AiChatPendingActionCard.vue';
@@ -199,6 +200,9 @@ const {
   uploading,
 } = attachmentsFlow;
 const { messages, streaming, recommendedQuestions } = chat;
+
+/** 最近一条阶段提示：仅流式进行中展示，notice / error 优先；可选链兼容无 phase 帧的旧状态源 */
+const latestPhase = computed(() => chat.phases?.value?.at(-1) ?? '');
 const {
   canReadKnowledge,
   canSaveDocument,
@@ -285,13 +289,13 @@ const {
         @save-document="openSaveDocument"
         @toggle-reasoning="toggleReasoning"
       />
-      <p v-if="!online" class="ai-notice ai-notice--warning">
-        {{ t('pages.app.ai.offlineNotice') }}
-      </p>
-      <p v-if="chat.notice.value" class="ai-notice">{{ chat.notice.value }}</p>
-      <p v-if="chat.error.value" class="ai-notice ai-notice--error">
-        {{ chat.error.value }}
-      </p>
+      <AiChatNoticeBar
+        :error="chat.error.value"
+        :notice="chat.notice.value"
+        :online="online"
+        :phase="latestPhase"
+        :streaming="streaming"
+      />
       <AiChatPendingActionCard
         v-if="pendingAction"
         :action="pendingAction"

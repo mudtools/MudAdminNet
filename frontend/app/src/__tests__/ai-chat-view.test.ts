@@ -85,6 +85,7 @@ vi.mock('@mud/core/ai', async () => {
     modelKey: ref('m1'),
     newSession: vi.fn(),
     notice: ref(''),
+    phases: ref<string[]>([]),
     openSession: mocks.openSession,
     pendingAction: ref<null | Record<string, unknown>>(null),
     pendingActionBusy: ref(false),
@@ -302,6 +303,7 @@ type ChatStub = {
   };
   modelKey: { value: string };
   notice: { value: string };
+  phases: { value: string[] };
   pendingAction: { value: null | Record<string, unknown> };
   pendingActionBusy: { value: boolean };
   recommendedQuestions: { value: string[] };
@@ -346,6 +348,7 @@ beforeEach(() => {
   chatState.streaming.value = false;
   chatState.notice.value = '';
   chatState.error.value = '';
+  chatState.phases.value = [];
   chatState.recommendedQuestions.value = [];
   chatState.agentId.value = null;
   chatState.sessionId.value = '';
@@ -1054,5 +1057,33 @@ describe('APP AI 对话页', () => {
         '智能体',
       ),
     );
+  });
+
+  it('流式中展示最近阶段提示', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    const chatState = chat.current as ChatStub;
+    chatState.streaming.value = true;
+    chatState.phases.value = ['正在检索知识库', '正在浏览文档目录'];
+    const root = mountView();
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('.ai-notice--phase')?.textContent).toContain(
+        '正在浏览文档目录',
+      ),
+    );
+  });
+
+  it('存在 notice 时优先展示 notice，不再重复阶段提示', async () => {
+    mocks.config.mockResolvedValue(config(true));
+    const chatState = chat.current as ChatStub;
+    chatState.streaming.value = true;
+    chatState.notice.value = '会话已降级';
+    chatState.phases.value = ['正在浏览文档目录'];
+    const root = mountView();
+
+    await vi.waitFor(() =>
+      expect(root.textContent).toContain('会话已降级'),
+    );
+    expect(root.querySelector('.ai-notice--phase')).toBeNull();
   });
 });

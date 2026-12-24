@@ -1100,5 +1100,6 @@ export interface AiKnowledgeLimits {
  */
 export * from './agent-run.js';
 export * from './eval.js';
+export * from './knowledge-compile.js';
 export * from './orchestration.js';
 export * from './retrieval-tools.js';

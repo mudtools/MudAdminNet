@@ -9,6 +9,8 @@ import type {
   AiKnowledge,
   AiKnowledgeBatchResult,
   AiKnowledgeChunk,
+  AiKnowledgeCompileEnqueueResult,
+  AiKnowledgeCompileHealthVo,
   AiKnowledgeDocument,
   AiKnowledgeDocumentStatus,
   AiKnowledgeEmbeddingModelOption,
@@ -191,6 +193,39 @@ export function aiKnowledgeReprocess(
 export function aiKnowledgeCancelIndex(id: ID, documentId: ID) {
   return runtime.http.postWithMsg<boolean>(
     `${Api.root}/${id}/documents/${documentId}/cancel`,
+  );
+}
+
+/** 编译健康：库级汇总计数与逐文档编译状态（可按文档过滤），只读 */
+export function aiKnowledgeCompileHealth(id: ID, documentId?: ID) {
+  return runtime.http.get<AiKnowledgeCompileHealthVo>(
+    `${Api.root}/${id}/compile/health`,
+    { params: documentId ? { documentId } : undefined },
+  );
+}
+
+/**
+ * 重新编译单篇文档：force 为 true 时忽略 digest 复用，立即入队；
+ * 端点无请求体，force 走查询参数。返回是否被接受与当前状态。
+ */
+export function aiKnowledgeRecompileDocument(
+  id: ID,
+  documentId: ID,
+  force = true,
+) {
+  return runtime.http.postWithMsg<AiKnowledgeCompileEnqueueResult>(
+    `${Api.root}/${id}/documents/${documentId}/recompile`,
+    {},
+    { params: { force } },
+  );
+}
+
+/** 整库重新编译：口径与单篇一致，documentId 为空表示全部就绪文档 */
+export function aiKnowledgeRecompile(id: ID, force = true) {
+  return runtime.http.postWithMsg<AiKnowledgeCompileEnqueueResult>(
+    `${Api.root}/${id}/recompile`,
+    {},
+    { params: { force } },
   );
 }
 

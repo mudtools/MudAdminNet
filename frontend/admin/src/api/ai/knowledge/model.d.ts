@@ -1,10 +1,14 @@
 import type { AiChatId } from '@mud/contracts/ai';
 
 /*
- * 召回测试 / 上传限制契约已上提到 @mud/contracts/ai（三端唯一来源）；
+ * 编译健康 / 召回测试 / 上传限制契约已上提到 @mud/contracts/ai（三端唯一来源）；
  * 此处保留 re-export，避免 admin 内部既有 import 路径全部改写。
  */
 export type {
+  AiKnowledgeCompileArtifactCounts,
+  AiKnowledgeCompileEnqueueResult,
+  AiKnowledgeCompileHealthVo,
+  AiKnowledgeCompileStateVo,
   AiKnowledgeLimits,
   AiKnowledgePreviewChannel,
   AiKnowledgePreviewItem,

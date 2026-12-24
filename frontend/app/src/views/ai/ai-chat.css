@@ -556,6 +556,12 @@
   background: var(--mud-color-danger-soft);
 }
 
+/* 阶段提示：比常规提示更弱，避免与管理端状态条抢注意力 */
+.ai-notice--phase {
+  color: var(--mud-color-info-text);
+  background: var(--mud-color-info-soft);
+}
+
 .ai-quick {
   display: flex;
   flex-wrap: wrap;

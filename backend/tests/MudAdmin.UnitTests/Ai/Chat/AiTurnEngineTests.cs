@@ -407,6 +407,26 @@ public sealed class AiTurnEngineTests
     }
 
     [Fact]
+    public async Task 流式结构导航调用_阶段帧提示正在浏览文档目录()
+    {
+        var plan = Plan();
+        var runner = new FakeRunner();
+        runner.Stream["m1"] = () => Session(
+        [
+            new AiModelToolStarted("c1", AiRetrievalToolNames.NavigateTree),
+            new AiModelToolCompleted("c1")
+        ]);
+        var sink = new FakeSink();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            planFactory: _ => plan);
+
+        await engine.RunStreamAsync(Request(), sink);
+
+        var call = Assert.Single(sink.Phases, item => item.Phase == "tool_call");
+        Assert.Equal("正在浏览文档目录", call.Text);
+    }
+
+    [Fact]
     public async Task 流式子智能体调用_结果帧携带名称耗时与用量()
     {
         var subContext = new AiSubAgentCallContext(9, 1, "session-1", 8);

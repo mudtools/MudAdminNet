@@ -16,6 +16,7 @@ import { useI18n } from '@mud/ui/locales';
 import { Alert, Button, Empty, Spin, TabPane, Tabs } from 'antdv-next';
 
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
+import CompilePanel from './compile-panel.vue';
 import DocumentsPanel from './documents-panel.vue';
 import GrantsPanel from './grants-panel.vue';
 import ReferencesPanel from './references-panel.vue';
@@ -43,7 +44,7 @@ const canOpen = computed(() =>
 const knowledge = ref<AiKnowledgeWorkspace | null>(null);
 const loading = ref(false);
 const loaded = ref(false);
-const activeTab = ref<'documents' | 'grants' | 'references' | 'verify'>(
+const activeTab = ref<'compile' | 'documents' | 'grants' | 'references' | 'verify'>(
   'documents',
 );
 /** 摘要计数变化时自增，驱动文档面板刷新当前页 */
@@ -352,6 +353,16 @@ onBeforeUnmount(() => {
               >
                 <DocumentsPanel
                   :knowledge="knowledge"
+                  :knowledge-id="knowledgeId"
+                  :refresh-token="refreshing"
+                  @changed="handleChanged"
+                />
+              </TabPane>
+              <TabPane
+                key="compile"
+                :tab="$t('pages.ai.knowledge.tabCompile')"
+              >
+                <CompilePanel
                   :knowledge-id="knowledgeId"
                   :refresh-token="refreshing"
                   @changed="handleChanged"
