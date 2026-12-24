@@ -50,6 +50,12 @@ public class SysAiModelVo
     /// <summary>是否支持图片输入（Y/N；对话页据此允许图片附件）</summary>
     public string? SupportsVision { get; set; }
 
+    /// <summary>是否支持结构化 JSON 输出（Y/N；发布体检据此核对 LLM/Agent 节点声明）</summary>
+    public string? SupportsStructuredOutput { get; set; }
+
+    /// <summary>是否支持推理档位/思考输出（Y/N；发布体检据此核对 LLM 节点声明）</summary>
+    public string? SupportsReasoning { get; set; }
+
     /// <summary>Chat 采样温度（可空；有效范围 [0,2]）</summary>
     public double? Temperature { get; set; }
 
@@ -142,6 +148,12 @@ public class SysAiModelBo
 
     /// <summary>是否支持图片输入（Y/N，默认 N；仅 Chat 可为 Y）</summary>
     public string? SupportsVision { get; set; }
+
+    /// <summary>是否支持结构化 JSON 输出（Y/N，默认 N；仅 Chat 可为 Y）</summary>
+    public string? SupportsStructuredOutput { get; set; }
+
+    /// <summary>是否支持推理档位/思考输出（Y/N，默认 N；仅 Chat 可为 Y）</summary>
+    public string? SupportsReasoning { get; set; }
 
     /// <summary>Chat 采样温度（可空；有效范围 [0,2]；修改 null = 清除，恢复供应商默认）</summary>
     public double? Temperature { get; set; }
