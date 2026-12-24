@@ -18,7 +18,7 @@ namespace MudAdmin.Api.Controllers.Resource;
 
 /// <summary>
 /// 文件上传控制器（/resource/oss 路由 1:1 复刻 + 预签名直链端点）。
-/// 存储实现由 IOssProviderResolver 按 sys_oss_config 选择（本地磁盘 / S3 兼容）。
+/// 存储实现由 IOssProviderResolver 按 sys_oss_config 选择（本地磁盘 兼容）。
 /// </summary>
 [ApiController]
 [OperLog("OSS对象存储")]

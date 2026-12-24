@@ -52,6 +52,10 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
             .Must(IsFlag).WithMessage("工具能力位只能为 Y 或 N");
         RuleFor(x => x.SupportsVision)
             .Must(IsFlag).WithMessage("视觉能力位只能为 Y 或 N");
+        RuleFor(x => x.SupportsStructuredOutput)
+            .Must(IsFlag).WithMessage("结构化输出能力位只能为 Y 或 N");
+        RuleFor(x => x.SupportsReasoning)
+            .Must(IsFlag).WithMessage("推理能力位只能为 Y 或 N");
         RuleFor(x => x.IsDefault)
             .Must(IsFlag).WithMessage("默认标记只能为 Y 或 N");
         RuleFor(x => x.Status)
@@ -64,8 +68,10 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
                 || (x.Temperature is null && x.TopP is null && x.MaxOutputTokens is null))
             .WithMessage("仅 Chat 模型可配置采样参数");
         RuleFor(x => x)
-            .Must(x => !IsNonChat(x.ModelType) || (!IsYes(x.SupportsTools) && !IsYes(x.SupportsVision)))
-            .WithMessage("仅 Chat 模型可启用工具或视觉能力");
+            .Must(x => !IsNonChat(x.ModelType)
+                || (!IsYes(x.SupportsTools) && !IsYes(x.SupportsVision)
+                    && !IsYes(x.SupportsStructuredOutput) && !IsYes(x.SupportsReasoning)))
+            .WithMessage("仅 Chat 模型可启用工具、视觉、结构化输出或推理能力");
         RuleFor(x => x)
             .Must(x => !HasModelType(x.ModelType) || IsEmbedding(x.ModelType) || x.Dimension is null)
             .WithMessage("仅 Embedding 模型可配置输出维度");

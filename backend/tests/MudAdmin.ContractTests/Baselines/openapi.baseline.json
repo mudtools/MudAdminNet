@@ -1133,6 +1133,117 @@
         "200"
       ]
     },
+    "GET /ai/orchestration/components": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/replay/diff": {
+      "parameters": [
+        "query:leftRunId",
+        "query:rightRunId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/replay/timeline": {
+      "parameters": [
+        "query:afterSeq",
+        "query:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/runs/{runId}": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/sets": {
+      "parameters": [
+        "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/sets/{setId}": {
+      "parameters": [
+        "path:setId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/sets/{setId}/runs": {
+      "parameters": [
+        "path:setId",
+        "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/eval/source-runs": {
+      "parameters": [
+        "query:agentId",
+        "query:limit"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/runs": {
+      "parameters": [
+        "query:limit",
+        "query:sessionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/runs/{runId}/pending": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/templates": {
+      "parameters": [
+        "query:canvasCategory"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/templates/{templateKey}": {
+      "parameters": [
+        "path:templateKey"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/prompt/list": {
       "parameters": [
         "query:IsAsc",
@@ -4353,6 +4464,67 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/compile": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/eval/sets/from-runs": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/eval/sets/{setId}/runs": {
+      "parameters": [
+        "path:setId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/runs/{runId}/resume": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/templates/{templateKey}/apply": {
+      "parameters": [
+        "path:templateKey"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/preference": {
       "parameters": [],
       "requestBodies": [
@@ -7212,7 +7384,9 @@
       "skills": "oneOf($ref:AiAgentSkillsConfig|null)",
       "orchestration": "oneOf($ref:AiAgentOrchestrationConfig|null)",
       "basic": "oneOf($ref:AiAgentBasicConfig|null)",
-      "governance": "oneOf($ref:AiAgentGovernanceConfig|null)"
+      "governance": "oneOf($ref:AiAgentGovernanceConfig|null)",
+      "orchestrationMode": "string",
+      "workflow": "oneOf($ref:AiWorkflowDsl|null)"
     },
     "AiAgentGovernanceConfig": {
       "allowModelOverride": "boolean"
@@ -7270,7 +7444,9 @@
     "AiAgentPublishIssue": {
       "code": "string",
       "level": "string",
-      "message": "string"
+      "message": "string",
+      "nodeId": "string?",
+      "field": "string?"
     },
     "AiAgentQuestionRecommend": {
       "enabled": "boolean",
@@ -7353,6 +7529,21 @@
       "toolNames": "array<string>?",
       "mcpServerIds": "array<string>?",
       "skillVersionIds": "array<any>?"
+    },
+    "AiAgentTemplateApplyRequest": {
+      "agentKey": "string?",
+      "name": "string?",
+      "description": "string?",
+      "knowledgeIds": "array<any>?"
+    },
+    "AiAgentTemplateDto": {
+      "templateKey": "string",
+      "name": "string",
+      "canvasCategory": "string",
+      "description": "string",
+      "orchestrationMode": "string",
+      "workflow": "oneOf($ref:AiWorkflowDsl|null)",
+      "isDemo": "boolean"
     },
     "AiAgentVersionReference": {
       "agentId": "any",
@@ -7444,6 +7635,93 @@
     "AiContextUsageCategory": {
       "key": "string",
       "tokens": "union(integer|string)"
+    },
+    "AiEvalBatchRunRequest": {
+      "strategies": "array<$ref:AiEvalStrategyRequest>"
+    },
+    "AiEvalCaseScore": {
+      "caseId": "any",
+      "strategyLabel": "string",
+      "modelKey": "string",
+      "score": "union(number|string)",
+      "passed": "boolean",
+      "reason": "string",
+      "status": "string",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)"
+    },
+    "AiEvalCaseView": {
+      "id": "any",
+      "title": "string",
+      "inputJson": "string",
+      "expectationJson": "string",
+      "sourceRunId": "any",
+      "threshold": "union(number|string)"
+    },
+    "AiEvalReport": {
+      "evalSetId": "any",
+      "finishedAtUtc": "any",
+      "strategies": "array<$ref:AiEvalStrategyReport>",
+      "cases": "array<$ref:AiEvalCaseScore>"
+    },
+    "AiEvalRunView": {
+      "id": "any",
+      "evalSetId": "any",
+      "strategyLabel": "string",
+      "status": "string",
+      "totalCases": "union(integer|string)",
+      "passedCases": "union(integer|string)",
+      "avgScore": "union(number|string)",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "report": "oneOf($ref:AiEvalReport|null)"
+    },
+    "AiEvalSetCreateRequest": {
+      "name": "string",
+      "description": "string?",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "sourceRunIds": "array<any>",
+      "threshold": "union(number|string)"
+    },
+    "AiEvalSetDetail": {
+      "set": "$ref:AiEvalSetView",
+      "cases": "array<$ref:AiEvalCaseView>"
+    },
+    "AiEvalSetView": {
+      "id": "any",
+      "name": "string",
+      "description": "string?",
+      "ownerUserId": "any",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "casesCount": "union(integer|string)",
+      "createTime": "any"
+    },
+    "AiEvalStrategyReport": {
+      "label": "string",
+      "modelKey": "string",
+      "total": "union(integer|string)",
+      "passed": "union(integer|string)",
+      "avgScore": "union(number|string)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)"
+    },
+    "AiEvalStrategyRequest": {
+      "label": "string",
+      "modelKey": "string",
+      "freezeTools": "boolean"
+    },
+    "AiExecutionEventRow": {
+      "eventId": "any",
+      "seq": "any",
+      "parentEventId": "any",
+      "eventType": "string",
+      "nodeId": "string?",
+      "payloadJson": "string",
+      "createdAt": "any"
     },
     "AiFeedbackOverview": {
       "days": "union(integer|string)",
@@ -8058,6 +8336,65 @@
       "source": "string",
       "sourceName": "string"
     },
+    "AiNodeComponentDescriptor": {
+      "type": "string",
+      "displayName": "string",
+      "category": "string",
+      "description": "string",
+      "paramSchema": "$ref:JsonElement",
+      "requiredCapabilities": "array<string>",
+      "supportsStreaming": "boolean",
+      "outputContract": "string"
+    },
+    "AiOrchestrationCompileIssue": {
+      "nodeId": "string",
+      "field": "string",
+      "code": "string",
+      "message": "string"
+    },
+    "AiOrchestrationCompileRequest": {
+      "dsl": "$ref:AiWorkflowDsl"
+    },
+    "AiOrchestrationCompileResult": {
+      "success": "boolean",
+      "issues": "array<$ref:AiOrchestrationCompileIssue>",
+      "semanticHash": "string?",
+      "schemaVersion": "union(integer|string)",
+      "compilerVersion": "string"
+    },
+    "AiOrchestrationPendingSnapshot": {
+      "runId": "any",
+      "runKey": "string",
+      "nodeId": "string",
+      "nodeType": "string",
+      "actionKind": "string",
+      "formSchemaJson": "string?",
+      "pendingAction": "oneOf($ref:AiPendingAction|null)",
+      "requiredFields": "array<string>"
+    },
+    "AiOrchestrationResumeRequest": {
+      "runKey": "string",
+      "payload": "$ref:JsonElement"
+    },
+    "AiOrchestrationResumeResult": {
+      "advanced": "boolean",
+      "runId": "any",
+      "status": "string",
+      "errorCode": "string?"
+    },
+    "AiPendingAction": {
+      "id": "any",
+      "title": "string",
+      "format": "string",
+      "summary": "string",
+      "actionKind": "string?",
+      "detailsJson": "string?",
+      "toolKey": "string?",
+      "runId": "any",
+      "nodeId": "string?",
+      "formSchemaJson": "string?",
+      "requiredFields": "array<string>?"
+    },
     "AiPreferenceRequest": {
       "modelKey": "string?"
     },
@@ -8158,6 +8495,21 @@
       "remark": "string?",
       "boundCount": "union(integer|string)",
       "updateTime": "any"
+    },
+    "AiReplayDiffReport": {
+      "leftRunId": "any",
+      "rightRunId": "any",
+      "equalNodes": "union(integer|string)",
+      "differences": "array<$ref:AiReplayNodeDiff>"
+    },
+    "AiReplayNodeDiff": {
+      "nodeId": "string",
+      "leftContent": "string?",
+      "rightContent": "string?",
+      "leftNextNodeId": "string?",
+      "rightNextNodeId": "string?",
+      "contentChanged": "boolean",
+      "routeChanged": "boolean"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
@@ -8424,6 +8776,53 @@
       "outputTokens": "union(integer|string)",
       "durationMs": "union(integer|string)",
       "isSubCall": "boolean"
+    },
+    "AiWorkflowDsl": {
+      "schemaVersion": "union(integer|string)",
+      "nodes": "array<$ref:AiWorkflowNode>",
+      "edges": "array<$ref:AiWorkflowEdge>",
+      "variables": "object?",
+      "layout": "object?"
+    },
+    "AiWorkflowEdge": {
+      "from": "string",
+      "to": "string",
+      "kind": "string",
+      "condition": "string?",
+      "dataFrom": "string?"
+    },
+    "AiWorkflowLayoutItem": {
+      "x": "union(integer|string)",
+      "y": "union(integer|string)"
+    },
+    "AiWorkflowNode": {
+      "nodeId": "string",
+      "type": "string",
+      "name": "string",
+      "params": "any",
+      "displayName": "string?",
+      "parentId": "string?"
+    },
+    "AiWorkflowRunSummary": {
+      "runId": "any",
+      "runKey": "string",
+      "source": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "orchestrationMode": "string",
+      "status": "string",
+      "currentNodeId": "string?",
+      "usedNodes": "union(integer|string)",
+      "budgetNodes": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "errorCode": "string?"
+    },
+    "AiWorkflowVariable": {
+      "type": "string",
+      "value": "any"
     },
     "BillCodePreviewBo": {
       "ruleCode": "string?",
@@ -10225,6 +10624,12 @@
       "data": "oneOf($ref:AiAgentRunTrailResult|null)",
       "errorCode": "string?"
     },
+    "ROfAiAgentTemplateDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAgentTemplateDto|null)",
+      "errorCode": "string?"
+    },
     "ROfAiChatReply": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -10235,6 +10640,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiContextUsage|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiEvalRunView": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiEvalRunView|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiEvalSetDetail": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiEvalSetDetail|null)",
       "errorCode": "string?"
     },
     "ROfAiFeedbackOverview": {
@@ -10345,6 +10762,24 @@
       "data": "oneOf($ref:AiMyQuotaVo|null)",
       "errorCode": "string?"
     },
+    "ROfAiOrchestrationCompileResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiOrchestrationCompileResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiOrchestrationPendingSnapshot": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiOrchestrationPendingSnapshot|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiOrchestrationResumeResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiOrchestrationResumeResult|null)",
+      "errorCode": "string?"
+    },
     "ROfAiQuotaAssignmentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -10367,6 +10802,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiQuotaPolicyVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiReplayDiffReport": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiReplayDiffReport|null)",
       "errorCode": "string?"
     },
     "ROfAiRuntimeInfo": {
@@ -10711,6 +11152,12 @@
       "data": "object?",
       "errorCode": "string?"
     },
+    "ROfIReadOnlyListOfAiAgentTemplateDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiAgentTemplateDto>?",
+      "errorCode": "string?"
+    },
     "ROfIReadOnlyListOfAiAgentVersionReference": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -10721,6 +11168,24 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiChatCompactionItem>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiEvalRunView": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiEvalRunView>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiEvalSetView": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiEvalSetView>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiExecutionEventRow": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiExecutionEventRow>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiKnowledgeEmbeddingModelOption": {
@@ -10745,6 +11210,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiKnowledgeVisionModelOption>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiNodeComponentDescriptor": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiNodeComponentDescriptor>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiPromptSlotDefinition": {
@@ -10781,6 +11252,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiSkillVersionVo>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiWorkflowRunSummary": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiWorkflowRunSummary>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfCacheNameVo": {
@@ -11485,6 +11962,12 @@
       "data": "oneOf($ref:ServerInfoVo|null)",
       "errorCode": "string?"
     },
+    "ROfSysAiAgentDraftBo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:SysAiAgentDraftBo|null)",
+      "errorCode": "string?"
+    },
     "ROfSysAiAgentDraftResult": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -12069,6 +12552,8 @@
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",
+      "supportsStructuredOutput": "string?",
+      "supportsReasoning": "string?",
       "temperature": "union(number|string)?",
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",
@@ -12098,6 +12583,8 @@
       "systemPrompt": "string?",
       "supportsTools": "string?",
       "supportsVision": "string?",
+      "supportsStructuredOutput": "string?",
+      "supportsReasoning": "string?",
       "temperature": "union(number|string)?",
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",

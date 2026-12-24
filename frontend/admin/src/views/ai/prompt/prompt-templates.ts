@@ -1,5 +1,5 @@
 /**
- * 起步模板（docs/需求说明-05-AI.md §5.3.2）：<b>只在前端</b>，不入库、不被引用。
+ * 起步模板（docs/需求说明-05-AI.md）：<b>只在前端</b>，不入库、不被引用。
  *
  * 模板是「示例」不是「资产」：入库会产生没有消费者的僵尸行（I-4）。
  * 文案全部走词条（`pages.ai.prompt.templates.*`），既满足 i18n 门禁，也让英文部署拿到英文示例。
@@ -15,7 +15,7 @@ export interface AiPromptTemplate {
   sceneKey: string;
   /** 正文（预填到内容框） */
   contentKey: string;
-  /** 暂缓模板：仅展示不可用（如文档摘要，见 PRD §0.2） */
+  /** 暂缓模板：仅展示不可用（如文档摘要） */
   pending?: boolean;
 }
 

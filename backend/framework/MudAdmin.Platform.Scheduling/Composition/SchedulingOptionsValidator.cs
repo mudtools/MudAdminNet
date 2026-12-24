@@ -1,9 +1,5 @@
 using System.Text.RegularExpressions;
 
-using Microsoft.Extensions.Options;
-
-using Quartz;
-
 namespace MudAdmin.Platform.Scheduling.Composition;
 
 /// <summary>
@@ -11,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling.Composition;
 /// 只校验本节的取值范围与 JobKey/TriggerKey 唯一性；执行器名是否存在由 JobSchedulerBootstrap 记录警告并按契约跳过。
 /// 失败即拒绝启动（与 ConfigConsistencyValidator 的"宁可起不来也不静默失效"取向一致）。
 /// </summary>
-public sealed class SchedulingOptionsValidator : IValidateOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>
+public sealed partial class SchedulingOptionsValidator : IValidateOptions<MudAdmin.SharedKernel.Options.SchedulingOptions>
 {
     public ValidateOptionsResult Validate(string? name, MudAdmin.SharedKernel.Options.SchedulingOptions options)
     {
@@ -134,7 +130,7 @@ public sealed class SchedulingOptionsValidator : IValidateOptions<MudAdmin.Share
 
     private const string TablePrefixPatternRegex = @"^[A-Za-z][A-Za-z0-9_]*$";
 
-    private static readonly Regex TablePrefixPattern = new(TablePrefixPatternRegex, RegexOptions.Compiled);
+    private static readonly Regex TablePrefixPattern = GetTablePrefixPattern();
 
     private static bool IsValidCron(string expression)
     {
@@ -148,4 +144,7 @@ public sealed class SchedulingOptionsValidator : IValidateOptions<MudAdmin.Share
             return false;
         }
     }
+
+    [GeneratedRegex(TablePrefixPatternRegex, RegexOptions.Compiled)]
+    private static partial Regex GetTablePrefixPattern();
 }

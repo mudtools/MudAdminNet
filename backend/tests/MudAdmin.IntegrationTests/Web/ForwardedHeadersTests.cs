@@ -10,7 +10,7 @@ using MudAdmin.Api.Context;
 namespace MudAdmin.IntegrationTests.Web;
 
 /// <summary>
-/// 可信代理链回归（docs/需求说明-02-组织机构权限架构.md P0，离线直接驱动）：
+/// 可信代理链回归（docs/需求说明-02-组织机构权限架构.md 离线直接驱动）：
 /// 核心不变量——业务代码只读 Connection.RemoteIpAddress，X-Forwarded-For 只经
 /// ForwardedHeaders 中间件（Web:KnownProxies 非空才启用）从右向左剥离可信代理还原，
 /// 客户端伪造的 XFF 首段不再污染登录日志/限流分区/IP 白名单。

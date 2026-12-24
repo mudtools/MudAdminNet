@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
-/// 单条执行日志详情读模型（AI 工具 A5）：按主键直读，补自定义任务展示名。
+/// 单条执行日志详情读模型（AI 工具）：按主键直读，补自定义任务展示名。
 /// 只读库可接受复制延迟；异常全文可能很长，分段由门面负责。
 /// </summary>
 public sealed class GetSysJobLogDetailQueryHandler(ReadOnlyDatabase db)

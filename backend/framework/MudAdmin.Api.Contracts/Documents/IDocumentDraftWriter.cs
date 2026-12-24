@@ -14,7 +14,7 @@ public sealed record DocumentDraftTable(
     [property: JsonPropertyName("rows")] IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>
-/// 文档草稿请求（M4 提议 + 确认）：由 AI 工具暂存于 <c>sys_ai_tool_action.payload_json</c>，
+/// 文档草稿请求（提议 + 确认）：由 AI 工具暂存于 <c>sys_ai_tool_action.payload_json</c>，
 /// 用户确认后由 <see cref="IDocumentDraftWriter"/> 交给文档中心既有生成命令执行。
 /// </summary>
 public sealed record DocumentDraftRequest(

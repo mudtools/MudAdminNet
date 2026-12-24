@@ -45,10 +45,20 @@ internal static class AiAgentConfigNormalizer
             config.Orchestration ?? new AiAgentOrchestrationConfig(), mode, references.SubAgentOrigin,
             references.SubAgentIds);
 
+        // 编排模式与图 DSL 是 graph 模式的运行契约，必须在归一后原样带出（保存与发布共用本方法）；
+        // 编译器校验在发布体检阶段由模块端口执行，这里只做取值合法性把关。
+        var orchestrationMode = AiOrchestrationModes.Normalize(config.OrchestrationMode)
+            ?? throw new ServiceException($"智能体编排模式只支持 {AiOrchestrationModes.Config}、{AiOrchestrationModes.Graph}");
+        if (orchestrationMode == AiOrchestrationModes.Graph && config.Workflow is null)
+        {
+            throw new ServiceException("声明式编排（graph）必须提供 Workflow 图 DSL");
+        }
+
         return new AiAgentDraftConfig(mode, modelKey, new AiAgentPromptReference(promptKey, config.Prompt.Version),
             parameters, knowledge, skills, orchestration,
             AiAgentBasicNormalizer.Normalize(config.Basic ?? new AiAgentBasicConfig()),
-            AiAgentOrchestrationNormalizer.NormalizeGovernance(config.Governance));
+            AiAgentOrchestrationNormalizer.NormalizeGovernance(config.Governance),
+            orchestrationMode, config.Workflow);
     }
 
     /// <summary>

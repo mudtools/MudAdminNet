@@ -12,7 +12,7 @@ import dayjs from 'dayjs';
 const emit = defineEmits<{
   /** 点击失败 Top5：带任务名跳转到执行历史 */
   filterJob: [jobName: string];
-  /** 执行端运行态透传给页顶告警（docs/需求说明-06-AI知识库.md §F2） */
+  /** 执行端运行态透传给页顶告警（docs/需求说明-06-AI知识库.md） */
   workerStatus: [status: JobOverview['workerStatus']];
 }>();
 
@@ -83,14 +83,14 @@ const metrics = computed<MetricCard[]>(() => {
       icon: 'icon-[lucide--circle-x]',
     },
     {
-      // 主值口径为在线执行端（PRD-13 FIX-03）：全角色总数降为描述，避免管理端自身掩盖执行端失联
+      // 主值口径为在线执行端：全角色总数降为描述，避免管理端自身掩盖执行端失联
       title: t('pages.monitor.scheduler.overview.onlineWorkers'),
       value: workerOnline,
       suffix: ` ${t('pages.monitor.scheduler.overview.unitInstances')}`,
       desc: t('pages.monitor.scheduler.overview.totalInstancesHint', {
         count: overview?.onlineInstances ?? 0,
       }),
-      // 单机注册表（undetectable）拿不到跨进程事实，不标红避免开发态常态假红（PRD-13 D2）
+      // 单机注册表（undetectable）拿不到跨进程事实，不标红避免开发态常态假红
       color:
         workerStatus === 'undetectable'
           ? 'primary'

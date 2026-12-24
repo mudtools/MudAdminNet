@@ -41,7 +41,7 @@ const props = defineProps<{
   item: AiChatBubble;
   /** 该消息反馈请求进行中：赞/踩防重复提交 */
   pending?: boolean;
-  /** modelKey → 展示名；缺省回退 modelKey 原文（FR-5.1） */
+  /** modelKey → 展示名；缺省回退 modelKey 原文 */
   resolveModelName?: (modelKey?: null | string) => string;
   streaming: boolean;
 }>();

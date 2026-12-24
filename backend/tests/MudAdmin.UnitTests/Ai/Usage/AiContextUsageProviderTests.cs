@@ -15,7 +15,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Usage;
 
 /// <summary>
-/// 上下文用量（docs/需求说明-05-AI.md FR-2）：
+/// 上下文用量（docs/需求说明-05-AI.md）：
 /// 会话不存在返回空、未裁剪/已裁剪口径一致、摘要 token 单列、未登录拒绝。
 /// </summary>
 public sealed class AiContextUsageProviderTests

@@ -59,7 +59,7 @@ let installStatusCache: null | {
 
 /**
  * 读取安装状态（带缓存）。状态读不到时返回 null，调用方按“无法确认安装状态”处理，
- * 不擅自把人送进安装流程（PRD FR-01 异常）。
+ * 不擅自把人送进安装流程（异常）。
  */
 async function getInstallStatusCached() {
   const now = Date.now();
@@ -125,7 +125,7 @@ function setupAccessGuard(router: Router) {
     const userStore = useUserStore();
     const authStore = useAuthStore();
 
-    // 安装向导门禁（PRD FR-01）：未安装 / 安装中 / 安装失败时，访问任意地址都进入初始化向导。
+    // 安装向导门禁：未安装 / 安装中 / 安装失败时，访问任意地址都进入初始化向导。
     // 后端未配置数据库与缓存连接时同样处于“未安装”，前端因此能自动切换而不是停在登录页。
     const installStatus = await getInstallStatusCached();
     if (to.name === 'Install') {

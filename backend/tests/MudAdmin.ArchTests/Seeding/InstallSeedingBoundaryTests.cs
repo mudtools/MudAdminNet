@@ -20,7 +20,7 @@ public sealed class InstallSeedingBoundaryTests
 
     private static readonly string[] InstallInternalsVisibleTo = ["MudAdmin.UnitTests"];
 
-    /// <summary>G1：MudAdmin.Install 只允许被 hosts/MudAdmin.Api 与测试工程引用；执行端/其它宿主引用即失败。</summary>
+    /// <summary>MudAdmin.Install 只允许被 hosts/MudAdmin.Api 与测试工程引用；执行端/其它宿主引用即失败。</summary>
     [Fact]
     public void G1_安装能力只允许Web宿主与测试引用()
     {
@@ -50,7 +50,7 @@ public sealed class InstallSeedingBoundaryTests
             + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G2：Install / Seeding 不得引用 Api、Modules.*，也不得引用 ASP.NET Core MVC/Builder。</summary>
+    /// <summary>Install / Seeding 不得引用 Api、Modules.*，也不得引用 ASP.NET Core MVC/Builder。</summary>
     [Fact]
     public void G2_新程序集不得反向依赖宿主或模块()
     {
@@ -83,7 +83,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.True(offenders.Count == 0, "Seeding/Install 不得依赖 Api/模块/ASP.NET Core MVC：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G3：Seeding 的 MudAdmin 引用集合必须是 7.1 矩阵内（不得出现 Caching/Identity/Platform）。</summary>
+    /// <summary>Seeding 的 MudAdmin 引用集合必须是 7.1 矩阵内（不得出现 Caching/Identity/Platform）。</summary>
     [Fact]
     public void G3_种子引擎依赖面必须收窄()
     {
@@ -103,7 +103,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.True(offenders.Count == 0, "Seeding 只能引用 7.1 矩阵内程序集：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G4：Seeding / Install 源码不得直接调用 BCrypt（口令哈希必须经 IPasswordVerifier 端口）。</summary>
+    /// <summary>Seeding / Install 源码不得直接调用 BCrypt（口令哈希必须经 IPasswordVerifier 端口）。</summary>
     [Fact]
     public void G4_口令哈希必须走端口()
     {
@@ -124,7 +124,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.True(offenders.Count == 0, "Seeding/Install 不得直调 BCrypt（须经 IPasswordVerifier）：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G5：旧程序集不得复活（目录与 slnx 条目都不能重新出现）。</summary>
+    /// <summary>旧程序集不得复活（目录与 slnx 条目都不能重新出现）。</summary>
     [Fact]
     public void G5_旧程序集不得复活()
     {
@@ -134,7 +134,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.DoesNotContain("MudAdmin.Infrastructure/MudAdmin.Infrastructure.csproj", slnx);
     }
 
-    /// <summary>G6：新项目 RootNamespace 与程序集名一致，且源码命名空间必须归属本项目（仅加密子域豁免）。</summary>
+    /// <summary>新项目 RootNamespace 与程序集名一致，且源码命名空间必须归属本项目（仅加密子域豁免）。</summary>
     [Fact]
     public void G6_名称与内容不得再次分离()
     {
@@ -161,7 +161,7 @@ public sealed class InstallSeedingBoundaryTests
         }
     }
 
-    /// <summary>G7：种子工具 SeedDiff/SeedSmoke 只引用 Seeding + Persistence.FreeSql；任何工具都不得引用 Install。</summary>
+    /// <summary>种子工具 SeedDiff/SeedSmoke 只引用 Seeding + Persistence.FreeSql；任何工具都不得引用 Install。</summary>
     [Fact]
     public void G7_工具不得具备向导能力()
     {
@@ -194,7 +194,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.True(offenders.Count == 0, "工具引用违规：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G8：Web 装配 AddMudAdminInfrastructure 定义唯一存在于 hosts/MudAdmin.Api。</summary>
+    /// <summary>Web 装配 AddMudAdminInfrastructure 定义唯一存在于 hosts/MudAdmin.Api。</summary>
     [Fact]
     public void G8_Web装配单一来源()
     {
@@ -224,7 +224,7 @@ public sealed class InstallSeedingBoundaryTests
             "AddMudAdminInfrastructure 定义必须唯一且只在 hosts/MudAdmin.Api：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G9：InternalsVisibleTo 边界收敛——Seeding ⊆ 白名单（含 Install/测试），Install 仅 UnitTests。</summary>
+    /// <summary>InternalsVisibleTo 边界收敛——Seeding ⊆ 白名单（含 Install/测试），Install 仅 UnitTests。</summary>
     [Fact]
     public void G9_内部可见性边界收敛()
     {
@@ -242,7 +242,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.Equal(InstallInternalsVisibleTo, installCfg.Where(n => n is not null).ToArray()!);
     }
 
-    /// <summary>G10：Install 程序集（含传递）不得引用 MudAdmin.Identity 与主 MudAdmin.Platform。</summary>
+    /// <summary>Install 程序集（含传递）不得引用 MudAdmin.Identity 与主 MudAdmin.Platform。</summary>
     [Fact]
     public void G10_安装向导不得拖入认证与平台()
     {
@@ -256,7 +256,7 @@ public sealed class InstallSeedingBoundaryTests
         Assert.True(offenders.Count == 0, "Install 不得引用认证/平台能力：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G11：3 个测试工程内手工拼装的 Web 装配，必须与 Api 的 AddMudAdminInfrastructure 保持同一调用序列（宿主装配变动未同步即红）。</summary>
+    /// <summary>3 个测试工程内手工拼装的 Web 装配，必须与 Api 的 AddMudAdminInfrastructure 保持同一调用序列（宿主装配变动未同步即红）。</summary>
     [Fact]
     public void G11_测试内Web装配与Api保持一致()
     {

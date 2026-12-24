@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Scheduling.Persistence;
 /// Quartz 持久化建表脚本访问：<c>db/quartz</c> 下的方言脚本以嵌入资源随 Platform 分发。
 /// 安装向导与启动期自愈共用同一份解析规则，避免两处对 GO / "/" / 分号的切分口径漂移。
 /// </summary>
-public static class QuartzScripts
+public static partial class QuartzScripts
 {
     // 资源名前缀必须与 MudAdmin.Platform.Scheduling.csproj 的 EmbeddedResource LogicalName 完全一致
     private const string QuartzResourcePrefix = "MudAdmin.Platform.Scheduling.Quartz.QRTZ_";
@@ -43,9 +43,9 @@ public static class QuartzScripts
     private static readonly Regex DefaultTablePrefixPattern = new(
         Regex.Escape(DefaultTablePrefix), RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static readonly Regex SqlServerGoSeparator = new(@"(?im)^\s*GO\s*$", RegexOptions.Compiled);
-    private static readonly Regex SqlServerDatabasePlaceholder = new(@"(?im)^\s*USE\s+\[enter_db_name_here\]\s*;?\s*$", RegexOptions.Compiled);
-    private static readonly Regex OracleBlockSeparator = new(@"(?im)^\s*/\s*$", RegexOptions.Compiled);
+    private static readonly Regex SqlServerGoSeparator = GetSqlServerGoSeparator();
+    private static readonly Regex SqlServerDatabasePlaceholder = GetSqlServerDatabasePlaceholder();
+    private static readonly Regex OracleBlockSeparator = GetOracleBlockSeparator();
 
     /// <summary>
     /// 把文件后缀的方言名统一成 <c>db/quartz</c> 的脚本命名：mysql/sqlserver/postgres/oracle/sqlite。
@@ -128,4 +128,11 @@ public static class QuartzScripts
 
         return false;
     }
+
+    [GeneratedRegex(@"(?im)^\s*GO\s*$", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetSqlServerGoSeparator();
+    [GeneratedRegex(@"(?im)^\s*USE\s+\[enter_db_name_here\]\s*;?\s*$", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetSqlServerDatabasePlaceholder();
+    [GeneratedRegex(@"(?im)^\s*/\s*$", RegexOptions.Compiled, "zh-CN")]
+    private static partial Regex GetOracleBlockSeparator();
 }

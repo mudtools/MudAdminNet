@@ -78,7 +78,7 @@ function isSameDay(a: Date, b: Date): boolean {
 }
 
 /**
- * 相对时间（PRD-33 FR-5）：
+ * 相对时间：
  * 刚刚 / N 分钟前 / N 小时前 / 昨天 HH:mm / MM-DD HH:mm，超过 7 天展示 YYYY-MM-DD HH:mm。
  * 入参支持 ISO 字符串、时间戳或 Date；缺失/非法返回空串（由调用方隐藏该项）。
  */
@@ -197,7 +197,7 @@ export interface AiFeedbackNotice {
 }
 
 /**
- * 回答反馈组合式函数（PRD-33 FR-3）：
+ * 回答反馈组合式函数：
  * - 只对助手消息且带 seq 的气泡生效（流式落库失败时无 seq，天然不可反馈）；
  * - 乐观更新 + 失败回滚 + 请求中防重（同一气泡）；
  * - 以服务端返回校准本地（PUT 返回最新反馈，DELETE 返回 null）。

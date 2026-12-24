@@ -121,6 +121,70 @@ public static class AiAgentConfigSchema
                 "maxReferenceDepth": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 }
               }
             },
+            "orchestrationMode": {
+              "type": ["string", "null"],
+              "enum": ["config", "graph", null]
+            },
+            "workflow": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["schemaVersion", "nodes", "edges"],
+              "properties": {
+                "schemaVersion": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["nodeId", "type", "name"],
+                    "properties": {
+                      "nodeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+                      "type": { "type": "string", "minLength": 1, "maxLength": 64 },
+                      "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                      "params": {},
+                      "displayName": { "type": ["string", "null"], "maxLength": 100 }
+                    }
+                  }
+                },
+                "edges": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["from", "to", "kind"],
+                    "properties": {
+                      "from": { "type": "string", "minLength": 1, "maxLength": 64 },
+                      "to": { "type": "string", "minLength": 1, "maxLength": 64 },
+                      "kind": { "type": "string", "minLength": 1, "maxLength": 32 },
+                      "condition": { "type": ["string", "null"], "maxLength": 2000 },
+                      "dataFrom": { "type": ["string", "null"], "maxLength": 64 }
+                    }
+                  }
+                },
+                "variables": {
+                  "type": ["object", "null"],
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": { "type": "string", "enum": ["string", "number", "boolean", "json"] },
+                      "value": {}
+                    }
+                  }
+                },
+                "layout": {
+                  "type": ["object", "null"],
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "x": { "type": "integer" },
+                      "y": { "type": "integer" }
+                    }
+                  }
+                }
+              }
+            },
             "basic": {
               "type": ["object", "null"],
               "additionalProperties": false,

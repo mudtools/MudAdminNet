@@ -20,7 +20,7 @@ export interface DocumentStage {
 }
 
 /**
- * 文档处理阶段派生（PRD-10 附录 A）。
+ * 文档处理阶段派生。
  *
  * 优先级：`Cancelled` 终态 > `Failed`（任一维度）> `Ready + Synced` > `Ready + 向量中` > `Processing`（取消中）> `Processing` > `Pending`。
  * `Cancelling` 是派生状态（`Processing + cancelRequested`），不落库。

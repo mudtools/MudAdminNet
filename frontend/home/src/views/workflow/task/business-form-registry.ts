@@ -11,7 +11,7 @@ import { LeaveDescription } from '@mud/workflow/views';
 /**
  * 业务表单注册表（运行端）。
  *
- * 注册键唯一来源是共享清单 `BUSINESS_FORM_MANIFEST`（I4：注册键 ⊆ 清单，
+ * 注册键唯一来源是共享清单 `BUSINESS_FORM_MANIFEST`（注册键 ⊆ 清单，
  * 由 admin/home 两处 register 测试门禁锁定）；请假示例两个路由共用同一组件。
  */
 export const businessForms: BusinessFormRegistry<Component> =

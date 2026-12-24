@@ -19,7 +19,7 @@ using MudAdmin.SharedKernel.Log;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.SharedKernel.Log;
 
-/// <summary>日志字段截断器边界测试（docs/需求说明-01-系统基础设施.md O2）。</summary>
+/// <summary>日志字段截断器边界测试（docs/需求说明-01-系统基础设施.md）。</summary>
 public class LogFieldTruncatorTests
 {
     [Fact]

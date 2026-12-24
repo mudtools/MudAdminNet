@@ -9,9 +9,9 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Platform.Storage;
 
 /// <summary>
-/// S3 兼容对象存储实现（S3 分支：MinIO/阿里云/腾讯云/七牛均走 S3 协议）。
+/// 兼容对象存储实现（分支 MinIO 阿里云 腾讯云 七牛均走 协议）。
 /// 关键点（docs/需求说明-01-系统基础设施.md）：显式 ServiceURL + ForcePathStyle（MinIO 必需）、
-/// 关闭默认 checksum 计算（S3 兼容端点不接受 aws-chunked 校验头），URL 优先自定义域名。
+/// 关闭默认 checksum 计算（兼容端点不接受 aws chunked 校验头），URL 优先自定义域名。
 /// </summary>
 public sealed class S3OssStorageProvider : IOssStorageProvider, IDisposable
 {

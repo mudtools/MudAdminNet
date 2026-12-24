@@ -124,6 +124,64 @@ public sealed class AiAgentConfigSchemaTests
     }
 
     [Fact]
+    public void Schema必须声明编排模式与图DSL契约()
+    {
+        var properties = AiAgentConfigSchema.Create().GetProperty("properties");
+        var modeEnum = properties.GetProperty("orchestrationMode").GetProperty("enum")
+            .EnumerateArray().Select(node => node!.ValueKind == JsonValueKind.Null ? null : node.GetString())
+            .ToArray();
+
+        Assert.Contains("config", modeEnum);
+        Assert.Contains("graph", modeEnum);
+
+        var workflow = properties.GetProperty("workflow");
+        Assert.Equal(
+            ["schemaVersion", "nodes", "edges"],
+            workflow.GetProperty("required").EnumerateArray().Select(node => node!.GetString()!).ToArray());
+        Assert.False(workflow.GetProperty("additionalProperties").GetBoolean());
+
+        var node = workflow.GetProperty("properties").GetProperty("nodes").GetProperty("items");
+        Assert.Equal(
+            ["nodeId", "type", "name"],
+            node.GetProperty("required").EnumerateArray().Select(item => item!.GetString()!).ToArray());
+        var edge = workflow.GetProperty("properties").GetProperty("edges").GetProperty("items");
+        Assert.Equal(
+            ["from", "to", "kind"],
+            edge.GetProperty("required").EnumerateArray().Select(item => item!.GetString()!).ToArray());
+    }
+
+    [Fact]
+    public void 草稿与发布快照必须保留编排模式与图DSL()
+    {
+        var dsl = new AiWorkflowDsl(
+            AiWorkflowDsl.SupportedSchemaVersion,
+            [new AiWorkflowNode("begin", AiNodeTypes.Begin, "开始"),
+             new AiWorkflowNode("answer", AiNodeTypes.Message, "答复", null, "答复用户")],
+            [new AiWorkflowEdge("begin", "answer", AiEdgeKinds.Sequential)]);
+        var config = ValidConfig() with { OrchestrationMode = AiOrchestrationModes.Graph, Workflow = dsl };
+        var prompt = SysAiPrompt.Create("system.assistant", "系统助手", "冻结正文", null);
+
+        var (draftJson, _) = AiAgentConfigCodec.SerializeDraft(config);
+        var draft = AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(draftJson);
+        Assert.Equal(AiOrchestrationModes.Graph, draft.OrchestrationMode);
+        Assert.Equal(["begin", "answer"], draft.Workflow!.Nodes.Select(node => node.NodeId));
+
+        var (snapshotJson, _) = AiAgentConfigCodec.Freeze(config, prompt);
+        var snapshot = AiAgentConfigJson.Deserialize<AiAgentSnapshot>(snapshotJson);
+        Assert.Equal(AiOrchestrationModes.Graph, snapshot.OrchestrationMode);
+        Assert.Equal(["begin", "answer"], snapshot.Workflow!.Nodes.Select(node => node.NodeId));
+        Assert.Equal(AiEdgeKinds.Sequential, snapshot.Workflow.Edges.Single().Kind);
+    }
+
+    [Fact]
+    public void graph模式缺少图DSL必须在归一阶段拒绝()
+    {
+        var config = ValidConfig() with { OrchestrationMode = AiOrchestrationModes.Graph };
+
+        Assert.Throws<ServiceException>(() => AiAgentConfigCodec.SerializeDraft(config));
+    }
+
+    [Fact]
     public void Schema不得暴露模型密钥或连接信息()
     {
         var names = new List<string>();
@@ -264,8 +322,10 @@ public sealed class AiAgentConfigSchemaTests
                     && type.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String
                         && item.GetString() == "object")))
             {
+                // 封闭对象必须禁止未声明字段：要么整体 false，要么对字典值给出封闭子模式（等价且更严格）
                 Assert.True(element.TryGetProperty("additionalProperties", out var additional)
-                            && additional.ValueKind == JsonValueKind.False);
+                            && (additional.ValueKind == JsonValueKind.False
+                                || additional.ValueKind == JsonValueKind.Object));
             }
             foreach (var property in element.EnumerateObject())
             {

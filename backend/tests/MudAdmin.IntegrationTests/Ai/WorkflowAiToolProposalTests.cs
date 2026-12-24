@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>
-/// T6 发起提案工具侧（docs/需求说明-03-工作流.md）：
+/// 发起提案工具侧（docs/需求说明-03-工作流.md）：
 /// 预检失败不进提案、服务端字段写入载荷、轮级槽位占用与归还。
 /// </summary>
 [Trait("Category", "Component")]

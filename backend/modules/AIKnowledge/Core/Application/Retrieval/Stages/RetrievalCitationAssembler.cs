@@ -70,6 +70,8 @@ public sealed class RetrievalCitationAssembler(
         var rag = ragOptions.Value;
         var request = plan.Request;
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
+        // 请求级预算优先（graph 检索节点按 显式放大），为空回落全局选项；<=0 视为不限制。
+        var tokenBudget = request.CitationTokenBudget ?? rag.CitationContextTokenBudget;
         var context = new StringBuilder("<knowledge_context>");
         var citations = new List<AiChatCitation>();
         var contextBlocks = new List<AiKnowledgeContextBlock>();
@@ -80,8 +82,8 @@ public sealed class RetrievalCitationAssembler(
         {
             var (row, score, feed) = (candidate.Row, candidate.Score, candidate.Feed);
             var index = ++citationNo;
-            if (rag.CitationContextTokenBudget > 0 && citations.Count > 0
-                && contextTokens + row.TokenCount > rag.CitationContextTokenBudget)
+            if (tokenBudget > 0 && citations.Count > 0
+                && contextTokens + row.TokenCount > tokenBudget)
             {
                 citationNo--;
                 tokenTrimmed = true;

@@ -26,7 +26,7 @@ public interface ISysDeptRepository
     Task<bool> ExistsByNameAsync(string deptName, long parentId, long? excludeId = null, CancellationToken ct = default);
 
     /// <summary>
-    /// 物理删除同父级同名墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_dept_parent_name_del_flag 的插入前清理）
+    /// 物理删除同父级同名墓碑行（del_flag='1' 唯一索引 uk_sys_dept_parent_name_del_flag 的插入前清理）
     /// </summary>
     Task<int> PurgeDeletedAsync(long parentId, string deptName, CancellationToken ct = default);
 

@@ -355,7 +355,7 @@ function stopLocalConnections() {
 }
 
 /**
- * 回到前台后的统一恢复入口（H5 `visibilitychange` 与原生 `appStateChange` 共用）。
+ * 回到前台后的统一恢复入口（`visibilitychange` 与原生 `appStateChange` 共用）。
  *
  * 移动端被系统挂起时 SSE 会被静默断开（浏览器不会触发 error），用户回到前台
  * 看到的还是「已连接」的假象；这里统一重连并重拉未读，避免必须手动刷新。

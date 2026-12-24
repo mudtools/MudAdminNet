@@ -837,7 +837,9 @@ public class AiTests
             new IncrementingIdGenerator(),
             TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
-        return new AiChatTurnService(engine);
+        // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变
+        return new AiChatTurnService(engine, Substitute.For<IAiOrchestrationRunContextProvider>(),
+            Substitute.For<IAiOrchestrationRunner>());
     }
 
     /// <summary>测试用自增 id：轮次上下文与子轮归因只需稳定递增值。</summary>
@@ -1138,7 +1140,7 @@ public class AiTests
     [Fact]
     public async Task 锁定模型的智能体降级重投不应被锁定拦截()
     {
-        // 降级是管理员配置的治理行为，不受 AllowModelOverride 约束（PRD 决策点 D2）
+        // 降级是管理员配置的治理行为，不受 AllowModelOverride 约束
         var chat = new RecordingChatClient { FailuresRemaining = 1 };
         var reader = Substitute.For<IAiAgentRuntimeReader>();
         reader.GetByKeyAsync(AiBuiltInAgent.SystemAssistantKey, Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -1242,7 +1244,7 @@ public class AiTests
         await Client(chat, store, agentReader: reader, knowledgeRetriever: retriever)
             .ChatAsync(Request(null, "问题"));
 
-        // F5.1：上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
+        // 上下文改为「[ID:N] + 片段正文」重建并附带引用规范，预算占用按完整 system 消息长度核算；
         //：可用预算还要扣除系统指令字符
         var expectedContext = "<knowledge_context>[ID:1] 知识库：知识库；文件：文件.txt\n" +
                               knowledgeContext + "\n</knowledge_context>\n" + AiKnowledgeAugmenter.CitationPromptSpec;
@@ -2627,7 +2629,7 @@ public class AiTests
         Assert.Equal(longContent, user.Content);
     }
 
-    // ── T2-W3 会话工作模式 / 本轮覆盖 / 多跳降级 ─────────────
+    // ── 会话工作模式 / 本轮覆盖 / 多跳降级 ─────────────
 
     /// <summary>槽位桩：记录解析过的键；<see cref="Result"/> 为 null 时模拟资产缺失/熔断。</summary>
     private sealed class StubPromptSlotProvider : IAiPromptSlotProvider

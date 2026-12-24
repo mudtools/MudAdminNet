@@ -140,7 +140,7 @@ public sealed class AiToolGuardTests
         Assert.Equal(20, budget.RemainingChars);
     }
 
-    /// <summary>P2-2：含技能注入边界的结果被硬上限截断时，必须保留完整结束边界且信封仍是合法 JSON。</summary>
+    /// <summary> ：含技能注入边界的结果被硬上限截断时，必须保留完整结束边界且信封仍是合法 JSON。</summary>
     [Fact]
     public async Task 超长技能结果被截断时仍保留完整结束边界()
     {

@@ -72,7 +72,7 @@ export function aiModelPresets(modelType?: AiModel['modelType']) {
  * - `{ id?, baseUrl, modelName, apiKey?, timeoutSeconds?, modelType?, dimension? }`：保存前测草稿（抽屉「测试连接」）
  *
  * 失败是**业务结果**（`success=false` + 上游摘要）而非异常，因此不带 `WithMsg`；
- * 超时单独放宽：全局 10s 会让本地推理冷启动/长推理模型在前端先被切断（B9）。
+ * 超时单独放宽：全局 10s 会让本地推理冷启动/长推理模型在前端先被切断。
  */
 export function aiModelTest(data: AiModelTestPayload) {
   const seconds = Math.min(120, (data.timeoutSeconds ?? 60) + 10);

@@ -51,7 +51,8 @@
     "knowledge": "AI 知识库",
     "mcp": "MCP 服务",
     "memory": "AI 记忆",
-    "skill": "AI 技能"
+    "skill": "AI 技能",
+    "eval": "回归评测"
   },
   "aiKnowledge": {
     "root": "AI 知识库",

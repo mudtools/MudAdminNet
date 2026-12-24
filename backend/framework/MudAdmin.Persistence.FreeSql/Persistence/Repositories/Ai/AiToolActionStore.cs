@@ -99,7 +99,7 @@ public sealed class AiToolActionStore(IFreeSql fsql) : IAiToolActionStore
         return rows.Select(Map).ToList();
     }
 
-    /// <summary>§CAS：状态仍为期望值且未过期才迁移，返回是否迁移成功</summary>
+    /// <summary>CAS：状态仍为期望值且未过期才迁移，返回是否迁移成功</summary>
     private async Task<bool> TryTransitionAsync(long id, long userId, string from, string to, DateTime nowUtc,
         CancellationToken ct)
     {

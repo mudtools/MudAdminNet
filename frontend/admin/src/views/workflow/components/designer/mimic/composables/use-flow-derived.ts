@@ -63,7 +63,7 @@ export function useFlowDerived(deps: FlowDerivedDeps) {
       routeRegistered: businessRouteRegistered.value,
     }),
   );
-  /** ONLINE 未选精确版本只提示不阻断（D9：不再当作硬错误） */
+  /** ONLINE 未选精确版本只提示不阻断（不再当作硬错误） */
   const onlineVersionWarning = computed<FlowIssue | null>(() => {
     const binding = document.value.formBinding;
     if (
@@ -96,7 +96,7 @@ export function useFlowDerived(deps: FlowDerivedDeps) {
       (issue) => issue.level === 'warning' && issue.blocking === true,
     ),
   );
-  /** 顶部全局 error 横幅：校验错误优先，其次字段目录装载失败（I5 唯一化） */
+  /** 顶部全局 error 横幅：校验错误优先，其次字段目录装载失败（唯一化） */
   const errorBannerText = computed(
     () => errorIssues.value[0]?.message || fieldCatalogError.value,
   );

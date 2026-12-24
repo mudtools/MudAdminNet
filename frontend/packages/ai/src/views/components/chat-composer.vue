@@ -121,7 +121,7 @@ defineExpose({ focus });
           </template>
           <template v-else>Enter 发送，Shift+Enter 换行</template>
         </span>
-        <!-- 上下文用量：并入输入区底栏，不再单占消息区一行（PRD-08 §6.3） -->
+        <!-- 上下文用量：并入输入区底栏，不再单占消息区一行 -->
         <slot name="usage"></slot>
       </div>
       <div class="flex shrink-0 items-center gap-2.5">

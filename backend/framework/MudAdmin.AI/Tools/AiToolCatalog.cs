@@ -80,52 +80,52 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：待办审批提案（提议 + 确认两阶段）</summary>
     public const string CompleteTaskProposalToolName = AiWorkflowToolNames.CompleteTaskProposal;
 
-    /// <summary>工具名：调度概览（A1）</summary>
+    /// <summary>工具名：调度概览</summary>
     public const string GetSchedulingOverviewToolName = AiSchedulingToolNames.GetSchedulingOverview;
 
-    /// <summary>工具名：任务清单（A2）</summary>
+    /// <summary>工具名：任务清单</summary>
     public const string QueryJobListToolName = AiSchedulingToolNames.QueryJobList;
 
-    /// <summary>工具名：执行历史分页（A3）</summary>
+    /// <summary>工具名：执行历史分页</summary>
     public const string QueryJobLogsToolName = AiSchedulingToolNames.QueryJobLogs;
 
-    /// <summary>工具名：失败诊断（A4）</summary>
+    /// <summary>工具名：失败诊断</summary>
     public const string DiagnoseJobFailureToolName = AiSchedulingToolNames.DiagnoseJobFailure;
 
-    /// <summary>工具名：单次执行详情（A5）</summary>
+    /// <summary>工具名：单次执行详情</summary>
     public const string GetJobExecutionDetailToolName = AiSchedulingToolNames.GetJobExecutionDetail;
 
-    /// <summary>工具名：执行端实例（A6）</summary>
+    /// <summary>工具名：执行端实例</summary>
     public const string ListJobInstancesToolName = AiSchedulingToolNames.ListJobInstances;
 
-    /// <summary>工具名：misfire 记录（A7）</summary>
+    /// <summary>工具名：misfire 记录</summary>
     public const string QueryMisfireRecordsToolName = AiSchedulingToolNames.QueryMisfireRecords;
 
-    /// <summary>工具名：可调度执行器目录（B1）</summary>
+    /// <summary>工具名：可调度执行器目录</summary>
     public const string ListJobExecutorsToolName = AiSchedulingToolNames.ListJobExecutors;
 
-    /// <summary>工具名：自定义任务定义（B2）</summary>
+    /// <summary>工具名：自定义任务定义</summary>
     public const string GetCustomJobDefinitionToolName = AiSchedulingToolNames.GetCustomJobDefinition;
 
-    /// <summary>工具名：触发计划解释（B3）</summary>
+    /// <summary>工具名：触发计划解释</summary>
     public const string ExplainTriggerPlanToolName = AiSchedulingToolNames.ExplainTriggerPlan;
 
-    /// <summary>工具名：调度配置快照（B4）</summary>
+    /// <summary>工具名：调度配置快照</summary>
     public const string CheckSchedulerConfigToolName = AiSchedulingToolNames.CheckSchedulerConfig;
 
-    /// <summary>工具名：手动触发提案（C1）</summary>
+    /// <summary>工具名：手动触发提案</summary>
     public const string ProposeTriggerJobToolName = AiSchedulingToolNames.ProposeTriggerJob;
 
-    /// <summary>工具名：暂停提案（C2）</summary>
+    /// <summary>工具名：暂停提案</summary>
     public const string ProposePauseJobToolName = AiSchedulingToolNames.ProposePauseJob;
 
-    /// <summary>工具名：恢复提案（C2）</summary>
+    /// <summary>工具名：恢复提案</summary>
     public const string ProposeResumeJobToolName = AiSchedulingToolNames.ProposeResumeJob;
 
-    /// <summary>工具名：新建自定义任务提案（C3）</summary>
+    /// <summary>工具名：新建自定义任务提案</summary>
     public const string ProposeAddCustomJobToolName = AiSchedulingToolNames.ProposeAddCustomJob;
 
-    /// <summary>工具名：修改自定义任务提案（C4）</summary>
+    /// <summary>工具名：修改自定义任务提案</summary>
     public const string ProposeUpdateCustomJobToolName = AiSchedulingToolNames.ProposeUpdateCustomJob;
 
     /// <summary>工具名：知识库多步检索（Agentic 检索源）</summary>
@@ -139,6 +139,11 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
 
     /// <summary>工具名：读取知识文档大纲</summary>
     public const string GetDocumentOutlineToolName = AiRetrievalToolNames.GetDocumentOutline;
+
+    public const string WebSearchToolName = AiInformationToolNames.WebSearch;
+    public const string WebFetchToolName = AiInformationToolNames.WebFetch;
+    public const string QuerySqlToolName = AiInformationToolNames.QuerySql;
+    public const string ExecuteCodeToolName = AiSandboxToolNames.ExecuteCode;
 
     /// <summary>子智能体工具名前缀</summary>
     public const string AgentToolPrefix = "agent_";

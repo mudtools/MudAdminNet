@@ -154,17 +154,15 @@ internal static partial class MimeMessageParser
         return text.Trim();
     }
 
-    private static readonly Regex ScriptAndStyleBlock =
-        GetScriptAndStyleBlock();
+    private static readonly Regex ScriptAndStyleBlock = GetScriptAndStyleBlock();
 
     private static readonly Regex Comment = GetComment();
 
     private static readonly Regex BreakTag = GetBreakTag();
 
-    private static readonly Regex BlockCloseTag =
-        GetBlockCloseTag();
+    private static readonly Regex BlockCloseTag = GetBlockCloseTag();
 
-    private static readonly Regex StandaloneTag = GetStandaloneTag();
+    private static readonly Regex StandaloneTag = HtmlTagStripPatterns.AnyTag();
 
     private static bool IsTokenChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or '.';
 
@@ -518,6 +516,4 @@ internal static partial class MimeMessageParser
     private static partial Regex GetBreakTag();
     [GeneratedRegex(@"(?i)</(p|div|h[1-6]|tr|li|ul|ol|table|blockquote|pre|section|article)>", RegexOptions.Compiled, "zh-CN")]
     private static partial Regex GetBlockCloseTag();
-    [GeneratedRegex(@"(?s)<[^>]+>", RegexOptions.Compiled)]
-    private static partial Regex GetStandaloneTag();
 }

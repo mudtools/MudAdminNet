@@ -34,7 +34,7 @@ public sealed class SchedulingAiToolFacade(
     /// <summary>misfire 记录最大条数</summary>
     private const int MaxMisfirePageSize = 50;
 
-    /// <summary>异常全文单次返回上限（A5 分段续读的默认与硬上限）</summary>
+    /// <summary>异常全文单次返回上限（分段续读的默认与硬上限）</summary>
     private const int MaxExceptionChars = 8000;
 
     /// <inheritdoc />

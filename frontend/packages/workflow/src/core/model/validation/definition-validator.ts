@@ -67,7 +67,7 @@ export function validateDefinition(context: ValidationContext): void {
       });
     }
   }
-  // route 未登记不阻断保存/发布，只提示运行时无法进入（FR-3.4）。
+  // route 未登记不阻断保存/发布，只提示运行时无法进入。
   if (
     document.formBinding?.kind === 'BUSINESS' &&
     options.routeRegistered === false

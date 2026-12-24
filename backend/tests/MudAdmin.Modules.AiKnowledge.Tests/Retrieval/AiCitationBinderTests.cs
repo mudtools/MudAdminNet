@@ -17,7 +17,7 @@ using MudAdmin.Modules.AiKnowledge.Persistence;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// PRD F5.1：引用绑定（marker 抽取 / 可见性回库校验 / 重写与越界删除）。
+/// 引用绑定（marker 抽取 / 可见性回库校验 / 重写与越界删除）。
 /// </summary>
 public sealed class AiCitationBinderTests : IDisposable
 {

@@ -10,7 +10,7 @@ import { ExperimentOutlined } from '@antdv-next/icons';
 import { Button, Input, InputNumber, Popover } from 'antdv-next';
 
 /**
- * 本轮采样参数调试入口（PRD-23 G3）：
+ * 本轮采样参数调试入口：
  * 仅管理端注入（platform.debugSampling），只影响下一轮、不落库；
  * 面板同时回显服务端下发的本轮生效参数，便于核对覆盖是否被采纳。
  */

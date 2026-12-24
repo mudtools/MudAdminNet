@@ -10,7 +10,7 @@ using MudAdmin.Platform.Scheduling.Execution;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// misfire 结构化原因判定（GAP-3）：调度器未运行优先于执行中判定，未知分类兜底。
+/// misfire 结构化原因判定：调度器未运行优先于执行中判定，未知分类兜底。
 /// </summary>
 public sealed class JobAuditTriggerListenerTests
 {

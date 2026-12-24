@@ -522,7 +522,7 @@ internal sealed partial class AiTurnEngine(
 
             completed = true;
 
-            // 引用绑定（F5.1）：流式增量无法回收，重写后下发整体重写帧，
+            // 引用绑定：流式增量无法回收，重写后下发整体重写帧，
             // done 帧携带过滤后的最终引用集；agentic 必须带本轮检索账本，否则引用会整体丢失。
             var (boundAnswer, citations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct,
                 plan.AttemptScope.Retrieval);
@@ -535,7 +535,7 @@ internal sealed partial class AiTurnEngine(
 
             plan = plan with { Preparation = plan.Preparation with { Citations = citations } };
 
-            // 引用补帧：最终引用在结束帧之前单独下发（FR-E.1），让前端不必等 done 才刷新引用面板。
+            // 引用补帧：最终引用在结束帧之前单独下发，让前端不必等 done 才刷新引用面板。
             // 无引用时不下发，避免给无召回轮次塞空帧；done 帧仍携带同一集合，旧客户端行为不变。
             if (citations.Count > 0)
             {

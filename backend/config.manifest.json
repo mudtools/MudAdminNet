@@ -43,7 +43,7 @@
         {
           "section": "Outbound",
           "level": "decision",
-          "consumer": "OutboundPolicyOptions → OutboundPolicyGuard（工作流连接器 / 表单远程数据源 / AI 远程文件解析 / 外部文档解析器共用）；Disabled=禁止出站，PublicOnly=仅公网地址校验，AllowList 必须登记 AllowedHosts；AiRemoteFile 同时是远程文件解析的总开关；AiParser 供 MinerU/Docling 外部档使用，内网部署用 AllowList 登记主机",
+          "consumer": "OutboundPolicyOptions → OutboundPolicyGuard（工作流连接器 / 表单远程数据源 / AI 远程文件解析 / 外部文档解析器 / Web 搜索共用）；Disabled=禁止出站，PublicOnly=仅公网地址校验，AllowList 必须登记 AllowedHosts；AiRemoteFile 同时是远程文件解析的总开关；AiParser 供 MinerU/Docling 外部档使用，内网部署用 AllowList 登记主机；AiWebSearch 与 Ai:WebSearch:Enabled 取 AND，是 web_search/web_fetch 的出站总开关",
           "keys": [
             "Workflow:Mode",
             "Workflow:AllowedHosts",
@@ -52,7 +52,9 @@
             "AiRemoteFile:Mode",
             "AiRemoteFile:AllowedHosts",
             "AiParser:Mode",
-            "AiParser:AllowedHosts"
+            "AiParser:AllowedHosts",
+            "AiWebSearch:Mode",
+            "AiWebSearch:AllowedHosts"
           ]
         },
         {
@@ -92,7 +94,7 @@
         {
           "section": "Ai",
           "level": "decision",
-          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关与影响召回规模的护栏（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入；CoarseTopK/MaxRetrievalCandidates/MaxDocumentBytes 影响召回规模与请求闸门故登记；ParseProfile/AttachIndexEnabled/MediaRefsEnabled 控制解析与多模态成本；AgenticRetrievalEnabled/AgenticMaxRounds 为 Agentic 检索开关与轮数；EmbedBudget* 为嵌入阶段预算；SentenceCitationEnabled 为句级自动归因开关；ClaimFilterEnabled/ClaimThreshold 为答案 Claim Filter 总开关与判定阈值，库级启用由知识库设置决定）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏，Skill:Max* 为技能资源读取与注入的轮级预算（部署可调，改后必须重启 Api）；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）",
+          "consumer": "AiOptions → AI 部署层护栏：Enabled/SystemPrompt/Attachment 为合规与兜底指令；Rag 只落成本与能力开关与影响召回规模的护栏（块数/并发/超时/权重/OCR 档位为内部调优，由 Ai__Rag__* 注入；CoarseTopK/MaxRetrievalCandidates/MaxDocumentBytes 影响召回规模与请求闸门故登记；ParseProfile/AttachIndexEnabled/MediaRefsEnabled 控制解析与多模态成本；AgenticRetrievalEnabled/AgenticMaxRounds 为 Agentic 检索开关与轮数；EmbedBudget* 为嵌入阶段预算；SentenceCitationEnabled 为句级自动归因开关；ClaimFilterEnabled/ClaimThreshold 为答案 Claim Filter 总开关与判定阈值，库级启用由知识库设置决定）；Memory/Reasoning/Recommendation/DocumentTools/PromptSlots/Mcp:Stdio 为能力开关；Skill:AllowedExtensions 与 Mcp:Stdio:AllowedCommands 为数组型安全护栏，Skill:Max* 为技能资源读取与注入的轮级预算（部署可调，改后必须重启 Api）；VectorStore:Provider 为选型（启动期快照，改完必须重启 Api 与执行端）；Automation 为 AI 自动运行总开关与运行时护栏（Enabled=false 时触发器拒绝投递）；Orchestration 为智能体编排运行时护栏（Enabled=false 时 graph 模式拒绝发起，其余为单次运行的节点数/并发度/循环迭代、节点墙钟超时上限、整场墙钟与 token 预算（越限收敛 NeedsAttention）与运行租约 LeaseSeconds——单飞 CAS 与超时归位的共同时间基，必须大于 NodeTimeoutSeconds；改动需重启 Api）；WebSearch 为 web_search/web_fetch 工具开关与搜索引擎端点（与 Outbound:AiWebSearch 取 AND）；Sandbox 为代码沙箱开关/并发/超时（默认关闭，local provider 仅限开发环境，改动需重启 Api）；Replay 为回放/评测总闸与批跑并发上限（默认关闭，开启后才允许发起回归批跑，改动需重启 Api）",
           "keys": [
             "Enabled",
             "SystemPrompt",
@@ -147,7 +149,25 @@
             "Automation:TimeoutSecondsDefault",
             "Automation:LeaseSeconds",
             "Automation:PollSeconds",
-            "Automation:PickupDelaySeconds"
+            "Automation:PickupDelaySeconds",
+            "Orchestration:Enabled",
+            "Orchestration:MaxNodesPerRun",
+            "Orchestration:MaxConcurrentNodes",
+            "Orchestration:MaxLoopIterations",
+            "Orchestration:NodeTimeoutSeconds",
+            "Orchestration:MaxWallClockSeconds",
+            "Orchestration:MaxTokensPerRun",
+            "Orchestration:LeaseSeconds",
+            "WebSearch:Enabled",
+            "WebSearch:Endpoint",
+            "WebSearch:MaxResults",
+            "WebSearch:TimeoutSeconds",
+            "Sandbox:Enabled",
+            "Sandbox:Provider",
+            "Sandbox:MaxConcurrent",
+            "Sandbox:TimeoutSeconds",
+            "Replay:Enabled",
+            "Replay:MaxEvalParallel"
           ]
         },
         {

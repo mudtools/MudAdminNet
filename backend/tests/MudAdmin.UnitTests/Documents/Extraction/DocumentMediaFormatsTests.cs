@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 音视频特判与知识文档上限（FR-A.1 / FR-A.6）：白名单之外给出专用文案，上限默认 128MB。
+/// 音视频特判与知识文档上限：白名单之外给出专用文案，上限默认 128MB。
 /// </summary>
 public sealed class DocumentMediaFormatsTests
 {

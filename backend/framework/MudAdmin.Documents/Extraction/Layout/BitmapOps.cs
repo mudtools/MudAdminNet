@@ -5,7 +5,7 @@ using MudAdmin.Documents.Extraction;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 位图公共操作（docs/需求说明-06-AI知识库.md/C1）：解码、转为不透明 BGRA、顺时针旋转、编码。
+/// 位图公共操作（docs/需求说明-06-AI知识库.md）：解码、转为不透明 BGRA、顺时针旋转、编码。
 /// <para>
 /// 收敛原因：渲染器、版面分析器、归一化器都需要“解码 PNG → 不透明 BGRA → 推理”，
 /// 各自复制一份会出现四份相似代码，其中任何一份忘了清底色就会表现成“透明页面识别不出字”。

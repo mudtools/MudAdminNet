@@ -13,7 +13,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Memory;
 
 /// <summary>
-/// 记忆写命令（docs/需求说明-05-AI.md FR-1）：
+/// 记忆写命令（docs/需求说明-05-AI.md）：
 /// 近似重复更新、条数上限、Embedding 尽力而为、越权与不存在同语义。
 /// </summary>
 public sealed class AiMemoryCommandTests

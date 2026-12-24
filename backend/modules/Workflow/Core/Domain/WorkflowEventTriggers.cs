@@ -48,7 +48,7 @@ public static partial class WorkflowEventTriggers
         return firedAt + ParseFixedInterval(triggerInterval);
     }
 
-    /// <summary>FIXED 策略的重复次数（`R3/PT10M` 的 3；缺省取 maxRepeatCount）</summary>
+    /// <summary>FIXED 策略的重复次数（` PT10M` 的 3 缺省取 maxRepeatCount）</summary>
     public static int? ParseFixedRepeatCount(string? triggerInterval, int? maxRepeatCount)
     {
         if (string.IsNullOrWhiteSpace(triggerInterval))

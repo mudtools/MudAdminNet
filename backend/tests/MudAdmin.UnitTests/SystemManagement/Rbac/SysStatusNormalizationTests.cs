@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.SystemManagement.Rbac;
 
-/// <summary>状态归一化领域测试（W9-C1：非法状态值显式拒绝，杜绝"传任意值静默启用"）。</summary>
+/// <summary>状态归一化领域测试（非法状态值显式拒绝 杜绝"传任意值静默启用"）。</summary>
 public class SysStatusNormalizationTests
 {
     [Fact]

@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
     <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
   </ItemGroup>

@@ -32,7 +32,7 @@ export interface ChatMessageMeta {
 }
 
 /**
- * 气泡元信息与「消息详情」的展示数据（FR-5）：
+ * 气泡元信息与「消息详情」的展示数据：
  * 模型名 / 降级原模型 / 相对时间与完整时间 / Token / 耗时 / 采样参数。
  * 操作条元信息行与详情浮层共用同一份计算，避免两处口径漂移。
  */
@@ -40,7 +40,7 @@ export function useChatMessageMeta(props: {
   /** 本轮生效采样参数（管理端「参数调试」开启时展示） */
   effectiveParameters?: AiAgentModelParameters | null;
   item: AiChatBubble;
-  /** modelKey → 展示名；缺省回退 modelKey 原文（FR-5.1） */
+  /** modelKey → 展示名；缺省回退 modelKey 原文 */
   resolveModelName?: (modelKey?: null | string) => string;
 }): ChatMessageMeta {
   const current = computed(() => props.item);

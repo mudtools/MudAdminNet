@@ -14,8 +14,22 @@ internal sealed class AiAgentFactory(
     IOptionsMonitor<AiOptions> options,
     ILoggerFactory loggerFactory)
 {
-    public AIAgent Create(AiModelDescriptor model, IReadOnlyList<AITool> tools, string? instructions)
+    public AIAgent Create(AiModelDescriptor model, IReadOnlyList<AITool> tools, string? instructions,
+        AiAgentModelParameters? parameters = null, ChatResponseFormat? responseFormat = null)
     {
+        // 节点采样参数覆盖模型资产默认值：仅本次构造生效，不写回注册表快照
+        if (parameters is not null)
+        {
+            model = model with
+            {
+                Temperature = parameters.Temperature ?? model.Temperature,
+                TopP = parameters.TopP ?? model.TopP,
+                MaxOutputTokens = parameters.MaxOutputTokens ?? model.MaxOutputTokens,
+                ReasoningEffort = parameters.ReasoningEffort ?? model.ReasoningEffort,
+                ReasoningOutput = parameters.ReasoningOutput ?? model.ReasoningOutput
+            };
+        }
+
         var chatClient = clientProvider.GetClient(model);
         // 推理档位启用时上游不接受温度与 TopP，构造参数阶段直接忽略，避免请求期被拒
         var reasoning = AiReasoningOptionsMapper.Build(options.CurrentValue.Reasoning, model);
@@ -31,7 +45,8 @@ internal sealed class AiAgentFactory(
                 Temperature = useSampling && model.Temperature is { } temperature ? (float)temperature : null,
                 TopP = useSampling && model.TopP is { } topP ? (float)topP : null,
                 MaxOutputTokens = model.MaxOutputTokens,
-                Reasoning = reasoning
+                Reasoning = reasoning,
+                ResponseFormat = responseFormat
             }
         }, loggerFactory);
     }

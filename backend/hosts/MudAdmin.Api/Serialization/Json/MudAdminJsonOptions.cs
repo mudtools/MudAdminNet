@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Api.Serialization.Json;
 
 /// <summary>
-/// MudAdmin JSON 表现层管线装配（docs/需求说明-01-系统基础设施.md §FR-16）：
+/// MudAdmin JSON 表现层管线装配（docs/需求说明-01-系统基础设施.md）：
 /// 在 <see cref="JsonDefaults.Web"/> 参数之上叠加表现层策略：
 /// 1) 字典键 camelCase（仅表现层追加，基础设施 profile 不改字典键）；
 /// 2) 大数字（long/ulong）→ 字符串（雪花 ID 精度保护）；

@@ -259,7 +259,7 @@ public sealed class SchedulingAiToolProposalTests
         Assert.Equal(515L, sent!.Body.JobId);
     }
 
-    /// <summary>C1 触发提案：预检失败不占槽位不落库。</summary>
+    /// <summary>触发提案：预检失败不占槽位不落库。</summary>
     [Fact]
     public async Task 触发提案预检失败不落库且归还轮级槽位()
     {
@@ -281,7 +281,7 @@ public sealed class SchedulingAiToolProposalTests
         Assert.True(state.TryClaim(out _));
     }
 
-    /// <summary>C1 触发提案：载荷往返与卡片 preview（任务名 + 下一次计划触发）一致。</summary>
+    /// <summary>触发提案：载荷往返与卡片 preview（任务名 + 下一次计划触发）一致。</summary>
     [Fact]
     public async Task 触发提案落库载荷与预览信息可回读()
     {
@@ -322,7 +322,7 @@ public sealed class SchedulingAiToolProposalTests
             details.RootElement.GetProperty("preview").GetProperty("nextFireTime").GetDateTimeOffset());
     }
 
-    /// <summary>C2 暂停/恢复提案：动作方向与载荷一致，缺寻址直接拒绝且不调用门面。</summary>
+    /// <summary>暂停/恢复提案：动作方向与载荷一致，缺寻址直接拒绝且不调用门面。</summary>
     [Fact]
     public async Task 暂停与恢复提案按动作方向落库()
     {
@@ -372,7 +372,7 @@ public sealed class SchedulingAiToolProposalTests
         Assert.Equal("resume", SchedulingActionPayload.DeserializeTarget(creates[1].PayloadJson)!.Action);
     }
 
-    /// <summary>C2 缺少寻址信息时直接拒绝，不调用门面也不落库。</summary>
+    /// <summary>缺少寻址信息时直接拒绝，不调用门面也不落库。</summary>
     [Fact]
     public async Task 暂停提案缺少寻址信息时拒绝()
     {

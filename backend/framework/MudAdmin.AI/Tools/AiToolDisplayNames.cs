@@ -52,6 +52,10 @@ public static class AiToolDisplayNames
             [AiToolCatalog.ReadChunkToolName] = "知识精读",
             [AiToolCatalog.ListDocumentsToolName] = "知识文档清单",
             [AiToolCatalog.GetDocumentOutlineToolName] = "知识文档大纲",
+            [AiToolCatalog.WebSearchToolName] = "联网搜索",
+            [AiToolCatalog.WebFetchToolName] = "网页抓取",
+            [AiToolCatalog.QuerySqlToolName] = "SQL 问数",
+            [AiToolCatalog.ExecuteCodeToolName] = "代码执行",
         };
 
     /// <summary>取工具显示名；未登记时回退为工具名。</summary>

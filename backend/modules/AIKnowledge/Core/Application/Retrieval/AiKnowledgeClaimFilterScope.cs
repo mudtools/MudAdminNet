@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// Claim Filter 库级门禁（FR-E.3）：只要本轮引用涉及的任一知识库显式开启即启用。
+/// Claim Filter 库级门禁：只要本轮引用涉及的任一知识库显式开启即启用。
 /// <para>库级声明为查询期策略：null=未声明，不参与启用判定；模块未装配时框架侧集合为空，恒不启用。</para>
 /// </summary>
 public sealed partial class AiKnowledgeClaimFilterScope(

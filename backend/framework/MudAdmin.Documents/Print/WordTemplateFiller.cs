@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using NPOI.XWPF.UserModel;
 
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Documents.Print;
 
@@ -121,7 +122,7 @@ internal static partial class WordTemplateFiller
             return;
         }
 
-        var matches = PlaceholderPattern().Matches(combined);
+        var matches = ValidationPatterns.TemplatePlaceholder().Matches(combined);
         if (matches.Count == 0)
         {
             return;
@@ -184,7 +185,4 @@ internal static partial class WordTemplateFiller
         }
         return -1;
     }
-
-    [GeneratedRegex(@"\$\{([A-Za-z0-9_.\[\]]{1,128})\}", RegexOptions.Compiled)]
-    private static partial Regex PlaceholderPattern();
 }

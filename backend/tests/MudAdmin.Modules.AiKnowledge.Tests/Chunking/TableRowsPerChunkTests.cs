@@ -14,7 +14,7 @@ public sealed class TableRowsPerChunkTests
 {
     private const string Header = "| 编号 | 名称 |\n| --- | --- |";
 
-    // 目标字符刻意小于整表：否则 B3「全文不超过一个目标块」会先短路，根本走不到表格行粒度分支。
+    // 目标字符刻意小于整表：否则「全文不超过一个目标块」会先短路，根本走不到表格行粒度分支。
     private static KnowledgeChunker CreateChunker(int targetChars = 50)
         => new(Options.Create(new AiRagOptions
         {

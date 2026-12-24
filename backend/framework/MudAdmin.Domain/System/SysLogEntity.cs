@@ -81,7 +81,7 @@ public class SysOperLog
     /// <summary>目标对象标识（路由参数原文，逗号分隔多 ID）</summary>
     public string? TargetId { get; set; } = string.Empty;
 
-    /// <summary>W3C 追踪 ID（与 Serilog/OTLP 的 TraceId 同源）</summary>
+    /// <summary>C 追踪 ID（与 Serilog/OTLP 的 TraceId 同源）</summary>
     public string? TraceId { get; set; } = string.Empty;
 }
 

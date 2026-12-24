@@ -18,7 +18,7 @@ internal sealed class KnowledgePublishRule(
         var knowledgeIds = context.KnowledgeIds;
         if (knowledgeIds.Count == 0)
         {
-            // FR-7.3：Agentic 模式下未绑定知识库不阻断发布，但必须提示——否则模型会拿到检索工具却无库可查
+            //  ：Agentic 模式下未绑定知识库不阻断发布，但必须提示——否则模型会拿到检索工具却无库可查
             if (string.Equals(AiRetrievalModes.Normalize(context.Draft.Knowledge?.RetrievalMode),
                     AiRetrievalModes.Agentic, StringComparison.Ordinal))
             {

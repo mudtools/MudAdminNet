@@ -138,7 +138,7 @@ internal sealed class SchedulingToolSource(IEnumerable<SchedulingAiToolService> 
                     misfireDescription)));
         }
 
-        // C1 触发提案：仅在提案存储可用且当前用户具备触发权限时登记
+        // 触发提案：仅在提案存储可用且当前用户具备触发权限时登记
         if (service.CanTrigger)
         {
             const string description =
@@ -157,7 +157,7 @@ internal sealed class SchedulingToolSource(IEnumerable<SchedulingAiToolService> 
                     AiToolCatalog.ProposeTriggerJobToolName, description)));
         }
 
-        // C2 暂停/恢复提案
+        // 暂停/恢复提案
         if (service.CanPause)
         {
             const string description =
@@ -192,7 +192,7 @@ internal sealed class SchedulingToolSource(IEnumerable<SchedulingAiToolService> 
                     AiToolCatalog.ProposeResumeJobToolName, description)));
         }
 
-        // C3 新建任务提案（安全阀：一律暂停态）
+        // 新建任务提案（安全阀：一律暂停态）
         if (service.CanAddJob)
         {
             const string description =
@@ -211,7 +211,7 @@ internal sealed class SchedulingToolSource(IEnumerable<SchedulingAiToolService> 
                     AiToolCatalog.ProposeAddCustomJobToolName, description)));
         }
 
-        // C4 修改任务提案（执行器不可变）
+        // 修改任务提案（执行器不可变）
         if (service.CanUpdateJob)
         {
             const string description =

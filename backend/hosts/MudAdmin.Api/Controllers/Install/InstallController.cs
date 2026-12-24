@@ -25,7 +25,7 @@ public sealed class InstallController(IInstallService install) : ControllerBase
 
     private string? Token => Request.Headers[TokenHeader].FirstOrDefault();
 
-    /// <summary>是否来自服务器本机（本机访问默认免令牌，PRD D2）。</summary>
+    /// <summary>是否来自服务器本机（本机访问默认免令牌）。</summary>
     private bool IsLocalRequest
     {
         get

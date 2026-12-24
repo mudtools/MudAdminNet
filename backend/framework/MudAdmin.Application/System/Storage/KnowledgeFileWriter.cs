@@ -21,7 +21,7 @@ public sealed class KnowledgeFileWriter(
     public async Task<AiStoredFileRef> WriteAsync(string originalName, string? contentType, long length,
         Stream content, string? objectKeyPrefix = null, CancellationToken ct = default)
     {
-        // 知识库单文件上限独立于通用 OSS（FR-A.6）：显式放宽本次调用的限额校验。
+        // 知识库单文件上限独立于通用 OSS：显式放宽本次调用的限额校验。
         var knowledgeLimit = ragOptions.Value.MaxDocumentBytes;
         var result = await SysOssUploader.UploadAsync(resolver, repository, currentUser, timeProvider,
             options.Value, content, length, originalName, contentType, ct,

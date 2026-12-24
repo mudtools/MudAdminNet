@@ -51,7 +51,8 @@
     "knowledge": "AI Knowledge Base",
     "mcp": "MCP Services",
     "memory": "AI Memory",
-    "skill": "AI Skills"
+    "skill": "AI Skills",
+    "eval": "Regression Evaluation"
   },
   "aiKnowledge": {
     "root": "AI Knowledge Base",

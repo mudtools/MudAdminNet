@@ -114,7 +114,7 @@ public static class InstallExtensions
 }
 
 /// <summary>
-/// 启动时确保安装状态文件存在，并把一次性安装令牌输出到服务端日志（PRD FR-08）。
+/// 启动时确保安装状态文件存在，并把一次性安装令牌输出到服务端日志。
 /// 已安装部署只记录入口已关闭，不再输出令牌。
 /// </summary>
 public sealed partial class InstallStateInitializer : IHostedService

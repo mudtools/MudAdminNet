@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 执行器参数语义契约校验器（GAP-5）：类型/必填/枚举/范围/格式/额外键六类判据，
+/// 执行器参数语义契约校验器：类型/必填/枚举/范围/格式/额外键六类判据，
 /// 以及注册期自检（CustomSchedulable 必须声明可解析契约）。
 /// </summary>
 public sealed class JobParameterSchemaValidatorTests

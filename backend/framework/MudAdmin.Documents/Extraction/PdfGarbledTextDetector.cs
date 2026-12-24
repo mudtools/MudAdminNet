@@ -10,12 +10,12 @@ namespace MudAdmin.Documents.Extraction;
 /// ② 子集字体编码损坏——文字层几乎全为 ASCII 标点、无 CJK 输出，但字符来自带子集前缀的字体。
 /// 命中后由 <see cref="DocumentTextExtractor"/> 决定是否清空文字层并进入整页渲染 OCR；本地 OCR 不可用时保留原文字层并注记，避免"清了文字层又识别不出来"导致整页丢内容。
 /// </summary>
-public static class PdfGarbledTextDetector
+public static partial class PdfGarbledTextDetector
 {
-    private static readonly Regex CidPattern = new(@"\(cid:\d+\)", RegexOptions.Compiled);
+    private static readonly Regex CidPattern = GetCidPattern();
 
     /// <summary>PDF 子集字体前缀，如 <c>DY1+ZLQDm1-1</c>。</summary>
-    private static readonly Regex SubsetFontPattern = new("^[A-Z0-9]{2,6}\\+", RegexOptions.Compiled);
+    private static readonly Regex SubsetFontPattern = GetSubsetFontPattern();
 
     /// <summary>单个 Unicode 码位是否为乱码字符。</summary>
     public static bool IsGarbledChar(Rune rune)
@@ -173,6 +173,11 @@ public static class PdfGarbledTextDetector
             or >= 0xFF00 and <= 0xFFEF                // 全角形式
             or >= 0x20000 and <= 0x2FA1F;             // CJK 扩展 B~F
     }
+
+    [GeneratedRegex(@"\(cid:\d+\)", RegexOptions.Compiled)]
+    private static partial Regex GetCidPattern();
+    [GeneratedRegex("^[A-Z0-9]{2,6}\\+", RegexOptions.Compiled)]
+    private static partial Regex GetSubsetFontPattern();
 }
 
 /// <summary>PDF 单个字符及其字体名（供字体编码型乱码判定）。</summary>

@@ -28,7 +28,7 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
     /// <summary>备注长度上限</summary>
     public const int MaxRemarkLength = 500;
 
-    private static readonly Regex CodePattern = GetCodePatternRegex();
+    private static readonly Regex CodePattern = ValidationPatterns.BillRuleCode();
 
     /// <summary>规则主键</summary>
     public long Id { get; set; }
@@ -98,7 +98,7 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改规则（编码不可改）。<paramref name="hasIssued"/> 为真时禁止修改流水语义与唯一标志（R6）。
+    /// 修改规则（编码不可改）。<paramref name="hasIssued"/> 为真时禁止修改流水语义与唯一标志。
     /// </summary>
     public void UpdateDetails(string? name, string? category, IReadOnlyList<BillCodeSegment>? segments,
         string? uniqueFlag, string? timeZone, string? status, int sort, string? remark, bool hasIssued)
@@ -271,7 +271,4 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
         }
         return normalized;
     }
-
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled)]
-    private static partial Regex GetCodePatternRegex();
 }

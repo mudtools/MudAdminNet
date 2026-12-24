@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace MudAdmin.SharedKernel.Serialization;
 
 /// <summary>
-/// JSON 序列化参数唯一来源（docs/需求说明-01-系统基础设施.md §FR-16）：
+/// JSON 序列化参数唯一来源（docs/需求说明-01-系统基础设施.md）：
 /// <list type="bullet">
 /// <item><see cref="Web"/>：跨边界内部载荷（Redis/SSE/站内信/AI 工具输出/跨进程消息），camelCase + 忽略 null；</item>
 /// <item><see cref="Storage"/>：落库/确定性口径（发件箱/Quartz/工作流变量与定义/MCP 参数），camelCase + 保留 null；</item>

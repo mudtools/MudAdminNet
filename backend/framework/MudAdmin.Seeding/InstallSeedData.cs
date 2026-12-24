@@ -190,6 +190,8 @@ internal static class InstallSeedData
     /// <summary>AI 自动任务（运行记录列表/详情；任务定义复用调度中心自定义任务）</summary>
     private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
+    /// <summary>AI 回归评测（评测集 + 回放 diff；读 ai:eval:list，写 ai:eval:manage）</summary>
+    private const long AiEvalMenu = 1761400000000001697L;
     /// <summary>AI 额度管理（用户/部门 × 模型的每日双上限配置，按钮占 1695/1696）</summary>
     private const long AiQuotaMenu = 1761400000000001694L;
     /// <summary>AI 记忆（用户长期记忆治理入口）</summary>
@@ -250,6 +252,7 @@ internal static class InstallSeedData
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiQuotaMenu, AiDirId, "额度管理", 9, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
                 new(AiAgentRunMenu, AiDirId, "AI 自动任务", 10, "C", "agent-run", "ai/agent-run/index", "ai:agent-run:list", "lucide:calendar-clock", I18nKey: "menu.ai.agentRun"),
+                new(AiEvalMenu, AiDirId, "回归评测", 11, "C", "eval", "ai/eval/index", "ai:eval:list", "lucide:flask-conical", I18nKey: "menu.ai.eval"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
@@ -419,6 +422,8 @@ internal static class InstallSeedData
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
             Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
             Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
+            // 模板库：列表/预览/套用共用 ai:template:list；套用只生成草稿载荷，写入仍走 ai:agent:add 的草稿端点
+            Btn(1761400000000001649L, AiAgentMenu, "模板套用", "ai:template:list", 8),
             // AI 额度管理（新增/修改/删除合并为一个编辑权，与工具授权页风格一致）
             Btn(1761400000000001695L, AiQuotaMenu, "额度查询", "ai:quota:list", 1),
             Btn(1761400000000001696L, AiQuotaMenu, "额度配置", "ai:quota:edit", 2),
@@ -430,6 +435,9 @@ internal static class InstallSeedData
             Btn(1761400000000001654L, AiAgentRunMenu, "删除运行", "ai:agent-run:remove", 3),
             Btn(1761400000000001655L, AiAgentRunMenu, "重跑运行", "ai:agent-run:retry", 4),
             Btn(1761400000000001656L, AiAgentRunMenu, "重投结果", "ai:agent-run:redeliver", 5),
+            // AI 回归评测（查询/建集批跑分开授权：回放与时间线只读，建集与批跑为写）
+            Btn(1761400000000001698L, AiEvalMenu, "评测查询", "ai:eval:list", 1),
+            Btn(1761400000000001699L, AiEvalMenu, "评测写操作", "ai:eval:manage", 2),
             // AI 知识库
             Btn(1761400000000001661L, AiKnowledgeMenu, "知识库查询", "ai:knowledge:query", 1),
             Btn(1761400000000001672L, AiKnowledgeMenu, "知识库列表", "ai:knowledge:list", 12),

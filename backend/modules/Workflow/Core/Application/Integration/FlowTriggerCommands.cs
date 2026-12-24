@@ -112,10 +112,10 @@ public sealed class DeleteFlowTriggerCommandHandler(IWorkflowIntegrationReposito
 /// 触发器配置规则（新增/修改共用）：来源类型必填项、定义/版本、过滤与映射语法、定时排期。
 /// 保存期把所有能在不发起流程的前提下发现的错误前移给配置人。
 /// </summary>
-public static class FlowTriggerRules
+public static partial class FlowTriggerRules
 {
     /// <summary>编码字符集</summary>
-    public static readonly Regex CodePattern = new("^[A-Za-z0-9_.-]{2,64}$", RegexOptions.Compiled);
+    public static readonly Regex CodePattern = GetCodePattern();
 
     /// <summary>Webhook 密钥最小长度</summary>
     public const int MinSecretLength = 16;
@@ -270,4 +270,7 @@ public static class FlowTriggerRules
                 timeProvider.GetUtcNow().UtcDateTime)
             : null;
     }
+
+    [GeneratedRegex("^[A-Za-z0-9_.-]{2,64}$", RegexOptions.Compiled)]
+    private static partial Regex GetCodePattern();
 }

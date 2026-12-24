@@ -243,7 +243,7 @@ public sealed record AiAgentRunProposalItem(
     DateTime CreateTime);
 
 /// <summary>
-/// 运行轨迹（P3）：按 <c>agent_version_id</c> 可回溯的快照 + 会话轮次 + 提案 + 工具调用 + 用量。
+/// 运行轨迹：按 <c>agent_version_id</c> 可回溯的快照 + 会话轮次 + 提案 + 工具调用 + 用量。
 /// 轮次/提案按执行身份（executed_user_id）读取，与详情可见性口径一致。
 /// </summary>
 public sealed record AiAgentRunTrailResult(

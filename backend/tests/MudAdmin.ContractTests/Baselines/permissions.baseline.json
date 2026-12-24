@@ -72,6 +72,15 @@
     "AiAgentRunController.Trail": [
       "ai:agent-run:list"
     ],
+    "AiAgentTemplateController.Apply": [
+      "ai:template:list"
+    ],
+    "AiAgentTemplateController.List": [
+      "ai:template:list"
+    ],
+    "AiAgentTemplateController.Preview": [
+      "ai:template:list"
+    ],
     "AiChatController.Chat": [
       "ai:chat:use"
     ],
@@ -92,6 +101,33 @@
     ],
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
+    ],
+    "AiEvalController.BatchRun": [
+      "ai:eval:manage"
+    ],
+    "AiEvalController.CreateFromRuns": [
+      "ai:eval:manage"
+    ],
+    "AiEvalController.Diff": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.RunDetail": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.SetDetail": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.SetRuns": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.Sets": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.SourceRuns": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.Timeline": [
+      "ai:eval:list"
     ],
     "AiKnowledgeCatalogController.Chunks": [
       "ai:knowledge:read"
@@ -301,6 +337,21 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiOrchestrationController.Compile": [
+      "ai:agent:edit"
+    ],
+    "AiOrchestrationController.Components": [
+      "ai:agent:query"
+    ],
+    "AiOrchestrationController.Pending": [
+      "ai:chat:use"
+    ],
+    "AiOrchestrationController.Resume": [
+      "ai:chat:use"
+    ],
+    "AiOrchestrationController.Runs": [
+      "ai:chat:use"
     ],
     "AiPromptController.Add": [
       "ai:prompt:add"
@@ -1927,6 +1978,8 @@
     "ai:agent:remove",
     "ai:agent:rollback",
     "ai:chat:use",
+    "ai:eval:list",
+    "ai:eval:manage",
     "ai:knowledge:add",
     "ai:knowledge:apply",
     "ai:knowledge:document:list",
@@ -1960,6 +2013,7 @@
     "ai:quota:list",
     "ai:skill:list",
     "ai:skill:manage",
+    "ai:template:list",
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",

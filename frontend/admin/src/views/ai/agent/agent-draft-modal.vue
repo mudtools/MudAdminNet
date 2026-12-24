@@ -5,16 +5,17 @@ import type { AgentDraftCallbacks } from './composables/agent-draft-context';
 
 import { provide, reactive } from 'vue';
 
+import { aiAgentTemplateApply } from '@/api/ai/orchestration';
 import { useVbenModal } from '@/components';
 import { useI18n } from '@mud/ui/locales';
 import { Form, TabPane, Tabs } from 'antdv-next';
 
 import PromptModal from '../prompt/prompt-modal.vue';
 import AgentPreviewDialog from './agent-preview-dialog.vue';
-import { applyAgentTemplate, findAgentTemplate } from './agent-templates';
 import AgentBasicTab from './components/agent-draft/AgentBasicTab.vue';
 import AgentInteractionTab from './components/agent-draft/AgentInteractionTab.vue';
 import AgentKnowledgeTab from './components/agent-draft/AgentKnowledgeTab.vue';
+import AgentOrchestrationTab from './components/agent-draft/AgentOrchestrationTab.vue';
 import AgentRuntimeTab from './components/agent-draft/AgentRuntimeTab.vue';
 import AgentSkillsTab from './components/agent-draft/AgentSkillsTab.vue';
 import { getDefaultValues } from './composables/agent-draft-config';
@@ -99,16 +100,16 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     modalApi.modalLoading(true);
     try {
-      const { agentId, templateId } = modalApi.getData() as {
+      const { agentId, templateKey } = modalApi.getData() as {
         agentId?: ID;
-        templateId?: string;
+        templateKey?: string;
       };
       await draft.open(agentId, async () => {
         await modalApi.close();
       });
       // 模板只在「新建」入口套用；编辑既有草稿时绝不覆盖用户配置
-      if (templateId && !agentId) {
-        applyTemplate(templateId);
+      if (templateKey && !agentId) {
+        await applyTemplate(templateKey);
       }
     } finally {
       modalApi.modalLoading(false);
@@ -143,33 +144,25 @@ function handlePreview() {
   });
 }
 
-/**
- * 套用预置模板：只写草稿表单，仍由用户自由修改；
- * 建议的提示词资产不存在时，就地打开提示词弹窗预填（复用既有新建链路）。
- */
-function applyTemplate(templateId: string) {
-  const template = findAgentTemplate(templateId);
-  if (!template || template.pending) {
-    return;
+/** 套用内置模板：预填草稿（含编排 DSL），服务端不落库，仍需保存草稿。 */
+async function applyTemplate(templateKey: string) {
+  try {
+    const prefill = await aiAgentTemplateApply(templateKey);
+    form.agentKey = prefill.agentKey ?? form.agentKey;
+    form.name = prefill.name ?? form.name;
+    form.description = prefill.description ?? form.description;
+    draft.applyConfig(prefill.configJson, prefill.knowledgeIds ?? undefined);
+    // graph 模板直接切到编排页，避免用户找不到刚套用的图
+    if (form.orchestrationMode === 'graph') {
+      draft.activeTab.value = 'orchestration';
+    }
+    window.message.success(
+      t('pages.ai.agent.templateApplied', { name: prefill.name ?? '' }),
+    );
+  } catch (error) {
+    console.error(error);
+    window.message.error(t('pages.ai.agent.templateApplyFailed'));
   }
-  applyAgentTemplate(form, template, t);
-  window.message.success(
-    t('pages.ai.agent.templateApplied', { name: t(template.nameKey) }),
-  );
-  const promptExists = options.promptList.value.some(
-    (item) => item.value === template.prompt.key,
-  );
-  if (promptExists) {
-    return;
-  }
-  promptModalApi.setData({
-    prefill: {
-      content: t(template.prompt.contentKey),
-      name: t(template.prompt.nameKey),
-      promptKey: template.prompt.key,
-    },
-  });
-  promptModalApi.open();
 }
 
 provide(AGENT_DRAFT_CONTEXT_KEY, {
@@ -222,6 +215,13 @@ provide(AGENT_DRAFT_CONTEXT_KEY, {
             force-render
           >
             <AgentKnowledgeTab />
+          </TabPane>
+          <TabPane
+            key="orchestration"
+            :tab="t('pages.ai.agent.tabOrchestration')"
+            force-render
+          >
+            <AgentOrchestrationTab />
           </TabPane>
           <TabPane
             key="skills"

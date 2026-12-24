@@ -4,6 +4,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -27,27 +28,61 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
     /// <summary>非流式调用：一次拿到完整回答、思考原文与 token 用量。</summary>
     public async Task<AiModelRunResult> InvokeAsync(AiTurnAttemptPlan plan, CancellationToken ct)
     {
-        var agent = agentFactory.Create(plan.Model, plan.Tools, plan.Instructions);
-        var session = await agent.CreateSessionAsync(ct);
-        var response = await agent.RunAsync(plan.Messages, session, cancellationToken: ct);
-
+        var response = await RunCoreAsync(plan.Model, plan.Tools, plan.Instructions, plan.Messages,
+            plan.EffectiveParameters, responseFormat: null, ct).ConfigureAwait(false);
         var usage = MessageUsage(response.Messages);
         var traces = plan.Preparation.AutoRun is null ? null : ExtractToolCallTraces(response);
         return new AiModelRunResult(PickAnswer(response), PickReasoning(response.Messages),
             usage.InputTokens, usage.OutputTokens, traces);
     }
 
-    /// <summary>打开流式调用并预取首个增量，把首帧前失败抽成可判断结果。</summary>
-    public async Task<AiModelStreamSession> OpenStreamAsync(AiTurnAttemptPlan plan, CancellationToken ct)
+    /// <summary>
+    /// 按显式入参执行一次非流式模型调用（节点端口复用同一 MAF 围栏，避免第二套构造逻辑）。
+    /// </summary>
+    public async Task<AiModelRunResult> InvokeAsync(AiModelDescriptor model, IReadOnlyList<AITool> tools,
+        string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters = null,
+        ChatResponseFormat? responseFormat = null, bool includeToolCallTraces = false, CancellationToken ct = default)
     {
-        var agent = agentFactory.Create(plan.Model, plan.Tools, plan.Instructions);
-        var session = await agent.CreateSessionAsync(ct);
+        var response = await RunCoreAsync(model, tools, instructions, messages, parameters, responseFormat, ct)
+            .ConfigureAwait(false);
+        var usage = MessageUsage(response.Messages);
+        var traces = includeToolCallTraces ? ExtractToolCallTraces(response) : null;
+        return new AiModelRunResult(PickAnswer(response), PickReasoning(response.Messages),
+            usage.InputTokens, usage.OutputTokens, traces);
+    }
+
+    private async Task<AgentResponse> RunCoreAsync(AiModelDescriptor model, IReadOnlyList<AITool> tools,
+        string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters,
+        ChatResponseFormat? responseFormat, CancellationToken ct)
+    {
+        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat);
+        var session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
+        return await agent.RunAsync(messages, session, cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    /// <summary>打开流式调用并预取首个增量，把首帧前失败抽成可判断结果。</summary>
+    public Task<AiModelStreamSession> OpenStreamAsync(AiTurnAttemptPlan plan, CancellationToken ct)
+        => OpenStreamAsync(plan.Model, plan.Tools, plan.Instructions, plan.Messages,
+            plan.EffectiveParameters, responseFormat: null, ct);
+
+    /// <summary>按显式入参打开流式调用（节点端口与整轮链路共用同一归一化口径）。</summary>
+    public Task<AiModelStreamSession> OpenStreamAsync(AiModelDescriptor model, IReadOnlyList<AITool> tools,
+        string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters = null,
+        ChatResponseFormat? responseFormat = null, CancellationToken ct = default)
+        => OpenStreamCoreAsync(model, tools, instructions, messages, parameters, responseFormat, ct);
+
+    private async Task<AiModelStreamSession> OpenStreamCoreAsync(AiModelDescriptor model,
+        IReadOnlyList<AITool> tools, string? instructions, IReadOnlyList<ChatMessage> messages,
+        AiAgentModelParameters? parameters, ChatResponseFormat? responseFormat, CancellationToken ct)
+    {
+        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat);
+        var session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
         IAsyncEnumerator<AgentResponseUpdate>? raw = null;
         IAsyncEnumerator<AiModelStreamEvent>? events = null;
         try
         {
             raw = agent
-                .RunStreamingAsync(plan.Messages, session, cancellationToken: ct)
+                .RunStreamingAsync(messages, session, cancellationToken: ct)
                 .GetAsyncEnumerator(ct);
             events = IterateAsync(raw, ct).GetAsyncEnumerator(ct);
 
@@ -155,7 +190,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         }
     }
 
-    private static string PickAnswer(AgentResponse response)
+    internal static string PickAnswer(AgentResponse response)
         => response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text
            ?? response.Text;
 
@@ -214,7 +249,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         return builder.ToString();
     }
 
-    private static string? PickReasoning(IEnumerable<ChatMessage> messages)
+    internal static string? PickReasoning(IEnumerable<ChatMessage> messages)
     {
         var builder = new System.Text.StringBuilder();
         foreach (var message in messages)
@@ -225,7 +260,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         return builder.Length == 0 ? null : builder.ToString();
     }
 
-    private static (int InputTokens, int OutputTokens) MessageUsage(IEnumerable<ChatMessage> messages)
+    internal static (int InputTokens, int OutputTokens) MessageUsage(IEnumerable<ChatMessage> messages)
     {
         var input = 0;
         var output = 0;

@@ -339,7 +339,7 @@ export function aiKnowledgePreview(payload: AiKnowledgePreviewPayload) {
   );
 }
 
-/** 导出单库召回测试结果（PRD-20 F5.4）：入参口径与 preview 一致，返回 xlsx 流 */
+/** 导出单库召回测试结果：入参口径与 preview 一致，返回 xlsx 流 */
 export function aiKnowledgePreviewExport(
   id: ID,
   payload: AiKnowledgePreviewPayload,
@@ -351,7 +351,7 @@ export function aiKnowledgePreviewExport(
   });
 }
 
-/** 导出多库召回测试结果（PRD-23 C2）：xlsx 含知识库列，口径与单库导出一致 */
+/** 导出多库召回测试结果：xlsx 含知识库列，口径与单库导出一致 */
 export function aiKnowledgePreviewExportMulti(
   payload: AiKnowledgePreviewPayload,
 ) {

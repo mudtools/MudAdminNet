@@ -12,6 +12,7 @@ import {
   aiAgentRemove,
   aiAgentUpdate,
 } from '@/api/ai/agent';
+import { aiAgentTemplates } from '@/api/ai/orchestration';
 import { Page, useVbenModal } from '@/components';
 import {
   resolveQueryFormValues,
@@ -28,7 +29,6 @@ import { VxeGrid } from 'vxe-table';
 
 import AgentDraftModal from './agent-draft-modal.vue';
 import AgentSearchForm from './agent-search.vue';
-import { agentTemplates } from './agent-templates';
 import AgentVersionModal from './agent-version-modal.vue';
 import AiAgentCard from './ai-agent-card.vue';
 import { columns, domainLabels } from './data';
@@ -113,6 +113,8 @@ const {
 const route = useRoute();
 const router = useRouter();
 onMounted(() => {
+  // 模板库唯一来源是后端种子：菜单随页面加载一次，失败仅提示不阻断列表
+  void loadTemplates();
   const agentId = route.query.agentId;
   if (!agentId) {
     return;
@@ -136,19 +138,34 @@ function handleAdd() {
 }
 
 /** 模板入口：只传模板标识，套用发生在草稿弹窗内（见 agent-draft-modal.vue） */
-function handleAddFromTemplate(templateId: string) {
-  draftModalApi.setData({ templateId });
+function handleAddFromTemplate(templateKey: string) {
+  draftModalApi.setData({ templateKey });
   draftModalApi.open();
 }
 
-/** 模板菜单：文案走词条；暂缓模板置灰，避免选了才发现不可用 */
-const templateMenuItems = agentTemplates.map((item) => ({
-  disabled: item.pending,
-  key: item.id,
-  label: item.pending
-    ? `${t(item.nameKey)} · ${t('pages.ai.agent.templatePending')}`
-    : t(item.nameKey),
-}));
+/**
+ * 内置模板菜单：文案与分类由后端种子下发，前端不再持有本地模板资产；
+ * 已加载过不重复请求，失败时保留空菜单并提示。
+ */
+const templateMenuItems = ref<{ key: string; label: string }[]>([]);
+
+async function loadTemplates() {
+  if (templateMenuItems.value.length > 0) {
+    return;
+  }
+  try {
+    const rows = await aiAgentTemplates();
+    templateMenuItems.value = (rows ?? []).map((item) => ({
+      key: item.templateKey,
+      label: item.canvasCategory
+        ? `${item.canvasCategory} · ${item.name}`
+        : item.name,
+    }));
+  } catch (error) {
+    console.error(error);
+    window.message.error(t('pages.ai.agent.templateLoadFailed'));
+  }
+}
 
 async function handleEdit(row: AiAgent) {
   draftModalApi.setData({ agentId: row.id });

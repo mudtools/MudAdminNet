@@ -71,7 +71,7 @@ public class FlowFormDataQueryBo
     public DateTime? EndTime { get; set; }
 }
 
-/// <summary>单据详情（含表单内容供只读渲染；变更记录由 R2-05 独立端点提供）</summary>
+/// <summary>单据详情（含表单内容供只读渲染 变更记录由 独立端点提供）</summary>
 public class FlowFormDataDetailVo
 {
     /// <summary>单据主键</summary>

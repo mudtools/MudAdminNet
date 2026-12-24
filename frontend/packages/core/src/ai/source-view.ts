@@ -1,7 +1,7 @@
 import { TEXT_PREVIEW_EXTENSIONS } from '@mud/foundation/document';
 
 /**
- * 原文视图纯函数（PRD-32 §7.2）：判定哪些格式可直接做文本级高亮，
+ * 原文视图纯函数：判定哪些格式可直接做文本级高亮，
  * 以及 PDF 页码归一化。扩展名清单唯一来源是 `@mud/foundation/document`，
  * 各端不再维护副本。
  */

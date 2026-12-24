@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 页码形状守卫（docs/需求说明-06-AI知识库.md/R8）：版面把 <c>number</c> 区域当页码，
+/// 页码形状守卫（docs/需求说明-06-AI知识库.md）：版面把 <c>number</c> 区域当页码，
 /// 但同一个标签也会命中表格里的短数字（单价 <c>1</c>、年份 <c>2024</c>）。
 /// <para>
 /// 丢一行页码的代价是“少一行噪音”，丢一行表格数据的代价是“内容错误”，

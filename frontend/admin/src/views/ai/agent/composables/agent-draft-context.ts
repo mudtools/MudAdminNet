@@ -6,7 +6,12 @@ import type {
 } from '@/api/ai/agent/model';
 import type { AiSkill, AiSkillBindInfo } from '@/api/ai/skill/model';
 import type { ID } from '@/api/common';
-import type { AiAgentBasicConfig, AiChatMode } from '@mud/contracts/ai';
+import type {
+  AiAgentBasicConfig,
+  AiChatMode,
+  AiOrchestrationMode,
+  AiWorkflowDsl,
+} from '@mud/contracts/ai';
 import type { Rule } from 'antdv-next/dist/form/types';
 
 import type { ComputedRef, InjectionKey, Ref, WritableComputedRef } from 'vue';
@@ -22,7 +27,12 @@ export type AgentDraftTranslate = (
 
 /** 表单分组 Tab；字段较多，单页纵向滚动难以定位 */
 export type AgentDraftTabKey =
-  'basic' | 'interaction' | 'knowledge' | 'runtime' | 'skills';
+  | 'basic'
+  | 'interaction'
+  | 'knowledge'
+  | 'orchestration'
+  | 'runtime'
+  | 'skills';
 
 /** 技能分类子页：业务工具 / 技能 / MCP 服务 */
 export type AgentDraftSkillSubTab = 'mcp' | 'skills' | 'tools';
@@ -50,8 +60,12 @@ export interface AgentDraftForm {
   mcpServerIds: string[];
   /** 智能体级长期记忆开关（与部署级开关取 AND） */
   memoryEnabled: boolean;
-  /** 会话工作模式：single / hierarchical（编排） */
+  /** 会话工作模式：single / hierarchical（与编排模式相互独立，不得复用） */
   mode: string;
+  /** 编排模式：config 配置式（现状）/ graph 声明式 DAG */
+  orchestrationMode: AiOrchestrationMode;
+  /** graph 模式的编排图 DSL；config 模式为 null */
+  workflow: AiWorkflowDsl | null;
   modelKey: string;
   name: string;
   noHitReply: string;

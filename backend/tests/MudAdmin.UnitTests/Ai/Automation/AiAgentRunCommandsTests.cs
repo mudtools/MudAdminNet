@@ -23,7 +23,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Automation;
 
 /// <summary>
-/// P3 命令测试：人工重跑与投递失败重投。
+/// 命令测试：人工重跑与投递失败重投。
 /// 重点验证「原记录不被覆盖、独立 run_key、终态/归属门槛」这三类最容易静默放水的约束。
 /// </summary>
 public sealed class AiAgentRunCommandsTests

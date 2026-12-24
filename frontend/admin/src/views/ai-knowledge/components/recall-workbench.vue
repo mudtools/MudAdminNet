@@ -400,7 +400,7 @@ async function handleExportPreview() {
   }
   previewExporting.value = true;
   try {
-    // 单库与多库走不同端点（C2），载荷口径完全一致。
+    // 单库与多库走不同端点，载荷口径完全一致。
     const payload = {
       enableQueryExpansion: canExpandQuery.value
         ? previewEnableQueryExpansion.value

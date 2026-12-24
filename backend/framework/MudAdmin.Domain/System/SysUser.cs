@@ -200,7 +200,7 @@ public class SysUser : ConcurrencyEntity, IAggregateRoot
         Password = passwordHash;
     }
 
-    /// <summary>修改账号状态（源 changeStatus；C1：仅接受合法值，非法值显式拒绝）</summary>
+    /// <summary>修改账号状态（源 changeStatus 仅接受合法值 非法值显式拒绝）</summary>
     public void ChangeStatus(string? status)
     {
         if (status is null)

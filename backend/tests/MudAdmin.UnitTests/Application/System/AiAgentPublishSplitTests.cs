@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Mediator;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -210,7 +212,7 @@ public sealed class AiAgentPublishSplitTests
                 draft: Draft(knowledge: new AiAgentKnowledgeConfig(RetrievalMode: AiRetrievalModes.Agentic))),
             CancellationToken.None);
 
-        // FR-7.3：不阻断发布，但必须提示「有检索工具没资料可查」
+        //  ：不阻断发布，但必须提示「有检索工具没资料可查」
         var issue = Assert.Single(result.Issues);
         Assert.Equal("knowledge_bindings_empty", issue.Code);
         Assert.Equal(AiAgentPublishIssueLevels.Warning, issue.Level);
@@ -597,6 +599,207 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
+    public async Task 编排规则_config模式不参与且不触发编译()
+    {
+        var compilePort = CompilePort(new AiOrchestrationCompileIssue("b", "nodes",
+            AiWorkflowCompileCodes.DslInvalid, "不应触发"));
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+
+        var result = await rule.EvaluateAsync(Context(Draft()), CancellationToken.None);
+
+        Assert.Empty(result.Issues);
+        Assert.Null(result.Prompt);
+        Assert.Null(result.Model);
+        compilePort.DidNotReceive().Compile(Arg.Any<AiWorkflowDsl?>());
+    }
+
+    [Fact]
+    public async Task 编排规则_缺少编译端口时阻断()
+    {
+        var rule = new OrchestrationPublishRule([], Models(ChatModel()), Grants());
+
+        var result = await rule.EvaluateAsync(
+            Context(GraphDraft(Graph(Node("b", AiNodeTypes.Begin, "{}")))), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("orchestration_module_missing", issue.Code);
+        Assert.Equal(AiAgentPublishIssueLevels.Blocking, issue.Level);
+        Assert.Null(issue.NodeId);
+    }
+
+    [Fact]
+    public async Task 编排规则_编译失败原样映射问题并携带节点定位()
+    {
+        var compilePort = CompilePort(new AiOrchestrationCompileIssue("n1", "params.modelKey",
+            AiWorkflowCompileCodes.NodeTypeUnknown, "未知节点类型"));
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+
+        var result = await rule.EvaluateAsync(
+            Context(GraphDraft(Graph(Node("n1", "Mystery", "{}")))), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(AiWorkflowCompileCodes.NodeTypeUnknown, issue.Code);
+        Assert.Equal(AiAgentPublishIssueLevels.Blocking, issue.Level);
+        Assert.Equal("n1", issue.NodeId);
+        Assert.Equal("params.modelKey", issue.Field);
+    }
+
+    [Fact]
+    public async Task 编排规则_工具未授权时阻断()
+    {
+        var compilePort = CompilePort();
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+        var workflow = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("t", AiNodeTypes.Tool, """{"toolName":"order.create"}"""));
+
+        var result = await rule.EvaluateAsync(Context(GraphDraft(workflow)), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("node_tool_not_granted", issue.Code);
+        Assert.Equal("t", issue.NodeId);
+        Assert.Equal("params.toolName", issue.Field);
+    }
+
+    [Fact]
+    public async Task 编排规则_未装配授权端口时跳过工具核对()
+    {
+        var compilePort = CompilePort();
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), []);
+        var workflow = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("t", AiNodeTypes.Tool, """{"toolName":"order.create"}"""));
+
+        var result = await rule.EvaluateAsync(Context(GraphDraft(workflow)), CancellationToken.None);
+
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
+    public async Task 编排规则_节点模型不存在或非Chat时阻断()
+    {
+        var compilePort = CompilePort();
+        var models = Models(new AiModelCatalogItem(300, "embed-main", "向量模型",
+            AiModelTypes.Embedding, false, true, 30, 768));
+        var rule = new OrchestrationPublishRule([compilePort], models, Grants());
+        var missing = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("l1", AiNodeTypes.Llm, """{"modelKey":"ghost"}"""));
+        var notChat = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("a1", AiNodeTypes.Agent, """{"modelKey":"embed-main"}"""));
+
+        var missingResult = await rule.EvaluateAsync(Context(GraphDraft(missing)), CancellationToken.None);
+        var notChatResult = await rule.EvaluateAsync(Context(GraphDraft(notChat)), CancellationToken.None);
+
+        var missingIssue = Assert.Single(missingResult.Issues);
+        Assert.Equal("node_model_unavailable", missingIssue.Code);
+        Assert.Equal("l1", missingIssue.NodeId);
+        Assert.Equal("params.modelKey", missingIssue.Field);
+        var typeIssue = Assert.Single(notChatResult.Issues);
+        Assert.Equal("node_model_type_invalid", typeIssue.Code);
+        Assert.Equal("params.modelKey", typeIssue.Field);
+    }
+
+    [Fact]
+    public async Task 编排规则_LLM能力声明与模型资产不一致时逐项阻断()
+    {
+        var compilePort = CompilePort();
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+        var workflow = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("l1", AiNodeTypes.Llm,
+                """{"modelKey":"chat-main","structuredOutput":{"schemaJson":"{}"},"visualAttachments":true,"reasoningEffort":"high"}"""));
+
+        var result = await rule.EvaluateAsync(Context(GraphDraft(workflow)), CancellationToken.None);
+
+        Assert.Equal(["params.structuredOutput", "params.visualAttachments", "params.reasoningEffort"],
+            result.Issues.Select(issue => issue.Field));
+        Assert.All(result.Issues, issue =>
+        {
+            Assert.Equal("node_model_capability_missing", issue.Code);
+            Assert.Equal("l1", issue.NodeId);
+        });
+    }
+
+    [Fact]
+    public async Task 编排规则_Agent工具声明与模型资产不一致时阻断()
+    {
+        var compilePort = CompilePort();
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+        var workflow = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("a1", AiNodeTypes.Agent, """{"modelKey":"chat-main","toolNames":["order.create"]}"""));
+
+        var result = await rule.EvaluateAsync(Context(GraphDraft(workflow)), CancellationToken.None);
+
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal("node_model_capability_missing", issue.Code);
+        Assert.Equal("params.toolNames", issue.Field);
+    }
+
+    [Fact]
+    public async Task 编排规则_模型能力齐备且工具已授权时通过()
+    {
+        var compilePort = CompilePort();
+        var capable = new AiModelCatalogItem(200, "chat-main", "主模型", AiModelTypes.Chat,
+            true, true, 30, null,
+            SupportsVision: true, SupportsTools: true, SupportsStructuredOutput: true,
+            SupportsReasoning: true);
+        var rule = new OrchestrationPublishRule([compilePort], Models(capable), Grants("order.create"));
+        var workflow = Graph(
+            Node("b", AiNodeTypes.Begin, "{}"),
+            Node("t", AiNodeTypes.Tool, """{"toolName":"order.create"}"""),
+            Node("l1", AiNodeTypes.Llm,
+                """{"modelKey":"chat-main","structuredOutput":{"schemaJson":"{}"},"visualAttachments":true,"reasoningEffort":"high"}"""),
+            Node("a1", AiNodeTypes.Agent, """{"modelKey":"chat-main","toolNames":["order.create"]}"""));
+
+        var result = await rule.EvaluateAsync(Context(GraphDraft(workflow)), CancellationToken.None);
+
+        Assert.Empty(result.Issues);
+    }
+
+    private static AiAgentDraftConfig GraphDraft(AiWorkflowDsl workflow)
+        => Draft() with { OrchestrationMode = AiOrchestrationModes.Graph, Workflow = workflow };
+
+    private static AiWorkflowDsl Graph(params AiWorkflowNode[] nodes)
+        => new(AiWorkflowDsl.SupportedSchemaVersion, nodes, []);
+
+    private static AiWorkflowNode Node(string id, string type, string parameters)
+    {
+        using var document = JsonDocument.Parse(parameters);
+        return new AiWorkflowNode(id, type, $"{id}-{type}", document.RootElement.Clone());
+    }
+
+    private static IAiWorkflowCompilePort CompilePort(params AiOrchestrationCompileIssue[] issues)
+    {
+        var port = Substitute.For<IAiWorkflowCompilePort>();
+        port.Compile(Arg.Any<AiWorkflowDsl?>())
+            .Returns(new AiOrchestrationCompileResult(issues.Length == 0, issues, "hash", 1, "test"));
+        return port;
+    }
+
+    private static IAiModelCatalog Models(params AiModelCatalogItem[] items)
+    {
+        var catalog = Substitute.For<IAiModelCatalog>();
+        foreach (var item in items)
+        {
+            catalog.FindAsync(item.ModelKey, Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<AiModelCatalogItem?>(item));
+        }
+        return catalog;
+    }
+
+    private static IEnumerable<IAiToolGrantProvider> Grants(params string[] toolKeys)
+    {
+        var provider = Substitute.For<IAiToolGrantProvider>();
+        provider.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiToolGrantEntry>>(
+                toolKeys.Select(key => new AiToolGrantEntry(key, 1)).ToArray()));
+        return [provider];
+    }
+
+    [Fact]
     public async Task 门面按传入顺序执行规则并聚合首个提示词与模型快照()
     {
         var repository = Substitute.For<ISysAiAgentRepository>();
@@ -664,6 +867,7 @@ public sealed class AiAgentPublishSplitTests
         [
             nameof(PromptPublishRule), nameof(ModelPublishRule), nameof(KnowledgePublishRule),
             nameof(McpPublishRule), nameof(SubAgentPublishRule), nameof(SkillPublishRule),
+            nameof(OrchestrationPublishRule),
         ];
 
         using (var scope = missing.CreateScope())
@@ -768,6 +972,10 @@ public sealed class AiAgentPublishSplitTests
             grants.ListAsync(Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<IReadOnlyList<AiToolGrantEntry>>([]));
             services.AddScoped(_ => grants);
+            var compilePort = Substitute.For<IAiWorkflowCompilePort>();
+            compilePort.Compile(Arg.Any<AiWorkflowDsl?>())
+                .Returns(new AiOrchestrationCompileResult(true, [], "hash", 1, "test"));
+            services.AddScoped(_ => compilePort);
         }
 
         services.AddMudAdminApplication();

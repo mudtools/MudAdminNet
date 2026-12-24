@@ -320,7 +320,7 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             ? Math.Round(maxChunks / (double)vectorOptions.BuiltInMaxChunks, 4)
             : 0d;
 
-        // 外部档可用性只看部署是否注入 URL；未装配对应服务时按本地引擎解析（FR-G.2）。
+        // 外部档可用性只看部署是否注入 URL；未装配对应服务时按本地引擎解析。
         var externalParser = rag.ExternalParser;
         var lastFullRebuildAt = await fsql.Select<AiKnowledgeBase>()
             .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeBase>(fsql, visibility,

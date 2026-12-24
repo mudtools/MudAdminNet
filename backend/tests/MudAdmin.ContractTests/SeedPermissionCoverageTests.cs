@@ -29,6 +29,9 @@ public sealed class SeedPermissionCoverageTests
     private static readonly string[] McpPermissions =
         ["ai:mcp:query", "ai:mcp:add", "ai:mcp:edit", "ai:mcp:remove", "ai:mcp:probe"];
 
+    /// <summary>模板库：列表/预览/套用共用一个只读权限，写入仍由草稿命令的 ai:agent:* 把关</summary>
+    private static readonly string[] TemplatePermissions = ["ai:template:list"];
+
     /// <summary>核心种子中全部"按钮"权限码</summary>
     private static HashSet<string> SeededButtonPermissions()
         => InstallSeedData.Menus
@@ -58,7 +61,8 @@ public sealed class SeedPermissionCoverageTests
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
         { "ai:memory:query", "AI 记忆", "ai/memory/index" },
         { "ai:skill:list", "AI 技能", "ai/skill/index" },
-        { "ai:agent-run:list", "AI 自动任务", "ai/agent-run/index" }
+        { "ai:agent-run:list", "AI 自动任务", "ai/agent-run/index" },
+        { "ai:eval:list", "回归评测", "ai/eval/index" }
     };
 
     /// <summary>「AI 知识库」一级目录下的子页：菜单权限码 / 菜单名 / 组件路径</summary>
@@ -143,8 +147,8 @@ public sealed class SeedPermissionCoverageTests
     {
         var children = InstallSeedData.Menus.Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C").ToList();
 
-        // 合并口径：知识库已升为一级目录，技能、额度管理与自动任务运行记录均为 AI 管理下的子页，当前种子共 10 个 C 类子页。
-        Assert.Equal(10, children.Count);
+        // 合并口径：知识库已升为一级目录，技能、额度管理、自动任务运行记录与回归评测均为 AI 管理下的子页，当前种子共 11 个 C 类子页。
+        Assert.Equal(11, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
     }
 
@@ -167,6 +171,37 @@ public sealed class SeedPermissionCoverageTests
         foreach (var code in McpPermissions)
         {
             Assert.Contains(code, seeded);
+        }
+    }
+
+    /// <summary>
+    /// 模板库按钮：种子必须有、基线必须收录，且列表/预览/套用三个动作只能使用该权限——
+    /// 套用虽为 POST，但只是生成草稿载荷（写入仍走 ai:agent:add），不得借模板端点绕过智能体写权限。
+    /// </summary>
+    [Fact]
+    public void 模板库权限码必须有按钮种子且三个模板动作同权()
+    {
+        var seeded = SeededButtonPermissions();
+        foreach (var code in TemplatePermissions)
+        {
+            Assert.Contains(code, seeded);
+            Assert.Contains(code, BaselinePermissions());
+        }
+
+        var baseline = OpenApiSurface.TryReadBaseline("permissions.baseline.json");
+        Assert.True(baseline is not null, "缺少 permissions.baseline.json（先执行 MUDADMIN_CONTRACT_UPDATE=1 dotnet test tests/MudAdmin.ContractTests）");
+        var actions = baseline!["actions"] as JsonObject ?? new JsonObject();
+        string[] templateActions =
+        [
+            "AiAgentTemplateController.List",
+            "AiAgentTemplateController.Preview",
+            "AiAgentTemplateController.Apply"
+        ];
+        foreach (var action in templateActions)
+        {
+            var codes = actions[action] as JsonArray;
+            Assert.True(codes is not null, $"权限基线缺少 {action}");
+            Assert.Equal(TemplatePermissions, codes!.Select(node => node!.GetValue<string>()).ToArray());
         }
     }
 

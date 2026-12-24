@@ -16,7 +16,7 @@ export function useChatPanels() {
   const menuOpen = ref(false);
   const draftOpen = ref(false);
   const detailOpen = ref(false);
-  /** 打开面板的触发按钮，用于关闭后焦点回归（FR-9.2） */
+  /** 打开面板的触发按钮，用于关闭后焦点回归 */
   let lastTrigger: HTMLElement | null = null;
 
   const panelsOpen = computed(

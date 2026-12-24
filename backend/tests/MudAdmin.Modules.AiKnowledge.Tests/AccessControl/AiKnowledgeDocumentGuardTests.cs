@@ -164,7 +164,7 @@ public sealed class AiKnowledgeDocumentGuardTests
             new UploadAiKnowledgeDocumentCommand(KnowledgeId, "测试.txt", "text/plain", 10,
                 new MemoryStream("内容"u8.ToArray())), CancellationToken.None).AsTask());
 
-        // 落库失败后必须补偿删除已写 OSS（修复 FIX-03）。
+        // 落库失败后必须补偿删除已写 OSS（修复）。
         await fileStore.Received(1).DeleteAsync(880, Arg.Any<CancellationToken>());
     }
 

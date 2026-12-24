@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.AI.Workflow;
 
 /// <summary>
-/// 工作流 AI 工具（T1-T5 只读 + T6 发起提案 + T7 审批提案）：只做参数收敛、JSON 包装、错误翻译与提案暂存，
+/// 工作流 AI 工具（只读 + 发起提案 + 审批提案）：只做参数收敛、JSON 包装、错误翻译与提案暂存，
 /// 查询与预检口径全部由 <see cref="IWorkflowAiToolFacade"/> 承担（实现位于 Workflow 模块）。
 /// 端口为可选依赖：核心组合/执行端未装配该端口时服务仍可构建，只是不登记任何工具。
 /// </summary>
@@ -65,7 +65,7 @@ public sealed class WorkflowAiToolService(
     /// </summary>
     public bool CanCompleteProposal => _actionStore is not null && HasTaskPermission();
 
-    /// <summary>可发起流程发现（T1）</summary>
+    /// <summary>可发起流程发现</summary>
     public async Task<string> DiscoverStartableProcessesJsonAsync(string? keyword, int limit,
         CancellationToken ct)
     {
@@ -85,7 +85,7 @@ public sealed class WorkflowAiToolService(
         }
     }
 
-    /// <summary>发起表单字段结构（T2）</summary>
+    /// <summary>发起表单字段结构</summary>
     public async Task<string> GetProcessFormFieldsJsonAsync(string? flowCode, long? definitionId,
         CancellationToken ct)
     {
@@ -111,7 +111,7 @@ public sealed class WorkflowAiToolService(
         }
     }
 
-    /// <summary>当前用户待办分页（T3）</summary>
+    /// <summary>当前用户待办分页</summary>
     public async Task<string> QueryPendingTasksJsonAsync(string? keyword, int page, int pageSize,
         CancellationToken ct)
     {
@@ -132,7 +132,7 @@ public sealed class WorkflowAiToolService(
         }
     }
 
-    /// <summary>待办完整上下文（T4）</summary>
+    /// <summary>待办完整上下文</summary>
     public async Task<string> QueryTaskDetailJsonAsync(long? taskId, string? businessId, CancellationToken ct)
     {
         if (taskId is null && string.IsNullOrWhiteSpace(businessId))
@@ -166,7 +166,7 @@ public sealed class WorkflowAiToolService(
         }
     }
 
-    /// <summary>按业务单号查流程进度（T5）</summary>
+    /// <summary>按业务单号查流程进度</summary>
     public async Task<string> QueryProcessProgressJsonAsync(string businessId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(businessId))
@@ -192,7 +192,7 @@ public sealed class WorkflowAiToolService(
     }
 
     /// <summary>
-    /// 发起流程提案（T6）：先经模块预检，通过后暂存 Pending 并占用本轮槽位，用户确认后才真正发起。
+    /// 发起流程提案：先经模块预检，通过后暂存 Pending 并占用本轮槽位，用户确认后才真正发起。
     /// </summary>
     public async Task<string> StartProcessProposalJsonAsync(string? flowCode, string? variablesJson,
         string? variableSourcesJson, string? businessCode, string? businessTitle, AiTurnToolScope turnScope,
@@ -285,7 +285,7 @@ public sealed class WorkflowAiToolService(
     }
 
     /// <summary>
-    /// 待办审批提案（T7）：先经模块预检（任务归属 / 动作 / 退回意见 / 目标节点），
+    /// 待办审批提案：先经模块预检（任务归属 / 动作 / 退回意见 / 目标节点），
     /// 通过后暂存 Pending 并占用本轮槽位，用户确认后才真正办理。
     /// </summary>
     public async Task<string> CompleteTaskProposalJsonAsync(long? taskId, string? businessId, string? action,

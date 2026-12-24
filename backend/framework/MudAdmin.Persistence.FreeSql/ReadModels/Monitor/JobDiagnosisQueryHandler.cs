@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
-/// 单任务失败诊断读模型（AI 工具 A4）：窗口内的执行统计、失败时间线、异常聚类与 misfire 计数。
+/// 单任务失败诊断读模型（AI 工具）：窗口内的执行统计、失败时间线、异常聚类与 misfire 计数。
 /// 聚合走最小可移植 SQL（条件聚合替代窗口函数/LIMIT），失败样本走 FreeSql 取最近 100 条后在内存归一化，
 /// 避免各方言列名大小写差异，也避免把整表异常文本拉进内存。
 /// </summary>

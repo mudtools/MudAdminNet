@@ -1,10 +1,15 @@
+using System.Net;
+
 using MudAdmin.AI.Caching;
 using MudAdmin.AI.Chat;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Governance;
+using MudAdmin.AI.Information;
 using MudAdmin.AI.Memory;
+using MudAdmin.AI.Orchestration;
 using MudAdmin.AI.Recommendation;
 using MudAdmin.AI.Retrieval;
+using MudAdmin.AI.Sandbox;
 using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Tools;
 using MudAdmin.AI.Usage;
@@ -41,6 +46,38 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolSource, SchedulingToolSource>();
         // Agentic 知识检索工具（retrieval:*）：只读、需授权；仅 agentic 模式且部署总闸开启时产出，位于业务源之后
         services.AddScoped<IAiToolSource, RetrievalToolSource>();
+        // 联网信息工具（web_search/web_fetch）：授权页恒定登记占位，运行期仅 Enabled+Endpoint 时产出；
+        // 出站策略判定与公网校验在 provider 内完成，与其余来源共用同一护栏/预算/审计链路。
+        services.AddScoped<IAiToolSource, WebSearchToolSource>();
+        // 只读 SQL 查询（query_sql）：授权页恒定登记占位；SELECT-only/凭证/SSRF 由服务侧强制。
+        // IAiSqlQueryService 实现随 Persistence.FreeSql 的 AI 资产装配，未装配时调用返回不可用错误。
+        services.AddScoped<IAiToolSource, SqlQueryToolSource>();
+        // Web 搜索选项与 HTTP 通道：出站目标策略（Outbound:AiWebSearch）由 provider 运行期读取，
+        // 此处只绑定搜索端点自身配置；禁用代理/自动跳转/自动 Cookie，避免内网探测与跨站携带凭据。
+        services.AddOptions<AiWebSearchOptions>()
+            .Bind(configuration.GetSection(AiWebSearchOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:WebSearch 配置无效，请检查 Enabled/Endpoint/MaxResults/TimeoutSeconds")
+            .ValidateOnStart();
+        services.AddHttpClient(HttpAiWebSearchProvider.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                UseProxy = false,
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.All
+            });
+        services.AddScoped<IAiWebSearchProvider, HttpAiWebSearchProvider>();
+        // 代码沙箱：默认关闭；local provider 仅进程隔离，生产必须切换 docker/remote。
+        services.AddOptions<AiSandboxOptions>()
+            .Bind(configuration.GetSection(AiSandboxOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Sandbox 配置无效，请检查 Enabled/Provider/MaxConcurrent/TimeoutSeconds")
+            .ValidateOnStart();
+        services.TryAddSingleton<LocalCodeExecutionSandbox>();
+        services.TryAddSingleton<ICodeExecutionSandbox>(
+            provider => provider.GetRequiredService<LocalCodeExecutionSandbox>());
+        services.AddScoped<IAiToolSource, SandboxToolSource>();
         services.AddScoped<IAiToolSource, SubAgentToolSource>();
         services.AddScoped<IAiToolSource, SkillToolSource>();
         // 技能资源读取：恒定登记（不依赖有无启用技能，保证授权页可授权），运行期按 skill:read-resource + 技能授权键双重校验
@@ -86,7 +123,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiDocumentToolService>();
         // 自动运行轮次预算：顶层请求初始化一次，逐尝试/子智能体共享
         services.AddScoped<AiAutoRunBudget>();
-        // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade，模块未装配时端口不可解析、不登记
+        // 工作流只读工具：薄封装 IWorkflowAiToolFacade，模块未装配时端口不可解析、不登记
         services.AddScoped<WorkflowAiToolService>();
         // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade，调度适配器未装配时不登记
         services.AddScoped<SchedulingAiToolService>();
@@ -129,6 +166,22 @@ public static class AiServiceCollectionExtensions
         // 工作流表单生成（设计器「AI 生成」）：复用对话端口，只产出 JSON 文本
         services.RemoveAll<IFormSchemaGenerator>();
         services.AddScoped<IFormSchemaGenerator, WorkflowFormSchemaGenerator>();
+
+        // 编排节点端口适配器：复用既有模型调用/工具目录/配额/脱敏底座，避免在模块内重建第二套围栏。
+        // AiOrchestration 模块装配后用 Replace 覆盖 IAiOrchestrationRunner，占位实现仅保证端口可解析。
+        services.AddScoped<AiNodeToolsetBuilder>();
+        services.AddScoped<IAiNodeModelInvoker, AiNodeModelInvokerAdapter>();
+        services.AddScoped<IAiNodeAgentRunner, AiNodeAgentRunnerAdapter>();
+        services.AddScoped<IAiToolInvoker, AiToolInvokerAdapter>();
+        services.AddScoped<IAiNodeQuotaPort, AiNodeQuotaPortAdapter>();
+        services.AddScoped<IAiNodeContentMaskPort, AiNodeContentMaskPortAdapter>();
+        // graph 分流装配：先解析发布快照并构造端口，模块只消费契约（非 graph 返回 null）
+        services.AddScoped<IAiOrchestrationRunContextProvider, AiOrchestrationRunContextProvider>();
+        services.TryAddScoped<IAiOrchestrationRunner, UnavailableAiOrchestrationRunner>();
+
+        // 评测执行适配：必须在 AiOrchestration 模块的 TryAdd 兜底之后注册，
+        // 后注册覆盖 UnavailableAiEvalExecutionPort；端口/冻结语义与对话分流共用同一套适配器。
+        services.AddScoped<IAiEvalExecutionPort, AiEvalExecutionAdapter>();
 
         return services;
     }

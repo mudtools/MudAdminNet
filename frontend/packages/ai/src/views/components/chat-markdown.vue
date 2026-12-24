@@ -34,7 +34,7 @@ import 'prismjs/components/prism-yaml';
 import '@mud/markdown/style.css';
 
 /**
- * PC / 业务端对话 Markdown（PRD-08 §4.6 阶段二，PRD-15 完成装饰管线统一）：
+ * PC / 业务端对话 Markdown（完成装饰管线统一）：
  * 解析、安全策略、表格包裹、复制、Mermaid 调度统一由 `@mud/markdown` 提供，
  * 本组件只保留 PC 侧的 Prism 语法高亮与字号/配色覆盖。
  *
@@ -82,7 +82,7 @@ const decorator = createMarkdownDecorator({
   copyText,
   // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
   citationCount: () => props.citations?.length ?? 0,
-  // aria-label 带出编号与文件名（FR-9.1）；文件名缺失时只保留编号。
+  // aria-label 带出编号与文件名；文件名缺失时只保留编号。
   citationLabel: (index) => {
     const citation = resolveCitation(props.citations ?? [], index);
     return citation?.fileName

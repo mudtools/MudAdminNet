@@ -9,7 +9,7 @@ public sealed record StoredFileContent(byte[] Content, string? ContentType, stri
 /// <summary>
 /// 对象存储读取端口（按 sys_oss 主键读原文件）：
 /// 打印模板等"按引用读文件"的模块无法直连存储适配器，统一经此端口取字节。
-/// 实现见 <c>MudAdmin.Platform.Storage.StoredFileReader</c>（本地/S3 由 sys_oss_config 决定）。
+/// 实现见 <c>MudAdmin.Platform.Storage.StoredFileReader</c>（本地 由 sys_oss_config 决定）。
 /// </summary>
 public interface IStoredFileReader
 {

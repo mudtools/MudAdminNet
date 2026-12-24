@@ -1,5 +1,6 @@
 import type { AiAgentDraftConfig } from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
+import type { AiOrchestrationMode, AiWorkflowDsl } from '@mud/contracts/ai';
 
 import type { AgentDraftForm } from './agent-draft-context';
 
@@ -7,6 +8,8 @@ export function getDefaultValues(): AgentDraftForm {
   return {
     visibleDomains: ['admin'],
     mode: 'single',
+    orchestrationMode: 'config',
+    workflow: null,
     chatMode: 'default',
     subAgentIds: [],
     skillVersionIds: [],
@@ -45,6 +48,44 @@ export function getDefaultValues(): AgentDraftForm {
     commands: [],
     questionRecommendEnabled: true,
     questionRecommendPrompt: '',
+  };
+}
+
+/** 编排模式归一：仅 graph 视为图模式，其余（含缺省/未知）按 config 处理 */
+function normalizeOrchestrationMode(
+  value?: null | string,
+): AiOrchestrationMode {
+  return value === 'graph' ? 'graph' : 'config';
+}
+
+/**
+ * DSL 深拷贝到表单：表单编辑直接改对象引用，必须与解析出的快照脱钩，
+ * 避免「未保存就污染已加载配置」。layout/variables 一并复制。
+ */
+function cloneWorkflow(value?: AiWorkflowDsl | null): AiWorkflowDsl | null {
+  if (!value) {
+    return null;
+  }
+  return {
+    schemaVersion: value.schemaVersion,
+    nodes: value.nodes.map((node) => ({
+      ...node,
+      params: node.params ? { ...node.params } : (node.params ?? null),
+    })),
+    edges: value.edges.map((edge) => ({ ...edge })),
+    variables: value.variables
+      ? Object.fromEntries(
+          Object.entries(value.variables).map(([key, item]) => [
+            key,
+            { ...item },
+          ]),
+        )
+      : (value.variables ?? null),
+    layout: value.layout
+      ? Object.fromEntries(
+          Object.entries(value.layout).map(([key, item]) => [key, { ...item }]),
+        )
+      : (value.layout ?? null),
   };
 }
 
@@ -129,6 +170,8 @@ export function applyAgentConfig(
     noHitReply: config.knowledge?.noHitReply ?? '',
     toolNames: config.skills?.toolNames ?? [],
     mode: config.mode ?? 'single',
+    orchestrationMode: normalizeOrchestrationMode(config.orchestrationMode),
+    workflow: cloneWorkflow(config.workflow),
     maxMessages: config.orchestration?.maxMessages ?? defaults.maxMessages,
     maxContextChars:
       config.orchestration?.maxContextChars ?? defaults.maxContextChars,
@@ -151,6 +194,9 @@ export function applyAgentConfig(
 export function buildAgentConfig(form: AgentDraftForm): AiAgentDraftConfig {
   return {
     mode: form.mode || 'single',
+    // graph 才携带 DSL；config 模式恒为 null，避免运行期分流误判
+    orchestrationMode: form.orchestrationMode,
+    workflow: form.orchestrationMode === 'graph' ? form.workflow : null,
     modelKey: form.modelKey,
     prompt: {
       promptKey: form.promptKey,

@@ -201,12 +201,15 @@ export interface AiChatReply {
 
 /** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
 export type AiPendingActionKind =
+  | 'approval'
   | 'document'
   | 'scheduling_add_job'
   | 'scheduling_pause'
   | 'scheduling_resume'
   | 'scheduling_trigger'
   | 'scheduling_update_job'
+  | 'tool_approval'
+  | 'user_fillup'
   | 'workflow_complete'
   | 'workflow_start';
 
@@ -295,7 +298,7 @@ export interface AiWorkflowCompleteDetails {
   targetNode?: null | string;
 }
 
-/** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
+/** 待确认的 AI 工具动作（提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
 export interface AiPendingAction {
   /** 提案主键（确认/取消端点使用） */
   id: AiChatId;
@@ -308,6 +311,17 @@ export interface AiPendingAction {
   actionKind?: AiPendingActionKind | null;
   /** 卡片渲染数据（JSON 字符串）：流程名、字段值与出处对照、动作、意见等 */
   detailsJson?: null | string;
+  /**
+   * 所属编排运行 id（仅 graph 挂起帧携带）；交互链路的工具确认动作恒为 null。
+   * 非空即表示该提案由编排挂起产生，确认/驳回必须走 `runs/{runId}/resume`。
+   */
+  runId?: AiChatId | null;
+  /** 产生挂起的编排节点 id（graph 续跑定位用；config 模式恒 null） */
+  nodeId?: null | string;
+  /** 表单 schema JSON（`user_fillup` 挂起时下发；审批/工具提案恒 null） */
+  formSchemaJson?: null | string;
+  /** 必填字段名（`user_fillup` 校验用；审批/工具提案恒空） */
+  requiredFields?: null | string[];
 }
 
 /** AI 提案确认结果（POST /ai/tool/action/{id}/confirm 返回体）。 */
@@ -398,7 +412,7 @@ export interface AiFeedbackReasonOption {
 }
 
 /**
- * 原因标签文案（PRD-33 FR-3）：三端只消费本常量，不在组件内重复硬编码枚举。
+ * 原因标签文案：三端只消费本常量，不在组件内重复硬编码枚举。
  */
 export const AI_FEEDBACK_REASONS: readonly AiFeedbackReasonOption[] = [
   { code: 'incorrect', label: '内容错误' },
@@ -1095,8 +1109,10 @@ export interface AiKnowledgeLimits {
 }
 
 /**
- * 自动运行记录契约拆分为独立文件：本文件已 57+ 导出，
- * 新增运行态类型时写入 `./agent-run.js` 并在此 re-export。
+ * 自动运行记录 / 编排契约拆分为独立文件：本文件已 57+ 导出，
+ * 新增运行态或编排类型时写入 `./agent-run.js`、`./orchestration.js` 并在此 re-export。
  */
 export * from './agent-run.js';
+export * from './eval.js';
+export * from './orchestration.js';
 export * from './retrieval-tools.js';

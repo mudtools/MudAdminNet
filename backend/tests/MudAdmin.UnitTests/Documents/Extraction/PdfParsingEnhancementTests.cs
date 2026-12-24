@@ -94,7 +94,7 @@ public sealed class PdfParsingEnhancementTests
     [Fact]
     public async Task 图与图注应合并为单个结构化片段()
     {
-        // A4 高 842：y=700 的文字在 y 向下坐标约 133~142；y=640 约 193~202
+        // 高 842：y=700 的文字在 y 向下坐标约 133~142；y=640 约 193~202
         var pdf = BuildPdf(("IMG", 25, 700), ("Figure 1 sample", 25, 640));
         var analyzer = new FixedLayoutAnalyzer(new DocumentLayoutPage(1,
         [
@@ -189,7 +189,7 @@ public sealed class PdfParsingEnhancementTests
         Assert.Equal("扫描件正文", section.Text);
         Assert.NotNull(section.Top);
         Assert.NotNull(section.Left);
-        // A4 = 595.28 × 841.89 pt；行框 (0.1, 0.2) → (59.5, 168.4)
+        // = 595.28 × 841.89 pt；行框 (0.1, 0.2) → (59.5, 168.4)
         Assert.InRange(section.Left!.Value, 55, 65);
         Assert.InRange(section.Top!.Value, 160, 175);
     }

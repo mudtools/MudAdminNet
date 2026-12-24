@@ -107,7 +107,7 @@ public sealed class RetrievalToolSourceTests
         var third = await InvokeSearchAsync(source, "报销标准", scope);
 
         Assert.Contains("\"status\":\"ok\"", first, StringComparison.Ordinal);
-        // MaxSameCall=2：同一问题第 2 次调用即被拦截（FR-4.1 / 附录 A）
+        // MaxSameCall=2：同一问题第 2 次调用即被拦截
         Assert.Contains("retrieval_repeat_blocked", second, StringComparison.Ordinal);
         Assert.Contains("retrieval_repeat_blocked", third, StringComparison.Ordinal);
         await retriever.Received(1).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(),
@@ -189,7 +189,7 @@ public sealed class RetrievalToolSourceTests
 
         Assert.DoesNotContain("没有新增命中", first, StringComparison.Ordinal);
         Assert.DoesNotContain("没有新增命中", second, StringComparison.Ordinal);
-        // 连续第 2 次无新增命中即触发停滞提示（FR-4.3），且只服务一次
+        // 连续第 2 次无新增命中即触发停滞提示，且只服务一次
         Assert.Contains("没有新增命中", third, StringComparison.Ordinal);
         Assert.DoesNotContain("没有新增命中", fourth, StringComparison.Ordinal);
     }

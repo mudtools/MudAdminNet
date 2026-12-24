@@ -8,7 +8,7 @@ public sealed record OssGetResult(byte[]? Content, string? ContentType);
 
 /// <summary>
 /// 对象存储端口（最小能力集合：上传/读取/删除/存在性/URL）。
-/// 实现位于 Infrastructure.Storage：本地磁盘（默认）与 S3 兼容（AWSSDK.S3，后续按 sys_oss_config 多配置装配）。
+/// 实现位于 Infrastructure.Storage：本地磁盘（默认）与 S3 兼容（AWSSDK.S3 后续按 sys_oss_config 多配置装配）。
 /// 应用层只处理 key 与 URL，不感知厂商 SDK。
 /// </summary>
 public interface IOssStorageProvider
@@ -33,7 +33,7 @@ public interface IOssStorageProvider
 
     /// <summary>
     /// 生成预签名下载地址（私有桶直链回显）
-    /// S3 走 GetPreSignedURL（GET + 过期时间），本地存储无签名语义，直接返回直链。
+    /// 走 GetPreSignedURL（GET + 过期时间），本地存储无签名语义，直接返回直链。
     /// </summary>
     Task<string> GetPresignedUrlAsync(string key, TimeSpan expiry, CancellationToken ct = default);
 }

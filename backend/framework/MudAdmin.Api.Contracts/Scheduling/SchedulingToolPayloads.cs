@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// 手动触发提案载荷（C1）：确认时按执行器名或 JobKey + 分组二选一寻址。
+/// 手动触发提案载荷：确认时按执行器名或 JobKey + 分组二选一寻址。
 /// </summary>
 public sealed record SchedulingTriggerActionPayload(
     string? ExecutorName,
@@ -16,7 +16,7 @@ public sealed record SchedulingTriggerActionPayload(
     string? WfContext = null);
 
 /// <summary>
-/// 暂停/恢复提案载荷（C2）：始终按 JobKey + 分组寻址（自定义任务走定义命令，系统任务回落调度器）。
+/// 暂停/恢复提案载荷：始终按 JobKey + 分组寻址（自定义任务走定义命令，系统任务回落调度器）。
 /// </summary>
 public sealed record SchedulingTargetActionPayload(
     string? ExecutorName,
@@ -25,7 +25,7 @@ public sealed record SchedulingTargetActionPayload(
     string Action);
 
 /// <summary>
-/// 新建/修改自定义任务提案载荷（C3/C4）：<see cref="JobId"/> 非空为修改。
+/// 新建/修改自定义任务提案载荷：<see cref="JobId"/> 非空为修改。
 /// </summary>
 public sealed record SchedulingJobMutationPayload(long? JobId, CustomJobBo Body);
 

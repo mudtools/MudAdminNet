@@ -25,6 +25,11 @@
     <Project Path="framework/MudAdmin.Platform.Storage/MudAdmin.Platform.Storage.csproj" />
     <Project Path="framework/MudAdmin.SharedKernel/MudAdmin.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/modules/AiOrchestration/">
+    <Project Path="modules/AiOrchestration/Api/MudAdmin.Modules.AiOrchestration.Api.csproj" />
+    <Project Path="modules/AiOrchestration/Core/MudAdmin.Modules.AiOrchestration.Core.csproj" />
+    <Project Path="modules/AiOrchestration/Jobs/MudAdmin.Modules.AiOrchestration.Jobs.csproj" />
+  </Folder>
   <Folder Name="/modules/AiKnowledges/">
     <Project Path="modules/AIKnowledge/Api/MudAdmin.Modules.AiKnowledge.Api.csproj" />
     <Project Path="modules/AIKnowledge/Core/MudAdmin.Modules.AiKnowledge.Core.csproj" />
@@ -55,6 +60,7 @@
     <Project Path="tests/MudAdmin.ContractTests/MudAdmin.ContractTests.csproj" />
     <Project Path="tests/MudAdmin.IntegrationTests/MudAdmin.IntegrationTests.csproj" />
     <Project Path="tests/MudAdmin.Modules.AiKnowledge.Tests/MudAdmin.Modules.AiKnowledge.Tests.csproj" />
+    <Project Path="tests/MudAdmin.Modules.AiOrchestration.Tests/MudAdmin.Modules.AiOrchestration.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Demo.Tests/MudAdmin.Modules.Demo.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.DocumentLibrary.Tests/MudAdmin.Modules.DocumentLibrary.Tests.csproj" />
     <Project Path="tests/MudAdmin.Modules.Workflow.Tests/MudAdmin.Modules.Workflow.Tests.csproj" />

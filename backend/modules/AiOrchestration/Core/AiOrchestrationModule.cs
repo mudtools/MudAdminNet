@@ -1,0 +1,103 @@
+using System.Reflection;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
+using MudAdmin.Modules.AiOrchestration.Install;
+using MudAdmin.Modules.AiOrchestration.Compile;
+using MudAdmin.Modules.AiOrchestration.Components;
+using MudAdmin.Modules.AiOrchestration.Components.Nodes;
+using MudAdmin.Modules.AiOrchestration.Expressions;
+using MudAdmin.Modules.AiOrchestration.Persistence;
+using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.AiOrchestration;
+
+/// <summary>
+/// AiOrchestration 模块装配：编排 DSL 编译、组件描述符、变量模板与表达式求值、DAG 执行器与运行态存储。
+/// 只做服务注册，不承载 Web/Job 类型；控制器在 Api 程序集，托管服务在 Jobs 程序集。
+/// </summary>
+public static class AiOrchestrationModule
+{
+    /// <summary>本模块 Core 程序集（供宿主 ApplicationPart 之外的装配定位）。</summary>
+    public static Assembly Assembly => typeof(AiOrchestrationModule).Assembly;
+
+    public static IServiceCollection AddMudAdminAiOrchestrationModule(this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddOptions<AiOrchestrationOptions>()
+            .Bind(configuration.GetSection(AiOrchestrationOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Orchestration 配置无效，请检查 MaxNodesPerRun/MaxConcurrentNodes/MaxLoopIterations/NodeTimeoutSeconds/LeaseSeconds")
+            .ValidateOnStart();
+
+        // 代码沙箱配置（Ai:Sandbox）：编译器据此拒绝含 Code 节点但总闸关闭的图
+        services.AddOptions<AiSandboxOptions>()
+            .Bind(configuration.GetSection(AiSandboxOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Sandbox 配置无效，请检查 Enabled/Provider/MaxConcurrent/TimeoutSeconds")
+            .ValidateOnStart();
+
+        // 回放/评测配置（Ai:Replay）：批跑总闸与并发上限（默认关闭，开启后评测才可发起）
+        services.AddOptions<AiReplayOptions>()
+            .Bind(configuration.GetSection(AiReplayOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Replay 配置无效，请检查 Enabled/MaxEvalParallel")
+            .ValidateOnStart();
+
+        // 组件描述符是前端调色板与后端编译校验的唯一事实来源，进程内单例即可（清单不可变）
+        services.TryAddSingleton<IAiNodeComponentRegistry, AiNodeComponentRegistry>();
+        services.AddScoped<AiWorkflowCompiler>();
+        // 发布体检复用同一编译器实例：Application 只依赖契约端口，模块保证唯一实现
+        services.AddScoped<IAiWorkflowCompilePort>(static provider =>
+            provider.GetRequiredService<AiWorkflowCompiler>());
+        services.AddScoped<AiVariableTemplateRenderer>();
+
+        // 运行态持久化（模块 Persistence）：检查点/事件/运行行；映射贡献者经清单扫描自动生效
+        services.AddScoped<IAiWorkflowRunStore, AiWorkflowRunStore>();
+        services.AddScoped<IAiWorkflowCheckpointStore, AiWorkflowCheckpointStore>();
+        services.AddScoped<IExecutionEventStore, AiExecutionEventStore>();
+
+        // 回归评测：轨迹转用例、多策略批跑与 LLM-as-judge 报告
+        services.AddScoped<IAiEvalSetStore, AiEvalSetStore>();
+        services.AddScoped<IAiEvalCaseStore, AiEvalCaseStore>();
+        services.AddScoped<IAiEvalRunStore, AiEvalRunStore>();
+        services.TryAddScoped<IAiEvalExecutionPort, UnavailableAiEvalExecutionPort>();
+        services.AddScoped<AiEvalService>();
+
+        // 节点处理器：调度器整体注入 IEnumerable<IAiNodeHandler>；幂等登记避免宿主重复注册
+        foreach (var handler in AiNodeHandlerSet.CreateDefault())
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Scoped(typeof(IAiNodeHandler), handler.GetType()));
+        }
+
+        // 回放/差异对比：事件时间线 → 冻结画布；纯读取，重放执行由编排层以种子画布驱动
+        services.AddScoped<IAiReplayStateBuilder, AiReplayStateBuilder>();
+        services.AddScoped<AiReplayService>();
+
+        // DAG 调度器 + graph 分流入口：显式覆盖 AI 框架的 Unavailable 兜底，防装配顺序漂移
+        services.AddScoped<AiWorkflowRunner>();
+        var runnerDescriptor = ServiceDescriptor.Scoped<IAiOrchestrationRunner, AiOrchestrationRunner>();
+        if (services.Any(static descriptor => descriptor.ServiceType == typeof(IAiOrchestrationRunner)))
+        {
+            services.Replace(runnerDescriptor);
+        }
+        else
+        {
+            services.Add(runnerDescriptor);
+        }
+
+        // 内置智能体模板读模型（列表/预览/套用为草稿）：只读端口，写入口仍是草稿命令
+        services.AddScoped<IAiAgentTemplateStore, AiAgentTemplateStore>();
+
+        // 内置智能体模板种子：必须登记到宿主 DI，否则安装与启动补种会静默漏掉模板行
+        services.AddSingleton<IInstallSeedContributor, AiOrchestrationInstallSeedContributor>();
+
+        return services;
+    }
+}

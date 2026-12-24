@@ -6,6 +6,8 @@
   AiFeedbackQueryFilter,
   AiFeedbackRecordItem,
   AiMyQuotaVo,
+  AiOrchestrationPendingSnapshot,
+  AiOrchestrationResumeResult,
   AiPageResult,
   AiRuntimeInfo,
   AiSessionSummaryItem,
@@ -13,6 +15,7 @@
   AiToolActionResult,
   AiTurnFeedback,
   AiUploadResult,
+  AiWorkflowRunSummary,
   SetAiTurnFeedbackRequest,
 } from '@mud/contracts/ai';
 
@@ -64,11 +67,13 @@ export enum AiApiPath {
   /** 管理端回答反馈分析（ai:usage:list） */
   FeedbackList = '/ai/feedback/list',
   FeedbackOverview = '/ai/feedback/overview',
+  /** 编排运行时间线、挂起快照与显式恢复 */
+  OrchestrationRuns = '/ai/orchestration/runs',
   Preference = '/ai/preference',
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
   QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
-  /** M4 提议 + 确认：工具动作确认/取消 */
+  /** 提议 + 确认：工具动作确认/取消 */
   ToolAction = '/ai/tool/action',
 }
 
@@ -92,8 +97,23 @@ export interface AiApi {
   generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
   /** 确认 AI 提案：返回执行结果（文档提案的 billCode 为文档 id）；已处理/过期/越权会报可读错误。 */
   confirmToolAction(actionId: AiChatId): Promise<AiToolActionResult>;
-  /** 取消文档提案（M4）：仅 Pending 可取消，已取消视为成功。 */
+  /** 取消文档提案：仅 Pending 可取消，已取消视为成功。 */
   cancelToolAction(actionId: AiChatId): Promise<boolean>;
+  /** 会话维度编排运行列表（sessionId 为空返回空列表）。 */
+  listOrchestrationRuns(
+    sessionId: string,
+    limit?: number,
+  ): Promise<AiWorkflowRunSummary[]>;
+  /** 按 runId 拉取挂起快照（断线重连）；非挂起态返回 null。 */
+  orchestrationPending(
+    runId: number | string,
+  ): Promise<AiOrchestrationPendingSnapshot | null>;
+  /** 恢复挂起运行：CAS + 租约单飞推进一次。 */
+  resumeOrchestration(
+    runId: number | string,
+    runKey: string,
+    payload: Record<string, unknown>,
+  ): Promise<AiOrchestrationResumeResult>;
   listSessions(
     pageNum?: number,
     pageSize?: number,
@@ -174,6 +194,22 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     cancelToolAction: async (actionId) =>
       await http.post<boolean>(
         `${AiApiPath.ToolAction}/${encodeURIComponent(String(actionId))}/cancel`,
+      ),
+    listOrchestrationRuns: async (sessionId, limit) =>
+      await http.get<AiWorkflowRunSummary[]>(AiApiPath.OrchestrationRuns, {
+        params: {
+          sessionId,
+          ...(limit !== undefined && limit > 0 ? { limit } : {}),
+        },
+      }),
+    orchestrationPending: async (runId) =>
+      await http.get<AiOrchestrationPendingSnapshot | null>(
+        `${AiApiPath.OrchestrationRuns}/${encodeURIComponent(String(runId))}/pending`,
+      ),
+    resumeOrchestration: async (runId, runKey, payload) =>
+      await http.post<AiOrchestrationResumeResult>(
+        `${AiApiPath.OrchestrationRuns}/${encodeURIComponent(String(runId))}/resume`,
+        { runKey, payload },
       ),
     revokeConsent: async () => {
       await http.delete<void>(AiApiPath.Consent);

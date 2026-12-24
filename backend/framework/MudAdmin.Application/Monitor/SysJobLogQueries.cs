@@ -36,7 +36,7 @@ public sealed record GetSysJobLogExportQuery(
     DateTime? EndTime,
     string? Keyword) : IQuery<IReadOnlyList<SysJobLogExportVo>>;
 
-/// <summary>单条调度执行日志详情（AI 工具 A5 异常全文续读；含自定义任务展示名）</summary>
+/// <summary>单条调度执行日志详情（AI 工具 异常全文续读 含自定义任务展示名）</summary>
 public sealed record GetSysJobLogDetailQuery(long JobLogId) : IQuery<SysJobLogVo?>;
 
 /// <summary>批量删除调度执行日志（DELETE /monitor/jobLog/{jobLogIds}）</summary>

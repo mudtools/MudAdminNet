@@ -77,7 +77,7 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
 
         if (sections.All(section => string.IsNullOrWhiteSpace(section.Text)))
         {
-            // 全篇无可读文本：按真实失败原因给可操作文案，不谎称“已尝试识别”（FR-OCR-4）。
+            // 全篇无可读文本：按真实失败原因给可操作文案，不谎称“已尝试识别”。
             var failureKind = PdfOcrLadder.ResolveNoTextFailureKind(engineAvailable, budgetSkipped,
                 distinctOcrPages, run);
             return DocumentTextResult.Fail(PdfOcrLadder.BuildNoTextError(failureKind)) with

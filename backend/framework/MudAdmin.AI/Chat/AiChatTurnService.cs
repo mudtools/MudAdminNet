@@ -8,18 +8,53 @@ using MudAdmin.AI.Chat.Turns;
 namespace MudAdmin.AI.Chat;
 
 /// <summary>
-/// 对话入口：只做端口适配，非流式与流式共用同一状态机，仅替换输出端。
+/// 对话入口：只做端口适配。graph 模式先经编排分流（发布快照 OrchestrationMode=graph 时由模块接管），
+/// 非 graph/总闸关闭回落既有对话引擎；两者共用同一状态机与输出端，仅替换执行体。
 /// 流式用单读单写无界 Channel 桥接异步枚举，并以背压许可对齐生产与消费进度；
 /// 生产任务异常在消费端以 ExceptionDispatchInfo 原样抛出。
 /// </summary>
-internal sealed class AiChatTurnService(AiTurnEngine engine) : IAiChatClient, IAiChatStreamClient
+internal sealed class AiChatTurnService(
+    AiTurnEngine engine,
+    IAiOrchestrationRunContextProvider orchestrationContexts,
+    IAiOrchestrationRunner orchestration) : IAiChatClient, IAiChatStreamClient
 {
     /// <inheritdoc />
-    public Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
-        => engine.RunAsync(request, new AiReplyCollector(), ct);
+    public async Task<AiChatReply> ChatAsync(AiChatRequest request, CancellationToken ct = default)
+    {
+        var prepared = await orchestrationContexts.PrepareAsync(request, ct).ConfigureAwait(false);
+        if (prepared is not null
+            && await orchestration.TryDispatchAsync(request, prepared, ct).ConfigureAwait(false) is { } reply)
+        {
+            return reply;
+        }
+
+        return await engine.RunAsync(request, new AiReplyCollector(), ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async IAsyncEnumerable<AiChatStreamChunk> ChatStreamAsync(AiChatRequest request,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var prepared = await orchestrationContexts.PrepareAsync(request, ct).ConfigureAwait(false);
+        if (prepared is not null
+            && await orchestration.TryDispatchStreamAsync(request, prepared, ct).ConfigureAwait(false) is { } dispatch)
+        {
+            await foreach (var chunk in dispatch.Stream.WithCancellation(ct).ConfigureAwait(false))
+            {
+                yield return chunk;
+            }
+
+            yield break;
+        }
+
+        await foreach (var chunk in RunEngineStreamAsync(request, ct).ConfigureAwait(false))
+        {
+            yield return chunk;
+        }
+    }
+
+    /// <summary>既有 config 链路流式执行：Channel 桥接 + 背压许可 + 消费端退出联动收尾。</summary>
+    private async IAsyncEnumerable<AiChatStreamChunk> RunEngineStreamAsync(AiChatRequest request,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         var channel = Channel.CreateUnbounded<AiChatStreamChunk>(new UnboundedChannelOptions

@@ -88,7 +88,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
                 .Select(a => (a.Column, a.Index, Text: ReadCellText(row.GetCell(a.Index))))
                 .ToList();
 
-            // I4：整行空白静默跳过（必须先判空再校验必填，否则模板尾部空行会全部报"必填为空"）
+            // 整行空白静默跳过（必须先判空再校验必填，否则模板尾部空行会全部报"必填为空"）
             if (cells.All(a => string.IsNullOrWhiteSpace(a.Text)))
             {
                 continue;
@@ -143,7 +143,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
     }
 
     /// <summary>
-    /// 打开工作簿：损坏/非 Excel 文件属"文件级"问题，统一转业务异常（I5：不允许解析异常逃逸成 500）。
+    /// 打开工作簿：损坏/非 Excel 文件属"文件级"问题，统一转业务异常（不允许解析异常逃逸成 500）。
     /// NPOI 对非 OLE2/非 OOXML 流分别抛 IOException / POIXMLException / InvalidFormatException / 加密异常，
     /// 类型分散且随版本变动，故在此边界统一收口（OOM 与取消不吞）。
     /// </summary>
@@ -170,7 +170,7 @@ public sealed class ExcelImporter(IOptions<ExcelOptions> excelOptions) : IExcelI
 
         if (cell.CellType == CellType.Formula)
         {
-            // 公式单元格必须按缓存结果读：HSSF 的 ToString 会返回公式文本，导致读到 "SUM(A1:A3)"
+            // 公式单元格必须按缓存结果读：HSSF 的 ToString 会返回公式文本，导致读到 "SUM"
             return cell.CachedFormulaResultType switch
             {
                 CellType.String => cell.StringCellValue?.Trim(),

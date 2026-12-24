@@ -25,7 +25,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Memory;
 
 /// <summary>
-/// AI 长期记忆过期清理任务（docs/需求说明-05-AI.md FR-1.4，Sqlite 临时库）：
+/// AI 长期记忆过期清理任务（docs/需求说明-05-AI.md Sqlite 临时库）：
 /// 到期记忆（含逻辑删除行）物理清除，长期/未到期记忆保留，重复执行幂等。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]

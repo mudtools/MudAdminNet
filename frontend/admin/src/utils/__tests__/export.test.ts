@@ -55,8 +55,7 @@ describe('useBlobExport', () => {
     harness.send.mockResolvedValueOnce({
       data: blob,
       headers: {
-        'content-disposition':
-          'attachment; filename="category_template.xlsx"',
+        'content-disposition': 'attachment; filename="category_template.xlsx"',
       },
     });
     await exportBlob({ fileName: '分类导入模板.xlsx' });

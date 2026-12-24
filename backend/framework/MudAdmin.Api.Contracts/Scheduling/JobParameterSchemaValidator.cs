@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MudAdmin.Api.Contracts.Scheduling;
 
 /// <summary>
-/// 执行器参数语义契约校验器（GAP-5）：解析 JSON Schema 子集并校验执行参数。
+/// 执行器参数语义契约校验器：解析 JSON Schema 子集并校验执行参数。
 /// 服务四个入口：执行器注册期自检（启动即失败）、AI 提案预检、新建/修改命令落库前校验、表单校验。
 /// 支持的关键词：type(object/string/number/integer/boolean/array)、properties、required、enum、
 /// minimum/maximum、pattern、additionalProperties=false。
@@ -12,6 +12,9 @@ public static partial class JobParameterSchemaValidator
 {
     /// <summary>无参执行器的标准契约：任意键都不允许</summary>
     public const string NoParametersSchema = "{\"type\":\"object\",\"additionalProperties\":false}";
+
+    /// <summary>正则求值超时：pattern 来自执行器契约，必须限制回溯时间</summary>
+    private const int PatternTimeoutMs = 200;
 
     /// <summary>解析并校验参数，返回中文问题列表（空 = 通过）</summary>
     public static IReadOnlyList<JobParameterValidationIssue> Validate(string? schemaJson, string? jobParams)
@@ -181,11 +184,27 @@ public static partial class JobParameterSchemaValidator
         {
             var text = value.GetString() ?? string.Empty;
             if (rule.TryGetProperty("pattern", out var pattern)
-                && pattern.ValueKind == JsonValueKind.String
-                && !System.Text.RegularExpressions.Regex.IsMatch(text, pattern.GetString()!))
+                && pattern.ValueKind == JsonValueKind.String)
             {
-                yield return new JobParameterValidationIssue(path,
-                    $"{path} 不匹配约定格式：{pattern.GetString()}");
+                var expression = pattern.GetString()!;
+                string? issue = null;
+                try
+                {
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(
+                        text, expression, System.Text.RegularExpressions.RegexOptions.None,
+                        TimeSpan.FromMilliseconds(PatternTimeoutMs)))
+                    {
+                        issue = $"{path} 不匹配约定格式：{expression}";
+                    }
+                }
+                catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+                {
+                    issue = $"{path} 约定格式正则求值超时：{expression}";
+                }
+                if (issue is not null)
+                {
+                    yield return new JobParameterValidationIssue(path, issue);
+                }
             }
         }
 

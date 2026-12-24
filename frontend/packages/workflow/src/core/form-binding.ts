@@ -219,7 +219,7 @@ export function toBusinessFormDescriptorInput(
 }
 
 /**
- * 清理残留的业务表单描述符（I2）：绑定已不是 BUSINESS 而快照仍在时移除；
+ * 清理残留的业务表单描述符：绑定已不是 BUSINESS 而快照仍在时移除；
  * 幂等返回是否发生变更。模式切换 confirm、设计器双保险 watch 共用此口径。
  */
 export function clearStaleBusinessDescriptor(host: {

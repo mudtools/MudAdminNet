@@ -7,7 +7,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 可发起流程 AI 摘要（T1）：复用 <see cref="WorkflowStartableFormResolver"/> 的发起范围口径，
+/// 可发起流程 AI 摘要：复用 <see cref="WorkflowStartableFormResolver"/> 的发起范围口径，
 /// 只做关键字过滤、限量与字段数批量统计，不重复实现授权判断。
 /// </summary>
 public sealed class GetWorkflowStartableProcessesQueryHandler(
@@ -72,7 +72,7 @@ public sealed class GetWorkflowStartableProcessesQueryHandler(
 }
 
 /// <summary>
-/// 发起表单字段结构（T2）：直接消费既有 <see cref="WorkflowFormRuleValidator"/> 描述符，
+/// 发起表单字段结构：直接消费既有 <see cref="WorkflowFormRuleValidator"/> 描述符，
 /// 叠加发起节点字段权限；不新增 form-create 解析器。
 /// </summary>
 public sealed class GetWorkflowFormSchemaQueryHandler(

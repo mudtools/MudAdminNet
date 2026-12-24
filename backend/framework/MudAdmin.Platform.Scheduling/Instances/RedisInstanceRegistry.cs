@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Platform.Scheduling.Instances;
 
 /// <summary>
-/// Redis 心跳实例注册表（生产多实例，docs/需求说明-01-系统基础设施.md 静态分片 / v2.0 §D3）：
+/// Redis 心跳实例注册表（生产多实例，docs/需求说明-01-系统基础设施.md）：
 /// SADD 维护实例全集 + 每实例心跳键（负载为角色与最后续约时刻）。
 /// 在线判定按"心跳时刻距今是否超出租约"计算，心跳键本身保留更久（<see cref="PresenceTtl"/>），
 /// 因此实例停止后仍能在运维页显示为"已失联"（角色与最后心跳可读），过期后才随集合成员一起清理。
@@ -29,7 +29,7 @@ public sealed class RedisInstanceRegistry(
 
     /// <summary>
     /// 心跳键/全集成员保留期：必须远大于租约，否则"停止 90s → 已失联"的记录会随键过期立即消失，
-    /// 运维页只能看到"少了一台"，无法判断是失联还是被摘除（v2.0 §D3/ 冒烟 5）。
+    /// 运维页只能看到"少了一台"，无法判断是失联还是被摘除。
     /// </summary>
     private static readonly TimeSpan PresenceTtl = TimeSpan.FromDays(7);
 

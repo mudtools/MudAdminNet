@@ -7,7 +7,7 @@ namespace MudAdmin.Platform.Storage;
 /// <summary>
 /// 知识模块 OSS 删除实现：按 sys_oss 记录定位存储服务商并删除对象与记录。
 /// 与 DocumentFileStore 的区别：知识直传文件不经文档中心私有前缀与私有桶约束，
-/// 记录缺失或对象不存在都按幂等处理（需求说明-06 §FR-8.5）。
+/// 记录缺失或对象不存在都按幂等处理（docs/需求说明-06-AI知识库.md）。
 /// </summary>
 public sealed class KnowledgeFileStore(
     ISysOssRepository repository,

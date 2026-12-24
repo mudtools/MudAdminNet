@@ -8,7 +8,7 @@ using MudAdmin.Hosting.Push;
 namespace MudAdmin.ContractTests;
 
 /// <summary>
-/// 推送开关（D4）契约：<c>Message:Enabled=false</c> 必须真实生效 —— 不注册 SSE 后台服务、
+/// 推送开关契约：<c>Message:Enabled=false</c> 必须真实生效 —— 不注册 SSE 后台服务、
 /// <see cref="IPushSessionManager"/> 回落为空实现（业务侧发消息仍安全，只是不投递）。
 /// </summary>
 public sealed class PushRegistrationTests(ApiHostFactory factory) : IClassFixture<ApiHostFactory>

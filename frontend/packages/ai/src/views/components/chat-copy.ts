@@ -11,7 +11,7 @@ export interface ChatCopyDeps {
   content: () => string;
   /** 当前气泡引用（用于「复制引用」） */
   citations: () => AiChatCitation[] | null | undefined;
-  /** 复制引用后关闭面板（菜单先关闭，与 FR-7 一致） */
+  /** 复制引用后关闭面板（菜单先关闭 与 一致） */
   onClosePanels: () => void;
 }
 

@@ -9,7 +9,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 引用规范与 provenance 绑定（PRD F5.1，D5）。
+/// 引用规范与 provenance 绑定。
 /// <para>
 /// 链路：抽取答案中的 <c>[ID:n]</c>（n 为注入片段 1 基序号）→ 回库校验分段存在、文档 Ready、
 /// 库 Enabled 且当前用户可见 → 合法 marker 重写为正式引用标记 <c>[k]</c>（k 为输出引用编号），

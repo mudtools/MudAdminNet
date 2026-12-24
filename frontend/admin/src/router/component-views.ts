@@ -3,6 +3,7 @@ import type { ComponentRecordType } from '@/types';
 export const componentViews: ComponentRecordType = {
   'ai/agent-run/index.vue': () => import('@/views/ai/agent-run/index.vue'),
   'ai/agent/index.vue': () => import('@/views/ai/agent/index.vue'),
+  'ai/eval/index.vue': () => import('@/views/ai/eval/index.vue'),
   'ai/assistant/index.vue': () => import('@/views/ai/assistant/index.vue'),
   'ai/mcp-server/index.vue': () => import('@/views/ai/mcp-server/index.vue'),
   'ai/memory/index.vue': () => import('@/views/ai/memory/index.vue'),

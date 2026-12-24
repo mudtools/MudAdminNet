@@ -23,6 +23,6 @@ export interface OperationLog {
   targetType?: string;
   /** 目标对象标识 */
   targetId?: string;
-  /** W3C 追踪 ID（与 api 日志的 TraceId 同源） */
+  /** C 追踪 ID（与 api 日志的 TraceId 同源） */
   traceId?: string;
 }

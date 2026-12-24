@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MudAdmin.Modules.AiOrchestration.Tests</RootNamespace>
+    <MediatorEnableSourceGenerator>true</MediatorEnableSourceGenerator>
+    <!-- 系统事件（LoginInfo/OperLog）、DocumentImportToKnowledgeRequestedEvent 与 DomainEventObserved 的消费者在宿主/平台适配器，本测试工程不引用，MSG0005 属预期误报 -->
+    <NoWarn>$(NoWarn);MSG0005</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Xunit.SkippableFact" />
+    <PackageReference Include="Mediator.SourceGenerator" PrivateAssets="all" />
+    <PackageReference Include="FreeSql.Provider.SqliteCore" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="IdGen" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\modules\AiOrchestration\Core\MudAdmin.Modules.AiOrchestration.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AiOrchestration\Jobs\MudAdmin.Modules.AiOrchestration.Jobs.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.SharedKernel\MudAdmin.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+    <!-- 模板种子用例：一次性 sqlite 库走真实映射与 ISeedDataAccess 实现 -->
+    <ProjectReference Include="..\..\framework\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
+    <ProjectReference Include="..\..\framework\MudAdmin.Seeding\MudAdmin.Seeding.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 关闭集合并行：FreeSql 实体映射/静态缓存是进程级共享，与 gate/CI 的 runsettings 取值一致。 -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

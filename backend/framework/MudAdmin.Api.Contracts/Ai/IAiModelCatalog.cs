@@ -16,7 +16,13 @@ public sealed record AiModelCatalogItem(
     double? Temperature = null,
     double? TopP = null,
     int? MaxOutputTokens = null,
-    bool SupportsVision = false);
+    bool SupportsVision = false,
+    /// <summary>是否允许挂载工具（Chat 且能力位 Y）；发布体检据此核对 Agent/Tool 节点声明</summary>
+    bool SupportsTools = false,
+    /// <summary>是否支持结构化 JSON 输出（Chat 且能力位 Y）；发布体检据此核对 LLM/Agent 节点声明</summary>
+    bool SupportsStructuredOutput = false,
+    /// <summary>是否支持推理档位/思考输出（Chat 且能力位 Y）；发布体检据此核对 LLM 节点声明</summary>
+    bool SupportsReasoning = false);
 
 /// <summary>供知识模块与执行端读取模型类型/默认/维度，不依赖聊天运行时注册表</summary>
 public interface IAiModelCatalog

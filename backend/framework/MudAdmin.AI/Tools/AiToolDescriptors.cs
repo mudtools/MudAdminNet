@@ -31,6 +31,18 @@ internal static class AiToolDescriptors
     public static AiToolDescriptor SkillResource(string toolName, string description)
         => Create(toolName, "技能", AiToolKeys.SkillResourceRead, description, requiresGrant: true);
 
+    /// <summary>通用信息工具（web_search/web_fetch）：只读、需授权，出站经 Outbound:AiWebSearch。</summary>
+    public static AiToolDescriptor Information(string name, string description)
+        => Create(name, "信息检索", AiToolKeys.Web(name), description, requiresGrant: true);
+
+    /// <summary>只读 SQL 查询工具：需授权；SELECT-only 由服务侧强制。</summary>
+    public static AiToolDescriptor SqlQuery(string name, string description)
+        => Create(name, "信息检索", AiToolKeys.SqlQuery, description, requiresGrant: true);
+
+    /// <summary>代码沙箱工具：需授权；默认关闭，关闭时不登记。</summary>
+    public static AiToolDescriptor Sandbox(string name, string description)
+        => Create(name, "代码沙箱", AiToolKeys.SandboxExecuteCode, description, requiresGrant: true);
+
     public static AiToolDescriptor Mcp(string serverId, AIFunction function)
         => Create(function.Name, "MCP", AiToolKeys.Mcp(serverId, function.Name),
             function.Description ?? string.Empty, requiresGrant: true);

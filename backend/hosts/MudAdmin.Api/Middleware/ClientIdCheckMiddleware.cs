@@ -146,7 +146,7 @@ public sealed partial class ClientIdCheckMiddleware(
 
     /// <summary>
     /// 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress（反向代理场景由 ForwardedHeaders 中间件还原）；
-    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段命中 IP 白名单（P0）。
+    /// 禁止手动解析 X-Forwarded-For：客户端可伪造首段命中 IP 白名单。
     /// </summary>
     private static string ResolveClientIp(HttpContext context, IClientInfo clientInfo)
     {

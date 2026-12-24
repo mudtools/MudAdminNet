@@ -2,11 +2,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.SharedKernel.Numbering;
 
@@ -15,7 +15,7 @@ namespace MudAdmin.SharedKernel.Numbering;
 /// 纯函数（随机/UUID 段除外），随机源为 <see cref="RandomNumberGenerator"/>，时钟与时区由调用方传入。
 /// 放在 SharedKernel 而非 Domain：ArchTests 要求 Domain 命名空间下所有非抽象类都必须是显式映射实体。
 /// </summary>
-public sealed class BillCodeTemplate
+public sealed partial class BillCodeTemplate
 {
     /// <summary>模板最多段数</summary>
     public const int MaxSegments = 20;
@@ -60,8 +60,8 @@ public sealed class BillCodeTemplate
     public static readonly IReadOnlyList<string> SegmentKinds =
         ["literal", "date", "field", "serial", "random", "uuid"];
 
-    private static readonly Regex FieldNamePattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
-    private static readonly Regex FieldValuePattern = new("^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
+    private static readonly Regex FieldNamePattern = ValidationPatterns.Identifier64();
+    private static readonly Regex FieldValuePattern = GetFieldValuePattern();
 
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
@@ -165,7 +165,7 @@ public sealed class BillCodeTemplate
         }
     }
 
-    /// <summary>由强类型分段构建（校验不变量 R1–R4）</summary>
+    /// <summary>由强类型分段构建（校验不变量 –）</summary>
     public static BillCodeTemplate Build(IReadOnlyList<BillCodeSegment>? segments)
     {
         if (segments is null || segments.Count == 0)
@@ -211,7 +211,7 @@ public sealed class BillCodeTemplate
         return template;
     }
 
-    /// <summary>唯一性规则约束（R4）</summary>
+    /// <summary>唯一性规则约束</summary>
     public void ValidateUnique(bool unique)
     {
         if (!unique)
@@ -347,7 +347,10 @@ public sealed class BillCodeTemplate
                 }
                 return new BillCodeSegment
                 {
-                    Kind = kind, Variable = segment.Variable, MaxLength = maxLength, Case = caseMode
+                    Kind = kind,
+                    Variable = segment.Variable,
+                    MaxLength = maxLength,
+                    Case = caseMode
                 };
 
             case BillCodeSegmentKind.Serial:
@@ -378,7 +381,11 @@ public sealed class BillCodeTemplate
                 }
                 return new BillCodeSegment
                 {
-                    Kind = kind, Width = width, Start = start, Step = step, Reset = reset
+                    Kind = kind,
+                    Width = width,
+                    Start = start,
+                    Step = step,
+                    Reset = reset
                 };
 
             case BillCodeSegmentKind.Random:
@@ -619,6 +626,8 @@ public sealed class BillCodeTemplate
 
     private static DomainException Error(int index, string message)
         => new($"模板第 {index + 1} 段：{message}");
+    [GeneratedRegex("^[A-Za-z0-9_-]+$", RegexOptions.Compiled)]
+    private static partial Regex GetFieldValuePattern();
 }
 
 /// <summary>分段类型常量（与 docs/contracts/bill-code-segments.json 一致）</summary>

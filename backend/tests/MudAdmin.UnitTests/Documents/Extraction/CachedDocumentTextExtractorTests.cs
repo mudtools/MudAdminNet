@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// 解析结果缓存（docs/需求说明-05-AI.md / F6）：
+/// 解析结果缓存（docs/需求说明-05-AI.md）：
 /// 同内容同上限只解析一次，上限不同分别缓存，失败结果短期缓存避免反复 OCR，无上限重载直通。
 /// </summary>
 public sealed class CachedDocumentTextExtractorTests
@@ -114,7 +114,7 @@ public sealed class CachedDocumentTextExtractorTests
         await extractor.ExtractAsync(Content, "a.docx");
         await extractor.ExtractAsync(Content, "a.docx");
 
-        // FR-OCR-2：默认上限只有一个来源，两次调用命中同一缓存键，只解析一次
+        //  -2：默认上限只有一个来源，两次调用命中同一缓存键，只解析一次
         await inner.Received(1).ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), "a.docx",
             Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
     }
