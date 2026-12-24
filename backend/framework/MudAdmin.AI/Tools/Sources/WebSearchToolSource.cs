@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
-/// 通用信息工具来源（FR-D.1）：<c>web_search</c> / <c>web_fetch</c>。
+/// 通用信息工具来源：<c>web_search</c> / <c>web_fetch</c>。
 /// <para>
 /// 授权页恒定登记占位描述符，保证即使未启用也能被角色授权；运行期仅在
 /// <see cref="AiWebSearchOptions.Enabled"/> 且端点非空时产出真实函数，实际出站另受

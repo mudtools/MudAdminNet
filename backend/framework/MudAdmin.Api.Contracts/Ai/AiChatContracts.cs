@@ -63,7 +63,7 @@ public static class AiChatErrorCodes
     /// <summary>编排运行不存在或无权访问（resume/pending 端点）</summary>
     public const string WorkflowRunNotFound = "workflow_run_not_found";
 
-    /// <summary>恢复被拒绝：三元组与当前发布快照不一致、幂等键不匹配或缺少检查点（FR-B.7）</summary>
+    /// <summary>恢复被拒绝：三元组与当前发布快照不一致、幂等键不匹配或缺少检查点</summary>
     public const string WorkflowResumeRejected = "workflow_resume_rejected";
 }
 
@@ -272,7 +272,7 @@ public sealed record AiPendingAction(
 [property: JsonPropertyName("detailsJson")] string? DetailsJson = null,
 [property: JsonPropertyName("toolKey")] string? ToolKey = null,
 /// <summary>
-/// 所属编排运行 id（仅 graph 挂起帧携带，FR-B.2）；交互链路的工具确认动作恒为 null。
+/// 所属编排运行 id（仅 graph 挂起帧携带）；交互链路的工具确认动作恒为 null。
 /// </summary>
 [property: JsonPropertyName("runId")] long? RunId = null,
 /// <summary>产生挂起的编排节点 id（graph 续跑定位用；config 模式恒 null）。</summary>
@@ -289,7 +289,7 @@ public sealed record AiPendingAction(
 public static class AiChatStreamPhases
 {
     /// <summary>
-    /// 挂起等待人工填表/审批（FR-B.2）：本帧 <see cref="AiChatStreamChunk.PendingAction"/> 携带 runId、
+    /// 挂起等待人工填表/审批：本帧 <see cref="AiChatStreamChunk.PendingAction"/> 携带 runId、
     /// 节点 id、表单 schema / 提案明细；断线重连按 runId 拉取快照可重渲染同一待办卡片。
     /// </summary>
     public const string WaitingUser = "waiting_user";

@@ -34,7 +34,7 @@ public sealed class DownloadSysOssQueryHandler(IOssProviderResolver resolver, IS
 
 /// <summary>
 /// 预签名地址 Handler（源 OssClient.getPrivateUrl）：按记录所属服务商生成临时直链。
-/// 过期时间默认 1 小时，上限 7 天（S3 签名有效期上限），避免前端传入超长有效期。
+/// 过期时间默认 1 小时，上限 7 天（签名有效期上限），避免前端传入超长有效期。
 /// </summary>
 public sealed class GetSysOssPresignedUrlQueryHandler(
     IOssProviderResolver resolver,

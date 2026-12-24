@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 组件描述符注册表（FR-A.11）：前端调色板、参数表单与后端编译参数校验的单一事实来源。
+/// 组件描述符注册表：前端调色板、参数表单与后端编译参数校验的单一事实来源。
 /// 实现位于 <c>MudAdmin.Modules.AiOrchestration</c>，经 DI 装配；<c>GET /ai/orchestration/components</c> 下发同一份清单，
 /// 前端不得持有组件 schema 副本。
 /// </summary>

@@ -40,7 +40,7 @@ internal sealed partial class AiResponseFinalizer(
         // 引用来源按模式二选一：prefetch 用准备阶段注入的 ContextBlocks；agentic 用本轮账本重建 injected，
         // 后续统一走既有 BindAsync（作用域/可见性/Ready/Enabled 由绑定层回库复核），不复制第二套编号逻辑。
         var citations = ResolveCitations(preparation, retrieval);
-        // Claim Filter 先于句级归因：低相关句在此被改写/删除，避免无证据句子再拿到自动引用（FR-E.3）。
+        // Claim Filter 先于句级归因：低相关句在此被改写/删除，避免无证据句子再拿到自动引用。
         var filtered = masked;
         var claimFilter = claimFilters.FirstOrDefault();
         if (claimFilter is not null && citations.Count > 0)
@@ -60,7 +60,7 @@ internal sealed partial class AiResponseFinalizer(
             }
         }
 
-        // 句级归因只产出候选 marker，后续统一由引用绑定层回库校验与重写（FR-E.1）。
+        // 句级归因只产出候选 marker，后续统一由引用绑定层回库校验与重写。
         var annotated = filtered;
         var annotator = sentenceAnnotators.FirstOrDefault();
         if (annotator is not null && citations.Count > 0)
@@ -105,7 +105,7 @@ internal sealed partial class AiResponseFinalizer(
 
     /// <summary>
     /// 按模式解析引用全集：agentic 取账本快照（按 [ID:n] 升序重建 injected，片段在工具源内已脱敏）；
-    /// prefetch 保持准备阶段注入的引用，两条路径互不复用（FR-5.4）。
+    /// prefetch 保持准备阶段注入的引用，两条路径互不复用。
     /// </summary>
     private static IReadOnlyList<AiChatCitation> ResolveCitations(AiTurnPreparation preparation,
         AiRetrievalLedger? retrieval)

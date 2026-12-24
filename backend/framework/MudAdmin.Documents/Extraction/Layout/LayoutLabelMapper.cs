@@ -8,7 +8,7 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// </summary>
 internal static class LayoutLabelMapper
 {
-    /// <summary>PP-DocLayoutV4（与 V3 共用的 25 类）→ 契约区域语义。</summary>
+    /// <summary>PP-DocLayoutV4（与 共用的 25 类）→ 契约区域语义。</summary>
     internal static DocumentRegionKind MapLabel(string label) => label switch
     {
         "doc_title" or "paragraph_title" => DocumentRegionKind.Title,

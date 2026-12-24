@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 /// 不建关系表（配置 JSON 已是唯一真相，再建表会造出第二真相）。
 /// <para>
 /// 一次 join 读「版本 + 智能体」，在内存中按 promptKey 归并；畸形 JSON 跳过并记 Warning，绝不抛。
-/// 不做缓存：单页解析行数 = 智能体数 × 版本数，仅在 P95 &gt; 20ms 时再引入缓存（附录 B-5）。
+/// 不做缓存：单页解析行数 = 智能体数 × 版本数，仅在 P95 &gt; 20ms 时再引入缓存。
 /// </para>
 /// </summary>
 public sealed partial class AiPromptReferenceReader(IFreeSql fsql, ILogger<AiPromptReferenceReader> logger)

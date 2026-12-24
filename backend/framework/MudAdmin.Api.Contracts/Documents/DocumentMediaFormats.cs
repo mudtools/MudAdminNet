@@ -2,7 +2,7 @@ namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
 /// 音视频扩展名特判：知识库只接收文档类文件，命中原生媒体后缀时给出专用文案，
-/// 避免落入「不支持的文档类型」的笼统提示（FR-A.1）。
+/// 避免落入「不支持的文档类型」的笼统提示。
 /// </summary>
 public static class DocumentMediaFormats
 {

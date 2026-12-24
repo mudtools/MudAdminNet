@@ -126,7 +126,7 @@ internal sealed class GuardedAIFunction(
             return result;
         }
 
-        // P2-2：若结果含技能注入边界，截断时必须保留完整的结束边界，避免防注入隔离块被截断破坏
+        //  ：若结果含技能注入边界，截断时必须保留完整的结束边界，避免防注入隔离块被截断破坏
         string content;
         if (AiSkillToolBuilder.TryReadBoundaries(text, out var endMarker))
         {

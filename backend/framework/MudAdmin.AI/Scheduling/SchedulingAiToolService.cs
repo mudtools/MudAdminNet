@@ -31,43 +31,43 @@ public sealed class SchedulingAiToolService(
     TimeProvider timeProvider,
     IOptions<AiOptions> options)
 {
-    /// <summary>A1/A4 默认统计窗口（小时）</summary>
+    /// <summary>默认统计窗口（小时）</summary>
     private const int DefaultHours = 24;
 
     /// <summary>统计窗口上限（小时）</summary>
     private const int MaxHours = 168;
 
-    /// <summary>A3 默认页大小</summary>
+    /// <summary>默认页大小</summary>
     private const int DefaultPageSize = 10;
 
-    /// <summary>A3 单页上限</summary>
+    /// <summary>单页上限</summary>
     private const int MaxLogPageSize = 20;
 
-    /// <summary>A7 默认/上限条数</summary>
+    /// <summary>默认/上限条数</summary>
     private const int MisfirePageSize = 20;
 
-    /// <summary>A5 异常全文单次上限</summary>
+    /// <summary>异常全文单次上限</summary>
     private const int MaxExceptionDetailChars = 8000;
 
-    /// <summary>A3 异常摘要上限</summary>
+    /// <summary>异常摘要上限</summary>
     private const int MaxExceptionSummaryChars = 1500;
 
-    /// <summary>A3 消息摘要上限</summary>
+    /// <summary>消息摘要上限</summary>
     private const int MaxMessageChars = 200;
 
-    /// <summary>A2 清单返回上限</summary>
+    /// <summary>清单返回上限</summary>
     private const int MaxJobListItems = 50;
 
-    /// <summary>A6 实例返回上限</summary>
+    /// <summary>实例返回上限</summary>
     private const int MaxInstanceItems = 20;
 
-    /// <summary>B1 执行器目录返回上限</summary>
+    /// <summary>执行器目录返回上限</summary>
     private const int MaxExecutorItems = 50;
 
-    /// <summary>B3 默认计划预览条数</summary>
+    /// <summary>默认计划预览条数</summary>
     private const int DefaultPlanCount = 5;
 
-    /// <summary>B3 计划预览上限</summary>
+    /// <summary>计划预览上限</summary>
     private const int MaxPlanCount = 10;
 
     private readonly ISchedulingAiToolFacade? _facade = facades.FirstOrDefault();
@@ -106,7 +106,7 @@ public sealed class SchedulingAiToolService(
     /// <summary>是否登记修改任务提案</summary>
     public bool CanUpdateJob => _actionStore is not null && HasPermission(MonitorJobPermissionCodes.Edit);
 
-    /// <summary>A1 调度概览</summary>
+    /// <summary>调度概览</summary>
     public async Task<string> GetSchedulingOverviewJsonAsync(int hours, CancellationToken ct)
     {
         var effectiveHours = hours <= 0 ? DefaultHours : Math.Clamp(hours, 1, MaxHours);
@@ -125,7 +125,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A2 任务清单（定义 × 运行态归并，超量截断）</summary>
+    /// <summary>任务清单（定义 × 运行态归并，超量截断）</summary>
     public async Task<string> QueryJobListJsonAsync(string? keyword, string? group, string? source,
         bool? paused, bool includeUnregistered, CancellationToken ct)
     {
@@ -153,7 +153,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A3 执行历史分页（异常/消息摘要化，控制 token 成本）</summary>
+    /// <summary>执行历史分页（异常/消息摘要化，控制 token 成本）</summary>
     public async Task<string> QueryJobLogsJsonAsync(string? jobName, string? executorName, string? status,
         string? logType, DateTime? beginTime, DateTime? endTime, string? keyword, int page, int pageSize,
         CancellationToken ct)
@@ -191,7 +191,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A4 失败诊断（客观指标 + 规则命中，不含根因断言）</summary>
+    /// <summary>失败诊断（客观指标 + 规则命中，不含根因断言）</summary>
     public async Task<string> DiagnoseJobFailureJsonAsync(string jobName, string? group, int hours,
         CancellationToken ct)
     {
@@ -216,7 +216,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A5 单次执行详情（异常全文分段续读）</summary>
+    /// <summary>单次执行详情（异常全文分段续读）</summary>
     public async Task<string> GetJobExecutionDetailJsonAsync(long jobLogId, int offset, int maxChars,
         CancellationToken ct)
     {
@@ -244,7 +244,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A6 执行端实例（区分任务问题与宿主问题）</summary>
+    /// <summary>执行端实例（区分任务问题与宿主问题）</summary>
     public async Task<string> ListJobInstancesJsonAsync(string? role, CancellationToken ct)
     {
         try
@@ -264,7 +264,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>A7 misfire 记录</summary>
+    /// <summary>misfire 记录</summary>
     public async Task<string> QueryMisfireRecordsJsonAsync(string? jobName, string? group,
         DateTime? beginTime, DateTime? endTime, int pageSize, CancellationToken ct)
     {
@@ -284,7 +284,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>B1 可调度执行器目录（含参数契约）；端口为纯内存投影，同步返回</summary>
+    /// <summary>可调度执行器目录（含参数契约）；端口为纯内存投影，同步返回</summary>
     public Task<string> ListJobExecutorsJsonAsync(string? keyword, CancellationToken ct)
     {
         try
@@ -301,7 +301,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>B2 自定义任务定义与同步状态</summary>
+    /// <summary>自定义任务定义与同步状态</summary>
     public async Task<string> GetCustomJobDefinitionJsonAsync(long? jobId, string? jobKey, string? jobName,
         CancellationToken ct)
     {
@@ -327,7 +327,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>B3 触发计划解释（未来触发时刻）；端口为纯计算，同步返回</summary>
+    /// <summary>触发计划解释（未来触发时刻）；端口为纯计算，同步返回</summary>
     public Task<string> ExplainTriggerPlanJsonAsync(string triggerType, string? cronExpression,
         int? intervalSeconds, int count, DateTimeOffset? fromTime, CancellationToken ct)
     {
@@ -349,7 +349,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>B4 调度配置快照；端口为纯内存读取，同步返回</summary>
+    /// <summary>调度配置快照；端口为纯内存读取，同步返回</summary>
     public Task<string> CheckSchedulerConfigJsonAsync(CancellationToken ct)
     {
         try
@@ -363,7 +363,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>C1 手动触发提案：预检通过后暂存，用户确认后才真正触发</summary>
+    /// <summary>手动触发提案：预检通过后暂存，用户确认后才真正触发</summary>
     public async Task<string> ProposeTriggerJobJsonAsync(string? executorName, string? jobKey, string? group,
         string? jobParams, string? wfContext, AiTurnToolScope turnScope, CancellationToken ct)
     {
@@ -425,17 +425,17 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>C2 暂停提案：预检通过后暂存，用户确认后才下发暂停</summary>
+    /// <summary>暂停提案：预检通过后暂存，用户确认后才下发暂停</summary>
     public Task<string> ProposePauseJobJsonAsync(string? jobKey, string? group, string? executorName,
         AiTurnToolScope turnScope, CancellationToken ct)
         => ProposeTargetAsync(isPause: true, jobKey, group, executorName, turnScope, ct);
 
-    /// <summary>C2 恢复提案：预检通过后暂存，用户确认后才下发恢复</summary>
+    /// <summary>恢复提案：预检通过后暂存，用户确认后才下发恢复</summary>
     public Task<string> ProposeResumeJobJsonAsync(string? jobKey, string? group, string? executorName,
         AiTurnToolScope turnScope, CancellationToken ct)
         => ProposeTargetAsync(isPause: false, jobKey, group, executorName, turnScope, ct);
 
-    /// <summary>C3 新建自定义任务提案：强制暂停态，确认后由管理端命令落库</summary>
+    /// <summary>新建自定义任务提案：强制暂停态，确认后由管理端命令落库</summary>
     public async Task<string> ProposeAddCustomJobJsonAsync(string bodyJson, AiTurnToolScope turnScope,
         CancellationToken ct)
     {
@@ -498,7 +498,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>C4 修改自定义任务提案：执行器不可变，确认后走既有修改命令</summary>
+    /// <summary>修改自定义任务提案：执行器不可变，确认后走既有修改命令</summary>
     public async Task<string> ProposeUpdateCustomJobJsonAsync(long jobId, string bodyJson, AiTurnToolScope turnScope,
         CancellationToken ct)
     {
@@ -566,7 +566,7 @@ public sealed class SchedulingAiToolService(
         }
     }
 
-    /// <summary>C2 暂停/恢复共用：同一预检口径，仅动作方向不同</summary>
+    /// <summary>暂停/恢复共用：同一预检口径，仅动作方向不同</summary>
     private async Task<string> ProposeTargetAsync(bool isPause, string? jobKey, string? group,
         string? executorName, AiTurnToolScope turnScope, CancellationToken ct)
     {

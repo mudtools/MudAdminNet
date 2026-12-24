@@ -5,7 +5,7 @@ using MudAdmin.AI.Workflow;
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
-/// 工作流工具来源：T1-T5 只读发现/查询 + T6 发起提案 + T7 审批提案。
+/// 工作流工具来源：只读发现/查询 + 发起提案 + 审批提案。
 /// 提案工具仅在提案存储可用且当前用户具备对应权限时登记；不进入 MCP 暴露面。
 /// </summary>
 internal sealed class WorkflowToolSource(IEnumerable<WorkflowAiToolService> workflowToolServices) : IAiToolSource

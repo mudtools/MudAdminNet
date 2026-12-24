@@ -56,7 +56,7 @@ public sealed class AddSysUserCommandValidator : AbstractValidator<AddSysUserCom
     public AddSysUserCommandValidator() => RuleFor(x => x.Body).SetValidator(new SysUserBoValidator());
 }
 
-/// <summary>修改用户命令校验（主键必填；W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
+/// <summary>修改用户命令校验（主键必填 编辑主链 version 必传 强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysUserCommandValidator : AbstractValidator<UpdateSysUserCommand>
 {
     public UpdateSysUserCommandValidator()

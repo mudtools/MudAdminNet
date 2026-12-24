@@ -68,7 +68,7 @@ public static class AiServiceCollectionExtensions
                 AutomaticDecompression = DecompressionMethods.All
             });
         services.AddScoped<IAiWebSearchProvider, HttpAiWebSearchProvider>();
-        // 代码沙箱（FR-C）：默认关闭；local provider 仅进程隔离，生产必须切换 docker/remote。
+        // 代码沙箱：默认关闭；local provider 仅进程隔离，生产必须切换 docker/remote。
         services.AddOptions<AiSandboxOptions>()
             .Bind(configuration.GetSection(AiSandboxOptions.SectionName))
             .Validate(value => value.GetValidationError() is null,
@@ -123,7 +123,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiDocumentToolService>();
         // 自动运行轮次预算：顶层请求初始化一次，逐尝试/子智能体共享
         services.AddScoped<AiAutoRunBudget>();
-        // 工作流只读工具（T1-T5）：薄封装 IWorkflowAiToolFacade，模块未装配时端口不可解析、不登记
+        // 工作流只读工具：薄封装 IWorkflowAiToolFacade，模块未装配时端口不可解析、不登记
         services.AddScoped<WorkflowAiToolService>();
         // 调度中心工具（A/B/C）：薄封装 ISchedulingAiToolFacade，调度适配器未装配时不登记
         services.AddScoped<SchedulingAiToolService>();
@@ -179,7 +179,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiOrchestrationRunContextProvider, AiOrchestrationRunContextProvider>();
         services.TryAddScoped<IAiOrchestrationRunner, UnavailableAiOrchestrationRunner>();
 
-        // 评测执行适配（FR-F.4）：必须在 AiOrchestration 模块的 TryAdd 兜底之后注册，
+        // 评测执行适配：必须在 AiOrchestration 模块的 TryAdd 兜底之后注册，
         // 后注册覆盖 UnavailableAiEvalExecutionPort；端口/冻结语义与对话分流共用同一套适配器。
         services.AddScoped<IAiEvalExecutionPort, AiEvalExecutionAdapter>();
 

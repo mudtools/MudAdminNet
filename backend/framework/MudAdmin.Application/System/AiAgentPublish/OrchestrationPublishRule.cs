@@ -8,7 +8,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.Application.System.AiAgentPublish;
 
 /// <summary>
-/// 编排发布体检（FR-A.3）：<c>graph</c> 模式的发布快照必须经 <c>modules/AiOrchestration</c> 的
+/// 编排发布体检：<c>graph</c> 模式的发布快照必须经 <c>modules/AiOrchestration</c> 的
 /// 唯一编译器校验，并把编译器拒绝矩阵原样映射为发布阻断项（携带节点 id + 字段）。
 /// 编译通过后补做节点级静态断言：工具已授权、节点模型存在/启用/Chat、节点声明的模型能力
 /// （结构化输出/视觉/工具/推理）与模型资产声明一致。<c>config</c> 模式不参与本规则。

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 只读 SQL 语法门（FR-D.2）：SELECT/WITH 起始、禁止多语句与注释夹带写操作、禁止 SELECT ... INTO、
+/// 只读 SQL 语法门：SELECT/WITH 起始、禁止多语句与注释夹带写操作、禁止 SELECT ... INTO、
 /// 禁止常见文件/存储过程/扩展过程入口。只做词法白名单，不替代数据库账号权限——两条防线同时生效。
 /// </summary>
 internal static partial class AiSqlGuard

@@ -165,7 +165,7 @@ public sealed partial class BillCodeTemplate
         }
     }
 
-    /// <summary>由强类型分段构建（校验不变量 R1–R4）</summary>
+    /// <summary>由强类型分段构建（校验不变量 –）</summary>
     public static BillCodeTemplate Build(IReadOnlyList<BillCodeSegment>? segments)
     {
         if (segments is null || segments.Count == 0)
@@ -211,7 +211,7 @@ public sealed partial class BillCodeTemplate
         return template;
     }
 
-    /// <summary>唯一性规则约束（R4）</summary>
+    /// <summary>唯一性规则约束</summary>
     public void ValidateUnique(bool unique)
     {
         if (!unique)

@@ -43,7 +43,7 @@ public static class AiEvalRunStatuses
 
 /// <summary>
 /// 评测策略：一批用例可在多个策略间横向对比。
-/// <paramref name="FreezeTools"/> 为 true 时工具结果按生产轨迹冻结注入（离线只读，FR-F.5），
+/// <paramref name="FreezeTools"/> 为 true 时工具结果按生产轨迹冻结注入（离线只读），
 /// 禁止真实写动作与对外副作用。
 /// </summary>
 public sealed record AiEvalStrategy(string Label, string ModelKey, bool FreezeTools = true);
@@ -63,7 +63,7 @@ public sealed record AiEvalExecutionResult(
     int OutputTokens);
 
 /// <summary>
-/// 评测执行端口（FR-F.4）：由 AI 层适配——按发布快照编译图、装配节点端口、
+/// 评测执行端口：由 AI 层适配——按发布快照编译图、装配节点端口、
 /// 以评测输入驱动调度器并以 <see cref="AiEvalStrategy.ModelKey"/> 覆写模型键；
 /// 模块只依赖契约，不自行解析快照或接触适配器。
 /// </summary>

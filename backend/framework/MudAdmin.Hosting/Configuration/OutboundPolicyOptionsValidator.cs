@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Hosting.Configuration;
 
 /// <summary>
-/// 出站策略启动校验（对应 docs/需求说明-01-系统基础设施.md FR-2.5 的空值语义单一化）：
+/// 出站策略启动校验（对应 docs/需求说明-01-系统基础设施.md 的空值语义单一化）：
 /// <list type="bullet">
 /// <item><c>Mode=AllowList</c> 必须登记非空白名单，否则拒绝启动（否则等于"开了限制但谁都放行"或"谁都不放行"）；</item>
 /// <item><c>Mode=Disabled</c> / <c>PublicOnly</c> 必须保持空白名单，否则拒绝启动（防止"以为开了白名单其实没生效"）；</item>

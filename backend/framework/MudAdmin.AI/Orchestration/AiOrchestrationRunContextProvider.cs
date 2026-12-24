@@ -5,7 +5,7 @@ using MudAdmin.AI.Chat.Turns;
 namespace MudAdmin.AI.Orchestration;
 
 /// <summary>
-/// graph 运行上下文装配（FR-B/S1-g）：在对话入口一次性完成请求校验、发布快照解析、
+/// graph 运行上下文装配：在对话入口一次性完成请求校验、发布快照解析、
 /// 附件引用映射、会话历史装配与节点端口构造，产出模块可直接执行的 <see cref="AiOrchestrationPreparedRun"/>。
 /// <para>
 /// 分流只读发布快照的 <c>OrchestrationMode</c> 字段，不做二次查询；非 graph 返回 null，

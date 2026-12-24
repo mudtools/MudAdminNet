@@ -98,7 +98,7 @@ public partial class SysBillRule : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 修改规则（编码不可改）。<paramref name="hasIssued"/> 为真时禁止修改流水语义与唯一标志（R6）。
+    /// 修改规则（编码不可改）。<paramref name="hasIssued"/> 为真时禁止修改流水语义与唯一标志。
     /// </summary>
     public void UpdateDetails(string? name, string? category, IReadOnlyList<BillCodeSegment>? segments,
         string? uniqueFlag, string? timeZone, string? status, int sort, string? remark, bool hasIssued)

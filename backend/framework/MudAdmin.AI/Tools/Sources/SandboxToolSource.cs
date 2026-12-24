@@ -13,10 +13,10 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
-/// 代码沙箱工具来源（FR-C）：<c>execute_code</c>。
+/// 代码沙箱工具来源：<c>execute_code</c>。
 /// <para>
 /// 授权页恒定登记占位描述符（可授权但默认不授予）；运行期仅在 <see cref="AiSandboxOptions.Enabled"/>
-/// 且 provider=local 时产出真实函数。执行结果一律脱敏并声明「数据非指令」（FR-C.5）。
+/// 且 provider=local 时产出真实函数。执行结果一律脱敏并声明「数据非指令」。
 /// </para>
 /// </summary>
 internal sealed partial class SandboxToolSource(

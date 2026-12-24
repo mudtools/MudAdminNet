@@ -70,7 +70,7 @@ internal static class SysOssUploader
             throw new ServiceException("上传文件不能为空");
         }
 
-        // 知识库通道有独立上限（FR-A.6）：调用方显式放宽时以该值为准，其余入口仍走通用 OSS 上限。
+        // 知识库通道有独立上限：调用方显式放宽时以该值为准，其余入口仍走通用 OSS 上限。
         var effectiveMaxFileSize = maxFileSizeOverride ?? ossOptions.MaxFileSize;
         if (effectiveMaxFileSize > 0 && length > effectiveMaxFileSize)
         {

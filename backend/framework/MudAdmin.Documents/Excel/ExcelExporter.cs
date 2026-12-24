@@ -117,7 +117,7 @@ public sealed class ExcelExporter(
 
     /// <summary>
     /// 多工作表导出（AI 生成 xlsx 复用）：只有单元格取值阶段与动态导出相同，版面逻辑复用
-    /// <see cref="WriteSheet"/>，避免第二套 NPOI 导出（docs/需求说明-05-AI.md F5）。
+    /// <see cref="WriteSheet"/>，避免第二套 NPOI 导出（docs/需求说明-05-AI.md）。
     /// </summary>
     public Task<byte[]> ExportSheetsAsync(
         IReadOnlyList<(string SheetName, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<object?>> Rows)>
@@ -253,7 +253,7 @@ public sealed class ExcelExporter(
     }
 
     /// <summary>
-    /// 单元格写出：判定顺序即规则（见 docs/需求说明-01-系统基础设施.md 不变量 I1/I2/I8）。
+    /// 单元格写出：判定顺序即规则（见 docs/需求说明-01-系统基础设施.md 不变量）。
     /// </summary>
     private static void WriteCell(ICell cell, object? raw, string? text, ICellStyle? dateStyle, bool forceText)
     {

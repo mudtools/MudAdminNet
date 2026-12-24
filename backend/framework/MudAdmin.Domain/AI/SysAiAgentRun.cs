@@ -134,7 +134,7 @@ public class SysAiAgentRun : AuditableEntity, IAggregateRoot
     public string? ResultSummary { get; set; }
 
     /// <summary>
-    /// 工具调用轨迹 JSON（P3；仅自动运行写）：按调用顺序记录名称与结果摘要，
+    /// 工具调用轨迹 JSON（仅自动运行写）：按调用顺序记录名称与结果摘要，
     /// 供详情页「轨迹」区回溯；交互对话恒为空。
     /// </summary>
     public string? ToolCallsJson { get; set; }

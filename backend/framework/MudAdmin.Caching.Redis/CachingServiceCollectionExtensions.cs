@@ -41,7 +41,7 @@ public static class CachingServiceCollectionExtensions
         // 监控专用端口（键枚举/INFO/DBSIZE）；业务侧不注入，避免拿到键空间扫描能力
         services.AddSingleton<ICacheAdmin, RedisCacheAdmin>();
         services.AddMemoryCache();
-        // 二级缓存（L1 内存 + L2 IDistributedCache，宿主注册 Redis backplane 后自动接入）：
+        // 二级缓存（内存 + IDistributedCache 宿主注册 Redis backplane 后自动接入）：
         // 数据权限部门子树等读多写少场景使用；TryAdd 语义，宿主重复注册无副作用
         services.AddHybridCache();
         services.AddSingleton<IDistributedCache, RedisDistributedCache>();

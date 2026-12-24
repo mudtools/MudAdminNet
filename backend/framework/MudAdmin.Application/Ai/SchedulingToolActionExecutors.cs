@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
-/// 手动触发提案执行器（C1）：确认后按「执行器名」或「JobKey + 分组」触发一次。
+/// 手动触发提案执行器：确认后按「执行器名」或「JobKey + 分组」触发一次。
 /// 调度适配器缺失时返回可读错误，不写半成品。
 /// </summary>
 public sealed class SchedulingTriggerActionExecutor(IJobScheduler? scheduler) : IAiToolActionExecutor
@@ -55,7 +55,7 @@ public sealed class SchedulingTriggerActionExecutor(IJobScheduler? scheduler) : 
 }
 
 /// <summary>
-/// 暂停提案执行器（C2）：自定义任务改定义并交给执行端收敛；系统任务直接暂停调度器内的 JobDetail。
+/// 暂停提案执行器：自定义任务改定义并交给执行端收敛；系统任务直接暂停调度器内的 JobDetail。
 /// </summary>
 public sealed class SchedulingPauseActionExecutor(
     ISysJobRepository repository,
@@ -71,7 +71,7 @@ public sealed class SchedulingPauseActionExecutor(
 }
 
 /// <summary>
-/// 恢复提案执行器（C2）：与暂停共用同一套解析逻辑，只切换动作方向。
+/// 恢复提案执行器：与暂停共用同一套解析逻辑，只切换动作方向。
 /// </summary>
 public sealed class SchedulingResumeActionExecutor(
     ISysJobRepository repository,
@@ -146,7 +146,7 @@ internal static class SchedulingActionGroups
         string.IsNullOrWhiteSpace(group) ? SchedulingConstants.DefaultGroup : group!;
 }
 
-/// <summary>新建自定义任务提案执行器（C3）：复用管理端新增命令，保证校验与落库同一条路径。</summary>
+/// <summary>新建自定义任务提案执行器：复用管理端新增命令，保证校验与落库同一条路径。</summary>
 public sealed class SchedulingAddJobActionExecutor(IMediator mediator) : IAiToolActionExecutor
 {
     /// <inheritdoc />
@@ -162,7 +162,7 @@ public sealed class SchedulingAddJobActionExecutor(IMediator mediator) : IAiTool
     }
 }
 
-/// <summary>修改自定义任务提案执行器（C4）：复用管理端修改命令（执行器不可变）。</summary>
+/// <summary>修改自定义任务提案执行器：复用管理端修改命令（执行器不可变）。</summary>
 public sealed class SchedulingUpdateJobActionExecutor(IMediator mediator) : IAiToolActionExecutor
 {
     /// <inheritdoc />

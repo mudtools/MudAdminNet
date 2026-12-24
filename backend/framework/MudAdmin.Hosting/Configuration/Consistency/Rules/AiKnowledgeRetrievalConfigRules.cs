@@ -106,7 +106,7 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:VectorSimilarityWeight 必须在 0~1 之间"));
         }
-        // F2.4：文件名加权过大会让块向量偏离正文语义，上限 0.5。
+        // 文件名加权过大会让块向量偏离正文语义，上限 0.5。
         var fileNameEmbdWeight = rag.GetValue("FileNameEmbdWeight", ragDefaults.FileNameEmbdWeight);
         if (!double.IsFinite(fileNameEmbdWeight) || fileNameEmbdWeight is < 0 or > 0.5)
         {

@@ -422,7 +422,7 @@ internal static class InstallSeedData
             Btn(1761400000000001646L, AiAgentMenu, "智能体发布", "ai:agent:publish", 5),
             Btn(1761400000000001647L, AiAgentMenu, "智能体回滚", "ai:agent:rollback", 6),
             Btn(1761400000000001648L, AiAgentMenu, "智能体归档", "ai:agent:archive", 7),
-            // 模板库（FR-E）：列表/预览/套用共用 ai:template:list；套用只生成草稿载荷，写入仍走 ai:agent:add 的草稿端点
+            // 模板库：列表/预览/套用共用 ai:template:list；套用只生成草稿载荷，写入仍走 ai:agent:add 的草稿端点
             Btn(1761400000000001649L, AiAgentMenu, "模板套用", "ai:template:list", 8),
             // AI 额度管理（新增/修改/删除合并为一个编辑权，与工具授权页风格一致）
             Btn(1761400000000001695L, AiQuotaMenu, "额度查询", "ai:quota:list", 1),

@@ -36,7 +36,7 @@ public sealed class AddSysPostCommandValidator : AbstractValidator<AddSysPostCom
     public AddSysPostCommandValidator() => RuleFor(x => x.Body).SetValidator(new SysPostBoValidator());
 }
 
-/// <summary>修改岗位命令校验（源 @Validated @RequestBody；主键必填；W8：编辑主链 version 必传）</summary>
+/// <summary>修改岗位命令校验（源 @Validated @RequestBody 主键必填 编辑主链 version 必传）</summary>
 public sealed class UpdateSysPostCommandValidator : AbstractValidator<UpdateSysPostCommand>
 {
     public UpdateSysPostCommandValidator()

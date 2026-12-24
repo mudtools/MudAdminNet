@@ -30,7 +30,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
         _rag = options.Value.Rag;
         _profile = DocumentExtractionLimitsFactory.BuildLayoutProfile(_rag);
         _logger = logger;
-        // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/需求说明-06-AI知识库.md D3）
+        // 版面/表结构常驻约 0.65–0.9 GB 且 CPU 密集，必须独立于 OCR 页并发限流（docs/需求说明-06-AI知识库.md）
         var concurrency = Math.Clamp(_profile.Concurrency, 1, 4);
         _gate = new ConcurrencyGate(concurrency);
         _models = new LayoutModelRegistry(logger);

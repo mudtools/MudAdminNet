@@ -456,7 +456,7 @@ public sealed class InsertSysUserAuthCommandHandler(
 }
 
 /// <summary>
-/// 解锁用户 Handler（源 unlock + W6/B8 越权收口）：
+/// 解锁用户 Handler（源 unlock + 越权收口）：
 /// 内置用户保护 + 目标用户数据范围 → 清空 pwd_err_cnt:{userName} 与 pwd_err_lock:{userName}。
 /// </summary>
 public sealed class UnlockSysUserCommandHandler(ISysUserRepository repository, ICurrentUser currentUser,

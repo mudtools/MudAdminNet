@@ -34,7 +34,7 @@ internal sealed partial class AiTurnToolsetBuilder(
     {
         var model = resolution.Model;
         var settings = options.CurrentValue;
-        // 降级重投会重新进入本方法，从而拿到全新预算（F4）；轮级作用域必须先于工具构建创建，
+        // 降级重投会重新进入本方法，从而拿到全新预算；轮级作用域必须先于工具构建创建，
         // 供提案/文档读取类来源在闭包中捕获并显式传参
         var toolBudget = new AiToolTurnBudget(settings.Tools);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);

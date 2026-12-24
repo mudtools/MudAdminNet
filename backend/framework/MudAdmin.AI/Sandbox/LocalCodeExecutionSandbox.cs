@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.AI.Sandbox;
 
 /// <summary>
-/// 本地进程沙箱（FR-C.2，<c>Ai:Sandbox:Provider=local</c>）：仅开发环境使用。
+/// 本地进程沙箱（<c>Ai:Sandbox:Provider=local</c>）：仅开发环境使用。
 /// <para>
 /// 隔离手段：一次性临时目录 + 独立进程 + 墙钟超时杀进程树 + 并发信号量 + 产物白名单收集。
 /// <b>不</b>提供真正的网络隔离/资源限额：生产必须切换到 docker/remote provider（由部署签字拦截）。
@@ -25,7 +25,7 @@ internal sealed partial class LocalCodeExecutionSandbox(
     /// <summary>文本产物内联进 stdout 的单文件字符上限。</summary>
     internal const int MaxArtifactChars = 8_000;
 
-    /// <summary>产物白名单扩展名（FR-C.3）。</summary>
+    /// <summary>产物白名单扩展名。</summary>
     internal static readonly IReadOnlySet<string> ArtifactExtensions =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

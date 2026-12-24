@@ -9,11 +9,11 @@ using NPOI.XWPF.UserModel;
 namespace MudAdmin.Documents.Generation;
 
 /// <summary>
-/// docx 生成（受控生成流程专用，docs/需求说明-05-AI.md M3）：
+/// docx 生成（受控生成流程专用 docs/需求说明-05-AI.md）：
 /// NPOI <see cref="XWPFDocument"/> 写标题、段落、无序/有序列表、表格、代码块与粗斜体（Markdown 子集）。
 /// <para>
 /// 只写文本，不解析宏/公式，不读取用户环境字体；统一声明东亚字体，避免容器缺字体导致版面漂移。
-/// xlsx 不走本端口：复用既有 <c>IExcelExporter.ExportSheetsAsync</c>，避免第二套导出实现（F5）。
+/// xlsx 不走本端口：复用既有 <c>IExcelExporter.ExportSheetsAsync</c>，避免第二套导出实现。
 /// </para>
 /// </summary>
 public sealed partial class OfficeDocumentDocxGenerator : IDocumentDocxGenerator

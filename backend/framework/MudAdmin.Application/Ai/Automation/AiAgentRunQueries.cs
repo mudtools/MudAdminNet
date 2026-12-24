@@ -14,7 +14,7 @@ public sealed record GetAiAgentRunListQuery(AiAgentRunListFilter Filter)
 public sealed record GetAiAgentRunDetailsQuery(long Id) : IQuery<AiAgentRunDetails?>;
 
 /// <summary>
-/// 运行轨迹查询（P3）：按 <c>agent_version_id</c> 回溯的轮次 / 提案 / 工具调用 / 用量聚合；
+/// 运行轨迹查询：按 <c>agent_version_id</c> 回溯的轮次 / 提案 / 工具调用 / 用量聚合；
 /// 不存在或不可见返回 null。<paramref name="TurnLimit"/> / <paramref name="ProposalLimit"/> 为展示条数上限。
 /// </summary>
 public sealed record GetAiAgentRunTrailQuery(long Id, int TurnLimit = 100, int ProposalLimit = 100)

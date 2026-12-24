@@ -12,7 +12,7 @@ public interface IKnowledgeFileWriter
 }
 
 /// <summary>
-/// 知识模块文件删除端口：直传文档删除后清理其独占的 OSS 记录与对象（FR-8.5 删除幂等）。
+/// 知识模块文件删除端口：直传文档删除后清理其独占的 OSS 记录与对象（删除幂等）。
 /// 与文档中心 <c>IDocumentFileStore</c> 不同：知识文件不是文档中心私有文件，
 /// 不做 <c>private/document-library/</c> 前缀校验，也不要求私有桶解析。
 /// </summary>

@@ -42,10 +42,10 @@ public sealed class PdfExporter(
     /// <summary>列宽权重上限（字符数）</summary>
     private const int MaxColumnWeight = 40;
 
-    /// <summary>A4 短边（厘米）</summary>
+    /// <summary>短边（厘米）</summary>
     private const double A4ShortCm = 21.0;
 
-    /// <summary>A4 长边（厘米）</summary>
+    /// <summary>长边（厘米）</summary>
     private const double A4LongCm = 29.7;
 
     /// <summary>页边距（厘米）</summary>

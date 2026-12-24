@@ -50,7 +50,7 @@ public sealed class GetAiAgentRunDetailsQueryHandler(
 }
 
 /// <summary>
-/// 运行轨迹读模型（P3）：先按运行记录做归属可见性校验，再以「执行身份」读取会话轮次与提案——
+/// 运行轨迹读模型：先按运行记录做归属可见性校验，再以「执行身份」读取会话轮次与提案——
 /// 授权口径只看运行行，轮次/提案不再叠加当前用户过滤（否则管理员无法审计他人任务）。
 /// </summary>
 public sealed class GetAiAgentRunTrailQueryHandler(

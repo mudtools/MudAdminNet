@@ -15,7 +15,7 @@ namespace MudAdmin.Identity;
 
 /// <summary>
 /// 微信小程序认证策略（grantType=xcx）
-/// xcxCode 换 openid（骨架：握手待 P1）→ 按 openid + 平台 xcx 查 sys_social 绑定 →
+/// xcxCode 换 openid（骨架 握手待）→ 按 openid + 平台 xcx 查 sys_social 绑定 →
 /// 未绑定报错（源端 loadUserByOpenid 为"自行实现"，此处按 sys_social 打开方式落地）→
 /// 加载用户 → 装配 LoginUser（带 openid）→ 签发令牌（LoginVo.openid 回传）。
 /// </summary>
@@ -65,7 +65,7 @@ public sealed partial class XcxAuthStrategy(
             throw new ServiceException("小程序 appid 不能为空（多小程序场景识别）");
         }
 
-        // 2) 登录凭证校验：xcxCode → openid（+ 可能 unionId）；骨架阶段握手待 P1
+        // 2) 登录凭证校验：xcxCode → openid（+ 可能 unionId）；骨架阶段握手待补
         var authUser = await socialProvider.AuthenticateWechatMiniProgramAsync(appid, xcxCode, ct);
         var openid = authUser.OpenId ?? authUser.Uuid;
         if (string.IsNullOrEmpty(openid))

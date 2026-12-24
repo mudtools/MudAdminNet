@@ -1,7 +1,7 @@
 namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
-/// 代码执行沙箱配置（<c>Ai:Sandbox</c>，FR-C）：默认关闭。
+/// 代码执行沙箱配置（<c>Ai:Sandbox</c>）：默认关闭。
 /// 放在 SharedKernel 是为了让 <c>MudAdmin.AI</c>（工具源/provider）与
 /// <c>modules/AiOrchestration</c>（Code 节点编译门禁）共用同一节且各自绑定校验。
 /// <para><c>Enabled=false</c> 时 execute_code 工具不产出、Code 节点编译拒绝。</para>

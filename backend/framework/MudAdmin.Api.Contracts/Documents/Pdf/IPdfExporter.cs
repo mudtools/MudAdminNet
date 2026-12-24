@@ -7,7 +7,7 @@ namespace MudAdmin.Api.Contracts.Documents.Pdf;
 /// </summary>
 public interface IPdfExporter
 {
-    /// <summary>按 <c>ExcelColumnAttribute</c> 映射导出表格 PDF（A4，默认横向）</summary>
+    /// <summary>按 <c>ExcelColumnAttribute</c> 映射导出表格 PDF（默认横向）</summary>
     Task<byte[]> ExportAsync<T>(IReadOnlyCollection<T> rows, string title, CancellationToken ct = default);
 
     /// <summary>

@@ -91,7 +91,7 @@ public sealed class AddSysDeptCommandHandler(ISysDeptRepository repository, ICur
 /// 修改部门 Handler
 /// 数据范围 → 加载聚合 → 上级缺省取库中现值（根修）→ 上级不能是自己 →
 /// 同父级名称唯一 → 停用前置校验（未停用子部门/已分配用户）→
-/// 父级变更时校验新父级（数据范围/存在性/停用/环检测 B1）并重算祖级列表、级联后代 →
+/// 父级变更时校验新父级（数据范围 存在性 停用 环检测）并重算祖级列表、级联后代 →
 /// 状态启用时自动启用所有上级部门。
 /// </summary>
 public sealed partial class UpdateSysDeptCommandHandler(
@@ -245,7 +245,7 @@ public sealed partial class UpdateSysDeptCommandHandler(
 /// <summary>
 /// 删除部门 Handler：数据范围最先（不可见等价于不存在，不泄露占用信息）→
 /// 默认部门/存在下级/存在用户/存在岗位 → 业务警告（601）→
-/// 清理 sys_role_dept 孤儿引用（W9-C6）→ 逻辑删除。
+/// 清理 sys_role_dept 孤儿引用→ 逻辑删除。
 /// </summary>
 public sealed class DeleteSysDeptCommandHandler(
     ISysDeptRepository repository,

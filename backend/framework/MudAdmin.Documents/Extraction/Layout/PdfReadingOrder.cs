@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 namespace MudAdmin.Documents.Extraction.Layout;
 
 /// <summary>
-/// 区域阅读顺序（FR-A1）：递归 XY-cut —— 先找竖向分栏沟（整列优先），再找横向分栏沟（先上后下），
+/// 区域阅读顺序：递归 XY-cut —— 先找竖向分栏沟（整列优先），再找横向分栏沟（先上后下），
 /// 无可用沟时退化为“行分组 + 行内从左到右”。只决定次序，不丢弃任何区域。
 /// </summary>
 internal static class PdfReadingOrder

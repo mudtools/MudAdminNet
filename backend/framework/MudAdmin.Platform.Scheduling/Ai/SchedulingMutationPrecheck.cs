@@ -26,7 +26,7 @@ public sealed class SchedulingMutationPrecheck(
     private const string NotManageableMessage =
         "当前为内存调度模式（Scheduling:UseAdoStore=false）：管理端与执行端不是同一个 JobStore，写操作不会生效";
 
-    /// <summary>C1 手动触发预检（管理面可写、寻址唯一、执行器存在、参数契约）</summary>
+    /// <summary>手动触发预检（管理面可写、寻址唯一、执行器存在、参数契约）</summary>
     public async Task<TriggerJobPrecheckVo> PrecheckTriggerAsync(string? executorName, string? jobKey,
         string? group, string? jobParams, CancellationToken ct = default)
     {
@@ -47,17 +47,17 @@ public sealed class SchedulingMutationPrecheck(
         return new TriggerJobPrecheckVo(issues.Count == 0, [.. issues], runtime.DisplayName, runtime.NextFireTimeUtc);
     }
 
-    /// <summary>C2 暂停预检</summary>
+    /// <summary>暂停预检</summary>
     public Task<JobTargetPrecheckVo> PrecheckPauseAsync(string? executorName, string? jobKey, string? group,
         CancellationToken ct = default)
         => PrecheckTargetAsync("pause", executorName, jobKey, group, ct);
 
-    /// <summary>C2 恢复预检</summary>
+    /// <summary>恢复预检</summary>
     public Task<JobTargetPrecheckVo> PrecheckResumeAsync(string? executorName, string? jobKey, string? group,
         CancellationToken ct = default)
         => PrecheckTargetAsync("resume", executorName, jobKey, group, ct);
 
-    /// <summary>C3 新建自定义任务预检（全套命令规则 + 参数契约 + 名称唯一）</summary>
+    /// <summary>新建自定义任务预检（全套命令规则 + 参数契约 + 名称唯一）</summary>
     public async Task<JobMutationPrecheckVo> PrecheckAddJobAsync(CustomJobBo body, CancellationToken ct = default)
     {
         var definitions = await mediator.Send(new GetCustomJobListQuery(), ct);
@@ -68,7 +68,7 @@ public sealed class SchedulingMutationPrecheck(
             plan is { Valid: true } ? [.. plan.NextFireTimes] : []);
     }
 
-    /// <summary>C4 修改自定义任务预检（执行器不可变 + 全套命令规则）</summary>
+    /// <summary>修改自定义任务预检（执行器不可变 + 全套命令规则）</summary>
     public async Task<JobMutationPrecheckVo> PrecheckUpdateJobAsync(long jobId, CustomJobBo body,
         CancellationToken ct = default)
     {

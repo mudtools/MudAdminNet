@@ -9,10 +9,10 @@ using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.AI.Orchestration;
 
 /// <summary>
-/// 评测执行适配器（FR-F.4）：AI 层实现 <see cref="IAiEvalExecutionPort"/>，按评测集绑定的历史发布版本
+/// 评测执行适配器：AI 层实现 <see cref="IAiEvalExecutionPort"/>，按评测集绑定的历史发布版本
 /// 复现被测快照——解析发布快照、装配节点端口、以策略模型键覆写模型，并驱动模块调度器完成一次离线执行。
 /// <para>
-/// 冻结语义（FR-F.5）：<see cref="AiEvalStrategy.FreezeTools"/> 为 true 时，工具结果按来源轨迹的
+/// 冻结语义：<see cref="AiEvalStrategy.FreezeTools"/> 为 true 时，工具结果按来源轨迹的
 /// <c>node_finished</c> 正文注入；未命中的工具调用一律返回占位内容（跳过真实执行），绝不产生对外副作用。
 /// </para>
 /// <para>本类型不引用任何模块程序集：图 DSL、端口与运行入口全部经 Api.Contracts 契约交互。</para>

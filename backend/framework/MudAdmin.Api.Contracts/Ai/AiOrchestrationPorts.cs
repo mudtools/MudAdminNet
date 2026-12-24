@@ -175,7 +175,7 @@ public sealed record AiCodeExecutionResult(
     long ExecutionTimeMs,
     IReadOnlyList<string> Artifacts);
 
-/// <summary>代码执行沙箱端口（FR-C.2）：provider 由配置选定，默认关闭时节点不可用。</summary>
+/// <summary>代码执行沙箱端口：provider 由配置选定，默认关闭时节点不可用。</summary>
 public interface ICodeExecutionSandbox
 {
     /// <summary>支持的语言清单（小写代码，如 python/javascript）</summary>
@@ -201,7 +201,7 @@ public sealed record AiWebSearchHit(string Title, string Url, string Snippet);
 /// <summary>Web 搜索/抓取响应：<paramref name="Error"/> 非空表示上游不可用（出站策略拒绝同样落此）。</summary>
 public sealed record AiWebSearchResponse(IReadOnlyList<AiWebSearchHit> Hits, string? Error = null);
 
-/// <summary>Web 搜索端口（FR-D.1）：出站一律经 OutboundPolicyGuard，默认 Disabled。</summary>
+/// <summary>Web 搜索端口：出站一律经 OutboundPolicyGuard，默认 Disabled。</summary>
 public interface IAiWebSearchProvider
 {
     Task<AiWebSearchResponse> SearchAsync(string query, int topN, CancellationToken ct = default);
@@ -222,7 +222,7 @@ public static class AiSqlQueryLimits
     public const int MaxRows = 500;
 }
 
-/// <summary>只读 Text2SQL 端口（FR-D.2）：仅允许 SELECT，连接与凭证由管理端数据源提供。</summary>
+/// <summary>只读 Text2SQL 端口：仅允许 SELECT，连接与凭证由管理端数据源提供。</summary>
 public interface IAiSqlQueryService
 {
     Task<AiSqlQueryResult> QueryAsync(long dataSourceId, string sql, CancellationToken ct = default);
@@ -246,7 +246,7 @@ public sealed record AiExecutionEventRow(
     string PayloadJson,
     DateTime CreatedAt);
 
-/// <summary>执行事件存储端口（FR-F.2）：默认关系库实现，预留可插拔。</summary>
+/// <summary>执行事件存储端口：默认关系库实现，预留可插拔。</summary>
 public interface IExecutionEventStore
 {
     /// <summary>追加一条事件，返回事件 ID（逻辑时钟 seq 由实现分配）</summary>
@@ -273,7 +273,7 @@ public sealed record AiNodePorts(
     IKnowledgeRetriever? Retrieval,
     IAiNodeQuotaPort Quota,
     IAiNodeContentMaskPort Mask,
-    /// <summary>引用绑定端口（FR-G.2）：可空，未装配知识模块时跳过 grounding 后处理。</summary>
+    /// <summary>引用绑定端口：可空，未装配知识模块时跳过 grounding 后处理。</summary>
     IAiCitationBinder? CitationBinder = null);
 
 /// <summary>
@@ -312,7 +312,7 @@ public interface IAiOrchestrationRunner
 }
 
 /// <summary>
-/// 发布体检用编排编译端口（FR-A.3）：由 <c>modules/AiOrchestration</c> 的唯一编译器
+/// 发布体检用编排编译端口：由 <c>modules/AiOrchestration</c> 的唯一编译器
 /// <c>AiWorkflowCompiler</c> 实现并注册，<c>MudAdmin.Application</c> 只依赖本接口——
 /// 保存/发布体检与画布即时校验共用同一套拒绝矩阵，禁止在应用层复制编译规则。
 /// </summary>

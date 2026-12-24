@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.AI.Information;
 
 /// <summary>
-/// Web 搜索/抓取端口（FR-D.1）的 HTTP 实现：把 <c>Ai:WebSearch:Endpoint</c> 当作通用搜索引擎端点，
+/// Web 搜索/抓取端口的 HTTP 实现：把 <c>Ai:WebSearch:Endpoint</c> 当作通用搜索引擎端点，
 /// 约定返回 JSON（对象 <c>{ "hits": [...] }</c> 或直接数组），元素字段 title/name、url/link、snippet/content 均可识别。
 /// <para>
 /// 出站双重闸门：<see cref="AiWebSearchOptions.Enabled"/> 与 <c>Outbound:AiWebSearch:Mode</c> 取 AND；

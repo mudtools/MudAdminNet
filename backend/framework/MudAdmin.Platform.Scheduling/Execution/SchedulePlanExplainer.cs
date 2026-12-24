@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Scheduling;
 namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
-/// 触发计划解释器（GAP-6）：把触发配置翻译成未来若干次触发时刻与一句人话说明，
+/// 触发计划解释器：把触发配置翻译成未来若干次触发时刻与一句人话说明，
 /// 供「AI 创建/修改任务」提案预检与表单提示共用同一判据。
 /// 全部时刻按 UTC 计算与输出（系统时区只影响展示层，见 DisplayOptions.TimeZone）。
 /// </summary>
