@@ -1,21 +1,20 @@
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Documents.Extraction.Layout;
 
 namespace MudAdmin.Documents.Extraction.Formats;
 
 /// <summary>
 /// 纯文本类文档（txt/md/csv/json/log/xml/yaml 等）：按 BOM/UTF-8 解码，Markdown 额外按标题切段。
 /// </summary>
-internal sealed class PlainTextFormatExtractor : IDocumentFormatExtractor
+internal sealed partial class PlainTextFormatExtractor : IDocumentFormatExtractor
 {
-    private static readonly HashSet<string> PlainTextExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
-    };
+    private static readonly HashSet<string> PlainTextExtensions =
+    [
+        with(StringComparer.OrdinalIgnoreCase), ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
+    ];
 
-    private static readonly Regex MarkdownHeading = new(@"^(#{1,6})\s+", RegexOptions.Compiled);
+    private static readonly Regex MarkdownHeading = GetMarkdownHeading();
 
     public IReadOnlyCollection<string> Extensions { get; } = PlainTextExtensions;
 
@@ -79,4 +78,7 @@ internal sealed class PlainTextFormatExtractor : IDocumentFormatExtractor
             ? DocumentResultBuilder.BuildFromSections([new DocumentSection(normalized)], limits)
             : DocumentResultBuilder.BuildFromSections(sections, limits);
     }
+
+    [GeneratedRegex(@"^(#{1,6})\s+", RegexOptions.Compiled)]
+    private static partial Regex GetMarkdownHeading();
 }

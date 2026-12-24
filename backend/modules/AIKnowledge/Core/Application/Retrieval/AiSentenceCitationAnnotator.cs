@@ -7,7 +7,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 句级引用归因（ALG-5 / FR-E.1）：把完整答案按句拆分后与本轮注入片段做向量相似度比对，
+/// 句级引用归因：把完整答案按句拆分后与本轮注入片段做向量相似度比对，
 /// 逐句补候选 <c>[ID:n]</c> marker。
 /// <para>
 /// 写入点收敛：本类型只产出候选 marker，最终一律交由 <see cref="AiCitationBinder"/>

@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Modules.Workflow.Domain;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.Workflow.Application.Forms.Validation;
 
@@ -19,10 +19,10 @@ public static partial class WorkflowFormSchemaValidator
     internal const int PatternTimeoutMs = 200;
 
     /// <summary>字段名格式：字母/数字/下划线，且以字母或下划线开头</summary>
-    internal static readonly Regex FieldPattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
+    internal static readonly Regex FieldPattern = ValidationPatterns.Identifier64();
 
     /// <summary>远程数据源键：只允许后台登记的标识，绝不接受 URL</summary>
-    private static readonly Regex RemoteSourceKeyPattern = new("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+    private static readonly Regex RemoteSourceKeyPattern = ValidationPatterns.DashedIdentifier64();
 
     /// <summary>远程选择控件允许的属性（地址/请求头/脚本属性一律拒绝）</summary>
     internal static readonly HashSet<string> RemoteSelectPropKeys = new(StringComparer.Ordinal)
@@ -31,36 +31,37 @@ public static partial class WorkflowFormSchemaValidator
     };
 
     /// <summary>单据编号规则编码格式（与系统域编码规则校验一致）</summary>
-    private static readonly Regex BillRuleCodePattern = new("^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.Compiled);
+    private static readonly Regex BillRuleCodePattern = ValidationPatterns.BillRuleCode();
 
     /// <summary>
     /// 允许的控件/布局类型：取自设计器实际产物类型（见 docs/contracts/workflow-form-controls.json），
     /// 由 <c>FormControlManifestTests</c> 锁定与清单一致；不再保留设计器不产出的别名类型。
     /// </summary>
-    internal static readonly HashSet<string> AllowedTypes = new(StringComparer.Ordinal)
-    {
+    internal static readonly HashSet<string> AllowedTypes =
+    [
+        with(StringComparer.Ordinal),
         "input", "inputNumber", "radio", "checkbox", "select", "switch", "slider", "rate",
         "datePicker", "timePicker", "cascader", "aTreeSelect",
         "userSelect", "deptSelect", "dictSelect", "remoteSelect",
         "upload", "billCode",
         "group", "subForm",
         "fcRow", "col", "div", "fcTitle", "aDivider", "aAlert"
-    };
+    ];
 
     /// <summary>子表单/分组类型：子规则存放在 props.rule（form-create 运行时组件契约）</summary>
-    internal static readonly HashSet<string> SubFormTypes = new(StringComparer.Ordinal) { "group", "subForm" };
+    internal static readonly HashSet<string> SubFormTypes = [with(StringComparer.Ordinal), "group", "subForm"];
 
     /// <summary>附件上传允许的属性（受控上传：action/onSuccess 等脚本属性一律拒绝）</summary>
-    internal static readonly HashSet<string> UploadPropKeys = new(StringComparer.Ordinal)
-    {
-        "multiple", "maxCount", "accept", "disabled", "placeholder"
-    };
+    internal static readonly HashSet<string> UploadPropKeys =
+    [
+        with(StringComparer.Ordinal),         "multiple", "maxCount", "accept", "disabled", "placeholder"
+    ];
 
     /// <summary>单据编号控件的属性白名单（值由服务端生成并覆盖，客户端不可编辑）</summary>
-    internal static readonly HashSet<string> BillCodePropKeys = new(StringComparer.Ordinal)
-    {
-        "ruleCode", "placeholder", "disabled"
-    };
+    internal static readonly HashSet<string> BillCodePropKeys =
+    [
+        with(StringComparer.Ordinal),         "ruleCode", "placeholder", "disabled"
+    ];
 
     /// <summary>
     /// 允许的 rule 键（其余键一律拒绝，防止 future 引擎特性被动放行）。

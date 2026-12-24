@@ -13,7 +13,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 规则集（E18）：首条命中即写变量并按规则路由；无命中走 else；
+/// 规则集：首条命中即写变量并按规则路由；无命中走 else；
 /// 规则集是穿透节点，不产生待办。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

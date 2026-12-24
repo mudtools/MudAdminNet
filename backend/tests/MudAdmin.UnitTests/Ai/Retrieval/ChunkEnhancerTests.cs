@@ -18,7 +18,7 @@ using MudAdmin.Domain.AI;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>
-/// 索引期分块增强（FR-C1/C2）：prompt 输出解析、预算与失败降级。
+/// 索引期分块增强：prompt 输出解析、预算与失败降级。
 /// </summary>
 public class ChunkEnhancerTests
 {

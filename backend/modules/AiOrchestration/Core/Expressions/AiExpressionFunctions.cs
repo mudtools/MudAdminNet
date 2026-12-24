@@ -3,7 +3,7 @@ using System.Globalization;
 namespace MudAdmin.Modules.AiOrchestration.Expressions;
 
 /// <summary>
-/// 表达式/模板只读函数白名单（FR-A.7）：只做字符串、集合与数值的纯函数变换，不访问外部状态。
+/// 表达式/模板只读函数白名单：只做字符串、集合与数值的纯函数变换，不访问外部状态。
 /// 新增函数必须同步前端说明文案；禁止加入 IO/时间戳/随机等非确定函数（<c>date</c> 由注入的 <c>TimeProvider</c> 提供当前值）。
 /// </summary>
 public static class AiExpressionFunctions

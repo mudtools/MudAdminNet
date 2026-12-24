@@ -10,7 +10,7 @@ namespace MudAdmin.Platform.Storage;
 /// - 未指定 service → 取 sys_oss_config 中 status=Y 的默认配置；
 /// - 指定 service → 按 config_key 取配置；
 /// - 无配置或配置为 local → 回退本地磁盘实现（零配置可用的开发默认）。
-/// S3 客户端按「配置指纹」缓存（进程级），配置变更后指纹变化即重建，避免请求间重建连接。
+/// 客户端按「配置指纹」缓存（进程级），配置变更后指纹变化即重建，避免请求间重建连接。
 /// </summary>
 public sealed class OssProviderResolver(ISysOssConfigRepository configRepository, LocalOssStorageProvider local)
     : IOssProviderResolver

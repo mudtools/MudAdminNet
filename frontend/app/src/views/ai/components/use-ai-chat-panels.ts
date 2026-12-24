@@ -36,7 +36,7 @@ export interface AiChatPanelEvents {
 
 export interface AiChatPanelsDeps {
   canSaveDocument: () => boolean;
-  /** 浮层关闭后把焦点还给触发按钮（FR-9.2） */
+  /** 浮层关闭后把焦点还给触发按钮 */
   focusTrigger: (key: string) => void;
   hasDetail: (bubble: AiChatBubble) => boolean;
   isLastAssistant: (bubble: AiChatBubble) => boolean;
@@ -47,7 +47,7 @@ export interface AiChatPanelsDeps {
 
 /**
  * 移动端三类底部弹层（更多菜单 / 点踩原因 / 消息详情）的开关与反馈状态机。
- * 口径与 PC 一致（§7.1）：赞单击即提交，踩首次仅展开、编辑态再踩提交纯 bad。
+ * 口径与 PC 一致：赞单击即提交，踩首次仅展开、编辑态再踩提交纯 bad。
  */
 export function useAiChatPanels(
   deps: AiChatPanelsDeps,
@@ -57,7 +57,7 @@ export function useAiChatPanels(
   const feedbackFor = ref('');
   const detailFor = ref('');
   /**
-   * 最近一次打开浮层的触发键：关闭时把焦点还给它（FR-9.2）。
+   * 最近一次打开浮层的触发键：关闭时把焦点还给它。
    * 与 PC 的 lastTrigger 同口径——详情既可从「更多」进入，也可从元信息行进入。
    */
   let lastTriggerKey = '';
@@ -185,7 +185,7 @@ export function useAiChatPanels(
 
   function onDislike(bubble: AiChatBubble) {
     if (feedbackDisabledOf(bubble)) return;
-    // 编辑态中再次点击「踩」= 只点踩不填原因，直接提交（§7.1 口径）
+    // 编辑态中再次点击「踩」= 只点踩不填原因，直接提交
     if (feedbackFor.value === bubble.id) {
       feedbackFor.value = '';
       events.feedback(bubble.id, {

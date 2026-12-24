@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Automation;
 
 /// <summary>
-/// 自动运行记录保留期清理（P3）：仅删终态超期行；≤0 不清理；分批循环直到清空。
+/// 自动运行记录保留期清理：仅删终态超期行；≤0 不清理；分批循环直到清空。
 /// </summary>
 public sealed class AiAgentRunCleanJobTests
 {

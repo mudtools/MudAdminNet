@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Application;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// T2 字段结构投影（AI 工具口径）：隐藏字段不外泄、表单必填与节点权限叠加、选项超量截断并给出 hint。
+/// 字段结构投影（AI 工具口径）：隐藏字段不外泄、表单必填与节点权限叠加、选项超量截断并给出 hint。
 /// </summary>
 public sealed class WorkflowAiSchemaTests
 {

@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Modules.AiOrchestration.Controllers;
 
 /// <summary>
-/// 内置智能体模板库 REST 端点（FR-E.3/E.4）：列表、只读预览与「从模板创建」套用预填。
+/// 内置智能体模板库 REST 端点：列表、只读预览与「从模板创建」套用预填。
 /// <para>
 /// 权限只新增 <c>ai:template:list</c>——模板是种子声明的只读资产，套用仍是草稿创建，
 /// 实际写入必须由前端携带返回载荷调用既有 <c>POST ai/agent/draft</c>（本模块不引用应用层，不重复落库入口）。

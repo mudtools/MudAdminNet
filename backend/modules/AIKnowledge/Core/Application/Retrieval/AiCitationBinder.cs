@@ -1,18 +1,15 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-using FreeSql;
-
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiKnowledge.Domain;
-
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Domain;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 引用规范与 provenance 绑定（PRD F5.1，D5）。
+/// 引用规范与 provenance 绑定。
 /// <para>
 /// 链路：抽取答案中的 <c>[ID:n]</c>（n 为注入片段 1 基序号）→ 回库校验分段存在、文档 Ready、
 /// 库 Enabled 且当前用户可见 → 合法 marker 重写为正式引用标记 <c>[k]</c>（k 为输出引用编号），
@@ -29,8 +26,7 @@ public sealed partial class AiCitationBinder(
     private readonly ILogger _logger = logger;
 
     /// <summary>答案中的注入片段标记；与 prompt 规范中的 <c>[ID:n]</c> 一一对应。</summary>
-    private static readonly Regex MarkerRegex =
-        new(@"\[ID:(\d{1,9})\]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex MarkerRegex = GetMarkerRegex();
 
     /// <summary>抽取答案中出现的全部片段序号：按首次出现去重、保持出现顺序（含越界值，重写时删除）。</summary>
     public static IReadOnlyList<int> ExtractCitedIds(string answer)
@@ -155,4 +151,7 @@ public sealed partial class AiCitationBinder(
             Message = "引用绑定完成：注入 {Injected} 条，答案标注 {MarkerCount} 个，最终引用 {Kept} 条")]
         public static partial void LogCitationBound(ILogger logger, int injected, int markerCount, int kept);
     }
+
+    [GeneratedRegex(@"\[ID:(\d{1,9})\]", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetMarkerRegex();
 }

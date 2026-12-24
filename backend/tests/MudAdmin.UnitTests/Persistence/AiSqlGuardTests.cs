@@ -4,7 +4,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.UnitTests.Persistence;
 
 /// <summary>
-/// 只读 SQL 词法门（FR-D.2）：SELECT/WITH 白名单、多语句拒绝、注释/字符串夹带绕过识别。
+/// 只读 SQL 词法门：SELECT/WITH 白名单、多语句拒绝、注释/字符串夹带绕过识别。
 /// </summary>
 public sealed class AiSqlGuardTests
 {

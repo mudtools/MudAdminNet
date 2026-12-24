@@ -24,7 +24,7 @@ using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Identity.Authentication;
 
 /// <summary>
-/// 登录策略日志事件测试（docs/需求说明-01-系统基础设施.md L1/L2/L3，Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
+/// 登录策略日志事件测试（docs/需求说明-01-系统基础设施.md Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
 /// 五策略成功/失败各恰好发布一条 LoginInfoEvent（验证码失败只在外层 catch 发布一次，标识用提交值），
 /// Social/Xcx 成功日志用户名取装配结果、失败 Msg 携带平台名，事件时间取注入时钟，
 /// 日志发布异常不影响登录结果。
@@ -193,7 +193,7 @@ public sealed class AuthStrategyLoginInfoTests
     {
         await Social().LoginAsync(new LoginBody { Source = "gitee", SocialCode = "c", SocialState = "s" });
 
-        // L2：成功日志用户名取装配结果，而非平台名
+        // 成功日志用户名取装配结果，而非平台名
         await AssertSingleEventAsync("tester", "0", "登录成功");
     }
 
@@ -215,7 +215,7 @@ public sealed class AuthStrategyLoginInfoTests
         var vo = await Xcx().LoginAsync(new LoginBody { Appid = "wx123", XcxCode = "c" });
 
         Assert.Equal("o1", vo.Openid);
-        // L2：成功日志用户名取装配结果，而非 appid
+        // 成功日志用户名取装配结果，而非 appid
         await AssertSingleEventAsync("tester", "0", "登录成功");
     }
 

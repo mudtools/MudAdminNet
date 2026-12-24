@@ -124,7 +124,7 @@ public sealed class SysUserController(
         return R.Ok(result.Analysis);
     }
 
-    /// <summary>导出用户导入模板（POST /system/user/importTemplate；仅表头；W9-C9：与导入同权限码）</summary>
+    /// <summary>导出用户导入模板（POST system user importTemplate 仅表头 与导入同权限码）</summary>
     [HttpPost("importTemplate")]
     [RequirePermission("system:user:import")]
     [OperLog("用户管理", BusinessType.Export, Action = "导出导入模板", IsSaveResponseData = false)]

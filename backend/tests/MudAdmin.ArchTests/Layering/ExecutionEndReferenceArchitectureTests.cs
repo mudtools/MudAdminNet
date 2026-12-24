@@ -4,7 +4,7 @@ using System.Xml.Linq;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
-/// 执行端引用面门禁（docs/需求说明-01-系统基础设施.md / D18）：
+/// 执行端引用面门禁（docs/需求说明-01-系统基础设施.md）：
 /// 执行端只允许引用本端会用到的能力，禁止把 Web 专属能力（Identity 认证、Platform 序列化/MQTT）
 /// 或无关注入成本的重适配器（Persistence/Caching/组合根 Infrastructure）拖进执行进程；
 /// 模块三拆后执行端只能引 Core/Jobs，不得引 Api 程序集。

@@ -165,7 +165,7 @@ public sealed class GodClassArchitectureTests
         ["WorkflowConnectorRequestFactory"] = 0,
         ["WorkflowConnectorHttpSender"] = 3,
         ["WorkflowConnectorOutboundPolicy"] = 1,
-        // 引擎协作者（G-GOD-W5）：预算取当前实际依赖数，新增依赖即红
+        // 引擎协作者：预算取当前实际依赖数，新增依赖即红
         ["AutomationNodeHandler"] = 1,
         ["CcNodeHandler"] = 7,
         ["DecisionNodeHandler"] = 1,
@@ -211,7 +211,7 @@ public sealed class GodClassArchitectureTests
 
     // 安装切片规则
 
-    /// <summary>G-GOD-3：旧上帝类 partial 文件名标记。</summary>
+    /// <summary> ：旧上帝类 partial 文件名标记。</summary>
     [Fact]
     public void 安装模块不得保留旧上帝类实现文件()
     {
@@ -233,7 +233,7 @@ public sealed class GodClassArchitectureTests
         Assert.False(IsOldGodClassFile("InstallProbeModels.cs"));
     }
 
-    /// <summary>G-GOD-2：服务定位仅允许出现在白名单文件；其他位置命中即红。</summary>
+    /// <summary> ：服务定位仅允许出现在白名单文件；其他位置命中即红。</summary>
     [Fact]
     public void 服务定位调用点必须在白名单中()
     {
@@ -257,7 +257,7 @@ public sealed class GodClassArchitectureTests
         Assert.Empty(ServiceLocatorCalls("services.AddSingleton<IInstallStateReader, InstallStateStore>();"));
     }
 
-    /// <summary>G-GOD-5：被 DI 注册的安装编排类型不得持有实例可变字段。</summary>
+    /// <summary> ：被 DI 注册的安装编排类型不得持有实例可变字段。</summary>
     [Fact]
     public void 安装编排类不得保存请求级或执行级可变状态()
     {
@@ -287,7 +287,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>
-    /// G-GOD-1：构造依赖数量上限（门面 6 / 协调器与阶段 8），且无默认值、无可空引用参数。
+    ///  ：构造依赖数量上限（门面 6 / 协调器与阶段 8），且无默认值、无可空引用参数。
     /// 依赖预算只统计业务协作者：ILogger/IOptions/IConfiguration/TimeProvider 属框架基础设施，不计入。
     /// </summary>
     [Fact]
@@ -312,7 +312,7 @@ public sealed class GodClassArchitectureTests
             item => item.Contains("依赖 7 > 6", StringComparison.Ordinal));
     }
 
-    /// <summary>G-GOD-4：按类别检查单类型有效代码行预算（合并同名 partial）。</summary>
+    /// <summary> ：按类别检查单类型有效代码行预算（合并同名 partial）。</summary>
     [Theory]
     [InlineData("InstallService", 200)]
     [InlineData("InstallAccessGate", 450)]
@@ -419,7 +419,7 @@ public sealed class GodClassArchitectureTests
 
     // 文档切片规则
 
-    /// <summary>G-GOD-3（文档模块）：门面文件只做路由与组装，不得夹带 ZIP/NPOI/MigraDoc/解析实现。</summary>
+    /// <summary> （文档模块）：门面文件只做路由与组装，不得夹带 ZIP/NPOI/MigraDoc/解析实现。</summary>
     [Fact]
     public void 文档模块门面不得夹带格式解析与排版实现()
     {
@@ -438,7 +438,7 @@ public sealed class GodClassArchitectureTests
         Assert.Empty(FacadeImplementationHits("public sealed class Facade { public Task Go() => _dispatcher.ExtractAsync(); }"));
     }
 
-    /// <summary>G-GOD-2（文档模块）：服务定位只允许出现在作用域适配器与装配扩展文件。</summary>
+    /// <summary> （文档模块）：服务定位只允许出现在作用域适配器与装配扩展文件。</summary>
     [Fact]
     public void 文档模块服务定位调用点必须在白名单文件中()
     {
@@ -450,7 +450,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "文档模块服务定位只能出现在白名单文件：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-1（文档模块）：门面构造依赖 ≤6，其余协作者 ≤8，且全部必选无默认值。</summary>
+    /// <summary> （文档模块）：门面构造依赖 ≤6，其余协作者 ≤8，且全部必选无默认值。</summary>
     [Fact]
     public void 文档模块构造依赖符合预算且均为必选()
     {
@@ -520,6 +520,7 @@ public sealed class GodClassArchitectureTests
         ["DocumentResultBuilder"] = 41,
         ["IDocumentFormatExtractor"] = 8,
         ["HeadingGuards"] = 55,
+        ["HeadingGuardPatterns"] = 16,
         ["BitmapOps"] = 121,
         ["ConcurrencyGate"] = 60,
         ["DocumentLayoutAnalyzer"] = 103,
@@ -544,6 +545,7 @@ public sealed class GodClassArchitectureTests
         ["FigureCaptionBinder"] = 67,
         ["SectionOrderEmitter"] = 171,
         ["PdfGarbledTextDetector"] = 140,
+        ["PdfGarbledTextPatterns"] = 10,
         ["PdfPageRenderer"] = 157,
         ["PdfParsingOptions"] = 7,
         ["IPdfRegionDescriber"] = 10,
@@ -552,6 +554,7 @@ public sealed class GodClassArchitectureTests
         ["TableOfficialRenderer"] = 119,
         ["TableWirelessText"] = 128,
         ["OfficeDocumentDocxGenerator"] = 218,
+        ["DocxMarkdownPatterns"] = 12,
         ["PdfExporter"] = 209,
         ["PdfFontResolver"] = 63,
         ["HtmlPrintBlocks"] = 3,
@@ -560,12 +563,14 @@ public sealed class GodClassArchitectureTests
         ["ExternalDocumentParser"] = 200,
         ["ExternalDocumentResponseMapper"] = 237,
         ["MimeMessageParser"] = 453,
+        ["MimeHtmlPatterns"] = 14,
+        ["HtmlTagStripPatterns"] = 12,
         ["MsgPropertyReader"] = 154,
         ["OleCompoundFile"] = 259,
         ["MediaRefExtractor"] = 130,
     };
 
-    /// <summary>G-GOD-4（文档模块）：全部登记类型的有效代码行不超过预算。</summary>
+    /// <summary> （文档模块）：全部登记类型的有效代码行不超过预算。</summary>
     [Fact]
     public void 文档模块单类型有效代码行不超过预算()
     {
@@ -577,7 +582,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>
-    /// G-GOD-8（文档模块）：全程序集每个源码类型都必须显式登记行预算，
+    ///  （文档模块）：全程序集每个源码类型都必须显式登记行预算，
     /// 杜绝新增大类型只要不登记就逃逸（对齐知识库分块切片范式）。
     /// </summary>
     [Fact]
@@ -609,7 +614,7 @@ public sealed class GodClassArchitectureTests
         // 存量超限方法已拆分降到上限内（Assemble/FromPdfAsync/TryConvert），当前无登记项
     };
 
-    /// <summary>G-GOD-4（文档模块）：全部登记方法的单方法有效行不超过上限或白名单登记值。</summary>
+    /// <summary> （文档模块）：全部登记方法的单方法有效行不超过上限或白名单登记值。</summary>
     [Fact]
     public void 文档模块单方法有效行数不超过上限且白名单只减不增()
     {
@@ -703,7 +708,7 @@ public sealed class GodClassArchitectureTests
             .Select(static name => name.EndsWith("Async", StringComparison.Ordinal) ? name[..^5] : name)
             .ToList();
 
-    /// <summary>G-GOD-4（缓存适配器）：命令调用（含 SCAN/批量删共享核心）必须落在白名单内。</summary>
+    /// <summary> （缓存适配器）：命令调用（含 SCAN/批量删共享核心）必须落在白名单内。</summary>
     [Fact]
     public void 缓存适配器命令调用应落在白名单内()
     {
@@ -734,7 +739,7 @@ public sealed class GodClassArchitectureTests
         Assert.Equal(["ConfigGet"], offenders);
     }
 
-    /// <summary>G-GOD-4（缓存适配器）：全部类型的单方法有效行不超过上限。</summary>
+    /// <summary> （缓存适配器）：全部类型的单方法有效行不超过上限。</summary>
     [Fact]
     public void 缓存适配器单方法有效行数不超过上限()
     {
@@ -765,7 +770,7 @@ public sealed class GodClassArchitectureTests
         Assert.Equal("Big", hit.Name);
     }
 
-    /// <summary>G-GOD-6（文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>
+    /// <summary> （文档模块）：算法与常量辅助类型必须原样保留，不得被重构删除或内联。</summary>
     [Fact]
     public void 文档模块算法辅助类型应原样保留()
     {
@@ -959,7 +964,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>
-    /// G-GOD-W4：Command/Query Handler 由 Mediator 源生成器按程序集扫描注册，
+    ///  ：Command/Query Handler 由 Mediator 源生成器按程序集扫描注册，
     /// 不经过组合根解析，故 G_GOD_W1 覆盖不到；此处补齐构造依赖上限与必选约束。
     /// </summary>
     [SkippableFact]
@@ -987,7 +992,7 @@ public sealed class GodClassArchitectureTests
         Assert.Empty(CheckConstructor(typeof(CanaryHandler), null));
     }
 
-    /// <summary>G-GOD-W5：Engine 协作者必须全部登记显式依赖预算，未登记或超支即红。</summary>
+    /// <summary> ：Engine 协作者必须全部登记显式依赖预算，未登记或超支即红。</summary>
     [SkippableFact]
     public void G_GOD_W5_引擎协作者必须登记依赖预算且不超支()
     {
@@ -1185,7 +1190,7 @@ public sealed class GodClassArchitectureTests
     internal static bool DocumentsTypeExists(string simpleName)
         => typeof(DocumentTextExtractor).Assembly.GetTypes().Any(type => type.Name == simpleName);
 
-    /// <summary>G-GOD-3：知识库切片不得保留旧上帝类分片文件，门面文件行数受预算约束。</summary>
+    /// <summary> ：知识库切片不得保留旧上帝类分片文件，门面文件行数受预算约束。</summary>
     [Fact]
     public void 知识库模块不得保留旧上帝类实现文件()
     {
@@ -1200,7 +1205,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "知识库切片仍存在旧上帝类分片文件：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-1：知识库 DI 类型构造无默认值、无可空引用，门面 ≤6、阶段/协调器 ≤8（不设类型豁免）。</summary>
+    /// <summary> ：知识库 DI 类型构造无默认值、无可空引用，门面 ≤6、阶段/协调器 ≤8（不设类型豁免）。</summary>
     [Fact]
     public void 知识库模块构造依赖符合预算且均为必选()
     {
@@ -1226,7 +1231,7 @@ public sealed class GodClassArchitectureTests
         Assert.Contains(nullableOffenses, item => item.Contains("可空引用", StringComparison.Ordinal));
     }
 
-    /// <summary>G-GOD-2：知识库拆分目录（Indexing/Retrieval）内不得出现服务定位调用。</summary>
+    /// <summary> ：知识库拆分目录（Indexing/Retrieval）内不得出现服务定位调用。</summary>
     [Fact]
     public void 知识库拆分目录不得出现服务定位()
     {
@@ -1281,7 +1286,7 @@ public sealed class GodClassArchitectureTests
     };
 
     /// <summary>
-    /// G-GOD-8：分块切片每个类型都必须显式登记行预算，新增协作者不得落回默认值而绕过门禁。
+    ///  ：分块切片每个类型都必须显式登记行预算，新增协作者不得落回默认值而绕过门禁。
     /// </summary>
     [Fact]
     public void 知识库分块切片类型必须显式登记预算()
@@ -1298,7 +1303,7 @@ public sealed class GodClassArchitectureTests
         Assert.False(KnowledgeTypeBudgets.ContainsKey("KnowledgeChunkingCanaryNotRegistered"));
     }
 
-    /// <summary>G-GOD-4：知识库切片（Indexing/Retrieval/Persistence/Chunking）单类型有效代码行不超过预算。</summary>
+    /// <summary> ：知识库切片（Indexing/Retrieval/Persistence/Chunking）单类型有效代码行不超过预算。</summary>
     [Fact]
     public void 知识库单类型有效代码行不超过预算()
     {
@@ -1318,7 +1323,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>
-    /// G-GOD-7：端口实现只注入自身职责所需依赖；禁止注入其它端口（防止把上帝仓储包回一个门面）。
+    ///  ：端口实现只注入自身职责所需依赖；禁止注入其它端口（防止把上帝仓储包回一个门面）。
     /// </summary>
     [Fact]
     public void 知识库端口实现不得注入其它端口且构造依赖不超预算()
@@ -1359,7 +1364,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "知识库端口实现依赖违规：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-8：知识库端口接口方法数 ≤12，避免拆分后出现新的宽接口。</summary>
+    /// <summary> ：知识库端口接口方法数 ≤12，避免拆分后出现新的宽接口。</summary>
     [Fact]
     public void 知识库端口接口方法数不超过十二()
     {
@@ -1373,7 +1378,7 @@ public sealed class GodClassArchitectureTests
         }
     }
 
-    /// <summary>G-GOD-9：旧上帝仓储文件必须删除，且不得用聚合门面把端口包回宽接口。</summary>
+    /// <summary> ：旧上帝仓储文件必须删除，且不得用聚合门面把端口包回宽接口。</summary>
     [Fact]
     public void 知识库旧仓储文件与聚合门面不得存在()
     {
@@ -1393,7 +1398,7 @@ public sealed class GodClassArchitectureTests
     }
 
     /// <summary>
-    /// G-GOD-4（持久化适配）：实体映射贡献者按文件计预算；
+    ///  （持久化适配）：实体映射贡献者按文件计预算；
     /// 新增贡献者若超预算必须在同一变更集里调低，不得先合入后再补测试。
     /// </summary>
     [Fact]
@@ -1411,7 +1416,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "实体映射贡献者超预算：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-5：知识库 DI 拆分类型不得持有实例可变字段（请求态只能放运行上下文）。</summary>
+    /// <summary> ：知识库 DI 拆分类型不得持有实例可变字段（请求态只能放运行上下文）。</summary>
     [Fact]
     public void 知识库模块不得保存运行态可变字段()
     {
@@ -1423,7 +1428,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "知识库模块出现运行态可变字段：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-6：知识库纯算法 helper 与既有测试必须保留，不得复制一套简化算法。</summary>
+    /// <summary> ：知识库纯算法 helper 与既有测试必须保留，不得复制一套简化算法。</summary>
     [Fact]
     public void 知识库纯算法helper与测试应保留()
     {
@@ -1436,7 +1441,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(missing.Count == 0, "知识库 helper 或测试缺失：\n  " + string.Join("\n  ", missing));
     }
 
-    /// <summary>G-GOD-1：系统应用与宿主切片的组件构造必选且依赖数受预算约束。</summary>
+    /// <summary> ：系统应用与宿主切片的组件构造必选且依赖数受预算约束。</summary>
     [Fact]
     public void 系统应用与宿主切片构造依赖符合预算且均为必选()
     {
@@ -1460,7 +1465,7 @@ public sealed class GodClassArchitectureTests
         });
     }
 
-    /// <summary>G-GOD-1：系统应用与宿主切片组件在装配扩展中按预期生命周期注册。</summary>
+    /// <summary> ：系统应用与宿主切片组件在装配扩展中按预期生命周期注册。</summary>
     [Fact]
     public void 系统应用与宿主切片组件注册与生命周期符合预期()
     {
@@ -1488,7 +1493,7 @@ public sealed class GodClassArchitectureTests
         }
     }
 
-    /// <summary>G-GOD-2：系统应用与宿主拆分源码不得出现服务定位调用。</summary>
+    /// <summary> ：系统应用与宿主拆分源码不得出现服务定位调用。</summary>
     [Fact]
     public void 系统应用与宿主切片拆分源码不得出现服务定位()
     {
@@ -1496,7 +1501,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(offenders.Count == 0, "系统应用与宿主切片出现服务定位：\n  " + string.Join("\n  ", offenders));
     }
 
-    /// <summary>G-GOD-3：系统应用与宿主切片旧上帝类实现已清除。</summary>
+    /// <summary> ：系统应用与宿主切片旧上帝类实现已清除。</summary>
     [Fact]
     public void 系统应用与宿主切片不得保留旧实现()
     {
@@ -1550,7 +1555,7 @@ public sealed class GodClassArchitectureTests
         Assert.True(CountEffectiveLines(["public sealed class X", "{", "    // 注释", "}"]) == 3);
     }
 
-    /// <summary>G-GOD-4：系统应用与宿主切片单类型有效代码行预算。</summary>
+    /// <summary> ：系统应用与宿主切片单类型有效代码行预算。</summary>
     [Fact]
     public void 系统应用与宿主切片单类型有效代码行不超过预算()
     {
@@ -1568,7 +1573,7 @@ public sealed class GodClassArchitectureTests
         }
     }
 
-    /// <summary>G-GOD-6：系统应用与宿主切片保留项与公开契约不变。</summary>
+    /// <summary> ：系统应用与宿主切片保留项与公开契约不变。</summary>
     [Fact]
     public void 系统应用与宿主切片保留项与公开契约不变()
     {

@@ -121,7 +121,7 @@ public sealed partial class AiChatController(
         {
             await foreach (var chunk in streamClient.ChatStreamAsync(body, ct))
             {
-                // 引用补帧走独立事件名（FR-E.1）；其余负载仍归 message
+                // 引用补帧走独立事件名；其余负载仍归 message
                 var eventName = chunk.Phase == "citations" ? "citations" : "message";
                 await sse.SendEventAsync(eventName, JsonSerializer.Serialize(chunk, serializerOptions));
             }

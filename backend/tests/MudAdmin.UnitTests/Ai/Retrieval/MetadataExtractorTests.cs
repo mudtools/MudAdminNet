@@ -18,7 +18,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>
-/// 索引期文档元数据抽取（FR-A5）：声明键过滤、枚举白名单、组合值拆分与失败降级。
+/// 索引期文档元数据抽取：声明键过滤、枚举白名单、组合值拆分与失败降级。
 /// </summary>
 public class MetadataExtractorTests
 {

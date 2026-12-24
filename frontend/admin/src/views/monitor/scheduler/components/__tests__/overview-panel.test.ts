@@ -61,7 +61,7 @@ describe('调度运行概览', () => {
 
     expect(api.jobOverview).toHaveBeenCalledWith(24);
     expect(wrapper.text()).toContain('窗口内尚无执行记录');
-    // 执行端运行态透传给页顶告警（PRD-13 F2）
+    // 执行端运行态透传给页顶告警
     expect(wrapper.emitted('workerStatus')).toEqual([['undetectable']]);
 
     const cards = wrapper.findAllComponents(Card);

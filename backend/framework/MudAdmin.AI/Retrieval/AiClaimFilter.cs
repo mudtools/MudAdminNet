@@ -14,7 +14,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
-/// 答案 Claim Filter（FR-E.3 / ALG-9）：逐句与本轮注入证据做相关性判定，低相关句改写为
+/// 答案 Claim Filter：逐句与本轮注入证据做相关性判定，低相关句改写为
 /// 「根据资料无法确认」；删除比例超过护栏时整答案回退。
 /// <para>
 /// <b>门控</b>：总开关 <c>Ai:Rag:ClaimFilterEnabled</c> 默认关闭，且需要库级开关

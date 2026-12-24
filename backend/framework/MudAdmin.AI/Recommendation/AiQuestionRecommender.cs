@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.AI.Recommendation;
 
 /// <summary>
-/// 推荐问题生成（docs/需求说明-05-AI.md FR-4）：
+/// 推荐问题生成（docs/需求说明-05-AI.md）：
 /// 主回答结束后用轻量提示词并行生成 3 条追问，独立超时（默认 2s），
 /// 失败/超时静默返回空集合；<b>不写 sys_ai_usage、不占配额、不进入对话历史</b>。
 /// <para>
@@ -179,7 +179,7 @@ public sealed partial class AiQuestionRecommender(
         }
 
         var value = candidate.Trim().Trim('"', '\'', '“', '”', '‘', '’', '-', '*', ' ');
-        value = Regex.Replace(value, @"^\d+[\.、:：\)]\s*", string.Empty);
+        value = QuestionTextPatterns.NumberPrefix().Replace(value, string.Empty);
         return value.Trim();
     }
 

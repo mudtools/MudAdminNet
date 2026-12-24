@@ -21,7 +21,7 @@ public class JobWorkerDiSmokeTests
         // 测试输出目录 backend/tests/MudAdmin.IntegrationTests/bin/Debug/{tfm} → backend 根
         var backendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         // 双 TFM 下从输出目录段（…/bin/Debug/{tfm}/）推导当前 TFM：
-        // testhost 进程的 AppContext.TargetFrameworkName 恒为宿主运行时版本，不能代表被测程序集（评审 Q1）
+        // testhost 进程的 AppContext.TargetFrameworkName 恒为宿主运行时版本，不能代表被测程序集（评审）
         var tfm = AppContext.BaseDirectory
             .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries)
             .LastOrDefault(static segment => segment.StartsWith("net", StringComparison.Ordinal)) ?? "net10.0";

@@ -127,7 +127,7 @@ defineExpose({ focus });
           <template v-else-if="streaming">生成中，可随时停止</template>
           <template v-else>Enter 发送，Shift+Enter 换行</template>
         </span>
-        <!-- 上下文用量：并入输入区底栏，不再单占消息区一行（PRD-08 §6.3） -->
+        <!-- 上下文用量：并入输入区底栏，不再单占消息区一行 -->
         <slot name="usage"></slot>
       </div>
       <div class="flex items-center gap-2">

@@ -30,8 +30,8 @@ public sealed partial class ChunkEnhancer(
     /// <summary>单块摘要字符上限；与 <c>AiKnowledgeChunk.MaxSummaryLength</c>（512）对齐，超长截断。</summary>
     private const int MaxSummaryChars = 512;
 
-    private static readonly Regex KeywordSeparators = new(@"[,，;；、\r\n]+", RegexOptions.Compiled);
-    private static readonly Regex QuestionNumberPrefix = new(@"^\d+[\.、:：\)]\s*", RegexOptions.Compiled);
+    private static readonly Regex KeywordSeparators = GetKeywordSeparators();
+    private static readonly Regex QuestionNumberPrefix = QuestionTextPatterns.NumberPrefix();
 
     public async Task<AiKnowledgeChunkEnhanceResult> EnhanceAsync(AiKnowledgeChunkEnhanceRequest request,
         CancellationToken ct = default)
@@ -329,4 +329,7 @@ Summarize a given piece of text content into ONE concise sentence.
         [LoggerMessage(Level = LogLevel.Warning, Message = "分块增强失败：index={Index}")]
         public static partial void LogChunkFailed(ILogger logger, int index, Exception exception);
     }
+
+    [GeneratedRegex(@"[,，;；、\r\n]+", RegexOptions.Compiled)]
+    private static partial Regex GetKeywordSeparators();
 }

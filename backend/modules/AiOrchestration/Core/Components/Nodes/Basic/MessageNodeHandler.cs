@@ -4,10 +4,10 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
-/// 消息节点：模板渲染 + 脱敏；terminal=true 时其输出即整轮回答（FR-A.7）。
+/// 消息节点：模板渲染 + 脱敏；terminal=true 时其输出即整轮回答。
 /// <para>
 /// grounding=true 时汇总上游检索节点的引用，交 <see cref="IAiCitationBinder"/> 回库校验可见性
-/// 并把 <c>[ID:n]</c> 重写为正式脚标 <c>[k]</c>（FR-G.2），保证 <c>[k] ⇔ citations[k-1]</c>。
+/// 并把 <c>[ID:n]</c> 重写为正式脚标 <c>[k]</c>，保证 <c>[k] ⇔ citations[k-1]</c>。
 /// </para>
 /// </summary>
 public sealed class MessageNodeHandler : IAiNodeHandler

@@ -8,7 +8,7 @@ namespace MudAdmin.AI.Tools;
 /// 白名单缺失（旧包无元数据）等同于「未声明任何变量」，一律不替换，避免未声明变量被服务端取值静默改写。
 /// 不支持条件 / 循环 / 表达式 / 资源引用内联——资源一律走 skill_read_resource 工具读取。
 /// </summary>
-public static class AiSkillParameterInjector
+public static partial class AiSkillParameterInjector
 {
     /// <summary>登录态用户昵称变量名。</summary>
     public const string UserNameVariable = "user_name";
@@ -19,8 +19,7 @@ public static class AiSkillParameterInjector
     /// <summary>当前日期变量名（YYYY-MM-DD，取自 TimeProvider）。</summary>
     public const string CurrentDateVariable = "current_date";
 
-    private static readonly Regex PlaceholderPattern = new(@"\{\{([^{}]+?)\}\}",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex PlaceholderPattern = GetPlaceholderPattern();
 
     /// <summary>
     /// 执行替换：返回替换后内容与未解析的变量名（去重、保持出现顺序）。
@@ -72,4 +71,7 @@ public static class AiSkillParameterInjector
 
         return (result, unresolved);
     }
+
+    [GeneratedRegex(@"\{\{([^{}]+?)\}\}", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetPlaceholderPattern();
 }

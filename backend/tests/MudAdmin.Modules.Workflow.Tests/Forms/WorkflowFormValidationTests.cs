@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// 字段校验规则（R3-05）：共享清单 validate 段锁定双端词表，
+/// 字段校验规则：共享清单 validate 段锁定双端词表，
 /// 双端用例集（docs/contracts/workflow-form-validation-cases.json）由前后端测试共同消费，
 /// 保证 required/pattern/min/max 的保存期白名单与运行期求值口径一致。
 /// </summary>

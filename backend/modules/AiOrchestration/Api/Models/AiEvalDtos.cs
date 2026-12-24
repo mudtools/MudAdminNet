@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Models;
 
 /// <summary>
-/// 评测集列表项（FR-F.4）：不含用例明细，列表页直接展示用例数。
+/// 评测集列表项：不含用例明细，列表页直接展示用例数。
 /// </summary>
 public sealed record AiEvalSetView(
     long Id,
@@ -41,7 +41,7 @@ public sealed record AiEvalSetCreateRequest(
 
 /// <summary>
 /// 单个评测策略入参：模型键必填；<paramref name="FreezeTools"/> 默认 true——冻结工具结果，
-/// 离线只读重放生产轨迹，禁止真实写动作（FR-F.5）。
+/// 离线只读重放生产轨迹，禁止真实写动作。
 /// </summary>
 public sealed record AiEvalStrategyRequest(string Label, string ModelKey, bool FreezeTools = true);
 

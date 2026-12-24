@@ -78,7 +78,7 @@ public sealed partial class KnowledgeChunker(
                 Log.QaUnsupportedFile(logger, request.FileName ?? string.Empty);
             }
         }
-        // B3 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
+        // 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
         if (text.Length <= options.TargetChars)
         {
             return Finalize(request, [WholeDocumentChunk(text)]);
@@ -183,7 +183,7 @@ public sealed partial class KnowledgeChunker(
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
             rag.ChunkTargetChars, rag.ChunkOverlapChars);
         var overlapTokens = rag.ChunkOverlapTokens;
-        // B4：库级百分比优先于全局默认，再优先于固定重叠值；限定 0–50，落到这里必然 ≤ 目标一半。
+        // 库级百分比优先于全局默认，再优先于固定重叠值；限定 0–50，落到这里必然 ≤ 目标一半。
         var effectivePercent = overlapPercent ?? rag.ChunkOverlappedPercent;
         if (effectivePercent is >= 0 and <= 50)
         {

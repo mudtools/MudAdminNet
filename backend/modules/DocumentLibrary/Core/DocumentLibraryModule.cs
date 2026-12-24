@@ -44,7 +44,7 @@ public static class DocumentLibraryModule
         // 原文下载能力端口：知识库侧判"导入文档的原文能否下载"，与文档中心下载同权
         services.RemoveAll<IDocumentDownloadAccessReader>();
         services.AddScoped<IDocumentDownloadAccessReader, DocumentDownloadAccessReader>();
-        // AI 文档草稿写入端口（M4 确认端点专用；复用既有生成命令）
+        // AI 文档草稿写入端口（确认端点专用 复用既有生成命令）
         services.AddScoped<IDocumentDraftWriter, DocumentDraftWriter>();
         return services;
     }

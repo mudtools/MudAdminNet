@@ -58,7 +58,7 @@ public sealed class AiRetrievalLedger
     public int SearchCallCount { get; private set; }
 
     /// <summary>
-    /// 登记一次检索命中：同 chunkId 复用编号，分数取较高者并同步刷新其正文（FR-3.3）。
+    /// 登记一次检索命中：同 chunkId 复用编号，分数取较高者并同步刷新其正文。
     /// </summary>
     public AiRetrievalLedgerEntry Register(AiChatCitation citation, string snippet, string content,
         int maxSnippetChars = DefaultMaxSnippetChars, int maxContentChars = DefaultMaxContentChars)
@@ -157,7 +157,7 @@ public sealed class AiRetrievalLedger
         lock (_gate)
         {
             _sameCallCounts.TryGetValue(callKey, out var count);
-            // 语义为「第 N 次拦截」：N=2 时第 1 次放行、第 2 次拦截（FR-4.1 / 附录 A）
+            // 语义为「第 N 次拦截」：N=2 时第 1 次放行、第 2 次拦截
             var allowed = Math.Max(0, maxSameCall - 1);
             if (count >= allowed)
             {
@@ -168,7 +168,7 @@ public sealed class AiRetrievalLedger
         }
     }
 
-    /// <summary>记一次检索调用（轮次预算口径），并按是否有新增命中推进停滞检测（FR-4.3）。</summary>
+    /// <summary>记一次检索调用（轮次预算口径），并按是否有新增命中推进停滞检测。</summary>
     public void CompleteSearchCall(bool hasNewHits)
     {
         lock (_gate)
@@ -179,7 +179,7 @@ public sealed class AiRetrievalLedger
     }
 
     /// <summary>
-    /// 锚定墙钟起点：首次检索调用开始时记录一次，供三维预算中的时间维度判定（FR-3.2）。
+    /// 锚定墙钟起点：首次检索调用开始时记录一次，供三维预算中的时间维度判定。
     /// </summary>
     public void MarkSearchStarted()
     {
@@ -232,7 +232,7 @@ public sealed class AiRetrievalLedger
         }
     }
 
-    /// <summary>存在未精读命中时消费一次「未读」提示（FR-4.2），避免每帧重复刷屏。</summary>
+    /// <summary>存在未精读命中时消费一次「未读」提示，避免每帧重复刷屏。</summary>
     public bool TryConsumeUnreadHint()
     {
         lock (_gate)
@@ -247,7 +247,7 @@ public sealed class AiRetrievalLedger
         }
     }
 
-    /// <summary>连续无新增命中达到阈值时消费一次「检索停滞」提示（FR-4.3）。</summary>
+    /// <summary>连续无新增命中达到阈值时消费一次「检索停滞」提示。</summary>
     public bool TryConsumeStallHint()
     {
         lock (_gate)

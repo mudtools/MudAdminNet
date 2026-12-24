@@ -10,10 +10,10 @@ namespace MudAdmin.Modules.Workflow.Domain;
 /// 生命周期：草稿(0) → 已发布(1) → 已失效(9)；表头只在"无发布版本"时可整表删除。
 /// 表由 FreeSql CodeFirst 按显式映射自动同步创建（warm-flow 上游标注为开发中的扩展表）。
 /// </summary>
-public class FlowForm : LogicalDeleteEntity, IAggregateRoot
+public partial class FlowForm : LogicalDeleteEntity, IAggregateRoot
 {
     /// <summary>表单编码合法字符（字母开头，字母/数字/下划线）</summary>
-    private static readonly Regex CodePattern = new("^[A-Za-z][A-Za-z0-9_]{0,39}$", RegexOptions.Compiled);
+    private static readonly Regex CodePattern = GetCodePattern();
 
     /// <summary>表单类型：内置表单（结构存 flow_form_version.form_content）</summary>
     public const int TypeInternal = 0;
@@ -152,6 +152,9 @@ public class FlowForm : LogicalDeleteEntity, IAggregateRoot
         FormPath = formType == TypeBusiness ? path : null;
         Ext = ext;
     }
+
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{0,39}$", RegexOptions.Compiled)]
+    private static partial Regex GetCodePattern();
 }
 
 /// <summary>表单判定规则（源 <c>FlowCons.FORM_CUSTOM_Y</c>：节点/定义的自定义表单标记）</summary>

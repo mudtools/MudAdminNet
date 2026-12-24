@@ -4,15 +4,14 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Application.System.AiAsset;
 
 /// <summary>按稳定 JSON Path 比较智能体配置；对象属性无序，数组作为整体值。</summary>
-public static class AiAgentConfigComparer
+public static partial class AiAgentConfigComparer
 {
-    private static readonly Regex IdentifierPattern = new("^[A-Za-z_$][A-Za-z0-9_$]*$", RegexOptions.Compiled);
+    private static readonly Regex IdentifierPattern = GetIdentifierPattern();
 
     /// <summary>节点取值序列化选项（camelCase + 忽略 null，与配置 JSON 口径一致）</summary>
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
@@ -204,4 +203,6 @@ public static class AiAgentConfigComparer
 
     private static JsonElement? ToElement(JsonNode? node)
         => node is null ? null : JsonSerializer.SerializeToElement(node, JsonOptions);
+    [GeneratedRegex("^[A-Za-z_$][A-Za-z0-9_$]*$", RegexOptions.Compiled)]
+    private static partial Regex GetIdentifierPattern();
 }

@@ -4,8 +4,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Domain.AI;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -32,11 +30,11 @@ public sealed record AiSkillResourceText(string Path, long Bytes, string Content
 /// </list>
 /// 只解释为「提示词指令包 + 只读资源引用」，不支持任意脚本执行。
 /// </summary>
-public static class AiSkillZipValidator
+public static partial class AiSkillZipValidator
 {
     private const int MaxSummaryChars = 200;
 
-    private static readonly Regex DrivePattern = new("^[A-Za-z]:", RegexOptions.Compiled);
+    private static readonly Regex DrivePattern = GetDrivePattern();
 
     private static readonly JsonSerializerOptions ManifestJsonOptions = JsonDefaults.Storage;
 
@@ -365,4 +363,7 @@ public static class AiSkillZipValidator
         }
         return firstLine.Length <= MaxSummaryChars ? firstLine : firstLine[..MaxSummaryChars] + "…";
     }
+
+    [GeneratedRegex("^[A-Za-z]:", RegexOptions.Compiled)]
+    private static partial Regex GetDrivePattern();
 }

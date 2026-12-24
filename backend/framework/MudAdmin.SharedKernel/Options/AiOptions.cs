@@ -539,7 +539,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>关键词/问题字段在关键词通道的权重（正文恒为 1，0~1）</summary>
     public double KeywordChannelWeight { get; set; } = 0.8;
 
-    /// <summary>句级引用归因总开关（ALG-5 / FR-E.1）：默认关闭；开启后答案按句与注入片段做向量比对并补候选 marker</summary>
+    /// <summary>句级引用归因总开关：默认关闭；开启后答案按句与注入片段做向量比对并补候选 marker</summary>
     public bool SentenceCitationEnabled { get; set; }
 
     /// <summary>句级归因仅对长度不超过该字符数的答案启用（默认 8000）</summary>
@@ -560,7 +560,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>阈值下限（0~1），下探到该值后停止放宽</summary>
     public double SentenceCitationMinThreshold { get; set; } = 0.3;
 
-    /// <summary>Claim Filter 总开关（FR-E.3 / ALG-9）：默认关闭；仅在智能体模式或库级开关开启时生效</summary>
+    /// <summary>Claim Filter 总开关：默认关闭；仅在智能体模式或库级开关开启时生效</summary>
     public bool ClaimFilterEnabled { get; set; }
 
     /// <summary>
@@ -593,7 +593,7 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public int ClaimTimeoutSeconds { get; set; } = 5;
 
     /// <summary>
-    /// Agentic 检索总开关（FR-D.6，默认关闭）：开启后由对话链路执行多轮「检索→阅读命中块→追问子查询」循环，
+    /// Agentic 检索总开关（默认关闭）：开启后由对话链路执行多轮「检索→阅读命中块→追问子查询」循环，
     /// 每轮复用同一可见性目标集合，候选与耗时计入预算并写入用量与 trace。
     /// </summary>
     public bool AgenticRetrievalEnabled { get; set; }

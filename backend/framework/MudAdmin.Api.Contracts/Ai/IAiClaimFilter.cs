@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// Claim Filter 请求（FR-E.3 / ALG-9）：完整答案 + 本轮实际注入片段。
+/// Claim Filter 请求：完整答案 + 本轮实际注入片段。
 /// <see cref="Evidence"/> 与交给 <see cref="IAiCitationBinder"/> 的集合同源，
 /// 判定与引用使用同一证据集合。
 /// </summary>
@@ -28,7 +28,7 @@ public sealed record AiClaimFilterResult(
 }
 
 /// <summary>
-/// 答案 Claim Filter 端口（ALG-9）：逐句与证据块做相关性判定，低相关句改写或删除。
+/// 答案 Claim Filter 端口：逐句与证据块做相关性判定，低相关句改写或删除。
 /// <para>
 /// 默认关闭；只在总开关开启且库级开关（或智能体模式）启用时执行。
 /// 失败一律返回原答案（不抛业务异常），仅调用方自身取消时随主流程终止。
@@ -40,7 +40,7 @@ public interface IAiClaimFilter
 }
 
 /// <summary>
-/// 知识模块对 Claim Filter 的库级门禁（FR-E.3）：按引用涉及的库解析是否启用。
+/// 知识模块对 Claim Filter 的库级门禁：按引用涉及的库解析是否启用。
 /// 实现放在 AIKnowledge 模块（需要读库级配置），框架侧只依赖本端口。
 /// </summary>
 public interface IAiKnowledgeClaimFilterScope

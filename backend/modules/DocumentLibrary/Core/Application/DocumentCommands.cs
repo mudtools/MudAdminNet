@@ -58,7 +58,7 @@ public sealed record RemoveDocumentFavoriteCommand(long DocumentId) : ICommand<b
 /// <summary>
 /// 读取文档内容（预览/下载/AI 读取共用）：
 /// <see cref="AuditAction"/> 为空时按 <see cref="Download"/> 推导 Preview/Download；
-/// AI 读取传 <c>AiRead</c>，不新增平行的读取 Handler（docs/需求说明-05-AI.md F2）。
+/// AI 读取传 <c>AiRead</c>，不新增平行的读取 Handler（docs/需求说明-05-AI.md）。
 /// </summary>
 public sealed record ReadDocumentContentCommand(long DocumentId, bool Download, string? Ip, string? UserAgent,
     bool IncludeDeleted = false, string? AuditAction = null)

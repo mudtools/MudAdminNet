@@ -28,7 +28,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
-/// <summary>槽位提供器：命中/缺失/异常/熔断/缓存（T1）。</summary>
+/// <summary>槽位提供器：命中/缺失/异常/熔断/缓存。</summary>
 public sealed class AiPromptSlotProviderTests
 {
     private static AiPromptSlotProvider Build(ISysAiPromptRepository repository, bool enabled = true,

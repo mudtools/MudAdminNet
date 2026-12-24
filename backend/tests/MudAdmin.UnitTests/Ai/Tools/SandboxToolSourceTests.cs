@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// <c>execute_code</c> 工具源（FR-C）：授权页占位、快照裁剪、provider/总闸门禁、
+/// <c>execute_code</c> 工具源：授权页占位、快照裁剪、provider/总闸门禁、
 /// 执行结果脱敏与不可信声明。沙箱以 NSubstitute 代替，不启动真实进程。
 /// </summary>
 public sealed class SandboxToolSourceTests

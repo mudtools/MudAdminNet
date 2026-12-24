@@ -8,7 +8,7 @@ using MudAdmin.Modules.Workflow.Domain;
 namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
-/// 按业务单号精确匹配当前用户待办（T4 候选）：
+/// 按业务单号精确匹配当前用户待办（候选）：
 /// 复用待办分页的可见性口径（实例数据范围 + 本人办理人 + 运行态），只投影候选摘要。
 /// </summary>
 public sealed class GetWorkflowPendingTaskCandidatesQueryHandler(

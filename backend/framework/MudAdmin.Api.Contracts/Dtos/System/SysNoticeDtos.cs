@@ -171,7 +171,7 @@ public class SysOperLogVo
     public string? Target => string.IsNullOrEmpty(TargetType) ? TargetId
         : string.IsNullOrEmpty(TargetId) ? TargetType : $"{TargetType}:{TargetId}";
 
-    /// <summary>W3C 追踪 ID（与 Serilog/OTLP 同源）</summary>
+    /// <summary>C 追踪 ID（与 Serilog/OTLP 同源）</summary>
     [ExcelColumn("追踪ID", Order = 18)]
     public string? TraceId { get; set; }
 }

@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
-/// 只读 SQL 查询工具来源（FR-D.2）：<c>query_sql(dataSourceId, sql)</c>。
+/// 只读 SQL 查询工具来源：<c>query_sql(dataSourceId, sql)</c>。
 /// <para>
 /// 授权页恒定登记占位描述符，保证即使尚未配置数据源也可被角色授权；运行期只做参数与可用性校验，
 /// SELECT-only、凭证、只读标记与 SSRF 公网判定由 <see cref="IAiSqlQueryService"/> 强制。

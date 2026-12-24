@@ -406,7 +406,7 @@ watch(
                   <div class="text-xs whitespace-pre-wrap">
                     {{ record.content.slice((record.prefixText ?? '').length) }}
                   </div>
-                  <!-- BUG-01：纯图形/空表区域没有正文，语义只来自视觉描述；
+                  <!--  ：纯图形/空表区域没有正文，语义只来自视觉描述；
                      独立斜体样式 + 明示标签，避免被误读为原文（PRD-25 §4.1.4） -->
                   <div
                     v-if="record.semanticDescription"

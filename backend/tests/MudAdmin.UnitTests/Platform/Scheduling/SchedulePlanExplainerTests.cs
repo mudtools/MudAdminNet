@@ -6,7 +6,7 @@ using MudAdmin.Platform.Scheduling.Execution;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 触发计划解释器（GAP-6）：未来触发时刻换算、条数收敛与非法表达式降级。
+/// 触发计划解释器：未来触发时刻换算、条数收敛与非法表达式降级。
 /// </summary>
 public sealed class SchedulePlanExplainerTests
 {

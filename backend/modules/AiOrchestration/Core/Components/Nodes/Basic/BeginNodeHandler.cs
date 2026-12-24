@@ -7,7 +7,7 @@ namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
 /// 入口节点：把本轮 query / 附件 / 用户上下文注入画布 sys 命名空间，
-/// 供下游模板与条件以 <c>sys.query</c>、<c>sys.userId</c> 等引用（FR-A.2）。
+/// 供下游模板与条件以 <c>sys.query</c>、<c>sys.userId</c> 等引用。
 /// </summary>
 public sealed class BeginNodeHandler : IAiNodeHandler
 {

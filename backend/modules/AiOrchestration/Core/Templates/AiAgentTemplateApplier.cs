@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Serialization;
 namespace MudAdmin.Modules.AiOrchestration.Templates;
 
 /// <summary>
-/// 「从模板创建」套用映射（FR-E.3/E.4）：把种子声明的模板复制为草稿入参，模板与用户草稿彻底解耦。
+/// 「从模板创建」套用映射：把种子声明的模板复制为草稿入参，模板与用户草稿彻底解耦。
 /// <para>
 /// 本类型只做纯映射，不落库、不调用草稿命令——模块受分层约束不得引用 <c>MudAdmin.Application</c>，
 /// 前端拿到 <see cref="SysAiAgentDraftBo"/> 后仍走既有 <c>POST ai/agent/draft</c> 唯一写入入口。

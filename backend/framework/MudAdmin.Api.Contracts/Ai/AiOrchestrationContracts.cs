@@ -118,7 +118,7 @@ public static class AiWorkflowRunStatuses
 
 /// <summary>
 /// 编排运行来源：<c>chat</c> 交互对话（经 <c>AiChatTurnService</c> 分流），
-/// <c>automation</c> 自动运行（S1 只承载 chat；常量先于 Job 落定为契约）。
+/// <c>automation</c> 自动运行（只承载 chat 常量先于 Job 落定为契约）。
 /// </summary>
 public static class AiWorkflowRunSources
 {
@@ -188,7 +188,7 @@ public sealed record AiWorkflowVariable(string Type = "string", JsonElement? Val
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiWorkflowLayoutItem(int X = 0, int Y = 0);
 
-/// <summary>组件描述符：前端调色板、参数表单与后端编译参数校验的单一事实来源（FR-A.11）。</summary>
+/// <summary>组件描述符：前端调色板、参数表单与后端编译参数校验的单一事实来源。</summary>
 public sealed record AiNodeComponentDescriptor(
     string Type,
     string DisplayName,
@@ -231,7 +231,7 @@ public sealed record AiWorkflowRunSummary(
     DateTime? FinishedAt,
     string? ErrorCode);
 
-/// <summary>挂起快照：断线重连按 runId 拉取后重渲染待办卡片，禁止依赖本地内存态（FR-B.2）。</summary>
+/// <summary>挂起快照：断线重连按 runId 拉取后重渲染待办卡片，禁止依赖本地内存态。</summary>
 public sealed record AiOrchestrationPendingSnapshot(
     long RunId,
     string RunKey,
@@ -242,14 +242,14 @@ public sealed record AiOrchestrationPendingSnapshot(
     AiPendingAction? PendingAction,
     IReadOnlyList<string> RequiredFields);
 
-/// <summary>恢复提交：注入用户填写内容或审批结论，按幂等键推进一次（FR-B.3）。</summary>
+/// <summary>恢复提交：注入用户填写内容或审批结论，按幂等键推进一次。</summary>
 public sealed record AiOrchestrationResumeRequest(string RunKey, JsonElement Payload);
 
 /// <summary>恢复结果：<paramref name="Advanced"/> 为 false 表示 CAS/租约未获取到执行权（并发重复提交）。</summary>
 public sealed record AiOrchestrationResumeResult(bool Advanced, long RunId, string Status, string? ErrorCode = null);
 
 /// <summary>
-/// 已装配的 graph 运行上下文（FR-B.3/S1-g）：由 <c>MudAdmin.AI</c> 在分流点一次性解析
+/// 已装配的 graph 运行上下文：由 <c>MudAdmin.AI</c> 在分流点一次性解析
 /// （发布快照 + 会话历史 + 附件引用 + 节点端口），模块不得二次查询会话存储或智能体存储。
 /// <para>
 /// <paramref name="ModelKey"/> 为解析出的默认模型键，节点级覆盖仍以节点参数为准；
@@ -288,7 +288,7 @@ public sealed record AiOrchestrationRunBinding(
     string Source);
 
 /// <summary>
-/// 编排运行上下文装配端口（FR-B）：由 <c>MudAdmin.AI</c> 实现并注册，
+/// 编排运行上下文装配端口：由 <c>MudAdmin.AI</c> 实现并注册，
 /// <c>modules/AiOrchestration</c> 只依赖接口——首次分流与挂起续跑共用同一装配口径。
 /// </summary>
 public interface IAiOrchestrationRunContextProvider
@@ -315,7 +315,7 @@ public sealed record AiAgentTemplateDto(
     bool IsDemo = false);
 
 /// <summary>
-/// 「从模板创建」套用请求（FR-E.3）：只覆盖资产展示字段与知识库选择。
+/// 「从模板创建」套用请求：只覆盖资产展示字段与知识库选择。
 /// 编排 DSL 始终取自模板；<paramref name="KnowledgeIds"/> 非空时替换 Retrieval 节点参数中的占位知识库 ID，
 /// 并作为草稿的知识引用入参；服务端不直接落库，返回既有 <c>POST ai/agent/draft</c> 的预填载荷。
 /// </summary>

@@ -13,7 +13,7 @@ public sealed class HttpClientInfoAccessor(IHttpContextAccessor accessor) : ICli
             var connection = accessor.HttpContext?.Connection;
             // 真实客户端 IP 唯一来源是 Connection.RemoteIpAddress：
             // 反向代理场景由 ForwardedHeaders 中间件（Web:KnownProxies）在管道最前还原，
-            // 业务代码禁止手动解析 X-Forwarded-For（客户端可伪造，docs/需求说明-02-组织机构权限架构.md P0）。
+            // 业务代码禁止手动解析 X-Forwarded-For（客户端可伪造 docs/需求说明-02-组织机构权限架构.md）。
             return connection?.RemoteIpAddress?.ToString();
         }
     }

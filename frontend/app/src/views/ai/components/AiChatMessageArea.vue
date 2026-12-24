@@ -23,7 +23,7 @@ const props = defineProps<{
   attachmentUrl: (ossId: string) => string | undefined;
   canSaveDocument: boolean;
   debugSampling?: boolean;
-  /** 本轮生效采样参数（FR-5.3，仅「参数调试」开启时随最后一轮详情展示） */
+  /** 本轮生效采样参数（仅「参数调试」开启时随最后一轮详情展示） */
   effectiveParameters?: AiAgentModelParameters | null;
   inKnowledgeScope: boolean;
   knowledgeScopeName: string;
@@ -65,7 +65,7 @@ function openCitationByIndex(bubble: AiChatBubble, index: number) {
   if (citation) emit('openCitation', citation);
 }
 
-/** 角标可访问名称（FR-9.1）：编号 + 文件名；文件名缺失时只保留编号 */
+/** 角标可访问名称：编号 + 文件名；文件名缺失时只保留编号 */
 function citationLabelFor(bubble: AiChatBubble, index: number) {
   const citation = resolveCitation(bubble.citations, index);
   return citation?.fileName
@@ -73,12 +73,12 @@ function citationLabelFor(bubble: AiChatBubble, index: number) {
     : t('pages.app.ai.citation.labelWithoutFile', { index });
 }
 
-/** FR-8.4：空片段不生成可点击来源（后端已过滤，这里前端兜底） */
+/**  ：空片段不生成可点击来源（后端已过滤，这里前端兜底） */
 function visibleCitations(citations?: null | readonly AiChatCitation[]) {
   return (citations ?? []).filter((item) => item.snippet.trim().length > 0);
 }
 
-/* ---------------- 气泡可见性（FR-1 / FR-4） ---------------- */
+/* ---------------- 气泡可见性 ---------------- */
 
 function isLastMessage(bubble: AiChatBubble) {
   return props.messages.at(-1)?.id === bubble.id;
@@ -114,7 +114,7 @@ function showStreamingCopy(bubble: AiChatBubble) {
   return props.streaming && isLastMessage(bubble);
 }
 
-/* ---------------- 元信息与消息详情（FR-5） ---------------- */
+/* ---------------- 元信息与消息详情 ---------------- */
 
 const {
   detailRowsOf,
@@ -130,7 +130,7 @@ const {
   resolveModelName: () => props.resolveModelName,
 });
 
-/* ---------------- 弹层焦点回归（FR-9.2） ---------------- */
+/* ---------------- 弹层焦点回归 ---------------- */
 
 /**
  * 各气泡的触发按钮元素（按「气泡 + 角色」区分）：浮层关闭后把焦点还给它。
@@ -342,7 +342,7 @@ defineExpose({ isNearBottom, scrollToBottom });
       </p>
       <p v-if="bubble.error" class="ai-bubble__error">{{ bubble.error }}</p>
 
-      <!-- 操作区常驻（FR-1/FR-3/FR-4）：赞/踩仅助手且有 seq；复制始终可达 -->
+      <!-- 操作区常驻：赞/踩仅助手且有 seq；复制始终可达 -->
       <AiBubbleActions
         v-if="
           showUserActions(bubble) ||
@@ -369,7 +369,7 @@ defineExpose({ isNearBottom, scrollToBottom });
         @update:edit-draft="editDraft = $event"
       />
 
-      <!-- 元信息常驻（FR-5）：点击打开消息详情 -->
+      <!-- 元信息常驻：点击打开消息详情 -->
       <div
         v-if="bubble.role === 'assistant' && hasMetaOf(bubble)"
         class="ai-bubble__meta-row"

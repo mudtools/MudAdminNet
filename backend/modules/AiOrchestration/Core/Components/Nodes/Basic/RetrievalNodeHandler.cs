@@ -7,15 +7,15 @@ namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
 /// 检索节点：直接消费既有混合检索管线（不引入第二套检索实现），
-/// 命中片段拼接为内容，引用透传供下游 grounding/模板引用（FR-C.1）。
+/// 命中片段拼接为内容，引用透传供下游 grounding/模板引用。
 /// <para>
-/// 引用上下文预算（FR-G.2）：节点参数 <c>citationTokenBudget</c> 缺省 30k，按 token→字符同量级换算
+/// 引用上下文预算：节点参数 <c>citationTokenBudget</c> 缺省 30k，按 token→字符同量级换算
 /// 放大 <c>MaxContextChars</c>，保证放大预算后字符上限不会先于 token 上限裁剪。
 /// </para>
 /// </summary>
 public sealed class RetrievalNodeHandler : IAiNodeHandler
 {
-    /// <summary>graph 检索节点默认引用上下文 token 预算（FR-G.2）。</summary>
+    /// <summary>graph 检索节点默认引用上下文 token 预算。</summary>
     public const int DefaultCitationTokenBudget = 30_000;
 
     /// <summary>token→字符换算系数：与节点输入估算口径同量级（字符数/4≈token）。</summary>

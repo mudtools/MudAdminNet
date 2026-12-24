@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// P4 干预与超时回归用例：强制跳转白名单、已结束实例复活、任务超时（提前提醒 / 自动通过 /
+/// 干预与超时回归用例：强制跳转白名单、已结束实例复活、任务超时（提前提醒 / 自动通过 /
 /// 转办 / 转办失败走审批人兜底 / 挂起）与实例 definition_version 快照。
 /// </summary>
 public sealed partial class FlowEngineSqliteTests

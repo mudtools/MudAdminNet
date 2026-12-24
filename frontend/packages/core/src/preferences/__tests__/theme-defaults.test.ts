@@ -154,7 +154,7 @@ function findThemeOverrides(source: string) {
 
 /**
  * 主题种子色的唯一真相源是 `defaultPreferences`（取自 `brandTokens`）。
- * 应用侧只允许覆盖产品差异字段，不得重复声明种子色/圆角（见 D6 / 方案 §3.2）。
+ * 应用侧只允许覆盖产品差异字段，不得重复声明种子色/圆角。
  */
 describe('defaultPreferences.theme', () => {
   it('种子色与品牌令牌一致', () => {

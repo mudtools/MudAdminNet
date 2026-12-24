@@ -17,7 +17,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>
-/// 只读 SQL 查询实现（FR-D.2）：解析管理端配置的数据源，做 SELECT-only 词法校验、SSRF 公网校验，
+/// 只读 SQL 查询实现：解析管理端配置的数据源，做 SELECT-only 词法校验、SSRF 公网校验，
 /// 再以独立 FreeSql 实例执行并截断结果。数据库账号自身的只读权限是第二道防线。
 /// 查询类故障统一落入契约的 <see cref="AiSqlQueryResult.Error"/>，仅调用方取消时向上抛。
 /// </summary>

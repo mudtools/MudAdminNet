@@ -1,7 +1,7 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 回放端口包装（FR-F.3①②、FR-F.5）：为确定性重放/离线评测提供模型替换与工具结果注入，不改变节点语义。
+/// 回放端口包装（①②）：为确定性重放/离线评测提供模型替换与工具结果注入，不改变节点语义。
 /// <para>
 /// 冻结的工具结果按「节点 id → 生产轨迹输出正文」注入，命中即不触达真实工具；
 /// <paramref name="offlineTools"/> 为 true 时未命中的工具调用一律返回
@@ -26,7 +26,7 @@ public static class AiReplayPorts
 
     /// <summary>
     /// 包装端口：<paramref name="offlineTools"/> 为 true 时未命中冻结表的工具调用返回
-    /// <see cref="FrozenToolSkipContent"/>，不再透传真实工具（FR-F.5 离线只读）。
+    /// <see cref="FrozenToolSkipContent"/>，不再透传真实工具（离线只读）。
     /// </summary>
     public static AiNodePorts Wrap(AiNodePorts ports, string? modelKeyOverride,
         IReadOnlyDictionary<string, string>? toolResultsByNodeId, bool offlineTools)
@@ -86,7 +86,7 @@ public static class AiReplayPorts
                 return Task.FromResult(new AiToolInvokeResult(injected));
             }
 
-            // 离线模式：未注入即视为被跳过的写/对外动作，返回稳定占位而不触达真实工具（FR-F.5）
+            // 离线模式：未注入即视为被跳过的写/对外动作，返回稳定占位而不触达真实工具
             return offlineTools
                 ? Task.FromResult(new AiToolInvokeResult(FrozenToolSkipContent))
                 : inner.InvokeAsync(request, ct);

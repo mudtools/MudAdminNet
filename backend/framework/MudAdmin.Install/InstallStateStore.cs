@@ -290,7 +290,7 @@ public sealed class InstallStateStore : IInstallStateReader, IDisposable
     }
 }
 
-/// <summary>安装步骤定义（顺序与 PRD FR-06 一致）。</summary>
+/// <summary>安装步骤定义（顺序与 一致）。</summary>
 public static class InstallSteps
 {
     public const string Validate = "validate";

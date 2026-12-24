@@ -3,7 +3,7 @@ using MudAdmin.Documents.Extraction;
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
-/// PDF 乱码检测（FR-A3）：字符级、文本级与子集字体编码三类判定。
+/// PDF 乱码检测：字符级、文本级与子集字体编码三类判定。
 /// </summary>
 public class PdfGarbledTextDetectorTests
 {

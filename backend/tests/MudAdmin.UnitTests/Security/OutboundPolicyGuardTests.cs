@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.UnitTests.Security;
 
 /// <summary>
-/// 出站策略唯一执行点（docs/需求说明-01-系统基础设施.md FR-2.5）：
+/// 出站策略唯一执行点（docs/需求说明-01-系统基础设施.md）：
 /// 三态语义、白名单匹配（<c>*.example.com</c> 只匹配子域）、以及"Disallowed 不发起 DNS 解析"。
 /// </summary>
 public sealed class OutboundPolicyGuardTests

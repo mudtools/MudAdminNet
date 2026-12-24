@@ -10,7 +10,7 @@ import {
 
 import { CHAT_MENU_LABELS } from './chat-message-menu';
 
-/** 更多菜单（FR-4）：只渲染条目，选择后交给父级执行动作并关闭面板 */
+/** 更多菜单：只渲染条目，选择后交给父级执行动作并关闭面板 */
 defineProps<{ entries: ChatMenuEntry[] }>();
 
 const emit = defineEmits<{ select: [entry: ChatMenuEntry] }>();

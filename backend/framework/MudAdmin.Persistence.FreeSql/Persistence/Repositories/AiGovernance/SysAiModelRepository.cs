@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// AI 模型仓储实现（sys_ai_model；逻辑删除由 del_flag 全局过滤器承载）。
 /// <para>
 /// 更新必须走实体路径（<c>SetSource</c>）：<c>[EncryptField]</c> 的列加密挂在 <c>Aop.AuditValue</c> 上，
-/// 逐列 <c>Set(列, 值)</c> 不会触发加密，密钥会以明文落库（docs/需求说明-05-AI.md R5）。
+/// 逐列 <c>Set(列, 值)</c> 不会触发加密，密钥会以明文落库（docs/需求说明-05-AI.md）。
 /// </para>
 /// </summary>
 public sealed class SysAiModelRepository(IFreeSql fsql) : ISysAiModelRepository

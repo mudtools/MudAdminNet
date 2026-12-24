@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// 轮级提案槽位（FR-6.5「单轮最多 1 个提案」）：互斥占用、失败归还、跨轮清零与一次性下发。
+/// 轮级提案槽位（「单轮最多 1 个提案」）：互斥占用、失败归还、跨轮清零与一次性下发。
 /// </summary>
 public sealed class AiToolProposalStateTests
 {

@@ -3,8 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Api.Contracts.Ai;
-
 namespace MudAdmin.AI.Tools;
 
 /// <summary>
@@ -15,7 +13,7 @@ namespace MudAdmin.AI.Tools;
 /// 同时把正文中形如边界的序列中和为中性文本，避免相似文本误导模型（防注入）。
 /// </para>
 /// </summary>
-public static class AiSkillToolBuilder
+public static partial class AiSkillToolBuilder
 {
     /// <summary>注入内容起始边界前缀（完整形式：<c>&lt;&lt;&lt;技能指令开始:{nonce}&gt;&gt;&gt;</c>）</summary>
     public const string StartMarkerPrefix = "<<<技能指令开始";
@@ -32,17 +30,14 @@ public static class AiSkillToolBuilder
     private const string ToolNamePrefix = "skill_";
 
     /// <summary>正文中任何形如边界（不论 nonce/后缀）的序列都会被中和。</summary>
-    private static readonly Regex BoundaryMarkerPattern = new(
-        "<<<技能指令(?:开始|结束)[^>]*>>>",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex BoundaryMarkerPattern = GetBoundaryMarkerPattern();
 
     /// <summary>读取真实结束边界：<c>&lt;&lt;&lt;技能指令结束:{nonce}&gt;&gt;&gt;</c>。</summary>
     private static readonly Regex EndBoundaryPattern = new(
         Regex.Escape(EndMarkerPrefix) + @":[A-Za-z0-9_-]+>>>",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    private static readonly Regex UnsafeToolNameChars = new(
-        "[^a-zA-Z0-9_-]", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex UnsafeToolNameChars = GetUnsafeToolNameChars();
 
     /// <summary>
     /// 构建技能工具名：满足 <c>^[a-zA-Z0-9_-]{1,64}$</c>。
@@ -206,4 +201,9 @@ public static class AiSkillToolBuilder
         var firstLine = text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)[0];
         return firstLine.Length <= 80 ? firstLine : firstLine[..80] + "…";
     }
+
+    [GeneratedRegex("<<<技能指令(?:开始|结束)[^>]*>>>", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetBoundaryMarkerPattern();
+    [GeneratedRegex("[^a-zA-Z0-9_-]", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetUnsafeToolNameChars();
 }

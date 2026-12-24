@@ -9,14 +9,14 @@ using NPOI.XWPF.UserModel;
 namespace MudAdmin.Documents.Generation;
 
 /// <summary>
-/// docx 生成（受控生成流程专用，docs/需求说明-05-AI.md M3）：
+/// docx 生成（受控生成流程专用 docs/需求说明-05-AI.md）：
 /// NPOI <see cref="XWPFDocument"/> 写标题、段落、无序/有序列表、表格、代码块与粗斜体（Markdown 子集）。
 /// <para>
 /// 只写文本，不解析宏/公式，不读取用户环境字体；统一声明东亚字体，避免容器缺字体导致版面漂移。
-/// xlsx 不走本端口：复用既有 <c>IExcelExporter.ExportSheetsAsync</c>，避免第二套导出实现（F5）。
+/// xlsx 不走本端口：复用既有 <c>IExcelExporter.ExportSheetsAsync</c>，避免第二套导出实现。
 /// </para>
 /// </summary>
-public sealed class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
+public sealed partial class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
 {
     /// <summary>正文字体（东亚字体统一声明，不依赖系统字体渲染）</summary>
     private const string BodyFont = "微软雅黑";
@@ -27,9 +27,9 @@ public sealed class OfficeDocumentDocxGenerator : IDocumentDocxGenerator
     private const int MaxMarkdownChars = 200_000;
     private const int MaxTitleChars = 100;
 
-    private static readonly Regex HeadingPattern = new(@"^(#{1,6})\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex OrderedItemPattern = new(@"^(\d+)\.\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex InlinePattern = new(@"(\*\*.+?\*\*|\*.+?\*)", RegexOptions.Compiled);
+    private static readonly Regex HeadingPattern = DocxMarkdownPatterns.Heading();
+    private static readonly Regex OrderedItemPattern = DocxMarkdownPatterns.OrderedItem();
+    private static readonly Regex InlinePattern = DocxMarkdownPatterns.Inline();
 
     /// <inheritdoc />
     public DocumentGenerateResult Generate(DocumentDocxRequest request)

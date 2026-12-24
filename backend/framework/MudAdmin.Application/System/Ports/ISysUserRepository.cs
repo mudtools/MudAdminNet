@@ -31,7 +31,7 @@ public interface ISysUserRepository
     Task<bool> ExistsByUserNameAsync(string userName, long? excludeId = null, CancellationToken ct = default);
 
     /// <summary>
-    /// 物理删除同名墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_user_user_name_del_flag 的插入前清理；
+    /// 物理删除同名墓碑行（del_flag='1'，唯一索引 uk_sys_user_user_name_del_flag 的插入前清理；
     /// 墓碑行本为已删数据，操作日志另有留存）
     /// </summary>
     Task<int> PurgeDeletedAsync(string userName, CancellationToken ct = default);

@@ -241,7 +241,7 @@ public sealed class DocumentTextExtractorOcrLadderTests
             foreach (var page in pages.Where(page => page > 0).Distinct().Order())
             {
                 RenderCounts[page] = RenderCounts.GetValueOrDefault(page) + 1;
-                // A4 @150DPI：595.28×841.89pt → 1240×1754px
+                // @150DPI：595.28×841.89pt → 1240×1754px
                 yield return new DocumentPageImage(page, "image/png", Image, 1240, 1754, 595.28, 841.89);
             }
         }

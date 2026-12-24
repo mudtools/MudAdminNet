@@ -15,7 +15,7 @@ internal static class AiTurnChunkMapper
         int? outputTokens = null, int? durationMs = null)
         => new(plan.Preparation.SessionId, delta, done, plan.Model.ModelKey,
             plan.DegradedFrom, phase, phaseText,
-            // 引用只随终态帧下发：绑定裁决发生在流结束之后（F5.1），
+            // 引用只随终态帧下发：绑定裁决发生在流结束之后，
             // 中间帧携带的只是「注入的检索片段」，并非最终被引用的集合。
             citations ?? (done && plan.Preparation.Citations.Count > 0 ? plan.Preparation.Citations : null),
             plan.Preparation.Agent.AgentId, plan.Preparation.Agent.AgentVersionId,

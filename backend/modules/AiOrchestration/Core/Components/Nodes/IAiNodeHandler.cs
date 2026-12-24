@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes;
 
 /// <summary>
-/// 节点处理器（FR-B.2）：按组件类型消费 <see cref="AiNodeExecutionContext"/>，
+/// 节点处理器：按组件类型消费 <see cref="AiNodeExecutionContext"/>，
 /// 返回归一化执行数据。处理器不得接触调度器内部结构，也不得直接落库。
 /// </summary>
 public interface IAiNodeHandler

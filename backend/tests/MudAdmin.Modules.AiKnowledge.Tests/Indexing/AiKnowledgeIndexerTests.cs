@@ -97,7 +97,7 @@ public sealed class AiKnowledgeIndexerTests
         // 成功路径的诊断不带 OCR 失败分类，避免把上一代/无关失败写进失败筛选字段。
         Assert.NotNull(completed.Diagnostics);
         Assert.Equal(DocumentOcrFailureKind.None, completed.Diagnostics!.OcrFailureKind);
-        // 2 个分段 + 1 次文件名加权向量（PRD F2.4，默认 w=0.1）。
+        // 2 个分段 + 1 次文件名加权向量（默认 w=0.1）。
         await _embeddingClient.Received(3).EmbedAsync(ModelKey,
             Arg.Is<IReadOnlyList<string>>(texts => texts.Count == 1), Arg.Any<AiUsageContext?>(),
             Arg.Any<CancellationToken>());

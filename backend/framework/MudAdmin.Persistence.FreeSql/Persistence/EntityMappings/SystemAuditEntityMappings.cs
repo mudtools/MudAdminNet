@@ -81,7 +81,7 @@ public sealed class SystemAuditEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.StartTime).Name("start_time").IsNullable(true).Position(9);
             a.Property(p => p.StopTime).Name("stop_time").IsNullable(true).Position(10);
             a.Property(p => p.CostTime).Name("cost_time").IsNullable(false).Position(11);
-            // misfire 结构化增强（GAP-3）：原因码 / 进程内累计次数 / 最近时间，执行日志行留空
+            // misfire 结构化增强：原因码 / 进程内累计次数 / 最近时间，执行日志行留空
             a.Property(p => p.MisfireReasonCode).Name("misfire_reason_code").IsNullable(true).StringLength(32).Position(13);
             a.Property(p => p.MisfireCount).Name("misfire_count").IsNullable(true).Position(14);
             a.Property(p => p.LastMisfireTime).Name("last_misfire_time").IsNullable(true).Position(15);

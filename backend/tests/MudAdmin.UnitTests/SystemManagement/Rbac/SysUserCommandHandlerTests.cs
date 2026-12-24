@@ -423,7 +423,7 @@ public class SysUserCommandHandlerTests
         verifier.DidNotReceiveWithAnyArgs().Verify(default!, default!);
     }
 
-    // ── 密码链路补强（W2/A2）──────────────────────────────
+    // ── 密码链路补强──────────────────────────────
 
     [Fact]
     public async Task 新增用户不传密码应回退初始密码哈希落库()

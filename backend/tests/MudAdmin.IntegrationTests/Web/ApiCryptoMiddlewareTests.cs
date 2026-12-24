@@ -341,7 +341,8 @@ public class ApiCryptoMiddlewareTests
     {
         const string plain = "{\"userName\":\"admin\"}";
         var options = DevOptions();
-        var aesKey = GenerateAesKey();
+        // 固定密钥：ECB 密文固定后 CBC 误判路径也是确定的，避免随机密钥下 CBC 恰好解出合法填充导致用例偶发失败
+        const string aesKey = "0123456789abcdef01234567";
         var middleware = BuildMiddleware(options);
         var context = NewContext("POST", options, new ApiEncryptAttribute(),
             Encoding.UTF8.GetBytes(AesEncryptEcb(plain, aesKey)),

@@ -75,7 +75,7 @@ export enum AiApiPath {
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
   QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
-  /** M4 提议 + 确认：工具动作确认/取消 */
+  /** 提议 + 确认：工具动作确认/取消 */
   ToolAction = '/ai/tool/action',
 }
 
@@ -110,7 +110,7 @@ export interface AiApi {
   generateDocument(payload: AiDocumentGeneratePayload): Promise<number>;
   /** 确认 AI 提案：返回执行结果（文档提案的 billCode 为文档 id）；已处理/过期/越权会报可读错误。 */
   confirmToolAction(actionId: AiChatId): Promise<AiToolActionResult>;
-  /** 取消文档提案（M4）：仅 Pending 可取消，已取消视为成功。 */
+  /** 取消文档提案：仅 Pending 可取消，已取消视为成功。 */
   cancelToolAction(actionId: AiChatId): Promise<boolean>;
   listSessions(
     pageNum?: number,

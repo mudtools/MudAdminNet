@@ -33,7 +33,7 @@ internal static class ParentChildChunker
 
         var result = new List<TextChunk>();
         var parentOrdinal = 0;
-        // 纯标题区域只入标题栈（R12）：标题行作为紧随其后的父/子块固定前缀，
+        // 纯标题区域只入标题栈：标题行作为紧随其后的父/子块固定前缀，
         // 既不产出"只有标题"的碎片块，也不把标题文字丢掉。
         var pendingHeadings = new List<string>();
         var pendingOnly = new List<SectionRegion>();

@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
-/// AI 每日额度原子预留（docs/需求说明-05-AI.md FR-7）：
+/// AI 每日额度原子预留（docs/需求说明-05-AI.md）：
 /// 以 Redis <c>INCR</c>/<c>INCRBY</c> 预扣代替"先查后判"，消除并发下的超卖；调用失败/零产出时由调用方归还。
 /// <para>
 /// 双维度独立判定：次数与 token 任一超限即拒绝；0 = 不限（该维度不占计数）。

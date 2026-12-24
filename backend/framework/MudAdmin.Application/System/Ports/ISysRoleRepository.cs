@@ -23,7 +23,7 @@ public interface ISysRoleRepository
     Task<bool> ExistsByKeyAsync(string roleKey, long? excludeId = null, CancellationToken ct = default);
 
     /// <summary>
-    /// 物理删除同权限字符墓碑行（del_flag='1'，W5/B6 唯一索引 uk_sys_role_role_key_del_flag 的插入前清理）
+    /// 物理删除同权限字符墓碑行（del_flag='1' 唯一索引 uk_sys_role_role_key_del_flag 的插入前清理）
     /// </summary>
     Task<int> PurgeDeletedAsync(string roleKey, CancellationToken ct = default);
 

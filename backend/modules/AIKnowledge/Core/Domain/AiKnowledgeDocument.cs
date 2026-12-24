@@ -643,7 +643,7 @@ public static class AiKnowledgeOcrMode
 }
 
 /// <summary>
-/// 索引抽取诊断（FR-OCR-6）：把 OCR 覆盖页与不可读页随完成命令落到文档行，
+/// 索引抽取诊断：把 OCR 覆盖页与不可读页随完成命令落到文档行，
 /// 治理端据此展示「OCR ×N」徽标与不可读页提示。
 /// </summary>
 /// <param name="OcrApplied">本次是否由 OCR 产出文本。</param>

@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 回放服务（FR-F.3）：按运行 ID 读取事件时间线、重建冻结画布、对比两次运行的节点输出与路由。
+/// 回放服务：按运行 ID 读取事件时间线、重建冻结画布、对比两次运行的节点输出与路由。
 /// 只读事件表，不触发任何执行副作用；重放执行由调用方以冻结画布为种子驱动调度器。
 /// </summary>
 public sealed class AiReplayService(IExecutionEventStore events, IAiReplayStateBuilder stateBuilder)
@@ -31,7 +31,7 @@ public sealed class AiReplayService(IExecutionEventStore events, IAiReplayStateB
     }
 
     /// <summary>
-    /// 对比两次运行的节点级行为：输出正文与分支命中路由（FR-F.3④）。
+    /// 对比两次运行的节点级行为：输出正文与分支命中路由（④）。
     /// 仅统计两边都出现过的 <c>node_finished</c>；单侧缺失记为该侧无输出。
     /// </summary>
     public async Task<AiReplayDiffReport> DiffAsync(long leftRunId, long rightRunId,
@@ -60,7 +60,7 @@ public sealed class AiReplayService(IExecutionEventStore events, IAiReplayStateB
 
         var equalNodes = left.Keys.Union(right.Keys, StringComparer.Ordinal).Count() - differences.Count;
 
-        // 回放通过率：无正文/路由漂移记 same，否则记 changed（FR-F.6）。
+        // 回放通过率：无正文/路由漂移记 same，否则记 changed。
         AiOrchestrationMetrics.OnReplayDiff(differences.Count == 0);
         return new AiReplayDiffReport(leftRunId, rightRunId, equalNodes, differences);
     }

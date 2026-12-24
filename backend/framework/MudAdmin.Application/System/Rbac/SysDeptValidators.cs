@@ -41,7 +41,7 @@ public sealed class AddSysDeptCommandValidator : AbstractValidator<AddSysDeptCom
     }
 }
 
-/// <summary>修改部门命令校验（主键必填；W8：编辑主链 version 必传，强 CAS 不做弱化通道）</summary>
+/// <summary>修改部门命令校验（主键必填 编辑主链 version 必传 强 CAS 不做弱化通道）</summary>
 public sealed class UpdateSysDeptCommandValidator : AbstractValidator<UpdateSysDeptCommand>
 {
     public UpdateSysDeptCommandValidator()

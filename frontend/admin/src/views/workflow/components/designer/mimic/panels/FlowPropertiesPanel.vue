@@ -280,7 +280,7 @@ function setFormMode(mode: FormMode) {
         draft.formBinding = null;
       }
       draft.formDesign = undefined;
-      // I2：切离业务表单即清理描述符快照，避免残留死结
+      // 切离业务表单即清理描述符快照，避免残留死结
       if (mode !== 'business') clearStaleBusinessDescriptor(draft);
     },
     { historyKey: 'flow.formBinding' },

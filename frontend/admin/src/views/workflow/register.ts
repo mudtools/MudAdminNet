@@ -22,7 +22,7 @@ const LeaveDescription = defineAsyncComponent(async () => {
 /**
  * key 为流程定义/节点配置的 formPath，value 为要显示的组件。
  *
- * 注册键唯一来源是共享清单 `BUSINESS_FORM_MANIFEST`（I4：注册键 ⊆ 清单，
+ * 注册键唯一来源是共享清单 `BUSINESS_FORM_MANIFEST`（注册键 ⊆ 清单，
  * 由 admin/home 两处 register 测试门禁锁定）；请假示例的详情路由是
  * `/workflow/leave`、发起路由是 `/workflow/leave/start`，两者共用同一描述组件。
  *

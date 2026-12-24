@@ -61,6 +61,26 @@ public static partial class ValidationPatterns
     [GeneratedRegex(@"^$|^[a-zA-Z0-9_]+:[a-zA-Z0-9_*]+:[a-zA-Z0-9_*]+$", RegexOptions.CultureInvariant)]
     public static partial Regex PermissionCode();
 
+    /// <summary>跨模块标识符：字母或下划线开头，1–64 位字母/数字/下划线（单据编码变量、节点 ID、表单字段）</summary>
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
+    public static partial Regex Identifier64();
+
+    /// <summary>单据编号规则编码：字母开头，3–64 位字母/数字/下划线</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]{2,63}$", RegexOptions.CultureInvariant)]
+    public static partial Regex BillRuleCode();
+
+    /// <summary>带短横线的业务标识：字母开头，1–64 位字母/数字/下划线/短横线</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.CultureInvariant)]
+    public static partial Regex DashedIdentifier64();
+
+    /// <summary>AI 资产标识：小写字母开头，仅小写字母/数字/点/下划线/短横线</summary>
+    [GeneratedRegex(@"^[a-z][a-z0-9._-]*$", RegexOptions.CultureInvariant)]
+    public static partial Regex AiAssetKey();
+
+    /// <summary>文档模板占位符：<c>${...}</c> 形式，键名最长 128 位</summary>
+    [GeneratedRegex(@"\$\{([A-Za-z0-9_.\[\]]{1,128})\}", RegexOptions.CultureInvariant)]
+    public static partial Regex TemplatePlaceholder();
+
     /// <summary>orderBy 白名单：匹配任何不允许出现在排序串中的字符（用于剔除注入）</summary>
     [GeneratedRegex("[^a-zA-Z0-9_ ,]", RegexOptions.CultureInvariant)]
     public static partial Regex OrderByUnsafeChars();

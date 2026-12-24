@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
 /// <summary>
-/// 工具节点：单工具直调，经统一授权/护栏/提案；写动作提案收敛为人工确认挂起（S1-g 续跑）。
+/// 工具节点：单工具直调，经统一授权/护栏/提案；写动作提案收敛为人工确认挂起（续跑）。
 /// </summary>
 public sealed class ToolNodeHandler : IAiNodeHandler
 {
@@ -20,7 +20,7 @@ public sealed class ToolNodeHandler : IAiNodeHandler
         var name = node.StringParam("toolName")
             ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed, "Tool 节点缺少 toolName");
 
-        // 恢复执行：写提案经人工确认后重入本节点；确认结果由提案幂等键承接（FR-B.4）。
+        // 恢复执行：写提案经人工确认后重入本节点；确认结果由提案幂等键承接。
         if (context.ResumePayload is { } payload)
         {
             var confirmed = payload.ValueKind == JsonValueKind.Object

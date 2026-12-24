@@ -67,7 +67,7 @@ const sessions = useAiSessions(api);
 const attachmentStore = createAttachmentStore(api.upload);
 const sentAttachmentUrls = useSentAttachmentUrls();
 
-// 回答反馈（FR-3）：本壳只做装配，落库/乐观更新/失败回滚都在 core 组合式函数内完成
+// 回答反馈：本壳只做装配，落库/乐观更新/失败回滚都在 core 组合式函数内完成
 const feedback = useAiFeedback({
   api,
   sessionId: chat.sessionId,

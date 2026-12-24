@@ -108,7 +108,7 @@ const errorCount = computed(
   () => props.issues.filter((issue) => issue.level === 'error').length,
 );
 const hasError = computed(() => errorCount.value > 0);
-// D6：存在 error 也不置灰——点击后由设计器打开问题抽屉/引导卡给出路
+// 存在 error 也不置灰——点击后由设计器打开问题抽屉/引导卡给出路
 const saveDisabled = computed(() => props.disabled);
 const showProblem = computed(() => props.issues.length > 0);
 const canPublishNow = computed(

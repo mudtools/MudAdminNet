@@ -14,7 +14,7 @@ import { Alert } from 'antdv-next';
 import { useAdminAiPlatform } from '../assistant/platform';
 
 /**
- * 草稿试聊抽屉（PRD-24 P2）：嵌入标准 AiDialog 的 embedded 形态，
+ * 草稿试聊抽屉：嵌入标准 AiDialog 的 embedded 形态，
  * 请求走 `/ai/agent/preview-chat/stream`（不落会话/不记用量、忽略 sessionId），
  * 配置取「最近一次保存的草稿版本」。权限由后端 ai:agent:edit 守护。
  */

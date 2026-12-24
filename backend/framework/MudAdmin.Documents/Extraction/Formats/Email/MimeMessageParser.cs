@@ -154,17 +154,15 @@ internal static partial class MimeMessageParser
         return text.Trim();
     }
 
-    private static readonly Regex ScriptAndStyleBlock =
-        new(@"(?is)<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>", RegexOptions.Compiled);
+    private static readonly Regex ScriptAndStyleBlock = MimeHtmlPatterns.ScriptAndStyleBlock();
 
-    private static readonly Regex Comment = new(@"(?s)<!--.*?-->", RegexOptions.Compiled);
+    private static readonly Regex Comment = MimeHtmlPatterns.Comment();
 
-    private static readonly Regex BreakTag = new(@"(?i)<br\s*/?>", RegexOptions.Compiled);
+    private static readonly Regex BreakTag = MimeHtmlPatterns.BreakTag();
 
-    private static readonly Regex BlockCloseTag =
-        new(@"(?i)</(p|div|h[1-6]|tr|li|ul|ol|table|blockquote|pre|section|article)>", RegexOptions.Compiled);
+    private static readonly Regex BlockCloseTag = MimeHtmlPatterns.BlockCloseTag();
 
-    private static readonly Regex StandaloneTag = new(@"(?s)<[^>]+>", RegexOptions.Compiled);
+    private static readonly Regex StandaloneTag = HtmlTagStripPatterns.AnyTag();
 
     private static bool IsTokenChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '_' or '.';
 

@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 元数据过滤条件的静态校验（PRD F5.3）。
+/// 元数据过滤条件的静态校验。
 /// <para>
 /// 预览/召回测试传入的 <see cref="AiMetadataFilter"/> 在求值前先过一遍校验：
 /// 字段名必须属于所选知识库的库级 schema（多个库取并集），操作符必须能归一化为

@@ -21,7 +21,7 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiOrchestrationMetrics
 {
-    /// <summary>平台业务 Meter 名（FR-F.6 要求接入既有 <c>MudAdmin</c> Meter）</summary>
+    /// <summary>平台业务 Meter 名（要求接入既有 <c>MudAdmin</c> Meter）</summary>
     public const string MeterName = TelemetryNames.PlatformMeter;
 
     private static readonly Meter Meter = new(MeterName);

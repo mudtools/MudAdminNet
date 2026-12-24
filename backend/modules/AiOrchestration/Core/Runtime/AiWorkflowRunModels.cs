@@ -7,7 +7,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
 /// 运行期错误码：与编译期 <see cref="AiWorkflowCompileCodes"/> 分离，供时间线/SSE 分流；
-/// 预算越限类错误按 FR-A.9 收敛为 <c>NeedsAttention</c>，其余失败按 <c>Failed</c>。
+/// 预算越限类错误按 收敛为 <c>NeedsAttention</c>，其余失败按 <c>Failed</c>。
 /// </summary>
 public static class AiOrchestrationRunCodes
 {
@@ -88,7 +88,7 @@ public sealed record AiNodeExecutionData(
 public sealed record AiVariableAssignment(string Name, JsonElement Value);
 
 /// <summary>
-/// 图级挂起信息（FR-B.2/B.4）：写动作提案、人工填表与审批共用同一形状，
+/// 图级挂起信息：写动作提案、人工填表与审批共用同一形状，
 /// 由检查点保存并在恢复时重渲染待办卡片。
 /// </summary>
 public sealed record AiNodeSuspend(
@@ -103,7 +103,7 @@ public sealed record AiNodeSuspend(
     string Summary);
 
 /// <summary>
-/// 一次图运行的输入：运行标识 + 会话历史 + 预算。历史与知识配置由调用方（S1-g）装配，
+/// 一次图运行的输入：运行标识 + 会话历史 + 预算。历史与知识配置由调用方装配，
 /// 引擎不自行读取会话存储，保持纯函数式可测试。
 /// </summary>
 public sealed record AiWorkflowRunRequest(
@@ -141,7 +141,7 @@ public sealed record AiWorkflowRunContext(
 {
     /// <summary>
     /// 展示型流观察者（仅交互 SSE 运行非空；离线评测/自动运行为 null）。
-    /// 处理器据此把模型增量帧转发到前端（FR-G.1 延迟流式），不参与持久化。
+    /// 处理器据此把模型增量帧转发到前端（延迟流式），不参与持久化。
     /// </summary>
     public IAiRunObserver? Observer { get; set; }
 }
@@ -156,7 +156,7 @@ public sealed record AiWorkflowRunResult(
     AiNodeSuspend? Suspend,
     string? ErrorCode,
     TimeSpan Duration,
-    /// <summary>最近一次已落库检查点主键；挂起时供编排层回填运行记录（FR-B.2）。</summary>
+    /// <summary>最近一次已落库检查点主键；挂起时供编排层回填运行记录。</summary>
     long LastCheckpointId = 0)
 {
     /// <summary>是否成功完成（允许存在非预算类失败明细时为 false）。</summary>
@@ -166,7 +166,7 @@ public sealed record AiWorkflowRunResult(
 
 /// <summary>
 /// 检查点写入上下文：调度器在节点完整成功后构造；<paramref name="Canvas"/> 即待序列化的业务态快照，
-/// 三元组用于恢复校验（FR-B.7）。
+/// 三元组用于恢复校验。
 /// </summary>
 public sealed record AiRunCheckpoint(
     long RunId,
@@ -180,7 +180,7 @@ public sealed record AiRunCheckpoint(
     long Id = 0);
 
 /// <summary>
-/// 恢复续跑入参：从检查点还原画布并把用户提交载荷注入被挂起节点重跑一次（FR-B.2）。
+/// 恢复续跑入参：从检查点还原画布并把用户提交载荷注入被挂起节点重跑一次。
 /// <paramref name="NodeId"/> 必须与最近检查点的节点一致；<paramref name="Canvas"/> 为该检查点快照。
 /// </summary>
 public sealed record AiWorkflowRunResume(string NodeId, JsonElement Payload, AiCanvasState Canvas);
@@ -200,7 +200,7 @@ public interface IAiRunObserver
         CancellationToken ct = default);
 
     /// <summary>
-    /// 节点增量帧（FR-G.1 延迟流式）：仅当调度器判定该节点符合「唯一直接下游均为 Message 终止节点」时转发。
+    /// 节点增量帧（延迟流式）：仅当调度器判定该节点符合「唯一直接下游均为 Message 终止节点」时转发。
     /// 默认空实现：非展示型观察者（事件落库/离线评测）无需感知增量，避免破坏既有实现。
     /// </summary>
     ValueTask NodeStreamingAsync(AiCompiledNode node, AiNodeStreamFrame frame,
@@ -219,7 +219,7 @@ public interface IAiRunObserver
         CancellationToken ct = default);
 
     /// <summary>
-    /// 节点完整成功后的检查点写入（FR-B.1），返回已持久化的检查点主键，供挂起时回填运行记录。
+    /// 节点完整成功后的检查点写入，返回已持久化的检查点主键，供挂起时回填运行记录。
     /// </summary>
     ValueTask<long> CheckpointWrittenAsync(AiRunCheckpoint checkpoint, CancellationToken ct = default);
 

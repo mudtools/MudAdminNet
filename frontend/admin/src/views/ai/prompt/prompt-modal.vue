@@ -181,7 +181,7 @@ const [BasicModal, modalApi] = useVbenModal({
         };
       } else {
         formData.value = getDefaultValues();
-        // 从模板新建：只预填，用户仍可自由修改（模板不入库，见 PRD §4.3-4）
+        // 从模板新建：只预填，用户仍可自由修改（模板不入库）
         const template = findPromptTemplate(templateId);
         if (template) {
           formData.value = {

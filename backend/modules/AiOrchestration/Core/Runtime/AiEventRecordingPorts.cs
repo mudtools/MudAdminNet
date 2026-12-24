@@ -5,7 +5,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 事件收录端口装饰器（FR-F.1）：在模型/工具调用边界追加细粒度执行事件，
+/// 事件收录端口装饰器：在模型/工具调用边界追加细粒度执行事件，
 /// 与节点起止等调度器事件互补，不改变端口语义。
 /// <para>
 /// 收录口径：模型调用只记元信息（不含原始响应正文），工具调用只记摘要；

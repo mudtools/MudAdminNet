@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { flowComponentsMap } from '../register';
 
 /**
- * I4 门禁：运行端注册键必须来自共享清单，且不得出现清单外键
+ * 门禁：运行端注册键必须来自共享清单，且不得出现清单外键
  * （新增业务表单时必须先登记清单，否则设计器 route 预检与运行端注册会脱节）。
  */
 describe('admin 业务表单注册键', () => {

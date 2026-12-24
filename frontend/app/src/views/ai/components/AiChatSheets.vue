@@ -131,7 +131,7 @@ const emit = defineEmits<{
     </div>
   </MudSheet>
 
-  <!-- 消息详情弹层（FR-5.3） -->
+  <!-- 消息详情弹层 -->
   <MudSheet
     :model-value="Boolean(detailBubble)"
     :title="t('pages.app.ai.message.detailTitle')"

@@ -5,7 +5,7 @@ namespace MudAdmin.Modules.Workflow.ReadModels;
 
 /// <summary>
 /// AI 工具复用的定义解析：按流程编码或定义 id 取「已发布且激活」的定义，并解析其发起表单绑定与字段权限。
-/// 发现层（T2）与后续提案层（T6）共用同一入口，避免各自拼查询条件导致口径漂移。
+/// 发现层与后续提案层共用同一入口，避免各自拼查询条件导致口径漂移。
 /// </summary>
 internal static class WorkflowAiDefinitionLookup
 {

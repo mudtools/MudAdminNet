@@ -4,7 +4,7 @@ using MudAdmin.Platform.Scheduling.Jobs;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
-/// <summary>执行器名扫描与注册表构造共用同一判据（P2-3）：结果集必须完全一致。</summary>
+/// <summary>执行器名扫描与注册表构造共用同一判据：结果集必须完全一致。</summary>
 public sealed class JobExecutorRegistryScanTests
 {
     [Fact]

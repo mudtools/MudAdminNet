@@ -19,7 +19,7 @@ public static class AiNodeParamIssueCodes
 }
 
 /// <summary>
-/// 节点参数 JSON Schema 子集校验器（FR-A.3）：只支持组件描述符实际用到的关键字，
+/// 节点参数 JSON Schema 子集校验器：只支持组件描述符实际用到的关键字，
 /// 未知关键字按「宽松」处理（不拒绝），避免把扩展中的 schema 误判为非法。
 /// 支持 type / required / properties / additionalProperties=false / enum / minimum / maximum /
 /// minLength / maxLength / minItems / items。

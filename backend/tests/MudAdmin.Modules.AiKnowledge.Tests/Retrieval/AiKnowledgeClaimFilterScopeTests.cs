@@ -9,7 +9,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// Claim Filter 库级门禁（FR-E.3）：任一涉及库显式开启即启用；未声明与解析失败均不启用。
+/// Claim Filter 库级门禁：任一涉及库显式开启即启用；未声明与解析失败均不启用。
 /// </summary>
 public sealed class AiKnowledgeClaimFilterScopeTests
 {

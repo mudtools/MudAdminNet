@@ -6,51 +6,51 @@ namespace MudAdmin.Api.Contracts.Ai;
 /// </summary>
 public static class AiSchedulingToolNames
 {
-    /// <summary>调度概览（A1）</summary>
+    /// <summary>调度概览</summary>
     public const string GetSchedulingOverview = "get_scheduling_overview";
 
-    /// <summary>任务清单（A2）</summary>
+    /// <summary>任务清单</summary>
     public const string QueryJobList = "query_job_list";
 
-    /// <summary>执行历史分页（A3）</summary>
+    /// <summary>执行历史分页</summary>
     public const string QueryJobLogs = "query_job_logs";
 
-    /// <summary>失败诊断（A4）</summary>
+    /// <summary>失败诊断</summary>
     public const string DiagnoseJobFailure = "diagnose_job_failure";
 
-    /// <summary>单次执行详情（A5）</summary>
+    /// <summary>单次执行详情</summary>
     public const string GetJobExecutionDetail = "get_job_execution_detail";
 
-    /// <summary>执行端实例（A6）</summary>
+    /// <summary>执行端实例</summary>
     public const string ListJobInstances = "list_job_instances";
 
-    /// <summary>misfire 记录（A7）</summary>
+    /// <summary>misfire 记录</summary>
     public const string QueryMisfireRecords = "query_misfire_records";
 
-    /// <summary>可调度执行器目录（B1）</summary>
+    /// <summary>可调度执行器目录</summary>
     public const string ListJobExecutors = "list_job_executors";
 
-    /// <summary>自定义任务定义（B2）</summary>
+    /// <summary>自定义任务定义</summary>
     public const string GetCustomJobDefinition = "get_custom_job_definition";
 
-    /// <summary>触发计划解释（B3）</summary>
+    /// <summary>触发计划解释</summary>
     public const string ExplainTriggerPlan = "explain_trigger_plan";
 
-    /// <summary>调度配置快照（B4）</summary>
+    /// <summary>调度配置快照</summary>
     public const string CheckSchedulerConfig = "check_scheduler_config";
 
-    /// <summary>手动触发提案（C1）</summary>
+    /// <summary>手动触发提案</summary>
     public const string ProposeTriggerJob = "propose_trigger_job";
 
-    /// <summary>暂停提案（C2）</summary>
+    /// <summary>暂停提案</summary>
     public const string ProposePauseJob = "propose_pause_job";
 
-    /// <summary>恢复提案（C2）</summary>
+    /// <summary>恢复提案</summary>
     public const string ProposeResumeJob = "propose_resume_job";
 
-    /// <summary>新建自定义任务提案（C3）</summary>
+    /// <summary>新建自定义任务提案</summary>
     public const string ProposeAddCustomJob = "propose_add_custom_job";
 
-    /// <summary>修改自定义任务提案（C4）</summary>
+    /// <summary>修改自定义任务提案</summary>
     public const string ProposeUpdateCustomJob = "propose_update_custom_job";
 }

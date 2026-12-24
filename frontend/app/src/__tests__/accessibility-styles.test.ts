@@ -32,7 +32,7 @@ describe('移动端无障碍样式', () => {
     for (const view of [homeSource, profileSource]) {
       expect(view).not.toContain('#4e91ff');
     }
-    // 方案 §5.3「主色克制」：首页改版后不再使用渐变 hero，大面积背景走中性色
+    // 「主色克制」：首页改版后不再使用渐变 hero，大面积背景走中性色
     expect(homeSource).not.toContain('linear-gradient');
   });
 

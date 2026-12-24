@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Documents.Extraction;
 
 /// <summary>
-/// 抽取结果进程内缓存装饰器（docs/需求说明-05-AI.md / F6）：附件、知识库索引、远程文件与 AI 文档读取共享同一份解析结果，避免扫描件 OCR 反复触发。
+/// 抽取结果进程内缓存装饰器（docs/需求说明-05-AI.md）：附件、知识库索引、远程文件与 AI 文档读取共享同一份解析结果，避免扫描件 OCR 反复触发。
 /// 自持有界字典而非 AddMemoryCache：后者已注册，事后追加 SizeLimit 会让未声明 Size 的条目抛异常；
 /// 键 = SHA256(内容) + 扩展名 + 解析上限，成功 30 分钟、失败 1 分钟；不带 limits 的重载按 DocumentExtractionLimitsFactory 归一后同样走缓存。
 /// </summary>
@@ -106,7 +106,7 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
             {
                 if (_cache.TryUpdate(key, entry, existing))
                 {
-                    // 替换同键条目时按差值调整容量，避免长跑进程的占用统计单调漂移（FR-OCR-2/B8）。
+                    // 替换同键条目时按差值调整容量，避免长跑进程的占用统计单调漂移。
                     Interlocked.Add(ref _size, entry.Size - existing.Size);
                     break;
                 }

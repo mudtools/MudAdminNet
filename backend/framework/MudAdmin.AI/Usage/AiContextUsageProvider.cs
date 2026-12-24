@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.AI.Usage;
 
 /// <summary>
-/// 上下文用量（docs/需求说明-05-AI.md FR-2）：
+/// 上下文用量（docs/需求说明-05-AI.md）：
 /// 预算优先取模型上下文窗口 token（未配置时按会话字符预算折算上界），占比统一按 token 口径计算。
 /// 有最近落库轮次的分类快照时返回 6 类明细并以之和为已用量；无快照时回退为保留历史与摘要的 token 估算。
 /// </summary>

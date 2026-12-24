@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// <c>query_sql</c> 工具源（FR-D.2）：授权页占位、快照裁剪、参数校验、错误信封、
+/// <c>query_sql</c> 工具源：授权页占位、快照裁剪、参数校验、错误信封、
 /// 逐单元格脱敏截断与单轮预算收敛。服务以 NSubstitute 代替。
 /// </summary>
 public sealed class SqlQueryToolSourceTests

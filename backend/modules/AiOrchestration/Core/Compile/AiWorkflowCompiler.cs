@@ -9,11 +9,12 @@ using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.AiOrchestration.Compile;
 
 /// <summary>
-/// 编排编译器（FR-A.3）：保存/发布的唯一权威校验。
+/// 编排编译器：保存/发布的唯一权威校验。
 /// 覆盖拒绝矩阵：DSL/版本、节点身份与类型、paramSchema、边语义与端点、作用域（parentId）与宏结构、
 /// Begin 与终态可达、分层环、fan_out/fan_in 配对、输入规则（dataFrom/inputMap）、分支门条件、
 /// 变量声明与引用、模板占位引用。
@@ -44,8 +45,7 @@ public sealed partial class AiWorkflowCompiler(
             AiNodeTypes.Message, AiNodeTypes.Approval, AiNodeTypes.UserFillUp
         };
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
-    private static partial Regex NodeIdPattern();
+    private static readonly Regex NodeIdPattern = ValidationPatterns.Identifier64();
 
     private readonly IAiNodeComponentRegistry _components = components ?? throw new ArgumentNullException(nameof(components));
 
@@ -130,7 +130,7 @@ public sealed partial class AiWorkflowCompiler(
                 continue;
             }
 
-            if (!NodeIdPattern().IsMatch(node.NodeId))
+            if (!NodeIdPattern.IsMatch(node.NodeId))
             {
                 issues.Add(Issue(node.NodeId, "nodeId", AiWorkflowCompileCodes.NodeIdMalformed,
                     $"nodeId 非法：{node.NodeId}（须为字母/下划线开头的 1~64 位标识）"));

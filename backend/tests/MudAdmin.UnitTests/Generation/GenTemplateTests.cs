@@ -283,7 +283,7 @@ public class GenTemplateTests
     }
 
     /// <summary>
-    /// 产物编译契约（S7 落地演练回归）：Bo 含主键且不含 version；工厂/行为方法参数与调用点一致；
+    /// 产物编译契约（落地演练回归）：Bo 含主键且不含 version；工厂/行为方法参数与调用点一致；
     /// Query 记录参数 Pascal 命名与 Handler 对齐；主键可空取值用 !.Value；version 不进通用 Set 循环。
     /// </summary>
     [Fact]

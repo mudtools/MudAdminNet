@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.Modules.Workflow.Application;
 
@@ -18,8 +19,8 @@ public static partial class WorkflowFormFieldDescriptorBuilder
     private static readonly string[] Text = [.. Ordering, WorkflowConditionOperators.Like, WorkflowConditionOperators.NotLike];
     private static readonly string[] Membership = [WorkflowConditionOperators.In, WorkflowConditionOperators.NotIn];
     private static readonly string[] Range = [WorkflowConditionOperators.Between, WorkflowConditionOperators.NotBetween];
-    private static readonly Regex FieldNamePattern = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled);
-    private static readonly Regex RemoteSourceKeyPattern = new("^[A-Za-z][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+    private static readonly Regex FieldNamePattern = ValidationPatterns.Identifier64();
+    private static readonly Regex RemoteSourceKeyPattern = ValidationPatterns.DashedIdentifier64();
 
     /// <summary>从 form-create 包装 JSON 构建描述符；空内容返回空列表。</summary>
     public static IReadOnlyList<WorkflowFieldDescriptor> Build(string? json)

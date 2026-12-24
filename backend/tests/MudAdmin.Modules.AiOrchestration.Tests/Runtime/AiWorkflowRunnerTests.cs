@@ -14,7 +14,7 @@ using NSubstitute.ExceptionExtensions;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// DAG 执行器行为测试（FR-B.1/B.2/B.4）：线性推进、条件互斥路由、变量/模板渲染、
+/// DAG 执行器行为测试：线性推进、条件互斥路由、变量/模板渲染、
 /// fan_out/fan_in 屏障与幂等、failFast 终止与负向剪枝、预算收敛、人工挂起与检查点往返。
 /// 端口全部以 NSubstitute 隔离，不触达真实模型/工具/存储。
 /// </summary>

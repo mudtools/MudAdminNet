@@ -19,7 +19,7 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing;
 
 /// <summary>
-/// PRD F2.4 文件名加权嵌入：<c>merged = w·embed(文件名) + (1-w)·embed(正文)</c>。
+/// 文件名加权嵌入：<c>merged = w·embed(文件名) + (1-w)·embed(正文)</c>。
 /// </summary>
 public sealed class AiKnowledgeFileNameWeightTests
 {

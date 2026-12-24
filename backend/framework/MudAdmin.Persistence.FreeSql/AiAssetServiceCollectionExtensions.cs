@@ -44,7 +44,7 @@ public static partial class AiAssetServiceCollectionExtensions
         services.TryAddScoped<IAiAgentVersionDirectory, AiAgentVersionDirectory>();
         // 用户长期记忆（sys_ai_agent_memory）
         services.TryAddScoped<IAiAgentMemoryStore, AiAgentMemoryStore>();
-        // Text2SQL 数据源与只读查询（FR-D.2）：实现位于本工程，Ai 适配器只消费端口
+        // Text2SQL 数据源与只读查询：实现位于本工程，Ai 适配器只消费端口
         services.TryAddScoped<IAiDataSourceRepository, AiDataSourceRepository>();
         services.TryAddScoped<IAiSqlQueryService, AiSqlQueryService>();
         services.TryAddScoped<AiAssetSeedService>();

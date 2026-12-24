@@ -15,7 +15,7 @@ public sealed partial class SysAiPrompt : ConcurrencyEntity, IAggregateRoot
     public const int MaxContentLength = 100_000;
     public const int MaxRemarkLength = 500;
 
-    private static readonly Regex KeyPattern = GetKeyPatternRegex();
+    private static readonly Regex KeyPattern = ValidationPatterns.AiAssetKey();
 
     /// <summary>主键（应用侧雪花）</summary>
     public long Id { get; set; }
@@ -108,7 +108,4 @@ public sealed partial class SysAiPrompt : ConcurrencyEntity, IAggregateRoot
         var value = remark.Trim();
         return value.Length > MaxRemarkLength ? value[..MaxRemarkLength] : value;
     }
-
-    [GeneratedRegex("^[a-z][a-z0-9._-]*$", RegexOptions.Compiled)]
-    private static partial Regex GetKeyPatternRegex();
 }

@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.Monitor;
 
 /// <summary>
-/// 调度任务列表快照归并器（GAP-9）：把「执行器定义 + Quartz 运行态 + sys_job 自定义定义」合并为统一的
+/// 调度任务列表快照归并器：把「执行器定义 + Quartz 运行态 + sys_job 自定义定义」合并为统一的
 /// <see cref="JobInfoVo"/> 行，是管理端列表与 AI 工具「任务列表」的唯一口径来源。
 /// 纯函数、无 I/O：调用方各自取数后合并，避免同一套合并规则在两处漂移。
 /// </summary>

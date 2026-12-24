@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
 
+using MudAdmin.SharedKernel.Utils;
+
 namespace MudAdmin.Documents.Print;
 
 /// <summary>
@@ -98,7 +100,7 @@ internal static partial class HtmlPrintParser
     private static bool HasCenter(string html) => CenterPattern().IsMatch(html);
 
     private static string ReplacePlaceholders(string text, IReadOnlyDictionary<string, string> values)
-        => PlaceholderPattern().Replace(text, match =>
+        => ValidationPatterns.TemplatePlaceholder().Replace(text, match =>
             values.TryGetValue(match.Groups[1].Value, out var value) ? value : match.Value);
 
     [GeneratedRegex(@"<(script|style)[^>]*>[\s\S]*?</\1>", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
@@ -127,6 +129,4 @@ internal static partial class HtmlPrintParser
     [GeneratedRegex(@"text-align\s*:\s*center", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex CenterPattern();
 
-    [GeneratedRegex(@"\$\{([A-Za-z0-9_.\[\]]{1,128})\}", RegexOptions.Compiled)]
-    private static partial Regex PlaceholderPattern();
 }

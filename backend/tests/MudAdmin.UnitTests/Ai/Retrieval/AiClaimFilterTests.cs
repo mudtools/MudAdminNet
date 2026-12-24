@@ -15,7 +15,7 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>
-/// Claim Filter 测试（FR-E.3 / ALG-9）：门控、逐句改写、阈值回落与删除护栏、失败降级。
+/// Claim Filter 测试：门控、逐句改写、阈值回落与删除护栏、失败降级。
 /// </summary>
 public sealed class AiClaimFilterTests
 {

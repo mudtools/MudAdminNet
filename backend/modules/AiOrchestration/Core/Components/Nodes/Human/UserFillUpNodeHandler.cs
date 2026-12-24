@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Human;
 
 /// <summary>
-/// 人工填表挂起：生成本轮表单快照并等待用户补全；恢复时校验必填并注入字段（FR-B.2）。
+/// 人工填表挂起：生成本轮表单快照并等待用户补全；恢复时校验必填并注入字段。
 /// </summary>
 public sealed class UserFillUpNodeHandler : IAiNodeHandler
 {

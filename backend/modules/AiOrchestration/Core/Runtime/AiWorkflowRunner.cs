@@ -18,11 +18,11 @@ public sealed class AiWorkflowExecutionException(string code, string message) : 
 }
 
 /// <summary>
-/// DAG 调度器（FR-B.1/B.2/B.4）：以编译产物为唯一输入，按入边计数推进就绪队列；
+/// DAG 调度器：以编译产物为唯一输入，按入边计数推进就绪队列；
 /// fan_in 屏障等待全部上游、Condition 互斥选边、失败按 failFast 终止或负向剪枝；
 /// 支持单节点快路径与多分支 Clone+受控合并；全程通过 <see cref="IAiRunObserver"/> 异步暴露事件。
 /// <para>
-/// 检查点语义（FR-B.1/B.2）：每个节点「完整成功」（含副作用提交）后立即写检查点，快照携带
+/// 检查点语义：每个节点「完整成功」（含副作用提交）后立即写检查点，快照携带
 /// dsl_hash/schema/compiler 三元组；人工挂起前先落检查点再回调 <see cref="IAiRunObserver.SuspendedAsync"/>，
 /// 由编排层据此把运行置为 WaitingForUser 并释放租约。续跑从检查点画布恢复，被挂起节点注入
 /// 用户载荷重跑一次（<see cref="AiWorkflowRunResume"/>），其余已完成/已跳过节点不重复执行。
@@ -46,7 +46,7 @@ public sealed partial class AiWorkflowRunner
     /// <summary>
     /// 执行一次运行（全新、续跑或回放种子），返回最终画布与收敛状态。
     /// <paramref name="resume"/> 非空时必须与最近检查点的三元组和节点 id 匹配，校验由编排层完成；
-    /// <paramref name="seedCanvas"/> 为回放/fork 注入的冻结画布（FR-F.3）：其中已完成节点不重复执行，
+    /// <paramref name="seedCanvas"/> 为回放/fork 注入的冻结画布：其中已完成节点不重复执行，
     /// 调度从其就绪边界继续。两者互斥，<paramref name="resume"/> 优先。
     /// </summary>
     public async Task<AiWorkflowRunResult> ExecuteAsync(
@@ -77,7 +77,7 @@ public sealed partial class AiWorkflowRunner
             Observer = observer
         };
 
-        // 延迟流式候选（FR-G.1）：顶层 Agent/LLM 节点，唯一直接下游均为 terminal Message。
+        // 延迟流式候选：顶层 Agent/LLM 节点，唯一直接下游均为 terminal Message。
         // 含写工具的 Agent 不参与（流式端口不回放提案语义），宏内子节点与无出边节点不参与。
         var lazyStreamNodes = ResolveLazyStreamNodes(workflow, observer);
 
@@ -307,7 +307,7 @@ public sealed partial class AiWorkflowRunner
 
                     if (outcome.Suspend is not null)
                     {
-                        // 挂起：先受控合并本支变量/输出，再把挂起明细写进画布后落检查点（FR-B.2），最后回调。
+                        // 挂起：先受控合并本支变量/输出，再把挂起明细写进画布后落检查点，最后回调。
                         MergeBranch(canvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
                             includeVariables: true);
                         pendingSuspend = outcome.Suspend;
@@ -740,7 +740,7 @@ public sealed partial class AiWorkflowRunner
     }
 
     /// <summary>
-    /// 延迟流式候选节点（FR-G.1）：顶层 Agent/LLM，唯一直接下游均为 terminal Message；
+    /// 延迟流式候选节点：顶层 Agent/LLM，唯一直接下游均为 terminal Message；
     /// 含写工具的 Agent 排除（流式端口不携带提案语义，避免绕过挂起/审计）。
     /// 无展示型观察者时返回 null（离线评测/自动运行不启用流式）。
     /// </summary>

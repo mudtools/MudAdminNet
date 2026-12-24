@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Application;
 namespace MudAdmin.Modules.Workflow.Tests;
 
 /// <summary>
-/// T6 发起提案预检的字段规则（docs/需求说明-03-工作流.md）：
+/// 发起提案预检的字段规则（docs/需求说明-03-工作流.md）：
 /// 可代填白名单、相对日期换算、枚举越界与取值归一。
 /// </summary>
 public sealed class WorkflowStartProposalFieldRuleTests

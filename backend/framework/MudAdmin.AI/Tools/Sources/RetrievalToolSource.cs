@@ -232,7 +232,7 @@ internal sealed partial class RetrievalToolSource(
                 new KeyValuePair<string, object?>("agentId", agentId),
                 new KeyValuePair<string, object?>("depth", budget.Depth));
 
-            // 停滞检测按本轮是否有新增入账命中推进（FR-4.3）
+            // 停滞检测按本轮是否有新增入账命中推进
             var blocks = result.ContextBlocks;
             var hits = new List<object>(result.Citations.Count);
             var addedHits = 0;
@@ -787,9 +787,9 @@ internal sealed partial class RetrievalToolSource(
     }
 
     /// <summary>
-    /// 看门狗：仅在工具结果层追加文本提示，不改写引用（FR-4.4）。
-    /// <paramref name="unreadHint"/> 为 true 时消费一次「未精读」提示（FR-4.2）；
-    /// 连续无新增命中达阈值时再消费一次「检索停滞」提示（FR-4.3），两者各只服务一次。
+    /// 看门狗：仅在工具结果层追加文本提示，不改写引用。
+    /// <paramref name="unreadHint"/> 为 true 时消费一次「未精读」提示；
+    /// 连续无新增命中达阈值时再消费一次「检索停滞」提示，两者各只服务一次。
     /// </summary>
     private static string AppendWatchdog(string prefix, AiRetrievalLedger ledger, bool unreadHint)
     {

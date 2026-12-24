@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
-/// 回放状态重建（FR-F.3）：纯函数式地把执行事件折叠为冻结画布。
+/// 回放状态重建：纯函数式地把执行事件折叠为冻结画布。
 /// 只消费 <c>node_finished</c> / <c>variable_assigned</c> / <c>error</c> 三类状态事件，
 /// 其余细粒度事件（模型/工具摘要）不参与状态重建，避免把摘要误当正文。
 /// </summary>

@@ -8,7 +8,7 @@ using MudAdmin.Platform.Scheduling.Management;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 
 /// <summary>
-/// 任务视图投影（P1-2）：无触发器 / 全暂停 / ERROR / BLOCKED / COMPLETE / NORMAL 六态，
+/// 任务视图投影：无触发器 / 全暂停 / ERROR / BLOCKED / COMPLETE / NORMAL 六态，
 /// 以及手动触发忽略、下次触发时间取最小、重试缺省值与执行器名兜底等字段口径。
 /// </summary>
 public sealed class JobScheduleProjectorTests

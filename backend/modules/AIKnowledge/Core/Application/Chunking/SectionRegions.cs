@@ -10,7 +10,7 @@ internal readonly record struct SectionRegion(int Start, int End, string? Headin
     public int Length => End - Start;
 
     /// <summary>
-    /// 纯标题区域（docs/需求说明-06-AI知识库.md R12）：只入标题栈、不单独成块。
+    /// 纯标题区域（docs/需求说明-06-AI知识库.md）：只入标题栈、不单独成块。
     /// <para>
     /// 判据是语义类别而不是“文字长短”：区域级 section 让每个 <c>Title</c> 区域自成一节，
     /// 若照常成块，200 页手册会多出上千个只有标题的碎片块（embedding 成本、召回同质化）。

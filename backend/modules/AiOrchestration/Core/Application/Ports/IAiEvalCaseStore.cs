@@ -3,7 +3,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 namespace MudAdmin.Modules.AiOrchestration.Application.Ports;
 
 /// <summary>
-/// 评测用例持久化端口（FR-F.4）：实现位于模块 Persistence，模块外只依赖本接口。
+/// 评测用例持久化端口：实现位于模块 Persistence，模块外只依赖本接口。
 /// </summary>
 public interface IAiEvalCaseStore
 {

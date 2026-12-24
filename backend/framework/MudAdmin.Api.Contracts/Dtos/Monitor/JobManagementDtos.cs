@@ -196,7 +196,7 @@ public sealed record JobInstanceVo(
     bool Online,
     bool Current);
 
-/// <summary>执行端运行态常量（<see cref="JobOverviewVo"/> 的 WorkerStatus 取值；判定口径见 docs/需求说明-06-AI知识库.md §F1）</summary>
+/// <summary>执行端运行态常量（<see cref="JobOverviewVo"/> 的 WorkerStatus 取值；判定口径见 docs/需求说明-06-AI知识库.md）</summary>
 public static class JobWorkerStatus
 {
     /// <summary>存在在线执行端（role=worker 且心跳有效）</summary>

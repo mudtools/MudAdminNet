@@ -16,12 +16,12 @@ using MudAdmin.SharedKernel.Web;
 namespace MudAdmin.Modules.AiOrchestration.Controllers;
 
 /// <summary>
-/// 回归评测与回放 REST 端点（FR-F.3/F.4/F.5）：评测集列表/详情/由轨迹创建、按策略批跑、运行报告，
+/// 回归评测与回放 REST 端点：评测集列表/详情/由轨迹创建、按策略批跑、运行报告，
 /// 以及生产运行的事件时间线与两次运行 diff。<para>
-/// 权限只新增 <c>ai:eval:list</c> / <c>ai:eval:manage</c>（PRD v1.3-R-12 裁决）：评测集与回放涉及生产轨迹，
+/// 权限只新增 <c>ai:eval:list</c> / <c>ai:eval:manage</c>：评测集与回放涉及生产轨迹，
 /// 需独立权限；读动作一律 <c>ai:eval:list</c>，写动作（建集/批跑）<c>ai:eval:manage</c>。
 /// </para><para>
-/// 数据可见性：评测集仅归属人与超管可见（FR-F.5）；回放时间线/diff 为只读事件查询，不触发任何执行副作用。
+/// 数据可见性：评测集仅归属人与超管可见；回放时间线/diff 为只读事件查询，不触发任何执行副作用。
 /// </para>
 /// </summary>
 [ApiController]
@@ -78,7 +78,7 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
-    /// 由生产轨迹创建评测集（FR-F.4）：逐条轨迹提取 query + 初始变量与终端输出作为期望。
+    /// 由生产轨迹创建评测集：逐条轨迹提取 query + 初始变量与终端输出作为期望。
     /// 归属人恒取当前登录用户，入参中的归属人不生效。
     /// </summary>
     [HttpPost("sets/from-runs")]
@@ -98,7 +98,7 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
-    /// 按多个策略批量执行评测集并返回回归报告（FR-F.4）。请求内同步执行，
+    /// 按多个策略批量执行评测集并返回回归报告。请求内同步执行，
     /// 并发与总闸受 <c>Ai:Replay</c> 配置约束；单条失败按 0 分收敛，不使整批失败。
     /// </summary>
     [HttpPost("sets/{setId:long}/runs")]
@@ -127,7 +127,7 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
-    /// 评测集的运行记录（FR-F.4）：归属校验后按创建时间倒序列出，供「运行报告」入口回看历史批跑。
+    /// 评测集的运行记录：归属校验后按创建时间倒序列出，供「运行报告」入口回看历史批跑。
     /// </summary>
     [HttpGet("sets/{setId:long}/runs")]
     [RequirePermission("ai:eval:list")]
@@ -172,7 +172,7 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
-    /// 生产运行的事件时间线（FR-F.3）：默认全量；<paramref name="afterSeq"/> 非空时增量拉取，
+    /// 生产运行的事件时间线：默认全量；<paramref name="afterSeq"/> 非空时增量拉取，
     /// 供前端轮询渲染。只读事件表，无副作用。
     /// </summary>
     [HttpGet("replay/timeline")]
@@ -188,7 +188,7 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
-    /// 生产运行候选（FR-F.4）：按智能体倒序返回最近运行，供「由生产轨迹建集」与回放选择运行使用。
+    /// 生产运行候选：按智能体倒序返回最近运行，供「由生产轨迹建集」与回放选择运行使用。
     /// 只读运行表，无副作用；评测域权限复用 <c>ai:eval:list</c>。
     /// </summary>
     [HttpGet("source-runs")]
@@ -201,7 +201,7 @@ public sealed class AiEvalController(
         return R.Ok<IReadOnlyList<AiWorkflowRunSummary>>(rows.Select(AiWorkflowRunViews.ToSummary).ToList());
     }
 
-    /// <summary>两次运行的节点级 diff（FR-F.3④）：输出正文与命中路由对比，只读。</summary>
+    /// <summary>两次运行的节点级 diff（④）：输出正文与命中路由对比，只读。</summary>
     [HttpGet("replay/diff")]
     [RequirePermission("ai:eval:list")]
     [OperLog("对比两次编排运行", BusinessType.Query, Action = "对比", Target = "智能体回放")]
@@ -209,7 +209,7 @@ public sealed class AiEvalController(
         [FromQuery] long leftRunId, [FromQuery] long rightRunId, CancellationToken ct)
         => R.Ok(await replay.DiffAsync(leftRunId, rightRunId, ct).ConfigureAwait(false));
 
-    /// <summary>归属校验：超管忽略，其余仅归属人本人可见（FR-F.5）。</summary>
+    /// <summary>归属校验：超管忽略，其余仅归属人本人可见。</summary>
     private bool CanAccess(SysAiEvalSet set)
         => currentUser.IsAdmin || set.OwnerUserId == currentUser.UserId;
 

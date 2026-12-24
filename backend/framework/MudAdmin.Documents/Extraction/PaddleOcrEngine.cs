@@ -17,7 +17,7 @@ namespace MudAdmin.Documents.Extraction;
 /// 执行档位 <c>Ai:Rag:Ocr:*</c> + 扁平键 <c>OcrModelSize</c> 由 <see cref="DocumentExtractionLimitsFactory.BuildOcrProfile"/> 映射进
 /// <see cref="OcrExecutionProfile"/>，进程启动后固定（改配置需重启执行端）；模型生命周期见 <see cref="OcrModelRegistry"/>。
 /// 并发用 <see cref="ConcurrencyGate"/>（SemaphoreSlim）限流而非全局串行；推理是同步 P/Invoke，取消/超时只在排队与推理前后生效。
-/// 像素守卫（FR-OCR-3）：先用 <see cref="SKCodec"/> 读图片头尺寸，超过 <see cref="OcrImageSize.MaxPixels"/> 按比例缩小解码，杜绝解压炸弹。
+/// 像素守卫：先用 <see cref="SKCodec"/> 读图片头尺寸，超过 <see cref="OcrImageSize.MaxPixels"/> 按比例缩小解码，杜绝解压炸弹。
 /// </summary>
 public sealed partial class PaddleOcrEngine : IDocumentOcrEngine, IDisposable
 {

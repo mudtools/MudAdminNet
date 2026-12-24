@@ -2,7 +2,7 @@ using System.Text;
 
 namespace MudAdmin.Modules.AiOrchestration.Expressions;
 
-/// <summary>模板渲染结果：渲染后的文本 + 未解析占位告警（FR-A.7：未知变量保留原样并记 Warning）。</summary>
+/// <summary>模板渲染结果：渲染后的文本 + 未解析占位告警（未知变量保留原样并记 Warning）。</summary>
 public sealed record AiTemplateRenderResult(string Text, IReadOnlyList<string> Warnings)
 {
     /// <summary>无告警快捷构造。</summary>
@@ -10,7 +10,7 @@ public sealed record AiTemplateRenderResult(string Text, IReadOnlyList<string> W
 }
 
 /// <summary>
-/// 变量模板引擎（FR-A.7）：仅白名单变量替换 + 只读函数，不执行任意表达式/脚本。
+/// 变量模板引擎：仅白名单变量替换 + 只读函数，不执行任意表达式/脚本。
 /// 占位语法 <c>{{path}}</c> 与 <c>{{fn(a, b)}}</c>；未知变量或求值失败时保留原占位并记录告警，
 /// 由上层决定是否升级为编译错误（条件边不允许未知引用）。
 /// </summary>

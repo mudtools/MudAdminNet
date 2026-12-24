@@ -14,7 +14,7 @@ using NSubstitute;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Runtime;
 
 /// <summary>
-/// 执行事件收录判据用例（FR-F.1，v1.3-R-9）：
+/// 执行事件收录判据用例：
 /// 模型调用只记元信息（不含原始响应正文）、工具调用只记摘要；
 /// 节点起止/分支/变量/检查点等调度器事件与细粒度端口事件互补且不重复承载正文；
 /// 分支门命中结果必须落事件，供回放冻结复现路由。

@@ -17,7 +17,7 @@ namespace MudAdmin.AI;
 /// <summary>
 /// 系统文档工具（docs/需求说明-05-AI.md /）：
 /// 只读部分只做参数清洗、预算控制、JSON 包装与错误翻译，不写业务 SQL、不直接访问数据库；
-/// M4 的 <c>propose_document</c> 只把草稿<b>暂存</b>为待确认提案（<c>sys_ai_tool_action</c>），
+/// 的 <c>propose_document</c> 只把草稿<b>暂存</b>为待确认提案（<c>sys_ai_tool_action</c>），
 /// 真正落库由用户确认端点经 <see cref="IDocumentDraftWriter"/> 执行。
 /// <para>
 /// 单轮文档预算随每次模型尝试新建，经 <see cref="AiTurnToolScope"/> 显式传参；
@@ -162,7 +162,7 @@ public sealed class AiDocumentToolService(
     }
 
     /// <summary>
-    /// 生成文档提案（M4）：只校验并暂存到 <c>sys_ai_tool_action</c>，<b>不</b>创建文档；
+    /// 生成文档提案：只校验并暂存到 <c>sys_ai_tool_action</c>，<b>不</b>创建文档；
     /// 用户确认后才由确认端点调用 <see cref="IDocumentDraftWriter"/> 落库。
     /// 单轮最多一个提案，避免模型刷屏式提案。
     /// </summary>

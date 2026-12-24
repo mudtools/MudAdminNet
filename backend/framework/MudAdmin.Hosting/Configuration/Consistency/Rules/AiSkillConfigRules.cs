@@ -11,7 +11,7 @@ internal sealed class AiSkillConfigRules : IConfigConsistencyRule
     {
         var issues = new List<ConfigIssue>();
 
-        // 技能注入预算与工具结果硬上限的跨键一致性（P2-2）：
+        // 技能注入预算与工具结果硬上限的跨键一致性：
         //   技能正文是"单工具结果"，若 MaxInjectChars 不小于单条硬上限，超长技能会被通用护栏二次截断，
         //   尽管护栏已做边界保留，仍可能挤压正文；从配置源头约束可降低触发概率。
         var toolRuntimeDefaults = new AiToolRuntimeOptions();

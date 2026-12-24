@@ -192,7 +192,7 @@ public sealed class RecallEvaluationTests : IDisposable
     }
 
     /// <summary>
-    /// FIX-05：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
+    ///  ：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
     /// <b>非门禁</b>：proxy 与真实交叉编码器不等价，只用于观察重排管线的相对增益，不做高低断言。
     /// </summary>
     [Fact]

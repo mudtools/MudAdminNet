@@ -158,7 +158,7 @@ public sealed class RetryAiAgentRunCommandHandler(
 }
 
 /// <summary>
-/// 投递失败重试（P3）：仅终态且 delivery_status=Failed 的运行可重投；
+/// 投递失败重试：仅终态且 delivery_status=Failed 的运行可重投；
 /// 复用与引擎终态相同的投递逻辑，成功/跳过返回 true，仍失败返回 false。
 /// </summary>
 public sealed record RedeliverAiAgentRunCommand(long Id) : ICommand<bool>;

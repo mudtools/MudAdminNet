@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Sandbox;
 
 /// <summary>
-/// 本地代码沙箱（FR-C.2/C.3）：参数校验、真实运行时执行、产物白名单与文本内联、
+/// 本地代码沙箱：参数校验、真实运行时执行、产物白名单与文本内联、
 /// 超时终止、并发串行化、输出封顶。依赖 python/node 的用例在缺运行时时节流跳过。
 /// </summary>
 public sealed class LocalCodeExecutionSandboxTests

@@ -29,10 +29,10 @@ import { useChatMessageMeta } from './chat-message-meta';
 import { useChatPanels } from './use-chat-panels';
 
 /**
- * 助手气泡操作区（PRD-33 §7.1 / FR-1~FR-5）：
+ * 助手气泡操作区：
  * 复制 + 赞/踩 + 更多菜单 + 模型/时间元信息；原因浮层与详情浮层为独立子组件。
  *
- * 反馈状态机（点击语义见 §7.1 口径）：
+ * 反馈状态机：
  * - 赞：单击即提交 good；再次点击取消；
  * - 踩：未选中时只进入选中态并展开浮层（不落库）；编辑态再次点击「踩」提交纯点踩；
  *       提交按钮带标签/备注提交；取消/Esc/点击外部撤销本轮选中；
@@ -51,7 +51,7 @@ const props = defineProps<{
   item: AiChatBubble;
   /** 该消息反馈请求进行中：禁用赞/踩防重复提交 */
   pending?: boolean;
-  /** modelKey → 展示名；缺省回退 modelKey 原文（FR-5.1） */
+  /** modelKey → 展示名；缺省回退 modelKey 原文 */
   resolveModelName?: (modelKey?: null | string) => string;
   streaming: boolean;
 }>();
@@ -146,7 +146,7 @@ function onDislike() {
   if (feedbackDisabled.value) {
     return;
   }
-  // 编辑态中再次点击「踩」= 只点踩不填原因，直接提交（§7.1 口径）
+  // 编辑态中再次点击「踩」= 只点踩不填原因，直接提交
   if (draftOpen.value) {
     submitDraft([], null);
     return;
@@ -295,7 +295,7 @@ function runMenuEntry(entry: ChatMenuEntry) {
         </template>
       </div>
 
-      <!-- 元信息：常驻可见（FR-1.3）；无可用字段时整行隐藏（FR-5.4） -->
+      <!-- 元信息：常驻可见；无可用字段时整行隐藏 -->
       <div
         v-if="meta.hasMeta.value"
         class="text-muted-foreground ml-auto flex min-w-0 items-center gap-1 text-right text-xs"
@@ -323,7 +323,7 @@ function runMenuEntry(entry: ChatMenuEntry) {
       </div>
     </div>
 
-    <!-- 点踩原因浮层（FR-3）：只在提交时落库，取消即撤销选中 -->
+    <!-- 点踩原因浮层：只在提交时落库，取消即撤销选中 -->
     <ChatFeedbackPanel
       v-if="draftOpen"
       :initial-comment="draftInitialComment"
@@ -332,14 +332,14 @@ function runMenuEntry(entry: ChatMenuEntry) {
       @submit="submitDraft"
     />
 
-    <!-- 更多菜单（FR-4）：右对齐；键盘上下选择、Enter 触发、Esc 关闭 -->
+    <!-- 更多菜单：右对齐；键盘上下选择、Enter 触发、Esc 关闭 -->
     <ChatMessageMenu
       v-if="menuOpen"
       :entries="menuEntries"
       @select="runMenuEntry"
     />
 
-    <!-- 消息详情浮层（FR-5.3） -->
+    <!-- 消息详情浮层 -->
     <ChatMessageDetail
       v-if="detailOpen"
       :debug-sampling="debugSampling"

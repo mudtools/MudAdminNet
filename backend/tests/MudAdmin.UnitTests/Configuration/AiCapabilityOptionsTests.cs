@@ -5,7 +5,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Configuration;
 
 /// <summary>
-/// S3a 新增能力的启动校验：<c>Ai:WebSearch</c> / <c>Ai:Sandbox</c> 区间与凭据形态，
+/// a 新增能力的启动校验：<c>Ai:WebSearch</c> / <c>Ai:Sandbox</c> 区间与凭据形态，
 /// 以及 <c>Outbound:AiWebSearch</c> 出站策略三态语义。口径与其他出站目标完全一致。
 /// </summary>
 public sealed class AiCapabilityOptionsTests

@@ -300,7 +300,7 @@ export interface AiWorkflowCompleteDetails {
   targetNode?: null | string;
 }
 
-/** 待确认的 AI 工具动作（M4 提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
+/** 待确认的 AI 工具动作（提议 + 确认）：模型只能提议，写入由用户点击后由服务端执行。 */
 export interface AiPendingAction {
   /** 提案主键（确认/取消端点使用） */
   id: AiChatId;
@@ -408,7 +408,7 @@ export interface AiFeedbackReasonOption {
 }
 
 /**
- * 原因标签文案（PRD-33 FR-3）：三端只消费本常量，不在组件内重复硬编码枚举。
+ * 原因标签文案：三端只消费本常量，不在组件内重复硬编码枚举。
  */
 export const AI_FEEDBACK_REASONS: readonly AiFeedbackReasonOption[] = [
   { code: 'incorrect', label: '内容错误' },

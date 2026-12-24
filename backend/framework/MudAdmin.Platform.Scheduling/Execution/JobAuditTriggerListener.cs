@@ -9,8 +9,8 @@ namespace MudAdmin.Platform.Scheduling.Execution;
 
 /// <summary>
 /// 触发审计监听器（docs/需求说明-01-系统基础设施.md）：misfire 发生时记 Warning 并落一条
-/// sys_job_log（status=1），让错过触发有痕迹；同时写入结构化原因码、进程内累计次数与最近时间（GAP-3），
-/// 供 A7 直接读取，不再依赖自由文本匹配。
+/// sys_job_log（status=1），让错过触发有痕迹；同时写入结构化原因码、进程内累计次数与最近时间，
+/// 供失败诊断直接读取，不再依赖自由文本匹配。
 /// 执行成功/失败日志由 MudAdminJob 承担，此处不重复记录（misfire 补跑会产生"标记 + 执行结果"两条，语义可区分）。
 /// 落痕统一走 <see cref="IJobLogWriter"/>（与执行终态日志同一出口），监听器随调度器单例存活，
 /// 仅在 misfire 时创建 scope 解析该端口与 <see cref="TimeProvider"/>（不引入 IFreeSql/Domain 依赖）。
