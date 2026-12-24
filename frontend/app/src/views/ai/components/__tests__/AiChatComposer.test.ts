@@ -12,6 +12,7 @@ const baseProps = {
   acceptTypes: '.png,.pdf',
   attachmentEnabled: false,
   canSend: true,
+  preemptable: false,
   streaming: false,
   uploading: false,
 };
@@ -80,6 +81,28 @@ describe('AiChatComposer', () => {
     ).toBe(true);
     btn.dispatchEvent(new Event('click'));
     expect(stop).toHaveBeenCalled();
+  });
+
+  it('可纠偏运行时流式期间展示发送纠偏并放开输入', async () => {
+    const send = vi.fn();
+    const stop = vi.fn();
+    const { root } = await mount(
+      { streaming: true, preemptable: true },
+      { onSend: send, onStop: stop },
+    );
+    const field = root.querySelector('textarea') as HTMLTextAreaElement;
+    expect(field.disabled).toBe(false);
+    const btn = root.querySelector('.ai-composer__btn') as HTMLButtonElement;
+    expect(btn.textContent?.trim()).toBe('发送纠偏');
+    expect(btn.disabled).toBe(true);
+
+    field.value = '换个方向';
+    field.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(btn.disabled).toBe(false);
+    btn.dispatchEvent(new Event('click'));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it('附件开关控制选择按钮，点击时唤起原生文件选择', async () => {

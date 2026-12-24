@@ -49,13 +49,16 @@ function makeStubs(): Stubs {
     messages: ref<AiChatBubble[]>([]),
     modelKey: ref('m1'),
     pendingAction: ref(null),
+    pushActive: ref(false),
     sessionId: ref(null),
     streaming: ref(false),
+    abort: vi.fn(),
     clear: vi.fn(async () => undefined),
     editResend: vi.fn(
       async (_messageId: string, _content: string) => undefined,
     ),
     loadContextUsage: vi.fn(async () => undefined),
+    preempt: vi.fn(async () => true),
     regenerate: vi.fn(async () => undefined),
     send: vi.fn(async () => true),
     stop: vi.fn(),
@@ -486,7 +489,32 @@ describe('useAiChatUi', () => {
     await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
     app?.unmount();
     app = undefined;
-    expect(stubs.chat.stop).toHaveBeenCalled();
+    expect(stubs.chat.abort).toHaveBeenCalled();
     expect(unmounted).toHaveBeenCalledTimes(2);
+  });
+
+  it('生成中提交纠偏：走状态机且不新建轮次', async () => {
+    const stubs = makeStubs();
+    stubs.chat.streaming.value = true;
+    stubs.chat.pushActive.value = true;
+    const { get } = mount(stubs);
+    await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
+    get().draft.value = '  方向改成按月汇总  ';
+    await get().handleSend();
+    expect(stubs.chat.preempt).toHaveBeenCalledWith('方向改成按月汇总');
+    expect(get().draft.value).toBe('');
+    expect(stubs.chat.send).not.toHaveBeenCalled();
+  });
+
+  it('纠偏被拒时保留草稿', async () => {
+    const stubs = makeStubs();
+    stubs.chat.streaming.value = true;
+    stubs.chat.pushActive.value = true;
+    stubs.chat.preempt.mockResolvedValueOnce(false);
+    const { get } = mount(stubs);
+    await vi.waitFor(() => expect(stubs.runtime.loadConfig).toHaveBeenCalled());
+    get().draft.value = '再补一句';
+    await get().handleSend();
+    expect(get().draft.value).toBe('再补一句');
   });
 });

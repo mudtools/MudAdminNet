@@ -82,6 +82,7 @@ function createChat() {
     pendingAction: ref(null),
     pendingActionBusy: ref(false),
     phases: ref([]),
+    pushActive: ref(false),
     recommendedQuestions: ref([]),
     regenerate: vi.fn(async () => {}),
     send: vi.fn(async () => true),
@@ -90,6 +91,8 @@ function createChat() {
     setModel: vi.fn(),
     setQuestionRecommend: vi.fn(),
     setSamplingOverride: vi.fn(),
+    abort: vi.fn(),
+    preempt: vi.fn(async () => true),
     stop: vi.fn(),
     streaming: ref(false),
     switchAgent: vi.fn(async () => {}),
@@ -360,9 +363,9 @@ describe('ai-dialog.vue 壳', () => {
 
   it('卸载时中止在途流', async () => {
     const { wrapper } = await mountShell();
-    const stop = must(coreMock.chat).stop as ReturnType<typeof vi.fn>;
+    const abort = must(coreMock.chat).abort as ReturnType<typeof vi.fn>;
     wrapper.unmount();
-    expect(stop).toHaveBeenCalledTimes(1);
+    expect(abort).toHaveBeenCalledTimes(1);
   });
 
   it('embedded 形态只改根节点间距类名', async () => {

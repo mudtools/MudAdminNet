@@ -60,6 +60,25 @@ public sealed class AiOptions
 
     /// <summary>自动任务运行时（Ai:Automation）：总开关默认关闭，开启后定时触发才落运行记录</summary>
     public AiAutomationOptions Automation { get; set; } = new();
+
+    /// <summary>Push 运行（Ai:Push）：长任务/自动运行的 turn 生命周期、纠偏与分级停止</summary>
+    public AiPushRuntimeOptions Push { get; set; } = new();
+}
+
+/// <summary>
+/// Push 运行护栏（Ai:Push；须登记 config.manifest.json）：默认整体关闭，交互短问答不受影响；
+/// 开启后仅对自动运行或指定智能体的长任务轮次启用纠偏/停止，交互短问答保持请求-响应。
+/// </summary>
+public sealed class AiPushRuntimeOptions
+{
+    /// <summary>总开关；false 时运行时不登记 turn、preempt/stop 一律 not_running</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>纠偏信号超时毫秒：安全边界未在窗口内消费即忽略并提示</summary>
+    public int PreemptTimeoutMs { get; set; } = 5_000;
+
+    /// <summary>运行租约秒数：长任务心跳续租，超时未续即被回收归位 idle</summary>
+    public int LeaseSeconds { get; set; } = 120;
 }
 
 /// <summary>
@@ -104,8 +123,8 @@ public sealed class AiPromptSlotOptions
 }
 
 /// <summary>
-/// 工具运行时护栏：超时、单轮调用次数、单轮结果字符预算与单条硬上限。
-/// 纯内部调优项，不落配置文件；偏离默认值由部署注入 Ai__Tools__* 环境变量。
+/// 工具运行时护栏：超时、单轮调用次数、单轮结果字符预算、单条硬上限与动态检索阈值。
+/// 除 <see cref="DynamicSearchThreshold"/> 外的项目为内部调优，偏离默认值由部署注入 Ai__Tools__* 环境变量。
 /// </summary>
 public sealed class AiToolRuntimeOptions
 {
@@ -122,6 +141,12 @@ public sealed class AiToolRuntimeOptions
 
     /// <summary>单条结果字符硬上限；必须 ≤ <see cref="MaxTotalResultChars"/></summary>
     public int HardResultCharsCap { get; set; } = 24_000;
+
+    /// <summary>
+    /// 动态工具检索阈值：授权后候选工具数超过该值才启用 search_tools 元工具，
+    /// 未超过时全量挂载（默认 40，部署可调）。
+    /// </summary>
+    public int DynamicSearchThreshold { get; set; } = 40;
 }
 
 /// <summary>

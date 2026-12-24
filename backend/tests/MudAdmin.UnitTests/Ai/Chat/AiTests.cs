@@ -20,6 +20,8 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
 using MudAdmin.AI.Chat;
 using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Middleware;
+using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -801,6 +803,11 @@ public class AiTests
             NullLogger<AiChatTurnRecorder>.Instance);
         var catalog = new AiToolCatalog([new StubToolSource(functions)], new EmptyToolGrantProvider(),
             monitor, NullLogger<AiToolCatalog>.Instance);
+        var historyAssembler = new AiHistoryAssembler(sessionStore,
+            summarizer ?? new NeverSummarizer(), counter, recorder,
+            monitor, TimeProvider.System, user, NullLogger<AiHistoryAssembler>.Instance);
+        // 摘要生成已迁至会话中间件：测试装配真实管道，保持压缩审计与缓存复用口径不变
+        var pipeline = new AiMiddlewarePipeline([new SummarizationMiddleware(historyAssembler)], []);
         var planner = new AiTurnPlanner(
             new AiTurnRequestGuard(monitor, masker),
             new AiAgentTurnResolver(runtimeReader,
@@ -818,10 +825,14 @@ public class AiTests
             new AiMemoryAugmenter(memoryRetriever is null ? [] : [memoryRetriever], masker,
                 promptSlotProvider is null ? [] : [promptSlotProvider], monitor, user,
                 NullLogger<AiMemoryAugmenter>.Instance),
-            new AiHistoryAssembler(sessionStore, summarizer ?? new NeverSummarizer(), counter, recorder,
-                monitor, TimeProvider.System, user, NullLogger<AiHistoryAssembler>.Instance),
+            historyAssembler,
             new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor,
-                new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System),
+                new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), pipeline,
+                TimeProvider.System),
+            pipeline,
+            new AiPushTurnRuntime(Substitute.For<IAiPushTurnStore>(), new IncrementingIdGenerator(),
+                sessionStore, user, TimeProvider.System, Options.Create(options),
+                NullLogger<AiPushTurnRuntime>.Instance),
             counter);
         var engine = new AiTurnEngine(planner,
             new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance)),
@@ -836,7 +847,7 @@ public class AiTests
                 NullLogger<AiResponseFinalizer>.Instance, [], []),
             new IncrementingIdGenerator(),
             TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+            NullLogger<AiTurnEngine>.Instance, pipeline);
         // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变
         return new AiChatTurnService(engine, Substitute.For<IAiOrchestrationRunContextProvider>(),
             Substitute.For<IAiOrchestrationRunner>());

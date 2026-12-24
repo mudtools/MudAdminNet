@@ -1,5 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Middleware;
+using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Usage;
 
 namespace MudAdmin.AI.Chat.Turns;
@@ -16,6 +18,8 @@ internal sealed partial class AiTurnPlanner(
     AiMemoryAugmenter memoryAugmenter,
     AiHistoryAssembler historyAssembler,
     AiTurnToolsetBuilder toolsetBuilder,
+    MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline,
+    AiPushTurnRuntime pushRuntime,
     IAiTokenCounter tokenCounter) : IAiTurnPlanner
 {
     /// <summary>准备一次请求并产出首个模型尝试计划。</summary>
@@ -24,6 +28,16 @@ internal sealed partial class AiTurnPlanner(
     {
         var input = await guard.ValidateAsync(request, ct);
         var resolution = await resolver.ResolveAsync(input, ct);
+
+        // Push 运行态门控：仅长任务（自动运行 / 指定智能体）启用；交互短问答与预览、子轮不登记，
+        // 保证「默认否」——未命中时不产生任何运行行，也不进纠偏/停止入口。
+        // 句柄随准备结果冻结传递给引擎：不依赖异步流上下文回传（AsyncLocal 跨 await 边界不向上传播）。
+        AiPushTurnHandle? pushHandle = null;
+        if (!call.IsSubAgentThread && !input.Preview && pushRuntime.IsEnabled
+            && (input.AutoRun is not null || input.AgentId > 0))
+        {
+            pushHandle = await pushRuntime.AttachNewAsync(input.SessionId, ct).ConfigureAwait(false);
+        }
 
         // 顶层请求的深度上限取发布快照编排值；子轮保持父链路传入的上限。
         if (!call.IsSubAgentThread)
@@ -52,7 +66,10 @@ internal sealed partial class AiTurnPlanner(
             input.AttachmentsJson, attachments, resolution.Agent, resolution.Scope, resolution.ChatMode,
             knowledge.Context, memory, knowledge.Citations, knowledge.NoHitReply,
             input.Override, AutoRun: input.AutoRun, RetrievalMode: resolution.RetrievalMode,
-            AgenticDepth: resolution.AgenticDepth);
+            AgenticDepth: resolution.AgenticDepth)
+        {
+            Push = pushHandle
+        };
 
         var plan = await BuildAttemptPlanAsync(preparation, input, resolution, call, subAgentInvoker, ct);
         return (preparation, plan);
@@ -92,16 +109,40 @@ internal sealed partial class AiTurnPlanner(
         IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
         var toolset = await toolsetBuilder.BuildAsync(preparation, resolution, call, subAgentInvoker, ct);
+        // Push 句柄挂到本次尝试作用域：降级重投也沿用同一准备结果（同一运行行）
+        if (preparation.Push is not null)
+        {
+            toolset.Scope.Push = preparation.Push;
+        }
+
         var history = await historyAssembler.AssembleAsync(preparation.Agent, resolution.Model,
             resolution.Scope, resolution.Instructions, preparation.KnowledgeContext, input, ct);
+
+        // 启动前装配：中间件按请求改写指令/工具集/直返表，摘要由会话中间件从冻结草稿填充；
+        // 草稿只作用于本次尝试，后续降级重投重新装配（轮级作用域同样每次新建）。
+        var draft = new AiTurnAgentDraft(toolset.Scope, resolution.Model, preparation)
+        {
+            Instructions = resolution.Instructions,
+            Tools = [.. toolset.Tools],
+            History = history
+        };
+        draft = await middlewarePipeline.BeforeAgentAsync(toolset.Scope, draft, ct);
+        var instructions = draft.Instructions ?? resolution.Instructions;
+        var tools = draft.Tools;
+
         var messages = AiTurnMessageComposer.BuildTurnMessages(history.History, preparation.KnowledgeContext,
-            preparation.MemoryContext, preparation.UserContent, preparation.Attachments, history.Summary);
+            preparation.MemoryContext, preparation.UserContent, preparation.Attachments, draft.Summary);
+        var directReply = draft.DirectReturn is not null
+            && draft.DirectReturn.TryGetValue(preparation.UserContent, out var reply)
+            ? reply
+            : null;
 
         var contextBreakdownJson = AiContextBreakdownCalculator.BuildJson(tokenCounter,
-            resolution.Instructions, messages, preparation.KnowledgeContext.Count,
-            preparation.MemoryContext.Count, toolset.Tools, toolset.ToolKeys);
-        return new AiTurnAttemptPlan(preparation, call, resolution.Model, resolution.Instructions,
-            preparation.ChatMode, resolution.EffectiveParameters, toolset.Tools, messages,
-            history.ContextReset, resolution.Scope, toolset.Scope, ContextBreakdownJson: contextBreakdownJson);
+            instructions, messages, preparation.KnowledgeContext.Count,
+            preparation.MemoryContext.Count, tools, toolset.ToolKeys);
+        return new AiTurnAttemptPlan(preparation, call, resolution.Model, instructions,
+            preparation.ChatMode, resolution.EffectiveParameters, tools, messages,
+            history.ContextReset, resolution.Scope, toolset.Scope, DirectReply: directReply,
+            ContextBreakdownJson: contextBreakdownJson);
     }
 }

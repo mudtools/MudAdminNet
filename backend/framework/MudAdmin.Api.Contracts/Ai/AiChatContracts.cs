@@ -258,7 +258,9 @@ public sealed record AiChatReply(
     /// <summary>是否已越过本次运行的轮次预算（越限后模型应直接收口）</summary>
     bool BudgetExceeded = false,
     /// <summary>工具调用轨迹（仅自动运行填充；交互请求恒为空，保持既有行为不变）</summary>
-    IReadOnlyList<AiToolCallTrace>? ToolCallTraces = null);
+    IReadOnlyList<AiToolCallTrace>? ToolCallTraces = null,
+    /// <summary>Push 运行标识：仅长任务/自动运行轮次非空，供前端定位纠偏/停止入口；交互短问答为 null。</summary>
+    [property: JsonPropertyName("pushRunId")] long? PushRunId = null);
 
 /// <summary>待确认的 AI 工具动作：仅下发前端渲染确认卡片，真正写入由用户点击后调用确认端点完成。</summary>
 /// <param name="ToolKey">提案来源工具的稳定授权键（<c>AiToolKeys.Business(name)</c> 等）：自动运行据此判定是否命中任务级写工具白名单；
@@ -293,6 +295,12 @@ public static class AiChatStreamPhases
     /// 节点 id、表单 schema / 提案明细；断线重连按 runId 拉取快照可重渲染同一待办卡片。
     /// </summary>
     public const string WaitingUser = "waiting_user";
+
+    /// <summary>运行中纠偏已在安全边界注入：携带被消费的纠偏消息摘要，历史保留、本轮续跑。</summary>
+    public const string PreemptApplied = "preempt_applied";
+
+    /// <summary>分级停止已生效：保留部分产物并结束本轮（graceful / immediate 同帧，细节见状态行）。</summary>
+    public const string Stopped = "stopped";
 }
 
 /// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
@@ -326,4 +334,6 @@ public sealed record AiChatStreamChunk(
     /// <summary>本轮输出 token（done 帧携带）</summary>
     [property: JsonPropertyName("outputTokens")] int? OutputTokens = null,
     /// <summary>本轮耗时毫秒（done 帧携带）</summary>
-    [property: JsonPropertyName("durationMs")] int? DurationMs = null);
+    [property: JsonPropertyName("durationMs")] int? DurationMs = null,
+    /// <summary>Push 运行标识（仅长任务/自动运行轮次携带）：供前端在纠偏/停止时定位 runId</summary>
+    [property: JsonPropertyName("pushRunId")] long? PushRunId = null);

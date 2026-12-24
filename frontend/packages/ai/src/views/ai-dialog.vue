@@ -178,6 +178,7 @@ const {
   pendingAction,
   pendingActionBusy,
   phases,
+  pushActive,
   recommendedQuestions,
   sessionId,
   setSamplingOverride,
@@ -214,8 +215,8 @@ const modelNameOf = createModelNameResolver(() => config.value?.models);
 
 onMounted(() => runtime.loadConfig(sessionsApi.restoreActiveSession));
 
-// 离开页面必须中止在途流，避免后台继续消费 token 并写入已卸载组件的响应式状态
-onBeforeUnmount(chat.stop);
+// 离开页面立即中止在途流，避免后台继续消费 token（纯本地断流，不等服务端收口）
+onBeforeUnmount(chat.abort);
 </script>
 
 <template>
@@ -355,6 +356,7 @@ onBeforeUnmount(chat.stop);
             :attachment-enabled="attachmentEnabled"
             :attachments="pendingAttachments"
             :can-upload="canUpload"
+            :preemptable="pushActive"
             :streaming="streaming"
             :uploading="attachmentsUploading"
             @files="handleFilesPicked"

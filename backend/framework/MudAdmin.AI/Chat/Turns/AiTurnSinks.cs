@@ -23,7 +23,9 @@ internal static class AiTurnChunkMapper
             plan.EffectiveParameters, subAgent,
             // 元信息同样只随 done 帧下发（assistantSeq 供即时反馈定位当轮消息）
             done ? assistantSeq : null, done ? completedAt : null,
-            done ? inputTokens : null, done ? outputTokens : null, done ? durationMs : null);
+            done ? inputTokens : null, done ? outputTokens : null, done ? durationMs : null,
+            // Push 运行标识：仅长任务/自动运行轮次非空，供前端定位纠偏/停止入口
+            plan.AttemptScope.Push?.RunId);
 }
 
 /// <summary>

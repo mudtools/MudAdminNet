@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 
 namespace MudAdmin.AI.Chat.Turns;
@@ -52,6 +53,18 @@ internal sealed record AiTurnPreparation(
 {
     /// <summary>技能引导归因器：装配阶段登记、对话阶段去重回写；跨本轮多次尝试共享。</summary>
     public AiSkillGuidanceTracker? SkillGuidance { get; init; }
+
+    /// <summary>
+    /// 动态工具检索已挂载的工具键（跨模型尝试共享）：首轮 search_tools 命中后写入，
+    /// 后续尝试（含降级重投）装配时并入可调用集。
+    /// </summary>
+    public List<string>? DynamicMountedTools { get; init; }
+
+    /// <summary>
+    /// Push 运行句柄（仅长任务/自动运行轮次在准备阶段登记；交互短问答与子轮为 null）。
+    /// 随准备结果冻结，主模型与各次降级尝试沿用同一运行行，不在异步流之间隐式传递。
+    /// </summary>
+    internal MudAdmin.AI.Runtime.AiPushTurnHandle? Push { get; init; }
 }
 
 /// <summary>
@@ -70,6 +83,8 @@ internal sealed record AiTurnAttemptPlan(
     bool ContextReset,
     AiChatScope Scope,
     AiTurnAttemptScope AttemptScope,
+    /// <summary>直返回复：命中 BeforeAgent 直返表时引擎短路模型调用，按成功终帧收尾。</summary>
+    string? DirectReply = null,
     /// <summary>实际降级链（如 m1→m2）；未降级为 null，由引擎在每次重投后回写。</summary>
     string? DegradedFrom = null,
     /// <summary>本次尝试拼装上下文的分类 token 快照 JSON，随成功落库写入会话。</summary>
@@ -119,6 +134,18 @@ internal sealed class AiTurnAttemptScope
 
     public required AiToolTurnBudget ToolBudget { get; init; }
 
+    /// <summary>单次工具调用超时（随尝试冻结，护栏中间件按此执行）。</summary>
+    public required TimeSpan ToolTimeout { get; init; }
+
+    /// <summary>单条工具结果字符硬上限（与本轮剩余预算取小）。</summary>
+    public required int ToolHardCap { get; init; }
+
+    /// <summary>自动运行工具次数闸门；交互链路为 null（不限次）。</summary>
+    public AiAutoRunBudget? AutoRun { get; init; }
+
+    /// <summary>动态工具检索状态（超阈值时启用，候选集已按授权口径裁剪）。</summary>
+    public AiDynamicToolSearchState? DynamicSearch { get; init; }
+
     /// <summary>子智能体调用上下文（含本轮流式统计队列）；无可用子智能体时为 null。</summary>
     public required AiSubAgentCallContext? SubContext { get; init; }
 
@@ -130,4 +157,13 @@ internal sealed class AiTurnAttemptScope
     /// 由执行引擎在每次尝试新建，终帧引用绑定按此构造注入片段。
     /// </summary>
     public required AiRetrievalLedger Retrieval { get; init; }
+
+    /// <summary>
+    /// Push 运行句柄（仅长任务/自动运行轮次由引擎从当前异步流绑定）：
+    /// 安全边界的纠偏消费、分级停止与心跳都经此对象，未启用 Push 时为 null。
+    /// </summary>
+    internal MudAdmin.AI.Runtime.AiPushTurnHandle? Push { get; set; }
+
+    /// <summary>本轮输出端（引擎绑定，供 Push 等场景补发阶段帧）；非流式回复聚合端同样适用。</summary>
+    internal IAiTurnEventSink? Sink { get; set; }
 }

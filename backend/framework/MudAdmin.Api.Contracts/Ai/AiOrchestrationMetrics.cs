@@ -50,6 +50,14 @@ public static class AiOrchestrationMetrics
     private static readonly Counter<long> ReplayDiffCount =
         Meter.CreateCounter<long>("ai.orchestration.replay.diff", "{compare}", "两次运行回放对比结果");
 
+    /// <summary>Push 纠偏下发结果（标签 result：applied / not_running / conflict / timeout）</summary>
+    private static readonly Counter<long> PushPreemptCount =
+        Meter.CreateCounter<long>("ai.push.preempt", "{preempt}", "Push 运行纠偏下发结果");
+
+    /// <summary>Push 分级停止下发结果（标签 mode / result：graceful / immediate / not_running）</summary>
+    private static readonly Counter<long> PushStopCount =
+        Meter.CreateCounter<long>("ai.push.stop", "{stop}", "Push 分级停止下发结果");
+
     /// <summary>记录一次工具调用（result：success / failed；失败含护栏拒绝与异常）</summary>
     public static void OnToolInvoked(string? tool, bool success)
         => ToolCallCount.Add(1,
@@ -84,4 +92,24 @@ public static class AiOrchestrationMetrics
     /// <summary>记录一次回放对比结果（same 行为一致 / changed 存在正文或路由漂移）</summary>
     public static void OnReplayDiff(bool same)
         => ReplayDiffCount.Add(1, new KeyValuePair<string, object?>("result", same ? "same" : "changed"));
+
+    /// <summary>
+    /// 记录一次 Push 纠偏下发（result：applied / not_running / conflict / timeout；无高基数维度）。
+    /// </summary>
+    public static void OnPushPreempt(bool applied, string? errorCode)
+        => PushPreemptCount.Add(1,
+            new KeyValuePair<string, object?>("result",
+                applied ? "applied" : string.IsNullOrWhiteSpace(errorCode) ? "unknown" : errorCode));
+
+    /// <summary>
+    /// 记录一次 Push 分级停止下发（mode：graceful / immediate；result：stopped / rejected）。
+    /// </summary>
+    public static void OnPushStop(bool applied, string? modeOrError)
+        => PushStopCount.Add(1,
+            new KeyValuePair<string, object?>("mode",
+                string.Equals(modeOrError, AiPushStopModes.Graceful, StringComparison.Ordinal)
+                || string.Equals(modeOrError, AiPushStopModes.Immediate, StringComparison.Ordinal)
+                    ? modeOrError!
+                    : "unknown"),
+            new KeyValuePair<string, object?>("result", applied ? "stopped" : "rejected"));
 }

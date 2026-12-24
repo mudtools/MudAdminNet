@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
@@ -29,7 +30,9 @@ public sealed class AiOrchestrationController(
     IAiNodeComponentRegistry components,
     AiWorkflowCompiler compiler,
     IAiOrchestrationRunner runner,
-    IAiWorkflowRunStore runs) : ControllerBase
+    IAiWorkflowRunStore runs,
+    IAiPushTurnController push,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>单次时间线的默认与最大条数。</summary>
     private const int DefaultLimit = 20;
@@ -94,4 +97,77 @@ public sealed class AiOrchestrationController(
     public async Task<R<AiOrchestrationResumeResult>> Resume(
         long runId, [FromBody] AiOrchestrationResumeRequest request, CancellationToken ct)
         => R.Ok(await runner.ResumeAsync(runId, request, ct).ConfigureAwait(false));
+
+    /// <summary>
+    /// Push 运行中纠偏（FR-G.2）：安全边界注入续跑、历史保留；归属校验 owner + 超管。
+    /// </summary>
+    [HttpPost("runs/{runId:long}/preempt")]
+    [RequirePermission("ai:chat:use")]
+    [OperLog("Push 运行纠偏", BusinessType.Update, Action = "纠偏", Target = "智能体编排")]
+    public async Task<R<AiPushTurnSignalResult>> Preempt(long runId,
+        [FromBody] AiPushPreemptRequest request, CancellationToken ct)
+    {
+        if (!await OwnsRunAsync(runId, ct).ConfigureAwait(false))
+        {
+            return R.Fail<AiPushTurnSignalResult>("无权操作该运行");
+        }
+
+        var message = (request?.Message ?? string.Empty).Trim();
+        if (message.Length == 0)
+        {
+            return R.Fail<AiPushTurnSignalResult>("纠偏内容不能为空");
+        }
+
+        var result = await push.PreemptAsync(runId, message, ct).ConfigureAwait(false);
+        return R.Ok(result);
+    }
+
+    /// <summary>
+    /// Push 分级停止（FR-G.3）：graceful 保留部分产物；immediate 尽快中断在途调用。
+    /// </summary>
+    [HttpPost("runs/{runId:long}/stop")]
+    [RequirePermission("ai:chat:use")]
+    [OperLog("Push 运行停止", BusinessType.Update, Action = "停止", Target = "智能体编排")]
+    public async Task<R<AiPushTurnSignalResult>> Stop(long runId,
+        [FromBody] AiPushStopRequest request, CancellationToken ct)
+    {
+        if (!await OwnsRunAsync(runId, ct).ConfigureAwait(false))
+        {
+            return R.Fail<AiPushTurnSignalResult>("无权操作该运行");
+        }
+
+        var mode = AiPushStopModes.Normalize(request?.Mode);
+        if (!AiPushStopModes.All.Contains(mode))
+        {
+            return R.Fail<AiPushTurnSignalResult>("停止模式非法");
+        }
+
+        var result = await push.StopAsync(runId, mode, ct).ConfigureAwait(false);
+        return R.Ok(result);
+    }
+
+    /// <summary>
+    /// Push 运行态查询（FR-G.1）：库行为准，供断线重连重渲染纠偏/停止入口。
+    /// </summary>
+    [HttpGet("runs/{runId:long}/state")]
+    [RequirePermission("ai:chat:use")]
+    [OperLog("查询 Push 运行态", BusinessType.Query, Action = "查询", Target = "智能体编排")]
+    public async Task<R<AiPushTurnStateDto?>> State(long runId, CancellationToken ct)
+    {
+        if (!await OwnsRunAsync(runId, ct).ConfigureAwait(false))
+        {
+            return R.Fail<AiPushTurnStateDto?>("无权查看该运行");
+        }
+
+        return R.Ok(await push.GetStateAsync(runId, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>归属判定：登录用户为超管，或运行存在且其会话归属该用户。</summary>
+    private async Task<bool> OwnsRunAsync(long runId, CancellationToken ct)
+    {
+        var userId = currentUser.UserId;
+        return userId is > 0
+            && (currentUser.IsAdmin
+                || await push.IsOwnerAsync(runId, userId.Value, ct).ConfigureAwait(false));
+    }
 }

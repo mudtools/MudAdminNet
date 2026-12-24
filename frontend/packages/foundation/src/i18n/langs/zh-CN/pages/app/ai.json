@@ -74,7 +74,8 @@
     "inputAria": "输入你的问题",
     "placeholder": "输入你的问题，点击发送…",
     "stop": "停止",
-    "send": "发送"
+    "send": "发送",
+    "preempt": "发送纠偏"
   },
   "history": {
     "title": "历史会话",

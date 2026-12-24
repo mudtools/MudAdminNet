@@ -127,8 +127,18 @@ export function useAiChatUi(
   }
 
   async function handleSend() {
-    if (chat.streaming.value || attachmentsFlow.uploading.value) return;
+    if (attachmentsFlow.uploading.value) return;
     if (!deps.ensureOnline()) return;
+    // 运行中纠偏：不新建轮次，直接把指令交给服务端在安全边界注入并续跑
+    if (chat.streaming.value) {
+      const correction = draft.value.trim();
+      if (!correction) return;
+      if (await chat.preempt(correction)) {
+        draft.value = '';
+        await scrollToBottom(true);
+      }
+      return;
+    }
     const text = draft.value.trim();
     const files = attachmentsFlow.toRequestAttachments();
     if (!text && files.length === 0) return;
@@ -267,9 +277,9 @@ export function useAiChatUi(
     await scrollToBottom(true);
   });
 
-  // 离开页面中止在途流，避免后台继续消耗 token
+  // 离开页面立即中止在途流，避免后台继续消耗 token（纯本地断流，不等服务端收口）
   onBeforeUnmount(() => {
-    chat.stop();
+    chat.abort();
     removeResume();
     removeNetwork();
   });

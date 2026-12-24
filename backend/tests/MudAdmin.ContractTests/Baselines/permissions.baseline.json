@@ -159,6 +159,9 @@
     "AiKnowledgeController.CompileHealth": [
       "ai:knowledge:document:list"
     ],
+    "AiKnowledgeController.CompileSettings": [
+      "ai:knowledge:query"
+    ],
     "AiKnowledgeController.Content": [
       "ai:knowledge:read"
     ],
@@ -188,6 +191,9 @@
     ],
     "AiKnowledgeController.Grants": [
       "ai:knowledge:permission:set"
+    ],
+    "AiKnowledgeController.GraphSummary": [
+      "ai:knowledge:query"
     ],
     "AiKnowledgeController.Limits": [
       "ai:knowledge:list",
@@ -228,6 +234,9 @@
       "ai:knowledge:status"
     ],
     "AiKnowledgeController.Update": [
+      "ai:knowledge:edit"
+    ],
+    "AiKnowledgeController.UpdateCompileSettings": [
       "ai:knowledge:edit"
     ],
     "AiKnowledgeController.Upload": [
@@ -332,10 +341,19 @@
     "AiOrchestrationController.Pending": [
       "ai:chat:use"
     ],
+    "AiOrchestrationController.Preempt": [
+      "ai:chat:use"
+    ],
     "AiOrchestrationController.Resume": [
       "ai:chat:use"
     ],
     "AiOrchestrationController.Runs": [
+      "ai:chat:use"
+    ],
+    "AiOrchestrationController.State": [
+      "ai:chat:use"
+    ],
+    "AiOrchestrationController.Stop": [
       "ai:chat:use"
     ],
     "AiPromptController.Add": [

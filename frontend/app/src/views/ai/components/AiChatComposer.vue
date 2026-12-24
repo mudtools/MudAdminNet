@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
 
-defineProps<{
+const props = defineProps<{
   acceptTypes: string;
   attachmentEnabled: boolean;
   canSend: boolean;
+  /** 本轮为 Push 运行：生成中可输入纠偏指令 */
+  preemptable: boolean;
   streaming: boolean;
   uploading: boolean;
 }>();
@@ -22,6 +24,11 @@ const draft = defineModel<string>({ required: true });
 
 const fileInputRef = ref<HTMLInputElement>();
 const field = ref<HTMLTextAreaElement>();
+
+/** 运行中纠偏可用性：仅 Push 运行且已有指令文本时可提交 */
+const canPreempt = computed(
+  () => props.preemptable && !props.uploading && !!draft.value.trim(),
+);
 
 /** 原生文件选择：移动浏览器直接唤起相机/相册，input 由本组件持有 */
 function pickFile() {
@@ -64,13 +71,22 @@ defineExpose({ field, pickFile });
       v-model="draft"
       :aria-label="t('pages.app.ai.composer.inputAria')"
       class="ai-composer__field"
-      :disabled="streaming"
+      :disabled="streaming && !preemptable"
       maxlength="8000"
       :placeholder="t('pages.app.ai.composer.placeholder')"
       rows="1"
     />
     <button
-      v-if="streaming"
+      v-if="streaming && preemptable"
+      class="ai-composer__btn is-primary"
+      :disabled="!canPreempt"
+      type="button"
+      @click="emit('send')"
+    >
+      {{ t('pages.app.ai.composer.preempt') }}
+    </button>
+    <button
+      v-else-if="streaming"
       class="ai-composer__btn"
       type="button"
       @click="emit('stop')"

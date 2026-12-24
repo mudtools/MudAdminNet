@@ -7,6 +7,11 @@
   AiFeedbackRecordItem,
   AiMyQuotaVo,
   AiPageResult,
+  AiPushPreemptRequest,
+  AiPushStopRequest,
+  AiPushTurnId,
+  AiPushTurnSignalResult,
+  AiPushTurnStateDto,
   AiRuntimeInfo,
   AiSessionSummaryItem,
   AiSessionTurnsResult,
@@ -65,6 +70,8 @@ export enum AiApiPath {
   FeedbackList = '/ai/feedback/list',
   FeedbackOverview = '/ai/feedback/overview',
   Preference = '/ai/preference',
+  /** Push 运行态：纠偏 / 分级停止 / 状态查询 */
+  PushRun = '/ai/orchestration/runs',
   /** 我的额度：当前会话绑定模型下的生效上限与今日已用量 */
   QuotaMy = '/ai/quota/my',
   Session = '/ai/session',
@@ -75,6 +82,17 @@ export enum AiApiPath {
 /** 单条助手回答反馈的写入路径（会话归属校验在服务端）。 */
 export function aiTurnFeedbackPath(sessionId: string, seq: number): string {
   return `${AiApiPath.Session}/${encodeURIComponent(sessionId)}/turns/${seq}/feedback`;
+}
+
+/**
+ * Push 运行端点子路径：runId 是雪花 ID，统一字符串化并编码，避免前端精度丢失。
+ * action 为 preempt / stop / state，与后端 `/ai/orchestration/runs/{runId}` 组一一对应。
+ */
+export function aiPushRunPath(
+  runId: AiPushTurnId,
+  action: 'preempt' | 'state' | 'stop',
+): string {
+  return `${AiApiPath.PushRun}/${encodeURIComponent(String(runId))}/${action}`;
 }
 
 export interface AiApi {
@@ -101,6 +119,18 @@ export interface AiApi {
   /** 我的额度（权限 ai:chat:use；modelKey 为当前会话绑定模型） */
   myQuota(modelKey: string): Promise<AiMyQuotaVo>;
   revokeConsent(): Promise<void>;
+  /** Push 运行态查询（断线重连 / 刷新归位用）；运行不存在返回 null。 */
+  pushState(runId: AiPushTurnId): Promise<AiPushTurnStateDto | null>;
+  /** 运行中纠偏：安全边界注入并续跑；applied=false 时 errorCode 说明原因。 */
+  pushPreempt(
+    runId: AiPushTurnId,
+    payload: AiPushPreemptRequest,
+  ): Promise<AiPushTurnSignalResult>;
+  /** 分级停止：graceful 停在安全边界并保留部分产物；immediate 尽快中断在途调用。 */
+  pushStop(
+    runId: AiPushTurnId,
+    payload: AiPushStopRequest,
+  ): Promise<AiPushTurnSignalResult>;
   rollbackTurn(sessionId: string): Promise<boolean>;
   savePreference(modelKey?: null | string): Promise<void>;
   sessionTurns(
@@ -178,6 +208,18 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
     revokeConsent: async () => {
       await http.delete<void>(AiApiPath.Consent);
     },
+    pushState: async (runId) =>
+      await http.get<AiPushTurnStateDto | null>(aiPushRunPath(runId, 'state')),
+    pushPreempt: async (runId, payload) =>
+      await http.post<AiPushTurnSignalResult>(
+        aiPushRunPath(runId, 'preempt'),
+        payload,
+      ),
+    pushStop: async (runId, payload) =>
+      await http.post<AiPushTurnSignalResult>(
+        aiPushRunPath(runId, 'stop'),
+        payload,
+      ),
     listSessions: async (pageNum = 1, pageSize = 20) =>
       await http.get<AiPageResult<AiSessionSummaryItem>>(
         `${AiApiPath.Session}/list`,

@@ -74,7 +74,8 @@
     "inputAria": "Enter your question",
     "placeholder": "Type your question, then tap Send...",
     "stop": "Stop",
-    "send": "Send"
+    "send": "Send",
+    "preempt": "Send correction"
   },
   "history": {
     "title": "Chat History",

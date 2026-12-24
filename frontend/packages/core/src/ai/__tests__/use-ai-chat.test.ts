@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   savePreference: vi.fn(),
   confirmAction: vi.fn(),
   cancelAction: vi.fn(),
+  pushPreempt: vi.fn(),
+  pushStop: vi.fn(),
   logout: vi.fn(),
 }));
 
@@ -35,6 +37,9 @@ const api = {
   savePreference: (...args: unknown[]) => mocks.savePreference(...args),
   confirmToolAction: (...args: unknown[]) => mocks.confirmAction(...args),
   cancelToolAction: (...args: unknown[]) => mocks.cancelAction(...args),
+  pushPreempt: (...args: unknown[]) => mocks.pushPreempt(...args),
+  pushStop: (...args: unknown[]) => mocks.pushStop(...args),
+  pushState: vi.fn().mockResolvedValue(null),
 } as unknown as AiApi;
 
 const deps = {
@@ -110,6 +115,14 @@ describe('useAiChat', () => {
     mocks.savePreference.mockReset();
     mocks.confirmAction.mockReset();
     mocks.cancelAction.mockReset();
+    mocks.pushPreempt
+      .mockReset()
+      .mockResolvedValue({ applied: true, status: 'active', errorCode: null });
+    mocks.pushStop.mockReset().mockResolvedValue({
+      applied: true,
+      status: 'stopping',
+      errorCode: null,
+    });
     mocks.logout.mockReset();
     vi.mocked(api.contextUsage).mockReset().mockResolvedValue(null);
   });
@@ -303,6 +316,133 @@ describe('useAiChat', () => {
       ['user', undefined],
       ['assistant', true],
     ]);
+  });
+
+  it('Push 运行标识随帧记录，运行中纠偏下发信号', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '推进中',
+        done: false,
+        modelKey: 'm1',
+        pushRunId: 77,
+      });
+      await gate;
+      emit(options, { sessionId: 's1', delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    const sending = chat.send('长任务');
+    await vi.waitFor(() => expect(chat.pushActive.value).toBe(true));
+    expect(chat.pushRunId.value).toBe(77);
+
+    await expect(chat.preempt(' 改成按月汇总 ')).resolves.toBe(true);
+    expect(mocks.pushPreempt).toHaveBeenCalledWith(77, {
+      message: '改成按月汇总',
+    });
+
+    release();
+    await sending;
+    expect(chat.streaming.value).toBe(false);
+    expect(chat.pushActive.value).toBe(false);
+    // 一轮结束后清空，不得带入下一轮
+    expect(chat.pushRunId.value).toBeNull();
+  });
+
+  it('纠偏与停止阶段帧使用兜底文案并进入时间线', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '回答',
+        done: false,
+        pushRunId: 88,
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'preempt_applied',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'stopped',
+      });
+      emit(options, { sessionId: 's1', delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    expect(chat.phases.value).toContain('已应用运行纠偏');
+    expect(chat.phases.value).toContain('已按你的要求停止本轮运行');
+    expect(chat.notice.value).toBe('已按你的要求停止本轮运行');
+    expect(chat.pushRunId.value).toBeNull();
+  });
+
+  it('纠偏未被应用时给出可读原因且返回失败', async () => {
+    mocks.pushPreempt.mockResolvedValueOnce({
+      applied: false,
+      status: 'active',
+      errorCode: 'timeout',
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: 'x',
+        done: false,
+        pushRunId: 9,
+      });
+      await gate;
+      emit(options, { sessionId: 's1', delta: '', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    const sending = chat.send('问题');
+    await vi.waitFor(() => expect(chat.pushActive.value).toBe(true));
+
+    await expect(chat.preempt('再试一次')).resolves.toBe(false);
+    expect(chat.error.value).toBe('纠偏超时未被应用，请重试');
+
+    release();
+    await sending;
+  });
+
+  it('分级停止按模式下发服务端信号', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '半成品',
+        done: false,
+        pushRunId: 5,
+      });
+      await gate;
+      emit(options, { sessionId: 's1', delta: '', done: true });
+    });
+
+    const chat = useAiChat({ ...deps, pushStopTimeoutMs: 50 });
+    const sending = chat.send('问题');
+    await vi.waitFor(() => expect(chat.pushActive.value).toBe(true));
+
+    chat.stop('graceful');
+    expect(mocks.pushStop).toHaveBeenCalledWith(5, { mode: 'graceful' });
+
+    release();
+    await sending;
+    expect(chat.streaming.value).toBe(false);
   });
 
   it('阶段帧应同时写入处理时间线', async () => {

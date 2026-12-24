@@ -9,6 +9,7 @@ using MudAdmin.AI.Memory;
 using MudAdmin.AI.Orchestration;
 using MudAdmin.AI.Recommendation;
 using MudAdmin.AI.Retrieval;
+using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Sandbox;
 using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Tools;
@@ -144,6 +145,19 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiKnowledgeAugmenter>();
         services.AddScoped<AiMemoryAugmenter>();
         services.AddScoped<AiHistoryAssembler>();
+        // 对话中间件与工具贡献者：顺序由各自 Order 决定（注册顺序只影响同序号稳定性），
+        // 管道本身无状态，轮级可变字段全部留在每次尝试新建的 AiTurnAttemptScope。
+        services.AddScoped<MudAdmin.AI.Middleware.AiMiddlewarePipeline>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.TelemetryMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ToolGuardMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ApprovalMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ReductionMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SkillMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SubAgentMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IToolContributor,
+            MudAdmin.AI.Middleware.DynamicToolSearchMiddleware>();
+        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware,
+            MudAdmin.AI.Middleware.SummarizationMiddleware>();
         services.AddScoped<AiTurnToolsetBuilder>();
         services.AddScoped<AiTurnPlanner>();
         services.AddScoped<IAiTurnPlanner>(provider => provider.GetRequiredService<AiTurnPlanner>());
@@ -160,6 +174,10 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiResponseFinalizer>();
         services.AddScoped<IAiResponseFinalizer>(provider => provider.GetRequiredService<AiResponseFinalizer>());
         services.AddScoped<AiTurnEngine>();
+        // Push 运行态运行时：对话准备链按门控登记，引擎在安全边界消费信号，收尾归 idle。
+        // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。
+        services.AddScoped<AiPushTurnRuntime>();
+        services.AddScoped<IAiPushTurnController>(provider => provider.GetRequiredService<AiPushTurnRuntime>());
         // 子智能体即工具：由引擎实现 IAiSubAgentInvoker 随请求传入，不经容器；同一会话实现同时暴露非流式与流式端口（共享历史与配额）
         services.AddScoped<AiChatTurnService>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<AiChatTurnService>());
@@ -219,6 +237,9 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiMetadataExtractor, MetadataExtractor>();
         // Wiki 摘要编译端口：结构树节点摘要/关键词的唯一产出入口；必须在执行端最小装配注册，保证 JobWorker 可解析
         services.AddScoped<IAiKnowledgeWikiSummarizer, KnowledgeWikiSummarizer>();
+        // 图谱实体关系抽取与本体断言抽取：同样跑在执行端编译链路，必须在此注册；未装配时 Core 按 graph_skipped 降级
+        services.AddScoped<IAiKnowledgeEntityRelationExtractor, KnowledgeGraphEntityRelationExtractor>();
+        services.AddScoped<IAiKnowledgeOntologyExtractor, KnowledgeOntologyExtractor>();
         // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用，索引跑在执行端必须在此注册
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 索引期视觉转录：库级模型解析 + 视觉能力校验（不占对话配额），页面串流复用上面的转录器

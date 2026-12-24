@@ -8,6 +8,7 @@ import type {
   AiChatStreamChunk,
   AiContextUsage,
   AiPendingAction,
+  AiPushStopMode,
   AiSamplingOverride,
   AiToolActionResult,
   AiTurnFeedback,
@@ -40,6 +41,11 @@ export interface AiChatDeps {
   /** 草稿预览通道：返回草稿版本 ID 时，本轮请求走不落库的预览端点 */
   getPreviewAgentVersionId?(): AiChatId | null;
   onUnauthorized?(): void;
+  /**
+   * graceful 停止的本地看门狗毫秒数：服务端未在该时限内收口时中止本地流，
+   * 避免信号丢失导致无限生成；缺省 15000，测试可注入短值。
+   */
+  pushStopTimeoutMs?: number;
 }
 
 /** 页面级消息（不回写 store：会话随页面生命周期销毁） */
@@ -88,6 +94,24 @@ function nextId() {
 /** 中止（用户点"停止生成"）不是错误，保留已生成内容即可 */
 function isAbort(error: unknown) {
   return error instanceof DOMException && error.name === 'AbortError';
+}
+
+/** Push 信号错误码兜底文案（与服务端闭合错误码集合对齐；未知码给通用提示） */
+function resolvePushErrorCode(code?: null | string): string {
+  switch (code) {
+    case 'conflict':
+      return '已有同类信号在处理，请稍后再试';
+    case 'invalid_mode':
+      return '停止模式非法';
+    case 'not_found':
+      return '运行不存在或已结束';
+    case 'not_running':
+      return '运行当前不可接收信号，请稍后重试';
+    case 'timeout':
+      return '纠偏超时未被应用，请重试';
+    default:
+      return '操作失败，请稍后重试';
+  }
 }
 
 /** 检索工具展示名集合：阶段帧只带展示名（不带工具名），据此识别 Agentic 检索轮次。 */
@@ -142,6 +166,11 @@ export function useAiChat(deps: AiChatDeps) {
   const samplingOverride = ref<AiSamplingOverride | null>(null);
   /** 本轮实际生效的采样参数快照（服务端回显，用于调试提示与回溯） */
   const effectiveParameters = ref<AiAgentModelParameters | null>(null);
+  /**
+   * 本轮 Push 运行 ID（长任务 / 自动运行才有；普通请求-响应轮次为 null）。
+   * 由 SSE 帧首次携带时记录，一轮结束清空；非空即代表该轮可运行中纠偏 / 分级停止。
+   */
+  const pushRunId = ref<AiChatId | null>(null);
   /** 一次性提示（上下文重置等阶段帧），发送下一轮时自动清除 */
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
@@ -162,8 +191,19 @@ export function useAiChat(deps: AiChatDeps) {
   const contextUsage = ref<AiContextUsage | null>(null);
   let contextUsageRequestSeq = 0;
   let controller: AbortController | null = null;
+  /** graceful 停止等待服务端收口的看门狗（信号丢失时兜底中止，避免无限生成） */
+  let pushStopTimer: null | ReturnType<typeof setTimeout> = null;
+  /** 停止信号在途标记：避免同一轮被重复下发 */
+  let pushStopInFlight = false;
   /** 切换 Agent/会话时使旧流的迟到帧失效，避免把旧引用或旧 Agent 写回新上下文。 */
   let requestGeneration = 0;
+
+  function clearPushStopTimer() {
+    if (pushStopTimer !== null) {
+      clearTimeout(pushStopTimer);
+      pushStopTimer = null;
+    }
+  }
 
   function resetRecommendations() {
     recommendedQuestions.value = [];
@@ -177,6 +217,10 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   const canSend = computed(() => !streaming.value);
+  /** 运行中可推入纠偏：仅本轮流式且服务端已回传 Push 运行 ID 时成立 */
+  const pushActive = computed(
+    () => streaming.value && pushRunId.value !== null,
+  );
 
   function lastUserMessage() {
     return [...messages.value].reverse().find((item) => item.role === 'user');
@@ -241,6 +285,10 @@ export function useAiChat(deps: AiChatDeps) {
     effectiveParameters.value = null;
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
+    // 上一轮的 Push 运行标识与停止看门狗不得带入本轮
+    pushRunId.value = null;
+    pushStopInFlight = false;
+    clearPushStopTimer();
     controller = new AbortController();
     /** 本轮是否由用户主动停止（零产出时据此保留可重试占位） */
     let aborted = false;
@@ -262,6 +310,14 @@ export function useAiChat(deps: AiChatDeps) {
             const chunk = JSON.parse(event.data) as AiChatStreamChunk;
             if (chunk.sessionId) {
               sessionId.value = chunk.sessionId;
+            }
+            // Push 运行标识：首次非空即记录（同一轮后续帧重复携带，不覆盖）
+            if (
+              pushRunId.value === null &&
+              chunk.pushRunId !== null &&
+              chunk.pushRunId !== undefined
+            ) {
+              pushRunId.value = chunk.pushRunId;
             }
             if (chunk.degradedFrom) {
               degradedFrom.value = chunk.degradedFrom;
@@ -352,7 +408,11 @@ export function useAiChat(deps: AiChatDeps) {
                     ? '知识库未命中相关内容，以下为无召回回答'
                     : chunk.phase === 'retrieval_unavailable'
                       ? '知识检索服务暂不可用'
-                      : '');
+                      : chunk.phase === 'preempt_applied'
+                        ? '已应用运行纠偏'
+                        : chunk.phase === 'stopped'
+                          ? '已按你的要求停止本轮运行'
+                          : '');
               if (chunk.phase === 'no_hit') {
                 assistant.retrievalPhase = chunk.phase;
               }
@@ -428,6 +488,11 @@ export function useAiChat(deps: AiChatDeps) {
       if (generation === requestGeneration) {
         streaming.value = false;
         controller = null;
+        clearPushStopTimer();
+        pushStopInFlight = false;
+        // 运行标识与覆盖一样只作用于本轮：无论成功、失败还是中止都清空，
+        // 否则会把上一轮的 runId 误用于下一轮信号。
+        pushRunId.value = null;
         // 覆盖只作用于本轮：无论成功、失败还是中止都清空，避免误带到下一轮
         samplingOverride.value = null;
         if (!assistant.content && !assistant.reasoning) {
@@ -538,10 +603,77 @@ export function useAiChat(deps: AiChatDeps) {
     await run(last.content, false, last.attachments ?? []);
   }
 
-  /** 中止生成 */
-  function stop() {
+  /** 纯本地中止（离开页面 / 组件卸载）：立即断流，不下发服务端信号 */
+  function abort() {
+    clearPushStopTimer();
+    pushStopInFlight = false;
     controller?.abort();
     resetRecommendations();
+  }
+
+  /**
+   * 分级停止：有 Push 运行时把信号交给服务端——graceful 等当前步骤在安全边界
+   * 收口并保留部分产物，immediate 立即中断在途调用；无 Push 运行（请求-响应轮次）
+   * 直接本地中止。graceful 带看门狗，信号丢失时不会一直"生成中"。
+   */
+  function stop(mode: AiPushStopMode = 'graceful') {
+    if (!streaming.value) {
+      return;
+    }
+    const runId = pushRunId.value;
+    if (runId === null || pushStopInFlight) {
+      abort();
+      return;
+    }
+    pushStopInFlight = true;
+    void (async () => {
+      try {
+        await api.pushStop(runId, { mode });
+      } catch {
+        // 信号下发失败：本地兜底中止，避免无限生成
+        controller?.abort();
+      }
+    })();
+    if (mode === 'immediate') {
+      pushStopInFlight = false;
+      clearPushStopTimer();
+      controller?.abort();
+      return;
+    }
+    // graceful：等服务端在安全边界收尾；超时未见结束则本地中止
+    clearPushStopTimer();
+    pushStopTimer = setTimeout(() => {
+      pushStopTimer = null;
+      controller?.abort();
+    }, deps.pushStopTimeoutMs ?? 15000);
+  }
+
+  /**
+   * 运行中纠偏：把用户指令交给服务端，在安全边界注入并续跑（历史保留、不新建轮次）。
+   * 仅在 Push 运行活跃时可用；applied=false 或失败时写入可读原因，返回 false。
+   */
+  async function preempt(message: string): Promise<boolean> {
+    const runId = pushRunId.value;
+    if (!streaming.value || runId === null) {
+      return false;
+    }
+    const text = message.trim();
+    if (!text) {
+      return false;
+    }
+    try {
+      const result = await api.pushPreempt(runId, { message: text });
+      if (result.applied) {
+        pushPhase('已应用运行纠偏');
+        notice.value = '已应用运行纠偏';
+        return true;
+      }
+      error.value = resolvePushErrorCode(result.errorCode);
+      return false;
+    } catch (caught) {
+      error.value = resolveTransportError(caught);
+      return false;
+    }
   }
 
   /**
@@ -813,6 +945,8 @@ export function useAiChat(deps: AiChatDeps) {
     error,
     notice,
     phases,
+    pushRunId,
+    pushActive,
     degradedFrom,
     activeModelKey,
     samplingOverride,
@@ -828,6 +962,8 @@ export function useAiChat(deps: AiChatDeps) {
     canSend,
     send,
     stop,
+    abort,
+    preempt,
     clear,
     newSession,
     setModel,

@@ -311,6 +311,31 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_ai_agent_run_status_lease", "status,lease_expire_at");
         });
 
+        // ── Push 运行态（长任务/自动运行一轮的生命周期与信号；run_id 唯一）──
+        Map<SysAiPushTurn>(fsql, "sys_ai_push_turn", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.RunId).Name("run_id").IsNullable(false).Position(2);
+            a.Property(p => p.SessionId).Name("session_id").IsNullable(false).StringLength(SysAiPushTurn.SessionIdMaxLength).Position(3);
+            a.Property(p => p.TurnNo).Name("turn_no").IsNullable(false).Position(4);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(SysAiPushTurn.StatusMaxLength).Position(5);
+            a.Property(p => p.PreemptPayloadJson).Name("preempt_payload_json").IsNullable(true).StringLength(-1).Position(6);
+            a.Property(p => p.StopMode).Name("stop_mode").IsNullable(true).StringLength(SysAiPushTurn.StopModeMaxLength).Position(7);
+            a.Property(p => p.LeaseExpireAt).Name("lease_expire_at").IsNullable(true).Position(8);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+
+            // 幂等键：同一运行只允许一行，并发登记靠它归并
+            a.Index("uk_ai_push_turn_run_id", "run_id", true);
+            // 回收扫描：按状态 + 租约到期时刻取超时行
+            a.Index("idx_ai_push_turn_status_lease", "status,lease_expire_at");
+            // 会话归属查询：按会话列出运行态
+            a.Index("idx_ai_push_turn_session", "session_id,turn_no");
+        });
+
         // ── Text2SQL 数据源（管理端配置；connection_secret 走 [EncryptField] 列加密）──
         Map<SysAiDataSource>(fsql, "sys_ai_data_source", ["DomainEvents"], a =>
         {

@@ -93,6 +93,8 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IAiToolActionStore, AiToolActionStore>();
         // AI 自动运行记录：触发端幂等落行、运行端 CAS 领取/续租/回收
         services.AddScoped<IAiAgentRunStore, AiAgentRunStore>();
+        // Push 运行态存储：状态迁移全部条件更新（CAS），单飞幂等与租约回收共用同一判据
+        services.AddScoped<IAiPushTurnStore, AiPushTurnStore>();
         services.AddScoped<ISysBusinessAppRepository, SysBusinessAppRepository>();
         services.AddScoped<ISysBusinessAppReferenceReader, BusinessAppReferenceReader>();
         services.AddScoped<ISysMessageRepository, SysMessageRepository>();

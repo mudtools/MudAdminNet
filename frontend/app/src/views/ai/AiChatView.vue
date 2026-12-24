@@ -324,6 +324,7 @@ const {
         :accept-types="ACCEPT_TYPES"
         :attachment-enabled="attachmentEnabled"
         :can-send="canSend"
+        :preemptable="chat.pushActive?.value === true"
         :streaming="streaming"
         :uploading="uploading"
         @picked="handleFilesPicked"

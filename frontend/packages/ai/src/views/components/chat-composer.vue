@@ -19,6 +19,8 @@ const props = defineProps<{
   /** 是否有 system:oss:upload 权限 */
   canUpload: boolean;
   modelValue: string;
+  /** 本轮为 Push 运行：生成中可输入纠偏指令 */
+  preemptable: boolean;
   streaming: boolean;
   uploading: boolean;
 }>();
@@ -46,6 +48,11 @@ const canSubmit = computed(
     (props.modelValue.trim().length > 0 || hasReady.value),
 );
 
+/** 运行中纠偏可用性：仅 Push 运行且已有指令文本时可提交 */
+const canPreempt = computed(
+  () => props.preemptable && !props.uploading && !!props.modelValue.trim(),
+);
+
 function pickFiles() {
   fileInputRef.value?.click();
 }
@@ -69,7 +76,7 @@ function handleEnter(event: KeyboardEvent) {
     return;
   }
   event.preventDefault();
-  if (canSubmit.value) {
+  if (canSubmit.value || canPreempt.value) {
     emit('send');
   }
 }
@@ -95,7 +102,7 @@ defineExpose({ focus });
     <TextArea
       ref="textareaRef"
       :auto-size="{ minRows: 2, maxRows: 6 }"
-      :disabled="streaming"
+      :disabled="streaming && !preemptable"
       :value="modelValue"
       placeholder="输入问题，Enter 发送，Shift+Enter 换行"
       @keydown.enter.exact="handleEnter"
@@ -114,6 +121,9 @@ defineExpose({ focus });
       >
         <span class="truncate">
           <template v-if="uploading">附件上传中…</template>
+          <template v-else-if="streaming && preemptable"
+            >生成中，可输入纠偏指令</template
+          >
           <template v-else-if="streaming">生成中，可随时停止</template>
           <template v-else>Enter 发送，Shift+Enter 换行</template>
         </span>
@@ -133,11 +143,25 @@ defineExpose({ focus });
             <PaperClipOutlined />
           </Button>
         </Tooltip>
+        <Button
+          v-if="streaming && preemptable"
+          :disabled="!canPreempt"
+          type="primary"
+          @click="emit('send')"
+        >
+          <template #icon><SendOutlined /></template>
+          发送纠偏
+        </Button>
         <Button v-if="streaming" danger @click="emit('stop')">
           <template #icon><StopOutlined /></template>
           停止生成
         </Button>
-        <Button :disabled="!canSubmit" type="primary" @click="emit('send')">
+        <Button
+          v-if="!streaming"
+          :disabled="!canSubmit"
+          type="primary"
+          @click="emit('send')"
+        >
           <template #icon><SendOutlined /></template>
           发送
         </Button>

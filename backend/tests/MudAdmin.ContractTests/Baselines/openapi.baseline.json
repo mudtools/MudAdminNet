@@ -947,6 +947,15 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/compile/settings": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/documents": {
       "parameters": [
         "path:id",
@@ -1004,6 +1013,15 @@
       ]
     },
     "GET /ai/knowledge/{id}/grants": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/knowledge/{id}/graph/summary": {
       "parameters": [
         "path:id"
       ],
@@ -1194,6 +1212,15 @@
       ]
     },
     "GET /ai/orchestration/runs/{runId}/pending": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/runs/{runId}/state": {
       "parameters": [
         "path:runId"
       ],
@@ -4454,7 +4481,33 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/runs/{runId}/preempt": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/orchestration/runs/{runId}/resume": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/runs/{runId}/stop": {
       "parameters": [
         "path:runId"
       ],
@@ -6410,6 +6463,19 @@
         "200"
       ]
     },
+    "PUT /ai/knowledge/{id}/compile/settings": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/knowledge/{id}/grants": {
       "parameters": [
         "path:id"
@@ -7536,7 +7602,8 @@
       "durationMs": "union(integer|string)?",
       "toolCalls": "union(integer|string)",
       "budgetExceeded": "boolean",
-      "toolCallTraces": "array<$ref:AiToolCallTrace>?"
+      "toolCallTraces": "array<$ref:AiToolCallTrace>?",
+      "pushRunId": "any"
     },
     "AiChatRequest": {
       "sessionId": "string?",
@@ -7573,7 +7640,8 @@
       "reason": "string",
       "status": "string",
       "inputTokens": "union(integer|string)",
-      "outputTokens": "union(integer|string)"
+      "outputTokens": "union(integer|string)",
+      "citationAccuracy": "union(number|string)?"
     },
     "AiEvalCaseView": {
       "id": "any",
@@ -7583,11 +7651,25 @@
       "sourceRunId": "any",
       "threshold": "union(number|string)"
     },
+    "AiEvalGraphBenefitSummary": {
+      "baselineLabel": "string",
+      "graphLabel": "string",
+      "totalCases": "union(integer|string)",
+      "multiHopCases": "union(integer|string)",
+      "multiHopRatio": "union(number|string)",
+      "baselineAnswerQuality": "union(number|string)",
+      "graphAnswerQuality": "union(number|string)",
+      "answerQualityLift": "union(number|string)",
+      "graphCitationAccuracy": "union(number|string)?",
+      "recommended": "boolean",
+      "verdictReason": "string"
+    },
     "AiEvalReport": {
       "evalSetId": "any",
       "finishedAtUtc": "any",
       "strategies": "array<$ref:AiEvalStrategyReport>",
-      "cases": "array<$ref:AiEvalCaseScore>"
+      "cases": "array<$ref:AiEvalCaseScore>",
+      "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)"
     },
     "AiEvalRunView": {
       "id": "any",
@@ -7632,7 +7714,8 @@
       "passed": "union(integer|string)",
       "avgScore": "union(number|string)",
       "inputTokens": "union(integer|string)",
-      "outputTokens": "union(integer|string)"
+      "outputTokens": "union(integer|string)",
+      "avgCitationAccuracy": "union(number|string)?"
     },
     "AiEvalStrategyRequest": {
       "label": "string",
@@ -7713,7 +7796,9 @@
       "tableRowsPerChunk": "union(integer|string)?",
       "queryExpansionEnabled": "boolean",
       "queryExpansionModelKey": "string?",
-      "claimFilterEnabled": "boolean?"
+      "claimFilterEnabled": "boolean?",
+      "graphEnabled": "boolean?",
+      "ontologyEnabled": "boolean?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -7779,7 +7864,12 @@
     "AiKnowledgeCompileArtifactCounts": {
       "structureNodes": "union(integer|string)",
       "pageIndexRows": "union(integer|string)",
-      "wikiEntries": "union(integer|string)"
+      "wikiEntries": "union(integer|string)",
+      "graphEntities": "union(integer|string)",
+      "graphRelations": "union(integer|string)",
+      "ontologyAssertions": "union(integer|string)",
+      "graphSkipped": "boolean",
+      "ontologySkipped": "boolean"
     },
     "AiKnowledgeCompileEnqueueResult": {
       "accepted": "boolean",
@@ -7795,6 +7885,18 @@
       "pendingCount": "union(integer|string)",
       "skippedCount": "union(integer|string)",
       "details": "array<$ref:AiKnowledgeCompileStateVo>"
+    },
+    "AiKnowledgeCompileSettingsBo": {
+      "id": "any",
+      "version": "union(integer|string)",
+      "graphEnabled": "boolean?",
+      "ontologyEnabled": "boolean?"
+    },
+    "AiKnowledgeCompileSettingsVo": {
+      "knowledgeId": "any",
+      "graphEnabled": "boolean",
+      "ontologyEnabled": "boolean",
+      "version": "union(integer|string)"
     },
     "AiKnowledgeCompileStateVo": {
       "documentId": "any",
@@ -7849,6 +7951,18 @@
       "displayName": "string",
       "dimension": "union(integer|string)?",
       "enabled": "boolean"
+    },
+    "AiKnowledgeGraphSummaryVo": {
+      "knowledgeId": "any",
+      "graphEnabled": "boolean",
+      "ontologyEnabled": "boolean",
+      "documentCount": "union(integer|string)",
+      "readyCount": "union(integer|string)",
+      "failedCount": "union(integer|string)",
+      "entityCount": "union(integer|string)",
+      "relationCount": "union(integer|string)",
+      "assertionCount": "union(integer|string)",
+      "extractionSkippedCount": "union(integer|string)"
     },
     "AiKnowledgeIndexingDocumentVo": {
       "id": "any",
@@ -8045,7 +8159,9 @@
       "tableRowsPerChunk": "union(integer|string)?",
       "queryExpansionEnabled": "boolean",
       "queryExpansionModelKey": "string?",
-      "claimFilterEnabled": "boolean?"
+      "claimFilterEnabled": "boolean?",
+      "graphEnabled": "boolean?",
+      "ontologyEnabled": "boolean?"
     },
     "AiKnowledgeVectorDeleteVo": {
       "id": "any",
@@ -8107,6 +8223,8 @@
       "queryExpansionEnabled": "boolean",
       "queryExpansionModelKey": "string?",
       "claimFilterEnabled": "boolean?",
+      "graphEnabled": "boolean?",
+      "ontologyEnabled": "boolean?",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -8293,6 +8411,26 @@
       "baseUrl": "string?",
       "docsUrl": "string?",
       "sort": "union(integer|string)"
+    },
+    "AiPushPreemptRequest": {
+      "message": "string"
+    },
+    "AiPushStopRequest": {
+      "mode": "string?"
+    },
+    "AiPushTurnSignalResult": {
+      "applied": "boolean",
+      "status": "string",
+      "errorCode": "string?"
+    },
+    "AiPushTurnStateDto": {
+      "runId": "any",
+      "sessionId": "string",
+      "turnNo": "union(integer|string)",
+      "status": "string",
+      "preemptPayloadJson": "string?",
+      "stopMode": "string?",
+      "updatedAt": "any"
     },
     "AiQuotaAssignmentBatchBo": {
       "policyId": "any",
@@ -10547,10 +10685,22 @@
       "data": "oneOf($ref:AiKnowledgeCompileHealthVo|null)",
       "errorCode": "string?"
     },
+    "ROfAiKnowledgeCompileSettingsVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeCompileSettingsVo|null)",
+      "errorCode": "string?"
+    },
     "ROfAiKnowledgeDocumentVo": {
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeDocumentVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeGraphSummaryVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeGraphSummaryVo|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgeLimitsVo": {
@@ -10629,6 +10779,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiOrchestrationResumeResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiPushTurnSignalResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiPushTurnSignalResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiPushTurnStateDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiPushTurnStateDto|null)",
       "errorCode": "string?"
     },
     "ROfAiQuotaAssignmentVo": {

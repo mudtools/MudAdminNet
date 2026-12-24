@@ -197,6 +197,11 @@ export interface AiChatReply {
   assistantSeq?: null | number;
   /** 本轮耗时毫秒（上游未返回时缺省） */
   durationMs?: null | number;
+  /**
+   * 本轮 Push 运行 ID（长任务/自动运行才有；普通请求-响应轮次为 null）。
+   * 非空即表示该轮支持运行中 preempt / 分级 stop。
+   */
+  pushRunId?: AiChatId | null;
 }
 
 /** 提案业务种类（前端据此渲染对应确认卡片，确认端点据此分流权限与执行器）。 */
@@ -365,6 +370,11 @@ export interface AiChatStreamChunk {
   outputTokens?: null | number;
   /** 本轮耗时毫秒（上游未返回时缺省） */
   durationMs?: null | number;
+  /**
+   * Push 运行标识（仅长任务/自动运行轮次携带）：供前端在纠偏/停止时定位 runId，
+   * 首次非空即记录，后续帧不覆盖。
+   */
+  pushRunId?: AiChatId | null;
 }
 
 /* ==================== 回答反馈（三端共享文案与上限，单一来源） ==================== */
@@ -1101,5 +1111,7 @@ export interface AiKnowledgeLimits {
 export * from './agent-run.js';
 export * from './eval.js';
 export * from './knowledge-compile.js';
+export * from './knowledge-graph.js';
 export * from './orchestration.js';
+export * from './push-turn.js';
 export * from './retrieval-tools.js';

@@ -2,10 +2,12 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
 
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Tools;
 using MudAdmin.Application.Ai.Ports;
 
@@ -34,7 +36,7 @@ internal sealed partial class AiTurnEngine(
     IIdGenerator idGenerator,
     TimeProvider timeProvider,
     ILogger<AiTurnEngine> logger,
-    AiAutoRunBudget autoRunBudget) : IAiSubAgentInvoker
+    MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline) : IAiSubAgentInvoker
 {
     /// <summary>顶层非流式对话：返回聚合回复，内部仍复用状态机的统一收尾。</summary>
     public async Task<AiChatReply> RunAsync(AiChatRequest request, IAiTurnEventSink sink,
@@ -110,9 +112,10 @@ internal sealed partial class AiTurnEngine(
 
         try
         {
-            BeginAutoRunBudget(request);
             (var preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
+            await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+            BeginAutoRunBudget(request, plan);
             if (!preparation.Preview)
             {
                 reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -131,6 +134,9 @@ internal sealed partial class AiTurnEngine(
                     usageRecorded = true;
                 }
 
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, visible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var completedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
@@ -141,12 +147,67 @@ internal sealed partial class AiTurnEngine(
                 return (noHitReply, tokens);
             }
 
+            // 直返表命中：跳过模型调用，按成功终帧收尾（指令由 BeforeAgent 中间件提供）
+            if (plan.DirectReply is not null)
+            {
+                var directVisible = await finalizer.MaskAsync(plan.DirectReply, ct);
+                if (!preparation.Preview)
+                {
+                    appended = await AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
+                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                        plan.DegradedFrom);
+                    usageRecorded = true;
+                }
+
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, directVisible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
+                var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: directCompletedAt,
+                    durationMs: DurationMs(startedAt));
+                await sink.OnCompletedAsync(plan, directReply, ct);
+                success = true;
+                return (directReply, tokens);
+            }
+
+            var pushStepCompleted = false;
             while (true)
             {
+                // Push 安全边界：仅在模型/工具步骤完成后消费纠偏与停止信号
+                if (plan.AttemptScope.Push is { } pushHandle)
+                {
+                    await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
+                    var (preemptApplied, correction) = await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
+                    if (preemptApplied && !string.IsNullOrEmpty(correction))
+                    {
+                        plan = plan with
+                        {
+                            Messages = [.. plan.Messages,
+                                new ChatMessage(ChatRole.User, BuildPushPreemptInstruction(correction))]
+                        };
+                        if (plan.AttemptScope.Sink is { } pushSink)
+                        {
+                            await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
+                                "已应用运行纠偏", null, ct).ConfigureAwait(false);
+                        }
+                    }
+
+                    // 循环的唯一出口即本判定（graceful：步骤后停；immediate：立即请求也在此收口）
+                    if (pushHandle.IsStopRequested && (pushHandle.IsImmediateStop || pushStepCompleted))
+                    {
+                        break;
+                    }
+                }
+
+                pushStepCompleted = true;
+
                 AiModelRunResult result;
                 try
                 {
-                    result = await runner.InvokeAsync(plan, ct);
+                    result = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
+                        (innerPlan, innerCt) => new ValueTask<AiModelRunResult>(
+                            runner.InvokeAsync(innerPlan, innerCt)), ct);
                     tokens = new TokenUsage(result.InputTokens, result.OutputTokens);
                     traces = result.ToolCallTraces;
                     if (preparation.AutoRun is { } autoRun)
@@ -174,6 +235,8 @@ internal sealed partial class AiTurnEngine(
 
                     plan = await planner.PrepareFallbackAsync(preparation, fallback, call, this, ct);
                     plan = plan with { DegradedFrom = BuildDegradedChain(degradedChain, plan.Model.ModelKey) };
+                    // 降级重投重建了尝试作用域：重新绑定 Push 句柄/输出端，否则本轮丢失纠偏与停止能力
+                    await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
                     if (!preparation.Preview)
                     {
                         reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -195,6 +258,9 @@ internal sealed partial class AiTurnEngine(
                         usageRecorded = true;
                     }
 
+                    await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                        new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
+                            tokens.Input, tokens.Output, Error: null), ct);
                     await sink.OnNoHitAsync(plan, strictVisible, ct);
                     var strictCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
                     var strictReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens,
@@ -230,7 +296,11 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 var completedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var reply = BuildReply(plan, answer, finalizer.PersistableReasoning(reasoning),
+                var finalAnswer = await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, answer, reasoning, tokens.Input,
+                        tokens.Output, Error: null), ct);
+                var reply = BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer,
+                    finalizer.PersistableReasoning(reasoning),
                     recommendations, tokens, traces,
                     assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
                     durationMs: DurationMs(startedAt));
@@ -239,9 +309,38 @@ internal sealed partial class AiTurnEngine(
                 await sink.OnCompletedAsync(plan, reply, ct);
                 return (reply, tokens);
             }
+
+            // 主循环只由 Push 停止判定退出：保留部分产物并按分级停止语义收口
+            {
+                var stoppedVisible = await finalizer.MaskAsync(PushStoppedReply, ct);
+                if (!preparation.Preview)
+                {
+                    appended = await AppendIfNeededAsync(plan, stoppedVisible, tokens, plan.DegradedFrom, startedAt);
+                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                        plan.DegradedFrom);
+                    usageRecorded = true;
+                }
+
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, stoppedVisible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
+                if (plan.AttemptScope.Sink is { } stoppedSink)
+                {
+                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, PushStoppedReply, null, ct);
+                }
+
+                var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var stoppedReply = BuildReply(plan, stoppedVisible, reasoning: null, recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: stoppedCompletedAt,
+                    durationMs: DurationMs(startedAt));
+                success = true;
+                await sink.OnCompletedAsync(plan, stoppedReply, ct);
+                return (stoppedReply, tokens);
+            }
         }
         finally
         {
+            await CompletePushQuietlyAsync(plan);
             if (!attempted || plan.Preparation.Preview)
             {
                 // 配置阶段失败不结算；预览轮次不占配额、不落库
@@ -296,9 +395,10 @@ internal sealed partial class AiTurnEngine(
 
         try
         {
-            BeginAutoRunBudget(request);
             (preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
+            await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+            BeginAutoRunBudget(request, plan);
             if (!preparation.Preview)
             {
                 reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -330,6 +430,9 @@ internal sealed partial class AiTurnEngine(
                 quotaSettled = visible.Length > 0;
                 served = quotaSettled;
 
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, visible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var noHitCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
@@ -339,10 +442,76 @@ internal sealed partial class AiTurnEngine(
                 return (noHitReply, tokens);
             }
 
+            // 直返表命中：跳过模型调用，正文仍过掩码滑窗后按流式终帧收尾
+            if (plan.DirectReply is not null)
+            {
+                serviceAttempted = true;
+                var directVisible = mask.Push(plan.DirectReply) + mask.Flush();
+                if (!preparation.Preview)
+                {
+                    appended = await AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
+                    await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
+                        plan.DegradedFrom);
+                }
+
+                usageRecorded = true;
+                turnAppended = true;
+                completed = true;
+                quotaSettled = directVisible.Length > 0;
+                served = quotaSettled;
+
+                if (directVisible.Length > 0)
+                {
+                    await sink.OnTextDeltaAsync(plan, directVisible, ct);
+                }
+
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, directVisible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
+                var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: directCompletedAt,
+                    durationMs: DurationMs(startedAt));
+                await sink.OnCompletedAsync(plan, directReply, ct);
+                return (directReply, tokens);
+            }
+
             serviceAttempted = true;
+            var pushStopRequested = false;
+            var pushStepCompleted = false;
             while (true)
             {
-                var session = await runner.OpenStreamAsync(plan, ct);
+                // Push 安全边界：流已开启时信号在「下一次开流之前」消费，避免破坏在途事件枚举
+                if (plan.AttemptScope.Push is { } pushHandle)
+                {
+                    await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
+                    var (preemptApplied, correction) = await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
+                    if (preemptApplied && !string.IsNullOrEmpty(correction))
+                    {
+                        plan = plan with
+                        {
+                            Messages = [.. plan.Messages,
+                                new ChatMessage(ChatRole.User, BuildPushPreemptInstruction(correction))]
+                        };
+                        if (plan.AttemptScope.Sink is { } pushSink)
+                        {
+                            await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
+                                "已应用运行纠偏", null, ct).ConfigureAwait(false);
+                        }
+                    }
+
+                    if (pushHandle.IsStopRequested && (pushHandle.IsImmediateStop || pushStepCompleted))
+                    {
+                        pushStopRequested = true;
+                        break;
+                    }
+                }
+
+                pushStepCompleted = true;
+
+                var session = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
+                    (innerPlan, innerCt) => new ValueTask<AiModelStreamSession>(
+                        runner.OpenStreamAsync(innerPlan, innerCt)), ct);
                 raw = session.RawEnumerator;
                 if (session.Exception is null)
                 {
@@ -367,6 +536,8 @@ internal sealed partial class AiTurnEngine(
 
                 plan = await planner.PrepareFallbackAsync(preparation, fallback, call, this, ct);
                 plan = plan with { DegradedFrom = BuildDegradedChain(degradedChain, plan.Model.ModelKey) };
+                // 降级重投重建了尝试作用域：重新绑定 Push 句柄/输出端，否则本轮丢失纠偏与停止能力
+                await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
                 if (!preparation.Preview)
                 {
                     reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -377,7 +548,10 @@ internal sealed partial class AiTurnEngine(
             {
                 do
                 {
-                    switch (events.Current)
+                    // 输出重写：归一化事件进入引擎事件循环前统一过中间件（默认恒等）
+                    var modelEvent = await middlewarePipeline.AfterModelRewriteAsync(plan.AttemptScope,
+                        events.Current, ct);
+                    switch (modelEvent)
                     {
                         case AiModelToolStarted started:
                             var subAgentName = ResolveSubAgentName(plan, started.ToolName);
@@ -465,6 +639,47 @@ internal sealed partial class AiTurnEngine(
                 while (await events.MoveNextAsync().ConfigureAwait(false));
             }
 
+            // 分级停止：保留已流式产出的部分产物，冻结正文并结束本轮（graceful / immediate 同帧）
+            if (pushStopRequested)
+            {
+                var stopTail = mask.Flush();
+                if (stopTail.Length > 0)
+                {
+                    answer.Append(stopTail);
+                    await sink.OnTextDeltaAsync(plan, stopTail, ct);
+                    served = true;
+                }
+
+                var stopReasoningTail = reasoningMask.Flush();
+                if (stopReasoningTail.Length > 0)
+                {
+                    reasoning.Append(stopReasoningTail);
+                    await sink.OnReasoningDeltaAsync(plan, stopReasoningTail, ct);
+                }
+
+                completed = true;
+                quotaSettled = served;
+                if (!preparation.Preview)
+                {
+                    appended = await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
+                        startedAt, finalizer.PersistableReasoning(reasoning.ToString()));
+                }
+
+                turnAppended = true;
+                if (plan.AttemptScope.Sink is { } stoppedSink)
+                {
+                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, PushStoppedReply, null, ct);
+                }
+
+                var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
+                var stoppedReply = BuildReply(plan, answer.ToString(),
+                    finalizer.PersistableReasoning(reasoning.ToString()), recommendations: [], tokens,
+                    assistantSeq: appended?.AssistantSeq, completedAt: stoppedCompletedAt,
+                    durationMs: DurationMs(startedAt));
+                await sink.OnCompletedAsync(plan, stoppedReply, ct);
+                return (stoppedReply, tokens);
+            }
+
             // Agentic 严格无命中：终帧判定，丢弃已流式输出的半句通用内容并整体替换为预设话术
             if (IsAgenticStrictNoHit(plan))
             {
@@ -488,6 +703,9 @@ internal sealed partial class AiTurnEngine(
                 quotaSettled = strictVisible.Length > 0;
                 served = quotaSettled;
 
+                await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
+                        tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, strictVisible, ct);
                 var noHitReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
@@ -557,7 +775,12 @@ internal sealed partial class AiTurnEngine(
 
             turnAppended = true;
             var completedAt = timeProvider.GetUtcNow().UtcDateTime;
-            var reply = BuildReply(plan, answer.ToString(), finalizer.PersistableReasoning(reasoning.ToString()),
+            var finalAnswer = await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
+                new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, answer.ToString(),
+                    finalizer.PersistableReasoning(reasoning.ToString()), tokens.Input, tokens.Output,
+                    Error: null), ct);
+            var reply = BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer.ToString(),
+                finalizer.PersistableReasoning(reasoning.ToString()),
                 recommendations, tokens, traces,
                 assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
                 durationMs: DurationMs(startedAt));
@@ -566,6 +789,7 @@ internal sealed partial class AiTurnEngine(
         }
         finally
         {
+            await CompletePushQuietlyAsync(plan);
             await DisposeEnumeratorQuietlyAsync(events);
             await DisposeEnumeratorQuietlyAsync(raw);
 
@@ -647,15 +871,35 @@ internal sealed partial class AiTurnEngine(
             return "正在浏览文档目录";
         }
 
+        if (string.Equals(toolName, AiRetrievalToolNames.GraphExplore, StringComparison.Ordinal))
+        {
+            return "正在遍历知识图谱";
+        }
+
+        if (string.Equals(toolName, AiRetrievalToolNames.TraverseOntology, StringComparison.Ordinal))
+        {
+            return "正在检索知识本体";
+        }
+
+        if (string.Equals(toolName, AiRetrievalToolNames.GrepChunks, StringComparison.Ordinal))
+        {
+            return "正在定位关键词";
+        }
+
+        if (string.Equals(toolName, AiRetrievalToolNames.SearchMetadata, StringComparison.Ordinal))
+        {
+            return "正在筛选元数据";
+        }
+
         return $"正在调用「{display}」";
     }
 
     /// <summary>顶层请求只初始化一次自动运行预算；子轮复用同一作用域实例，不重置已消耗计数。</summary>
-    private void BeginAutoRunBudget(AiChatRequest request)
+    private static void BeginAutoRunBudget(AiChatRequest request, AiTurnAttemptPlan plan)
     {
-        if (request.AutoRun is { } autoRun && autoRunBudget is not null && !autoRunBudget.IsActive)
+        if (request.AutoRun is { } autoRun && plan.AttemptScope.AutoRun is { } budget && !budget.IsActive)
         {
-            autoRunBudget.Begin(autoRun.RunKey, Math.Max(1, autoRun.MaxTurns ?? 1));
+            budget.Begin(autoRun.RunKey, Math.Max(1, autoRun.MaxTurns ?? 1));
         }
     }
 
@@ -672,16 +916,18 @@ internal sealed partial class AiTurnEngine(
             plan.DegradedFrom, plan.Preparation.Citations, reasoning,
             recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
             InputTokens: tokens.Input, OutputTokens: tokens.Output,
-            AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs);
+            AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs,
+            PushRunId: plan.AttemptScope.Push?.RunId);
         if (plan.Preparation.AutoRun is null)
         {
             return reply;
         }
 
+        var budget = plan.AttemptScope.AutoRun;
         return reply with
         {
-            ToolCalls = autoRunBudget?.Calls ?? 0,
-            BudgetExceeded = autoRunBudget?.Exceeded ?? false,
+            ToolCalls = budget?.Calls ?? 0,
+            BudgetExceeded = budget?.Exceeded ?? false,
             ToolCallTraces = traces is { Count: > 0 } ? traces : null
         };
     }
@@ -764,6 +1010,61 @@ internal sealed partial class AiTurnEngine(
         }
     }
 
+    /// <summary>分级停止的对外文案（保留部分产物并结束本轮）。</summary>
+    private const string PushStoppedReply = "已按你的要求停止本轮运行";
+
+    /// <summary>
+    /// 绑定当前异步流上的 Push 运行句柄：仅长任务/自动运行轮次存在，
+    /// 未启用时直接跳过，交互短问答不进入该路径。
+    /// </summary>
+    private async Task BindPushContextAsync(AiTurnAttemptPlan plan, IAiTurnEventSink sink,
+        CancellationToken ct)
+    {
+        // 子智能体与父轮共享同一异步流环境：必须显式排除，否则会把父运行句柄串进子轮计划
+        if (plan.Call.IsSubAgentThread)
+        {
+            return;
+        }
+
+        // 句柄由规划阶段随准备结果冻结，不在异步流之间隐式传递（AsyncLocal 跨 await 边界不向上传播）
+        var handle = plan.AttemptScope.Push;
+        if (handle is null)
+        {
+            return;
+        }
+
+        plan.AttemptScope.Push = handle;
+        plan.AttemptScope.Sink = sink;
+        await handle.MarkActiveAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 本轮收尾归位 Push 运行：仅顶层轮次绑定过句柄时执行；子轮不持有句柄，绝不在此结束父运行。
+    /// 落库失败只告警——轮次产物已交付，运行行最迟由租约回收归位。
+    /// </summary>
+    private async Task CompletePushQuietlyAsync(AiTurnAttemptPlan? plan)
+    {
+        var handle = plan?.AttemptScope.Push;
+        if (handle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await handle.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.LogPushCompleteFailed(logger, ex, handle.RunId);
+        }
+    }
+
+    /// <summary>构造纠偏注入指令：作为可信控制通道追加在历史之后，明确「以纠偏为准、不重复已完成步骤」。</summary>
+    private static string BuildPushPreemptInstruction(string correction)
+        => "【系统·运行纠偏】用户在本轮运行中提交了纠偏指令，请以其为准继续推进（历史保留，不要重复已完成的步骤）：\n"
+           + correction;
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
@@ -784,5 +1085,8 @@ internal sealed partial class AiTurnEngine(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "子智能体{SubAgentId}调用失败，降级为可读文本")]
         public static partial void LogSubAgentInvokeFailed(ILogger logger, Exception exception, long subAgentId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 运行收尾归位失败（runId={RunId}），由租约回收兜底")]
+        public static partial void LogPushCompleteFailed(ILogger logger, Exception exception, long runId);
     }
 }

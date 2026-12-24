@@ -84,11 +84,14 @@ vi.mock('@mud/core/ai', async () => {
     >([]),
     modelKey: ref('m1'),
     newSession: vi.fn(),
+    abort: vi.fn(),
     notice: ref(''),
     phases: ref<string[]>([]),
     openSession: mocks.openSession,
     pendingAction: ref<null | Record<string, unknown>>(null),
     pendingActionBusy: ref(false),
+    preempt: vi.fn(async () => true),
+    pushActive: ref(false),
     recommendedQuestions: ref<string[]>([]),
     regenerate: vi.fn(),
     send: mocks.send,
@@ -303,9 +306,9 @@ type ChatStub = {
   };
   modelKey: { value: string };
   notice: { value: string };
-  phases: { value: string[] };
   pendingAction: { value: null | Record<string, unknown> };
   pendingActionBusy: { value: boolean };
+  phases: { value: string[] };
   recommendedQuestions: { value: string[] };
   sessionId: { value: string };
   streaming: { value: boolean };
@@ -1081,9 +1084,7 @@ describe('APP AI 对话页', () => {
     chatState.phases.value = ['正在浏览文档目录'];
     const root = mountView();
 
-    await vi.waitFor(() =>
-      expect(root.textContent).toContain('会话已降级'),
-    );
+    await vi.waitFor(() => expect(root.textContent).toContain('会话已降级'));
     expect(root.querySelector('.ai-notice--phase')).toBeNull();
   });
 });
