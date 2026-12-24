@@ -12,8 +12,8 @@ public class ConcurrencyConflictException : ServiceException
     }
 
     /// <param name="message">用户可见提示</param>
-    /// <param name="errorCode">可选稳定字符串错误码，供前端区分冲突来源</param>
-    protected ConcurrencyConflictException(string? message, string? errorCode)
-        : base(Domain.HttpStatus.Warn, message ?? "数据已被他人修改，请刷新后重试")
+    /// <param name="errorCode">稳定字符串错误码，供前端区分冲突来源</param>
+    public ConcurrencyConflictException(string message, string? errorCode)
+        : base(Domain.HttpStatus.Warn, message)
         => ErrorCode = errorCode;
 }

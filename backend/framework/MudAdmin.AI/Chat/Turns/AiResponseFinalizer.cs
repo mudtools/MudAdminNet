@@ -1,10 +1,7 @@
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using System.Text.RegularExpressions;
 
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -22,6 +19,8 @@ internal sealed partial class AiResponseFinalizer(
     IEnumerable<IAiSentenceCitationAnnotator> sentenceAnnotators,
     IEnumerable<IAiClaimFilter> claimFilters) : IAiResponseFinalizer
 {
+    private static readonly Regex BareCitationRegex = GetBareCitationRegex();
+
     /// <summary>完整文本掩码（用户输入、非流式回答、无命中回复等）。</summary>
     public Task<string> MaskAsync(string content, CancellationToken ct)
         => contentMasker.MaskAsync(content, ct);
@@ -83,7 +82,11 @@ internal sealed partial class AiResponseFinalizer(
         var binder = citationBinders.FirstOrDefault();
         if (binder is null || citations.Count == 0)
         {
-            return (annotated, citations);
+            // 本轮无注入证据时，模型模仿历史留下的裸 [k] 无对应片段，直接剥离避免残留不可点击的死引用
+            var cleaned = citations.Count == 0
+                ? BareCitationRegex.Replace(annotated, string.Empty)
+                : annotated;
+            return (cleaned, citations);
         }
 
         try
@@ -206,4 +209,7 @@ internal sealed partial class AiResponseFinalizer(
             Message = "Claim Filter 失败，按原文进入句级归因")]
         public static partial void LogClaimFilterFailed(ILogger logger, Exception exception);
     }
+
+    [GeneratedRegex(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex GetBareCitationRegex();
 }

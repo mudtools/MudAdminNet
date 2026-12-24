@@ -43,7 +43,7 @@ internal sealed partial class AiKnowledgeAugmenter(
     internal const string CitationPromptSpec =
         "引用规范：① 涉及数字、时间、因果、比较、定义、引语、预测或争议性结论必须标注来源；"
         + "② 列举类回答逐项标注；③ 每句最多 4 个引用；"
-        + "④ 引用格式为 [ID:n]，n 为上方片段编号（如 [ID:1]）；"
+        + "④ 引用格式只能写 [ID:n]，n 为上方片段编号（如 [ID:1]），严禁省略 ID 写成裸编号 [n]；"
         + "⑤ 只能引用上方注入的片段，不得引用未提供的资料，也不得编造编号。";
 
     /// <summary>执行本轮知识增强（作用域由智能体解析阶段裁决后传入）。</summary>

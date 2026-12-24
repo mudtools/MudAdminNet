@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -11,6 +13,8 @@ namespace MudAdmin.AI.Chat.Turns;
 /// </summary>
 internal static class AiTurnMessageComposer
 {
+    private static readonly Regex HistoryCitationRegex =
+        new(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     /// <summary>拼装本轮消息：顺序为知识上下文 → 记忆 → 摘要 → 历史 → 本轮 user。</summary>
     public static List<ChatMessage> BuildTurnMessages(IReadOnlyList<AiChatHistoryMessage> history,
         IReadOnlyList<AiChatHistoryMessage> knowledgeContext, IReadOnlyList<AiChatHistoryMessage> memoryContext,
@@ -25,7 +29,8 @@ internal static class AiTurnMessageComposer
                 $"【本会话较早对话的摘要（其后为最近对话原文）】\n{summary}"));
         }
 
-        messages.AddRange(history.Select(item => new ChatMessage(ToRole(item.Role), item.Content)));
+        messages.AddRange(history.Select(item => new ChatMessage(ToRole(item.Role),
+            SanitizeHistoryContent(item.Role, item.Content))));
 
         if (attachments.Count == 0)
         {
@@ -92,6 +97,12 @@ internal static class AiTurnMessageComposer
         var summary = $"此前用户依次询问了：{string.Join('；', questions)}";
         return summary.Length <= 800 ? summary : $"{summary[..800]}…";
     }
+
+    /// <summary>剥离历史助手消息里的展示引用 [k]：旧编号不属于本轮 [ID:n] 编号空间，残留还会诱导模型模仿裸编号格式。</summary>
+    internal static string SanitizeHistoryContent(string? role, string content)
+        => string.Equals(role, "assistant", StringComparison.OrdinalIgnoreCase)
+            ? HistoryCitationRegex.Replace(content, string.Empty)
+            : content;
 
     /// <summary>历史消息角色归一：system/assistant 原样映射，其余按 user 处理。</summary>
     public static ChatRole ToRole(string? role)

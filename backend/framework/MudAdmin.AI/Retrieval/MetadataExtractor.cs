@@ -3,14 +3,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
 
 using MudAdmin.AI.Serialization;
 using MudAdmin.AI.Usage;
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Retrieval;
@@ -30,7 +27,7 @@ public sealed partial class MetadataExtractor(
 {
     private const int MaxPromptContentChars = 12_000;
 
-    private static readonly Regex CombinedValueSeparators = new(@"[,，|;；、]+", RegexOptions.Compiled);
+    private static readonly Regex CombinedValueSeparators = GetCombinedValueSeparators();
 
     public async Task<AiMetadataExtractionResult> ExtractAsync(AiMetadataExtractionRequest request,
         CancellationToken ct = default)
@@ -254,4 +251,7 @@ public sealed partial class MetadataExtractor(
         [LoggerMessage(Level = LogLevel.Warning, Message = "文档元数据抽取失败")]
         public static partial void LogExtractionFailed(ILogger logger, Exception exception);
     }
+
+    [GeneratedRegex(@"[,，|;；、]+", RegexOptions.Compiled)]
+    private static partial Regex GetCombinedValueSeparators();
 }
