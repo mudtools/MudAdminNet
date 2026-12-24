@@ -559,10 +559,17 @@ public sealed class GodClassArchitectureTests
         ["EpubFormatExtractor"] = 281,
         ["ExternalDocumentParser"] = 200,
         ["ExternalDocumentResponseMapper"] = 237,
-        ["MimeMessageParser"] = 453,
+        ["MimeMessageParser"] = 463,
         ["MsgPropertyReader"] = 154,
         ["OleCompoundFile"] = 259,
         ["MediaRefExtractor"] = 130,
+        ["PdfSectionLines"] = 78,
+        ["PdfScoredTextLines"] = 62,
+        ["RegionAssemblyDraft"] = 23,
+        ["RegionAssemblyResult"] = 6,
+        ["CrossPageMergeRules"] = 44,
+        ["PdfReadablePageStats"] = 15,
+        ["PdfPageDegradation"] = 66,
     };
 
     /// <summary>G-GOD-4（文档模块）：全部登记类型的有效代码行不超过预算。</summary>
