@@ -87,5 +87,9 @@ public sealed class AiKnowledgeRetrievalSettingDomainTests
         public string? DefaultOcrMode { get; set; }
 
         public string? VisualModelKey { get; set; }
+
+        public bool? GraphEnabled { get; set; }
+
+        public bool? OntologyEnabled { get; set; }
     }
 }

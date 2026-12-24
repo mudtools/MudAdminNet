@@ -11,6 +11,7 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
 using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
@@ -160,6 +161,8 @@ public sealed class AiTurnEngineTests
                     Retrieval = new AiRetrievalLedger()
                 },
                 ToolBudget = new AiToolTurnBudget(new AiToolRuntimeOptions()),
+                ToolTimeout = TimeSpan.FromSeconds(30),
+                ToolHardCap = 20000,
                 SubContext = subContext,
                 SubAgentNames = subAgentNames ?? new Dictionary<long, string>(),
                 Retrieval = new AiRetrievalLedger()
@@ -528,7 +531,7 @@ public sealed class AiTurnEngineTests
                 NullLogger<AiModelFallbackResolver>.Instance),
             ledger, new FakeUsageWriter(), recorder, new FakeFinalizer(),
             Substitute.For<IIdGenerator>(), TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+            NullLogger<AiTurnEngine>.Instance, new AiMiddlewarePipeline([], []));
 
         var rootA = engine.RunAsync(new AiChatRequest("s-a", [new AiChatMessage("user", "你好")]),
             new FakeSink());
@@ -638,7 +641,8 @@ public sealed class AiTurnEngineTests
         var engine = new AiTurnEngine(planner, runner,
             new AiModelFallbackResolver(fallbackRegistry, NullLogger<AiModelFallbackResolver>.Instance),
             ledger, usage, recorder, finalizer ?? new FakeFinalizer(), ids,
-            TimeProvider.System, NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
+            TimeProvider.System, NullLogger<AiTurnEngine>.Instance,
+            new AiMiddlewarePipeline([], []));
         return (engine, planner);
     }
 

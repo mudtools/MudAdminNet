@@ -64,6 +64,19 @@ vi.mock('antdv-next', async () => {
       return () => h('div', { class: 'alert' }, props.message);
     },
   };
+  const Switch = {
+    name: 'Switch',
+    props: ['checked', 'disabled', 'size'],
+    emits: ['update:checked'],
+    setup(props: { checked?: boolean; disabled?: boolean }, { emit }: any) {
+      return () =>
+        h('button', {
+          class: 'switch',
+          disabled: props.disabled,
+          onClick: () => emit('update:checked', !props.checked),
+        });
+    },
+  };
   return {
     Alert,
     Button: {
@@ -86,6 +99,29 @@ vi.mock('antdv-next', async () => {
     Spin: passthrough('Spin', ['spinning', 'styles']),
     TabPane: passthrough('TabPane', ['tab']),
     Tabs: passthrough('Tabs', ['activeKey']),
+    Select: passthrough('Select', [
+      'value',
+      'options',
+      'placeholder',
+      'disabled',
+    ]),
+    Table: passthrough('Table', [
+      'columns',
+      'dataSource',
+      'loading',
+      'rowKey',
+      'pagination',
+      'scroll',
+    ]),
+    Tag: passthrough('Tag', ['color']),
+    Tooltip: passthrough('Tooltip', ['title']),
+    Switch,
+    message: {
+      success: vi.fn(),
+      error: vi.fn(),
+      info: vi.fn(),
+      warning: vi.fn(),
+    },
   };
 });
 
@@ -129,6 +165,13 @@ function workspace(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** 编译面板的 a-select-option 标签仅占位渲染，未解析时只产生噪音告警 */
+function mountWorkspace() {
+  return mount(DocumentsPage, {
+    global: { stubs: { 'a-select-option': true } },
+  });
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.allowed = new Set(['ai:knowledge:document:list']);
@@ -138,7 +181,7 @@ beforeEach(() => {
 
 describe('文档工作台页面', () => {
   it('缺少 knowledgeId 时展示「未指定知识库」且不发请求', async () => {
-    const wrapper = mount(DocumentsPage);
+    const wrapper = mountWorkspace();
     await flushPromises();
 
     expect(wrapper.text()).toContain('未指定知识库');
@@ -147,7 +190,7 @@ describe('文档工作台页面', () => {
 
   it('knowledgeId 非数字时同样按未指定处理', async () => {
     state.query = { knowledgeId: 'abc' };
-    const wrapper = mount(DocumentsPage);
+    const wrapper = mountWorkspace();
     await flushPromises();
 
     expect(wrapper.text()).toContain('未指定知识库');
@@ -157,7 +200,7 @@ describe('文档工作台页面', () => {
   it('无 document:list 权限时展示无权限空态且不发请求', async () => {
     state.allowed = new Set<string>();
     state.query = { knowledgeId: '5' };
-    const wrapper = mount(DocumentsPage);
+    const wrapper = mountWorkspace();
     await flushPromises();
 
     expect(wrapper.text()).toContain('当前账号无权查看知识文档');
@@ -167,7 +210,7 @@ describe('文档工作台页面', () => {
   it('workspace 返回 null 时展示「不存在或已停用」', async () => {
     state.query = { knowledgeId: '5' };
     api.aiKnowledgeWorkspace.mockResolvedValue(null);
-    const wrapper = mount(DocumentsPage);
+    const wrapper = mountWorkspace();
     await flushPromises();
 
     expect(api.aiKnowledgeWorkspace).toHaveBeenCalledWith('5');
@@ -176,7 +219,7 @@ describe('文档工作台页面', () => {
 
   it('加载成功后以字符串写入 tab 标题（非 ComputedRef）', async () => {
     state.query = { knowledgeId: '5' };
-    mount(DocumentsPage);
+    mountWorkspace();
     await flushPromises();
 
     expect(state.setTabTitle).toHaveBeenCalledWith('测试知识库 · 文档');
@@ -193,7 +236,7 @@ describe('文档工作台页面', () => {
   it('停用库展示常驻停用提示', async () => {
     state.query = { knowledgeId: '5' };
     api.aiKnowledgeWorkspace.mockResolvedValue(workspace({ status: '1' }));
-    const wrapper = mount(DocumentsPage);
+    const wrapper = mountWorkspace();
     await flushPromises();
 
     expect(wrapper.text()).toContain('知识库已停用');
@@ -224,7 +267,7 @@ describe('文档工作台页面', () => {
           }),
         );
 
-      const wrapper = mount(DocumentsPage);
+      const wrapper = mountWorkspace();
       await flushPromises();
       const panel = wrapper.findComponent({ name: 'DocumentsPanel' });
       expect(panel.props('refreshToken')).toBe(0);

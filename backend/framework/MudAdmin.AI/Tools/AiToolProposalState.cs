@@ -32,6 +32,9 @@ public sealed class AiToolProposalState
     /// <summary>登记本轮已生成的提案（随流下发一次）</summary>
     public void SetPending(AiPendingAction action) => _pending = action;
 
+    /// <summary>当前是否有待确认提案（只读观测，不改变槽位）。</summary>
+    public bool HasPending => _pending is not null;
+
     /// <summary>取走本轮待确认提案；没有则返回 null</summary>
     public AiPendingAction? TakePending()
     {

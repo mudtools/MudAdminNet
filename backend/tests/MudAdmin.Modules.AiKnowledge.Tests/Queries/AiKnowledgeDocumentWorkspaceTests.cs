@@ -1,5 +1,7 @@
 using FreeSql;
 
+using Microsoft.Extensions.Options;
+
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -17,6 +19,7 @@ using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Queries;
 
@@ -423,7 +426,8 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(_fsql.Select<AiKnowledgeBase>()));
         var handler = new GetAiKnowledgePageQueryHandler(guard,
-            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory));
+            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory,
+                Options.Create(new AiRagOptions())));
         var page = await handler.Handle(
             new GetAiKnowledgePageQuery(new PageQuery(), null, null, null, ids),
             CancellationToken.None);

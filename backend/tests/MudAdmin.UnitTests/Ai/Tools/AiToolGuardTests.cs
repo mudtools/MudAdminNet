@@ -1,16 +1,20 @@
 using System.Text.Json;
 
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Time.Testing;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// 工具运行时护栏（docs/需求说明-05-AI.md /）：
-/// 单轮预算、超时、错误信封、结果硬上限与文档读取预算；全部为纯内存用例，不触达模型与数据库。
+/// 工具运行时护栏（中间件化后）：单轮预算、超时、错误信封、结果硬上限与文档读取预算；
+/// 全部为纯内存用例，不触达模型与数据库。护栏行为由 ToolGuard/Reduction 中间件保证。
 /// </summary>
 public sealed class AiToolGuardTests
 {
@@ -26,10 +30,47 @@ public sealed class AiToolGuardTests
         _ => result?.ToString() ?? string.Empty
     };
 
+    private const string DescriptorKey = "builtin:echo";
+
+    private static readonly AiToolDescriptor Descriptor = new("echo", "回显", "回显入参",
+        "builtin", DescriptorKey, RequiresGrant: false);
+
+    private static AIFunction CreateGuarded(AIFunction inner, TimeSpan timeout, int hardCap,
+        AiToolTurnBudget budget)
+    {
+        var toolScope = new AiTurnToolScope
+        {
+            UserId = 1,
+            SessionId = "session-1",
+            Proposals = new AiToolProposalState(),
+            DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+            SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+            SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(StringComparer.Ordinal),
+            Retrieval = new AiRetrievalLedger(new FakeTimeProvider())
+        };
+        var attemptScope = new MudAdmin.AI.Chat.Turns.AiTurnAttemptScope
+        {
+            ToolScope = toolScope,
+            ToolBudget = budget,
+            ToolTimeout = timeout,
+            ToolHardCap = hardCap,
+            AutoRun = null,
+            DynamicSearch = null,
+            SubContext = null,
+            SubAgentNames = new Dictionary<long, string>(),
+            Retrieval = toolScope.Retrieval
+        };
+        var pipeline = new AiMiddlewarePipeline(
+            [new TelemetryMiddleware(), new ToolGuardMiddleware(), new ReductionMiddleware()],
+            []);
+        var invoker = pipeline.BuildToolInvoker(attemptScope);
+        return new AiMiddlewareAIFunction(Descriptor, inner, invoker);
+    }
+
     [Fact]
     public async Task 结果超过硬上限时返回可解析的截断信封()
     {
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create((string value) => value, "echo", "回显"),
             TimeSpan.FromSeconds(5), 100, new AiToolTurnBudget(new AiToolRuntimeOptions()));
 
@@ -44,7 +85,7 @@ public sealed class AiToolGuardTests
     [Fact]
     public async Task 未超上限时原样返回()
     {
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create((string value) => value, "echo", "回显"),
             TimeSpan.FromSeconds(5), 100, new AiToolTurnBudget(new AiToolRuntimeOptions()));
 
@@ -55,7 +96,7 @@ public sealed class AiToolGuardTests
     public async Task 单轮调用次数耗尽后返回预算错误()
     {
         var budget = new AiToolTurnBudget(new AiToolRuntimeOptions { MaxCallsPerTurn = 1 });
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create((string value) => value, "echo", "回显"),
             TimeSpan.FromSeconds(5), 1000, budget);
 
@@ -70,7 +111,7 @@ public sealed class AiToolGuardTests
     [Fact]
     public async Task 工具超时返回超时信封而不是抛出()
     {
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create(async (CancellationToken ct) =>
             {
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
@@ -87,7 +128,7 @@ public sealed class AiToolGuardTests
     [Fact]
     public async Task 工具异常转为可读错误信封()
     {
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create(new Func<string, string>(value =>
                     throw new InvalidOperationException($"坏了:{value}")),
                 "boom", "抛错"),
@@ -104,7 +145,7 @@ public sealed class AiToolGuardTests
     public async Task 单轮总结果字符耗尽后返回预算错误()
     {
         var budget = new AiToolTurnBudget(new AiToolRuntimeOptions { MaxTotalResultChars = 10 });
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create((string value) => value, "echo", "回显"),
             TimeSpan.FromSeconds(5), 1000, budget);
 
@@ -140,7 +181,7 @@ public sealed class AiToolGuardTests
         Assert.Equal(20, budget.RemainingChars);
     }
 
-    /// <summary>P2-2：含技能注入边界的结果被硬上限截断时，必须保留完整结束边界且信封仍是合法 JSON。</summary>
+    /// <summary>含技能注入边界的结果被硬上限截断时，必须保留完整结束边界且信封仍是合法 JSON。</summary>
     [Fact]
     public async Task 超长技能结果被截断时仍保留完整结束边界()
     {
@@ -150,7 +191,7 @@ public sealed class AiToolGuardTests
         var skillContent = string.Concat(startMarker, Environment.NewLine, new string('字', 500),
             Environment.NewLine, endMarker, Environment.NewLine);
 
-        var tool = new GuardedAIFunction(
+        var tool = CreateGuarded(
             AIFunctionFactory.Create((string value) => value, "skill_demo", "技能"),
             TimeSpan.FromSeconds(5), 100, new AiToolTurnBudget(new AiToolRuntimeOptions()));
 

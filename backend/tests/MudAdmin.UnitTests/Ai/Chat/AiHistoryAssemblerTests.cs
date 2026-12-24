@@ -92,8 +92,10 @@ public sealed class AiHistoryAssemblerTests
         var (assembler, _) = Create(new AiChatSessionContext("session-1", "m1", false, [],
             dropped, DroppedThroughSeq: 5), summarizer);
 
-        var result = await assembler.AssembleAsync(Agent, Model, Scope, "指令", [], Input(), default);
+        var assembly = await assembler.AssembleAsync(Agent, Model, Scope, "指令", [], Input(), default);
+        var summary = await assembler.SummarizeAsync(assembly, Agent, Model, userId: 1,
+            "session-1", default);
 
-        Assert.Contains("第一个问题", result.Summary);
+        Assert.Contains("第一个问题", summary);
     }
 }

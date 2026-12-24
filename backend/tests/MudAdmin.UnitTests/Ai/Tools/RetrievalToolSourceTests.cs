@@ -25,7 +25,7 @@ public sealed class RetrievalToolSourceTests
     private static readonly AiChatCitation Hit = new(1, "库A", 2, "甲.md", 3, 4, "摘要", 0.9, "CODE-A");
 
     [Fact]
-    public async Task agentic模式_产出四个检索工具()
+    public async Task agentic模式_产出全部检索工具()
     {
         var source = Create();
 
@@ -36,7 +36,11 @@ public sealed class RetrievalToolSourceTests
             AiToolCatalog.SearchKnowledgeToolName,
             AiToolCatalog.ReadChunkToolName,
             AiToolCatalog.ListDocumentsToolName,
-            AiToolCatalog.NavigateTreeToolName
+            AiToolCatalog.NavigateTreeToolName,
+            AiToolCatalog.GraphExploreToolName,
+            AiToolCatalog.TraverseOntologyToolName,
+            AiToolCatalog.GrepChunksToolName,
+            AiToolCatalog.SearchMetadataToolName
         ], functions.Select(item => item.Descriptor.Name));
     }
 
@@ -373,6 +377,9 @@ public sealed class RetrievalToolSourceTests
             retriever is null ? [] : [retriever],
             reader is null ? [] : [reader],
             structureReader is null ? [] : [structureReader],
+            [],
+            [],
+            [],
             masker,
             options,
             NullLogger<RetrievalToolSource>.Instance);

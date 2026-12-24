@@ -1,0 +1,150 @@
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
+
+namespace MudAdmin.AI.Middleware;
+
+/// <summary>
+/// 中间件管道：按 <see cref="IAiTurnMiddleware.Order"/> 升序稳定排序，六钩子顺序派发，
+/// 工具调用按同一顺序反向包成洋葱（先注册者在内、后注册者在外），
+/// 保证默认语义为 Telemetry → Guard → Approval → Reduction → Skill。
+/// 管道本身无状态；轮级可变字段全部留在 <see cref="AiTurnAttemptScope"/>。
+/// </summary>
+internal sealed class AiMiddlewarePipeline
+{
+    private readonly IReadOnlyList<IAiTurnMiddleware> _middlewares;
+    private readonly IReadOnlyList<IToolContributor> _contributors;
+
+    public AiMiddlewarePipeline(IEnumerable<IAiTurnMiddleware> middlewares,
+        IEnumerable<IToolContributor> contributors)
+    {
+        _middlewares = middlewares
+            .OrderBy(middleware => middleware.Order)
+            .ThenBy(middleware => middleware.GetType().FullName, StringComparer.Ordinal)
+            .ToList();
+        _contributors = contributors
+            .OrderBy(contributor => contributor.Order)
+            .ThenBy(contributor => contributor.GetType().FullName, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>已装配的中间件（只读视图，顺序即执行顺序）。</summary>
+    public IReadOnlyList<IAiTurnMiddleware> Middlewares => _middlewares;
+
+    /// <summary>BeforeAgent：顺序派发，返回最后草稿。</summary>
+    public async ValueTask<AiTurnAgentDraft> BeforeAgentAsync(AiTurnAttemptScope scope, AiTurnAgentDraft draft,
+        CancellationToken ct)
+    {
+        var current = draft;
+        foreach (var middleware in _middlewares)
+        {
+            current = await middleware.BeforeAgentAsync(scope, current, ct).ConfigureAwait(false);
+        }
+
+        return current;
+    }
+
+    /// <summary>BeforeModelRewrite：顺序派发。</summary>
+    public async ValueTask<string> BeforeModelRewriteAsync(AiTurnAttemptScope scope, string content,
+        CancellationToken ct)
+    {
+        var current = content;
+        foreach (var middleware in _middlewares)
+        {
+            current = await middleware.BeforeModelRewriteAsync(scope, current, ct).ConfigureAwait(false);
+        }
+
+        return current;
+    }
+
+    /// <summary>AfterModelRewrite：顺序派发。</summary>
+    public async ValueTask<AiModelStreamEvent> AfterModelRewriteAsync(AiTurnAttemptScope scope,
+        AiModelStreamEvent modelEvent, CancellationToken ct)
+    {
+        var current = modelEvent;
+        foreach (var middleware in _middlewares)
+        {
+            current = await middleware.AfterModelRewriteAsync(scope, current, ct).ConfigureAwait(false);
+        }
+
+        return current;
+    }
+
+    /// <summary>WrapModel：按注册顺序装饰模型调用（前者更靠近内层），结果类型由链路决定。</summary>
+    public ValueTask<T> WrapModelAsync<T>(AiTurnAttemptScope scope, AiTurnAttemptPlan plan,
+        Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next, CancellationToken ct)
+        => InvokeWrapAsync(scope, plan, next, ct, 0);
+
+    private async ValueTask<T> InvokeWrapAsync<T>(AiTurnAttemptScope scope,
+        AiTurnAttemptPlan plan,
+        Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next,
+        CancellationToken ct, int index)
+    {
+        if (index >= _middlewares.Count)
+        {
+            return await next(plan, ct).ConfigureAwait(false);
+        }
+
+        var middleware = _middlewares[index];
+        return await middleware.WrapModelAsync(scope, plan,
+            (innerPlan, innerCt) => InvokeWrapAsync(scope, innerPlan, next, innerCt, index + 1), ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>AfterAgent：顺序派发。</summary>
+    public async ValueTask<AiTurnAgentOutcome> AfterAgentAsync(AiTurnAttemptScope scope, AiTurnAgentOutcome outcome,
+        CancellationToken ct)
+    {
+        var current = outcome;
+        foreach (var middleware in _middlewares)
+        {
+            current = await middleware.AfterAgentAsync(scope, current, ct).ConfigureAwait(false);
+        }
+
+        return current;
+    }
+
+    /// <summary>工具贡献：合并所有贡献者（含直返表）。</summary>
+    public async Task<IReadOnlyList<AiToolFunction>> ContributeToolsAsync(AiTurnToolsetRequest request,
+        AiTurnAttemptScope attemptScope, CancellationToken ct)
+    {
+        var items = new List<AiToolFunction>();
+        foreach (var contributor in _contributors)
+        {
+            var contributed = await contributor.ContributeToolsAsync(request, attemptScope, ct).ConfigureAwait(false);
+            items.AddRange(contributed);
+        }
+
+        return items;
+    }
+
+    /// <summary>组合本次尝试的工具洋葱：返回统一 invoker（元数据包装由调用方完成）。</summary>
+    public Func<AiToolInvocation, CancellationToken, ValueTask<AiToolExecution>> BuildToolInvoker(
+        AiTurnAttemptScope scope)
+    {
+        // 逆序包装：列表中靠前者更靠近内层，靠后者更靠近外层
+        AiToolInvokeNext chain = InnerInvokeAsync;
+        foreach (var middleware in EnumerateReverse())
+        {
+            var current = middleware;
+            var next = chain;
+            chain = (invocation, ct) => current.ToolInvokeAsync(scope, invocation, next, ct);
+        }
+
+        return (invocation, ct) => chain(invocation, ct);
+
+        static async ValueTask<AiToolExecution> InnerInvokeAsync(AiToolInvocation invocation, CancellationToken ct)
+        {
+            var result = await invocation.Function.InvokeAsync(invocation.Arguments, ct).ConfigureAwait(false);
+            return new AiToolExecution(result, AiToolExecution.Success, null, 0,
+                AiToolErrorEnvelope.CharsOf(result));
+        }
+    }
+
+    private IEnumerable<IAiTurnMiddleware> EnumerateReverse()
+    {
+        for (var i = _middlewares.Count - 1; i >= 0; i--)
+        {
+            yield return _middlewares[i];
+        }
+    }
+}

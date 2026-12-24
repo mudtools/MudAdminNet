@@ -22,6 +22,7 @@ internal sealed class AiNodeToolsetBuilder(
     AiToolCatalog toolCatalog,
     ICurrentUser currentUser,
     IOptionsMonitor<AiOptions> options,
+    MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline,
     TimeProvider timeProvider)
 {
     /// <summary>按节点声明构建工具集与作用域。</summary>
@@ -55,19 +56,33 @@ internal sealed class AiNodeToolsetBuilder(
             TurnScope: scope,
             AgentId: call.AgentId,
             AgentVersionId: call.AgentVersionId);
-        var entries = await toolCatalog.BuildTurnEntriesAsync(request, ct).ConfigureAwait(false);
+        var entries = await toolCatalog.ResolveEntriesAsync(request, applyBudget: true, ct).ConfigureAwait(false);
         var selected = specs is { Count: > 0 }
             ? entries.Where(entry => specs.Any(spec =>
                 string.Equals(spec.Name, entry.Function.Name, StringComparison.Ordinal))).ToList()
             : entries;
 
-        // 与整轮对话同一护栏：超时 / 错误信封 / 结果硬上限 / 单轮预算
+        // 与整轮对话同一护栏编排点：超时 / 审批 / 结果削减 / 指标 / 技能归因全走中间件管道，
+        // 不再保留第二套直接包装实现；节点轮级状态仍以作用域承载。
         var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
         var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
             Math.Max(1, settings.Tools.MaxTotalResultChars));
+        var attemptScope = new AiTurnAttemptScope
+        {
+            ToolScope = scope,
+            ToolBudget = budget,
+            ToolTimeout = timeout,
+            ToolHardCap = hardCap,
+            AutoRun = autoRun,
+            DynamicSearch = null,
+            SubContext = null,
+            SubAgentNames = new Dictionary<long, string>(),
+            Retrieval = scope.Retrieval
+        };
+        var invoker = middlewarePipeline.BuildToolInvoker(attemptScope);
         var tools = selected
-            .Select(entry => (AITool)new GuardedAIFunction(entry.Function, timeout, hardCap, budget,
-                autoRun: autoRun, toolKey: entry.ToolKey))
+            .Select(entry => (AITool)new MudAdmin.AI.Middleware.AiMiddlewareAIFunction(
+                entry.Descriptor, entry.Function, invoker))
             .ToList();
 
         return new AiNodeToolsetBuild(tools, scope, budget);

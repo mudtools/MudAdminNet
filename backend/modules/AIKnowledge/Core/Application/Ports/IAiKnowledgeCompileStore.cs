@@ -42,10 +42,14 @@ public interface IAiKnowledgeCompileStore
     Task<AiKnowledgeCompileBeginOutcome> TryBeginAsync(long knowledgeId, long documentId, string? digest,
         bool force, DateTime startedAtUtc, CancellationToken ct = default);
 
-    /// <summary>写入本代产物并置完成；已被更新的状态行不会被旧写者覆盖。</summary>
+    /// <summary>
+    /// 写入本代产物并置完成；已被更新的状态行不会被旧写者覆盖。
+    /// <paramref name="graph"/> 为图谱/本体可选产物，实体写入后按归一化键解析关系端点主键。
+    /// </summary>
     Task CompleteAsync(long knowledgeId, long documentId, string? digest, AiKnowledgeCompileArtifactCounts counts,
         IReadOnlyList<AiKnowledgeStructureNode> nodes, IReadOnlyList<AiKnowledgePageIndex> pages,
-        IReadOnlyList<AiKnowledgeWiki> wiki, DateTime finishedAtUtc, CancellationToken ct = default);
+        IReadOnlyList<AiKnowledgeWiki> wiki, AiKnowledgeGraphArtifacts? graph, DateTime finishedAtUtc,
+        CancellationToken ct = default);
 
     /// <summary>置失败并记录分类与原因。</summary>
     Task FailAsync(long knowledgeId, long documentId, string errorCode, string? message, DateTime finishedAtUtc,

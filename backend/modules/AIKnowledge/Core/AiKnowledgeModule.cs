@@ -101,11 +101,17 @@ services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         // 编译请求通道同为单例：索引完成钩子与管理端重编入队、编译派发服务消费。
         services.AddSingleton<AiKnowledgeCompileRequestChannel>();
         services.AddScoped<IAiKnowledgeCompileStore, AiKnowledgeCompileStore>();
+        services.AddScoped<IAiKnowledgeGraphQueryStore, AiKnowledgeGraphQueryStore>();
+        services.AddScoped<IAiKnowledgeProbeStore, AiKnowledgeProbeStore>();
         services.AddScoped<StructureTreeBuilder>();
         services.AddScoped<PageIndexBuilder>();
         services.AddScoped<WikiSummarizer>();
+        services.AddScoped<AiKnowledgeGraphExtractor>();
         services.AddScoped<AiKnowledgeCompileExecutor>();
         services.AddScoped<IKnowledgeStructureReader, KnowledgeStructureReader>();
+        services.AddScoped<IKnowledgeGraphReader, KnowledgeGraphReader>();
+        services.AddScoped<IAiKnowledgeGrepReader, AiKnowledgeGrepReader>();
+        services.AddScoped<IAiKnowledgeMetadataSearcher, AiKnowledgeMetadataSearcher>();
         services.AddScoped<IAiKnowledgeCompiler, AiKnowledgeCompiler>();
         services.AddScoped<AiKnowledgeVectorOutboxWriter>();
         services.AddScoped<IAiKnowledgeStore, AiKnowledgeStore>();

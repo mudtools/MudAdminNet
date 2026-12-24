@@ -211,7 +211,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
             .Returns(new StoredFileContent("原文"u8.ToArray(), "text/plain", "测试.txt"));
 
         var assembler = new AiKnowledgeVoAssembler(_fsql, models, knowledgeStore, guard,
-            Substitute.For<ISystemDirectory>());
+            Substitute.For<ISystemDirectory>(), Options.Create(new AiRagOptions()));
         var page = await new GetAiKnowledgePageQueryHandler(guard, assembler)
             .Handle(new GetAiKnowledgePageQuery(new PageQuery { PageNum = 1, PageSize = 10 },
                 null, null, null), default);

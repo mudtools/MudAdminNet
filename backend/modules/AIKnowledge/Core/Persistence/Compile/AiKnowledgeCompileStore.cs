@@ -99,8 +99,8 @@ public sealed partial class AiKnowledgeCompileStore(
 
     public async Task CompleteAsync(long knowledgeId, long documentId, string? digest,
         AiKnowledgeCompileArtifactCounts counts, IReadOnlyList<AiKnowledgeStructureNode> nodes,
-        IReadOnlyList<AiKnowledgePageIndex> pages, IReadOnlyList<AiKnowledgeWiki> wiki, DateTime finishedAtUtc,
-        CancellationToken ct = default)
+        IReadOnlyList<AiKnowledgePageIndex> pages, IReadOnlyList<AiKnowledgeWiki> wiki,
+        AiKnowledgeGraphArtifacts? graph, DateTime finishedAtUtc, CancellationToken ct = default)
     {
         var state = await LoadStateAsync(knowledgeId, documentId, ct);
         if (state is null)
@@ -115,7 +115,7 @@ public sealed partial class AiKnowledgeCompileStore(
             return;
         }
         await DeleteArtifactsAsync(documentId, ct);
-        await InsertArtifactsAsync(nodes, pages, wiki, ct);
+        await InsertArtifactsAsync(nodes, pages, wiki, graph, knowledgeId, documentId, ct);
         state.MarkReady(counts, finishedAtUtc);
         var affected = await BuildUpdate(state, finishedAtUtc).ExecuteAffrowsAsync(ct);
         if (affected == 0)
@@ -260,6 +260,12 @@ public sealed partial class AiKnowledgeCompileStore(
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeWiki>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeEntity>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeRelation>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeOntologyAssertion>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeCompileState>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
     }
@@ -284,15 +290,75 @@ public sealed partial class AiKnowledgeCompileStore(
         await fsql.Delete<AiKnowledgeStructureNode>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgePageIndex>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeWiki>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeEntity>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeRelation>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeOntologyAssertion>().Where(a => a.DocumentId == documentId)
+            .ExecuteAffrowsAsync(ct);
     }
 
     private async Task InsertArtifactsAsync(IReadOnlyList<AiKnowledgeStructureNode> nodes,
-        IReadOnlyList<AiKnowledgePageIndex> pages, IReadOnlyList<AiKnowledgeWiki> wiki, CancellationToken ct)
+        IReadOnlyList<AiKnowledgePageIndex> pages, IReadOnlyList<AiKnowledgeWiki> wiki,
+        AiKnowledgeGraphArtifacts? graph, long knowledgeId, long documentId, CancellationToken ct)
     {
         const int insertBatchSize = 200;
         await InsertBatchAsync(nodes, insertBatchSize, ct);
         await InsertBatchAsync(pages, insertBatchSize, ct);
         await InsertBatchAsync(wiki, insertBatchSize, ct);
+        if (graph is null)
+        {
+            return;
+        }
+
+        if (graph.Entities.Count > 0)
+        {
+            await InsertBatchAsync(graph.Entities, insertBatchSize, ct);
+        }
+        var relations = await ResolveRelationsAsync(graph, knowledgeId, documentId, ct);
+        if (relations.Count > 0)
+        {
+            await InsertBatchAsync(relations, insertBatchSize, ct);
+        }
+        if (graph.Assertions.Count > 0)
+        {
+            await InsertBatchAsync(graph.Assertions, insertBatchSize, ct);
+        }
+    }
+
+    /// <summary>
+    /// 关系端点解析：实体落库后按 <c>(normalized_name, type)</c> 回查主键，未绑定与自环丢弃。
+    /// 不依赖具体提供商的标识回填行为，跨数据库语义一致。
+    /// </summary>
+    private async Task<IReadOnlyList<AiKnowledgeRelation>> ResolveRelationsAsync(AiKnowledgeGraphArtifacts graph,
+        long knowledgeId, long documentId, CancellationToken ct)
+    {
+        if (graph.Relations.Count == 0 || graph.Entities.Count == 0)
+        {
+            return [];
+        }
+
+        var inserted = await fsql.Select<AiKnowledgeEntity>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId)
+            .ToListAsync(a => new { a.Id, a.NormalizedName, a.Type }, ct);
+        var idByKey = inserted
+            .GroupBy(row => (row.NormalizedName, row.Type))
+            .ToDictionary(group => group.Key, group => group.First().Id);
+
+        var relations = new List<AiKnowledgeRelation>(graph.Relations.Count);
+        foreach (var raw in graph.Relations)
+        {
+            var sourceKey = (AiKnowledgeGraphNormalizer.NormalizeName(raw.SourceName),
+                AiKnowledgeGraphNormalizer.NormalizeType(raw.SourceType));
+            var targetKey = (AiKnowledgeGraphNormalizer.NormalizeName(raw.TargetName),
+                AiKnowledgeGraphNormalizer.NormalizeType(raw.TargetType));
+            if (!idByKey.TryGetValue(sourceKey, out var sourceId) || !idByKey.TryGetValue(targetKey, out var targetId)
+                || sourceId == targetId)
+            {
+                continue;
+            }
+            relations.Add(AiKnowledgeRelation.Create(knowledgeId, documentId, sourceId, targetId,
+                raw.RelationType, raw.Weight, raw.EvidenceChunkIds));
+        }
+        return relations;
     }
 
     private async Task InsertBatchAsync<T>(IReadOnlyList<T> rows, int batchSize, CancellationToken ct)

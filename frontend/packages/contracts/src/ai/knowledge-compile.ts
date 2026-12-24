@@ -16,11 +16,7 @@ export type AiKnowledgeCompileId = number | string;
 
 /** 编译状态（与后端 `AiKnowledgeCompileStatus` 对齐；与索引状态相互独立） */
 export type AiKnowledgeCompileStatus =
-  | 'compiling'
-  | 'failed'
-  | 'pending'
-  | 'ready'
-  | 'skipped';
+  'compiling' | 'failed' | 'pending' | 'ready' | 'skipped';
 
 /** 编译错误分类（闭合集合，用于健康面板筛选与告警归并） */
 export type AiKnowledgeCompileErrorCode =
@@ -44,7 +40,7 @@ export interface AiKnowledgeCompileStateVo {
   status: AiKnowledgeCompileStatus;
   digest?: null | string;
   stage?: null | string;
-  errorCode?: null | AiKnowledgeCompileErrorCode | string;
+  errorCode?: AiKnowledgeCompileErrorCode | null | string;
   errorMessage?: null | string;
   counts: AiKnowledgeCompileArtifactCounts;
   startedAtUtc?: null | string;

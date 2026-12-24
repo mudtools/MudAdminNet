@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
@@ -15,7 +16,8 @@ internal sealed record AiToolsetBuild(IReadOnlyList<AITool> Tools, AiTurnAttempt
 
 /// <summary>
 /// 工具集构建阶段：解析可用子智能体、调用工具目录按「模型能力 ∩ 发布快照 ∩ 当前用户授权」裁剪、
-/// 用统一护栏包装（超时 / 错误信封 / 结果硬上限 / 单轮预算），并创建本次尝试的轮级工具作用域。
+/// 合并中间件贡献（含动态工具检索），用中间件管道包装（超时/审批/限流/结果削减/指标），
+/// 并创建本次尝试的轮级工具作用域。
 /// </summary>
 internal sealed partial class AiTurnToolsetBuilder(
     AiToolCatalog toolCatalog,
@@ -25,6 +27,7 @@ internal sealed partial class AiTurnToolsetBuilder(
     IOptionsMonitor<AiOptions> options,
     AiAutoRunBudget autoRunBudget,
     IAiSkillEventRecorder skillEventRecorder,
+    AiMiddlewarePipeline middlewarePipeline,
     TimeProvider timeProvider)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
@@ -39,6 +42,9 @@ internal sealed partial class AiTurnToolsetBuilder(
         var toolBudget = new AiToolTurnBudget(settings.Tools);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
         var skillBudget = new AiSkillResourceTurnBudget(settings.Skill);
+        var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
+        var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
+            Math.Max(1, settings.Tools.MaxTotalResultChars));
         // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例；
         // 注入 TimeProvider 以支持三维预算中的墙钟判定（可测、不使用 DateTime.Now）
         var retrievalLedger = new AiRetrievalLedger(timeProvider);
@@ -54,6 +60,13 @@ internal sealed partial class AiTurnToolsetBuilder(
         if (preparation.SkillGuidance is null)
         {
             preparation = preparation with { SkillGuidance = guidance };
+        }
+
+        // 动态检索挂载清单跨尝试共享：首轮 search_tools 命中后写入，降级重投仍可复用
+        var mountedDynamicTools = preparation.DynamicMountedTools ?? [];
+        if (preparation.DynamicMountedTools is null)
+        {
+            preparation = preparation with { DynamicMountedTools = mountedDynamicTools };
         }
 
         var toolScope = new AiTurnToolScope
@@ -101,24 +114,69 @@ internal sealed partial class AiTurnToolsetBuilder(
                 AgenticDepth: resolution.AgenticDepth,
                 AgentId: preparation.Agent.AgentId,
                 AgentVersionId: preparation.Agent.AgentVersionId);
-            var visibleTools = await toolCatalog.BuildTurnEntriesAsync(request, ct);
-            // 统一护栏：超时 / 错误信封 / 结果硬上限 / 指标
-            var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
-            var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
-                Math.Max(1, settings.Tools.MaxTotalResultChars));
-            foreach (var entry in visibleTools)
+
+            // 授权后的完整候选（未做工具数预算）：动态检索只能在此集合内挂载，不绕过授权
+            var candidateEntries = await toolCatalog.ResolveEntriesAsync(request, applyBudget: false, ct);
+            var candidates = candidateEntries
+                .Select(entry => new AiDynamicToolCandidate(entry.Descriptor, entry.Function))
+                .ToList();
+            var dynamicSearch = new AiDynamicToolSearchState(
+                settings.Tools.DynamicSearchThreshold, candidates, mountedDynamicTools);
+
+            var attemptScope = new AiTurnAttemptScope
             {
-                tools.Add(new GuardedAIFunction(entry.Function, timeout, hardCap, toolBudget,
-                    autoRun: preparation.AutoRun is null ? null : autoRunBudget,
-                    toolKey: entry.ToolKey, skillGuidance: guidance));
-                toolKeys.Add(entry.ToolKey);
+                ToolScope = toolScope,
+                ToolBudget = toolBudget,
+                ToolTimeout = timeout,
+                ToolHardCap = hardCap,
+                AutoRun = preparation.AutoRun is null ? null : autoRunBudget,
+                DynamicSearch = dynamicSearch,
+                SubContext = subContext,
+                SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
+                Retrieval = retrievalLedger
+            };
+
+            var selected = (await toolCatalog.ResolveEntriesAsync(request, applyBudget: true, ct)).ToList();
+            // 动态挂载并入：仅从授权候选中按已挂载键补齐，去重且不超出工具数预算的语义不变
+            var selectedKeys = new HashSet<string>(selected.Select(entry => entry.Descriptor.ToolKey),
+                StringComparer.Ordinal);
+            foreach (var candidate in candidates)
+            {
+                if (mountedDynamicTools.Contains(candidate.Descriptor.ToolKey)
+                    && selectedKeys.Add(candidate.Descriptor.ToolKey))
+                {
+                    selected.Add(new AiToolCatalog.AiToolEntry(candidate.Descriptor, candidate.Function));
+                }
             }
+
+            // 中间件贡献（search_tools 等）自动合并，免手工 Bind
+            var contributed = await middlewarePipeline.ContributeToolsAsync(request, attemptScope, ct);
+            foreach (var item in contributed)
+            {
+                if (selectedKeys.Add(item.Descriptor.ToolKey))
+                {
+                    selected.Add(new AiToolCatalog.AiToolEntry(item.Descriptor, item.Function));
+                }
+            }
+
+            // 统一走中间件洋葱：超时 / 错误信封 / 结果硬上限 / 预算 / 指标
+            var invoker = middlewarePipeline.BuildToolInvoker(attemptScope);
+            foreach (var entry in selected)
+            {
+                tools.Add(new AiMiddlewareAIFunction(entry.Descriptor, entry.Function, invoker));
+                toolKeys.Add(entry.Descriptor.ToolKey);
+            }
+
+            return new AiToolsetBuild(tools, attemptScope, toolKeys);
         }
 
         return new AiToolsetBuild(tools, new AiTurnAttemptScope
         {
             ToolScope = toolScope,
             ToolBudget = toolBudget,
+            ToolTimeout = timeout,
+            ToolHardCap = hardCap,
+            AutoRun = preparation.AutoRun is null ? null : autoRunBudget,
             SubContext = subContext,
             SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
             Retrieval = retrievalLedger

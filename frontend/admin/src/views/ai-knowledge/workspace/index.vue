@@ -44,9 +44,9 @@ const canOpen = computed(() =>
 const knowledge = ref<AiKnowledgeWorkspace | null>(null);
 const loading = ref(false);
 const loaded = ref(false);
-const activeTab = ref<'compile' | 'documents' | 'grants' | 'references' | 'verify'>(
-  'documents',
-);
+const activeTab = ref<
+  'compile' | 'documents' | 'grants' | 'references' | 'verify'
+>('documents');
 /** 摘要计数变化时自增，驱动文档面板刷新当前页 */
 const refreshing = ref(0);
 
@@ -358,10 +358,7 @@ onBeforeUnmount(() => {
                   @changed="handleChanged"
                 />
               </TabPane>
-              <TabPane
-                key="compile"
-                :tab="$t('pages.ai.knowledge.tabCompile')"
-              >
+              <TabPane key="compile" :tab="$t('pages.ai.knowledge.tabCompile')">
                 <CompilePanel
                   :knowledge-id="knowledgeId"
                   :refresh-token="refreshing"

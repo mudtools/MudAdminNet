@@ -91,6 +91,12 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级 Claim Filter 开关；null=沿用全局默认（关闭）；纯问答期策略，不进 digest、不触发重建。</summary>
     public bool? ClaimFilterEnabled { get; set; }
 
+    /// <summary>库级图谱抽取开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:GraphEnabled</c>；变更必须整库重编。</summary>
+    public bool? GraphEnabled { get; set; }
+
+    /// <summary>库级本体断言抽取开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:OntologyEnabled</c>；变更必须整库重编。</summary>
+    public bool? OntologyEnabled { get; set; }
+
     /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
     public DateTime? LastFullRebuildAt { get; set; }
 
@@ -345,6 +351,30 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
+    /// <summary>设置库级图谱抽取开关（<c>null</c>=清除覆盖、沿用全局）；返回是否变化——变化即编译输入改变，调用方须整库重编。</summary>
+    public bool ChangeGraphEnabled(bool? enabled)
+    {
+        if (enabled == GraphEnabled)
+        {
+            return false;
+        }
+
+        GraphEnabled = enabled;
+        return true;
+    }
+
+    /// <summary>设置库级本体断言抽取开关（<c>null</c>=清除覆盖、沿用全局）；返回是否变化——变化即编译输入改变，调用方须整库重编。</summary>
+    public bool ChangeOntologyEnabled(bool? enabled)
+    {
+        if (enabled == OntologyEnabled)
+        {
+            return false;
+        }
+
+        OntologyEnabled = enabled;
+        return true;
+    }
+
     /// <summary>设置库级默认解析档位；未知取值直接拒绝。返回是否变化（变化不触发整库重索引）。</summary>
     public bool ChangeDefaultOcrMode(string? mode)
     {
@@ -398,6 +428,9 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
         var tableRowsChanged = ChangeTableRowsPerChunk(settings.TableRowsPerChunk);
         ChangeQueryExpansion(settings.QueryExpansionEnabled, settings.QueryExpansionModelKey);
         ChangeClaimFilter(settings.ClaimFilterEnabled);
+        // 图谱/本体开关改变编译输入，但由设置端点显式触发整库重编，不混入通用重建判定。
+        ChangeGraphEnabled(settings.GraphEnabled);
+        ChangeOntologyEnabled(settings.OntologyEnabled);
         ChangeDefaultOcrMode(settings.DefaultOcrMode);
         ChangeVisualModel(settings.VisualModelKey);
         return sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged

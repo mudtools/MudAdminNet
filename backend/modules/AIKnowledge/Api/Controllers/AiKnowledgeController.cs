@@ -227,6 +227,29 @@ public sealed class AiKnowledgeController(
         CancellationToken ct)
         => R.Ok(await compiler.GetHealthAsync(id, documentId, ct));
 
+    /// <summary>编译设置：图谱/本体开关（null=沿用全局），版本用于乐观并发。</summary>
+    [HttpGet("{id:long}/compile/settings")]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("查询知识编译设置", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<AiKnowledgeCompileSettingsVo>> CompileSettings(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeCompileSettingsQuery(id), ct));
+
+    /// <summary>更新编译设置；开关实际变化时整库强制重编，避免半生效。</summary>
+    [HttpPut("{id:long}/compile/settings")]
+    [RequirePermission("ai:knowledge:edit")]
+    [OperLog("更新知识编译设置", BusinessType.Update, Action = "更新设置", Target = "知识库")]
+    public async Task<R<AiKnowledgeCompileSettingsVo>> UpdateCompileSettings(long id,
+        [FromBody] AiKnowledgeCompileSettingsBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new UpdateAiKnowledgeCompileSettingsCommand(id, body.Version,
+            body.GraphEnabled, body.OntologyEnabled), ct));
+
+    /// <summary>图谱摘要：实体/关系计数、就绪概况与抽取降级（运维最小面）。</summary>
+    [HttpGet("{id:long}/graph/summary")]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("查询知识图谱摘要", BusinessType.Query, Action = "查询", Target = "知识库")]
+    public async Task<R<AiKnowledgeGraphSummaryVo>> GraphSummary(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeGraphSummaryQuery(id), ct));
+
     [HttpPost("{id:long}/documents/{documentId:long}/recompile")]
     [RequirePermission("ai:knowledge:document:reprocess")]
     [OperLog("重新编译知识文档", BusinessType.Update, Action = "重新编译", Target = "知识文档")]

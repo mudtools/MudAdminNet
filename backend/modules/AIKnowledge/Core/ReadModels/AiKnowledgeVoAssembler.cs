@@ -23,8 +23,19 @@ public sealed class AiKnowledgeVoAssembler(
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
-    ISystemDirectory directory)
+    ISystemDirectory directory,
+    IOptions<AiRagOptions> ragOptions)
 {
+    /// <summary>
+    /// 图谱/本体有效开关：库级显式值优先，未设置（null）时回落全局默认。
+    /// 读模型必须给前端有效值，避免"全局已开、列表显示关"的误导。
+    /// </summary>
+    private bool EffectiveGraphEnabled(AiKnowledgeBase row)
+        => row.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled;
+
+    private bool EffectiveOntologyEnabled(AiKnowledgeBase row)
+        => row.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled;
+
     public async Task<List<AiKnowledgeVo>> AssembleAsync(IReadOnlyList<AiKnowledgeBase> rows,
         CancellationToken cancellationToken)
     {
@@ -106,6 +117,8 @@ public sealed class AiKnowledgeVoAssembler(
                 QueryExpansionEnabled = row.QueryExpansionEnabled,
                 QueryExpansionModelKey = row.QueryExpansionModelKey,
                 ClaimFilterEnabled = row.ClaimFilterEnabled,
+                GraphEnabled = EffectiveGraphEnabled(row),
+                OntologyEnabled = EffectiveOntologyEnabled(row),
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime

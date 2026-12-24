@@ -44,9 +44,11 @@ public static class AiEvalRunStatuses
 /// <summary>
 /// 评测策略：一批用例可在多个策略间横向对比。
 /// <paramref name="FreezeTools"/> 为 true 时工具结果按生产轨迹冻结注入（离线只读，FR-F.5），
-/// 禁止真实写动作与对外副作用。
+/// 禁止真实写动作与对外副作用；<paramref name="CitationFocused"/> 为 true 时裁判额外给出引用准确率，
+/// 供图谱收益评测量化「关键论断是否有引用支撑」。
 /// </summary>
-public sealed record AiEvalStrategy(string Label, string ModelKey, bool FreezeTools = true);
+public sealed record AiEvalStrategy(string Label, string ModelKey, bool FreezeTools = true,
+    bool CitationFocused = false);
 
 /// <summary>
 /// 评测用例输入：<paramref name="Query"/> 为本轮用户输入，<paramref name="Variables"/> 为初始全局变量（JSON），

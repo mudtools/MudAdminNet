@@ -406,13 +406,24 @@ public sealed class SchedulingConfigArchitectureTests
         var path = Path.Combine(FindRepositoryRoot(), "backend", "framework", "MudAdmin.AI", "Tools", "AiToolCatalog.cs");
         var text = File.ReadAllText(path);
 
-        var grantFilter = text.IndexOf("entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.ToolKey)",
+        // 授权过滤位于合并裁剪方法内，预算裁在解析入口：先定位两个方法体，再校验调用序，
+        // 避免方法抽取后纯文本先后关系与真实执行序脱节。
+        var coreStart = text.IndexOf(
+            "private async Task<IReadOnlyList<AiToolEntry>> ResolveCoreAsync",
             StringComparison.Ordinal);
-        var budget = text.IndexOf("return ApplyToolBudget(entries);", StringComparison.Ordinal);
+        var grantFilter = text.IndexOf(
+            "!entry.Descriptor.RequiresGrant || granted.Contains(entry.Descriptor.ToolKey)",
+            StringComparison.Ordinal);
+        var resolveStart = text.IndexOf(
+            "internal async Task<IReadOnlyList<AiToolEntry>> ResolveEntriesAsync",
+            StringComparison.Ordinal);
+        var coreCall = text.IndexOf("await ResolveCoreAsync(", resolveStart, StringComparison.Ordinal);
+        var budget = text.IndexOf("ApplyToolBudget(entries)", resolveStart, StringComparison.Ordinal);
 
-        Assert.True(grantFilter >= 0, "未能在 AiToolCatalog.FilterAsync 定位授权过滤判据（结构变更后本门禁需同步）");
-        Assert.True(budget > grantFilter,
-            "授权过滤必须先于工具数预算裁剪，否则未授权工具会把已授权工具挤出本轮可见集合");
+        Assert.True(coreStart >= 0 && grantFilter > coreStart,
+            "未能在 AiToolCatalog.ResolveCoreAsync 定位授权过滤判据（结构变更后本门禁需同步）");
+        Assert.True(resolveStart >= 0 && coreCall > resolveStart && budget > coreCall,
+            "解析入口必须先完成授权过滤（ResolveCoreAsync）再做工具数预算裁剪，否则未授权工具会把已授权工具挤出本轮可见集合");
     }
 
     private static int CountOccurrences(string text, string token)

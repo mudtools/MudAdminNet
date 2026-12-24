@@ -15,6 +15,14 @@ export const AiRetrievalToolNames = {
   ListDocuments: 'list_documents',
   /** 结构树逐层下钻导航 */
   NavigateTree: 'navigate_tree',
+  /** 图谱邻接遍历（实体关系有界扩展） */
+  GraphExplore: 'graph_explore',
+  /** 本体三元组按需检索 */
+  TraverseOntology: 'traverse_ontology',
+  /** 可见分段正则/关键词全文定位 */
+  GrepChunks: 'grep_chunks',
+  /** 按元数据 schema 结构化过滤文档 */
+  SearchMetadata: 'search_metadata',
 } as const;
 
 export type AiRetrievalToolName =
@@ -26,6 +34,10 @@ export const AI_RETRIEVAL_TOOL_NAMES: readonly AiRetrievalToolName[] = [
   AiRetrievalToolNames.ReadChunk,
   AiRetrievalToolNames.ListDocuments,
   AiRetrievalToolNames.NavigateTree,
+  AiRetrievalToolNames.GraphExplore,
+  AiRetrievalToolNames.TraverseOntology,
+  AiRetrievalToolNames.GrepChunks,
+  AiRetrievalToolNames.SearchMetadata,
 ];
 
 /**
@@ -40,4 +52,8 @@ export const AI_RETRIEVAL_TOOL_DISPLAY_NAMES: readonly string[] = [
   '知识精读',
   '知识文档清单',
   '知识结构导航',
+  '知识图谱遍历',
+  '知识本体检索',
+  '知识全文定位',
+  '知识元数据筛选',
 ];

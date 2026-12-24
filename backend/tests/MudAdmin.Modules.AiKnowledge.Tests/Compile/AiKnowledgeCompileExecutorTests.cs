@@ -29,7 +29,8 @@ public sealed class AiKnowledgeCompileExecutorTests
     {
         var (executor, store, _) = Builder();
         var chunks = Chunks();
-        var digest = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: true, "ai");
+        var digest = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: true, "ai",
+            graphEnabled: false, ontologyEnabled: false);
         store.LoadChunksAsync(11, Arg.Any<CancellationToken>()).Returns(chunks);
         store.LoadStateAsync(1, 11, Arg.Any<CancellationToken>())
             .Returns(State(AiKnowledgeCompileStatus.Ready, digest));
@@ -41,7 +42,7 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public sealed class AiKnowledgeCompileExecutorTests
                 Arg.Do<IReadOnlyList<AiKnowledgeStructureNode>>(nodes => capturedNodes = nodes),
                 Arg.Do<IReadOnlyList<AiKnowledgePageIndex>>(pages => capturedPages = pages),
                 Arg.Do<IReadOnlyList<AiKnowledgeWiki>>(wiki => capturedWiki = wiki),
-                Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
         var result = await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
@@ -121,7 +122,7 @@ public sealed class AiKnowledgeCompileExecutorTests
         store.CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
                 Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
                 Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-                Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException("磁盘已满"));
 
         var result = await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
@@ -145,7 +146,7 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -183,6 +184,10 @@ public sealed class AiKnowledgeCompileExecutorTests
                 Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeCompileBeginOutcome(true, AiKnowledgeCompileStatus.Compiling));
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        // 库级图谱/本体开关未设置：抽取编排取全局默认（关闭），digest 亦按关闭口径计算。
+        var knowledgeStore = Substitute.For<IAiKnowledgeStore>();
+        knowledgeStore.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiKnowledgeBase?>(null));
         var ids = Substitute.For<IIdGenerator>();
         var sequence = Ids.GetEnumerator();
         ids.NextId().Returns(_ => sequence.MoveNext() ? sequence.Current : 99_999L);
@@ -206,12 +211,18 @@ public sealed class AiKnowledgeCompileExecutorTests
                 Status = AiKnowledgeDocumentStatus.Ready
             });
 
+        // 抽取端口未装配：图谱/本体开关关闭时不会被调用，编译仍按纯文本检索产物收口。
+        var graphExtractor = new AiKnowledgeGraphExtractor([], [],
+            NullLogger<AiKnowledgeGraphExtractor>.Instance);
+
         var executor = new AiKnowledgeCompileExecutor(
             store,
             documentStore,
+            knowledgeStore,
             new StructureTreeBuilder(ids),
             new PageIndexBuilder(ids),
             new WikiSummarizer([wikiPort], NullLogger<WikiSummarizer>.Instance),
+            graphExtractor,
             options,
             TimeProvider.System,
             NullLogger<AiKnowledgeCompileExecutor>.Instance);

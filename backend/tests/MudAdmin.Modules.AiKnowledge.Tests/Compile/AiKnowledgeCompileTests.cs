@@ -83,15 +83,22 @@ public sealed class AiKnowledgeCompileTests
     public void digest同输入稳定且随内容与开关变化()
     {
         var chunks = new[] { Chunk(1, "正文甲", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
-        var baseline = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: false, "ai");
+        var baseline = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: false, "ai",
+            graphEnabled: false, ontologyEnabled: false);
 
         Assert.Equal(64, baseline.Length);
-        Assert.Equal(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai"));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, true, "ai"));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "other-model"));
+        Assert.Equal(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, true, "ai", false, false));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "other-model", false, false));
+
+        // 图谱/本体开关是编译产物的一部分：关闭→开启必须重编，避免旧产物与新语义不一致。
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai",
+            graphEnabled: true, ontologyEnabled: false));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai",
+            graphEnabled: false, ontologyEnabled: true));
 
         var changed = new[] { Chunk(1, "正文甲改", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(changed, false, "ai"));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(changed, false, "ai", false, false));
     }
 
     [Fact]

@@ -140,6 +140,18 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：读取知识文档大纲</summary>
     public const string NavigateTreeToolName = AiRetrievalToolNames.NavigateTree;
 
+    /// <summary>工具名：图谱邻接遍历（实体关系有界扩展）</summary>
+    public const string GraphExploreToolName = AiRetrievalToolNames.GraphExplore;
+
+    /// <summary>工具名：本体三元组按需检索</summary>
+    public const string TraverseOntologyToolName = AiRetrievalToolNames.TraverseOntology;
+
+    /// <summary>工具名：可见分段正则/关键词全文定位</summary>
+    public const string GrepChunksToolName = AiRetrievalToolNames.GrepChunks;
+
+    /// <summary>工具名：按元数据 schema 结构化过滤文档</summary>
+    public const string SearchMetadataToolName = AiRetrievalToolNames.SearchMetadata;
+
     public const string WebSearchToolName = AiInformationToolNames.WebSearch;
     public const string WebFetchToolName = AiInformationToolNames.WebFetch;
     public const string QuerySqlToolName = AiInformationToolNames.QuerySql;
@@ -198,17 +210,28 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     public async Task<IReadOnlyList<AiToolFunctionEntry>> BuildTurnEntriesAsync(AiTurnToolsetRequest request,
         CancellationToken ct = default)
     {
-        var entries = await ResolveAsync(ToContext(request), ct);
+        var entries = await ResolveEntriesAsync(request, applyBudget: true, ct);
         return entries
             .Select(entry => new AiToolFunctionEntry(entry.Function, entry.Descriptor.ToolKey))
             .ToList();
+    }
+
+    /// <summary>
+    /// 解析授权后的完整候选集；<paramref name="applyBudget"/>=false 时保留超预算部分，
+    /// 供动态工具检索在「模型能力 ∩ 快照声明 ∩ 用户授权 ∩ 预算」裁剪后的候选集中挂载。
+    /// </summary>
+    internal async Task<IReadOnlyList<AiToolEntry>> ResolveEntriesAsync(AiTurnToolsetRequest request,
+        bool applyBudget, CancellationToken ct = default)
+    {
+        var entries = await ResolveCoreAsync(ToContext(request), ct);
+        return applyBudget ? ApplyToolBudget(entries) : entries;
     }
 
     /// <summary>按同一请求列出可见工具描述符（运行时信息页等只需名称/元数据的场景复用授权与预算口径）。</summary>
     public async Task<IReadOnlyList<AiToolDescriptor>> ListVisibleAsync(AiTurnToolsetRequest request,
         CancellationToken ct = default)
     {
-        var entries = await ResolveAsync(ToContext(request), ct);
+        var entries = await ResolveEntriesAsync(request, applyBudget: true, ct);
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
@@ -219,7 +242,9 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
             request.AutoExecutableWriteTools, request.Knowledge, request.KnowledgeIds,
             request.RetrievalMode, request.AgenticDepth, request.AgentId, request.AgentVersionId);
 
-    private async Task<IReadOnlyList<AiToolEntry>> ResolveAsync(AiToolSourceContext context, CancellationToken ct)
+    /// <summary>合并 + ask 写过滤 + 自动运行白名单 + 授权过滤；不再做工具数预算裁剪。</summary>
+    private async Task<IReadOnlyList<AiToolEntry>> ResolveCoreAsync(AiToolSourceContext context,
+        CancellationToken ct)
     {
         var entries = await CollectAsync(context, ct);
 
@@ -255,7 +280,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
                 .ToList();
         }
 
-        return ApplyToolBudget(entries);
+        return entries;
     }
 
     /// <summary>按来源注册顺序合并：来源顺序即优先级，同名 ToolKey 只保留首份定义。</summary>
@@ -295,7 +320,8 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>子智能体工具名（agent_{id}）。</summary>
     public static string AgentToolName(long agentId) => $"{AgentToolPrefix}{agentId}";
 
-    private sealed record AiToolEntry(AiToolDescriptor Descriptor, AIFunction Function);
+    /// <summary>授权裁剪后的工具条目：描述符 + 运行期函数（动态检索与挂载复用同一份候选）。</summary>
+    internal sealed record AiToolEntry(AiToolDescriptor Descriptor, AIFunction Function);
 
     /// <summary>可见工具函数与其稳定工具键（护栏归因用）。</summary>
     public sealed record AiToolFunctionEntry(AIFunction Function, string ToolKey);

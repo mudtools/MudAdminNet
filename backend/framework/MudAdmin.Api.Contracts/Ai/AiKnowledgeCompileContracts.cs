@@ -36,15 +36,26 @@ public static class AiKnowledgeCompileErrorCodes
     /// <summary>编译预算耗尽。</summary>
     public const string BudgetExhausted = "budget_exhausted";
 
+    /// <summary>图谱/本体抽取失败已降级：编译仍完成，仅保留文本检索。</summary>
+    public const string GraphSkipped = "graph_skipped";
+
     /// <summary>其它编译失败。</summary>
     public const string Failed = "failed";
 }
 
-/// <summary>单篇文档的编译产物计数。</summary>
+/// <summary>
+/// 单篇文档的编译产物计数；图谱/本体为可选产物，缺省 0 兼容既有编译路径。
+/// <see cref="GraphSkipped"/> / <see cref="OntologySkipped"/> 标记该产物因抽取失败被降级（编译仍完成）。
+/// </summary>
 public sealed record AiKnowledgeCompileArtifactCounts(
     int StructureNodes,
     int PageIndexRows,
-    int WikiEntries);
+    int WikiEntries,
+    int GraphEntities = 0,
+    int GraphRelations = 0,
+    int OntologyAssertions = 0,
+    bool GraphSkipped = false,
+    bool OntologySkipped = false);
 
 /// <summary>单篇文档的编译状态行。</summary>
 public sealed record AiKnowledgeCompileStateVo(
@@ -69,6 +80,31 @@ public sealed record AiKnowledgeCompileHealthVo(
     int PendingCount,
     int SkippedCount,
     IReadOnlyList<AiKnowledgeCompileStateVo> Details);
+
+/// <summary>
+/// 编译设置视图：图谱/本体开关按库生效，<see cref="Version"/> 为乐观并发版本。
+/// </summary>
+public sealed record AiKnowledgeCompileSettingsVo(
+    long KnowledgeId,
+    bool GraphEnabled,
+    bool OntologyEnabled,
+    int Version);
+
+/// <summary>
+/// 图谱摘要：产物规模与抽取降级概况；<see cref="ExtractionSkippedCount"/> 为图谱或本体
+/// 抽取失败被降级的文档数（编译本身仍完成），供运维判断是否值得重新开启/重编。
+/// </summary>
+public sealed record AiKnowledgeGraphSummaryVo(
+    long KnowledgeId,
+    bool GraphEnabled,
+    bool OntologyEnabled,
+    int DocumentCount,
+    int ReadyCount,
+    int FailedCount,
+    int EntityCount,
+    int RelationCount,
+    int AssertionCount,
+    int ExtractionSkippedCount);
 
 /// <summary>重编入队结果。</summary>
 public sealed record AiKnowledgeCompileEnqueueResult(

@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
@@ -28,7 +29,8 @@ public sealed class AiTurnToolsetBuilderTests
         // 本阶段单测覆盖无工具/工具门禁路径，不触达具体目录实现
         return (new AiTurnToolsetBuilder(null!, Substitute.For<IAiAgentRuntimeReader>(),
             Substitute.For<ICurrentClientDomain>(), user, monitor, new AiAutoRunBudget(),
-            Substitute.For<IAiSkillEventRecorder>(), TimeProvider.System), user);
+            Substitute.For<IAiSkillEventRecorder>(), new AiMiddlewarePipeline([], []),
+            TimeProvider.System), user);
     }
 
     private static AiTurnPreparation Preparation(IReadOnlyList<long>? subAgentIds = null)

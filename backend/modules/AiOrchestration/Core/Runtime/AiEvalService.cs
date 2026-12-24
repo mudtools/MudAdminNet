@@ -36,8 +36,14 @@ public sealed partial class AiEvalService(
         "你是严格的评测裁判。对照期望输出评估实际回答的质量：语义一致、信息正确、满足期望得高分；"
         + "偏离、遗漏关键点或答非所问得低分。只输出 JSON：{\"score\":0.0~1.0,\"reason\":\"简短中文理由\"}。";
 
+    /// <summary>
+    /// 引用准确率追加指令：仅当策略声明关注引用时生效，要求裁判额外给出 citationAccuracy。
+    /// </summary>
+    private const string CitationJudgeInstruction =
+        "若实际回答包含引用来源，请评估关键论断是否有引用支撑，并额外输出 citationAccuracy（0.0~1.0）。";
+
     /// <summary>评判请求的最大输出 token。</summary>
-    private const int JudgeMaxOutputTokens = 512;
+    private const int JudgeMaxOutputTokens = 768;
 
     /// <summary>裁判输出的兜底分数提取（模型常在 JSON 外裹解释性文字）。</summary>
     private static readonly Regex ScorePattern =
@@ -141,30 +147,10 @@ public sealed partial class AiEvalService(
 
         try
         {
-            using var gate = new SemaphoreSlim(_replayOptions.MaxEvalParallel, _replayOptions.MaxEvalParallel);
-            var tasks = new List<Task<AiEvalCaseScore>>(evalCases.Count * strategies.Count);
-            foreach (var evalCase in evalCases)
-            {
-                foreach (var strategy in strategies)
-                {
-                    tasks.Add(RunOneAsync(set, evalCase, strategy, gate, ct));
-                }
-            }
-
-            var scores = await Task.WhenAll(tasks).ConfigureAwait(false);
-            var finishedAt = clock.GetUtcNow().UtcDateTime;
-            var report = BuildReport(evalSetId, scores, finishedAt);
-            var completed = await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Succeeded,
-                report.Cases.Count, report.Strategies.Sum(static item => item.Passed),
-                report.Cases.Count == 0 ? 0 : report.Cases.Average(static item => item.Score),
-                JsonSerializer.Serialize(report, JsonDefaults.Storage), null, null, finishedAt, ct)
+            var (_, completedRun) = await ExecuteAndCompleteAsync(set, evalCases, strategies, run,
+                scores => BuildReport(evalSetId, scores, clock.GetUtcNow().UtcDateTime), ct)
                 .ConfigureAwait(false);
-            if (!completed)
-            {
-                Log.LogEvalCompleteConflict(logger, run.Id);
-            }
-
-            return await _runs.GetAsync(run.Id, ct).ConfigureAwait(false) ?? run;
+            return completedRun;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -177,9 +163,123 @@ public sealed partial class AiEvalService(
         }
     }
 
+    /// <summary>
+    /// 图谱收益评测：同一评测集在基线（无图谱）与图谱策略下各跑一遍，量化多跳问题占比、
+    /// 答案质量增益与图谱侧引用准确率；三项同时达阈值才允许默认推荐开启图谱抽取。
+    /// 结论写入本次运行的 <c>report_json</c>（GraphBenefit 段），作为留档。
+    /// </summary>
+    public async Task<AiEvalGraphBenefitSummary> RunGraphBenefitAsync(long evalSetId,
+        AiEvalStrategy baseline, AiEvalStrategy graph, IReadOnlyList<long> multiHopCaseIds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(multiHopCaseIds);
+
+        if (!_replayOptions.Enabled)
+        {
+            throw new InvalidOperationException($"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，收益评测拒绝发起");
+        }
+
+        if (!_replayOptions.GraphBenefit.Enabled)
+        {
+            throw new InvalidOperationException(
+                $"{AiReplayOptions.SectionName}:GraphBenefit:Enabled=false，图谱收益评测未开启");
+        }
+
+        if (string.Equals(baseline.Label, graph.Label, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("基线策略与图谱策略的标签必须不同", nameof(graph));
+        }
+
+        var set = await _sets.GetAsync(evalSetId, ct).ConfigureAwait(false)
+            ?? throw new ArgumentException($"评测集不存在：{evalSetId}", nameof(evalSetId));
+        var evalCases = await _cases.ListBySetAsync(evalSetId, ct).ConfigureAwait(false);
+        if (evalCases.Count == 0)
+        {
+            throw new ArgumentException($"评测集没有用例：{evalSetId}", nameof(evalSetId));
+        }
+
+        // 多跳用例必须在评测集内，重复主键只计一次，避免虚增样本结构占比。
+        var caseIdSet = evalCases.Select(static item => item.Id).ToHashSet();
+        var multiHopCount = multiHopCaseIds.Where(caseIdSet.Contains).Distinct().Count();
+
+        var run = await _runs.CreateAsync(new SysAiEvalRun
+        {
+            EvalSetId = evalSetId,
+            StrategyLabel = $"{baseline.Label} / {graph.Label}",
+            StrategyJson = JsonSerializer.Serialize(new[] { baseline, graph }, JsonDefaults.Storage),
+            Status = AiEvalRunStatuses.Pending,
+            TotalCases = evalCases.Count * 2,
+        }, ct).ConfigureAwait(false);
+
+        var startedAt = clock.GetUtcNow().UtcDateTime;
+        if (!await _runs.TryStartAsync(run.Id, startedAt, ct).ConfigureAwait(false))
+        {
+            // CAS 未获取执行权：并发重复提交或已被回收，返回「不推荐」结论而不抛错
+            Log.LogEvalCompleteConflict(logger, run.Id);
+            return BuildNotRecommended(baseline, graph, evalCases.Count, multiHopCount, "执行权 CAS 未命中");
+        }
+
+        var options = _replayOptions.GraphBenefit;
+        try
+        {
+            var (report, completedRun) = await ExecuteAndCompleteAsync(set, evalCases,
+                new[] { baseline, graph }, run,
+                scores => BuildReportWithBenefit(evalSetId, scores, clock.GetUtcNow().UtcDateTime,
+                    baseline.Label, graph.Label, evalCases.Count, multiHopCount, options),
+                ct).ConfigureAwait(false);
+            Log.LogGraphBenefitEvaluated(logger, completedRun.Id, report.GraphBenefit!.Recommended,
+                report.GraphBenefit.MultiHopRatio, report.GraphBenefit.AnswerQualityLift);
+            return report.GraphBenefit;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var finishedAt = clock.GetUtcNow().UtcDateTime;
+            await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Failed, run.TotalCases, 0, 0, null,
+                "GRAPH_BENEFIT_FAILED", Truncate(ex.Message, SysAiEvalRun.ErrorMessageMaxLength), finishedAt, ct)
+                .ConfigureAwait(false);
+            throw;
+        }
+    }
+
     /// <summary>按运行 ID 读取评测运行（含报告 JSON）。</summary>
     public Task<SysAiEvalRun?> GetRunAsync(long runId, CancellationToken ct = default)
         => _runs.GetAsync(runId, ct);
+
+    /// <summary>
+    /// 执行「用例 × 策略」全组合并按传入的报告构造器收口为运行终态；
+    /// 普通批跑与图谱收益评测共用同一条并发受限执行链，避免两套口径。
+    /// </summary>
+    private async Task<(AiEvalReport Report, SysAiEvalRun Run)> ExecuteAndCompleteAsync(SysAiEvalSet set,
+        IReadOnlyList<SysAiEvalCase> evalCases, IReadOnlyList<AiEvalStrategy> strategies, SysAiEvalRun run,
+        Func<IReadOnlyList<AiEvalCaseScore>, AiEvalReport> buildReport, CancellationToken ct)
+    {
+        using var gate = new SemaphoreSlim(_replayOptions.MaxEvalParallel, _replayOptions.MaxEvalParallel);
+        var tasks = new List<Task<AiEvalCaseScore>>(evalCases.Count * strategies.Count);
+        foreach (var evalCase in evalCases)
+        {
+            foreach (var strategy in strategies)
+            {
+                tasks.Add(RunOneAsync(set, evalCase, strategy, gate, ct));
+            }
+        }
+
+        var scores = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var report = buildReport(scores);
+        var finishedAt = clock.GetUtcNow().UtcDateTime;
+        var completed = await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Succeeded,
+            report.Cases.Count, report.Strategies.Sum(static item => item.Passed),
+            report.Cases.Count == 0 ? 0 : report.Cases.Average(static item => item.Score),
+            JsonSerializer.Serialize(report, JsonDefaults.Storage), null, null, finishedAt, ct)
+            .ConfigureAwait(false);
+        if (!completed)
+        {
+            Log.LogEvalCompleteConflict(logger, run.Id);
+        }
+
+        return (report, await _runs.GetAsync(run.Id, ct).ConfigureAwait(false) ?? run);
+    }
 
     private async Task<AiEvalCaseScore> RunOneAsync(SysAiEvalSet set, SysAiEvalCase evalCase,
         AiEvalStrategy strategy, SemaphoreSlim gate, CancellationToken ct)
@@ -228,21 +328,24 @@ public sealed partial class AiEvalService(
         AiEvalStrategy strategy, AiEvalExecutionResult executed, CancellationToken ct)
     {
         var expected = ParseExpected(evalCase.ExpectationJson);
+        var systemInstruction = strategy.CitationFocused
+            ? JudgeSystemInstruction + CitationJudgeInstruction
+            : JudgeSystemInstruction;
         var request = new AiNodeModelRequest(
             new AiNodeCallContext(0, "eval", set.AgentId, set.AgentVersionId, null, "judge", AiNodeTypes.Llm,
                 AiWorkflowRunSources.Automation),
             strategy.ModelKey,
-            JudgeSystemInstruction,
-            [new AiNodeChatMessage("user", BuildJudgePrompt(expected, executed.Content!))],
+            systemInstruction,
+            [new AiNodeChatMessage("user", BuildJudgePrompt(expected, executed.Content!, strategy.CitationFocused))],
             Parameters: null,
             StructuredOutput: null,
             MaxOutputTokens: JudgeMaxOutputTokens);
 
-        (double Score, string Reason) judged;
+        (double Score, string Reason, double? CitationAccuracy) judged;
         try
         {
             var result = await _judgeModel.InvokeAsync(request, ct).ConfigureAwait(false);
-            judged = ParseJudgeResult(result.Content);
+            judged = ParseJudgeResult(result.Content, strategy.CitationFocused);
         }
         catch (OperationCanceledException)
         {
@@ -250,15 +353,17 @@ public sealed partial class AiEvalService(
         }
         catch (Exception ex)
         {
-            judged = (0, $"评判调用失败：{Truncate(ex.Message, 200)}");
+            judged = (0, $"评判调用失败：{Truncate(ex.Message, 200)}", null);
         }
 
         return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, judged.Score,
             judged.Score >= evalCase.Threshold, judged.Reason, executed.Status,
-            executed.InputTokens, executed.OutputTokens);
+            executed.InputTokens, executed.OutputTokens,
+            CitationAccuracy: strategy.CitationFocused ? judged.CitationAccuracy : null);
     }
 
-    private static (double Score, string Reason) ParseJudgeResult(string? content)
+    private static (double Score, string Reason, double? CitationAccuracy) ParseJudgeResult(string? content,
+        bool citationFocused)
     {
         if (!string.IsNullOrWhiteSpace(content))
         {
@@ -273,8 +378,17 @@ public sealed partial class AiEvalService(
                         && reasonElement.ValueKind == JsonValueKind.String
                             ? reasonElement.GetString() ?? string.Empty
                             : string.Empty;
+                    double? citationAccuracy = null;
+                    if (citationFocused
+                        && document.RootElement.TryGetProperty("citationAccuracy", out var citationElement)
+                        && citationElement.ValueKind == JsonValueKind.Number
+                        && citationElement.TryGetDouble(out var citation))
+                    {
+                        citationAccuracy = Math.Clamp(citation, 0, 1);
+                    }
                     return (Math.Clamp(score, 0, 1),
-                        Truncate(string.IsNullOrWhiteSpace(reason) ? "裁判未给出理由" : reason, 500));
+                        Truncate(string.IsNullOrWhiteSpace(reason) ? "裁判未给出理由" : reason, 500),
+                        citationAccuracy);
                 }
             }
             catch (JsonException)
@@ -287,18 +401,22 @@ public sealed partial class AiEvalService(
                 && double.TryParse(match.Value.Split(':').Last(), System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out var parsed))
             {
-                return (Math.Clamp(parsed, 0, 1), Truncate(content, 500));
+                return (Math.Clamp(parsed, 0, 1), Truncate(content, 500), null);
             }
         }
 
-        return (0, $"评判输出无法解析为分数：{Truncate(content ?? string.Empty, 120)}");
+        return (0, $"评判输出无法解析为分数：{Truncate(content ?? string.Empty, 120)}", null);
     }
 
-    private static string BuildJudgePrompt(string expected, string actual)
+    private static string BuildJudgePrompt(string expected, string actual, bool citationFocused)
     {
         var expectation = string.IsNullOrWhiteSpace(expected) ? "（无显式期望，按回答本身质量评分）" : expected;
+        var schema = citationFocused
+            ? "score 为 0.0~1.0 的数字，reason 为简短中文理由"
+              + "，若实际回答含引用来源则 citationAccuracy 为关键论断有引用支撑的比例（0.0~1.0）"
+            : "score 为 0.0~1.0 的数字，reason 为简短中文理由";
         return "【期望输出】\n" + expectation + "\n\n【实际输出】\n" + actual
-               + "\n\n请只输出 JSON：score 为 0.0~1.0 的数字，reason 为简短中文理由。";
+               + "\n\n请只输出 JSON：" + schema + "。";
     }
 
     private static AiEvalCaseInput ParseInput(string json)
@@ -472,6 +590,9 @@ public sealed partial class AiEvalService(
             .Select(static group =>
             {
                 var items = group.ToList();
+                var citations = items.Where(static item => item.CitationAccuracy.HasValue)
+                    .Select(static item => item.CitationAccuracy!.Value)
+                    .ToList();
                 return new AiEvalStrategyReport(
                     group.Key,
                     items[0].ModelKey,
@@ -479,7 +600,8 @@ public sealed partial class AiEvalService(
                     items.Count(static item => item.Passed),
                     items.Count == 0 ? 0 : items.Average(static item => item.Score),
                     items.Sum(static item => item.InputTokens),
-                    items.Sum(static item => item.OutputTokens));
+                    items.Sum(static item => item.OutputTokens),
+                    citations.Count == 0 ? null : citations.Average());
             })
             .ToList();
 
@@ -488,6 +610,73 @@ public sealed partial class AiEvalService(
                 .ThenBy(static score => score.StrategyLabel, StringComparer.Ordinal)
                 .ToList());
     }
+
+    /// <summary>
+    /// 在批跑报告上附加图谱收益结论：基线/图谱策略的平均分差即答案质量增益，
+    /// 引用准确率取图谱策略的裁判均值；三项达阈值才判定可推荐默认开启。
+    /// </summary>
+    private static AiEvalReport BuildReportWithBenefit(long evalSetId, IReadOnlyList<AiEvalCaseScore> scores,
+        DateTime finishedAtUtc, string baselineLabel, string graphLabel, int totalCases, int multiHopCases,
+        AiGraphBenefitOptions options)
+    {
+        var report = BuildReport(evalSetId, scores, finishedAtUtc);
+        var baseline = report.Strategies.FirstOrDefault(item => item.Label == baselineLabel);
+        var graph = report.Strategies.FirstOrDefault(item => item.Label == graphLabel);
+        var multiHopRatio = Math.Round(totalCases == 0 ? 0d : (double)multiHopCases / totalCases, 4);
+        var baselineQuality = Math.Round(baseline?.AvgScore ?? 0, 4);
+        var graphQuality = Math.Round(graph?.AvgScore ?? 0, 4);
+        var qualityLift = Math.Round(graphQuality - baselineQuality, 4);
+
+        var failures = new List<string>();
+        if (baseline is null || graph is null)
+        {
+            failures.Add("基线/图谱策略结果缺失");
+        }
+
+        if (multiHopRatio < options.MinMultiHopRatio)
+        {
+            failures.Add($"多跳问题占比 {multiHopRatio:0.####} 低于阈值 {options.MinMultiHopRatio:0.####}");
+        }
+
+        if (qualityLift < options.MinAnswerQualityLift)
+        {
+            failures.Add($"答案质量增益 {qualityLift:0.####} 低于阈值 {options.MinAnswerQualityLift:0.####}");
+        }
+
+        var citationAccuracy = graph?.AvgCitationAccuracy;
+        if (citationAccuracy is null)
+        {
+            failures.Add("裁判未给出引用准确率，无法验证关键论断的引用支撑");
+        }
+        else if (citationAccuracy < options.MinCitationAccuracy)
+        {
+            failures.Add($"引用准确率 {citationAccuracy:0.####} 低于阈值 {options.MinCitationAccuracy:0.####}");
+        }
+
+        var recommended = failures.Count == 0;
+        var summary = new AiEvalGraphBenefitSummary(
+            baselineLabel,
+            graphLabel,
+            totalCases,
+            multiHopCases,
+            multiHopRatio,
+            baselineQuality,
+            graphQuality,
+            qualityLift,
+            citationAccuracy,
+            recommended,
+            recommended
+                ? "多跳占比、答案质量增益与引用准确率均达标，可默认推荐开启图谱抽取"
+                : "未达收益门槛，保持默认关闭：" + string.Join("；", failures));
+        return report with { GraphBenefit = summary };
+    }
+
+    /// <summary>未执行（CAS 未命中）时的兜底结论：一律不推荐，保留原因供留档追溯。</summary>
+    private static AiEvalGraphBenefitSummary BuildNotRecommended(AiEvalStrategy baseline, AiEvalStrategy graph,
+        int totalCases, int multiHopCases, string reason)
+        => new(baseline.Label, graph.Label, totalCases, multiHopCases,
+            Math.Round(totalCases == 0 ? 0d : (double)multiHopCases / totalCases, 4),
+            0, 0, 0, null, false, reason);
 
     private static JsonElement JsonElementParse(string raw)
     {
@@ -503,5 +692,11 @@ public sealed partial class AiEvalService(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "评测批跑收口 CAS 未命中（已被接管或已收口）：runId={RunId}")]
         public static partial void LogEvalCompleteConflict(ILogger logger, long runId);
+
+        [LoggerMessage(Level = LogLevel.Information,
+            Message = "图谱收益评测完成：runId={RunId}, recommended={Recommended}, "
+                      + "multiHopRatio={MultiHopRatio}, answerQualityLift={AnswerQualityLift}")]
+        public static partial void LogGraphBenefitEvaluated(ILogger logger, long runId, bool recommended,
+            double multiHopRatio, double answerQualityLift);
     }
 }

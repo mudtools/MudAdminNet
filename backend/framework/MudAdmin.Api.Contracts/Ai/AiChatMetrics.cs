@@ -24,6 +24,16 @@ public static class AiChatMetrics
     public static readonly Histogram<double> FirstTokenDuration =
         Meter.CreateHistogram<double>("ai.chat.first_token", "ms", "对话首 token 耗时");
 
+    /// <summary>模型调用耗时（毫秒，标签 model / success）</summary>
+    public static readonly Histogram<double> ModelCallDuration =
+        Meter.CreateHistogram<double>("ai.chat.model_call", "ms", "AI 模型调用耗时");
+
+    /// <summary>记录一次模型调用（success=false 表示失败并进入降级判定）。</summary>
+    public static void OnModelCall(double elapsedMs, string? modelKey, bool success)
+        => ModelCallDuration.Record(elapsedMs,
+            new KeyValuePair<string, object?>("model", string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey),
+            new KeyValuePair<string, object?>("success", success ? "true" : "false"));
+
     /// <summary>记录一次记忆召回（result：hit 有命中 / miss 无命中 / failed 异常降级）</summary>
     public static void OnMemoryRecall(double elapsedMs, string result)
         => MemoryRecallDuration.Record(elapsedMs, new KeyValuePair<string, object?>("result", result));

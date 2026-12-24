@@ -1,0 +1,54 @@
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Compile;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+
+namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
+
+/// <summary>
+/// 编译设置更新：库级图谱/本体覆盖（<c>null</c> = 回落全局默认）。
+/// 开关实际变化时整库强制重编，避免"改了开关但产物不刷新"的半生效状态。
+/// </summary>
+public sealed record UpdateAiKnowledgeCompileSettingsCommand(
+    long KnowledgeId,
+    int Version,
+    bool? GraphEnabled,
+    bool? OntologyEnabled)
+    : ICommand<AiKnowledgeCompileSettingsVo>, ITransactionalCommand;
+
+public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
+    IAiKnowledgeStore store,
+    IAiKnowledgeCompiler compiler,
+    IAiKnowledgeAccessGuard accessGuard,
+    IOptions<AiRagOptions> ragOptions,
+    TimeProvider timeProvider)
+    : ICommandHandler<UpdateAiKnowledgeCompileSettingsCommand, AiKnowledgeCompileSettingsVo>
+{
+    public async ValueTask<AiKnowledgeCompileSettingsVo> Handle(UpdateAiKnowledgeCompileSettingsCommand command,
+        CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
+        var entity = await store.GetAsync(command.KnowledgeId, cancellationToken)
+                     ?? throw new ServiceException("知识库不存在");
+        entity.MarkExpectedVersion(command.Version);
+        var graphChanged = entity.ChangeGraphEnabled(command.GraphEnabled);
+        var ontologyChanged = entity.ChangeOntologyEnabled(command.OntologyEnabled);
+        if (graphChanged || ontologyChanged)
+        {
+            await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken);
+            // 抽取开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
+            await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
+        }
+
+        return new AiKnowledgeCompileSettingsVo(command.KnowledgeId,
+            entity.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
+            entity.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
+            entity.Version ?? command.Version);
+    }
+}

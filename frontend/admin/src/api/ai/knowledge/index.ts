@@ -11,9 +11,12 @@ import type {
   AiKnowledgeChunk,
   AiKnowledgeCompileEnqueueResult,
   AiKnowledgeCompileHealthVo,
+  AiKnowledgeCompileSettingsUpdatePayload,
+  AiKnowledgeCompileSettingsVo,
   AiKnowledgeDocument,
   AiKnowledgeDocumentStatus,
   AiKnowledgeEmbeddingModelOption,
+  AiKnowledgeGraphSummaryVo,
   AiKnowledgeLimits,
   AiKnowledgeOcrMode,
   AiKnowledgeOpsDocument,
@@ -193,6 +196,34 @@ export function aiKnowledgeReprocess(
 export function aiKnowledgeCancelIndex(id: ID, documentId: ID) {
   return runtime.http.postWithMsg<boolean>(
     `${Api.root}/${id}/documents/${documentId}/cancel`,
+  );
+}
+
+/**
+ * 库级编译设置：图谱/本体抽取开关的有效值（null 覆盖已解析为全局默认）。
+ * 变更任一开关会触发整库重新编译，调用方需提示用户。
+ */
+export function aiKnowledgeCompileSettings(id: ID) {
+  return runtime.http.get<AiKnowledgeCompileSettingsVo>(
+    `${Api.root}/${id}/compile/settings`,
+  );
+}
+
+/** 修改库级编译设置；graphEnabled/ontologyEnabled 传 null 表示清除库级覆盖 */
+export function aiKnowledgeUpdateCompileSettings(
+  id: ID,
+  payload: AiKnowledgeCompileSettingsUpdatePayload,
+) {
+  return runtime.http.putWithMsg<AiKnowledgeCompileSettingsVo>(
+    `${Api.root}/${id}/compile/settings`,
+    payload,
+  );
+}
+
+/** 图谱摘要：实体/关系/断言规模与抽取降级文档数，只读 */
+export function aiKnowledgeGraphSummary(id: ID) {
+  return runtime.http.get<AiKnowledgeGraphSummaryVo>(
+    `${Api.root}/${id}/graph/summary`,
   );
 }
 

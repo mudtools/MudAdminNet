@@ -8,15 +8,29 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;
 
-/// <summary>历史装配结果：本轮可见历史、摘要前缀与「上下文代际已重置」标记。</summary>
+/// <summary>
+/// 历史装配结果：本轮可见历史、上下文代际重置标记与待压缩草稿。
+/// 摘要计算已迁出到 SummarizationMiddleware，本对象只保留触发摘要所需的冻结输入。
+/// </summary>
 internal sealed record AiHistoryAssembly(
     IReadOnlyList<AiChatHistoryMessage> History,
-    string? Summary,
-    bool ContextReset);
+    bool ContextReset,
+    AiHistorySummaryDraft? SummaryDraft);
 
 /// <summary>
-/// 历史装配阶段：字符/token 预算、读取会话上下文、上下文重置命令、LLM 摘要与缓存/规则摘要回退、
-/// 压缩审计写入。每次模型尝试各执行一次（降级重投会重新读取并可能命中不同压缩水位）。
+/// 待压缩草稿：触发条件命中时由装配阶段冻结（被裁剪轮次、截止序号、缓存摘要与字符预算），
+/// 由 SummarizationMiddleware 在 BeforeAgent 钩子内消费，跨尝试复用同一份事实。
+/// </summary>
+internal sealed record AiHistorySummaryDraft(
+    IReadOnlyList<AiChatHistoryMessage> Dropped,
+    long DroppedThroughSeq,
+    string? CompactionSource,
+    string? CachedSummary,
+    int HistoryChars);
+
+/// <summary>
+/// 历史装配阶段：字符/token 预算、读取会话上下文、上下文重置命令、压缩审计写入。
+/// 每次模型尝试各执行一次（降级重投会重新读取并可能命中不同压缩水位）。
 /// </summary>
 internal sealed partial class AiHistoryAssembler(
     IAiChatSessionStore sessionStore,
@@ -28,7 +42,7 @@ internal sealed partial class AiHistoryAssembler(
     ICurrentUser currentUser,
     ILogger<AiHistoryAssembler> logger)
 {
-    /// <summary>装配本轮历史与摘要。</summary>
+    /// <summary>装配本轮历史并冻结压缩草稿（摘要生成见 <see cref="SummarizeAsync"/>）。</summary>
     public async Task<AiHistoryAssembly> AssembleAsync(AiPublishedAgent agent, AiModelDescriptor model,
         AiChatScope scope, string? instructions, IReadOnlyList<AiChatHistoryMessage> knowledgeContext,
         AiTurnPreparedInput input, CancellationToken ct)
@@ -71,40 +85,38 @@ internal sealed partial class AiHistoryAssembler(
         }
 
         var history = context?.Messages ?? [];
-        var summary = await BuildSummaryAsync(context, historyChars, compactionSettings, agent, model,
-            userId, input.SessionId, ct);
-
-        return new AiHistoryAssembly(history, summary, contextReset);
+        var draft = BuildSummaryDraft(context, historyChars);
+        return new AiHistoryAssembly(history, contextReset, draft);
     }
 
     /// <summary>
-    /// 摘要压缩：有被裁剪的历史时并入摘要前缀。库内摘要命中直接复用；否则调 LLM（成功则落库缓存），
-    /// 失败回退规则拼接（不落库，每次重算）。审计按来源分别记录一次。
+    /// 摘要压缩（由 SummarizationMiddleware 调用）：有被裁剪的历史时并入摘要前缀。
+    /// 库内摘要命中直接复用；否则调 LLM（成功则落库缓存），失败回退规则拼接（不落库，每次重算）。
+    /// 审计按来源分别记录一次。
     /// </summary>
-    private async Task<string?> BuildSummaryAsync(AiChatSessionContext? context, int historyChars,
-        AiCompactionOptions compactionSettings, AiPublishedAgent agent, AiModelDescriptor model,
-        long userId, string sessionId, CancellationToken ct)
+    public async Task<string?> SummarizeAsync(AiHistoryAssembly assembly, AiPublishedAgent agent,
+        AiModelDescriptor model, long userId, string sessionId, CancellationToken ct)
     {
-        if (context is not { ContextReset: false, DroppedThroughSeq: > 0 }
-            || context.Dropped is not { Count: > 0 } droppedTurns)
+        if (assembly.SummaryDraft is not { } draft)
         {
             return null;
         }
 
-        var summary = context.CachedSummary;
+        var summary = draft.CachedSummary;
         if (summary is null)
         {
+            var compactionSettings = options.CurrentValue.Rag.Compaction;
             var summaryMaxChars = Math.Clamp(
-                (int)(historyChars * compactionSettings.SummaryMaxRatio),
+                (int)(draft.HistoryChars * compactionSettings.SummaryMaxRatio),
                 1, AiCompactionOptions.AiContextSummarizerMaxSummaryChars);
-            var llmSummary = await summarizer.SummarizeAsync(model, droppedTurns, summaryMaxChars, ct);
+            var llmSummary = await summarizer.SummarizeAsync(model, draft.Dropped, summaryMaxChars, ct);
             if (llmSummary is not null)
             {
                 summary = llmSummary;
                 try
                 {
                     await sessionStore.SaveContextSummaryAsync(userId, sessionId, llmSummary,
-                        context.DroppedThroughSeq.Value, ct);
+                        draft.DroppedThroughSeq, ct);
                 }
                 catch (Exception ex)
                 {
@@ -113,18 +125,18 @@ internal sealed partial class AiHistoryAssembler(
             }
             else
             {
-                summary = AiTurnMessageComposer.BuildRuleSummary(droppedTurns);
+                summary = AiTurnMessageComposer.BuildRuleSummary(draft.Dropped);
             }
         }
 
         if (!string.IsNullOrWhiteSpace(summary))
         {
-            var source = context.CompactionSource ?? AiCompactionSources.Passive;
+            var source = draft.CompactionSource ?? AiCompactionSources.Passive;
             try
             {
                 await sessionStore.AddCompactionAsync(new AiChatCompactionWrite(
                     userId, sessionId, model.ModelKey, agent.AgentId, agent.AgentVersionId,
-                    context.DroppedThroughSeq.Value, summary, Math.Max(1, droppedTurns.Count / 2), source), ct);
+                    draft.DroppedThroughSeq, summary, Math.Max(1, draft.Dropped.Count / 2), source), ct);
             }
             catch (Exception ex)
             {
@@ -133,6 +145,18 @@ internal sealed partial class AiHistoryAssembler(
         }
 
         return summary;
+    }
+
+    private static AiHistorySummaryDraft? BuildSummaryDraft(AiChatSessionContext? context, int historyChars)
+    {
+        if (context is not { ContextReset: false, DroppedThroughSeq: > 0 }
+            || context.Dropped is not { Count: > 0 } droppedTurns)
+        {
+            return null;
+        }
+
+        return new AiHistorySummaryDraft(droppedTurns, context.DroppedThroughSeq.Value,
+            context.CompactionSource, context.CachedSummary, historyChars);
     }
 
     private static partial class Log

@@ -8,12 +8,13 @@ public sealed record KnowledgeGraphQuery(
     string? RelationType,
     int Depth);
 
-/// <summary>图谱实体节点。</summary>
+/// <summary>图谱实体节点；<paramref name="Aliases"/> 为抽取到的同义名，供模型换名重试。</summary>
 public sealed record KnowledgeGraphEntity(
     long EntityId,
     string Name,
     string Type,
-    string? Description);
+    string? Description,
+    IReadOnlyList<string>? Aliases = null);
 
 /// <summary>图谱关系边（邻接表）。</summary>
 public sealed record KnowledgeGraphEdge(
@@ -22,11 +23,19 @@ public sealed record KnowledgeGraphEdge(
     string RelationType,
     double Weight);
 
-/// <summary>证据片段引用：仅含可见范围内的定位信息与摘要片段。</summary>
+/// <summary>
+/// 证据片段引用：仅含可见范围内的定位信息与摘要片段；字段齐全可直接进入检索账本，
+/// 与 read_chunk 的 [ID:n] 编号口径一致。
+/// </summary>
 public sealed record KnowledgeGraphEvidence(
     long ChunkId,
     long DocumentId,
+    long KnowledgeId,
+    string KnowledgeName,
+    int ChunkNo,
     string FileName,
+    string? DocumentCode,
+    string? Heading,
     string Snippet);
 
 /// <summary>图谱遍历结果；<see cref="Compiled"/> 为 false 时表示该库未启用图谱或未编译。</summary>

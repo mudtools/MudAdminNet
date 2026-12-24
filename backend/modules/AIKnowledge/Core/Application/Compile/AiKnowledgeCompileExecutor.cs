@@ -44,9 +44,11 @@ public sealed record AiKnowledgeCompileResult(
 public sealed partial class AiKnowledgeCompileExecutor(
     IAiKnowledgeCompileStore compileStore,
     IAiKnowledgeDocumentStore documentStore,
+    IAiKnowledgeStore knowledgeStore,
     StructureTreeBuilder treeBuilder,
     PageIndexBuilder pageIndexBuilder,
     WikiSummarizer wikiSummarizer,
+    AiKnowledgeGraphExtractor graphExtractor,
     IOptions<AiRagOptions> ragOptions,
     TimeProvider timeProvider,
     ILogger<AiKnowledgeCompileExecutor> logger)
@@ -99,8 +101,14 @@ public sealed partial class AiKnowledgeCompileExecutor(
                 AiKnowledgeCompileErrorCodes.ParseEmpty, "文档没有可编译的可见分段");
         }
 
+        // 图谱/本体有效开关：库级显式覆盖优先，未设置时取全局默认；两者都进 digest，设置变更必然重编。
+        var knowledge = await knowledgeStore.GetAsync(request.KnowledgeId, ct);
+        var graphEnabled = knowledge?.GraphEnabled ?? options.Compile.GraphEnabled;
+        var ontologyEnabled = knowledge?.OntologyEnabled ?? options.Compile.OntologyEnabled;
+
         var summarizerKey = "ai";
-        var digest = AiKnowledgeCompileDigest.Compute(chunks, options.Compile.WikiSummaryEnabled, summarizerKey);
+        var digest = AiKnowledgeCompileDigest.Compute(chunks, options.Compile.WikiSummaryEnabled, summarizerKey,
+            graphEnabled, ontologyEnabled);
 
         var existing = await compileStore.LoadStateAsync(request.KnowledgeId, request.DocumentId, ct);
         if (!request.Force && existing?.Status == AiKnowledgeCompileStatus.Ready
@@ -124,8 +132,9 @@ public sealed partial class AiKnowledgeCompileExecutor(
         {
             await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
                 AiKnowledgeCompileState.StageTree, ct);
+            // 结构树上界是节点数；实体抽取上限（MaxEntitiesPerDoc）属于图谱护栏，不再误用为树节点上界。
             var nodes = treeBuilder.Build(request.KnowledgeId, request.DocumentId, document.FileName, chunks,
-                options.Compile.MaxEntitiesPerDoc);
+                StructureTreeBuilder.DefaultMaxNodes);
 
             await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
                 AiKnowledgeCompileState.StagePageIndex, ct);
@@ -146,9 +155,34 @@ public sealed partial class AiKnowledgeCompileExecutor(
                 }
             }
 
-            var counts = new AiKnowledgeCompileArtifactCounts(nodes.Count, pages.Count, wiki.Count);
+            if (graphEnabled)
+            {
+                await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
+                    AiKnowledgeCompileState.StageGraph, ct);
+            }
+            var graphExtraction = graphEnabled
+                ? await graphExtractor.ExtractGraphAsync(request.KnowledgeId, request.DocumentId,
+                    document.OwnerId, document.FileName, chunks, options.Compile.MaxEntitiesPerDoc,
+                    options.Compile.MaxRelationsPerDoc, ct)
+                : new AiKnowledgeGraphExtraction([], [], Skipped: false);
+
+            if (ontologyEnabled)
+            {
+                await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
+                    AiKnowledgeCompileState.StageOntology, ct);
+            }
+            var ontologyExtraction = ontologyEnabled
+                ? await graphExtractor.ExtractOntologyAsync(request.KnowledgeId, request.DocumentId,
+                    document.OwnerId, document.FileName, chunks, ct)
+                : new AiKnowledgeOntologyExtraction([], Skipped: false);
+
+            var artifacts = new AiKnowledgeGraphArtifacts(graphExtraction.Entities, graphExtraction.Relations,
+                ontologyExtraction.Assertions, graphExtraction.Skipped, ontologyExtraction.Skipped);
+            var counts = new AiKnowledgeCompileArtifactCounts(nodes.Count, pages.Count, wiki.Count,
+                artifacts.Entities.Count, artifacts.Relations.Count, artifacts.Assertions.Count,
+                artifacts.GraphSkipped, artifacts.OntologySkipped);
             await compileStore.CompleteAsync(request.KnowledgeId, request.DocumentId, digest, counts,
-                nodes, pages, wiki, timeProvider.GetUtcNow().UtcDateTime, ct);
+                nodes, pages, wiki, artifacts, timeProvider.GetUtcNow().UtcDateTime, ct);
             return new AiKnowledgeCompileResult(AiKnowledgeCompileOutcome.Compiled, AiKnowledgeCompileStatus.Ready,
                 Counts: counts);
         }

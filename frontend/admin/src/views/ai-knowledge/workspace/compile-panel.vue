@@ -25,6 +25,8 @@ import {
   Tooltip,
 } from 'antdv-next';
 
+import CompileGraphPanel from './compile-graph-panel.vue';
+
 defineOptions({ name: 'AiKnowledgeCompilePanel' });
 
 const props = defineProps<{
@@ -48,19 +50,25 @@ const health = ref<AiKnowledgeCompileHealthVo | null>(null);
 const loading = ref(false);
 const error = ref('');
 const statusFilter = ref('all');
-const busyDocumentId = ref<number | string | null>(null);
+const busyDocumentId = ref<null | number | string>(null);
 const busyAll = ref(false);
 
 /** 编译状态 → 标签配色与文案键 */
 const STATUS_META: Record<string, { color: string; label: string }> = {
-  pending: { color: 'default', label: 'pages.ai.knowledge.compileStatusPending' },
+  pending: {
+    color: 'default',
+    label: 'pages.ai.knowledge.compileStatusPending',
+  },
   compiling: {
     color: 'processing',
     label: 'pages.ai.knowledge.compileStatusCompiling',
   },
   ready: { color: 'success', label: 'pages.ai.knowledge.compileStatusReady' },
   failed: { color: 'error', label: 'pages.ai.knowledge.compileStatusFailed' },
-  skipped: { color: 'warning', label: 'pages.ai.knowledge.compileStatusSkipped' },
+  skipped: {
+    color: 'warning',
+    label: 'pages.ai.knowledge.compileStatusSkipped',
+  },
 };
 
 function statusMeta(status: string) {
@@ -125,6 +133,12 @@ async function runRecompileAll() {
   }
 }
 
+/** 图谱/本体开关保存后整库重编已入队：同步刷新编译健康并通知上层摘要 */
+function handleGraphChanged() {
+  void load(true);
+  emit('changed');
+}
+
 /** 行级重编：编译中不再重复入队；无权限时按钮不出现 */
 function canRecompileRow(row: AiKnowledgeCompileStateVo) {
   return canReprocess.value && row.status !== 'compiling';
@@ -174,11 +188,7 @@ const columns = computed(() => [
         return '-';
       }
       const text = record.errorMessage || record.errorCode;
-      return h(
-        Tooltip,
-        { title: text },
-        () => record.errorCode || '-',
-      );
+      return h(Tooltip, { title: text }, () => record.errorCode || '-');
     },
   },
   {
@@ -214,7 +224,10 @@ const columns = computed(() => [
           </div>
         </div>
         <div class="ml-auto flex items-center gap-2">
-          <Tag v-if="health" :color="health.compileEnabled ? 'success' : 'default'">
+          <Tag
+            v-if="health"
+            :color="health.compileEnabled ? 'success' : 'default'"
+          >
             {{
               health.compileEnabled
                 ? $t('pages.ai.knowledge.compileEnabled')
@@ -244,6 +257,13 @@ const columns = computed(() => [
           </Button>
         </div>
       </div>
+
+      <!-- 图谱/本体开关与摘要：编译阶段抽取，开关变化触发整库重编 -->
+      <CompileGraphPanel
+        :knowledge-id="knowledgeId"
+        :refresh-token="refreshToken"
+        @changed="handleGraphChanged"
+      />
 
       <Alert
         v-if="health && !health.compileEnabled"
@@ -292,11 +312,7 @@ const columns = computed(() => [
             })
           }}
         </span>
-        <Select
-          v-model:value="statusFilter"
-          class="ml-auto w-32"
-          size="small"
-        >
+        <Select v-model:value="statusFilter" class="ml-auto w-32" size="small">
           <a-select-option value="all">
             {{ $t('pages.ai.knowledge.compileFilterAll') }}
           </a-select-option>
@@ -318,7 +334,10 @@ const columns = computed(() => [
         </Select>
       </div>
 
-      <div v-if="health && filteredDetails.length === 0" class="flex flex-1 items-center justify-center">
+      <div
+        v-if="health && filteredDetails.length === 0"
+        class="flex flex-1 items-center justify-center"
+      >
         <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
       </div>
       <Table

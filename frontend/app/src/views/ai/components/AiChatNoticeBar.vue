@@ -5,11 +5,11 @@ defineOptions({ name: 'AiChatNoticeBar' });
 
 withDefaults(
   defineProps<{
-    online?: boolean;
-    streaming?: boolean;
-    notice?: null | string;
     error?: null | string;
+    notice?: null | string;
+    online?: boolean;
     phase?: null | string;
+    streaming?: boolean;
   }>(),
   {
     online: true,

@@ -1,0 +1,54 @@
+/**
+ * 知识图谱契约（三端唯一类型来源）。
+ *
+ * 与后端对应关系：
+ * - `AiKnowledgeCompileSettingsVo` / `AiKnowledgeGraphSummaryVo`
+ *   → `MudAdmin.Api.Contracts.Ai`
+ * - `AiKnowledgeCompileSettingsBo` → `MudAdmin.Modules.AIKnowledge.Core.Dtos`
+ *
+ * 该文件禁止引入任何运行时依赖：只用 type/interface。
+ */
+
+/** 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容数字 */
+export type AiKnowledgeGraphId = number | string;
+
+/**
+ * 库级编译设置（有效值口径）：bool 为「库级覆盖已解析」后的最终生效值，
+ * null 表示该库未设置覆盖、沿用全局默认。
+ */
+export interface AiKnowledgeCompileSettingsVo {
+  knowledgeId: AiKnowledgeGraphId;
+  graphEnabled: boolean;
+  ontologyEnabled: boolean;
+  /** 乐观锁版本；修改设置必须回传 */
+  version: number;
+}
+
+/**
+ * 修改库级编译设置入参。
+ * graphEnabled / ontologyEnabled 传 null 表示清除库级覆盖、回落全局开关。
+ */
+export interface AiKnowledgeCompileSettingsUpdatePayload {
+  id?: AiKnowledgeGraphId;
+  version: number;
+  graphEnabled?: boolean | null;
+  ontologyEnabled?: boolean | null;
+}
+
+/**
+ * 图谱摘要：产物规模与抽取降级概况。
+ * extractionSkippedCount 为图谱或本体抽取失败被降级的文档数（编译本身仍完成），
+ * 供运维判断是否值得重新开启或重编。
+ */
+export interface AiKnowledgeGraphSummaryVo {
+  knowledgeId: AiKnowledgeGraphId;
+  graphEnabled: boolean;
+  ontologyEnabled: boolean;
+  documentCount: number;
+  readyCount: number;
+  failedCount: number;
+  entityCount: number;
+  relationCount: number;
+  assertionCount: number;
+  extractionSkippedCount: number;
+}

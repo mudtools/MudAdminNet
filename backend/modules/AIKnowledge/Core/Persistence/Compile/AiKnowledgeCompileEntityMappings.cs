@@ -4,7 +4,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 /// <summary>
-/// 知识编译产物映射：结构树 / 页索引 / Wiki / 编译状态四张只读派生表。
+/// 知识编译产物映射：结构树 / 页索引 / Wiki / 图谱实体 / 关系 / 本体断言 / 编译状态七张只读派生表。
 /// 由持久化适配器扫描本程序集内的 <see cref="IEntityMappingContributor"/> 自动装配，无需手工注册。
 /// </summary>
 public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
@@ -81,6 +81,76 @@ public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
             a.Index("uk_ai_knowledge_wiki_scope_ref", "document_id,scope,ref_id", true);
             a.Index("idx_ai_knowledge_wiki_knowledge", "knowledge_id");
+        });
+
+        mappings.Map<AiKnowledgeEntity>("ai_knowledge_entity", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.Name).Name("name").IsNullable(false)
+                .StringLength(AiKnowledgeEntity.MaxNameLength).Position(4);
+            a.Property(p => p.NormalizedName).Name("normalized_name").IsNullable(false)
+                .StringLength(AiKnowledgeEntity.MaxNormalizedNameLength).Position(5);
+            a.Property(p => p.Type).Name("type").IsNullable(false)
+                .StringLength(AiKnowledgeEntity.MaxTypeLength).Position(6);
+            a.Property(p => p.AliasesJson).Name("aliases_json").IsNullable(true)
+                .StringLength(-1).Position(7);
+            a.Property(p => p.Description).Name("description").IsNullable(true)
+                .StringLength(AiKnowledgeEntity.MaxDescriptionLength).Position(8);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+            a.Index("uk_ai_knowledge_entity_doc_norm_type", "knowledge_id,document_id,normalized_name,type", true);
+            a.Index("idx_ai_knowledge_entity_knowledge", "knowledge_id");
+        });
+
+        mappings.Map<AiKnowledgeRelation>("ai_knowledge_relation", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.SourceEntityId).Name("source_entity_id").IsNullable(false).Position(4);
+            a.Property(p => p.TargetEntityId).Name("target_entity_id").IsNullable(false).Position(5);
+            a.Property(p => p.RelationType).Name("relation_type").IsNullable(false)
+                .StringLength(AiKnowledgeRelation.MaxRelationTypeLength).Position(6);
+            a.Property(p => p.Weight).Name("weight").IsNullable(false).Position(7);
+            a.Property(p => p.EvidenceChunkIdsJson).Name("evidence_chunk_ids_json").IsNullable(true)
+                .StringLength(-1).Position(8);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(9);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(10);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(13);
+            a.Index("uk_ai_knowledge_relation_edge",
+                "knowledge_id,document_id,source_entity_id,target_entity_id,relation_type", true);
+            a.Index("idx_ai_knowledge_relation_source", "knowledge_id,document_id,source_entity_id");
+            a.Index("idx_ai_knowledge_relation_target", "knowledge_id,document_id,target_entity_id");
+        });
+
+        mappings.Map<AiKnowledgeOntologyAssertion>("ai_knowledge_ontology_assertion", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.Subject).Name("subject").IsNullable(false)
+                .StringLength(AiKnowledgeOntologyAssertion.MaxSubjectLength).Position(4);
+            a.Property(p => p.Predicate).Name("predicate").IsNullable(false)
+                .StringLength(AiKnowledgeOntologyAssertion.MaxPredicateLength).Position(5);
+            a.Property(p => p.ObjectValue).Name("object_value").IsNullable(false)
+                .StringLength(AiKnowledgeOntologyAssertion.MaxObjectLength).Position(6);
+            a.Property(p => p.EvidenceChunkIdsJson).Name("evidence_chunk_ids_json").IsNullable(true)
+                .StringLength(-1).Position(7);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(8);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(11);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(12);
+            a.Index("uk_ai_knowledge_assertion_triple",
+                "knowledge_id,document_id,subject,predicate,object_value", true);
+            a.Index("idx_ai_knowledge_assertion_knowledge", "knowledge_id");
         });
 
         mappings.Map<AiKnowledgeCompileState>("ai_knowledge_compile_state", ["DomainEvents"], a =>

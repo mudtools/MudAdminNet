@@ -97,6 +97,12 @@ public sealed class AiKnowledgeVo
     /// <summary>库级 Claim Filter 开关；null=沿用全局默认。</summary>
     public bool? ClaimFilterEnabled { get; set; }
 
+    /// <summary>库级图谱抽取开关；留空表示沿用全局默认。</summary>
+    public bool? GraphEnabled { get; set; }
+
+    /// <summary>库级本体断言抽取开关；留空表示沿用全局默认。</summary>
+    public bool? OntologyEnabled { get; set; }
+
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
     public DateTime? UpdateTime { get; set; }
@@ -326,6 +332,12 @@ public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 
     /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
     public bool? ClaimFilterEnabled { get; set; }
+
+    /// <summary>库级图谱抽取开关；留空表示沿用全局默认，开启后编译期抽取实体与关系。</summary>
+    public bool? GraphEnabled { get; set; }
+
+    /// <summary>库级本体断言抽取开关；留空表示沿用全局默认，开启后编译期抽取三元组。</summary>
+    public bool? OntologyEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
@@ -386,6 +398,24 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 
     /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
     public bool? ClaimFilterEnabled { get; set; }
+
+    /// <summary>库级图谱抽取开关；留空表示清除覆盖、运行时沿用全局。</summary>
+    public bool? GraphEnabled { get; set; }
+
+    /// <summary>库级本体断言抽取开关；留空表示清除覆盖、运行时沿用全局。</summary>
+    public bool? OntologyEnabled { get; set; }
+}
+
+/// <summary>
+/// 编译设置写入体：只改图谱/本体开关，版本用于乐观并发；
+/// 开关为 <c>null</c> 表示清除库级覆盖、运行时沿用全局默认。
+/// </summary>
+public sealed class AiKnowledgeCompileSettingsBo
+{
+    public long Id { get; set; }
+    public int Version { get; set; }
+    public bool? GraphEnabled { get; set; }
+    public bool? OntologyEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo
