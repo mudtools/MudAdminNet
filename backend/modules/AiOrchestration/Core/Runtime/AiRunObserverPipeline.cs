@@ -15,6 +15,9 @@ internal sealed class AiRunObserverPipeline(IEnumerable<IAiRunObserver> observer
         ?? throw new ArgumentNullException(nameof(observers));
 
     /// <inheritdoc />
+    public bool AcceptsStreaming => _observers.Any(static observer => observer.AcceptsStreaming);
+
+    /// <inheritdoc />
     public async ValueTask NodeStartedAsync(AiCompiledNode node, CancellationToken ct = default)
     {
         foreach (var observer in _observers)

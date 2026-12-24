@@ -8,6 +8,8 @@ using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
+using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Automation;
@@ -105,6 +107,24 @@ public sealed partial class AiAgentRuntime(
             {
                 Log.LogLeaseReclaimed(logger, reclaimed);
             }
+
+            // 编排运行同口径回收（FR-B.5）：执行端失联留下的 Running 租约过期即归位 Failed。
+            // 编排没有「回 Pending 自动重跑」语义（重跑会重复写副作用），只保留已完成输出并告警。
+            var workflowRuns = reclaimScope.ServiceProvider.GetRequiredService<IAiWorkflowRunStore>();
+            foreach (var expiredRun in await workflowRuns.ListExpiredRunningAsync(now, MaxReclaimBatch, ct))
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (await workflowRuns.CompleteAsync(expiredRun.Id, AiWorkflowRunStatuses.Failed,
+                        AiOrchestrationRunCodes.LeaseExpired, "编排运行租约过期，执行端失联（FR-B.5）",
+                        expiredRun.UsedNodes, expiredRun.UsedTokens, null, now, ct))
+                {
+                    Log.LogOrchestrationLeaseReclaimed(logger, expiredRun.Id);
+                }
+            }
         }
 
         // 并发上限按「正在运行数」扣减：上一批未跑完时不再领取新记录，避免轮询周期叠乘并发
@@ -176,6 +196,10 @@ public sealed partial class AiAgentRuntime(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "已回收 {Count} 条超时租约")]
         public static partial void LogLeaseReclaimed(ILogger logger, int count);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "编排运行 {RunId} 租约过期且执行端失联，已归位 Failed（FR-B.5）")]
+        public static partial void LogOrchestrationLeaseReclaimed(ILogger logger, long runId);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "自动运行 {RunId} 执行异常（该记录保持原状待回收）")]
         public static partial void LogRunExecutionFailed(ILogger logger, Exception ex, long runId);

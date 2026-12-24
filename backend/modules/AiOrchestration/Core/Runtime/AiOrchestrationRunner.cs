@@ -303,7 +303,7 @@ internal sealed partial class AiOrchestrationRunner(
             WorkflowSchemaVersion = compiled.Dsl.SchemaVersion,
             CompilerVersion = AiWorkflowDslCodec.CompilerVersion,
             BudgetNodes = options.Value.MaxNodesPerRun,
-            BudgetTokens = 0,
+            BudgetTokens = options.Value.MaxTokensPerRun,
             Status = AiWorkflowRunStatuses.Pending,
         };
         await runs.CreateAsync(run, ct).ConfigureAwait(false);
@@ -317,10 +317,11 @@ internal sealed partial class AiOrchestrationRunner(
         return run;
     }
 
-    private static AiWorkflowRunRequest BuildRunRequest(SysAiWorkflowRun run, AiOrchestrationPreparedRun prepared)
+    private AiWorkflowRunRequest BuildRunRequest(SysAiWorkflowRun run, AiOrchestrationPreparedRun prepared)
         => new(run.Id, run.RunKey, run.Source, run.AgentId, run.AgentVersionId, run.SessionId,
             prepared.UserId, prepared.UserName, prepared.Query, prepared.Attachments, prepared.History,
-            prepared.KnowledgeConfig, run.BudgetNodes, run.BudgetTokens);
+            prepared.KnowledgeConfig, run.BudgetNodes, run.BudgetTokens,
+            options.Value.MaxWallClockSeconds);
 
     /// <summary>
     /// 评测种子画布：<see cref="AiOrchestrationPreparedRun.Variables"/> 非空时以其为初始全局变量

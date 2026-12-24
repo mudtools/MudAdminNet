@@ -26,6 +26,9 @@ using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.Domain.AI;
 
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
+using MudAdmin.Modules.AiOrchestration.Domain;
+using MudAdmin.Modules.AiOrchestration.Runtime;
 
 namespace MudAdmin.IntegrationTests.Ai;
 
@@ -44,7 +47,7 @@ public sealed class AiAgentRuntimeTests
     {
         var store = new InMemoryRunStore();
         store.SeedPending(NewSnapshot());
-        var (runtime, _, chat, messages) = Build(store);
+        var (runtime, _, chat, messages, _) = Build(store);
 
         await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
         await WaitUntilTerminalAsync(store);
@@ -64,7 +67,7 @@ public sealed class AiAgentRuntimeTests
     public async Task 无待运行记录时不应调用执行引擎()
     {
         var store = new InMemoryRunStore();
-        var (runtime, _, chat, _) = Build(store);
+        var (runtime, _, chat, _, _) = Build(store);
 
         await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
 
@@ -80,7 +83,7 @@ public sealed class AiAgentRuntimeTests
     {
         var store = new InMemoryRunStore();
         store.ExpiredToReturn = [NewSnapshot()];
-        var (runtime, _, _, messages) = Build(store, retryOnFailure: retryOnFailure);
+        var (runtime, _, _, messages, _) = Build(store, retryOnFailure: retryOnFailure);
 
         await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
 
@@ -108,7 +111,7 @@ public sealed class AiAgentRuntimeTests
     {
         var store = new InMemoryRunStore();
         store.SeedPending(NewSnapshot());
-        var (runtime, _, chat, _) = Build(store, enabled: false);
+        var (runtime, _, chat, _, _) = Build(store, enabled: false);
 
         // StartAsync 在 ExecuteAsync 同步完成时返回其任务本身，可据此断言「开关关闭即不轮询」
         await runtime.StartAsync(CancellationToken.None);
@@ -116,6 +119,29 @@ public sealed class AiAgentRuntimeTests
         Assert.False(store.ReclaimCalled);
         Assert.False(chat.Called);
         Assert.Equal(SysAiAgentRun.StatusPending, (await store.FindByIdAsync(1))!.Status);
+    }
+
+    /// <summary>过期 Running 编排运行回收：归位 Failed(LEASE_EXPIRED)，不回 Pending、不重跑（FR-B.5）。</summary>
+    [Fact]
+    public async Task 过期_Running_编排运行应归位_租约过期失败()
+    {
+        var store = new InMemoryRunStore();
+        var workflowStore = new InMemoryWorkflowRunStore();
+        workflowStore.ExpiredRunning.Add(new SysAiWorkflowRun
+        {
+            Id = 77,
+            RunKey = "run-77",
+            UsedNodes = 3,
+            UsedTokens = 9
+        });
+        var (runtime, _, _, _, _) = Build(store, workflowStore: workflowStore);
+
+        await runtime.TickAsync(AutomationOptions(), CancellationToken.None);
+
+        var completion = Assert.Single(workflowStore.Completions);
+        Assert.Equal(77, completion.RunId);
+        Assert.Equal(AiWorkflowRunStatuses.Failed, completion.Status);
+        Assert.Equal(AiOrchestrationRunCodes.LeaseExpired, completion.ErrorCode);
     }
 
     /// <summary>投递标题文案取自字典：用终态到中文标签的最小映射替身，保持既有标题断言口径。</summary>
@@ -174,8 +200,9 @@ public sealed class AiAgentRuntimeTests
     }
 
     private static (AiAgentRuntime Runtime, InMemoryRunStore Store, FakeChatClient Chat,
-        RecordingMessageService Messages) Build(InMemoryRunStore store, bool enabled = true,
-        bool? retryOnFailure = null)
+        RecordingMessageService Messages, InMemoryWorkflowRunStore WorkflowStore) Build(
+        InMemoryRunStore store, bool enabled = true, bool? retryOnFailure = null,
+        InMemoryWorkflowRunStore? workflowStore = null)
     {
         var jobRepository = Substitute.For<ISysJobRepository>();
         jobRepository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
@@ -240,6 +267,8 @@ public sealed class AiAgentRuntimeTests
         services.AddSingleton<ISysJobRepository>(jobRepository);
         services.AddSingleton(deliverer);
         services.AddSingleton(engine);
+        var effectiveWorkflowStore = workflowStore ?? new InMemoryWorkflowRunStore();
+        services.AddSingleton<IAiWorkflowRunStore>(effectiveWorkflowStore);
         services.AddSingleton<TimeProvider>(
             new FixedTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 2, 3, TimeSpan.Zero)));
         services.AddSingleton<IOptions<AiOptions>>(Options.Create(new AiOptions { Automation = AutomationOptions() }));
@@ -250,7 +279,7 @@ public sealed class AiAgentRuntimeTests
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptions<AiOptions>>(),
             NullLogger<AiAgentRuntime>.Instance);
-        return (runtime, store, chat, recorder);
+        return (runtime, store, chat, recorder, effectiveWorkflowStore);
     }
 
     private static AiAgentRunSnapshot NewSnapshot() => new(1, "42:20261216010203", 42, OwnerUserId,
@@ -412,6 +441,56 @@ public sealed class AiAgentRuntimeTests
             => throw new NotSupportedException();
 
         public Task<PageResult<AiAgentRunListItem>> ListAsync(AiAgentRunListFilter filter,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>内存编排运行存储：只实现租约回收与终态收口，其余方法不在本用例链路。</summary>
+    private sealed class InMemoryWorkflowRunStore : IAiWorkflowRunStore
+    {
+        public List<SysAiWorkflowRun> ExpiredRunning { get; } = [];
+
+        public List<(long RunId, string Status, string? ErrorCode, string? ErrorMessage)> Completions { get; } = [];
+
+        public Task<IReadOnlyList<SysAiWorkflowRun>> ListExpiredRunningAsync(DateTime nowUtc, int limit,
+            CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<SysAiWorkflowRun>>(ExpiredRunning);
+
+        public Task<bool> CompleteAsync(long runId, string status, string? errorCode, string? errorMessage,
+            int usedNodes, int usedTokens, string? failedNodesJson, DateTime finishedAtUtc,
+            CancellationToken ct = default)
+        {
+            Completions.Add((runId, status, errorCode, errorMessage));
+            return Task.FromResult(true);
+        }
+
+        public Task<SysAiWorkflowRun?> GetAsync(long runId, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<SysAiWorkflowRun?> GetByRunKeyAsync(string runKey, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<SysAiWorkflowRun> CreateAsync(SysAiWorkflowRun run, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> TryStartAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> TryResumeAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task RenewLeaseAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> SuspendAsync(long runId, string nodeId, long checkpointId, int usedNodes, int usedTokens,
+            string? failedNodesJson, DateTime nowUtc, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SysAiWorkflowRun>> ListBySessionIdAsync(string sessionId, int limit,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<SysAiWorkflowRun>> ListByAgentAsync(long agentId, int limit,
             CancellationToken ct = default)
             => throw new NotSupportedException();
     }

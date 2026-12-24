@@ -330,6 +330,102 @@ public sealed class AiWorkflowMacroRunnerTests
         Assert.Equal("a@b.c", second.Canvas.GetVariable("fillup:f:email")?.ToString());
     }
 
+    [Fact]
+    public async Task Loop_续跑应跳过本轮已完成子节点且不重复执行已挂起工具()
+    {
+        var action = new AiPendingAction(9, "确认执行", "approval", "第三轮待确认",
+            ActionKind: "approval", DetailsJson: null, ToolKey: "job");
+        var ports = CreatePorts();
+        var invokes = 0;
+        ports.Tool.InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                invokes++;
+                return call.Arg<AiToolInvokeRequest>().ArgumentsJson.Contains("2")
+                    ? new AiToolInvokeResult("pending", action)
+                    : new AiToolInvokeResult($"完成{call.Arg<AiToolInvokeRequest>().ArgumentsJson}");
+            });
+
+        var workflow = Build(
+            N(Begin("b"), Loop("l", """{"iterations":3}"""),
+                Child("c1", AiNodeTypes.Message, "l", """{"template":"第{{index}}轮"}"""),
+                Child("t", AiNodeTypes.Tool, "l",
+                    """{"toolName":"job","argumentsTemplate":"{\"round\":{{index}}}"}"""),
+                Message("m", """{"template":"完成：{{t.content}}","terminal":true}""")),
+            E(Seq("b", "l"), Seq("l", "m"), Seq("c1", "t")));
+
+        var first = await RunAsync(workflow, ports);
+        Assert.Equal(AiWorkflowRunStatuses.WaitingForUser, first.Status);
+        Assert.Equal("t", first.Suspend!.NodeId);
+        Assert.True(first.Canvas.Outputs.ContainsKey("c1"));
+        Assert.Equal(3, invokes);
+
+        var resumePorts = CreatePorts();
+        resumePorts.Tool.ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>())
+            .Returns(new AiToolInvokeResult("已执行"));
+        var restored = AiCanvasState.Restore(first.Canvas.ToJson());
+        var resume = new AiWorkflowRunResume("l", JsonElementParse("""{"confirmed":true}"""), restored);
+        var second = await CreateRunner(concurrency: 1).ExecuteAsync(workflow, CreateRequest(), resumePorts, resume);
+
+        Assert.True(second.Status == AiWorkflowRunStatuses.Succeeded,
+            $"status={second.Status} code={second.ErrorCode} failed={string.Join(';', second.Canvas.FailedNodes.Select(static node => $"{node.NodeId}:{node.Code}"))}");
+        Assert.Equal(3, invokes);
+        resumePorts.Tool.Received(1).ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
+        Assert.Equal("已执行", second.Canvas.Outputs["t"].Content);
+        using var summary = JsonDocument.Parse(second.Canvas.Outputs["l"].Content);
+        Assert.Equal(3, summary.RootElement.GetProperty("iterations").GetInt32());
+        Assert.Equal(3, summary.RootElement.GetProperty("results").GetArrayLength());
+        Assert.Equal("已执行", summary.RootElement.GetProperty("results")[2].GetString());
+    }
+
+    [Fact]
+    public async Task 宏内_failFast_为假应记录失败并继续执行其余条目()
+    {
+        var ports = CreatePorts();
+        ports.Tool.InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call => call.Arg<AiToolInvokeRequest>().ArgumentsJson.Contains("bad")
+                ? throw new InvalidOperationException("boom")
+                : new AiToolInvokeResult("{}"));
+
+        var workflow = Build(
+            N(Begin("b"), Parallel("p", """{"itemsTemplate":"[\"ok\",\"bad\"]","failFast":false}"""),
+                Child("c1", AiNodeTypes.Tool, "p", """{"toolName":"job","argumentsTemplate":"{{item}}"}"""),
+                Child("c2", AiNodeTypes.Message, "p", """{"template":"ok"}"""),
+                Message("m", """{"template":"完成","terminal":true}""")),
+            E(Seq("b", "p"), Seq("p", "m"), Seq("c1", "c2")));
+
+        var result = await RunAsync(workflow, ports, concurrency: 1);
+
+        Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);
+        Assert.Contains(result.Canvas.FailedNodes,
+            node => node.NodeId == "c1" && node.Code == AiOrchestrationRunCodes.NodeFailed);
+        ports.Tool.Received(2).InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
+        using var summary = JsonDocument.Parse(result.Canvas.Outputs["p"].Content);
+        Assert.Equal(2, summary.RootElement.GetProperty("count").GetInt32());
+        Assert.Equal("ok", summary.RootElement.GetProperty("results")[0].GetString());
+        // 失败项没有产出：结果占位保持空串，不影响其余条目与摘要条数。
+        Assert.Equal(string.Empty, summary.RootElement.GetProperty("results")[1].GetString());
+    }
+
+    [Fact]
+    public async Task 宏子图模型用量应按输出对落账不重复累计()
+    {
+        var workflow = Build(
+            N(Begin("b"), Loop("l", """{"iterations":1}"""),
+                Child("c1", AiNodeTypes.Llm, "l", """{"modelKey":"k","systemInstruction":"s"}"""),
+                Child("c2", AiNodeTypes.Message, "l", """{"template":"{{c1.content}}"}"""),
+                Message("m", """{"template":"{{l.content}}","terminal":true}""")),
+            E(Seq("b", "l"), Seq("l", "m"), Seq("c1", "c2")));
+
+        var result = await RunAsync(workflow, CreatePorts());
+
+        Assert.True(result.Status == AiWorkflowRunStatuses.Succeeded,
+            $"status={result.Status} code={result.ErrorCode}");
+        // 一次模型调用 10/5：宏内合并与顶层合并都只按输出对入账，不得叠加分支增量
+        Assert.Equal(10, result.Canvas.InputTokens);
+        Assert.Equal(5, result.Canvas.OutputTokens);
+    }
+
     private static async Task<AiWorkflowRunResult> RunAsync(
         AiCompiledWorkflow workflow,
         AiNodePorts? ports = null,

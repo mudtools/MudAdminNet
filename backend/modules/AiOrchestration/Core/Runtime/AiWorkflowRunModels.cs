@@ -26,6 +26,9 @@ public static class AiOrchestrationRunCodes
     /// <summary>单次运行 token 预算越限。</summary>
     public const string TokenBudgetExceeded = "TOKEN_BUDGET_EXCEEDED";
 
+    /// <summary>整场运行墙钟预算越限。</summary>
+    public const string WallClockExceeded = "WALL_CLOCK_EXCEEDED";
+
     /// <summary>节点类型没有可用处理器（组件已下线但快照仍引用）。</summary>
     public const string NodeHandlerMissing = "NODE_HANDLER_MISSING";
 
@@ -59,10 +62,17 @@ public static class AiOrchestrationRunCodes
     /// <summary>续跑指定的节点不在当前编译图（检查点与图三元组本应已拦截，兜底）。</summary>
     public const string ResumeNodeMissing = "RESUME_NODE_MISSING";
 
+    /// <summary>结构化输出经有界修复重试后仍不符合 schema。</summary>
+    public const string StructuredOutputInvalid = "STRUCTURED_OUTPUT_INVALID";
+
+    /// <summary>运行租约过期被后台回收（执行端失联，FR-B.5）。</summary>
+    public const string LeaseExpired = "LEASE_EXPIRED";
+
     /// <summary>预算越限类错误码：这些错误保留已完成节点输出并收敛为 NeedsAttention。</summary>
     public static readonly IReadOnlyList<string> AttentionCodes =
     [
-        AiChatErrorCodes.QuotaExceeded, MaxNodesExceeded, TokenBudgetExceeded, LoopMaxIterations
+        AiChatErrorCodes.QuotaExceeded, MaxNodesExceeded, TokenBudgetExceeded, WallClockExceeded,
+        LoopMaxIterations
     ];
 }
 
@@ -120,7 +130,8 @@ public sealed record AiWorkflowRunRequest(
     IReadOnlyList<AiChatHistoryMessage> History,
     AiAgentKnowledgeConfig KnowledgeConfig,
     int BudgetNodes,
-    int BudgetTokens);
+    int BudgetTokens,
+    int BudgetWallClockSeconds = 0);
 
 /// <summary>运行上下文：在节点间共享的不可变事实（节点执行时只读引用）。</summary>
 public sealed record AiWorkflowRunContext(
@@ -144,6 +155,12 @@ public sealed record AiWorkflowRunContext(
     /// 处理器据此把模型增量帧转发到前端（延迟流式），不参与持久化。
     /// </summary>
     public IAiRunObserver? Observer { get; set; }
+
+    /// <summary>
+    /// 续跑恢复的挂起明细（FR-B.2/B.4）：仅续跑运行非空，调度器在清除画布待办前捕获，
+    /// 供被挂起节点在恢复执行时读取提案主键等明细（画布上的 PendingSuspend 已清空）。
+    /// </summary>
+    public AiNodeSuspend? ResumeSuspend { get; set; }
 }
 
 /// <summary>
@@ -192,6 +209,12 @@ public sealed record AiWorkflowRunResume(string NodeId, JsonElement Payload, AiC
 /// </summary>
 public interface IAiRunObserver
 {
+    /// <summary>
+    /// 是否消费节点增量帧（FR-G.1）：仅展示型观察者（SSE）为 true；持久化型/离线为 false，
+    /// 调度器据此判定是否启用延迟流式，避免非交互链路误走流式端口。
+    /// </summary>
+    bool AcceptsStreaming => false;
+
     /// <summary>节点开始执行。</summary>
     ValueTask NodeStartedAsync(AiCompiledNode node, CancellationToken ct = default);
 

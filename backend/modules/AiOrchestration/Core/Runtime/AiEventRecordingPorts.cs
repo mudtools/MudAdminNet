@@ -106,5 +106,31 @@ internal static class AiEventRecordingPorts
                 watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
             return result;
         }
+
+        /// <inheritdoc />
+        public async Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+            CancellationToken ct = default)
+        {
+            var watch = Stopwatch.StartNew();
+
+            // 确认执行异常按 failed 记事件后原样上抛；成功路径与工具调用同样只记摘要不记正文
+            AiToolInvokeResult result;
+            try
+            {
+                result = await inner.ConfirmAsync(proposalId, call, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                watch.Stop();
+                await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(call.RunId, call.NodeId,
+                    proposalId, Success: false, null, (long)watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
+                throw;
+            }
+
+            watch.Stop();
+            await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(call.RunId, call.NodeId,
+                proposalId, Success: true, null, (long)watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
+            return result;
+        }
     }
 }

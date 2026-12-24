@@ -188,8 +188,15 @@ public class AiExecutionEventRecordingTests
             Tools.Add(tool);
             return ValueTask.CompletedTask;
         }
-    }
 
+        public List<AiProposalConfirmedEvent> Proposals { get; } = [];
+
+        public ValueTask ProposalConfirmedAsync(AiProposalConfirmedEvent proposal, CancellationToken ct = default)
+        {
+            Proposals.Add(proposal);
+            return ValueTask.CompletedTask;
+        }
+    }
     private sealed class FakeEventStore : IExecutionEventStore
     {
         public List<AiExecutionEventWrite> Writes { get; } = [];

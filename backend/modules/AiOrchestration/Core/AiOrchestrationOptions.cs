@@ -24,6 +24,12 @@ public sealed class AiOrchestrationOptions
     /// <summary>单节点墙钟超时（秒）；0 表示不额外限制。</summary>
     public int NodeTimeoutSeconds { get; set; } = 300;
 
+    /// <summary>整场运行墙钟预算（秒）；越限收敛为 NeedsAttention。0 表示不限制。</summary>
+    public int MaxWallClockSeconds { get; set; } = 300;
+
+    /// <summary>整场运行 token 预算（输入+输出累计）；越限收敛为 NeedsAttention。0 表示不限制。</summary>
+    public int MaxTokensPerRun { get; set; }
+
     /// <summary>
     /// 运行租约时长（秒）：单飞与超时归位的共同时间基。
     /// 检查点边界自动续租；过期后允许其他执行体回收。必须大于单节点超时，避免长节点执行被误判接管。
@@ -48,6 +54,16 @@ public sealed class AiOrchestrationOptions
         if (NodeTimeoutSeconds < 0)
         {
             return $"{SectionName}:NodeTimeoutSeconds 不能为负";
+        }
+
+        if (MaxWallClockSeconds < 0)
+        {
+            return $"{SectionName}:MaxWallClockSeconds 不能为负";
+        }
+
+        if (MaxTokensPerRun < 0)
+        {
+            return $"{SectionName}:MaxTokensPerRun 不能为负";
         }
 
         if (LeaseSeconds is <= 0 or > 3600)

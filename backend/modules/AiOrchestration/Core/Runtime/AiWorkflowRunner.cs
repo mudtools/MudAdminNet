@@ -98,7 +98,9 @@ public sealed partial class AiWorkflowRunner
         canvas.Attachments = request.Attachments;
         canvas.ErrorCode = null;
         // 续跑目标可能是宏内子节点（宏节点是检查点载体）：先取出挂起明细指向的真实节点，再清除待办。
+        // 明细本身留在运行上下文：被挂起节点恢复执行时要按提案主键幂等确认（FR-B.4），此时画布已无待办可查。
         var resumeTargetNodeId = canvas.PendingSuspend?.NodeId;
+        run.ResumeSuspend = canvas.PendingSuspend;
         canvas.PendingSuspend = null;
 
         // DSL 变量声明的初始值只在开跑前注入（续跑/回放画布已含运行期终值，禁止回退覆盖）。
@@ -284,6 +286,14 @@ public sealed partial class AiWorkflowRunner
                     break;
                 }
 
+                if (request.BudgetWallClockSeconds > 0
+                    && _clock.GetUtcNow() - startedAt >= TimeSpan.FromSeconds(request.BudgetWallClockSeconds))
+                {
+                    // 尽力而为：只在批次收敛后越限，不强制中断在途模型调用（部分用量按已观测结算）
+                    budgetStopCode = AiOrchestrationRunCodes.WallClockExceeded;
+                    break;
+                }
+
                 var batch = new List<(AiCompiledNode Node, int Cursor)>();
                 var width = Math.Max(1, _options.MaxConcurrentNodes);
                 while (batch.Count < width && ready.TryDequeue(out var next, out var priority))
@@ -308,8 +318,7 @@ public sealed partial class AiWorkflowRunner
                     if (outcome.Suspend is not null)
                     {
                         // 挂起：先受控合并本支变量/输出，再把挂起明细写进画布后落检查点，最后回调。
-                        MergeBranch(canvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                            includeVariables: true);
+                        MergeBranch(canvas, outcome.Canvas, includeVariables: true);
                         pendingSuspend = outcome.Suspend;
                         // 挂起明细必须落进画布：检查点是续跑恢复待办的唯一来源，漏写将导致快照丢失
                         canvas.PendingSuspend = pendingSuspend;
@@ -328,8 +337,7 @@ public sealed partial class AiWorkflowRunner
                     if (outcome.FailureCode == AiOrchestrationRunCodes.LoopMaxIterations)
                     {
                         // Loop 截断：按「已完成节点」保留变量/输出，仅登记截断原因并收敛 NeedsAttention（不抛错）。
-                        MergeBranch(canvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                            includeVariables: true);
+                        MergeBranch(canvas, outcome.Canvas, includeVariables: true);
                         if (outcome.Data is not null)
                         {
                             canvas.SetOutput(outcome.Node.NodeId, ToOutput(outcome.Data));
@@ -342,8 +350,7 @@ public sealed partial class AiWorkflowRunner
 
                     if (outcome.FailureCode is not null)
                     {
-                        MergeBranch(canvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                            includeVariables: false);
+                        MergeBranch(canvas, outcome.Canvas, includeVariables: false);
                         if (outcome.Data is not null)
                         {
                             canvas.SetOutput(outcome.Node.NodeId, ToOutput(outcome.Data));
@@ -354,8 +361,7 @@ public sealed partial class AiWorkflowRunner
                         continue;
                     }
 
-                    MergeBranch(canvas, outcome.Canvas, outcome.BaseInputTokens, outcome.BaseOutputTokens,
-                        includeVariables: true);
+                    MergeBranch(canvas, outcome.Canvas, includeVariables: true);
                     completed.Add(outcome.Node.NodeId);
                     canvas.SetOutput(outcome.Node.NodeId, ToOutput(outcome.Data!));
                     canvas.MarkCompleted(outcome.Node.NodeId);
@@ -391,6 +397,7 @@ public sealed partial class AiWorkflowRunner
 
         if (errorCode is AiOrchestrationRunCodes.MaxNodesExceeded
             or AiOrchestrationRunCodes.TokenBudgetExceeded
+            or AiOrchestrationRunCodes.WallClockExceeded
             or AiOrchestrationRunCodes.NoTerminalReached)
         {
             if (observer is not null)
@@ -492,7 +499,8 @@ public sealed partial class AiWorkflowRunner
         string? resumeTargetNodeId,
         IAiRunObserver? observer,
         HashSet<string>? lazyStreamNodes,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool? suppressFailFast = null)
     {
         if (observer is not null)
         {
@@ -500,13 +508,11 @@ public sealed partial class AiWorkflowRunner
         }
 
         var branch = main.Clone();
-        var baseInput = main.InputTokens;
-        var baseOutput = main.OutputTokens;
 
         // 宏不进处理器表：由调度器直接执行子图（Loop/Parallel 提供迭代与并发语义）。
         if (AiMacroSupport.IsMacro(node.Type))
         {
-            return await RunMacroAsync(workflow, node, cursor, branch, baseInput, baseOutput, request, run,
+            return await RunMacroAsync(workflow, node, cursor, branch, request, run,
                 resume, resumeTargetNodeId, observer, ct).ConfigureAwait(false);
         }
 
@@ -519,7 +525,7 @@ public sealed partial class AiWorkflowRunner
                     .ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, null,
+            return new InFlightOutcome(node, branch, cursor, null,
                 AiOrchestrationRunCodes.NodeHandlerMissing, message, FailFast: true, null);
         }
 
@@ -549,7 +555,7 @@ public sealed partial class AiWorkflowRunner
                         .ConfigureAwait(false);
                 }
 
-                return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, data,
+                return new InFlightOutcome(node, branch, cursor, data,
                     AiChatErrorCodes.QuotaExceeded, message, FailFast: true, null);
             }
 
@@ -558,7 +564,7 @@ public sealed partial class AiWorkflowRunner
                 await observer.NodeFinishedAsync(node, data, cursor, ct).ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, data, null, null,
+            return new InFlightOutcome(node, branch, cursor, data, null, null,
                 FailFast: true, data.Suspend);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -570,8 +576,8 @@ public sealed partial class AiWorkflowRunner
                     .ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, null,
-                AiOrchestrationRunCodes.NodeTimeout, message, FailFastOf(node), null);
+            return new InFlightOutcome(node, branch, cursor, null,
+                AiOrchestrationRunCodes.NodeTimeout, message, FailFastOf(node) && suppressFailFast != true, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -580,14 +586,14 @@ public sealed partial class AiWorkflowRunner
         }
         catch (AiWorkflowExecutionException exception)
         {
-            var failFast = IsAttention(exception.Code) || FailFastOf(node);
+            var failFast = (IsAttention(exception.Code) || FailFastOf(node)) && suppressFailFast != true;
             if (observer is not null)
             {
                 await observer.NodeFailedAsync(node, exception.Code, exception.Message, failFast, ct)
                     .ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, null,
+            return new InFlightOutcome(node, branch, cursor, null,
                 exception.Code, exception.Message, failFast, null);
         }
         catch (Exception exception)
@@ -595,11 +601,12 @@ public sealed partial class AiWorkflowRunner
             if (observer is not null)
             {
                 await observer.NodeFailedAsync(node, AiOrchestrationRunCodes.NodeFailed, exception.Message,
-                    FailFastOf(node), ct).ConfigureAwait(false);
+                    FailFastOf(node) && suppressFailFast != true, ct).ConfigureAwait(false);
             }
 
-            return new InFlightOutcome(node, branch, cursor, baseInput, baseOutput, null,
-                AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node), null);
+            return new InFlightOutcome(node, branch, cursor, null,
+                AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node) && suppressFailFast != true,
+                null);
         }
     }
 
@@ -622,22 +629,10 @@ public sealed partial class AiWorkflowRunner
         return results.ToList();
     }
 
-    private static void MergeBranch(
-        AiCanvasState target,
-        AiCanvasState branch,
-        int baseInputTokens,
-        int baseOutputTokens,
-        bool includeVariables,
-        bool countTokenDelta = true)
+    private static void MergeBranch(AiCanvasState target, AiCanvasState branch, bool includeVariables)
     {
-        // 增量口径仅用于「分支画布计数器增长但输出由调用方另行落账」的场景；
-        // 子图画布的 token 已随 SetOutput 计入，合并时以输出对为准，避免重复累计。
-        if (countTokenDelta)
-        {
-            target.InputTokens += Math.Max(0, branch.InputTokens - baseInputTokens);
-            target.OutputTokens += Math.Max(0, branch.OutputTokens - baseOutputTokens);
-        }
-
+        // token/UsedNodes 只按输出对落账：处理器不直接写分支画布，唯一写入方是调度器（顶层节点与宏内子节点），
+        // 因此分支计数器的增量必然伴随本支新增输出；再叠加增量口径会重复累计（顶层合并宏结果时尤甚）。
         foreach (var pair in branch.Outputs)
         {
             // 分支画布是主画布的克隆：继承项与主画布同一引用，只合并本支新增/变更的输出，
@@ -657,6 +652,13 @@ public sealed partial class AiWorkflowRunner
             {
                 target.AssignStoredVariable(pair.Key, pair.Value);
             }
+        }
+
+        // 宏进度写在分支画布上（宏以独立克隆运行），挂起合并时必须带回主画布：
+        // 否则检查点丢失迭代索引/已完成项，续跑会整图重跑并重复副作用（FR-B.2）。
+        foreach (var pair in branch.MacroProgress)
+        {
+            target.SetMacroProgress(pair.Key, AiCanvasState.JsonElementParse(pair.Value.GetRawText()));
         }
 
         foreach (var failed in branch.FailedNodes)
@@ -741,12 +743,12 @@ public sealed partial class AiWorkflowRunner
 
     /// <summary>
     /// 延迟流式候选节点：顶层 Agent/LLM，唯一直接下游均为 terminal Message；
-    /// 含写工具的 Agent 排除（流式端口不携带提案语义，避免绕过挂起/审计）。
-    /// 无展示型观察者时返回 null（离线评测/自动运行不启用流式）。
+    /// 含写工具的 Agent 排除（流式端口不携带提案语义，避免绕过挂起/审计），结构化输出 LLM 排除
+    /// （契约要求收束后解析校验）。仅当存在展示型观察者（SSE）时才启用；离线评测/自动运行为 null。
     /// </summary>
     private static HashSet<string>? ResolveLazyStreamNodes(AiCompiledWorkflow workflow, IAiRunObserver? observer)
     {
-        if (observer is null)
+        if (observer is not { AcceptsStreaming: true })
         {
             return null;
         }
@@ -762,6 +764,12 @@ public sealed partial class AiWorkflowRunner
 
             if (node.Type == AiNodeTypes.Agent
                 && AiNodeParams.BoolParam(node, "allowWriteTools") == true)
+            {
+                continue;
+            }
+
+            if (node.Type == AiNodeTypes.Llm
+                && !string.IsNullOrWhiteSpace(AiNodeParams.ObjectJsonParam(node, "structuredOutput")))
             {
                 continue;
             }
@@ -811,8 +819,6 @@ public sealed partial class AiWorkflowRunner
         AiCompiledNode Node,
         AiCanvasState Canvas,
         int Cursor,
-        int BaseInputTokens,
-        int BaseOutputTokens,
         AiNodeExecutionData? Data,
         string? FailureCode,
         string? FailureMessage,

@@ -38,6 +38,7 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "reasoningEffort":{"type":"string","enum":["low","medium","high"]},
                   "reasoningOutput":{"type":"string","enum":["none","delta","full"]},
                   "structuredOutput":{"type":"object","additionalProperties":true},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}},
                   "visualAttachments":{"type":"boolean"}
                 }}
                 """, ["text"], true, "text"),
@@ -53,7 +54,7 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "mcpServerIds":{"type":"array","items":{"type":"integer"},"maxItems":16},
                   "maxTurns":{"type":"integer","minimum":1,"maximum":100},
                   "allowWriteTools":{"type":"boolean"},
-                  "structuredOutput":{"type":"object","additionalProperties":true}
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, ["agent"], true, "text"),
 
@@ -65,7 +66,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "topK":{"type":"integer","minimum":1,"maximum":50},
                   "threshold":{"type":"number","minimum":0,"maximum":1},
                   "rerankModelKey":{"type":"string","maxLength":100},
-                  "citationTokenBudget":{"type":"integer","minimum":0,"maximum":1000000}
+                  "citationTokenBudget":{"type":"integer","minimum":0,"maximum":1000000},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, [], false, "citations"),
 
@@ -75,7 +77,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "toolName":{"type":"string","minLength":1,"maxLength":128},
                   "argumentsTemplate":{"type":"string","maxLength":20000},
                   "failFast":{"type":"boolean"},
-                  "maskResult":{"type":"boolean"}
+                  "maskResult":{"type":"boolean"},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, ["tools"], false, "text"),
 
@@ -158,7 +161,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                 {"type":"object","additionalProperties":false,"required":["template"],"properties":{
                   "template":{"type":"string","minLength":1,"maxLength":100000},
                   "stream":{"type":"boolean"},"terminal":{"type":"boolean"},
-                  "grounding":{"type":"boolean"}
+                  "grounding":{"type":"boolean"},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, [], true, "text"),
 
@@ -168,7 +172,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "formTitle":{"type":"string","minLength":1,"maxLength":128},
                   "formSchemaJson":{"type":"string","maxLength":200000},
                   "requiredFields":{"type":"array","items":{"type":"string"},"maxItems":64},
-                  "submitLabel":{"type":"string","maxLength":32},"terminal":{"type":"boolean"}
+                  "submitLabel":{"type":"string","maxLength":32},"terminal":{"type":"boolean"},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, [], false, "suspend"),
 
@@ -178,7 +183,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "title":{"type":"string","minLength":1,"maxLength":128},
                   "summaryTemplate":{"type":"string","maxLength":20000},
                   "actionKind":{"type":"string","maxLength":64},
-                  "requireComment":{"type":"boolean"},"terminal":{"type":"boolean"}
+                  "requireComment":{"type":"boolean"},"terminal":{"type":"boolean"},
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, [], false, "suspend"),
         };

@@ -115,6 +115,13 @@ public sealed record AiToolInvokeResult(string Content, AiPendingAction? Pending
 public interface IAiToolInvoker
 {
     Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// 人工确认后按提案主键幂等执行已落库的写动作提案（FR-B.4）：
+    /// 同一提案只执行业务动作一次，重复确认由提案表 CAS 拒绝；不得再次发起工具调用生成新提案。
+    /// </summary>
+    Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+        CancellationToken ct = default);
 }
 
 /// <summary>配额预扣凭证（实际服务模型 + 已预留输入 token；归还按同口径回退）。</summary>

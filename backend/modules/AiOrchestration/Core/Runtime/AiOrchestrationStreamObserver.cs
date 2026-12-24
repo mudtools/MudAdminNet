@@ -20,6 +20,8 @@ internal sealed class AiOrchestrationStreamObserver(
     long agentVersionId,
     string? modelKey) : IAiRunObserver
 {
+    /// <inheritdoc />
+    public bool AcceptsStreaming => true;
     /// <summary>节点开始：仅进度相位，不重复正文。</summary>
     public ValueTask NodeStartedAsync(AiCompiledNode node, CancellationToken ct = default)
         => Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,

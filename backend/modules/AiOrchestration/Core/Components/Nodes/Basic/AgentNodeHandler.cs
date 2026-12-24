@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 
@@ -19,6 +21,28 @@ public sealed class AgentNodeHandler : IAiNodeHandler
         var ports = context.Run.Ports;
         var modelKey = node.StringParam("modelKey")
             ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed, "Agent 节点缺少 modelKey");
+
+        // 恢复执行：挂起必由写动作提案引起（BuildSuspend 仅此时产生），确认后按提案主键幂等执行一次；
+        // 重放多轮 ReAct 会二次生成提案并重复工具副作用，禁止（FR-B.4）。
+        if (context.ResumePayload is { } payload)
+        {
+            if (!IsConfirmed(payload))
+            {
+                return new AiNodeExecutionData("智能体内写动作已被人工驳回，跳过执行");
+            }
+
+            // 优先取续跑上下文中的挂起明细：画布待办在调度器开跑前已清空，仅凭画布会丢提案主键。
+            var proposalId = context.Run.ResumeSuspend?.PendingAction?.Id
+                ?? context.Canvas.PendingSuspend?.PendingAction?.Id ?? 0;
+            if (proposalId <= 0)
+            {
+                throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed,
+                    "恢复确认缺少可执行的提案明细");
+            }
+
+            var confirmed = await ports.Tool.ConfirmAsync(proposalId, context.Call, ct).ConfigureAwait(false);
+            return new AiNodeExecutionData(confirmed.Content);
+        }
 
         var systemInstruction = await context.RenderAsync(node.StringParam("systemInstruction"), ct)
             .ConfigureAwait(false);
@@ -50,7 +74,7 @@ public sealed class AgentNodeHandler : IAiNodeHandler
         {
             if (context.AllowStreaming)
             {
-                return await RunStreamAsync(context, ports, lease, agentRequest, ct).ConfigureAwait(false);
+                return await RunStreamAsync(context, ports, lease, agentRequest, estimated, ct).ConfigureAwait(false);
             }
 
             var result = await ports.Agent.RunAsync(agentRequest, ct).ConfigureAwait(false);
@@ -73,7 +97,8 @@ public sealed class AgentNodeHandler : IAiNodeHandler
     /// 检查点因此只在流成功后写入。消费端取消会沿迭代器上抛，按「不落检查点」收口。
     /// </summary>
     private static async Task<AiNodeExecutionData> RunStreamAsync(AiNodeExecutionContext context,
-        AiNodePorts ports, AiNodeQuotaLease lease, AiNodeAgentRequest agentRequest, CancellationToken ct)
+        AiNodePorts ports, AiNodeQuotaLease lease, AiNodeAgentRequest agentRequest, int estimatedInputTokens,
+        CancellationToken ct)
     {
         var answer = new System.Text.StringBuilder();
         var inputTokens = 0;
@@ -87,16 +112,30 @@ public sealed class AgentNodeHandler : IAiNodeHandler
                 answer.Append(frame.Delta);
             }
 
-            if (frame.Usage is { } usage)
+            // 端口只在 done 帧给出本节点累计用量（上游增量的累加结果）；中间帧不参与取值
+            if (frame.Done && frame.Usage is { } usage)
             {
                 inputTokens = usage.InputTokens;
                 outputTokens = usage.OutputTokens;
             }
         }
 
+        // 防御性回退：端口未给出用量时不静默记 0（端口层已告警）
+        if (inputTokens == 0 && outputTokens == 0)
+        {
+            inputTokens = Math.Max(1, estimatedInputTokens);
+            outputTokens = AiNodeExecutionContext.EstimateInputTokens(answer.Length);
+        }
+
         await ports.Quota.CommitAsync(lease, Math.Max(0, outputTokens), ct).ConfigureAwait(false);
         return new AiNodeExecutionData(answer.ToString(), agentRequest.ModelKey, inputTokens, outputTokens);
     }
+
+    /// <summary>确认提交判定：<c>confirmed=true</c> 视为通过（与前端待办卡片一致）。</summary>
+    private static bool IsConfirmed(JsonElement payload)
+        => payload.ValueKind == JsonValueKind.Object
+           && payload.TryGetProperty("confirmed", out var flag)
+           && flag.ValueKind == JsonValueKind.True;
 
     private static AiNodeSuspend? BuildSuspend(AiNodeExecutionContext context, AiPendingAction? action)
     {
