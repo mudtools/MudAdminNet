@@ -6,21 +6,21 @@
 ## 1. L0~L3 模型与硬规则
 
 - **L0 `BuildingBlocks`（5 个项目）**：纯端口、纯技术 DTO、纯技术 Options/常量/标记特性（接口清单见 ADR-0003 §2），零业务实体、零 FreeSql。
-- **L1 `SharedInfrastructure`（13 个项目，程序集 `MudAdmin.SharedInfra.*`）**：纯技术适配器实现与共享引擎。
+- **L1 `SharedInfrastructure`（14 个项目，程序集 `MudAdmin.SharedInfra.*`）**：纯技术适配器实现与共享引擎。
 - **L2 `Contexts`（8 个上下文）**：业务语义、聚合、业务通知消费者、业务工具与业务 `[JobExecutor]`。L2 任何项目**只依赖 L0 端口**，绝不 `ProjectReference` L1。
 - **L3 `Hosts` + 组合侧库**：`MudAdmin.Hosting`（宿主共享组合库，L3，放 `src/Hosts/Hosting/`）、`MudAdmin.Install`（安装包，L3，放 `src/Hosts/Install/`）与各宿主进程（`Api`/`JobWorker`/`AiWorker`/`Worker`/`AppHost`）。
 
 四条铁律：
-1. **L1 只依赖 L0**（+ 自身技术 NuGet），不引用任何 `Contexts.*`、`Hosts.*`，且 **13 个 L1 项目之间互不 `ProjectReference`**。两个 L1 都需要同一外部客户端（如 Redis `IConnectionMultiplexer`）时，双方 csproj 各自引用 `StackExchange.Redis` NuGet 包，由 **L3 组合根注册唯一 `IConnectionMultiplexer` Singleton** 注入两边构造函数。
+1. **L1 只依赖 L0**（+ 自身技术 NuGet），不引用任何 `Contexts.*`、`Hosts.*`，且 **14 个 L1 项目之间互不 `ProjectReference`**。两个 L1 都需要同一外部客户端（如 Redis `IConnectionMultiplexer`）时，双方 csproj 各自引用 `StackExchange.Redis` NuGet 包，由 **L3 组合根注册唯一 `IConnectionMultiplexer` Singleton** 注入两边构造函数。
 2. **业务语义不在 L1**：L1 内不得出现业务聚合实体、业务通知 Handler、业务 `SysJob` 管理 CRUD、业务权限判断、业务 VO（如 `SysAiMcpServerProbeVo`）。端口签名只用原始类型或 L0 技术 DTO。
 3. **跨 L1 或跨 L2/L1 实现的端口接口必须 `public`**；单实现覆盖走 `RemoveAll<T>()+Add...` 或 `Replace`，集合端口走 `TryAddEnumerable`，由 L3 显式注册 Null 兜底（不靠 `TryAdd` 顺序）。
 4. **共享准入门槛**：某能力被 ≥2 个上下文或 ≥2 个宿主（含共享持久化引擎这种全宿主底座）实际使用才进 L1；若仅一个上下文使用，实现放该上下文 `Infrastructure`，通过 L0 或本上下文 `Application` 端口暴露。新增 L1 项目须在 PR 中列出"使用方清单"。
 
-## 2. L1 十三适配器完整归属矩阵
+## 2. L1 十四适配器完整归属矩阵
 
 | L1 适配器（csproj/程序集后缀 `MudAdmin.SharedInfra.{X}`） | L0 端口（`MudAdmin.Platform.Abstractions` 或 `Persistence.Abstractions` 等） | 1.0 来源（精确到目录/文件） | 装配扩展与说明 |
 |---|---|---|---|
-| `Persistence.FreeSql` | `IUnitOfWork`（含 `Depth`/`IsRollbackOnly`）、`ITransactionState`、`IEntityMappingContext` 实现（消费 L0 `IEntityMappingContributor` DSL）、`ISchemaProvisioner`、`ISeedDataAccess`（Outbox 发布端口接口放 `Messaging.Abstractions`） | `Persistence.FreeSql` 引擎部分（`FreeSqlConfigurator`、`FreeSqlUnitOfWork`、UoW/Outbox/Inbox、`FreeSqlEntityMappingContext`、`FreeSqlTransactionState`、DataScope、`OrderByMapper`）+ `Seeding` 中 `FreeSqlSeedDataAccess`；`AggregateEventRegistry` 留在 L0 `SharedKernel` 仅消费 | `AddSharedFreeSqlPersistence()`；全局唯一根 `IFreeSql` 与 Scoped 代理；实现细节见 ADR-0004 §2 |
+| `Persistence.FreeSql` | `IUnitOfWork`（含 `Depth`/`IsRollbackOnly`）、`ITransactionState`、`IEntityMappingContext` 实现（消费 L0 `IEntityMappingContributor` DSL）、`ISchemaProvisioner`、`ISeedDataAccess`、`IDataScopeRuleProvider` 消费（Outbox 发布端口 `IOutboxWriter` 在 `Messaging.Abstractions`） | `Persistence.FreeSql` 引擎部分（`FreeSqlConfigurator`、`FreeSqlUnitOfWork`、Scoped `IFreeSql` DispatchProxy 代理、UoW/Outbox/Inbox、`FreeSqlEntityMappingContext`、`FreeSqlTransactionState`、DataScope、`OrderByMapper`）+ `Seeding` 中 `FreeSqlSeedDataAccess`；`AggregateEventRegistry` 留在 L0 `SharedKernel` 仅消费 | `AddSharedFreeSqlPersistence()`；全局唯一根 `IFreeSql` 与 Scoped 代理；Outbox 稳定事件类型键 + Inbox `[InboxHandler]` 键 + Relay 角色配置（见 ADR-0004 §2） |
 | `Caching.Redis` | `ICache`、`IAtomicScript`（Lua 原子脚本）、`IDistributedLock`、`IRateLimiter`（连接热替换实现） | `Caching.Redis` 14 文件（Pub/Sub 广播通道部分归 `Messaging`，共用 L3 注入的 `IConnectionMultiplexer`） | `AddRedisCaching()`；`IConnectionSwappedHandler` 注册 Singleton |
 | `Messaging` | `IBroadcastBus`、`IIntegrationEventTransport`、`IPushSessionManager`（SSE 会话管理端口） | `Platform.Messaging`（RabbitMQ 传输）、`Platform/Messaging/NullIntegrationEventTransport.cs`、`Scheduling.Broadcast`（广播 Pub/Sub 部分）、SSE `SseSessionManager`（Redis Pub/Sub 会话广播实现） | `AddMessaging()`；MQ 未启用时 L3 显式注册 `NullIntegrationEventTransport`；`IPushSessionManager` 为 **Singleton + HostedService** 生命周期，`IConnectionSwappedHandler` 为 Singleton，由 L3 注册并通过 `HostCompositionGuard` 校验。SSE 端点 `/resource/message` 放 `Platform.Api`，只调 L0 `IPushSessionManager` |
 | `Storage` | `IObjectStorage`（本地/S3 读写、预签名等纯存储操作） | `Platform.Storage` 中本地与 S3 客户端实现（9 文件中的纯存储部分） | `AddObjectStorage()`；`SysOssConfig`/`SysClientOss` 业务实体、仓储、OSS 配置管理用例归 **`Platform` 上下文**（其 `Infrastructure` 读配置后把存储参数传给 L1 工厂或经 L0 端口解析 Bucket） |
@@ -31,8 +31,9 @@
 | `Translation` | `ITranslationService` 的实现（`TranslationService` 调度器）；`ITranslationProvider` 接口与抽象基类放 **L0** | `Platform.Serialization.Translation` 中的 `TranslationService` 分发与缓存编排部分（**不注入 `IFreeSql`**） | `AddTranslation()` 注册 L0 `ITranslationService`；5 个业务 Provider 按 §3.4 放到各上下文 `Infrastructure` 实现 L0 `ITranslationProvider` 并由 L3 `TryAddEnumerable` 汇入 |
 | `Scheduling.Quartz` | `IJobScheduler`（调度注册/暂停/触发等纯调度操作） | `Platform.Scheduling` 中 Quartz 多调度器封装、广播、心跳、清理引擎 Job、`JobAuditTriggerListener`、`QuartzSchemaInitializer` 外壳（DDL 经 L0 `ISchemaProvisioner` 委托给 L1 引擎，自身零 FreeSql）；`QuartzJobAdapter : Quartz.IJob`（唯一持有 `IJobExecutionContext`/`JobDataMap`，映射为 L0 `JobRunContext` 并驱动 L0 `MudAdminJobBase`/`IJobRetryPolicy`/`IJobLogWriter`） | `AddQuartzScheduling()`；引擎内部维护 Job（心跳/清理）用 Quartz `IJob` 实现，**不含 Mediator Handler 与业务 `[JobExecutor]` 执行体**；业务 `[JobExecutor]` 类型在 L2 各上下文 `Jobs` 只实现 L0 `Platform.Abstractions.Scheduling` 的 Quartz-free 基类/接口并由本适配器按名发现执行；`SysJob`/`SysJobLog` 业务与调度 AI 工具归 `Platform` 上下文（见 §3.2） |
 | `Ai.Providers` | `IVectorStore`、`IEmbeddingProvider`、`IAiModelRegistry`（模型配置技术 DTO）、聊天/重排模型调用端口、`IMcpProbePort`（MCP 探针端口，入参为传输类型/URL/Headers/超时等原始技术参数，返回 L0 `McpProbeResult` 技术 DTO）、`IWebSearchProvider`、MCP 工具连接工厂技术端口 | `MudAdmin.AI/Models`（OpenAI Chat/Embedding/Rerank、模型注册表/探针）、`MudAdmin.AI/Information`（Web 搜索实现）、`MudAdmin.AI/McpServerProbe.cs`、MCP 协议客户端/传输连接工厂、`modules/AIKnowledge` 中 Qdrant/PgVector/BuiltIn **向量库客户端实现**（统一并入，消除两套向量栈） | `AddAiProviders()`；**不含** `DistributedEmbeddingCache`（归 `Ai.Tooling`）、**不含** `Runtime(McpDirectory)` 业务目录查询逻辑（归 AiOrchestration 读 `AiGovernance.Contracts`）；业务侧把 L0 探针 DTO 映射为 `SysAiMcpServerProbeVo` 在 `AiGovernance.Application` 完成 |
-| `Ai.Tooling` | `ITokenCounter`、`IAiReplyJsonExtractor`、`ICodeSandbox`、`IGuardedAiFunctionFactory`（方法返回 `Microsoft.Extensions.AI.AIFunction`）、Embedding 缓存技术接口（或直接复用 `ICache` 组合） | `MudAdmin.AI/Usage/AiTokenCounter.cs`（仅这 1 个 Usage 文件）、`Serialization/AiJsonReplyExtractor.cs`、`Sandbox/LocalCodeExecutionSandbox.cs`、`Tools/GuardedAIFunction.cs`、`Caching/DistributedEmbeddingCache.cs` | `AddAiTooling()`；csproj 只引 `Microsoft.Extensions.AI.Abstractions` 抽象包（L2 消费 `AIFunction` 也只引该抽象包，不引 L1 项目）；`GuardedAIFunction` **只在此定义一次**，任何上下文不复制 |
-| `Seeding` | `ISeedDataAccess` 消费方、`IInstallSeedContributor` 声明契约在 L0 `Persistence.Abstractions` | `Seeding` 19 文件中的纯编排/校验/幂等/演示数据控制部分：`InstallSeedCatalog`、`InstallSeedWriter`（改为只调 `ISeedDataAccess`）、`ModuleSeedSynchronizer`、`StartupDataSynchronizer`、`InstallSeedValidator`、`DemoDataSeeder` 等（**剔除 `FreeSqlSeedDataAccess`**） | `AddSeedingEngine()`；程序集零 `using FreeSql`、零 `Contexts.*` 引用；L3 收集各上下文 `Infrastructure/Seeding` 通过 DI 注册的 `IEnumerable<IInstallSeedContributor>` 传入执行；保留 `InstallSeedIdRanges`、`Demo` 标记、运行期 `RunDemoData=false` |
+| `Ai.Tooling` | `ITokenCounter`、`IAiReplyJsonExtractor`、`ICodeSandbox`、`IGuardedAiFunctionFactory`（方法返回 `Microsoft.Extensions.AI.AIFunction`）、Embedding 缓存技术接口（或直接复用 `ICache` 组合） | `MudAdmin.AI/Usage/AiTokenCounter.cs`（仅这 1 个 Usage 文件）、`Serialization/AiJsonReplyExtractor.cs`、`Sandbox/LocalCodeExecutionSandbox.cs`、`Tools/GuardedAIFunction.cs`、`Caching/DistributedEmbeddingCache.cs` | `AddAiTooling()`；csproj 只引 `Microsoft.Extensions.AI.Abstractions` 抽象包（L2 消费 `AIFunction` 也只引该抽象包，不引 L1 项目）；`GuardedAIFunction` **只在此定义一次**，任何上下文不复制；工具 SPI 闭包 DTO 在 L0，不在本适配器 |
+| `Http.Outbound` | `IOutboundHttpClient`（按 `ClientKey` 取预设策略发送）、`IOutboundHttpMessageHandlerFactory`（为 L1 内 SDK 提供统一 policy handler） | `Hosts/MudAdmin.Api` 与 L1 中零散的 `IHttpClientFactory`/resilience 配置；社交 OAuth、Workflow 连接器、Webhook、远程文件抓取、Web 搜索等出站需求统一收口 | `AddOutboundHttp()`；全解决方案唯一引用 `Microsoft.Extensions.Http`/`Microsoft.Extensions.Http.Resilience` 并创建 `HttpClient` 的位置；内置 `OutboundPolicyGuard` 校验（白名单/公网 IP/SSRF，禁私网重定向）、超时、重试/熔断、响应体上限；L2 不得 `new HttpClient`，L1 SDK 需 handler 时注入 `IOutboundHttpMessageHandlerFactory` |
+| `Seeding` | `ISeedDataAccess` 消费方、`IInstallSeedContributor` 声明契约在 L0 `Persistence.Abstractions` | `Seeding` 19 文件中的纯编排/校验/幂等/演示数据控制部分：`InstallSeedCatalog`、`InstallSeedWriter`（改为只调 `ISeedDataAccess`）、`ModuleSeedSynchronizer`、`StartupDataSynchronizer`、`InstallSeedValidator`、`DemoDataSeeder` 等（**剔除 `FreeSqlSeedDataAccess`**）；`ModuleSeedService`/`DemoDataService` 接口与实现归本适配器 | `AddSeedingEngine()`；程序集零 `using FreeSql`、零 `Contexts.*` 引用；L3 收集各上下文 `Infrastructure/Seeding` 通过 DI 注册的 `IEnumerable<IInstallSeedContributor>` 传入执行；模块启用判定改为「`MudAdmin.Contexts.{Context}.*` 程序集已加载 + `Modules:{Name}:Enabled`」，不再反射 `MudAdmin.Modules.*`；保留 `InstallSeedIdRanges`、`Demo` 标记、运行期 `RunDemoData=false`、`ContextModuleMap` 模块编码不变 |
 
 ## 3. 关键边界规则
 
@@ -73,24 +74,27 @@
 
 ### 3.6 `MudAdmin.Hosting` 组合库与 `SharedKernel` 剩余项
 
-- `MudAdmin.Hosting`（L3 组合库，程序集 `MudAdmin.Hosting`）：承载 `ConfigConsistencyValidator` 与跨键自检规则、`AddMudAdminObservability`（Meter/ActivitySource 全量订阅、OTLP 绝对 URI 注册期 fail-fast 校验 `ObservabilityOptionsValidator`）、`AddMudAdminSerilogLogging`（`ClearProviders` + `TraceIdEnricher` + 显式 `{TraceId}` 模板 + 按天/100MB 双滚动 30 天）、`MudAdminJsonOptions` 表示层 JSON 配置、`AccessLogMiddleware`（Web 宿主访问日志统一入口，禁用 `UseSerilogRequestLogging`）、共享认证/授权 Filter 装配辅助。
+- `MudAdmin.Hosting`（L3 组合库，程序集 `MudAdmin.Hosting`）：承载 `ConfigConsistencyValidator` 与跨键自检规则、`AddMudAdminObservability`（Meter/ActivitySource 全量订阅、OTLP 绝对 URI 注册期 fail-fast 校验 `ObservabilityOptionsValidator`）、`AddMudAdminSerilogLogging`（`ClearProviders` + `TraceIdEnricher` + 显式 `{TraceId}` 模板 + 按天/100MB 双滚动 30 天）、`MudAdminJsonOptions` 表示层 JSON 配置、`AccessLogMiddleware`（Web 宿主访问日志统一入口，禁用 `UseSerilogRequestLogging`）、全部宿主级中间件/Filter/OpenAPI 分组/异常映射/翻译与敏感词序列化管线（原 Api 宿主 61 文件清单见 ADR-0000 §九）、共享认证与授权 Filter 装配辅助；业务相关调用一律经 L0 端口（`IPermissionChecker`/`IClientPolicyProvider`/`ISensitiveTermFilter`/`IOperLogDispatcher`/`IInstallStateProvider` 等）。
 - `TelemetryNames` 是纯名称常量，放 **L0 `MudAdmin.SharedKernel` 的 `MudAdmin.SharedKernel.Diagnostics` 命名空间**（保证 L0/L1/L2 记录指标时不引用 L3 `Hosting`），`ObservabilityArchitectureTests` 扫描所有程序集禁止字面量 `new Meter(`/`new ActivitySource(` 及字面量名称参数。
 - `MudAdmin.Hosting` 引用 L0+L1（读配置自检与装配），**禁止引用任何 `Contexts.*`**；各上下文自己的配置自检规则（如上下文 Options 合法性）放各上下文 `Options` Validator 并在 `Add{Context}Application` 注册，跨键一致性风险由 `Hosting` 的 `ConfigConsistencyValidator` 统一裁决。
 - `Web`/`Security` 中依赖 `HttpContext`/MVC 的过滤器、XSS/ApiCrypto/限流/RepeatSubmit 等中间件实现：需要被多宿主共享的放 `MudAdmin.Hosting`（L3，可引 ASP.NET Core 框架）或 L3 `MudAdmin.Api` 管道内（其用到的 Redis 限流/存储能力注入 L0 端口）；**特性标记本身**（如 `[Sensitive]`、`[RateLimit]` 标记类）放 L0 或对应上下文。敏感词过滤业务词库（`SensitiveTerm`）归 `Platform` 上下文，中间件经 L0/端口调用过滤服务，不把词库查询写进 L0。
 
 ## 4. 安全原语与出站策略
 
-- `OutboundPolicyGuard`：纯出站白名单与公网 IP/SSRF 校验器，放 **L0 `MudAdmin.Platform.Abstractions`**（只含纯校验逻辑与纯技术 Options 类，不引 HTTP 客户端实现）。所有业务与 L1 出站请求（远程文件抓取 `IRemoteFileParser`、Web 搜索 URL 校验、Webhook、SSRF 防护等）统一注入/调用它，`OutboundPolicyArchitectureTests` 继续守护禁止业务自建白名单配置读取。
-- BCrypt、令牌散列等纯算法辅助类：仅 `Identity` 使用的放 `Identity.Infrastructure`；JWT 签名/令牌生命周期业务策略在 `Identity.Application`/`Infrastructure`。
+- `OutboundPolicyGuard`：纯出站白名单与公网 IP/SSRF 校验器，放 **L0 `MudAdmin.Platform.Abstractions`**（只含纯校验逻辑与纯技术 Options 类，不引 HTTP 客户端实现）；所有业务出站统一注入 L0 `IOutboundHttpClient`（实现于 L1 `Http.Outbound`），由适配器 pipeline 强制执行 `OutboundPolicyGuard`、超时、重试/熔断、响应体上限与禁止私网重定向；L1 内使用 SDK 自带客户端时从 `IOutboundHttpMessageHandlerFactory` 取 handler；L2 禁止 `new HttpClient`/`IHttpClientFactory`/自建白名单，`OutboundPolicyArchitectureTests` 与 `LayerPackageArchitectureTests` 共同守护。
+- BCrypt、令牌散列等纯算法辅助类：仅 `Identity` 使用的放 `Identity.Infrastructure`（包白名单登记）；JWT 签名/令牌生命周期业务策略在 `Identity.Application`/`Infrastructure`；验证码绘图（`SkiaSharp`）在 `Identity.Infrastructure`，经 `Identity.Application/Ports/ICaptchaGenerator` 暴露，宿主不再持有绘图实现。
+- `MudAdmin.Hosting` 的 Web 横切（原 Api 宿主 61 个非 Controller 文件，逐文件归属见 ADR-0000 §九）只经 L0 端口调用业务：`IPermissionChecker`、`IAiToolActionPermissionChecker`、`IClientPolicyProvider`、`ISensitiveTermFilter`、`IOperLogDispatcher`、`IInstallStateProvider`、`IInstallService`，实现位于 `Identity.Infrastructure`/`Platform.Infrastructure`/`AiGovernance.Infrastructure`/`MudAdmin.Install`，由宿主注册；`Hosting` 仍**禁止引用 `Contexts.*`**。
 
 ## 门禁
 
-- `SharedInfrastructureBoundaryArchitectureTests`：L1 边界、业务 Handler 归属与 L1 零互引。
+- `SharedInfrastructureBoundaryArchitectureTests`：L1 边界（14 适配器数量与白名单）、业务 Handler 归属与 L1 零互引。
 - `PersistenceBoundaryArchitectureTests`：FreeSql 白名单。
+- `LayerPackageArchitectureTests`：全项目包白名单（含仅 `Http.Outbound` 可用 HTTP 实现包、仅 `Identity.Infrastructure` 可用 BCrypt/Jwt/SkiaSharp）。
+- `HostClosureArchitectureTests`：宿主引用与跨上下文调用闭包（ADR-0005 §1）。
 - OCR 依赖闭包与发布产物裁剪、轻量宿主 `ValidateOnBuild` 断言（ADR-0005 §4.4）。
-- `SchedulingConfigArchitectureTests`：`Jobs` 程序集零 Quartz 引用、`[JobExecutor]` 基类来自 L0、切片配置指向真实类型。
-- `OutboundPolicyArchitectureTests` / `ObservabilityArchitectureTests`。
-- `InstallSeedingBoundaryTests`：`Install` 仅被 Api 与安装测试引用。
+- `SchedulingConfigArchitectureTests`：`Jobs` 程序集零 Quartz 引用、`[JobExecutor]` 基类来自 L0、名称显式稳定且唯一、切片配置指向真实类型。
+- `OutboundPolicyArchitectureTests` / `ObservabilityArchitectureTests`（含新增 Outbox/事务/OCR 指标名登记）。
+- `InstallSeedingBoundaryTests`：`Install` 仅被 Api 与安装测试引用；`ModuleSeedService`/`DemoDataService` 只在 L1 `Seeding` 实现，模块启用不再反射 `Modules.*`。
 
 ## 关联
 

@@ -37,7 +37,7 @@ backend/
 │   │   ├── Persistence.Abstractions/MudAdmin.Persistence.Abstractions.csproj
 │   │   ├── Messaging.Abstractions/MudAdmin.Messaging.Abstractions.csproj
 │   │   └── Platform.Abstractions/MudAdmin.Platform.Abstractions.csproj
-│   ├── SharedInfrastructure/                      # L1（13 个项目，程序集 MudAdmin.SharedInfra.{Adapter}）
+│   ├── SharedInfrastructure/                      # L1（14 个项目，程序集 MudAdmin.SharedInfra.{Adapter}）
 │   │   ├── Persistence.FreeSql/MudAdmin.SharedInfra.Persistence.FreeSql.csproj
 │   │   ├── Caching.Redis/MudAdmin.SharedInfra.Caching.Redis.csproj
 │   │   ├── Messaging/MudAdmin.SharedInfra.Messaging.csproj
@@ -50,6 +50,7 @@ backend/
 │   │   ├── Scheduling.Quartz/MudAdmin.SharedInfra.Scheduling.Quartz.csproj
 │   │   ├── Ai.Providers/MudAdmin.SharedInfra.Ai.Providers.csproj
 │   │   ├── Ai.Tooling/MudAdmin.SharedInfra.Ai.Tooling.csproj
+│   │   ├── Http.Outbound/MudAdmin.SharedInfra.Http.Outbound.csproj
 │   │   └── Seeding/MudAdmin.SharedInfra.Seeding.csproj
 │   ├── Contexts/
 │   │   ├── Identity/
@@ -79,9 +80,9 @@ backend/
 | 项目（命名空间后缀） | 内容 | 允许 ProjectReference / 包引用 | 禁止 |
 |---|---|---|---|
 | `Domain` | 聚合、实体、值对象、领域服务、领域事件（`...Event` 后缀） | 仅 L0 `MudAdmin.SharedKernel` | 仓储接口、ORM/FreeSql、其他上下文程序集 |
-| `Contracts` | 跨上下文 `Command`/`Query` 消息 record、集成事件、`public` 跨上下文 SPI 接口（如 `IAiToolActionExecutor`）、必要共享只读契约 DTO | 仅 L0（`SharedKernel`/`Messaging.Abstractions` 等）及白名单内其他上下文 `.Contracts`（DAG 无环，见 ADR-0003） | 引用 `Domain` 实体、FreeSql、业务 Handler |
-| `Application` | `Features/{UseCase}/`：本地或跨上下文 Command/Query（跨上下文消息 record 本体在 `Contracts`，此处放 Handler）、Handler、Validator、内部端口（仓储/`I{UseCase}Reader` 读端口）、API Request/Response DTO（与用例同目录） | 本上下文 `Domain`+`Contracts`；其他上下文 `.Contracts`（白名单内）；L0（`Cqrs`、`Persistence.Abstractions` 等）；`Mediator.Abstractions` | FreeSql（`using FreeSql`/`ISelect`/`IFreeSql`/`IAdo`）、L1 项目、其他上下文的 `Domain/Application/Infrastructure/Jobs/Api` |
-| `Infrastructure` | 仓储实现、`{UseCase}Reader` 读端口 FreeSql 实现、`Persistence/EntityMappings.*`、`Persistence/Queries/`、`Seeding/`（`IInstallSeedContributor` 种子声明）、跨上下文 SPI 中属于持久化侧的实现 | 本上下文 `Domain`/`Application`/`Contracts`；FreeSql NuGet 包；L0 | L1 项目（L1 能力一律注入 L0 端口使用）、其他上下文 `Domain/Infrastructure`、自建 `FreeSqlBuilder` 新根实例 |
+| `Contracts` | 跨上下文 `Command`/`Query` 消息 record、集成事件、`public` 跨上下文 SPI 接口（非通用的上下文专属 SPI）、必要共享只读契约 DTO、**跨上下文批量只读查询（入参 ID 集合/过滤条件，返回纯 DTO 字典/列表）** | 仅 L0（`SharedKernel`/`Messaging.Abstractions` 等）及白名单内其他上下文 `.Contracts`（DAG 无环，见 ADR-0003） | 引用 `Domain` 实体、FreeSql、业务 Handler；通用 AI 工具 SPI 不放上下文（放 L0 `Platform.Abstractions.AiTooling`） |
+| `Application` | `Features/{UseCase}/`：本地或跨上下文 Command/Query（跨上下文消息 record 本体在 `Contracts`，此处放 Handler）、Handler、Validator、内部端口（仓储/`I{UseCase}Reader` 读端口）、API Request/Response DTO（与用例同目录） | 本上下文 `Domain`+`Contracts`；其他上下文 `.Contracts`（白名单内）；L0（`Cqrs`、`Persistence.Abstractions`、`Platform.Abstractions`）；`Mediator.Abstractions` | FreeSql（`using FreeSql`/`ISelect`/`IFreeSql`/`IAdo`）、`new HttpClient`/`IHttpClientFactory`/`Microsoft.Extensions.Http`、L1 项目、其他上下文的 `Domain/Application/Infrastructure/Jobs/Api` |
+| `Infrastructure` | 仓储实现、`{UseCase}Reader` 读端口 FreeSql 实现、`Persistence/EntityMappings.*`、`Persistence/Queries/`、`Seeding/`（`IInstallSeedContributor` 种子声明）、跨上下文 SPI 中属于持久化侧的实现、本上下文登记的技术适配（如 `Identity.Infrastructure` 的 BCrypt/JWT/SkiaSharp 验证码） | 本上下文 `Domain`/`Application`/`Contracts`；FreeSql NuGet 包；L0；**仅包白名单登记的上下文专属包（见 ADR-0003 §2.1）** | L1 项目（L1 能力一律注入 L0 端口使用）、`Microsoft.Extensions.Http`/`Microsoft.Extensions.Http.Resilience`/`Npgsql`/`Microsoft.Extensions.AI` 实现包、其他上下文 `Domain/Infrastructure`、自建 `FreeSqlBuilder` 新根实例、跨上下文 Join/读他上下文表 |
 | `Api` | Controller（实现 `ISender` 调用）、上下文 MVC 配置、`public static Assembly Assembly` 标记 | 本上下文 `Application`（+`Contracts`）；ASP.NET Core MVC 框架引用 | 引用 `Infrastructure`、写业务逻辑、直接操作 FreeSql |
 | `Jobs`（可选） | 业务定时任务执行器（实现 L0 `Platform.Abstractions.Scheduling` 的 Quartz-free 任务基类/`IJobExecutor` 契约，标注 `[JobExecutor]`），薄壳调用本上下文 Application 用例；不直接继承 `Quartz.IJob` | 本上下文 `Application`/`Contracts` + L0 | 定义 Message/Handler（`EventOwnershipArchitectureTests` 语义保留）、引用其他上下文非 `Contracts` 程序集、引用 Quartz NuGet 或任何 L1 项目（`Quartz.IJob` 适配由 L1 `Scheduling.Quartz` 的 `QuartzJobAdapter` 承担，见 ADR-0006 §3.2） |
 
@@ -114,6 +115,9 @@ Identity.Application/
 
 ## 约束
 
+- **跨上下文读取**：只允许提供方 `Contracts` 的批量只读查询/SPI（由提供方应用 DataScope 与权限），或由集成事件维护的本地投影副本；**禁止**同库 Join、子查询、视图或其他形式直接读取他上下文表（`ContextDataOwnershipArchitectureTests` 按实体映射归属扫描原始 SQL 表名与跨上下文实体引用）。
+- **包白名单**：每个项目 csproj 的 `PackageReference` 必须精确命中白名单（ADR-0003 §2.1，`LayerPackageArchitectureTests`）；新增依赖须同次更新白名单并评审，禁止各上下文自行引入 HTTP/ORM 客户端/模型 SDK。
+- **出站 HTTP**：L2 一律注入 L0 `IOutboundHttpClient`（实现于 L1 `Http.Outbound`），禁止 `new HttpClient`/`IHttpClientFactory`。
 - **可见性**：跨程序集后原有 `internal` 辅助类必须逐切片审计：要么移入唯一使用它的程序集，要么改为接口公开的 `public` 实现细节；**禁止用 `InternalsVisibleTo` 打通上下文之间或跨层边界**，`InternalsVisibleTo` 只允许指向本上下文对应的测试程序集。各 Handler/消息/SPI 实现类显式声明 `public`。
 - **兼容**：项目未发布，无需兼容老 API 的 C# DTO 类名，但**路由、HTTP 方法、权限码与对外 JSON 字段保持不变**（见 ADR-0003）。
 - **测试工程**：`MudAdmin.Architecture.Tests` 守护 2.0 目标边界；1.0 的 `MudAdmin.ArchTests` 在重构期继续守护未迁移代码；Phase 5 合并去重为单一全局架构门禁并同步 `TestSuiteManifestArchitectureTests`。

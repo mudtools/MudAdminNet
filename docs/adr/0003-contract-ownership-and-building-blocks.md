@@ -10,22 +10,26 @@
 | API Request / Response DTO | `{Context}.Application/Features/{UseCase}/` | 与使用该 DTO 的 Command/Query/Handler 同目录，语义化命名（如 `CreateUserRequest`、`UserDetailResponse`），Controller 直接复用；`Api` 只放 Controller 与 MVC 装配 |
 | 跨上下文同步消息（Command/Query record） | **处理方（Provider）** `{Context}.Contracts/`（或 `Messages/` 子目录） | 仅放纯数据 record，实现 `Mediator.ICommand`/`ICommand<TResult>`/`IQuery<TResult>`；Handler 在处理方 `Application` |
 | 集成事件（Integration Event） | **发布方（Publisher）** `{Context}.Contracts/IntegrationEvents/` | 实现 `IIntegrationEvent`（L0 `Messaging.Abstractions`）+ `Mediator.INotification`；命名 `XxxIntegratedEvent` 或团队统一后缀（不与上下文内部 `...Event` 领域事件混淆） |
-| 跨上下文 SPI 接口 | **契约消费/定义方** `Contracts`（如 `IAiToolActionExecutor`、`IAiToolSource` 放 `AiGovernance.Contracts`，`IAiToolInvoker` 放 `AiOrchestration.Contracts`） | 接口与实现类均须 `public`；方法参数/返回值只用原始类型、L0 技术 DTO 或本 `Contracts` 纯 DTO，禁止出现 `Domain` 实体、仓储接口或 FreeSql 类型 |
+| 跨上下文 SPI 接口 | 上下文专属 SPI 放定义/提供方 `Contracts`（如 `IResourceAccessEvaluator` 放 `Identity.Contracts`）；**通用 AI 工具 SPI 闭包放 L0 `MudAdmin.Platform.Abstractions.AiTooling`**（见下） | 接口与实现类均须 `public`；方法参数/返回值只用原始类型、L0 技术 DTO 或本 `Contracts` 纯 DTO，禁止出现 `Domain` 实体、仓储接口或 FreeSql 类型 |
+
+**跨上下文只读契约**：所有跨上下文读数据走提供方 `Contracts` 的只读 `Query` 或只读 SPI，签名以**批量**为默认形态（`IReadOnlyCollection<TId>` → 字典/列表，或过滤条件 → 分页结果），由提供方在其 `Infrastructure` 内应用自身 DataScope 与资源权限；调用方不得逐条循环调用（N+1）也不得同库 Join/子查询提供方表。列表页需要按跨上下文权限过滤时使用提供方的 `GetAuthorizedResourceIdsQuery` 或本地投影副本。
+
+**AI 工具 SPI 中立化（解除业务上下文对 `AiGovernance` 的编译期耦合）**：所有业务上下文（`Documents`/`Platform`/`Workflow`/`AiKnowledge`）只需实现并注册工具源/动作执行器，**不得引用任何 AI 上下文的 `Contracts`**。承载工具 SPI 的接口与闭包 DTO 全部定义在 L0 `MudAdmin.Platform.Abstractions.AiTooling` 命名空间（`MudAdmin.Platform.Abstractions` 程序集，零业务实体、零 Mediator）：`IAiToolSource`、`IAiToolActionExecutor`、`AiToolSourceContext`、`AiToolFunction`、`AiToolDescriptor`、`AiTurnToolScope`、`AiSubAgentCallContext`、`IAiSubAgentInvoker`、`AiToolProposalState`、`AiPublishedAgent`、`AiAgentSkillsConfig`、`AiAgentKnowledgeConfig`、`AiRetrievalModes`、`AiAgenticDepths` 及工具授权校验所需标记特性/权限校验端口。`AiGovernance.Contracts` 只保留治理侧跨上下文消息与事件（`ReserveAiQuotaCommand`、`RecordAiUsageCommand`、`IAiToolGrantProvider`、`IAiAgentRuntimeReader`、`IAiMcpServerDirectory`、`AgentPublishedIntegrationEvent` 等），不再承载工具 SPI 闭包。
 
 **唯一跨上下文 ProjectReference 规则**：L2 的任何项目若要引用另一个上下文，**只允许 `ProjectReference` 对方的 `{Context}.Contracts`**（例如 `AiOrchestration.Application` → `AiGovernance.Contracts`），禁止引用对方的 `Domain`、`Application`、`Infrastructure`、`Api`、`Jobs`。`Domain` 项目本身不引用其他上下文任何项目。
 
 **Contracts 依赖 DAG（禁止环，由 ArchTests 拓扑排序校验）**：
 
-- `AiGovernance.Contracts`：不引用任何其他上下文 `Contracts`（工具 SPI 基接口与**工具 SPI 闭包 DTO** 放这里：`IAiToolSource`、`AiToolSourceContext`、`AiToolFunction`、`AiToolDescriptor`、`AiTurnToolScope`、`AiSubAgentCallContext`、`IAiSubAgentInvoker`、`AiToolProposalState`、`AiPublishedAgent`、`AiAgentSkillsConfig`、`AiAgentKnowledgeConfig`、`AiRetrievalModes`、`AiAgenticDepths`——它们被 `IAiToolSource` 签名直接引用，必须与接口同程序集；`AiOrchestration.Application` 直接消费这些 DTO/接口）。
+- `AiGovernance.Contracts`：不引用任何其他上下文 `Contracts`（仅治理侧消息、事件、治理只读 SPI：配额预留/试算、用量记录、Agent 运行快照读取、MCP 目录）。
 - `Platform.Contracts`：不引用其他上下文 `Contracts`。
 - `Workflow.Contracts`：不引用其他上下文 `Contracts`。
-- `Documents.Contracts`：不引用其他上下文 `Contracts`（跨上下文文档查询若需其他契约则放 L0 纯 DTO 或避免反向边）。
+- `Documents.Contracts`：不引用其他上下文 `Contracts`。
 - `Identity.Contracts → Platform.Contracts`（读取 `sys_config` 参数类查询，如初始密码）。
-- `AiKnowledge.Contracts → AiGovernance.Contracts, Platform.Contracts`（配额/用量与技术工具 SPI 引用；知识文件元数据/OSS 配置只读查询经 Platform.Contracts）。
-- `AiOrchestration.Contracts → AiGovernance.Contracts, AiKnowledge.Contracts`（编排中技能快照、知识库检索契约引用）。
+- `AiKnowledge.Contracts → Platform.Contracts`（知识文件元数据/OSS 配置只读查询经 Platform.Contracts；工具 SPI 在 L0，不再引 `AiGovernance.Contracts`）。
+- `AiOrchestration.Contracts → AiGovernance.Contracts, AiKnowledge.Contracts`（配额/用量命令、知识库检索契约；工具 SPI 引用 L0）。
 - `AiConversation.Contracts → AiGovernance.Contracts, AiOrchestration.Contracts, AiKnowledge.Contracts`（对话调工具目录/模型治理/知识检索契约）。
 
-**Application / Infrastructure / Api / Jobs 级跨上下文引用边**同样纳入 `ContextDependencyGraphArchitectureTests` 白名单（只能指向对方 `*.Contracts`，未登记边即红）。必含边：`Documents/Platform/Workflow/AiKnowledge/AiGovernance.Application → AiGovernance.Contracts`（前四者实现 `IAiToolSource`/`IAiToolActionExecutor` 并 `TryAddEnumerable` 注册；AiGovernance 为提供方自身）；`AiOrchestration.Application → Workflow.Contracts`（审批节点同步 `StartProcessCommand` 与订阅 `TaskCompletedIntegrationEvent`）；`AiKnowledge.Application → Platform.Contracts`（文件元数据/OSS 配置只读查询）。所有消息 record/集成事件必须定义在**提供方** `Contracts`，消费方 `Application` 仅引用对方 `Contracts`。
+**Application / Infrastructure / Api / Jobs 级跨上下文引用边**同样纳入 `ContextDependencyGraphArchitectureTests` 白名单（只能指向对方 `*.Contracts`，未登记边即红）。必含边：`AiOrchestration.Application → Workflow.Contracts`（审批节点同步 `StartProcessCommand` 与订阅 `TaskCompletedIntegrationEvent`）；`AiKnowledge.Application → Platform.Contracts`（文件元数据/OSS 配置只读查询）；`AiConversation.Application → AiGovernance.Contracts, AiOrchestration.Contracts, AiKnowledge.Contracts`。**`Documents`/`Platform`/`Workflow`/`AiKnowledge` 的 `Application` 不引用任何 AI 上下文 `Contracts`**（工具源/执行器只依赖 L0 `Platform.Abstractions.AiTooling`；授权校验经 L0 端口）。所有消息 record/集成事件必须定义在**提供方** `Contracts`，消费方 `Application` 仅引用对方 `Contracts`。
 
 - 运行时跨上下文调用不得引用对方 `Application` 里的本地 Command record——被跨上下文调用的消息 record 必须上移到提供方 `Contracts`。`Workflow` 启动审批需同步拿流程实例 ID 时，`AiOrchestration` 使用 `Workflow.Contracts` 的同步 `StartProcessCommand`（经 Mediator 在当前进程调用）；审批完成回调使用 `Workflow.Contracts` 的 `TaskCompletedIntegrationEvent`，由 `AiOrchestration` 订阅，**`Workflow` 绝不引用 `AiOrchestration.Contracts`**，保持单向 DAG。
 
@@ -44,7 +48,7 @@ L0 共 5 个项目，全部零业务实体、零业务枚举、零业务 DTO、�
 | `MudAdmin.Cqrs` | `Logging/Validation/Compensation/Transaction` 管道行为、`INonTransactionalCommand`、`ICompensatingCommand`、管道标记 | 自定义 `ICommand`/`IQuery` 平行接口；引用 FreeSql |
 | `MudAdmin.Persistence.Abstractions` | `IUnitOfWork`（含 `Depth`/`IsRollbackOnly`）、`TransactionAbortedException`（`InnerException` 为业务根因）、`ITransactionState`（只读事务状态端口）、`ISchemaProvisioner`（数据库/调度表 DDL 执行与探测，由 L1 引擎实现）、ORM 无关实体映射契约 `IEntityMappingContributor`/`IEntityMappingContext`/`IEntityMappingBuilder<T>`/`IEntityPropertyBuilder`（L1 引擎实现 `IEntityMappingContext`，L2 `Infrastructure` 实现贡献者）、通用分页查询参数、纯 `Expression` 组合辅助（`PredicateCombinator` 等）、`ISeedDataAccess` 及 `MenuSeed`/`DictTypeSeed`/`DictDataSeed`/`ConfigSeed`/`ModuleSeedData`/`SeedIdRange`/`SeedBundle`/`IInstallSeedContributor` 等**纯 C# record 种子声明契约** | FreeSql NuGet 包、`ISelect<T>`、`IFreeSql`、`IAdo`、Quartz 包、`Microsoft.ML.Tokenizers` 包 |
 | `MudAdmin.Messaging.Abstractions` | `IIntegrationEvent` 标记、`IIntegrationEventTransport`、`IBroadcastBus`、`IPushSessionManager`（SSE 会话端口）、事务内 Outbox 入队端口 | 引用 RabbitMQ/Redis 客户端包、引用业务 DTO |
-| `MudAdmin.Platform.Abstractions` | 纯技术横切端口与**技术 DTO**（参数/返回值不得含任何上下文业务 VO/实体/枚举）：`ICurrentUserContext`（当前用户标识/部门标识/是否系统管理员等原始类型属性）；`ICache`/`IAtomicScript`（Lua 原子脚本）/`IDistributedLock`/`IRateLimiter`；`IObjectStorage`；`IDocumentTextExtractor`/`IDocumentOcrEngine`/`IDocumentLayoutAnalyzer`/`IPdfGenerator`/`IPrintRenderer`/`IExcelReader`/`IExcelWriter`/`IRemoteFileParser`；`ISmsSender`/`IEmailSender`/`IPushSender`；`ITranslationService`/`ITranslationProvider` 及抽象基类/公共记录（`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationIds`/`TranslationCacheOptions`，`TypeKey` 字符串分发）；`IIoTBrokerClient`/`IIpRegionSearcher`；`IJobScheduler` 与 **Quartz-free 任务契约**：`[JobExecutor]`、`MudAdminJobBase`（`ExecuteAsync(JobRunContext, ct)`）、`JobRunContext`、`JobExecutionResult`、`IJobRetryPolicy`、`IJobLogWriter`、上下文键常量、`StaticSharding`（L1 `Scheduling.Quartz` 提供 `QuartzJobAdapter : IJob` 适配，L2 `Jobs` 不引 Quartz）；AI 技术 `IVectorStore`/`IEmbeddingProvider`/`IAiModelRegistry`（模型连接配置技术 DTO）/`ITokenCounter`/`IAiReplyJsonExtractor`/`ICodeSandbox`/`IWebSearchProvider`/`IMcpProbePort`（原始传输/URL/headers/超时参数，返回 L0 技术探针 DTO）/`IGuardedAiFunctionFactory`（返回 `Microsoft.Extensions.AI.AIFunction`）；问题文本匹配正则模式常量（`QuestionTextPatterns` 纯模式串，供 AiKnowledge 分块与 AiConversation 推荐共用）；出站安全策略校验器 `OutboundPolicyGuard`（纯白名单/公网校验逻辑 + 纯技术 Options 注入，所有业务出站白名单唯一入口） | 业务 DTO 如 `SysAiMcpServerProbeVo`（由 AiGovernance Application 把 L0 技术探针 DTO 映射成它）、`DataScope` 业务规则实体、业务上下文仓储接口、资源授权实体 `ResourceGrant` |
+| `MudAdmin.Platform.Abstractions` | 纯技术横切端口与**技术 DTO**（参数/返回值不得含任何上下文业务 VO/实体/枚举）：`ICurrentUserContext`（当前用户标识/部门标识/是否系统管理员等原始类型属性）；`ICache`/`IAtomicScript`（Lua 原子脚本）/`IDistributedLock`/`IRateLimiter`；`IObjectStorage`；`IDocumentTextExtractor`/`IDocumentOcrEngine`/`IDocumentLayoutAnalyzer`/`IPdfGenerator`/`IPrintRenderer`/`IExcelReader`/`IExcelWriter`/`IRemoteFileParser`；`ISmsSender`/`IEmailSender`/`IPushSender`；`ITranslationService`/`ITranslationProvider` 及抽象基类/公共记录（`TranslationProviderBase`/`IdLookupTranslationProvider`/`TranslationIds`/`TranslationCacheOptions`，`TypeKey` 字符串分发）；`IIoTBrokerClient`/`IIpRegionSearcher`；`IJobScheduler` 与 **Quartz-free 任务契约**：`[JobExecutor]`、`MudAdminJobBase`（`ExecuteAsync(JobRunContext, ct)`）、`JobRunContext`、`JobExecutionResult`、`IJobRetryPolicy`、`IJobLogWriter`、上下文键常量、`StaticSharding`（L1 `Scheduling.Quartz` 提供 `QuartzJobAdapter : IJob` 适配，L2 `Jobs` 不引 Quartz）；AI 技术端口 `IVectorStore`/`IEmbeddingProvider`/`IAiModelRegistry`/`ITokenCounter`/`IAiReplyJsonExtractor`/`ICodeSandbox`/`IWebSearchProvider`/`IMcpProbePort`/`IGuardedAiFunctionFactory`（返回 `Microsoft.Extensions.AI.AIFunction`）；**AI 工具 SPI 闭包（`AiTooling` 命名空间）**：`IAiToolSource`、`IAiToolActionExecutor`、`AiToolSourceContext`、`AiToolFunction`、`AiToolDescriptor`、`AiTurnToolScope`、`AiSubAgentCallContext`、`IAiSubAgentInvoker`、`AiToolProposalState`、`AiPublishedAgent`、`AiAgentSkillsConfig`、`AiAgentKnowledgeConfig`、`AiRetrievalModes`、`AiAgenticDepths`、`[RequireAiToolActionPermission]` 标记；**出站 HTTP 端口**：`IOutboundHttpClient`（`SendAsync(OutboundHttpRequest, ct)`）、`IOutboundHttpMessageHandlerFactory`（为 SDK 类 L1 适配器提供统一策略 handler）及纯 DTO；**引擎/Hosting 绑定端口**：`IDataScopeRuleProvider`（返回纯技术 DataScope 条件 DTO，由 `Identity.Infrastructure` 实现并注入 L1 引擎）、`IPermissionChecker`、`IAiToolActionPermissionChecker`、`IClientPolicyProvider`、`ISensitiveTermFilter`、`IOperLogDispatcher`、`IInstallStateProvider`；问题文本匹配正则模式常量（`QuestionTextPatterns` 纯模式串，供 AiKnowledge 分块与 AiConversation 推荐共用）；出站安全策略校验器 `OutboundPolicyGuard`（纯白名单/公网校验逻辑 + 纯技术 Options 注入，所有业务出站白名单唯一入口） | 业务 DTO 如 `SysAiMcpServerProbeVo`（由 AiGovernance Application 把 L0 技术探针 DTO 映射成它）、`DataScope` 业务规则实体、业务上下文仓储接口、资源授权实体 `ResourceGrant`、任何上下文 `Domain` 类型；HTTP 客户端实现/策略配置（属 L1 `Http.Outbound`） |
 
 > **L0 包白名单（逐项目常量登记，由 `BuildingBlocksBoundaryArchitectureTests` 断言精确相等，新增须走评审改常量与 `Directory.Packages.props`）**：
 > - `MudAdmin.SharedKernel`：`Mediator.Abstractions`（含 `[CalendarDate]`/`[Sensitive]`/`[Translation]`/`[SkipInbox]` 标记特性、`AggregateEventRegistry`/`AggregateEvents`/`IAggregateRoot`/`IDomainEvent`）。
@@ -53,7 +57,25 @@ L0 共 5 个项目，全部零业务实体、零业务枚举、零业务 DTO、�
 > - `MudAdmin.Messaging.Abstractions`：`Mediator.Abstractions`、`Microsoft.Extensions.DependencyInjection.Abstractions`（如需）。
 > - `MudAdmin.Platform.Abstractions`：`Microsoft.Extensions.AI.Abstractions`、`Microsoft.Extensions.DependencyInjection.Abstractions`、`Microsoft.Extensions.Logging.Abstractions`、`Microsoft.Extensions.Options`（Options 绑定所需时）。
 >
-> **CPM 依赖**：`backend/Directory.Packages.props` 须补登 `Microsoft.Extensions.AI.Abstractions`（与 `Microsoft.Extensions.AI` 同版本，按 TFM 条件组 net10.0=10.11.1 / net11.0=11.0.1 登记），否则 CPM 下直接 `PackageReference` 会还原失败。
+> **CPM 依赖**：`backend/Directory.Packages.props` 须补登 `Microsoft.Extensions.AI.Abstractions`（与 `Microsoft.Extensions.AI` 同版本，按 TFM 条件组 net10.0=10.11.1 / net11.0=11.0.1 登记）及 `Microsoft.Extensions.Http.Resilience`（仅 L1 `Http.Outbound` 引），否则 CPM 下直接 `PackageReference` 会还原失败。
+
+### 2.1 全层包白名单（机器可验，逐项目精确相等）
+
+`backend/tests/MudAdmin.Architecture.Tests/LayerPackageWhitelist.json` 登记每个生产 csproj 允许直接引用的 `PackageReference` 集合；`LayerPackageArchitectureTests` 解析全部 csproj 断言实际集合与登记集合**精确相等**（多/少均红），并校验传递程序集名不出现禁止包。新增依赖必须同次改 JSON 白名单并评审。
+
+| 层 / 项目 | 允许直接引用的包 | 明确禁止 |
+|---|---|---|
+| L0 五项目 | 仅上节逐项目白名单（`Mediator.Abstractions`、`Microsoft.Extensions.AI.Abstractions`、`Microsoft.Extensions.*.Abstractions`、`Microsoft.Extensions.Options`） | 一切 ORM/HTTP 实现/Web 框架/模型 SDK |
+| L1 各适配器 | 每适配器自有的技术包逐项登记（`Persistence.FreeSql`：FreeSql 及各数据库 Provider；`Caching.Redis`：StackExchange.Redis；`Messaging`：RabbitMQ 客户端；`Storage`：S3/AWS SDK；`DocumentProcessing`：PDF/Excel 库；`DocumentProcessing.Ocr`：`Sdcb.SimdPaddleOCR` + 9 个 `Models.*` + SkiaSharp；`Scheduling.Quartz`：Quartz；`Ai.Providers`：`OpenAI`、`Npgsql`（PgVector）、Qdrant/HTTP 客户端、`Microsoft.Extensions.Http`（仅经 `IOutboundHttpMessageHandlerFactory`）；`Ai.Tooling`：`Microsoft.Extensions.AI`；`Http.Outbound`：`Microsoft.Extensions.Http`、`Microsoft.Extensions.Http.Resilience`；`Seeding`：无；`Translation`/`Integration`/`Notifications`：各自协议客户端） | 任何 `Contexts.*`/`Hosts.*`；L1 间 `ProjectReference` |
+| L2 `Domain` | 无直接第三方包 | 全部第三方包 |
+| L2 `Contracts` | 无直接第三方包 | 全部第三方包 |
+| L2 `Application` | `Mediator.Abstractions`、`FluentValidation`、`Microsoft.Extensions.DependencyInjection.Abstractions`、`Microsoft.Extensions.Logging.Abstractions`、`Microsoft.Extensions.Options`、`Microsoft.Extensions.AI.Abstractions` | FreeSql、`Microsoft.Extensions.Http`/`.Resilience`、`Npgsql`、`Microsoft.Extensions.AI` 实现包、任何 SDK/客户端 |
+| L2 `Infrastructure` | Application 白名单 + `FreeSql`（或 `Dapper`）+ **按上下文登记的专属包**：仅 `Identity.Infrastructure` 允许 `BCrypt.Net-Next`、`System.IdentityModel.Tokens.Jwt`、`Microsoft.IdentityModel.Tokens`、`SkiaSharp`（验证码绘图） | `Microsoft.Extensions.Http`/`.Resilience`、`Npgsql`（PgVector 客户端归 L1 `Ai.Providers`）、`Microsoft.Extensions.AI`、`OpenAI`、Qdrant/S3/MQTT/邮件等客户端、EF Core |
+| L2 `Api` | 仅 `Microsoft.AspNetCore.App` FrameworkReference | 一切 `PackageReference`（SDK 属性 `FrameworkReference` 之外） |
+| L2 `Jobs` | 仅 L0（经 `Application` 传递） | Quartz、任何 L1/包 |
+| L3 `Hosting`/`Install`/宿主 | 按现有引用 + `Microsoft.Extensions.Http` 由 L1 提供不直接引；宿主仅 `ProjectReference` 与 `Microsoft.AspNetCore.App` | 直接引 `Contexts.*` 的 `Hosting`/`Install`；宿主引 L1 之外的技术包需逐项登记 |
+
+- 各上下文跨上下文只读查询与 SPI（如资源授权、数据字典批量名称查询）使用 `Contracts` 纯 DTO，不新增第三方包依赖；跨上下文读禁止 Join/视图（`ContextDataOwnershipArchitectureTests` 按 `IEntityMappingContributor` 归属建立表→上下文注册表，扫描各上下文 `Infrastructure` 中原始 SQL 表名与实体类型，出现非本上下文表即红，仅放行 L1 引擎 Outbox/Inbox 表）。
 
 > 上下文自身的仓储接口 `I{Aggregate}Repository` 与单用例读端口 `I{UseCase}Reader` 是**本上下文内部端口**，放在 `{Context}.Application`（`Features/{UseCase}` 或 `Ports/`），不进 L0，也不进 `Contracts`（跨上下文读数据优先用 `{Context}.Contracts` 的 `Query` record）。
 
@@ -82,7 +104,9 @@ L0 共 5 个项目，全部零业务实体、零业务枚举、零业务 DTO、�
 ## 门禁
 
 - `BuildingBlocksBoundaryArchitectureTests`：L0 五个程序集不得引用任何 `Contexts.*`、`SharedInfra.*`、FreeSql、Quartz、AspNetCore.Mvc；包白名单精确相等。
-- `ContextDependencyGraphArchitectureTests`：`Contracts` 不得引用 `Domain`/`Application`/`Infrastructure`、不得含 FreeSql；跨上下文 `Contracts` 引用图无环且命中白名单；跨上下文类型引用扫描确保 L2 只触达对方 `.Contracts` 命名空间/程序集。
+- `LayerPackageArchitectureTests`：全部生产 csproj 直接包引用与 `LayerPackageWhitelist.json` 精确相等；L2 源码/程序集零 `Microsoft.Extensions.Http`/`.Resilience`/`Npgsql`/`Microsoft.Extensions.AI` 实现包/`new HttpClient`。
+- `ContextDependencyGraphArchitectureTests`：`Contracts` 不得引用 `Domain`/`Application`/`Infrastructure`、不得含 FreeSql；跨上下文 `Contracts` 引用图无环且命中白名单；跨上下文类型引用扫描确保 L2 只触达对方 `.Contracts` 命名空间/程序集；业务上下文对 AI 上下文 `Contracts` 的引用边为零（工具 SPI 只来自 L0 `Platform.Abstractions.AiTooling`）。
+- `ContextDataOwnershipArchitectureTests`：按实体映射归属生成表→上下文注册表，扫描各上下文原始 SQL 表名与 FreeSql 查询实体，禁止访问非本上下文表（L1 引擎表除外）；跨上下文只读契约签名必须以批量入参/分页返回形态登记白名单。
 - 迁移期间权限目录、种子菜单 `I18nKey` 与前端语言包同步（`MenuI18nSeedArchitectureTests`）规则全部保留。
 
 ## 关联

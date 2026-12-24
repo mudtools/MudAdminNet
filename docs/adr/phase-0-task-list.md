@@ -17,6 +17,11 @@
 - [ ] 在开始移动生产代码前，确认当前分支干净并在基线提交上打标签 `git tag v2-phase0-start`（作为重构起点回滚点）。
 - [ ] 在 `backend/AGENTS.md` 顶部加"2.0 重构期临时指引"：1.0 未迁移代码继续遵循 `backend/AGENTS.md` 与原 ArchTests；已迁入 `backend/src/` 的 2.0 代码遵循 `docs/adr` 与本清单规定；Phase 5 统一回写正式规则并移除该临时指引。
 - [ ] 建立迁移台账文件（可记录在阶段 PR 描述或专用跟踪表）：记录"1.0 文件/目录 → 2.0 新路径与命名空间"映射，供覆盖率基线映射（`test-coverage-map.json`）与缺陷双端同步核对使用。
+- [ ] 交付四项前置盘点产物（作为 Phase 1 输入，纳入基线标签提交）：
+  - `docs/adr/artifacts/package-whitelist-baseline.md` 或直接写入 `LayerPackageWhitelist.json` 初稿：逐一列出 1.0 现有 csproj 中不符合 2.0 包白名单的依赖与迁移归属（`Identity` 的 BCrypt/Jwt/Http.Resilience/SkiaSharp、`Workflow`/`AIKnowledge` 的 `Microsoft.Extensions.Http`/`Npgsql`、host `SkiaSharp` 等），明确迁往 L0 端口 / `Http.Outbound` / `Ai.Providers` / `Identity.Infrastructure` / 删除。
+  - `docs/adr/artifacts/outbox-inbox-job-inventory.md`：盘点现有 Outbox `Pending`/历史行的事件类型全名、`EventInbox` 现有 `Handler.FullName` 键、`sys_job` 中执行器名称（含 `aiAgentRun` 等）与 Quartz `JobDataMap` 键，产出 `LegacyEventTypeAliases.json`/`LegacyInboxHandlerAliases.json`/`JobExecutorAliases.json` 初稿与 `tools/OutboxDrain` 最小实现。
+  - `CommandTransactionInventory.json` 初稿：扫描全部 `ICommand` Handler 并人工归类 `Transactional`/`PureMemory`/`ExternalIo`（AI 流式对话、AgentRun、远程抓取、通知发送逐条列出）。
+  - Mediator 3.0.2 双 TFM 源生成验证记录：`net10.0`+`net11.0` 下 `options.Assemblies = [typeof(...), ...]` 编译期字面量生成注册，与 `MediatorAssemblyMarkers` 反射一致。
 - [ ] 明确重构窗口变更纪律：冻结非缺陷大需求或按切片锁定窗口；缺陷修复若触及已迁出到 2.0 的文件，必须在**同一提交**同步落到 2.0 对应位置并跑对应测试。
 
 ## 0.2 L0 骨架（5 个项目，无同名双份类型）
@@ -40,7 +45,7 @@
   - **不在 Phase 0 提前全量造 OCR/向量/打印/IoT 等未验证端口**；`IDocumentTextExtractor`/`IVectorStore` 等其余 L0 端口随 Phase 2/2.x 实际迁移到对应能力时按需补充。
   - 所有 L0 端口参数/返回值只用原始类型或 L0 技术 DTO，不出现业务 VO/实体。
 - [ ] 全部 5 个 L0 csproj 纳入 `backend/MudAdmin.slnx`；确认 L0 内部 ProjectReference 符合 ADR-0000 §一 DAG（`Cqrs` → `SharedKernel`、`Persistence.Abstractions` → `SharedKernel` 等；`SharedKernel` 不反向引用新 4 项目）。
-- [ ] L0 包白名单按 ADR-0003 §2 逐项目写进 `BuildingBlocksBoundaryArchitectureTests` 常量（Phase 0 实际仅需 `Mediator.Abstractions` + `Microsoft.Extensions.DependencyInjection.Abstractions`/`Microsoft.Extensions.Logging.Abstractions`）；若 0.2 阶段就使用 `Microsoft.Extensions.AI.Abstractions`，先在 `backend/Directory.Packages.props` 按 TFM 补登 `PackageVersion`（与 `Microsoft.Extensions.AI` 同版本 10.11.1 / 11.0.1）。
+- [ ] L0 包白名单按 ADR-0003 §2 逐项目写进 `BuildingBlocksBoundaryArchitectureTests` 常量（Phase 0 实际仅需 `Mediator.Abstractions` + `Microsoft.Extensions.DependencyInjection.Abstractions`/`Microsoft.Extensions.Logging.Abstractions`）；`LayerPackageWhitelist.json` 至少登记 Phase 0 新建的 9 个生产工程（4 个新 L0 + 5 个样板）并由 `LayerPackageArchitectureTests` 精确相等断言；若 0.2 阶段就使用 `Microsoft.Extensions.AI.Abstractions`，先在 `backend/Directory.Packages.props` 按 TFM 补登 `PackageVersion`（与 `Microsoft.Extensions.AI` 同版本 10.11.1 / 11.0.1）。
 
 ## 0.3 Identity 样板上下文（五项目 + 真实运行时验证，不改 1.0 生产主装配）
 
@@ -78,7 +83,8 @@
   - 样板 `Api` 不引 `Infrastructure`；样板 `Contracts` 不引 `Domain`/`Application`/`Infrastructure`；
   - L2 项目不 `ProjectReference` 任何 `MudAdmin.SharedInfra.*`；上下文跨引用只许对方 `*.Contracts`；
   - 新 csproj `AssemblyName == RootNamespace` 且 `MudAdmin.` 前缀；
-  - 样板测试宿主/后续宿主组合类源码中 `options.Assemblies` 为 `typeof(...)` 编译期字面量集合、同时含 `Application` 与 `Contracts` 标记且与公开 `MediatorAssemblyMarkers` 反射值一致（附负向夹具：传静态字段/漏列 Contracts/列入 Jobs 均判红）。
+  - 样板测试宿主/后续宿主组合类源码中 `options.Assemblies` 为 `typeof(...)` 编译期字面量集合、同时含 `Application` 与 `Contracts` 标记且与公开 `MediatorAssemblyMarkers` 反射值一致（附负向夹具：传静态字段/漏列 Contracts/列入 Jobs 均判红）；
+  - Phase 0 新工程 csproj 直接包引用命中 `LayerPackageWhitelist.json` 且无 `Microsoft.Extensions.Http`/`Npgsql`/`new HttpClient`；`ContextDataOwnershipArchitectureTests` 以样板 `Identity` 为最小样本（负向夹具：在 `Identity.Infrastructure` 原始 SQL 中写入非本上下文表名判红）。
 - [ ] 实现**带棘轮机制的豁免清单测试**（`MigrationExemptions.json` + 加载器放新测试工程）：单测覆盖「过期 Phase 报错」「豁免条数超上限报错」「死豁免报错」「非精确通配豁免报错」；Phase 0 新代码豁免条数应为 **0**。
 - [ ] **改写旧 `DirectoryLayoutArchitectureTests`**：允许 `backend/src/{BuildingBlocks,SharedInfrastructure,Contexts,Hosts}` 目录下的新 csproj 与源文件，同时保留禁止旧式平铺 `backend/src/MudAdmin.*` 路径断言；跑一次 `MudAdmin.ArchTests` 确认 `BrandNamingArchitectureTests`、`InstallSeedingBoundaryTests` 等全部通过。
 - [ ] **确认 1.0 旧 ArchTests 处理策略（不整体暂停/归档）**：原 `MudAdmin.ArchTests` 全部保留运行；针对 1.0 规则与 2.0 新规则冲突的条目（如 Application 禁止 `IQueryHandler`），核实旧规则是否按特定程序集名扫描——若是则天然只作用于旧程序集；若旧规则按全仓文件扫描命中新文件，则把旧规则扫描范围收窄为 1.0 目录/程序集（与 ADR-0005 §2 一致），并在执行记录中列出改动门禁名称与原因。列出后续 Phase 1~2 需同步处理的受影响门禁清单（`EventOwnershipArchitectureTests` 共享 `MediatorAssemblyMarkers`、`PermissionCatalogTests` 共享 `ApiApplicationParts`、`ConfigConsumptionArchitectureTests.RawReadWhitelist` 路径、`SchedulingConfigArchitectureTests`、`CasUpdateFieldCoverageArchitectureTests` 等）。
@@ -94,15 +100,16 @@
   - 必含用例：创建用户并查询详情（Handler/端口/映射通）、校验失败（Validation 在 Transaction 前拦截且无脏数据）、唯一约束冲突回滚、禁用用户产生领域事件并在根事务 Commit 前写入 Outbox（断言提交前同事务可查、提交后记录可派发且重复消费被 Inbox 去重）、模拟内层异常回滚后无部分数据残留。
 - [ ] 运行 1.0 旧架构门禁与契约测试确认未被破坏：
   `dotnet test backend/tests/MudAdmin.ArchTests`（及 `dotnet test backend/tests/MudAdmin.ContractTests`，或完整执行 `./tools/gate.ps1` Fast 离线门禁确认 1.0 全量无回归）。
-- [ ] 输出 Phase 0 结项说明（PR 描述或阶段记录）：完成了什么、遗留什么（业务 `Options`/`Constants` 尚未剥离属计划内 Phase 1 工作）、`MigrationExemptions.json` 基线条数、Phase 1 的输入清单。
+- [ ] 输出 Phase 0 结项说明（PR 描述或阶段记录）：完成了什么、遗留什么（业务 `Options`/`Constants` 尚未剥离属计划内 Phase 1 工作）、`MigrationExemptions.json` 基线条数、Phase 1 的输入清单（含 §0.1 四项前置盘点产物与四项 PoC 验证结论）、`OutboxDrain`/别名清单路径。
 - [ ] 回滚演练核对：确认通过 `git checkout v2-phase0-start` 或还原本 Phase 独立提交即可完整回到 1.0 结构（含 `SharedKernel` 原路径），无跨库不可逆变更。
 
 ## 依赖与顺序
 
-0.1（冻结 ADR-0000~0007 + 打 tag + 临时指引）→ 0.2（`SharedKernel` 原地移动 + 4 个 L0 骨架项目，先完成全解决方案 csproj 引用修复编译）→ 0.3（Identity 五项目 + 独立测试组合根真实运行时集成）→ 0.4（`MudAdmin.Architecture.Tests` 与旧门禁作用域核对）→ 0.5（门禁/集成测试/全量 Fast 门禁验收与回滚核对）。
+0.1（冻结 ADR-0000~0007 + 打 tag + 临时指引 + 四项盘点/PoC）→ 0.2（`SharedKernel` 原地移动 + 4 个 L0 骨架项目，先完成全解决方案 csproj 引用修复编译）→ 0.3（Identity 五项目 + 独立测试组合根真实运行时集成）→ 0.4（`MudAdmin.Architecture.Tests` 与旧门禁作用域核对）→ 0.5（门禁/集成测试/全量 Fast 门禁验收与回滚核对，按 ADR-0000 §十三判据打 `v2-phase0-done`）。
 
 ## 与后续 Phase 的衔接边界（防重叠）
 
-- **Phase 1**：`SharedKernel` 业务项按目录清单剥离到上下文/对应 L1；剥离 `Infrastructure.Abstractions` 的 FreeSql/Quartz/Tokenizers 包；抽取 L1 `MudAdmin.SharedInfra.Persistence.FreeSql` 共享持久化引擎（单根 `IFreeSql`、UoW、Outbox/Inbox、DataScope、映射聚合注册）并**让 1.0 现有宿主切换运行该引擎，用 1.0 全部测试与旧 ArchTests 回归验证**；完成 `FreeSqlUnitOfWork` rollback-only 改造及嵌套假提交专项测试；Phase 0 的 UoW 桥接适配器在此替换为正式 L0 引擎调用。
-- **Phase 2 / 2.x**：非 AI / AI 上下文首次迁移时**当步完成** `Features` 纵向切片、QueryHandler 上移 `Application` + Reader 落 `Infrastructure`、契约入 `Contracts`、Controller 从宿主迁入 `Context.Api` 并接入对应真实宿主装配矩阵与 Mediator `options.Assemblies`——不把 Query 上移/纵向切片主体推迟到 Phase 3。
-- **Phase 3**：清理 `ITransactionalCommand` 旧标记接口与残留引用（先用 Roslyn 精确盘点未标旧标记的命令，补齐 `INonTransactionalCommand` 白名单）、删除过渡桥接代码与已清空的 `Api.Contracts`/`Infrastructure.Abstractions` 等旧程序集残余。
+- **Phase 1**：`SharedKernel` 业务项按目录清单剥离到上下文/对应 L1；剥离 `Infrastructure.Abstractions` 的 FreeSql/Quartz/Tokenizers 包；抽取 L1 `MudAdmin.SharedInfra.Persistence.FreeSql` 共享持久化引擎（单根 `IFreeSql`、Scoped DispatchProxy 代理、UoW、Outbox/Inbox 稳定键与别名表、DataScope 端口、映射聚合注册）并**让 1.0 现有宿主切换运行该引擎，用 1.0 全部测试与旧 ArchTests 回归验证**；完成 `FreeSqlUnitOfWork` rollback-only 改造、同 Scope 并发守卫 `ConcurrentUowUsageException` 与嵌套假提交专项测试；Phase 0 的 UoW 桥接适配器在此替换为正式 L0 引擎调用；`ExceptionResponseMapper` 新增异常映射随宿主装配同步。
+- **Phase 2a / 2b**：非 AI 上下文首次迁移时**当步完成** `Features` 纵向切片、QueryHandler 上移 `Application` + Reader 落 `Infrastructure`、契约入 `Contracts`、Controller 从宿主迁入 `Context.Api`、61 个非 Controller 文件按 ADR-0000 §九 归位、对应 L1 适配器（含 `Http.Outbound`）建立并接入真实宿主装配矩阵与 Mediator `options.Assemblies`；`Demo` 删除；不把 Query 上移/纵向切片主体推迟到 Phase 3。
+- **Phase 2.x**：按 ADR-0007 七步推进，工具 SPI 闭包统一落 L0 `Platform.Abstractions.AiTooling`，业务上下文不引 AI 上下文 `Contracts`；每步跑 `HostClosureArchitectureTests` 与真实宿主 `ValidateOnBuild`。
+- **Phase 3**：清理 `ITransactionalCommand` 旧标记接口与残留引用（以 `CommandTransactionInventory.json` 对账，补齐 `INonTransactionalCommand` 白名单）、删除过渡桥接代码与已清空的 `Api.Contracts`/`Infrastructure.Abstractions` 等旧程序集残余。

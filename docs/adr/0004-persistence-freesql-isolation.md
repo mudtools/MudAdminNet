@@ -27,10 +27,13 @@ FreeSql（`using FreeSql`、`ISelect<T>`、`IFreeSql`、`IAdo`、FreeSql 扩展�
 
 由 L3 宿主调用 `services.AddSharedFreeSqlPersistence(configuration, options)` 统一装配，L1 引擎程序集包含：
 
-- `FreeSqlConfigurator`（多方言 Provider 配置、根 `IFreeSql` Singleton 注册）+ Scoped `IFreeSql` 代理注册（把根 `IFreeSql` 调用代理到当前 `UnitOfWorkManager` 的活动事务连接）。
-- `UnitOfWorkManager`（FreeSql 官方环境事务管理器，基于 AsyncLocal）+ `FreeSqlUnitOfWork`（实现 L0 `MudAdmin.Persistence.Abstractions.IUnitOfWork`，含 ADR-0002 §6 的事务保留/根终结 rollback-only 语义、`TransactionAbortedException` 与 `Propagation.Required` 加入外层 UoW 语义）+ `FreeSqlTransactionState`（实现 L0 `ITransactionState`）。
-- `AggregateEventRegistry` 留在 L0 `SharedKernel.Domain`（与 `AggregateEvents`/`IAggregateRoot`/`IDomainEvent` 一起，引擎只消费不复制）；Outbox/Inbox 实体类与 FreeSql 映射（**只定义在 L1 引擎这一处，供全局共用，L0 只放纯接口端口**）：`DomainEventOutboxWriter`、`DomainEventOutboxRelay`（租约重试，仅 Api 开启）、`OutboxDispatcher`（提交后立即派发，`CancellationToken.None`）、`OutboxCleaner`、`EventInbox`、`IdempotentNotificationPublisher`。
-- `ApplyDataPermissionAsync` / DataScope 查询扩展、软删除/全局过滤配置、`OrderByMapper` 排序白名单、显式 CAS 扩展（依赖的数据权限用户上下文信息从 L0 技术上下文端口 `ICurrentUserContext` 等获取，由 L3 桥接 HTTP/后台身份，不引用 `Application` 或 `Domain` 业务类型）。
+- `FreeSqlConfigurator`（多方言 Provider 配置、根 `IFreeSql` Singleton 注册）+ **Scoped `IFreeSql` 代理**：实现为 `DispatchProxy` 派生的 `ScopedFreeSqlProxy : DispatchProxy`，将 `IFreeSql` 全部接口成员转发到当前 `FreeSqlUnitOfWork` 绑定的连接级 `IFreeSql`（无环境事务时转发根实例）；`Ado` 一并转发使原生 SQL 落在同一连接/事务，`CodeFirst`/`Aop`/`GlobalFilter` 仅允许读取根实例配置；代理行为由 `ScopedFreeSqlProxyContractTests` 对照 `typeof(IFreeSql).GetMembers()` 逐成员覆盖断言（反射枚举全部公开成员 + SQLite 事务内读写冒烟），新增/升级 FreeSql 版本成员未实现即红。
+- `UnitOfWorkManager`（FreeSql 官方环境事务管理器，基于 AsyncLocal）+ `FreeSqlUnitOfWork`（实现 L0 `MudAdmin.Persistence.Abstractions.IUnitOfWork`，含 ADR-0002 §6 的事务保留/根终结 rollback-only 语义、同一 Scope 并发检测 `ConcurrentUowUsageException`、`TransactionAbortedException` 与 `Propagation.Required` 加入外层 UoW 语义）+ `FreeSqlTransactionState`（实现 L0 `ITransactionState`）。
+- `AggregateEventRegistry` 留在 L0 `SharedKernel.Domain`（与 `AggregateEvents`/`IAggregateRoot`/`IDomainEvent` 一起，引擎只消费不复制）；Outbox/Inbox 组件归属本引擎的 `Persistence/Outbox`、`Persistence/Inbox` 目录（**不拆独立 L1**，因其必须与业务写共享同一事务连接；对外仅暴露 L0 端口 `IOutboxWriter`/`IOutboxRelay` 相关契约），含：`DomainEventOutboxWriter`、`DomainEventOutboxSerializer`、`DomainEventOutboxRelay`、`OutboxDispatcher`、`OutboxCleaner`、`EventInbox`、`IdempotentNotificationPublisher` 与实体映射；引擎内任何非持久化职责（通知发送、业务查询）不得进入本程序集。
+- **Outbox 行模型与稳定标识**：`Outbox` 行含 `Id`/`EventId`/`EventType`（稳定逻辑键 `{Context}.{EventName}.v{SchemaVersion}`，由事件类型 `[EventType("...")]` 显式声明或按约定生成）/`Payload`（纯 JSON 文本，用 L0 `JsonDefaults`）/`SchemaVersion`/`OccurredAt`/`Status`（`Pending`/`Dispatched`/`DeadLetter`）/`Attempts`/`NextAttemptAt`/`LockedBy`/`LockedUntil`/`DeadLetterReason`。**禁止存 `AssemblyQualifiedName`**。反序列化按逻辑键查事件注册表；未注册键或超过重试上限转 `DeadLetter` 并触发告警，不无限重试；1.0 遗留行经 `LegacyEventTypeAliases`（引擎内只读映射）解析，切换前由 `tools/OutboxDrain` 断言受影响类型 `Pending=0`；死信经 `tools/OutboxReplay` 按行号人工重放。
+- **Inbox 去重键**：`EventInbox` 主键 = `{HandlerId}:{EventId}`（`HandlerId` 取消费者 `[InboxHandler("stable.id")]` 显式稳定键，全局唯一由 `InboxHandlerArchitectureTests` 断言），不再用 `Handler.FullName`；`IdempotentNotificationPublisher` 只对带 `[InboxHandler]` 或 `[SkipInbox]` 的消费者工作。1.0 历史 Inbox 行在 `Inbox:LegacyHandlerAliasUntil`（默认切换后 30 天）内按 `LegacyInboxHandlerAliases` 兼容查键，过期删除别名。
+- **Relay 角色与积压观测**：`DomainEventOutboxRelay` 是否为 HostedService 由配置 `Outbox:Relay:Mode` 决定：`Primary`（默认仅 `Api`，正常抢租约）/ `Failover`（Worker 启用，仅主节点租约过期时接管）/ `Disabled`（其余宿主默认）；租约抢占支持多实例互斥；启动期校验部署清单至少一个开启 Relay 的宿主且每种事件类型有消费者（ADR-0000 §五规则4）。指标经 `TelemetryNames`：`Outbox.Pending`、`Outbox.DeadLetter`、`Outbox.OldestPendingAgeSeconds`、`Outbox.RelayLease`；告警基线：Pending>100 持续 5 分钟 Warn、最老 Pending>10 分钟 Error、DeadLetter>0 立即告警；`OutboxCleaner` 仅清理已派发且超过保留期的行，不删 `DeadLetter`。运营 runbook 见 ADR-0000 §十一-7。
+- `ApplyDataPermissionAsync` / DataScope 查询扩展：**不内置业务权限规则**，通过 L0 `IDataScopeRuleProvider` 端口（由 `Identity.Infrastructure` 实现，按 `TableKey`/当前用户返回纯技术 `DataScopeCondition`：列名、允许值集合、逻辑组合）获取条件并叠加到查询；规则缓存随 `UserRoleChangedIntegrationEvent`/`DeptChangedIntegrationEvent` 失效；软删除/全局过滤配置、`OrderByMapper` 排序白名单、显式 CAS 扩展（依赖用户上下文信息从 L0 `ICurrentUserContext` 获取，由 L3 桥接 HTTP/后台身份，不引用 `Application` 或 `Domain` 业务类型）；资源授权单条/列表判定不进入 L1 引擎，统一经 `Identity.Contracts` 批量授权 Query/SPI。
 - `FreeSqlSeedDataAccess`（实现 L0 `ISeedDataAccess`）。
 - `ISchemaProvisioner` 实现：封装 `IFreeSql.CodeFirst` DDL/表探测能力，供 `Scheduling.Quartz` 的 `QuartzSchemaInitializer`、安装向导与启动映射同步通过 L0 接口调用，避免 L1 间互引或 `Scheduling.Quartz` 引用 FreeSql。
 - 实体映射聚合器：ORM 无关契约 `IEntityMappingContributor`/`IEntityMappingContext`/`IEntityMappingBuilder<T>` 定义在 L0 `Persistence.Abstractions`；L1 引擎提供 `FreeSqlEntityMappingContext : IEntityMappingContext`（把 DSL 落到 FreeSql Fluent 配置）并收集各上下文 `Infrastructure` 通过 `TryAddEnumerable` 注册的 `IEnumerable<IEntityMappingContributor>` + L1 自有 Outbox/Inbox 映射，调用一次 CodeFirst `SyncStructure`。各上下文 `Infrastructure/Persistence/EntityMappings.*.cs` 实现 `IEntityMappingContributor`（只依赖 L0，不引 L1）。
@@ -44,13 +47,16 @@ FreeSql（`using FreeSql`、`ISelect<T>`、`IFreeSql`、`IAdo`、FreeSql 扩展�
 2. 同次把 `IUnitOfWork`、`ITransactionState`、`ISeedDataAccess`、`IInstallSeedContributor` 等契约定稿 L0 并改 1.0 调用方引用（删除旧定义，见 ADR-0003 §3）。
 3. 旧 `Persistence.FreeSql` 裁剪为**过渡 legacy 适配器**：仅剩业务仓储/读模型/业务映射/1.0 QueryHandler，`ProjectReference` 临时引用 L1 引擎，注册入口 `AddPersistenceFreeSql` 委托 `AddSharedFreeSqlPersistence` 建根与 UoW，并把旧业务映射贡献者汇入同一聚合器；该"旧适配器 → L1 引擎"引用是**唯一登记在案的过渡例外**（`MigrationExemptions.json` 带 `ExpiryPhase`），Phase 2 每迁出一个上下文即拆走其仓储/读模型/映射，Phase 3 清空删除旧程序集。
 4. 同一进程内 2.0 新上下文与 1.0 并存时由同一根 `IFreeSql`/UoW/Outbox 保障事务与派发一致。
+5. 同次落地稳定标识与兼容开关：`[EventType]`/`[InboxHandler]` 约定与 `LegacyEventTypeAliases`/`LegacyInboxHandlerAliases` 读取；`DomainEventOutboxSerializer` 停写 `AssemblyQualifiedName`；`Outbox` 表补 `EventType`（逻辑键）/`SchemaVersion`/`DeadLetterReason` 等列（CodeFirst 引入，保持旧列可空兼容 1.0 读者窗口）；`IdempotentNotificationPublisher` 改用 `{HandlerId}:{EventId}` 键并保留别名窗读取；`tools/OutboxDrain`/`tools/OutboxReplay` 与 `TelemetryNames` 新指标就位。
+6. 落地 `ScopedFreeSqlProxyContractTests`（`IFreeSql` 全成员转发）、`OutboxSerializerContractTests`、`InboxHandlerArchitectureTests`、`OutboxRelayCoverageArchitectureTests` 与同 Scope 并发守卫测试；`Outbox:Relay:Mode` 配置替代硬编码 Api 独占，启动期校验部署清单至少一个 Relay。
+7. `IDataScopeRuleProvider` 在 1.0 侧以临时实现接入（从现有 `DataScope` 规则适配），Phase 2a 迁入 `Identity.Infrastructure`；DataScope 扩展改为只消费该端口条件。
 
 ## 3. 读侧规范
 
 - `Query` record 与 `QueryHandler` 在 `{Context}.Application/Features/{UseCase}/`；`QueryHandler` 只依赖 `I{UseCase}Reader` 端口与纯 DTO。
 - `I{UseCase}Reader` 接口在 `Application`（同用例目录或 `Application/Ports`），参数与返回类型为原始类型/纯 DTO/分页对象；`{UseCase}Reader` 类在 `{Context}.Infrastructure/Persistence/Queries/` 用 Scoped `IFreeSql`（或封装 Dapper 参数化 SQL）实现。
 - 读实现中可使用 `ISelect<T>` 做内联投影（不跨方法返回 `ISelect<T>`，不暴露给 Handler），并必须叠加适用的 `ApplyDataPermissionAsync`、全局过滤与 `OrderByMapper` 白名单（禁止把前端字符串直接当列名 `OrderBy`）。
-- 原生 SQL 只允许在 `Infrastructure` 读/仓储实现内，且读端口实现类受 Roslyn 语义门禁约束：禁止引用 `IAdo`、禁止调用 `IFreeSql.Insert/Update/Delete/ExecuteNonQuery/ExecuteAffrows` 等写 API，Dapper 仅允许 `Query*` 只读方法，字符串字面量 SQL 仅允许 `SELECT`/`WITH` 开头（详见 ADR-0005 §4.5 #10）；跨上下文表读取仍须优先走对方 `Contracts` 查询或经评审的只读投影（读视图只读，绝不写他上下文表）。
+- 原生 SQL 只允许在 `Infrastructure` 读/仓储实现内，且读端口实现类受 Roslyn 语义门禁约束：禁止引用 `IAdo`、禁止调用 `IFreeSql.Insert/Update/Delete/ExecuteNonQuery/ExecuteAffrows` 等写 API，Dapper 仅允许 `Query*` 只读方法，字符串字面量 SQL 仅允许 `SELECT`/`WITH` 开头（详见 ADR-0005 §4.5 #10）。**跨上下文读唯一路径**：走提供方 `Contracts` 的批量只读查询/SPI（提供方负责 DataScope 与权限）或本地投影副本；**禁止**同库 Join/子查询/跨上下文视图直接读他上下文表，也禁止各上下文自行缓存整表后长周期使用；`ContextDataOwnershipArchitectureTests` 按实体映射归属校验原始 SQL/查询实体表归属。读本上下文表使用本地 `Reader` + Scoped `IFreeSql`，表结构变更只影响所属上下文与 L1 引擎。
 
 ## 4. 映射与建模、Schema 与种子约束
 
@@ -60,9 +66,11 @@ FreeSql（`using FreeSql`、`ISelect<T>`、`IFreeSql`、`IAdo`、FreeSql 扩展�
 
 ## 门禁（`PersistenceBoundaryArchitectureTests`）
 
-- FreeSql 引用白名单**精确等于**所有 `*.Infrastructure` 程序集 + `MudAdmin.SharedInfra.Persistence.FreeSql`（其余上下文 `Domain/Contracts/Application/Api/Jobs`、L0 全部 5 项目、其余 12 个 L1 项目、`Hosting`/`Install` 出现 FreeSql 程序集引用或 `using FreeSql` 源码即红）。
+- FreeSql 引用白名单**精确等于**所有 `*.Infrastructure` 程序集 + `MudAdmin.SharedInfra.Persistence.FreeSql`（其余上下文 `Domain/Contracts/Application/Api/Jobs`、L0 全部 5 项目、其余 13 个 L1 项目、`Hosting`/`Install` 出现 FreeSql 程序集引用或 `using FreeSql` 源码即红）。
 - `L0 Persistence.Abstractions.csproj` 的 `PackageReference` 与编译后程序集引用不含 FreeSql/Quartz/`Microsoft.ML.Tokenizers`。
 - 上下文程序集源码出现 `new FreeSqlBuilder` 即红；`QueryHandler` 只位于 `*.Application` 且构造函数不接收任何 FreeSql 类型或 `ISelect` 参数；`*Reader` 类源码非 SELECT SQL 正则扫描零命中。
+- `ScopedFreeSqlProxyContractTests`：反射 `IFreeSql` 全部公开成员逐项断言代理转发；`OutboxSerializerContractTests`：事件类型键 JSON 往返、未知键转 `DeadLetter`、1.0 `AssemblyQualifiedName` 经 `LegacyEventTypeAliases` 解析；`InboxHandlerArchitectureTests`：每个通知消费者标注 `[InboxHandler]` 且 ID 唯一；`OutboxRelayCoverageArchitectureTests`：Relay 角色配置与消费者覆盖断言。
+- `ContextDataOwnershipArchitectureTests`：跨上下文表访问红线（见 ADR-0003 门禁）。
 
 ## 关联
 

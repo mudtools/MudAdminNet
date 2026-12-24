@@ -43,15 +43,16 @@
 ## 四、关键约束
 
 **A. 上下文 Contracts 依赖 DAG（与 ADR-0003 §1 完全一致）**
-- `AiGovernance.Contracts` 不引用其他上下文 `Contracts`：放跨上下文 AI 基础 SPI 与共享契约，包括 `IAiToolSource`、`IAiToolActionExecutor`、`IAiToolGrantProvider`、`IAiAgentRuntimeReader`、`IAiMcpServerDirectory`、`RecordAiUsageCommand`、配额预留/试算/解析跨上下文命令（`ReserveAiQuotaCommand` 等）、`AiToolProposalState` 状态枚举。**工具 SPI 闭包必须同程序集落位**：`IAiToolSource` 签名 `GetFunctionsAsync(AiToolSourceContext, ct)` 依赖 `AiToolSourceContext`/`AiToolFunction`/`AiToolDescriptor`/`AiTurnToolScope`/`AiSubAgentCallContext`/`IAiSubAgentInvoker`/`AiPublishedAgent`/`AiAgentSkillsConfig`/`AiAgentKnowledgeConfig`/`AiRetrievalModes`/`AiAgenticDepths`——这些 DTO 与 `AiTurnToolScope.cs`/`AiToolDescriptors.cs`/`AiAgentContracts.cs` 中对应快照类型统一归 `AiGovernance.Contracts`，**不得留在 `AiOrchestration.Application` 或 `AiConversation.Application`**；`AiOrchestration.Application` 直接引用 `AiGovernance.Contracts` 使用这些 DTO 与其自身运行时 `AiToolCatalog` 实现。
-- `AiKnowledge.Contracts` → 仅可引 `AiGovernance.Contracts`、`Platform.Contracts`：放 `SearchKnowledgeQuery` 等检索查询契约与文件元数据只读查询。
-- `AiOrchestration.Contracts` → 可引 `AiGovernance.Contracts`、`AiKnowledge.Contracts`：放 `IAiToolInvoker`（工具调用入口）、工具目录只读查询契约（供对话工具循环用；描述符 DTO 引用 `AiGovernance.Contracts`）、编排运行状态查询契约；`AiOrchestration.Application` 可直接引用 `Workflow.Contracts`（`StartProcessCommand`/`TaskCompletedIntegrationEvent`）。
+- **工具 SPI 闭包不再放 `AiGovernance.Contracts`**：`IAiToolSource`、`IAiToolActionExecutor`、`AiToolSourceContext`、`AiToolFunction`、`AiToolDescriptor`、`AiTurnToolScope`、`AiSubAgentCallContext`、`IAiSubAgentInvoker`、`AiToolProposalState`、`AiPublishedAgent`、`AiAgentSkillsConfig`、`AiAgentKnowledgeConfig`、`AiRetrievalModes`、`AiAgenticDepths` 及 `[RequireAiToolActionPermission]` 等全部定义在 **L0 `MudAdmin.Platform.Abstractions.AiTooling`**；业务上下文（`Documents`/`Platform`/`Workflow`/`AiKnowledge`）实现工具源与执行器只依赖 L0，**不引用 `AiGovernance.Contracts`**。`AiGovernance.Contracts` 仅保留治理侧跨上下文消息/事件与只读 SPI：`IAiToolGrantProvider`、`IAiAgentRuntimeReader`、`IAiMcpServerDirectory`、`RecordAiUsageCommand`、`ReserveAiQuotaCommand`（配额预留/试算/解析命令）、`AgentPublishedIntegrationEvent` 等。
+- `AiGovernance.Contracts`：不引用任何其他上下文 `Contracts`。
+- `AiKnowledge.Contracts` → 仅可引 `Platform.Contracts`：放 `SearchKnowledgeQuery` 等检索查询契约与文件元数据只读查询（工具 SPI 已移 L0，不再引 `AiGovernance.Contracts`）。
+- `AiOrchestration.Contracts` → 可引 `AiGovernance.Contracts`、`AiKnowledge.Contracts`：放 `IAiToolInvoker`（工具调用入口）、工具目录只读查询契约（供对话工具循环用；描述符 DTO 来自 L0 `Platform.Abstractions.AiTooling`）、编排运行状态查询契约；`AiOrchestration.Application` 可直接引用 `Workflow.Contracts`（`StartProcessCommand`/`TaskCompletedIntegrationEvent`）。
 - `AiConversation.Contracts` → 可引 `AiGovernance.Contracts`、`AiOrchestration.Contracts`、`AiKnowledge.Contracts`（单向，其余三者绝不反向引用 `AiConversation.Contracts`）。
-- 跨上下文同步调用一律在调用方 `Application` 发对方 `Contracts` 的 `ICommand`/`IQuery`（或注入上述 `Contracts` SPI），宿主 `options.Assemblies` 以编译期 `typeof(...)` 常量同时列出提供方 `Application` 与相关 `Contracts` 程序集（Mediator 3.0.2 源生成器约束见 ADR-0003 §1 / ADR-0005）。读操作自动加入当前 Scoped `IFreeSql` 事务，不开新连接。
+- 跨上下文同步调用一律在调用方 `Application` 发对方 `Contracts` 的 `ICommand`/`IQuery`（或注入 L0 工具 SPI / 对方 `Contracts` SPI），宿主 `options.Assemblies` 以编译期 `typeof(...)` 常量同时列出提供方 `Application` 与相关 `Contracts` 程序集（Mediator 3.0.2 源生成器约束见 ADR-0003 §1 / ADR-0005）。读操作自动加入当前 Scoped `IFreeSql` 事务，不开新连接。
 
 **B. 工具提案状态机（AiGovernance）与外部执行器（各业务上下文）解耦**
 - `ConfirmAiToolActionCommand` / `CancelAiToolActionCommand` record 放 `AiGovernance.Contracts`（供外部确认 API 或跨上下文调用），`ConfirmAiToolActionCommandHandler` 在 `AiGovernance.Application`：保持**非事务 CAS 语义**（`INonTransactionalCommand` 白名单登记 + `TryConfirmAsync` + 外部执行器 + 失败 `RevertToPendingAsync`）。
-- `ConfirmAiToolActionCommandHandler` 注入 `IEnumerable<IAiToolActionExecutor>`，按提案 `ToolKey` 在字典中精确匹配（匹配 0 个时返回 Handler 既有"该提案类型的执行器未启用"可读错误分支，不用可空字段 `= null` 猜实现）。
+- `ConfirmAiToolActionCommandHandler` 注入 `IEnumerable<IAiToolActionExecutor>`（L0 接口），按提案 `ToolKey` 在字典中精确匹配（匹配 0 个时返回 Handler 既有"该提案类型的执行器未启用"可读错误分支，不用可空字段 `= null` 猜实现）；各执行器实现 L0 `Platform.Abstractions.AiTooling.IAiToolActionExecutor` 并 `TryAddEnumerable` 注册，不引用 `AiGovernance.Contracts`。
 - 各执行器唯一归属：
   - `DocumentToolActionExecutor`（`propose_document`）→ **`Documents.Application`**，直接非空构造注入本上下文文档草稿写入端口，复用文档 ACL 与用例。
   - `Scheduling*ActionExecutor` 4 个（`SchedulingToolActionExecutors.cs`）→ **`Platform.Application`**。
@@ -83,10 +84,10 @@
 | `Application/Ai` `AiToolActionCommands`（提案确认/取消）、`AiToolCommands`/`AiToolQueries` 中工具授权与动作配置部分、`AiUsageQueries`/`AiUsageWindows` | `AiGovernance.Application` | **工具授权与提案配置归 AiGovernance**；跨上下文被调用的消息 record 放 `AiGovernance.Contracts` |
 | `Application/Ai`（Session/Memory/Feedback/Preference） | `AiConversation.Application` | 偏好命令 `AiPreferenceCommands` 与 `UserPreference` 实体同上下文 |
 | `Application/Ai/Automation`（4 文件含 `AiAgentRun` 命令查询） | `AiOrchestration.Application`（跨上下文需用的消息 record 入 `AiOrchestration.Contracts`） | — |
-| `Application/Ai/Ports`（35 文件：32 接口 + 3 内部记录）与 `AiChatContextSpec`/`AiChatHistoryRow`/`AiCompactionPolicy` | 按三规则分流：①纯技术模型/向量/文件解析端口已在 L0（如 `IAiModelRegistry`）；②跨上下文被其他上下文调用的 SPI → 提供方 `.Contracts`（`IAiToolActionExecutor`/`IAiToolSource`/`IAiToolGrantProvider` 入 `AiGovernance.Contracts` 等，全部 `public`；工具 SPI 闭包 DTO 同归 `AiGovernance.Contracts`）；③仅本上下文使用的内部端口 → 该上下文 `Application/Ports`（如 `IAiChatSessionStore`→AiConversation、`IAiUsageStore`→AiGovernance） | 三个 `Ai*` 记录文件归 `AiConversation.Application` 内部模型；上下文内部端口签名不得含其他上下文实体 |
+| `Application/Ai/Ports`（35 文件：32 接口 + 3 内部记录）与 `AiChatContextSpec`/`AiChatHistoryRow`/`AiCompactionPolicy` | 按三规则分流：①纯技术模型/向量/文件解析端口已在 L0（如 `IAiModelRegistry`）；②**工具 SPI 与闭包 DTO 全部上移 L0 `Platform.Abstractions.AiTooling`**（`IAiToolSource`/`IAiToolActionExecutor`/`AiToolDescriptor` 等）；治理专属跨上下文 SPI 留 `AiGovernance.Contracts`（`IAiToolGrantProvider`/`IAiAgentRuntimeReader`/`IAiMcpServerDirectory`）；③仅本上下文使用的内部端口 → 该上下文 `Application/Ports`（如 `IAiChatSessionStore`→AiConversation、`IAiUsageStore`→AiGovernance） | 三个 `Ai*` 记录文件归 `AiConversation.Application` 内部模型；上下文内部端口签名不得含其他上下文实体 |
 | `Application/Ai` 中 `AiDataSourceRepository` 接口、`AiSqlQueryService`、`AiSqlGuard` | 接口在 `AiGovernance.Application`，FreeSql/数据源连接实现（`AiDataSourceRepository` 实现与只读数据源查询执行）在 **`AiGovernance.Infrastructure`**（`AiSqlGuard` 只读 SQL 守卫随服务放 `AiGovernance.Application` 或 `.Infrastructure` 纯函数） | 数据源只读查询工具链闭环在 AiGovernance；`SqlQueryToolSource` 也归 AiGovernance |
 | `Application/System/{AiGovernance,AiSkills,AiAsset,AiAgentPublish}`（48） | `AiGovernance.Application` | 技能包/Agent 发布规则跨程序集 `internal` 问题按 §四-E 处理 |
-| `Api.Contracts/Ai`（62） | 本地 API DTO → 所属用例 `Features/{UseCase}`；跨上下文消息/事件/SPI → 提供方 `.Contracts`；**工具 SPI 闭包快照/DTO（`AiPublishedAgent`/`AiAgentSkillsConfig`/`AiAgentKnowledgeConfig`/`AiRetrievalModes`/`AiAgenticDepths`/`AiSubAgentCallContext`/`IAiSubAgentInvoker`）→ `AiGovernance.Contracts`**；`SysAiMcpServerProbeVo` → `AiGovernance.Application` | 路由、JSON 字段名与权限码保持不变 |
+| `Api.Contracts/Ai`（62） | 本地 API DTO → 所属用例 `Features/{UseCase}`；跨上下文消息/事件/治理 SPI → 提供方 `.Contracts`；**工具 SPI 与闭包快照/DTO（`IAiToolSource`、`IAiToolActionExecutor`、`AiToolDescriptor`、`AiPublishedAgent`、`AiAgentSkillsConfig`、`AiAgentKnowledgeConfig`、`AiRetrievalModes`、`AiAgenticDepths`、`AiSubAgentCallContext`、`IAiSubAgentInvoker`、`AiTurnToolScope`、`AiToolProposalState`）→ L0 `Platform.Abstractions.AiTooling`**；`SysAiMcpServerProbeVo` → `AiGovernance.Application` | 路由、JSON 字段名与权限码保持不变 |
 
 ### 5.2 `MudAdmin.AI` 文件夹与 `Tools/` 34 文件全表
 
@@ -97,7 +98,7 @@
 | `MudAdmin.AI/Caching`（1，`DistributedEmbeddingCache.cs`） | **L1 `Ai.Tooling`** | 分布式 Embedding 缓存，内部注入 L0 `ICache` |
 | `MudAdmin.AI/Serialization`（1，`AiJsonReplyExtractor.cs`） | **L1 `Ai.Tooling`** | 实现 L0 `IAiReplyJsonExtractor` |
 | `MudAdmin.AI/Chat`（29） | `AiConversation.Application`（运行时对话服务） | 轮次引擎/摘要/附件/视觉转录编排；文件/模型能力经 L0 端口或本上下文端口，构造函数不引入其他上下文 `Domain` |
-| `MudAdmin.AI/Memory`（4）+ `MemoryToolSource.cs` | `AiConversation.Application` | 记忆检索/Embedding/向量同步 + 记忆工具服务（`AiMemoryToolService` 也在此），通过实现 `AiGovernance.Contracts` 的 `IAiToolSource` 注册；`AiChatTurnRecorder`/`AppendAiChatTurnCommand` 同上下文调用 |
+| `MudAdmin.AI/Memory`（4）+ `MemoryToolSource.cs` | `AiConversation.Application` | 记忆检索/Embedding/向量同步 + 记忆工具服务（`AiMemoryToolService` 也在此），通过实现 L0 `Platform.Abstractions.AiTooling.IAiToolSource` 注册；`AiChatTurnRecorder`/`AppendAiChatTurnCommand` 同上下文调用 |
 | `MudAdmin.AI/Recommendation`（1） | `AiConversation.Application` | 推荐逻辑；正则用 L0 `QuestionTextPatterns` 常量 |
 | `MudAdmin.AI/Governance`（2，PromptSlot 缓存） | `AiConversation.Application` | 对话 PromptSlot 缓存（已发布 Prompt 通过 `AiGovernance.Contracts` 查询契约取模板，缓存放消费方） |
 | `MudAdmin.AI/Quota`（3） | `AiGovernance.Application` | 配额解析/预留/失效核心 |
@@ -125,15 +126,15 @@
 | `AiSkillToolBuilder.cs` | `AiOrchestration.Application` | 技能工具构建（技能快照经 `AiGovernance.Contracts` 读取） |
 | `AiSkillTurnPlanner.cs` | `AiOrchestration.Application` | 技能轮次规划 |
 | `AiToolCatalog.cs` | `AiOrchestration.Application` | 工具目录聚合运行时（实现 `AiOrchestration.Contracts` 的只读目录契约） |
-| `AiToolDescriptors.cs` | **`AiGovernance.Contracts`**（`AiToolDescriptor` 等描述符 DTO）；描述符聚合/运行期目录实现在 `AiOrchestration.Application` | 描述符 DTO 被 `AiToolFunction`/`AiToolSourceContext` 引用，属工具 SPI 闭包 |
+| `AiToolDescriptors.cs` | **L0 `Platform.Abstractions.AiTooling`**（`AiToolDescriptor` 等描述符 DTO）；描述符聚合/运行期目录实现在 `AiOrchestration.Application` | 描述符 DTO 被 `AiToolFunction`/`AiToolSourceContext` 引用，属工具 SPI 闭包 |
 | `AiToolDisplayNames.cs` | `AiOrchestration.Application` | 工具显示名映射（技术默认名；业务名称可随工具源描述提供） |
-| `AiToolProposalState.cs` | **`AiGovernance.Contracts`** | 提案状态枚举归提案所有者 AiGovernance，AiOrchestration 引用 `AiGovernance.Contracts` 使用 |
+| `AiToolProposalState.cs` | **L0 `Platform.Abstractions.AiTooling`** | 提案状态枚举供治理、编排与业务执行器共用，放 L0 避免业务上下文引 `AiGovernance.Contracts` |
 | `AiToolService.cs` | `AiOrchestration.Application` | 工具调用入口编排（调用前经授权/预算校验，经 L0 `IGuardedAiFunctionFactory` 包装执行） |
 | `AiToolTurnBudget.cs` | `AiOrchestration.Application` | 单轮工具预算（降级重投重置语义保留） |
-| `AiTurnToolScope.cs` | **`AiGovernance.Contracts`** | 单轮可用工具范围（被 `AiToolSourceContext` 签名引用，同属工具 SPI 闭包） |
-| `McpClientToolSource.cs` | `AiOrchestration.Application` | 位于 `Tools/` 根；调 L0 MCP 客户端端口与 `AiGovernance.Contracts.IAiMcpServerDirectory` |
+| `AiTurnToolScope.cs` | **L0 `Platform.Abstractions.AiTooling`** | 单轮可用工具范围（被 `AiToolSourceContext` 签名引用，同属工具 SPI 闭包） |
+| `McpClientToolSource.cs` | `AiOrchestration.Application` | 位于 `Tools/` 根；调 L0 MCP 客户端端口与 `AiGovernance.Contracts.IAiMcpServerDirectory`（治理侧只读目录 SPI 留在 `AiGovernance.Contracts`） |
 | `GuardedAIFunction.cs` | **L1 `Ai.Tooling`** | **唯一物理位置**，通过 L0 `IGuardedAiFunctionFactory` 暴露 `AIFunction` |
-| `IAiToolSource.cs` | **`AiGovernance.Contracts`** | 跨上下文工具源注册 SPI（`public`），**连同 `AiToolSourceContext`/`AiToolFunction` 及其引用的闭包 DTO（`AiPublishedAgent`/`AiAgentSkillsConfig`/`AiAgentKnowledgeConfig`/`AiRetrievalModes`/`AiAgenticDepths`/`AiSubAgentCallContext`/`IAiSubAgentInvoker`/`AiTurnToolScope`/`AiToolDescriptor`）一并归 `AiGovernance.Contracts`**，使 Documents/Platform/Workflow/AiKnowledge 注册工具源只需引用 `AiGovernance.Contracts` 且不形成 Contracts 环 |
+| `IAiToolSource.cs` | **L0 `Platform.Abstractions.AiTooling`** | 跨上下文工具源注册 SPI（`public`），**连同 `AiToolSourceContext`/`AiToolFunction` 及其引用的闭包 DTO（`AiPublishedAgent`/`AiAgentSkillsConfig`/`AiAgentKnowledgeConfig`/`AiRetrievalModes`/`AiAgenticDepths`/`AiSubAgentCallContext`/`IAiSubAgentInvoker`/`AiTurnToolScope`/`AiToolDescriptor`）一并归 L0**，使 Documents/Platform/Workflow/AiKnowledge 注册工具源只需引用 L0，不形成对 AI 上下文的依赖 |
 
 **`Tools/Sources/` 15 文件精确归属（合计 15，无重复；`McpClientToolSource.cs` 在 `Tools/` 根，已列上表）**：
 
@@ -155,7 +156,7 @@
 | `WebSearchToolSource.cs` | `AiOrchestration` | 调 L0 `IWebSearchProvider`（实现在 L1 `Ai.Providers`） |
 | `WorkflowToolSource.cs` | `Workflow` | 工作流业务工具（发起流程/查询任务等）调本上下文用例，对外经 `IAiToolSource` 注册；AI 编排侧如需查询/触发工作流统一走 `Workflow.Contracts` |
 
-> 计数：根 19 + `Sources` 15 = **34 个文件**全部唯一落位（实测 `Tools/*.cs` 19 + `Tools/Sources/*.cs` 15）。L2 消费工具执行防护通过 L0 `IGuardedAiFunctionFactory`、沙箱通过 L0 `ICodeSandbox`、网页搜索通过 L0 `IWebSearchProvider`、远程解析通过 L0 `IRemoteFileParser`、MCP 通过 L0 技术端口，各业务上下文 `Application` 无需引用 L1 项目。
+> 计数：根 19 + `Sources` 15 = **34 个文件**全部唯一落位（实测 `Tools/*.cs` 19 + `Tools/Sources/*.cs` 15）。**工具 SPI 接口与闭包 DTO 不在这 34 个文件中**（它们是 1.0 `Api.Contracts/Ai` 的漂移类型），统一落 L0 `Platform.Abstractions.AiTooling`。L2 消费工具执行防护通过 L0 `IGuardedAiFunctionFactory`、沙箱通过 L0 `ICodeSandbox`、网页搜索通过 L0 `IWebSearchProvider`、远程解析通过 L0 `IRemoteFileParser`、MCP 通过 L0 技术端口，各业务上下文 `Application` 无需引用 L1 项目，业务工具源也不需要引用任何 AI 上下文 `Contracts`。
 
 ### 5.3 模块与宿主剩余映射
 
@@ -183,21 +184,22 @@
 
 ## 七、运行时 / 部署切片（与 ADR-0000 §五 一致）
 
-- **Api 宿主**：装配 `AiGovernance`（CRUD + 工具提案确认 API + 配额策略）、`AiConversation`（对话 SSE 流式，`Ai.Providers` 在线模型调用）、`AiOrchestration.Api`（编排设计/调试运行 API，按部署切片决定）、`AiKnowledge`（知识库管理/同步检索 API）。
-  - 默认**不引** `DocumentProcessing.Ocr` 与 OCR 模型包，不启动 `AiAgentRunExecutor` 后台循环、不启动批量向量索引 Worker 循环；对话中需要文档解析时经 L0 `IDocumentTextExtractor`/`IRemoteFileParser`（轻量实现）或调用 Worker 异步任务。
-  - Api 宿主若通过 `ISender` 调用 `AiKnowledge` 的同步检索或 `AiOrchestration` 的调试运行，必须引用其 `Application`/`Infrastructure`（由宿主切片矩阵显式声明），且 `MediatorAssemblyMarkers` 同步包含对应 `Application` 标记。
-- **AiWorker 宿主**：装配 `AiOrchestration`（自动运行 `AiAgentRunExecutor`、编排运行任务）、`AiKnowledge`（索引/向量同步/Eval），按配置装配 `DocumentProcessing` 与 `DocumentProcessing.Ocr`、`Ai.Providers` 与 `Ai.Tooling`；需要持久化配额时 `AiGovernance` 的 `Application`/`Infrastructure` 也在装配矩阵内（否则配额命令 Handler 不在容器，启动 `ValidateOnBuild` 即报错）。
-- **JobWorker / Worker**：`JobWorker` 只装通用调度切片；`Worker` 合并两套隔离 Quartz 调度器并包含 AI 执行切片所需上下文，各调度器 `JobFactory`/Mediator 解析作用域按 `SchedulingSlices` 配置隔离。
+- **常驻核心 `Core`**：`Identity` + `Platform` + `AiGovernance` 在所有运行宿主装配（`AiGovernance` 提供配额/用量/工具授权同步命令 Handler，被 `AiConversation`/`AiOrchestration`/`AiKnowledge` 调用）。
+- **Api 宿主**：装配全部 8 个上下文（`Core` + `Workflow` + `Documents` + `AiConversation` + `AiOrchestration` + `AiKnowledge` 的 `Application/Infrastructure` 与各自 `.Api`；`Ai.Providers`/`Ai.Tooling`/`Http.Outbound` 等），`Outbox:Relay:Mode=Primary`。
+  - 默认**不引** `DocumentProcessing.Ocr` 与 OCR 模型包，不注册 `AiAgentRunExecutor` 后台循环、不启动批量向量索引 Worker（这些组件只在 Worker/AiWorker 切片注册）；对话中需要文档解析时经 L0 `IDocumentTextExtractor`/`IRemoteFileParser` 或异步任务。
+  - Api 宿主若通过 `ISender` 调用 `AiKnowledge` 同步检索或 `AiOrchestration` 调试运行，源上下文与提供方（含 `Workflow` 审批）均已在宿主引用与 `MediatorAssemblyMarkers` 中（闭合，见 ADR-0000 §五规则2）。
+- **AiWorker 宿主**：装配 `Core` + `Workflow` + `AiOrchestration` + `AiKnowledge`（`Application/Infrastructure/Jobs`；`AiConversation` 仅当声明对话后台任务切片时加入）；按配置装配 `DocumentProcessing` 与 `DocumentProcessing.Ocr`、`Ai.Providers`、`Ai.Tooling`、`Http.Outbound`、`Persistence.FreeSql`；`Workflow` 必须在内是因为 `AiOrchestration` 的审批节点发送 `Workflow.Contracts.StartProcessCommand`（否则 `ValidateOnBuild`/运行期找不到 Handler）。
+- **JobWorker / Worker**：`JobWorker` 只装 `Core` + `SchedulingSlices:Job` 切片上下文；`Worker` 为 JobWorker 切片与 AiWorker 集合的并集，各调度器 `JobFactory`/Mediator 解析作用域按 `SchedulingSlices` 配置隔离；两执行宿主默认 `Outbox:Relay:Mode=Disabled`（可配 `Failover` 接管）。
 
 ## 八、Phase 2.x AI 专项七步（由内向外、每步真实可运行）
 
-1. **L0 AI 技术端口定稿 + L1 `Ai.Providers` 与 `Ai.Tooling` 建立**：先把 `IAiModelRegistry`/`IVectorStore`/`IEmbeddingProvider`/`ITokenCounter`/`IAiReplyJsonExtractor`/`ICodeSandbox`/`IGuardedAiFunctionFactory`/`IWebSearchProvider`/`IMcpProbePort`/MCP 客户端端口立到 L0（参数全技术 DTO）；迁移 `Models`/`Information`/`McpServerProbe` 与统一向量库客户端实现到 `Ai.Providers`；迁移 Token 计数/JSON 提取/沙箱/`GuardedAIFunction`/`DistributedEmbeddingCache` 到 `Ai.Tooling`。同步迁移 `DocumentProcessing` 与 `DocumentProcessing.Ocr` 拆分。此步 1.0 宿主可继续编译（旧适配类桥接 L0 端口），跑 Component 测试与 Api 发布产物无 OCR 检查。
-2. **拆 `AiGovernance` 上下文**（治理 CRUD + 配额内核 + 工具提案状态机）：迁实体/映射/配额 3 文件/治理 48 文件/配额与工具授权用例/`AiUsageRecorder`/`SqlQueryToolSource` 链；建立 `AiGovernance.Contracts`（含 `IAiToolSource`/`IAiToolActionExecutor`/`IAiMcpServerDirectory` 等 SPI）；接入对应真实宿主切片跑 `ValidateOnBuild` 与 Component 测试，保留 `ConfirmAiToolActionCommand` CAS 并发测试。
-3. **拆 `AiKnowledge` 上下文**：`modules/AIKnowledge` 按四层+Contracts 迁移，向量客户端已并入 `Ai.Providers` 后改为经 L0 `IVectorStore` 调用；`Retrieval` 检索增强与 `RetrievalToolSource`/`RemoteFileToolSource` 落入；接入 Api（知识库管理/检索）与 AiWorker（索引）宿主切片跑 Component 测试。
+1. **L0 AI 技术端口与工具 SPI 定稿 + L1 `Ai.Providers`/`Ai.Tooling`/`Http.Outbound` 建立**：先把 `IAiModelRegistry`/`IVectorStore`/`IEmbeddingProvider`/`ITokenCounter`/`IAiReplyJsonExtractor`/`ICodeSandbox`/`IGuardedAiFunctionFactory`/`IWebSearchProvider`/`IMcpProbePort`/MCP 客户端端口与**工具 SPI 闭包（`IAiToolSource`/`IAiToolActionExecutor`/描述符/快照 DTO）**立到 L0（参数全技术 DTO，工具 SPI 在 `Platform.Abstractions.AiTooling`）；迁移 `Models`/`Information`/`McpServerProbe` 与统一向量库客户端实现到 `Ai.Providers`；迁移 Token 计数/JSON 提取/沙箱/`GuardedAIFunction`/`DistributedEmbeddingCache` 到 `Ai.Tooling`；新建 `Http.Outbound` 并把各业务出站迁至 `IOutboundHttpClient`。同步迁移 `DocumentProcessing` 与 `DocumentProcessing.Ocr` 拆分。此步 1.0 宿主可继续编译（旧适配类桥接 L0 端口），跑 Component 测试与 Api 发布产物无 OCR 检查。
+2. **拆 `AiGovernance` 上下文**（治理 CRUD + 配额内核 + 工具提案状态机）：迁实体/映射/配额 3 文件/治理 48 文件/配额与工具授权用例/`AiUsageRecorder`/`SqlQueryToolSource` 链；建立 `AiGovernance.Contracts`（仅治理侧消息/事件/`IAiToolGrantProvider`/`IAiMcpServerDirectory` 等，不含工具 SPI 闭包）；接入对应真实宿主切片跑 `ValidateOnBuild` 与 Component 测试，保留 `ConfirmAiToolActionCommand` CAS 并发测试。
+3. **拆 `AiKnowledge` 上下文**：`modules/AIKnowledge` 按四层+Contracts 迁移，向量客户端已并入 `Ai.Providers` 后改为经 L0 `IVectorStore` 调用；`Retrieval` 检索增强与 `RetrievalToolSource`/`RemoteFileToolSource` 落入（工具 SPI 来自 L0，不引 `AiGovernance.Contracts`）；接入 Api（知识库管理/检索）与 AiWorker（索引）宿主切片跑 Component 测试。
 4. **拆 `AiConversation` 上下文**：迁 5 实体（含 `UserPreference`）、Session/Memory/Feedback/Preference 用例、`Chat/Memory/Recommendation/Governance` 运行时与 `AiRuntimeInfoProvider`；接入 Api SSE 对话跑流式黄金报文与配额试算/实扣同源测试。
-5. **拆 `AiOrchestration` 上下文**：`modules/AiOrchestration`（81）+ `AgentRun` 实体 + `Automation`（4）+ `AiAgentRunExecutor` + `Orchestration` 运行时 + `Tools` 中归属编排的文件与 MCP/技能工具源迁入，形成完整工具目录与轮次预算运行时；`AiAgentRunExecutor` 仅在 Worker/AiWorker 切片注册运行，跑 Eval/Replay/编排节点 Component 测试。
-6. **工具源与提案执行器跨上下文收口 + Contracts DAG 校验**：完成 Documents（`DocumentToolSource`/`AiDocumentToolService` 业务部分/`DocumentToolActionExecutor`）、Platform（调度 AI 工具与 4 执行器）、Workflow（`WorkflowToolSource` 与工作流执行器及 `MudAdmin.AI/Workflow`）的业务工具落位；核对 `AiToolService`/`AiBusinessToolService` 经 SPI 聚合；跑 `ContextDependencyGraphArchitectureTests`（Contracts 无环白名单）与 Mediator `options.Assemblies` 宿主矩阵核对。
-7. **宿主部署矩阵、AI 门禁与全量回归收口**：按 ADR-0000 §五 与本文 §七 定稿四个运行宿主的 AI 上下文/L1 `AddXxx()` 装配矩阵；完成 `AiChatArchitectureTests`（依赖预算重基线）、`AiAssetOptionalPortNullArchitectureTests`（零可空端口参数）、`AiOrchestrationArchitectureTests`、`SingleImplementationArchitectureTests` 改写；跑 `gate.ps1` Fast（含离线 Component）、AI 相关 ContractTests 黄金报文验证。每步必须通过该步涉及真实宿主的 `ValidateOnBuild` + 对应 `Category=Component` 测试。
+5. **拆 `AiOrchestration` 上下文**：`modules/AiOrchestration`（81）+ `AgentRun` 实体 + `Automation`（4）+ `AiAgentRunExecutor` + `Orchestration` 运行时 + `Tools` 归属编排的文件（含 MCP/技能/工具目录运行时）迁入，聚合 L0 工具 SPI 形成完整工具目录与轮次预算运行时；`AiAgentRunExecutor` 只在 Worker/AiWorker 切片注册运行，跑 Eval/Replay/编排节点 Component 测试；同步在 Worker/AiWorker 引用中补 `Workflow` 以满足 `StartProcessCommand` 闭包。
+6. **工具源与提案执行器跨上下文收口 + Contracts DAG 校验**：完成 Documents（`DocumentToolSource`/`AiDocumentToolService` 业务部分/`DocumentToolActionExecutor`）、Platform（调度 AI 工具与 4 执行器）、Workflow（`WorkflowToolSource` 与工作流执行器及 `MudAdmin.AI/Workflow`）的业务工具落位（均实现 L0 工具 SPI 并 `TryAddEnumerable` 注册，零引用 AI 上下文 Contracts）；核对 `AiToolService`/`AiBusinessToolService` 经 SPI 聚合；跑 `ContextDependencyGraphArchitectureTests`、`AiToolingSpiArchitectureTests` 与 Mediator `options.Assemblies` 宿主矩阵核对。
+7. **宿主部署矩阵、AI 门禁与全量回归收口**：按 ADR-0000 §五 与本文 §七 定稿四个运行宿主的上下文/L1 装配矩阵与 `HostClosureArchitectureTests`；完成 `AiChatArchitectureTests`（依赖预算重基线）、`AiAssetOptionalPortNullArchitectureTests`（零可空端口参数）、`AiOrchestrationArchitectureTests`、`SingleImplementationArchitectureTests` 改写；跑 `gate.ps1` Fast（含离线 Component）、AI 相关 ContractTests 黄金报文验证。每步必须通过该步涉及真实宿主的 `ValidateOnBuild` + 对应 `Category=Component` 测试。
 
 ## 九、关联
 

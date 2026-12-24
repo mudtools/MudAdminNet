@@ -20,15 +20,15 @@ Controller(Api) → ISender → Logging → Validation → Compensation(外层) 
   → 根 UoW CommitAsync 之前：把暂存领域事件与待发布集成事件写入 Outbox 表（同一数据库事务）
   → uow.Commit() 提交数据库事务
   → 提交后立即派发（OutboxDispatcher，使用 CancellationToken.None）→ 进程内消费者经 Inbox 幂等消费；外部订阅方经 IIntegrationEventTransport 传输（仍由 Outbox/Relay 保障）
-  → 若进程在 Commit 后、立即派发前崩溃：由 Api 独占的 DomainEventOutboxRelay（租约抢占）兜底重试 Pending 记录，Inbox 保证幂等
+  → 若进程在 Commit 后、立即派发前崩溃：由启用 Relay 的宿主（`Outbox:Relay:Mode=Primary|Failover`，默认 Api 为 `Primary`；Worker 可配置 `Failover`）的 `DomainEventOutboxRelay` 经租约抢占兜底重试 Pending/到期记录，Inbox 保证幂等；死信与积压指标见 ADR-0004 §2
 ```
 
 约束：
 
 - 每个用例独立目录 `Features/{UseCase}/`，单文件原则上不超过 200 行。
 - Handler 只做：取聚合 → 调聚合行为 → 存仓储（`AggregateEvents.MarkSaved`）→ 必要时经端口发布集成事件；**不在 Handler 内直写业务规则，不跨 5+ 仓储做面条式编排**（跨聚合规则沉淀为领域服务或领域事件）。
-- 领域事件以 `...Event` 命名，仅限上下文内部使用；集成事件实现 `IIntegrationEvent` + `Mediator.INotification`，定义在发布方 `{Context}.Contracts/IntegrationEvents/`。
-- **每个领域事件必须有消费者**（沿用 `DependencyTests` 语义）；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并保证自身幂等，其余消费者一律经 `IdempotentNotificationPublisher` + Inbox 去重。
+- 领域事件以 `...Event` 命名，仅限上下文内部使用；集成事件实现 `IIntegrationEvent` + `Mediator.INotification`，定义在发布方 `{Context}.Contracts/IntegrationEvents/`，并以 `[EventType("context.event-name.v1")]` 声明稳定逻辑类型键（写入 Outbox 的 `EventType`，跨程序集搬家/改名不变，见 ADR-0004 §2）。
+- **每个领域事件必须有消费者**（沿用 `DependencyTests` 语义）；纯日志/外部 I/O 消费者标 `[SkipInbox]` 并保证自身幂等，其余消费者一律标注 `[InboxHandler("stable.id")]`（显式稳定键，全局唯一，作为 Inbox 去重键前缀）并经 `IdempotentNotificationPublisher` + Inbox 去重。
 - Handler 与业务代码**禁止直接调用 `IIntegrationEventTransport`** 绕过 Outbox；集成事件发布走 L0 发布端口，由事务内 Outbox 入队统一落库，提交后派发，外部传输同样经 Outbox Relay 租约重试保证最终一致。
 
 ## 3. 查询侧（读）：Query 与 Handler 在 Application，FreeSql 实现在 Infrastructure
@@ -50,11 +50,12 @@ Query(record，Application/Features/{UseCase}/)
 ## 4. 事务模型：写命令默认事务 + 显式白名单退出
 
 - `TransactionBehavior<TCommand, TResponse>`：**所有未实现 `INonTransactionalCommand` 的 `ICommand` 默认开启 UoW 事务**（传播级别 `Required`：`BeginAsync` → `next` → 根 `CommitAsync`；异常 → `RollbackAsync` 后原样抛出）。删除「必须实现 `ITransactionalCommand` 才有事务」的旧规则。
-- 过渡兼容：迁移期 `ITransactionalCommand` 保留为 `[Obsolete]` 空标记，管道行为**同时识别默认事务与旧标记但只开一次根事务**（不会因继承关系重复开事务）；Phase 3 统一删除 `ITransactionalCommand` 接口与全部引用，并由 ArchTest 禁止其残留。
+- 过渡兼容：迁移期 `ITransactionalCommand` 保留为 `[Obsolete]` 空标记，管道行为**同时识别默认事务与旧标记但只开一次根事务**；Phase 3 统一删除 `ITransactionalCommand` 接口与全部引用，并由 ArchTest 禁止其残留。
 - `IQuery` **永不开启新事务**：有活动 UoW 时经 Scoped `IFreeSql` 复用当前连接/事务；无活动 UoW 时直接只读查询。
-- `INonTransactionalCommand` 允许且仅允许以下两类，并且**必须逐条登记在 ArchTest 白名单中（带原因与责任人/模块，白名单条数只减不增）**：
-  1. **纯内存计算/无数据库写入的命令**（如纯预览、纯格式转换写回内存对象）。
-  2. **外部副作用或长耗时 I/O 编排命令**：不应跨外部调用持有数据库锁与连接，改用 CAS 状态机 + 补偿保证一致性。典型实例：`ConfirmAiToolActionCommand`（`AiToolActionCommands.cs` L15、L49-66）故意不标事务，靠 `TryConfirmAsync` CAS 抢占 + 外部执行器 + 失败 `RevertToPendingAsync` 回退。仅写「外部只读」不足以覆盖这类写状态机命令。
+- **命令事务画像清单（Phase 1 必交）**：`backend/tests/MudAdmin.Architecture.Tests/CommandTransactionInventory.json` 登记全部命令 Handler 的画像分类：`Transactional`（仅数据库写，默认事务）/ `PureMemory` / `ExternalIo`（外部副作用、长耗时 I/O、流式输出）；清单由源码扫描 + 人工评审生成并随迁移更新。`ExternalIo` 一律为 `INonTransactionalCommand`。
+- `INonTransactionalCommand` 白名单分两类，必须逐条登记原因、责任人与模块，`TransactionArchitectureTests` 断言接口实现集合与白名单集合**精确相等**（多一个少一个都红）：
+  1. **`PureMemory`（纯内存计算/无数据库写入）**：白名单只减不增；新增须先证明无状态落库。
+  2. **`ExternalIo`（外部副作用或长耗时 I/O 编排）**：允许新增，但必须登记原因/责任人，并满足「CAS 状态机 + 补偿」模式（如 `ConfirmAiToolActionCommand` 的 `TryConfirmAsync` + 外部执行器 + 失败 `RevertToPendingAsync`）；本类白名单基线 `ExternalIoWhitelistBaseline` 写入清单 JSON，新增条目在 PR 中显式审阅（基线随新增同步 +1 并留痕，不允许无登记增长）。流式 AI 对话、AgentRun、远程抓取、通知发送在基线清单中逐条归类，禁止走默认事务跨外部调用持有连接与锁。
 
 ## 5. 行为链与补偿顺序（固定，不允许"按需微调"）
 
@@ -82,15 +83,30 @@ LoggingBehavior → ValidationBehavior → CompensationBehavior → TransactionB
   - 若 `_rollbackOnly == true`：**绝不提交**。`_depth > 1` 时仅 `_depth--` 并立即抛出 `TransactionAbortedException("事务已标记为仅回滚", _rootCause)`；`_depth == 1` 时先物理回滚根事务、Dispose、恢复环境并 `registry.Discard()`（丢弃暂存事件不入 Outbox），再抛出同一 `TransactionAbortedException`（`InnerException == _rootCause`）。
   - 正常路径（`_rollbackOnly == false`）：内层仅 `_depth--`；根终结时先在**同一事务**把 `registry.TakeDomainEvents()` 写入 Outbox，再 `uow.Commit()`，Dispose、恢复环境后以 `CancellationToken.None` 派发。
 - `Dispose`：若仍有根事务（含 `_rollbackOnly`）一律 `RollbackCore()` 兜底并恢复环境/丢弃事件，不依赖 `UnitOfWorkManager.Dispose` 的自动提交顺序。
-- 并发隔离：`_rollbackOnly`、`_rootCause`、`_depth` 属于 Scoped UoW 实例自身字段（不共享静态状态），并行 `Task` 各自解析独立 Scoped 实例（`AsyncLocal` 环境互不串扰）。
-- 语义判定：内层命令异常被外层 Handler 捕获后外层若继续走完并正常返回，`TransactionBehavior` 在外层根 `CommitAsync` 必然收到 `TransactionAbortedException`，整根事务数据（含外层失败前写入）全部回滚，**无部分提交、无自动提交泄漏**；确需部分成功场景必须拆成独立用例用新作用域（`Propagation.RequiresNew` 显式声明并登记）执行。外层不应捕获 `TransactionAbortedException` 继续业务逻辑（全局异常处理映射为通用系统错误并记录 Error 日志与根因）。
+- **并发模型（同一 DI Scope 内串行使用 UoW）**：`_rollbackOnly`、`_rootCause`、`_depth` 属于 Scoped UoW 实例自身字段；UoW 持有 `AsyncLocal<Guid> _activeFlow` 标识当前占用该作用域的逻辑流，`BeginAsync` 若检测到同一 Scoped 实例同时被另一并发逻辑流占用（`Task.WhenAll(ISender.Send(...), ISender.Send(...))` 共享同一 Scope），立即抛出 L0 `ConcurrentUowUsageException` 并记录 Error 日志，绝不产生字段竞态或静默串事务。需要并行的编排必须为每个并行分支 `IServiceScopeFactory.CreateAsyncScope()` 解析独立 Scope/UoW；不同 Scope 的 UoW 经 `AsyncLocal` 互不串扰。另提供 `IFreeSql.Ado`/`CodeFirst` 穿透限制：Scoped 代理只转发数据操作与 `Ado`，`CodeFirst`/`Aop`/`GlobalFilter` 访问根实例（只读），写入配置在启动期完成。
+- 语义判定：内层命令异常被外层 Handler 捕获后外层若继续走完并正常返回，`TransactionBehavior` 在外层根 `CommitAsync` 必然收到 `TransactionAbortedException`，整根事务数据（含外层失败前写入）全部回滚，**无部分提交、无自动提交泄漏**；确需部分成功场景必须拆成独立用例用新作用域（`Propagation.RequiresNew` 显式声明并登记）执行。外层不应捕获 `TransactionAbortedException` 继续业务逻辑（全局异常处理映射见 §7）。
 - `AggregateEventRegistry` 的 AsyncLocal 暂存槽保持 1.0 非 async-safe 显式安装/恢复模式（防止 `ExecutionContext` 流动覆盖），根提交后清空并派发；该类型本身留在 L0 `SharedKernel.Domain`，L1 引擎只消费不复制（ADR-0004 §2）。
 - DI 生命周期：`INotificationPublisher` 必须 `Scoped`（`HostCompositionGuard` 既有约束），UoW 仓储与读实现为 `Scoped`，注入同一个 Scoped `IFreeSql` 代理；上下文绝不自建 `FreeSqlBuilder` 根实例。
+
+## 7. 异常与 HTTP 响应映射（`MudAdmin.Hosting` 的 `ExceptionResponseMapper` 唯一实现）
+
+| 异常 | `R` 业务码 | HTTP 状态 | 文案 / 日志 |
+|---|---|---|---|
+| `NotLoginException` | `HttpStatus.Unauthorized` | 401 | 异常消息；不记 Error |
+| `NotPermissionException` / `NotRoleException` | `HttpStatus.Forbidden` | 200（沿用 1.0） | 异常消息 |
+| `DomainException`（业务领域校验） | `HttpStatus.Warn` | 200 | 异常消息，Warning 日志 |
+| `ServiceException`（含 `ValidationBehavior` 转换的字段校验失败） | 自带 `Code`（默认 `Warn`） | 200 | 资源词条/已有字段错误结构不变 |
+| `TransactionAbortedException` | `HttpStatus.Error` | 200 | 统一 `error.system` 文案（开发环境可含根因）；Error 日志带 `InnerException` 根因与 Path |
+| `ConcurrentUowUsageException` | `HttpStatus.Error` | 200 | 统一系统错误文案；Error 日志标注"同一 Scope 并发使用 UoW"编程错误 |
+| 其他未处理异常 | `HttpStatus.Error` | 200（开发环境含详情） | 统一系统错误文案；Error 日志 |
+
+- 映射只在 `ExceptionResponseMapper` 一处定义，禁止过滤器/中间件各写一套 switch；响应体始终为 `R` 结构，字段不变。
+- 新增异常类型必须同步本表与 `ExceptionResponseMapper` 单测（含 `TransactionAbortedException` 根因传递断言）。
 
 ## 门禁
 
 - `CqrsArchitectureTests`：`Application` 程序集引用与源码均零 FreeSql；QueryHandler 只位于 `*.Application`；`Domain`/`BuildingBlocks`/`Api`/`Jobs` 零 FreeSql。
-- `TransactionArchitectureTests`：禁止 `ITransactionalCommand` 残留（Phase 3 起）；`INonTransactionalCommand` 类集合与带理由白名单**精确相等**（多一个少一个都报错）；禁止 Handler 直接调用 `IIntegrationEventTransport`；补偿与事务行为注册顺序在容器解析管道描述符或顺序测试中验证。
+- `TransactionArchitectureTests`：禁止 `ITransactionalCommand` 残留（Phase 3 起）；`INonTransactionalCommand` 类集合与带理由/分类白名单**精确相等**（多一个少一个都报错），`ExternalIo` 新增须同步基线计数；`CommandTransactionInventory.json` 覆盖全部命令 Handler；禁止 Handler 直接调用 `IIntegrationEventTransport`；补偿与事务行为注册顺序在容器解析管道描述符或顺序测试中验证；同一 Scope 并发 `ISender.Send` 抛 `ConcurrentUowUsageException` 由 `Category=Component` 并发用例守护。
 
 ## 关联
 
