@@ -155,6 +155,11 @@ export function useAiChat(deps: AiChatDeps) {
   const pendingAction = ref<AiPendingAction | null>(null);
   /** 提案确认/取消进行中（防重复点击） */
   const pendingActionBusy = ref(false);
+  /**
+   * 编排挂起表单草稿（FR-B.2 `user_fillup`）：由待办卡片写入，
+   * 提交时作为 `runs/{runId}/resume` 的 payload。
+   */
+  const waitingDraft = ref<Record<string, unknown>>({});
   /** 服务端推荐问题开关（由 Agent 配置同步；实际生成在服务端完成）。 */
   const recommendationEnabled = ref(true);
   const recommendedQuestions = ref<string[]>([]);
@@ -177,6 +182,11 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   const canSend = computed(() => !streaming.value);
+
+  /** 当前挂起是否来自编排运行（runId 非空即走 `runs/{runId}/resume`，FR-B.2） */
+  const waitingRunId = computed<AiChatId | null>(
+    () => pendingAction.value?.runId ?? null,
+  );
 
   function lastUserMessage() {
     return [...messages.value].reverse().find((item) => item.role === 'user');
@@ -238,6 +248,7 @@ export function useAiChat(deps: AiChatDeps) {
     notice.value = '';
     phases.value = [];
     retrievalRound = 0;
+    waitingDraft.value = {};
     effectiveParameters.value = null;
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
@@ -320,9 +331,11 @@ export function useAiChat(deps: AiChatDeps) {
                 assistant.degradedFrom = degradedFrom.value;
               }
             }
-            // 文档生成提案：模型只提议，等待用户确认后才写入
+            // 文档生成提案：模型只提议，等待用户确认后才写入；
+            // graph 挂起帧（phase=waiting_user）复用同一字段并额外携带 runId/nodeId/表单 schema。
             if (chunk.pendingAction) {
               pendingAction.value = chunk.pendingAction;
+              waitingDraft.value = {};
             }
             // 思考增量独立通道：不进正文、不进阶段时间线
             if (chunk.phase === 'reasoning') {
@@ -423,6 +436,13 @@ export function useAiChat(deps: AiChatDeps) {
         }
       } else {
         assistant.error = resolveTransportError(caught);
+        // 传输中断时若服务端已挂起编排运行，按 runId 拉回快照重渲染待办卡片（FR-B.2）
+        if (
+          pendingAction.value?.runId !== null &&
+          pendingAction.value?.runId !== undefined
+        ) {
+          void restoreWaitingAction();
+        }
       }
     } finally {
       if (generation === requestGeneration) {
@@ -594,6 +614,7 @@ export function useAiChat(deps: AiChatDeps) {
     degradedFrom.value = '';
     activeModelKey.value = '';
     pendingAction.value = null;
+    waitingDraft.value = {};
     return id;
   }
 
@@ -661,6 +682,10 @@ export function useAiChat(deps: AiChatDeps) {
     activeModelKey.value = modelKey.value;
     // 切换会话即丢弃上一会话的未确认提案卡片（提案仍可在有效期内用原入口确认）
     pendingAction.value = null;
+    waitingDraft.value = {};
+    // 断线重连：若该会话存在 WaitingForUser 运行，按 runId 拉快照重渲染待办卡片（FR-B.2）。
+    // 本地内存态仅作即时展示，唯一真相始终是服务端快照。
+    void restoreWaitingAction();
   }
 
   /** 设置当前模型（引导态初始化默认模型用，不清会话） */
@@ -769,13 +794,106 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
+   * 恢复编排挂起（FR-B.2/B.3）：先按 runId 拉服务端快照取 runKey，再显式提交；
+   * runKey 不落本地，避免断线重连后依赖过期内存态。CAS 未获取执行权时卡片同步收起。
+   */
+  async function submitWaitingAction(
+    payload: Record<string, unknown>,
+  ): Promise<AiToolActionResult | null> {
+    const action = pendingAction.value;
+    if (
+      action?.runId === null ||
+      action?.runId === undefined ||
+      pendingActionBusy.value
+    ) {
+      return null;
+    }
+    pendingActionBusy.value = true;
+    try {
+      if (
+        typeof api.orchestrationPending !== 'function' ||
+        typeof api.resumeOrchestration !== 'function'
+      ) {
+        throw new Error('当前端不支持编排恢复端点');
+      }
+      const snapshot = await api.orchestrationPending(action.runId);
+      if (!snapshot?.runKey) {
+        throw new Error('编排挂起快照已失效，请刷新会话后重试');
+      }
+      const result = await api.resumeOrchestration(
+        action.runId,
+        snapshot.runKey,
+        payload,
+      );
+      pendingAction.value = null;
+      waitingDraft.value = {};
+      return {
+        success: result.advanced,
+        message: result.advanced
+          ? '已提交，运行继续推进'
+          : '该运行已被处理或状态已变更',
+      };
+    } finally {
+      pendingActionBusy.value = false;
+    }
+  }
+
+  /** 写入挂起表单草稿（user_fillup 卡片用） */
+  function setWaitingDraft(values: Record<string, unknown>) {
+    waitingDraft.value = { ...values };
+  }
+
+  /**
+   * 按当前会话拉取最近 `WaitingForUser` 运行并重渲染待办卡片（FR-B.2）。
+   * 无挂起、端点不可用或请求失败时静默返回 null，不影响对话主链。
+   */
+  async function restoreWaitingAction() {
+    const sid = sessionId.value;
+    if (!sid || streaming.value) {
+      return null;
+    }
+    if (
+      typeof api.listOrchestrationRuns !== 'function' ||
+      typeof api.orchestrationPending !== 'function'
+    ) {
+      return null;
+    }
+    try {
+      const runs = await api.listOrchestrationRuns(sid, 20);
+      const waiting = runs.find((item) => item.status === 'WaitingForUser');
+      if (!waiting) {
+        return null;
+      }
+      const snapshot = await api.orchestrationPending(waiting.runId);
+      const restored = snapshot?.pendingAction ?? null;
+      if (!restored) {
+        return null;
+      }
+      pendingAction.value = restored;
+      waitingDraft.value = {};
+      notice.value = restored.summary || '编排运行正在等待人工处理';
+      return snapshot;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * 确认 AI 提案：成功后返回执行结果（文档提案 billCode 为文档 id），失败抛出可读错误由视图提示。
    * 提案已处理/已过期时服务端会拒绝，本地同步清空卡片。
+   * 编排挂起（runId 非空）走恢复端点：填表提交草稿，审批提交通过结论（FR-B.2/B.3）。
    */
   async function confirmPendingAction(): Promise<AiToolActionResult | null> {
     const action = pendingAction.value;
     if (!action || pendingActionBusy.value) {
       return null;
+    }
+    if (action.runId !== null && action.runId !== undefined) {
+      const payload =
+        action.actionKind === 'user_fillup'
+          ? { ...waitingDraft.value }
+          : { approved: true };
+      return await submitWaitingAction(payload);
     }
     pendingActionBusy.value = true;
     try {
@@ -792,6 +910,17 @@ export function useAiChat(deps: AiChatDeps) {
     const action = pendingAction.value;
     if (!action || pendingActionBusy.value) {
       return false;
+    }
+    // 编排挂起无独立取消端点：审批类提交驳回结论继续运行；填表类仅本地收起卡片，
+    // 运行保持挂起，可经断线重连再次取回（禁止超时自动继续，FR-B.2）。
+    if (action.runId !== null && action.runId !== undefined) {
+      if (action.actionKind === 'user_fillup') {
+        pendingAction.value = null;
+        waitingDraft.value = {};
+        return true;
+      }
+      const result = await submitWaitingAction({ approved: false });
+      return result !== null;
     }
     pendingActionBusy.value = true;
     try {
@@ -822,7 +951,12 @@ export function useAiChat(deps: AiChatDeps) {
     contextUsage,
     pendingAction,
     pendingActionBusy,
+    waitingRunId,
+    waitingDraft,
+    setWaitingDraft,
     loadContextUsage,
+    restoreWaitingAction,
+    submitWaitingAction,
     confirmPendingAction,
     cancelPendingAction,
     canSend,

@@ -98,6 +98,10 @@
   "pending": {
     "confirmStart": "确认发起",
     "confirmComplete": "确认办理",
+    "submitFillUp": "提交",
+    "approve": "批准",
+    "reject": "驳回",
+    "fillUpHint": "该表单未声明字段，可直接提交由后续节点继续处理。",
     "confirmExcel": "确认生成 Excel",
     "confirmWord": "确认生成 Word",
     "failed": "执行失败",

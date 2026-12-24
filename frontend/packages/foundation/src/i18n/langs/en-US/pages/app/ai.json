@@ -98,6 +98,10 @@
   "pending": {
     "confirmStart": "Confirm Start",
     "confirmComplete": "Confirm Handling",
+    "submitFillUp": "Submit",
+    "approve": "Approve",
+    "reject": "Reject",
+    "fillUpHint": "This form declares no fields. Submit to let the run continue.",
     "confirmExcel": "Confirm Excel Generation",
     "confirmWord": "Confirm Word Generation",
     "failed": "Execution failed",
