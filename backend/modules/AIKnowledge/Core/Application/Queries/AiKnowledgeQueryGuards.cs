@@ -1,5 +1,3 @@
-using MudAdmin.SharedKernel.Exceptions;
-
 namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 
 /// <summary>

@@ -1,10 +1,7 @@
-using Mediator;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Dtos;
-using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 
@@ -38,11 +35,12 @@ public sealed record GetAiKnowledgeDocumentExportQuery(
 public sealed record GetAiKnowledgeWorkspaceQuery(long KnowledgeId) : IQuery<AiKnowledgeWorkspaceVo?>;
 
 /// <summary>
-/// 分段查看：按文档分页/关键词列出分段，<paramref name="ChunkId"/> 非空时精确定位单条
+/// 分段查看：按文档分页/关键词/页码列出分段，<paramref name="ChunkId"/> 非空时精确定位单条
 /// （引用回跳场景：只取该分段，不返回整篇）。排障场景，响应不含向量本体。
 /// </summary>
 public sealed record GetAiKnowledgeDocumentChunksQuery(long KnowledgeId, long DocumentId, PageQuery Page,
-    string? Keyword, long? ChunkId = null) : IQuery<PageResult<AiKnowledgeChunkVo>>;
+    string? Keyword, long? ChunkId = null, int? PageNumber = null)
+    : IQuery<PageResult<AiKnowledgeChunkVo>>;
 public sealed record GetAiKnowledgeReferencesQuery(long KnowledgeId) : IQuery<IReadOnlyList<AiAgentVersionReference>>;
 /// <summary>
 /// 待索引文档扫描：兜底任务使用。<paramref name="MinPendingAgeSeconds"/> 非空时只拾取滞留超过该秒数的
@@ -63,3 +61,25 @@ public sealed record GetAiKnowledgeCatalogQuery(PageQuery Page, string? Keyword)
 public sealed record GetAiKnowledgeCatalogDetailQuery(long Id) : IQuery<AiKnowledgeCatalogDetailVo?>;
 public sealed record GetAiKnowledgeCatalogDocumentsQuery(long KnowledgeId, PageQuery Page)
     : IQuery<PageResult<AiKnowledgeCatalogDocumentVo>>;
+
+/// <summary>
+/// OCR 校对工作区：基线元信息 + 指定页（缺省取首个低置信页）生效行载荷。
+/// 只读接口同样要求 <c>EditBit</c>，避免普通查看者读取内部草稿。
+/// </summary>
+public sealed record GetAiKnowledgeProofreadWorkspaceQuery(long KnowledgeId, long DocumentId, int? Page = null)
+    : IQuery<AiKnowledgeOcrProofreadWorkspaceVo>;
+
+/// <summary>校对发布进度轮询：直读文档行与最新任务，不走缓存。</summary>
+public sealed record GetAiKnowledgeProofreadStatusQuery(long KnowledgeId, long DocumentId)
+    : IQuery<AiKnowledgeOcrProofreadStatusVo>;
+
+/// <summary>原页 PNG 渲染图：处理器内完成 EditBit 校验与 OSS 读取，控制器包装为文件响应。</summary>
+public sealed record GetAiKnowledgeProofreadPageImageQuery(long KnowledgeId, long DocumentId, int Page)
+    : IQuery<AiKnowledgeOcrProofreadPageImage?>;
+
+/// <summary>
+/// 待执行校对任务扫描：兜底任务使用。<paramref name="MinPendingAgeSeconds"/> 非空时只拾取滞留超过该秒数的
+/// Pending 任务，给事件驱动的即时派发留出窗口；租约过期的 Processing 任务不受该阈值限制。
+/// </summary>
+public sealed record GetPendingAiKnowledgeOcrProofreadTaskIdsQuery(int BatchSize, int? MinPendingAgeSeconds = null)
+    : IQuery<IReadOnlyList<long>>;

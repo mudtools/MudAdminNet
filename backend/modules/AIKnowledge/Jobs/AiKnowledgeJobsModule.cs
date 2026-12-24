@@ -30,4 +30,25 @@ public static class AiKnowledgeJobsModule
         services.AddHostedService<AiKnowledgeIndexDispatcher>();
         return services;
     }
+
+    /// <summary>
+    /// 注册单个校对发布任务执行入口。与索引入口一致无条件可解析，
+    /// 事件驱动派发服务再额外注册托管服务本身。
+    /// </summary>
+    public static IServiceCollection AddMudAdminAiKnowledgeOcrProofreadRunner(this IServiceCollection services)
+    {
+        services.TryAddTransient<AiKnowledgeOcrProofreadRunner>();
+        return services;
+    }
+
+    /// <summary>
+    /// 注册事件驱动的校对发布请求派发服务与单任务执行入口。只在会执行调度的宿主调用：
+    /// 执行端恒调用，Api 仅在其自行执行任务的形态（管理端模式关闭）调用。
+    /// </summary>
+    public static IServiceCollection AddMudAdminAiKnowledgeOcrProofreadDispatcher(this IServiceCollection services)
+    {
+        services.AddMudAdminAiKnowledgeOcrProofreadRunner();
+        services.AddHostedService<AiKnowledgeOcrProofreadDispatcher>();
+        return services;
+    }
 }

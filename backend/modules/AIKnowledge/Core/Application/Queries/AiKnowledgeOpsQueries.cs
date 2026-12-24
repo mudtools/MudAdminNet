@@ -1,7 +1,5 @@
-using Mediator;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.AiKnowledge.Dtos;
-using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 

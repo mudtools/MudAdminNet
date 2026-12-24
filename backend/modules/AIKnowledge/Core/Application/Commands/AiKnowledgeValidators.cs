@@ -1,6 +1,8 @@
 using FluentValidation;
 
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Dtos;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
@@ -134,5 +136,92 @@ public sealed class RequestAiKnowledgeDocumentCancelCommandValidator
     {
         RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
         RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+    }
+}
+
+public sealed class SaveAiKnowledgeProofreadPageCommandValidator
+    : AbstractValidator<SaveAiKnowledgeProofreadPageCommand>
+{
+    public SaveAiKnowledgeProofreadPageCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Page).GreaterThan(0).WithMessage("页码必须大于 0");
+        RuleFor(x => x.Body).NotNull().WithMessage("校对草稿内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+        RuleFor(x => x.Body.Items).NotNull().WithMessage("校对行不能为空");
+        RuleFor(x => x.Body.Items.Count)
+            .LessThanOrEqualTo(AiKnowledgeOcrProofreadShape.MaxItemsPerPage)
+            .WithMessage(
+                $"单页校对行数不能超过 {AiKnowledgeOcrProofreadShape.MaxItemsPerPage}");
+        RuleForEach(x => x.Body.Items).SetValidator(new ProofreadItemBoValidator());
+    }
+}
+
+public sealed class ProofreadItemBoValidator : AbstractValidator<ProofreadItemBo>
+{
+    public ProofreadItemBoValidator()
+    {
+        RuleFor(x => x.ItemType).NotEmpty().WithMessage("校对项类型不能为空")
+            .Must(type => type is AiKnowledgeOcrProofreadShape.LineItemType
+                or AiKnowledgeOcrProofreadShape.LockedSectionItemType)
+            .WithMessage("校对项类型只能是 line 或 lockedSection");
+        RuleFor(x => x.Text ?? string.Empty).MaximumLength(
+                AiKnowledgeOcrProofreadShape.MaxLineTextLength)
+            .WithMessage(
+                $"单行文本不能超过 {AiKnowledgeOcrProofreadShape.MaxLineTextLength} 个字符");
+        RuleFor(x => x.OriginLineIds.Count)
+            .LessThanOrEqualTo(AiKnowledgeOcrProofreadShape.MaxOriginLineIdsPerItem)
+            .WithMessage(
+                $"单行归并的基线行数不能超过 {AiKnowledgeOcrProofreadShape.MaxOriginLineIdsPerItem}");
+    }
+}
+
+public sealed class PublishAiKnowledgeProofreadCommandValidator
+    : AbstractValidator<PublishAiKnowledgeProofreadCommand>
+{
+    public PublishAiKnowledgeProofreadCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+    }
+}
+
+public sealed class DiscardAiKnowledgeProofreadDraftCommandValidator
+    : AbstractValidator<DiscardAiKnowledgeProofreadDraftCommand>
+{
+    public DiscardAiKnowledgeProofreadDraftCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+    }
+}
+
+public sealed class RestoreMachineProofreadCommandValidator
+    : AbstractValidator<RestoreMachineProofreadCommand>
+{
+    public RestoreMachineProofreadCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+    }
+}
+
+public sealed class MarkAiKnowledgeProofreadPageReviewedCommandValidator
+    : AbstractValidator<MarkAiKnowledgeProofreadPageReviewedCommand>
+{
+    public MarkAiKnowledgeProofreadPageReviewedCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+        RuleFor(x => x.Body.Page).GreaterThan(0).WithMessage("页码必须大于 0");
     }
 }

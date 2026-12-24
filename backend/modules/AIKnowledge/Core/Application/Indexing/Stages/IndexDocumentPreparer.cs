@@ -1,12 +1,13 @@
+using System.Security.Cryptography;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 
@@ -16,11 +17,11 @@ public sealed partial class IndexDocumentPreparer(
     IAiKnowledgeDocumentStore documentStore,
     IStoredFileReader fileReader,
     IDocumentTextExtractor textExtractor,
-    AiVisionTranscriptionStage visionTranscription,
-    IndexAttachmentProcessor attachmentProcessor,
+    AiKnowledgeExtractionPostProcessor postProcessor,
     IOptions<AiRagOptions> ragOptions,
     ILogger<IndexDocumentPreparer> logger,
-    IExternalDocumentParser externalParser)
+    IExternalDocumentParser externalParser,
+    AiKnowledgeOcrProofreadSource proofreadSource)
 {
     public async Task<PreparedDocument> PrepareAsync(AiKnowledgeIndexRunContext context, CancellationToken ct)
     {
@@ -37,14 +38,19 @@ public sealed partial class IndexDocumentPreparer(
         }
         var extractionLimits = IndexDigest.BuildExtractionLimits(limits, document.OcrMode);
         var requested = AiKnowledgeParseProfile.Normalize(document.ParseProfile);
+        var contentSha256 = Convert.ToHexString(SHA256.HashData(stored.Content.ToArray())).ToLowerInvariant();
+        // 已发布人工载荷参与分块时，预抽取短路不可用：合并结果依赖新机器基线，
+        // 必须完成抽取与合并后再按最终 digest 判复用。
+        var applicableProofread = await proofreadSource.LoadApplicableAsync(document.Id, document.OssId,
+            contentSha256, ct);
         // 本地档解析是确定性的：摘要一致时直接复用上一代分段，不再重复读取与解析原文；
         // 外部档必须实际调用（成功或回落）后才能按生效档判定
         var reuseChecked = false;
-        if (requested == AiKnowledgeParseProfile.Local)
+        if (requested == AiKnowledgeParseProfile.Local && applicableProofread is null)
         {
-            var knownDigest = IndexDigest.ComputeIndexDigest(stored.Content, knowledge, document.OcrMode,
+            var knownDigest = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge, document.OcrMode,
                 limits, new IndexDigest.DocumentParseInputs(requested, document.AttachIndexEnabled));
-            if (MatchesPreviousGeneration(document, knownDigest))
+            if (await CanReuseGenerationAsync(document, knownDigest, lease.FileName, ct))
             {
                 var reusable = await documentStore.ListReusableChunksAsync(document.Id,
                     document.IndexGeneration - 1, ct);
@@ -58,21 +64,7 @@ public sealed partial class IndexDocumentPreparer(
 
         var (extracted, effectiveProfile) = await ResolveExtractionAsync(document, lease, stored,
             extractionLimits, ct);
-        // digest 必须在「实际生效档位」确定后计算：外部档回落本地改变了输入，旧摘要不得复用
-        var digest = IndexDigest.ComputeIndexDigest(stored.Content, knowledge, document.OcrMode, limits,
-            new IndexDigest.DocumentParseInputs(effectiveProfile, document.AttachIndexEnabled));
-        context.Digest = digest;
         document.ParseProfile = effectiveProfile;
-        // 回落场景：上一代同为生效本地档且内容未变时可复用（通常首次请求没有旧分段，判定成本低）
-        if (!reuseChecked && MatchesPreviousGeneration(document, digest))
-        {
-            var reusable = await documentStore.ListReusableChunksAsync(document.Id,
-                document.IndexGeneration - 1, ct);
-            if (reusable.Count > 0)
-            {
-                return new PreparedDocument(limits, digest, null, reusable);
-            }
-        }
         if (!extracted.Success)
         {
             context.OcrFailureKind = extracted.OcrFailureKind;
@@ -98,10 +90,10 @@ public sealed partial class IndexDocumentPreparer(
                     degradedReasons);
             }
         }
-        extracted = await visionTranscription.ApplyAsync(lease, document, knowledge, stored.Content, extracted,
-            limits, ct);
-        // 邮件/Epub 附件：开关关闭只登记引用；文本类附件正文按预算并入，注记进文档注记列
-        var attachments = await attachmentProcessor.ProcessAsync(document, extracted, extractionLimits, ct);
+        var attachments = await postProcessor.ApplyAsync(lease, document, knowledge, stored.Content, extracted,
+            limits, extractionLimits, ct);
+        // 后处理结果已含视觉转录改写：正文/注记/不可读页均以它为基准，再叠加附件注记。
+        extracted = attachments.Extracted;
         if (attachments.Note is not null)
         {
             extracted = extracted with { Note = IndexingText.CombineNotes(extracted.Note, attachments.Note) };
@@ -111,12 +103,89 @@ public sealed partial class IndexDocumentPreparer(
         {
             Log.PagesUnreadable(logger, lease.DocumentId, extracted.UnreadablePages.Count, extracted.Note);
         }
+
+        // 校对基线只固化「机器抽取」原貌：快照是重跑 LCS 合并的旧基线（base），
+        // 人工载荷已发布的文本不得当作机器基线写入，否则下轮重跑无法区分人工改动与新机器结果。
+        var machineExtracted = extracted;
+        var machineMediaRefs = attachments.MediaRefs;
+        var notesBeforeMerge = extracted.Note;
+        var resultMediaRefs = attachments.MediaRefs;
+        var effectiveProofreadHash = IndexDigest.NoProofreadHash;
+        if (applicableProofread is not null)
+        {
+            var merged = ProofreadIndexTextAssembler.ApplyPublished(extracted, attachments.MediaRefs,
+                applicableProofread.Snapshot, applicableProofread.Correction, limits.MaxDocumentChars);
+            extracted = merged.Result with { Note = IndexingText.CombineNotes(notesBeforeMerge, merged.Result.Note) };
+            resultMediaRefs = merged.MediaRefs;
+            effectiveProofreadHash = merged.PayloadHash;
+            // 合并页与本代机器快照行 ID 对齐：完成时回写校对稿，避免重跑后发布任务仍锚定旧基线而失败。
+            context.EffectiveProofreadJson = merged.MergedPages.Count == 0
+                ? null
+                : ProofreadJson.EncodePayload(merged.MergedPages);
+            context.EffectiveProofreadHash = effectiveProofreadHash;
+        }
+
+        // digest 必须在「实际生效档位 + 生效校对载荷」确定后计算：外部档回落本地或人工合并都会改变输入。
+        var digest = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge, document.OcrMode, limits,
+            new IndexDigest.DocumentParseInputs(effectiveProfile, document.AttachIndexEnabled),
+            effectiveProofreadHash);
+        context.Digest = digest;
+        // 回落场景：上一代同为生效本地档且内容未变时可复用（通常首次请求没有旧分段，判定成本低）
+        if (!reuseChecked && await CanReuseGenerationAsync(document, digest, lease.FileName, ct))
+        {
+            var reusable = await documentStore.ListReusableChunksAsync(document.Id,
+                document.IndexGeneration - 1, ct);
+            if (reusable.Count > 0)
+            {
+                return new PreparedDocument(limits, digest, null, reusable);
+            }
+        }
         return new PreparedDocument(limits, digest, extracted, null, attachments.MediaMetaJson,
-            attachments.MediaRefs);
+            resultMediaRefs, BuildBaseline(document, lease, contentSha256, machineExtracted, machineMediaRefs));
     }
 
     private static bool MatchesPreviousGeneration(AiKnowledgeDocument document, string digest)
         => string.Equals(document.IndexDigest, digest, StringComparison.Ordinal) && document.IndexGeneration > 1;
+
+    /// <summary>
+    /// 摘要一致时复用上一代分段的前置条件：已有基线快照，或文档本身不产出快照（非 PDF）。
+    /// PDF 缺快照多是历史漏写，强制重抽一次补齐，保证「索引完成后可立即按行校对」不被复用路径绕过。
+    /// </summary>
+    private async Task<bool> CanReuseGenerationAsync(AiKnowledgeDocument document, string digest,
+        string fileName, CancellationToken ct)
+    {
+        if (!MatchesPreviousGeneration(document, digest))
+        {
+            return false;
+        }
+        if (!fileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return await proofreadSource.HasSnapshotAsync(document.Id, ct);
+    }
+
+    /// <summary>
+    /// 构建本代 OCR 校对基线快照：仅本地 PDF 行级抽取（<see cref="DocumentLineSnapshot"/>）可产出，
+    /// 文字层/非 PDF/字符截断场景返回 null（文档照常索引，列表能力位提示不可按行校对）。
+    /// </summary>
+    private static AiKnowledgeOcrSnapshot? BuildBaseline(AiKnowledgeDocument document,
+        AiKnowledgeIndexLease lease, string contentSha256, DocumentTextResult extracted,
+        IReadOnlyList<DocumentMediaRef>? mediaRefs)
+    {
+        if (extracted.LineSnapshot is null)
+        {
+            return null;
+        }
+
+        var build = AiKnowledgeOcrBaselineBuilder.Build(extracted, mediaRefs);
+        var diagnostics = extracted.Diagnostics;
+        return AiKnowledgeOcrSnapshot.Create(document.Id, document.KnowledgeId, lease.OssId, contentSha256,
+            document.ParseProfile, document.OcrMode,
+            diagnostics?.PipelineVersion ?? DocumentExtractionPipeline.Version,
+            build.PagesJson, build.GroupsJson, build.BaselineHash, build.PageCount, build.LineCount,
+            diagnostics?.OcrProfileDigest, build.MediaRefsJson, build.SectionPropsJson);
+    }
 
     /// <summary>
     /// 解析档位决策：请求外部档时先确认已装配且已配置服务地址，再发起调用；

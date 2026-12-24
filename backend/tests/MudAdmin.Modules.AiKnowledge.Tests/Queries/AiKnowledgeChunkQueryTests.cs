@@ -212,11 +212,38 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         Assert.Equal(0, page.Total);
     }
 
+    [Fact]
+    public async Task 分段查看只应返回已发布目标代次的分段()
+    {
+        await SeedManyAsync(3);
+        // 模拟非阻断校对发布：新代次分段已落库，PublishedTargetId 仍指向旧目标
+        await _fsql.Insert(AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 99, "校对后新增分段", 3,
+            Bytes(1, 0), 2, 500)).ExecuteAffrowsAsync();
+
+        var page = await HandleAsync(Query());
+
+        Assert.Equal(3, page.Total);
+        Assert.DoesNotContain(page.Rows, row => row.Content.Contains("校对后"));
+    }
+
+    [Fact]
+    public async Task 分段查看应支持按页码过滤()
+    {
+        await SeedManyAsync(3);
+        await _fsql.Update<AiKnowledgeChunk>().Set(a => a.Page, 2)
+            .Where(a => a.Id == 1002).ExecuteAffrowsAsync();
+
+        var page = await HandleAsync(Query(pageNumber: 2));
+
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(2, row.ChunkNo);
+    }
+
     private static GetAiKnowledgeDocumentChunksQuery Query(string? keyword = null, int? pageSize = null,
-        string? orderByColumn = null, string? isAsc = null, long? chunkId = null)
+        string? orderByColumn = null, string? isAsc = null, long? chunkId = null, int? pageNumber = null)
         => new(KnowledgeId, DocumentId,
             new PageQuery { PageNum = 1, PageSize = pageSize, OrderByColumn = orderByColumn, IsAsc = isAsc },
-            keyword, chunkId);
+            keyword, chunkId, pageNumber);
 
     private async Task<MudAdmin.SharedKernel.Domain.PageResult<AiKnowledgeChunkVo>> HandleAsync(
         GetAiKnowledgeDocumentChunksQuery query, long userId = OwnerId)
@@ -275,6 +302,7 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
         document.Id = DocumentId;
         document.Status = AiKnowledgeDocumentStatus.Ready;
         document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+        document.PublishedTargetId = 400;
         await _fsql.Insert(document).ExecuteAffrowsAsync();
     }
 

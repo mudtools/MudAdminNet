@@ -43,6 +43,12 @@ public sealed class AiKnowledgeVectorOutbox : AuditableEntity
     /// <summary>最近一次同步错误信息。</summary>
     public string? LastError { get; set; }
 
+    /// <summary>发布模式（见 <see cref="AiKnowledgeVectorPublishMode"/>）。</summary>
+    public string PublishMode { get; set; } = AiKnowledgeVectorPublishMode.Index;
+
+    /// <summary>校对发布模式关联的任务主键；普通索引模式为 <c>null</c>。</summary>
+    public long? ProofreadTaskId { get; set; }
+
     /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
@@ -103,6 +109,16 @@ public sealed class AiKnowledgeVectorOutbox : AuditableEntity
         LeaseUntil = null;
         NextAttemptAt = null;
     }
+}
+
+/// <summary>向量同步发件箱发布模式：普通索引或人工校对增量。</summary>
+public static class AiKnowledgeVectorPublishMode
+{
+    /// <summary>普通索引代次。</summary>
+    public const string Index = "index";
+
+    /// <summary>人工校对增量代次，走独立的任务校验与非阻断切换分支。</summary>
+    public const string Proofread = "proofread";
 }
 
 /// <summary>向量同步发件箱状态。</summary>

@@ -53,6 +53,9 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
         }), _dbPath, overwrite: true);

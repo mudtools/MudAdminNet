@@ -33,6 +33,8 @@ internal static class AiKnowledgeMapping
         OcrApplied = entity.OcrApplied,
         OcrPages = entity.OcrPages,
         UnreadablePages = entity.UnreadablePages,
+        LowConfidencePages = entity.LowConfidencePages,
+        OcrAverageConfidence = entity.OcrAverageConfidence,
         OcrFailureKind = entity.OcrFailureKind,
         OcrMode = entity.OcrMode,
         ParseProfile = entity.ParseProfile,
@@ -40,6 +42,12 @@ internal static class AiKnowledgeMapping
         IndexStage = entity.IndexStage,
         IndexProgress = entity.IndexProgress,
         CancelRequested = entity.CancelRequested,
+        // 能力位由列表处理器按快照存在性与编辑权限回填，缺省 false 是 fail-closed。
+        CanProofread = false,
+        ProofreadStatus = entity.ProofreadStatus,
+        ProofreadSyncStatus = entity.ProofreadSyncStatus,
+        ProofreadSyncError = entity.ProofreadSyncError,
+        HasActiveProofread = false,
         Version = entity.Version,
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime

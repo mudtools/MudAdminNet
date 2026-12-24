@@ -23,12 +23,14 @@ internal static class IndexDigest
     internal const int ChunkKernelVersion = 3;
     internal const int HiddenParentModelVersion = 1;
 
+    /// <summary>未应用人工校对的载荷指纹占位。</summary>
+    internal const string NoProofreadHash = "none";
+
     /// <summary>
-    /// digest schema 版本锚点：字段序列整体升代。v4 纳入解析档（实际生效值）、
-    /// 邮件/Epub 附件索引开关与多模态媒体引用开关，令仍复用旧代的存量分段全部失配，
-    /// 必须经全量重建入口重算。
+    /// digest schema 版本锚点：字段序列整体升代。v5 纳入人工校对生效载荷指纹，
+    /// 使「同文件 + 同配置 + 同校对内容」的普通重跑与校对增量发布产出同一摘要。
     /// </summary>
-    internal const int DigestSchemaVersion = 4;
+    internal const int DigestSchemaVersion = 5;
 
     /// <summary>知识文档行上参与 digest 的解析相关输入。</summary>
     /// <param name="ParseProfile">实际生效解析档：local/mineru/docling。</param>
@@ -49,7 +51,20 @@ internal static class IndexDigest
 
     internal static string ComputeIndexDigest(ReadOnlySpan<byte> content,
         MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeBase knowledge, string ocrMode, AiRagOptions rag,
-        DocumentParseInputs parseInputs)
+        DocumentParseInputs parseInputs, string effectiveProofreadHash = NoProofreadHash)
+    {
+        var contentSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content))
+            .ToLowerInvariant();
+        return ComputeIndexDigestFromSha256(contentSha256, knowledge, ocrMode, rag, parseInputs,
+            effectiveProofreadHash);
+    }
+
+    /// <summary>
+    /// 以源文件字节 SHA256 计算索引摘要：跳 OCR 的校对发布无需读取文件字节即可复用同一口径。
+    /// </summary>
+    internal static string ComputeIndexDigestFromSha256(string contentSha256,
+        MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeBase knowledge, string ocrMode, AiRagOptions rag,
+        DocumentParseInputs parseInputs, string effectiveProofreadHash = NoProofreadHash)
     {
         var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
             knowledge.ChunkOverlapChars, rag.ChunkTargetChars, rag.ChunkOverlapChars);
@@ -87,6 +102,7 @@ internal static class IndexDigest
             rag.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,
             OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode),
+            EffectiveProofreadHash = NormalizeProofreadHash(effectiveProofreadHash),
             parseInputs.ParseProfile,
             parseInputs.AttachIndexEnabled,
             rag.MediaRefsEnabled,
@@ -98,8 +114,11 @@ internal static class IndexDigest
                 : (bool?)null,
         }, JsonDefaults.Web);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(content);
+        hash.AppendData(Encoding.UTF8.GetBytes(contentSha256));
         hash.AppendData(Encoding.UTF8.GetBytes(config));
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
+
+    private static string NormalizeProofreadHash(string value)
+        => string.IsNullOrWhiteSpace(value) ? NoProofreadHash : value.Trim();
 }

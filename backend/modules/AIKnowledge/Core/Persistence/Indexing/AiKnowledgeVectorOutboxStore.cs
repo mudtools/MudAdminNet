@@ -12,7 +12,8 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed class AiKnowledgeVectorOutboxStore(
     IFreeSql fsql,
-    AiKnowledgeVectorOutboxWriter outboxWriter) : IAiKnowledgeVectorOutboxStore
+    AiKnowledgeVectorOutboxWriter outboxWriter,
+    AiKnowledgeProofreadOutboxSynchronizer proofreadSynchronizer) : IAiKnowledgeVectorOutboxStore
 {
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Web;
 
@@ -29,10 +30,8 @@ public sealed class AiKnowledgeVectorOutboxStore(
         foreach (var candidate in candidates)
         {
             ct.ThrowIfCancellationRequested();
-            var document = await fsql.Select<AiKnowledgeDocument>()
-                .Where(a => a.Id == candidate.DocumentId && a.IndexGeneration == candidate.IndexGeneration
-                            && a.Attempts == candidate.Attempts).FirstAsync(ct);
-            if (document is null || document.Status != AiKnowledgeDocumentStatus.Ready)
+            var document = await ResolveClaimDocumentAsync(candidate, ct);
+            if (document is null)
             {
                 continue;
             }
@@ -70,6 +69,21 @@ public sealed class AiKnowledgeVectorOutboxStore(
         return null;
     }
 
+    /// <summary>
+    /// 解析可抢占文档：普通索引保持代次强等；校对增量按文档与最新有效任务匹配，规则在专属协作者内。
+    /// </summary>
+    private async Task<AiKnowledgeDocument?> ResolveClaimDocumentAsync(AiKnowledgeVectorOutbox candidate,
+        CancellationToken ct)
+    {
+        if (!string.Equals(candidate.PublishMode, AiKnowledgeVectorPublishMode.Proofread, StringComparison.Ordinal))
+        {
+            return await fsql.Select<AiKnowledgeDocument>()
+                .Where(a => a.Id == candidate.DocumentId && a.IndexGeneration == candidate.IndexGeneration
+                            && a.Attempts == candidate.Attempts).FirstAsync(ct);
+        }
+        return await proofreadSynchronizer.ResolveClaimDocumentAsync(candidate, ct);
+    }
+
     public async Task MarkVectorUpsertedAsync(long outboxId, int version, string ownerId, DateTime leaseUntil,
         CancellationToken ct = default)
     {
@@ -98,6 +112,12 @@ public sealed class AiKnowledgeVectorOutboxStore(
             || outbox.Status is not (AiKnowledgeVectorOutboxStatus.Upserting or AiKnowledgeVectorOutboxStatus.Upserted))
         {
             throw new ConcurrencyConflictException("向量同步租约已变化");
+        }
+        if (string.Equals(outbox.PublishMode, AiKnowledgeVectorPublishMode.Proofread, StringComparison.Ordinal))
+        {
+            await proofreadSynchronizer.PublishAsync(outbox, version, ownerId, leaseUntil, nowUtc,
+                deleteRetention, ct);
+            return;
         }
         var document = await fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.Id == outbox.DocumentId).FirstAsync(ct)
@@ -169,6 +189,11 @@ public sealed class AiKnowledgeVectorOutboxStore(
             : errorMessage;
         var outbox = await fsql.Select<AiKnowledgeVectorOutbox>().Where(a => a.Id == outboxId).FirstAsync(ct)
             ?? throw new ConcurrencyConflictException("向量同步任务不存在");
+        if (string.Equals(outbox.PublishMode, AiKnowledgeVectorPublishMode.Proofread, StringComparison.Ordinal))
+        {
+            await proofreadSynchronizer.FailAsync(outbox, version, ownerId, leaseUntil, message, ct);
+            return;
+        }
         var affected = await fsql.Update<AiKnowledgeVectorOutbox>()
             .Set(a => new AiKnowledgeVectorOutbox
             {

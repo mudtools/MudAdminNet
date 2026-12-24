@@ -1,4 +1,4 @@
-using FreeSql;
+﻿using FreeSql;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -9,9 +9,12 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -28,6 +31,7 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
     private readonly AiKnowledgeIndexLeaseStore _leaseStore;
     private readonly AiKnowledgeDocumentStore _documentStore;
     private readonly AiKnowledgeIndexPublicationStore _publicationStore;
+    private readonly AiKnowledgeProofreadSnapshotMigrator _proofreadMigrator;
     private readonly DateTime _now = new(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc);
 
     public AiKnowledgeIndexLeaseStoreSqliteTests()
@@ -41,6 +45,9 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
@@ -55,8 +62,17 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
             NullLogger<AiKnowledgeIndexLeaseStore>.Instance);
         _documentStore = new AiKnowledgeDocumentStore(_fsql, new FixedTimeProvider(_now), queryScope,
             outboxWriter, Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
+        var snapshotStore = Substitute.For<IAiKnowledgeOcrSnapshotStore>();
+        var publicationIdGenerator = Substitute.For<IIdGenerator>();
+        publicationIdGenerator.NextId().Returns(9100L);
         _publicationStore = new AiKnowledgeIndexPublicationStore(_fsql, outboxWriter,
-            Options.Create(new AiRagOptions()));
+            Options.Create(new AiRagOptions()),
+            new AiKnowledgeIndexPublicationWriter(_fsql,
+                snapshotStore, Substitute.For<IAiKnowledgeOcrPublishTaskStore>()), publicationIdGenerator);
+        _proofreadMigrator = new AiKnowledgeProofreadSnapshotMigrator(
+            new AiKnowledgeOcrCorrectionStore(_fsql, Substitute.For<IIdGenerator>()),
+            new AiKnowledgeOcrSnapshotStore(_fsql, Substitute.For<IIdGenerator>()),
+            NullLogger<AiKnowledgeProofreadSnapshotMigrator>.Instance);
     }
 
     public void Dispose()
@@ -103,7 +119,7 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         var target = new AiVectorTargetSnapshot(900, row.Id, document.Id, lease.Generation, lease.Attempts,
             AiVectorStoreOptions.BuiltIn, "collection", 3, "embedding");
         Assert.True(await new CompleteAiKnowledgeDocumentCommandHandler(_documentStore, _leaseStore,
-            _publicationStore, new FixedTimeProvider(now))
+            _publicationStore, _proofreadMigrator, new FixedTimeProvider(now))
             .Handle(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), default));
         Assert.Equal(AiKnowledgeDocumentStatus.Ready, (await _documentStore.GetDocumentAsync(document.Id))!.Status);
 

@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
@@ -373,7 +374,9 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         string? vectorSyncStatus = null)
     {
         var handler = new GetAiKnowledgeDocumentsQueryHandler(_fsql, Repository(knowledgeId),
-            guard ?? AllowGuard(), Substitute.For<IDocumentDownloadAccessReader>());
+            guard ?? AllowGuard(), Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
+            Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+            Substitute.For<IDocumentDownloadAccessReader>());
         return await handler.Handle(
             new GetAiKnowledgeDocumentsQuery(knowledgeId, page, keyword, status, vectorSyncStatus, onlyFailed),
             CancellationToken.None);

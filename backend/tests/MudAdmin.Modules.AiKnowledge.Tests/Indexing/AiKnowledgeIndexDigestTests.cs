@@ -27,6 +27,43 @@ public sealed class AiKnowledgeIndexDigestTests
     }
 
     [Fact]
+    public void 字节哈希入口与显式SHA256入口应产出同一摘要()
+    {
+        var knowledge = Knowledge();
+        var rag = new AiRagOptions();
+        var parseInputs = new IndexDigest.DocumentParseInputs("local", true);
+        var contentSha256 = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(Content)).ToLowerInvariant();
+
+        var fromBytes = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
+            parseInputs, "proofread-hash");
+        var fromSha256 = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge,
+            AiKnowledgeOcrMode.Default, rag, parseInputs, "proofread-hash");
+
+        Assert.Equal(fromBytes, fromSha256);
+    }
+
+    [Fact]
+    public void 人工校对指纹应进入摘要且未应用时为none()
+    {
+        var knowledge = Knowledge();
+        var rag = new AiRagOptions();
+        var parseInputs = new IndexDigest.DocumentParseInputs("local", true);
+
+        var none = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
+            parseInputs);
+        var corrected = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
+            parseInputs, "corrected-hash");
+        var other = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
+            parseInputs, "other-hash");
+
+        Assert.NotEqual(none, corrected);
+        Assert.NotEqual(corrected, other);
+        Assert.NotEqual(none, other);
+        Assert.Equal(IndexDigest.DigestSchemaVersion, 5);
+    }
+
+    [Fact]
     public void 内容变化应改变摘要()
     {
         var knowledge = Knowledge();

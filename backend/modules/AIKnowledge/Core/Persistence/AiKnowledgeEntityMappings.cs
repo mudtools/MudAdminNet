@@ -130,6 +130,15 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 媒体元数据 JSON（附件 OSS 键/SHA256）；无附件或未启用时为 NULL。
             a.Property(p => p.MediaMetaJson).Name("media_meta_json").IsNullable(true)
                 .StringLength(-1).Position(45);
+            // OCR 人工校对冗余列：仅由校对链路读写，普通索引完成时不触碰。
+            a.Property(p => p.ProofreadStatus).Name("proofread_status").IsNullable(false)
+                .StringLength(16).Position(46);
+            a.Property(p => p.ProofreadSyncStatus).Name("proofread_sync_status").IsNullable(false)
+                .StringLength(16).Position(47);
+            a.Property(p => p.ProofreadSyncError).Name("proofread_sync_error").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxErrorLength).Position(48);
+            a.Property(p => p.ProofreadAppliedHash).Name("proofread_applied_hash").IsNullable(true)
+                .StringLength(64).Position(49);
             // 业务编码（纯展示，全局唯一）：同一源文档导入多个知识库时各自独立取号。
             a.Property(p => p.Code).Name("code").IsNullable(false)
                 .StringLength(AiKnowledgeDocument.MaxCodeLength).Position(33);
@@ -251,6 +260,10 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(15);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+            // 发布模式：校对增量行带任务主键，发布/失败分支据此分流。
+            a.Property(p => p.PublishMode).Name("publish_mode").IsNullable(false)
+                .StringLength(16).Position(18);
+            a.Property(p => p.ProofreadTaskId).Name("proofread_task_id").IsNullable(true).Position(19);
             a.Index("uk_ai_knowledge_vector_outbox_target", "target_id", true);
             a.Index("idx_ai_knowledge_vector_outbox_scan", "status,lease_until,next_attempt_at");
         });
@@ -285,6 +298,105 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(26);
             a.Index("uk_ai_knowledge_vector_delete_dedupe", "dedupe_key", true);
             a.Index("idx_ai_knowledge_vector_delete_scan", "status,next_attempt_at,lease_until");
+        });
+
+        // OCR 人工校对三表：基线快照、校对稿、非阻断发布任务。
+        mappings.Map<AiKnowledgeOcrSnapshot>("ai_knowledge_ocr_snapshot", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
+            a.Property(p => p.SourceOssId).Name("source_oss_id").IsNullable(false).Position(4);
+            a.Property(p => p.SourceSha256).Name("source_sha256").IsNullable(false)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxHashLength).Position(5);
+            a.Property(p => p.ParseProfile).Name("parse_profile").IsNullable(false)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxProfileLength).Position(6);
+            a.Property(p => p.OcrMode).Name("ocr_mode").IsNullable(false).StringLength(16).Position(7);
+            a.Property(p => p.ExtractionVersion).Name("extraction_version").IsNullable(false).Position(8);
+            a.Property(p => p.OcrProfileDigest).Name("ocr_profile_digest").IsNullable(true)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxProfileDigestLength).Position(9);
+            a.Property(p => p.PageCount).Name("page_count").IsNullable(false).Position(10);
+            a.Property(p => p.LineCount).Name("line_count").IsNullable(false).Position(11);
+            a.Property(p => p.BaselineHash).Name("baseline_hash").IsNullable(false)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxHashLength).Position(12);
+            a.Property(p => p.PagesJson).Name("pages_json").IsNullable(false).StringLength(-1).Position(13);
+            a.Property(p => p.GroupsJson).Name("groups_json").IsNullable(false).StringLength(-1).Position(14);
+            a.Property(p => p.MediaRefsJson).Name("media_refs_json").IsNullable(true)
+                .StringLength(-1).Position(15);
+            a.Property(p => p.SectionPropsJson).Name("section_props_json").IsNullable(true)
+                .StringLength(-1).Position(16);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(17);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(18);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(19);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(20);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(22);
+            // 快照按代次留档：重跑覆盖上校对稿合并需要旧基线行文本，故 document_id 不再唯一。
+            a.Index("idx_ai_ocr_snapshot_doc", "document_id");
+            a.Index("idx_ai_ocr_snapshot_knowledge", "knowledge_id");
+        });
+
+        mappings.Map<AiKnowledgeOcrCorrection>("ai_knowledge_ocr_correction", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
+            a.Property(p => p.SnapshotId).Name("snapshot_id").IsNullable(false).Position(4);
+            a.Property(p => p.BaselineHash).Name("baseline_hash").IsNullable(false)
+                .StringLength(AiKnowledgeOcrCorrection.MaxHashLength).Position(5);
+            a.Property(p => p.SourceSha256).Name("source_sha256").IsNullable(false)
+                .StringLength(AiKnowledgeOcrCorrection.MaxHashLength).Position(6);
+            a.Property(p => p.IsActive).Name("is_active").IsNullable(false).Position(7);
+            a.Property(p => p.DraftJson).Name("draft_json").IsNullable(false).StringLength(-1).Position(8);
+            a.Property(p => p.PublishedJson).Name("published_json").IsNullable(true).StringLength(-1).Position(9);
+            a.Property(p => p.PublishedHash).Name("published_hash").IsNullable(true)
+                .StringLength(AiKnowledgeOcrCorrection.MaxHashLength).Position(10);
+            a.Property(p => p.ReviewedPages).Name("reviewed_pages").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxPageListLength).Position(11);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(12);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(13);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(14);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(15);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(16);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(17);
+            a.Index("uk_ai_ocr_correction_doc", "document_id", true);
+            a.Index("idx_ai_ocr_correction_knowledge", "knowledge_id");
+        });
+
+        mappings.Map<AiKnowledgeOcrPublishTask>("ai_knowledge_ocr_publish_task", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(2);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(3);
+            a.Property(p => p.CorrectionId).Name("correction_id").IsNullable(false).Position(4);
+            a.Property(p => p.CorrectionVersion).Name("correction_version").IsNullable(false).Position(5);
+            a.Property(p => p.Mode).Name("mode").IsNullable(false)
+                .StringLength(AiKnowledgeOcrPublishTask.MaxModeLength).Position(6);
+            a.Property(p => p.Status).Name("status").IsNullable(false)
+                .StringLength(AiKnowledgeOcrPublishTask.MaxStatusLength).Position(7);
+            a.Property(p => p.PayloadHash).Name("payload_hash").IsNullable(false)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxHashLength).Position(8);
+            a.Property(p => p.PublishDigest).Name("publish_digest").IsNullable(true)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxHashLength).Position(9);
+            a.Property(p => p.BaseTargetId).Name("base_target_id").IsNullable(true).Position(10);
+            a.Property(p => p.TargetGeneration).Name("target_generation").IsNullable(false).Position(11);
+            a.Property(p => p.SourceSha256).Name("source_sha256").IsNullable(false)
+                .StringLength(AiKnowledgeOcrSnapshot.MaxHashLength).Position(12);
+            a.Property(p => p.Attempts).Name("attempts").IsNullable(false).Position(13);
+            a.Property(p => p.MaxAttempts).Name("max_attempts").IsNullable(false).Position(14);
+            a.Property(p => p.LeaseUntil).Name("lease_until").IsNullable(true).Position(15);
+            a.Property(p => p.LastRunId).Name("last_run_id").IsNullable(true)
+                .StringLength(AiKnowledgeOcrPublishTask.MaxRunIdLength).Position(16);
+            a.Property(p => p.LastError).Name("last_error").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxErrorLength).Position(17);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(18);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(19);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(20);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(21);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(22);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(23);
+            a.Index("idx_ai_ocr_publish_task_document", "document_id");
+            a.Index("idx_ai_ocr_publish_task_scan", "status,update_time");
         });
     }
 }

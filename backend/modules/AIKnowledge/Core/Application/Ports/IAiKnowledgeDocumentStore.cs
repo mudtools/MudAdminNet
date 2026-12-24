@@ -18,8 +18,20 @@ public interface IAiKnowledgeDocumentStore
 
     Task<bool> DeleteDocumentAsync(long knowledgeId, long documentId, CancellationToken ct = default);
 
+    /// <summary>
+    /// 重跑文档；<paramref name="keepProofread"/> 为 false 时清空校对生效状态，
+    /// 为 true（默认）时保留已发布/草稿校对供索引完成后合并。
+    /// </summary>
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
-        string? parseProfile = null, CancellationToken ct = default);
+        string? parseProfile = null, bool keepProofread = true, CancellationToken ct = default);
+
+    /// <summary>重算并落库人工校对生效状态（草稿保存/丢弃后调用）。</summary>
+    Task SetProofreadStatusAsync(long documentId, string proofreadStatus, DateTime nowUtc,
+        CancellationToken ct = default);
+
+    /// <summary>接受校对发布：置待同步态并推进生效状态。</summary>
+    Task AcceptProofreadPublishAsync(long documentId, bool isActive, DateTime nowUtc,
+        CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);

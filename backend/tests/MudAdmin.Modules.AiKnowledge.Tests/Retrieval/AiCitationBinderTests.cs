@@ -178,6 +178,34 @@ public sealed class AiCitationBinderTests : IDisposable
     }
 
     [Fact]
+    public async Task 模型简写裸编号时仍按注入序号绑定并重写()
+    {
+        await SeedAsync();
+        var result = await _binder.BindAsync(new AiCitationBindRequest(
+            "评估依据[3][1]，越界裸编号[9]保留。",
+            7,
+            [Citation(ChunkA, "第一段", 0.8), Citation(ChunkB, "第二段", 0.9)]));
+
+        // [1] 指向注入第 1 条 ChunkA → 重写为 [1]；[3] 与 [9] 越界，与越界 [ID:n] 一样剔除
+        Assert.Equal("评估依据[1]，越界裸编号保留。", result.Answer);
+        var kept = Assert.Single(result.Citations);
+        Assert.Equal(ChunkA, kept.ChunkId);
+    }
+
+    [Fact]
+    public async Task 裸编号与标准ID标记混用时应统一去重编号()
+    {
+        await SeedAsync();
+        var result = await _binder.BindAsync(new AiCitationBindRequest(
+            "流程见[2]，依据见[ID:1][1]。",
+            7,
+            [Citation(ChunkA, "第一段", 0.8), Citation(ChunkB, "第二段", 0.9)]));
+
+        Assert.Equal("流程见[1]，依据见[2][2]。", result.Answer);
+        Assert.Equal([ChunkB, ChunkA], result.Citations.Select(citation => citation.ChunkId));
+    }
+
+    [Fact]
     public async Task 无marker时应清空注入片段且不改动答案()
     {
         await SeedAsync();

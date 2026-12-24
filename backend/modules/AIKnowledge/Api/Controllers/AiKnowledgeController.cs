@@ -217,7 +217,7 @@ public sealed class AiKnowledgeController(
     public async Task<R<bool>> Reprocess(long id, long documentId, [FromBody] AiKnowledgeReprocessBo? body,
         CancellationToken ct)
         => R.Ok(await mediator.Send(new ReprocessAiKnowledgeDocumentCommand(id, documentId,
-            body?.OcrMode, body?.ParseProfile), ct));
+            body?.OcrMode, body?.ParseProfile, body?.KeepProofread), ct));
 
     [HttpPost("{id:long}/documents/{documentId:long}/cancel")]
     [RequirePermission("ai:knowledge:document:reprocess")]
@@ -237,7 +237,7 @@ public sealed class AiKnowledgeController(
     public async Task<R<AiKnowledgeBatchResultVo>> BatchReprocess(long id,
         [FromBody] AiKnowledgeBatchReprocessBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new BatchReprocessAiKnowledgeDocumentsCommand(id, body.DocumentIds,
-            body.OcrMode), ct));
+            body.OcrMode, body.KeepProofread), ct));
 
     [HttpPost("{id:long}/documents/batch-remove")]
     [RequirePermission("ai:knowledge:document:remove")]
@@ -274,8 +274,9 @@ public sealed class AiKnowledgeController(
     [RequirePermission("ai:knowledge:read")]
     [OperLog("查询知识分段", BusinessType.Query, Action = "查询", Target = "知识分段")]
     public async Task<R<PageResult<AiKnowledgeChunkVo>>> Chunks(long id, long documentId, [FromQuery] PageQuery page,
-        [FromQuery] string? keyword, [FromQuery] long? chunkId, CancellationToken ct)
-        => R.Ok(await mediator.Send(new GetAiKnowledgeDocumentChunksQuery(id, documentId, page, keyword, chunkId), ct));
+        [FromQuery] string? keyword, [FromQuery] long? chunkId, [FromQuery] int? pageNumber, CancellationToken ct)
+        => R.Ok(await mediator.Send(
+            new GetAiKnowledgeDocumentChunksQuery(id, documentId, page, keyword, chunkId, pageNumber), ct));
 
     [HttpGet("{id:long}/documents/{documentId:long}/content")]
     [ClientAccess("admin,biz", "pc,app")]

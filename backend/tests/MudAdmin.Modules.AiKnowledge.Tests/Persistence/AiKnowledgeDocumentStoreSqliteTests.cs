@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Events;
@@ -43,6 +44,9 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorDelete>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrSnapshot>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrCorrection>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
@@ -234,6 +238,8 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
         Assert.Null(await _documentStore.GetDocumentAsync(document.Id));
 
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, _store, guard,
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
+                Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
                 Substitute.For<IDocumentDownloadAccessReader>())
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         Assert.DoesNotContain(documents.Rows, row => row.Id == document.Id);
