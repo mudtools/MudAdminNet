@@ -45,6 +45,8 @@ const props = defineProps<{
   fileName?: string;
   /** 引用定位目标分段 id；非空时打开即定位并高亮该分段 */
   focusChunkId?: ID | null;
+  /** chunkId 未命中时的搜索词回退（取引用片段文本），仅展示性定位不强行高亮 */
+  focusKeyword?: string;
   knowledgeId: ID;
   open: boolean;
 }>();
@@ -155,7 +157,7 @@ async function locate(focusId: ID) {
     );
     const target = located.rows[0];
     if (!target) {
-      await load();
+      await fallbackLocate();
       return;
     }
     keyword.value = '';
@@ -176,6 +178,24 @@ async function locate(focusId: ID) {
   } finally {
     loading.value = false;
   }
+}
+
+/** chunkId 已失效时按引用片段关键词回退搜索；仍无结果则回到全量列表并轻提示 */
+async function fallbackLocate() {
+  const fallback = props.focusKeyword?.trim();
+  if (!fallback || !props.documentId) {
+    await load();
+    return;
+  }
+  keyword.value = fallback;
+  pageNum.value = 1;
+  highlightId.value = null;
+  await load();
+  if (rows.value.length > 0) {
+    message.info(t('pages.ai.knowledge.locateFallbackHint'));
+    return;
+  }
+  message.info(t('pages.ai.knowledge.locateMissing'));
 }
 
 function handleSearch() {

@@ -73,6 +73,8 @@ const {
   rootRef,
   dislikeRef,
   moreRef,
+  menuRef,
+  menuStyle,
   menuOpen,
   draftOpen,
   detailOpen,
@@ -95,6 +97,15 @@ function setDislikeRef(el: unknown) {
 
 function setMoreRef(el: unknown) {
   moreRef.value = (el as HTMLButtonElement | undefined) ?? undefined;
+}
+
+function setMenuRef(el: unknown) {
+  const target = el as
+    | { $el?: HTMLElement | undefined }
+    | HTMLElement
+    | undefined;
+  const node = target && '$el' in target ? target.$el : target;
+  menuRef.value = node instanceof HTMLElement ? node : undefined;
 }
 
 const { copied, copyFailed, copyContent, copyCitations } = useChatCopy({
@@ -332,12 +343,16 @@ function runMenuEntry(entry: ChatMenuEntry) {
       @submit="submitDraft"
     />
 
-    <!-- 更多菜单（FR-4）：右对齐；键盘上下选择、Enter 触发、Esc 关闭 -->
-    <ChatMessageMenu
-      v-if="menuOpen"
-      :entries="menuEntries"
-      @select="runMenuEntry"
-    />
+    <!-- 更多菜单（FR-4）：挂到 body 并按触发按钮 fixed 定位，避免被消息列表滚动容器裁剪 -->
+    <Teleport to="body">
+      <ChatMessageMenu
+        v-if="menuOpen"
+        :ref="setMenuRef"
+        :entries="menuEntries"
+        :style="menuStyle"
+        @select="runMenuEntry"
+      />
+    </Teleport>
 
     <!-- 消息详情浮层（FR-5.3） -->
     <ChatMessageDetail

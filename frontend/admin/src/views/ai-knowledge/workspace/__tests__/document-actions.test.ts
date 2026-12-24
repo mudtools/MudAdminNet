@@ -136,6 +136,7 @@ describe('文档行操作', () => {
       '77',
       'doc-1',
       'Vision',
+      true,
     );
     expect(state.message.success).toHaveBeenCalledWith(
       expect.stringContaining('visionReprocessSubmitted'),

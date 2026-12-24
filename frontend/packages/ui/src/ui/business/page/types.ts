@@ -17,9 +17,4 @@ export interface PageProps {
    * @default 0
    */
   heightOffset?: number;
-  /**
-   * 页脚是否固定定位；为 true 时不计入内容高度
-   * @default false
-   */
-  footerFixed?: boolean;
 }

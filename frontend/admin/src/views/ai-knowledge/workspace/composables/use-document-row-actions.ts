@@ -9,7 +9,7 @@ import type { Ref } from 'vue';
 
 import type { DocumentPresenters } from '../utils/document-presenters';
 
-import { h } from 'vue';
+import { h, ref } from 'vue';
 
 import {
   aiKnowledgeCancelIndex,
@@ -26,7 +26,7 @@ import {
   ThunderboltOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { message, Modal } from 'antdv-next';
+import { Checkbox, message, Modal } from 'antdv-next';
 
 import { canDownloadOriginal } from '../../utils/helpers';
 
@@ -71,9 +71,15 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
   async function handleReprocess(
     document: AiKnowledgeDocument,
     ocrMode?: AiKnowledgeOcrMode,
+    keepProofread?: boolean,
   ) {
     try {
-      await aiKnowledgeReprocess(knowledgeId.value, document.id, ocrMode);
+      await aiKnowledgeReprocess(
+        knowledgeId.value,
+        document.id,
+        ocrMode,
+        keepProofread,
+      );
       const submittedKey =
         ocrMode === 'Vision'
           ? 'pages.ai.knowledge.visionReprocessSubmitted'
@@ -124,8 +130,39 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
     }
   }
 
-  /**
-   * 行内次级操作收进「更多」下拉：常驻列只保留「查看分段」，
+  /** 单条重跑二次确认：默认保留已生效人工校对，取消勾选则清空校对生效状态 */
+  function confirmReprocess(
+    document: AiKnowledgeDocument,
+    ocrMode?: AiKnowledgeOcrMode,
+  ) {
+    const keepProofread = ref(true);
+    const title =
+      ocrMode === 'Vision'
+        ? t('pages.ai.knowledge.visionReprocessConfirm')
+        : ocrMode === 'Enhanced'
+          ? t('pages.ai.knowledge.enhancedReprocessConfirm')
+          : ocrMode === 'Basic'
+            ? t('pages.ai.knowledge.basicReprocessConfirm')
+            : t('pages.ai.knowledge.reprocessConfirm');
+    Modal.confirm({
+      content: h(() =>
+        h(
+          Checkbox,
+          {
+            modelValue: keepProofread.value,
+            'onUpdate:modelValue': (value: boolean) => {
+              keepProofread.value = value;
+            },
+          },
+          () => t('pages.ai.knowledge.keepProofread'),
+        ),
+      ),
+      onOk: () => handleReprocess(document, ocrMode, keepProofread.value),
+      title,
+    });
+  }
+
+  /** 行内次级操作收进「更多」下拉：常驻列只保留「查看分段」，
    * 否则五个文字按钮需要近 400px，会把文件列挤到只剩一百多像素。
    */
   function rowActionItems(
@@ -191,10 +228,7 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
       return;
     }
     if (key === 'reprocess') {
-      Modal.confirm({
-        title: t('pages.ai.knowledge.reprocessConfirm'),
-        onOk: () => handleReprocess(document),
-      });
+      confirmReprocess(document);
       return;
     }
     if (key === 'cancel') {
@@ -205,24 +239,15 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
       return;
     }
     if (key === 'basicReprocess') {
-      Modal.confirm({
-        title: t('pages.ai.knowledge.basicReprocessConfirm'),
-        onOk: () => handleReprocess(document, 'Basic'),
-      });
+      confirmReprocess(document, 'Basic');
       return;
     }
     if (key === 'enhancedReprocess') {
-      Modal.confirm({
-        title: t('pages.ai.knowledge.enhancedReprocessConfirm'),
-        onOk: () => handleReprocess(document, 'Enhanced'),
-      });
+      confirmReprocess(document, 'Enhanced');
       return;
     }
     if (key === 'visionReprocess') {
-      Modal.confirm({
-        title: t('pages.ai.knowledge.visionReprocessConfirm'),
-        onOk: () => handleReprocess(document, 'Vision'),
-      });
+      confirmReprocess(document, 'Vision');
       return;
     }
     if (key === 'remove') {
