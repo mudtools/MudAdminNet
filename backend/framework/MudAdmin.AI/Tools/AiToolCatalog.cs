@@ -140,6 +140,11 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     /// <summary>工具名：读取知识文档大纲</summary>
     public const string GetDocumentOutlineToolName = AiRetrievalToolNames.GetDocumentOutline;
 
+    public const string WebSearchToolName = AiInformationToolNames.WebSearch;
+    public const string WebFetchToolName = AiInformationToolNames.WebFetch;
+    public const string QuerySqlToolName = AiInformationToolNames.QuerySql;
+    public const string ExecuteCodeToolName = AiSandboxToolNames.ExecuteCode;
+
     /// <summary>子智能体工具名前缀</summary>
     public const string AgentToolPrefix = "agent_";
 

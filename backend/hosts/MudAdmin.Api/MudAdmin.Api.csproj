@@ -32,6 +32,9 @@
     <ProjectReference Include="..\..\modules\Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Jobs\MudAdmin.Modules.Workflow.Jobs.csproj" />
+    <ProjectReference Include="..\..\modules\AiOrchestration\Api\MudAdmin.Modules.AiOrchestration.Api.csproj" />
+    <ProjectReference Include="..\..\modules\AiOrchestration\Core\MudAdmin.Modules.AiOrchestration.Core.csproj" />
+    <ProjectReference Include="..\..\modules\AiOrchestration\Jobs\MudAdmin.Modules.AiOrchestration.Jobs.csproj" />
   </ItemGroup>
 
   <ItemGroup>

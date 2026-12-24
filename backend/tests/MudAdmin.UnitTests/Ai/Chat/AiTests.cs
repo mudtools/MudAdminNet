@@ -837,7 +837,9 @@ public class AiTests
             new IncrementingIdGenerator(),
             TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, new AiAutoRunBudget());
-        return new AiChatTurnService(engine);
+        // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变
+        return new AiChatTurnService(engine, Substitute.For<IAiOrchestrationRunContextProvider>(),
+            Substitute.For<IAiOrchestrationRunner>());
     }
 
     /// <summary>测试用自增 id：轮次上下文与子轮归因只需稳定递增值。</summary>

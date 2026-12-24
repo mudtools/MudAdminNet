@@ -22,6 +22,7 @@ using MudAdmin.Hosting.Observability;
 using MudAdmin.Install;
 using MudAdmin.Modules.AiKnowledge.Jobs;
 using MudAdmin.Modules.AiKnowledge;
+using MudAdmin.Modules.AiOrchestration;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
@@ -53,6 +54,7 @@ public static class ApiCompositionExtensions
         var moduleAssemblies = new[]
         {
             AiKnowledgeModule.Assembly,
+            AiOrchestrationModule.Assembly,
             DemoModule.Assembly,
             DocumentLibraryModule.Assembly,
             WorkflowModule.Assembly
@@ -75,6 +77,8 @@ public static class ApiCompositionExtensions
         services.AddMudAdminDocumentLibraryModule(configuration);
         services.AddMudAdminWorkflowModule(configuration);
         services.AddMudAdminWorkflowAiTools();
+        // 编排模块：注册先于 AddMudAdminAi，其 IAiOrchestrationRunner 实现不会被 AI 适配器内的兜底 TryAdd 覆盖
+        services.AddMudAdminAiOrchestrationModule(configuration);
 
         services.AddMudAdminInfrastructure(configuration, moduleAssemblies);
 

@@ -95,6 +95,31 @@ public sealed class AiAgentRuntimeReader(IFreeSql fsql, IAiAgentKnowledgeStore k
         return items.Count == 0 ? null : items[0];
     }
 
+    /// <summary>
+    /// 按已发布版本 ID 读取快照：用于评测集按其绑定的历史发布版本复现被测行为。
+    /// 不做资产启停/适用端过滤（执行侧权限由 ai:eval:* 守护），状态必须为已发布。
+    /// </summary>
+    public async Task<AiPublishedAgent?> GetPublishedVersionAsync(long agentVersionId,
+        CancellationToken ct = default)
+    {
+        var version = await fsql.Select<SysAiAgentVersion>()
+            .Where(v => v.Id == agentVersionId && v.Status == SysAiAgentVersion.Published)
+            .FirstAsync(ct);
+        if (version is null)
+        {
+            return null;
+        }
+
+        var agent = await fsql.Select<SysAiAgent>().Where(a => a.Id == version.AgentId).FirstAsync(ct);
+        if (agent is null)
+        {
+            return null;
+        }
+
+        var items = await MapAsync([(agent, version)], ct);
+        return items.Count == 0 ? null : items[0];
+    }
+
     private async Task<AiPublishedAgent?> GetCoreAsync(
         Expression<Func<SysAiAgent, bool>> agentPredicate, string? domain, CancellationToken ct)
     {

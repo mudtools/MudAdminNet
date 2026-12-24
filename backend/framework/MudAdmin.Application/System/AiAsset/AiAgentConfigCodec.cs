@@ -89,7 +89,10 @@ public static class AiAgentConfigCodec
             config.Skills ?? new AiAgentSkillsConfig(),
             config.Orchestration ?? new AiAgentOrchestrationConfig(),
             config.Basic ?? new AiAgentBasicConfig(),
-            config.Governance);
+            config.Governance,
+            // graph 模式的运行契约必须冻结进快照，否则运行期会静默回落到 config 模式
+            config.OrchestrationMode ?? AiOrchestrationModes.Config,
+            config.Workflow);
         var json = AiAgentConfigJson.Serialize(snapshot);
         return (json, AiAgentConfigJson.ComputeHash(json));
     }

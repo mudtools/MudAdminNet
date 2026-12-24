@@ -53,7 +53,8 @@ public sealed class AddSysAiModelCommandHandler(
             body.SupportsTools, body.Status, body.IsDefault, body.Remark, body.FallbackChain,
             body.DailyCallLimit, body.DailyTokenLimit,
             body.SupportsVision, body.Temperature, body.TopP, body.MaxOutputTokens, body.Dimension,
-            body.ReasoningEffort, body.ReasoningOutput, contextWindowTokens: body.ContextWindowTokens);
+            body.ReasoningEffort, body.ReasoningOutput, contextWindowTokens: body.ContextWindowTokens,
+            body.SupportsStructuredOutput, body.SupportsReasoning);
 
         if (await repository.ExistsByKeyAsync(entity.ModelKey, null, cancellationToken))
         {
@@ -109,7 +110,8 @@ public sealed class UpdateSysAiModelCommandHandler(
             body.FallbackChain, body.DailyCallLimit, body.DailyTokenLimit,
             body.SupportsVision, body.ModelType, body.Temperature, body.TopP,
             body.MaxOutputTokens, body.Dimension, body.ReasoningEffort, body.ReasoningOutput,
-            contextWindowTokens: body.ContextWindowTokens);
+            contextWindowTokens: body.ContextWindowTokens,
+            body.SupportsStructuredOutput, body.SupportsReasoning);
 
         var typeChanged = !string.Equals(previousType, entity.ModelType, StringComparison.Ordinal);
         await SysAiModelFallback.EnsureTargetAsync(repository, entity, cancellationToken);

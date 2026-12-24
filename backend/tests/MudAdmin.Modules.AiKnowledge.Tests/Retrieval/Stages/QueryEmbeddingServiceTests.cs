@@ -162,7 +162,9 @@ public sealed class QueryEmbeddingServiceTests
         => new()
         {
             Request = new AiKnowledgeRetrievalRequest(7, 100, 200, "问题", [KnowledgeId],
-                new AiAgentKnowledgeConfig(), 12_000, alternativeQueries),
+                new AiAgentKnowledgeConfig(),
+                MaxContextChars: 12_000,
+                AlternativeQueries: alternativeQueries),
             Rag = new AiRagOptions(),
             VisibleKnowledgeIds = [KnowledgeId],
             RetrievalSettings = new Dictionary<long, AiKnowledgeRetrievalSetting>

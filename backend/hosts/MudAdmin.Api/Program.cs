@@ -37,6 +37,7 @@ using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Jobs;
+using MudAdmin.Modules.AiOrchestration;
 using MudAdmin.Modules.Demo;
 using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
@@ -83,6 +84,7 @@ builder.Services.AddControllers(options =>
     options.Filters.Add<PermissionAuthorizationFilter>();
     options.Filters.Add<MudAdmin.Api.Serialization.TranslationResultFilter>();
 }).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule.Assembly)
+    .AddApplicationPart(MudAdmin.Modules.AiOrchestration.AiOrchestrationApiModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Demo.DemoApiModule.Assembly)
     .AddApplicationPart(DocumentLibraryApiModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.Workflow.WorkflowApiModule.Assembly);

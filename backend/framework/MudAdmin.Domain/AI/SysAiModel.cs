@@ -105,6 +105,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持图片输入（Y/N）：Y 时才允许携带图片附件，否则请求阶段显式拒绝；文本类附件不受限。</summary>
     public string SupportsVision { get; set; } = SystemConstants.No;
 
+    /// <summary>是否支持结构化 JSON 输出（Y/N）：N 时发布体检拒绝声明 <c>structuredOutput</c> 的 LLM/Agent 节点。</summary>
+    public string SupportsStructuredOutput { get; set; } = SystemConstants.No;
+
+    /// <summary>是否支持推理档位/思考输出（Y/N）：N 时发布体检拒绝声明 <c>reasoningEffort</c>/<c>reasoningOutput</c> 的节点。</summary>
+    public string SupportsReasoning { get; set; } = SystemConstants.No;
+
     /// <summary>Chat 采样温度（可空；有效范围 [0,2]）</summary>
     public double? Temperature { get; set; }
 
@@ -150,6 +156,13 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>是否支持图片输入（视觉能力位，仅 Chat 模型生效）</summary>
     public bool SupportsImageInput => ModelType == ChatModelType && SupportsVision == SystemConstants.Yes;
 
+    /// <summary>是否可用于结构化 JSON 输出（仅 Chat 模型生效）</summary>
+    public bool CanUseStructuredOutput => ModelType == ChatModelType
+                                          && SupportsStructuredOutput == SystemConstants.Yes;
+
+    /// <summary>是否可用于推理档位/思考输出（仅 Chat 模型生效）</summary>
+    public bool CanUseReasoning => ModelType == ChatModelType && SupportsReasoning == SystemConstants.Yes;
+
     public bool HasFallback => GetFallbackChain().Count > 0;
 
     /// <summary>解析降级链（持久化 JSON → 有序去重列表）</summary>
@@ -162,7 +175,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         IReadOnlyList<string>? fallbackChain = null, int? dailyCallLimit = null, int? dailyTokenLimit = null,
         string? supportsVision = null,
         double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
-        string? reasoningEffort = null, string? reasoningOutput = null, int? contextWindowTokens = null)
+        string? reasoningEffort = null, string? reasoningOutput = null,
+        int? contextWindowTokens = null,
+        string? supportsStructuredOutput = null, string? supportsReasoning = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
@@ -176,10 +191,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         }
         var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
         var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
+        var structured = NormalizeCapabilityFlag(supportsStructuredOutput, SystemConstants.No);
+        var reasoningEnabled = NormalizeCapabilityFlag(supportsReasoning, SystemConstants.No);
         var effort = NormalizeReasoningEffort(reasoningEffort);
         var output = NormalizeReasoningOutput(reasoningOutput);
-        ValidateConfiguration(type, tools, vision, temperature, topP, maxOutputTokens, dimension,
-            effort, output);
+        ValidateConfiguration(type, tools, vision, structured, reasoningEnabled, temperature, topP,
+            maxOutputTokens, dimension, effort, output);
 
         return new SysAiModel
         {
@@ -196,6 +213,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             SystemPrompt = TrimToNull(systemPrompt),
             SupportsTools = tools,
             SupportsVision = vision,
+            SupportsStructuredOutput = structured,
+            SupportsReasoning = reasoningEnabled,
             Temperature = temperature,
             TopP = topP,
             MaxOutputTokens = maxOutputTokens,
@@ -221,7 +240,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         int? dailyCallLimit = null, int? dailyTokenLimit = null,
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
         int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
-        string? reasoningOutput = null, int? contextWindowTokens = null)
+        string? reasoningOutput = null, int? contextWindowTokens = null,
+        string? supportsStructuredOutput = null, string? supportsReasoning = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -241,6 +261,12 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var nextVision = supportsVision is not null
             ? NormalizeCapabilityFlag(supportsVision)
             : (nextType == ChatModelType ? SupportsVision : SystemConstants.No);
+        var nextStructured = supportsStructuredOutput is not null
+            ? NormalizeCapabilityFlag(supportsStructuredOutput)
+            : (nextType == ChatModelType ? SupportsStructuredOutput : SystemConstants.No);
+        var nextReasoningEnabled = supportsReasoning is not null
+            ? NormalizeCapabilityFlag(supportsReasoning)
+            : (nextType == ChatModelType ? SupportsReasoning : SystemConstants.No);
         // PUT 全量语义：null = 清除该参数（回到供应商默认），不再沿用旧值
         var nextTemperature = nextType == ChatModelType ? temperature : null;
         var nextTopP = nextType == ChatModelType ? topP : null;
@@ -248,14 +274,16 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var nextDimension = dimension ?? (nextType == EmbeddingModelType ? Dimension : null);
         var nextEffort = nextType == ChatModelType ? NormalizeReasoningEffort(reasoningEffort) : null;
         var nextOutput = nextType == ChatModelType ? NormalizeReasoningOutput(reasoningOutput) : null;
-        ValidateConfiguration(nextType, nextTools, nextVision, nextTemperature, nextTopP,
-            nextMaxOutputTokens, nextDimension, nextEffort, nextOutput);
+        ValidateConfiguration(nextType, nextTools, nextVision, nextStructured, nextReasoningEnabled,
+            nextTemperature, nextTopP, nextMaxOutputTokens, nextDimension, nextEffort, nextOutput);
 
         BaseUrl = nextBaseUrl;
         ModelName = nextModelName;
         ModelType = nextType;
         SupportsTools = nextTools;
         SupportsVision = nextVision;
+        SupportsStructuredOutput = nextStructured;
+        SupportsReasoning = nextReasoningEnabled;
         Temperature = nextTemperature;
         TopP = nextTopP;
         MaxOutputTokens = nextMaxOutputTokens;
@@ -389,8 +417,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         };
 
     private static void ValidateConfiguration(string modelType, string supportsTools, string supportsVision,
-        double? temperature, double? topP, int? maxOutputTokens, int? dimension, string? reasoningEffort,
-        string? reasoningOutput)
+        string supportsStructuredOutput, string supportsReasoning, double? temperature, double? topP,
+        int? maxOutputTokens, int? dimension, string? reasoningEffort, string? reasoningOutput)
     {
         if (temperature.HasValue && (!double.IsFinite(temperature.Value) || temperature.Value is < 0 or > 2))
         {
@@ -413,9 +441,10 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             throw new DomainException("仅 Chat 模型可配置采样参数");
         }
         if (modelType != ChatModelType
-            && (supportsTools == SystemConstants.Yes || supportsVision == SystemConstants.Yes))
+            && (supportsTools == SystemConstants.Yes || supportsVision == SystemConstants.Yes
+                || supportsStructuredOutput == SystemConstants.Yes || supportsReasoning == SystemConstants.Yes))
         {
-            throw new DomainException("仅 Chat 模型可启用工具或视觉能力");
+            throw new DomainException("仅 Chat 模型可启用工具、视觉、结构化输出或推理能力");
         }
         if (modelType == EmbeddingModelType && dimension is null)
         {
@@ -633,7 +662,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             return SystemConstants.No;
         }
-        throw new DomainException("工具或视觉能力位只能为 Y 或 N");
+        throw new DomainException("工具、视觉、结构化输出或推理能力位只能为 Y 或 N");
     }
 
     private static string NormalizeStatus(string? status)

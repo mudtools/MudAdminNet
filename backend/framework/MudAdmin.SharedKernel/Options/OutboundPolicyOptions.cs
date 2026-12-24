@@ -48,6 +48,12 @@ public sealed class OutboundPolicyOptions
     /// 解析器多为内网部署，开放时用 AllowList 登记主机即可，不走公网地址校验。
     /// </summary>
     public OutboundTargetOptions AiParser { get; set; } = new() { Mode = OutboundMode.Disabled };
+
+    /// <summary>
+    /// Web 搜索/抓取出站：默认 Disabled（同时是 Web 搜索工具的总开关）；
+    /// 与 <c>Ai:WebSearch:Enabled</c> 取 AND，避免只开一处仍出站。
+    /// </summary>
+    public OutboundTargetOptions AiWebSearch { get; set; } = new() { Mode = OutboundMode.Disabled };
 }
 
 /// <summary>单个出站目标的策略</summary>

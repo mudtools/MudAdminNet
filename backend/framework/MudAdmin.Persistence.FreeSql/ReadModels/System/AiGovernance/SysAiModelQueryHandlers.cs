@@ -95,6 +95,8 @@ internal static class SysAiModelMapper
         SystemPrompt = entity.SystemPrompt,
         SupportsTools = entity.SupportsTools,
         SupportsVision = entity.SupportsVision,
+        SupportsStructuredOutput = entity.SupportsStructuredOutput,
+        SupportsReasoning = entity.SupportsReasoning,
         Temperature = entity.Temperature,
         TopP = entity.TopP,
         MaxOutputTokens = entity.MaxOutputTokens,

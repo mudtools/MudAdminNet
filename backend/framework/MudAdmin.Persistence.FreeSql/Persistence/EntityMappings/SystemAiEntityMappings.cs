@@ -11,7 +11,8 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
     {
         // ── AI 模型（运营层可热更清单；api_key 走 [EncryptField] 列加密）──
         Map<SysAiModel>(fsql, "sys_ai_model",
-            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "SupportsImageInput", "HasFallback", "DomainEvents"], a =>
+            ["IsEnabled", "IsDefaultModel", "SupportsToolCalls", "SupportsImageInput", "HasFallback",
+             "CanUseStructuredOutput", "CanUseReasoning", "DomainEvents"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.ModelKey).Name("model_key").IsNullable(false).StringLength(50).Position(2);
@@ -26,6 +27,9 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.SystemPrompt).Name("system_prompt").IsNullable(true).StringLength(2000).Position(10);
             a.Property(p => p.SupportsTools).Name("supports_tools").IsNullable(false).StringLength(1).Position(11);
             a.Property(p => p.SupportsVision).Name("supports_vision").IsNullable(false).StringLength(1).Position(12);
+            // 发布体检能力位（结构化输出/推理）：追加在末尾，避免重排既有 Position 影响已建表列序
+            a.Property(p => p.SupportsStructuredOutput).Name("supports_structured_output").IsNullable(false).StringLength(1).Position(32);
+            a.Property(p => p.SupportsReasoning).Name("supports_reasoning").IsNullable(false).StringLength(1).Position(33);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(13);
             a.Property(p => p.FallbackChainJson).Name("fallback_chain_json").IsNullable(true).StringLength(300)
                 .Position(22);
@@ -305,6 +309,28 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_ai_agent_run_job_id", "job_id");
             // 领取扫描：按状态 + 租约到期时刻取待处理行
             a.Index("idx_ai_agent_run_status_lease", "status,lease_expire_at");
+        });
+
+        // ── Text2SQL 数据源（管理端配置；connection_secret 走 [EncryptField] 列加密）──
+        Map<SysAiDataSource>(fsql, "sys_ai_data_source", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.Name).Name("name").IsNullable(false)
+                .StringLength(SysAiDataSource.MaxNameLength).Position(2);
+            a.Property(p => p.Provider).Name("provider").IsNullable(false)
+                .StringLength(SysAiDataSource.MaxProviderLength).Position(3);
+            a.Property(p => p.ConnectionSecret).Name("connection_secret").IsNullable(true)
+                .StringLength(SysAiDataSource.MaxConnectionSecretLength).Position(4);
+            a.Property(p => p.ReadOnly).Name("readonly").IsNullable(false).Position(5);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(6);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(8);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(9);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(10);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(11);
+
+            a.Index("idx_sys_ai_data_source_name", "name");
+            a.Index("idx_sys_ai_data_source_enabled", "enabled");
         });
 
     }

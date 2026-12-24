@@ -118,8 +118,8 @@ internal sealed partial class AiKnowledgeAugmenter(
                 retrievalQuestion,
                 scope.KnowledgeIds,
                 recall,
-                agent.Config.Orchestration.MaxContextChars,
-                alternativeQueries), ct);
+                MaxContextChars: agent.Config.Orchestration.MaxContextChars,
+                AlternativeQueries: alternativeQueries), ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

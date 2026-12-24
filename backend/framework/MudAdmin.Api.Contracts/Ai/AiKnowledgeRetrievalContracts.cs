@@ -11,6 +11,11 @@ public sealed record AiKnowledgeRetrievalRequest(
     IReadOnlyList<long> KnowledgeIds,
     AiAgentKnowledgeConfig Config,
     int MaxContextChars = 24_000,
+    /// <summary>
+    /// 本次检索的引用上下文 token 预算（FR-G.2）：为空时回落到 <c>AiRagOptions.CitationContextTokenBudget</c>；
+    /// 小于等于 0 表示不限制。供 graph 检索节点按节点参数放大到 30k 默认预算。
+    /// </summary>
+    int? CitationTokenBudget = null,
     IReadOnlyList<string>? AlternativeQueries = null,
     AiMetadataFilter? MetadataFilter = null,
     IReadOnlyList<string>? MetadataKeys = null);

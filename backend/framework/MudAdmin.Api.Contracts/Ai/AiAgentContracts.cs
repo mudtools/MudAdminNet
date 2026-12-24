@@ -32,7 +32,16 @@ public static class AiAgentPublishIssueLevels
     public const string Warning = "warning";
 }
 
-public sealed record AiAgentPublishIssue(string Code, string Level, string Message);
+/// <summary>
+/// 发布体检问题。<paramref name="NodeId"/>/<paramref name="Field"/> 仅编排编译类问题携带，
+/// 与 <see cref="AiOrchestrationCompileIssue"/> 的二元组一致，供前端在画布上回显定位；其余规则可空。
+/// </summary>
+public sealed record AiAgentPublishIssue(
+    string Code,
+    string Level,
+    string Message,
+    string? NodeId = null,
+    string? Field = null);
 
 public sealed record AiAgentPublishCheckResult(IReadOnlyList<AiAgentPublishIssue> Issues)
 {
@@ -167,7 +176,13 @@ public sealed record AiAgentDraftConfig(
     AiAgentSkillsConfig? Skills = null,
     AiAgentOrchestrationConfig? Orchestration = null,
     AiAgentBasicConfig? Basic = null,
-    AiAgentGovernanceConfig? Governance = null);
+    AiAgentGovernanceConfig? Governance = null,
+    /// <summary>
+    /// 编排模式：与 <see cref="Mode"/>（single/hierarchical）语义隔离，缺省 config；
+    /// 置于末尾以避免既有位置参数调用点大面积改写。
+    /// </summary>
+    string OrchestrationMode = "config",
+    AiWorkflowDsl? Workflow = null);
 
 /// <summary>不可变发布快照；知识与 MCP 引用分别由 AgentKnowledgeRef、AgentMcpRef 单独读取。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -180,7 +195,12 @@ public sealed record AiAgentSnapshot(
     AiAgentSkillsConfig Skills,
     AiAgentOrchestrationConfig Orchestration,
     AiAgentBasicConfig Basic,
-    AiAgentGovernanceConfig? Governance = null);
+    AiAgentGovernanceConfig? Governance = null,
+    /// <summary>
+    /// 编排模式：发布时冻结、运行期只读；缺失按 config 处理（既有快照兼容）。
+    /// </summary>
+    string OrchestrationMode = "config",
+    AiWorkflowDsl? Workflow = null);
 
 /// <summary>聊天/检索运行时消费的已发布智能体，不依赖聊天会话、MCP 或模型注册表；
 /// 知识库与 MCP 服务引用只来自归一关系表，快照 JSON 不保存这两类 ID。</summary>
@@ -242,6 +262,12 @@ public interface IAiAgentRuntimeReader
     /// <summary>按草稿版本 ID 读取快照：校验哈希并回填引用关系，适用端恒为管理端，不存在返回 null；
     /// 与已发布读取不共用状态过滤（停用资产仍允许在配置页调试）。</summary>
     Task<AiPublishedAgent?> GetDraftAsync(long agentVersionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 按已发布版本 ID 读取快照（评测/回放按评测集绑定的历史发布版本复现被测行为）：
+    /// 校验哈希并回填引用关系，资产启停/适用端不做过滤（评测执行侧由调用方权限守护），不存在返回 null。
+    /// </summary>
+    Task<AiPublishedAgent?> GetPublishedVersionAsync(long agentVersionId, CancellationToken ct = default);
 
     /// <summary>存在与已发布快照语义不一致草稿的智能体 ID 集合；仅供管理端展示提示，对话与检索链路不得使用。</summary>
     Task<IReadOnlySet<long>> ListPendingDraftAgentIdsAsync(

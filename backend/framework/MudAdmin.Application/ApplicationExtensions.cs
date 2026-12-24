@@ -38,6 +38,9 @@ public static class ApplicationExtensions
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.McpPublishRule>();
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SubAgentPublishRule>();
             services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SkillPublishRule>();
+            // graph 模式发布体检：经契约端口复用编排模块唯一编译器（缺实现即阻断，不降级放行）
+            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule,
+                System.AiAgentPublish.OrchestrationPublishRule>();
             services.AddScoped(static provider => new System.AiAsset.AiAgentPublishValidator(
                 provider.GetRequiredService<System.AiAgentPublish.AiAgentPublishContextLoader>(),
                 provider.GetRequiredService<IEnumerable<System.AiAgentPublish.IAiAgentPublishRule>>()));

@@ -56,6 +56,15 @@ public static class AiChatErrorCodes
 
     /// <summary>技能停用或无权使用</summary>
     public const string SkillForbidden = "skill_forbidden";
+
+    /// <summary>graph 运行已挂起等待人工填表/审批（非流式路径用错误码表达待办，流式路径用 phase=waiting_user）</summary>
+    public const string WaitingUser = "waiting_user";
+
+    /// <summary>编排运行不存在或无权访问（resume/pending 端点）</summary>
+    public const string WorkflowRunNotFound = "workflow_run_not_found";
+
+    /// <summary>恢复被拒绝：三元组与当前发布快照不一致、幂等键不匹配或缺少检查点（FR-B.7）</summary>
+    public const string WorkflowResumeRejected = "workflow_resume_rejected";
 }
 
 /// <summary>带业务错误码的 AI 异常：SSE 路径据此输出 { code, message }，避免控制器用文案关键字猜测错误类别。</summary>
@@ -261,7 +270,30 @@ public sealed record AiPendingAction(
 [property: JsonPropertyName("summary")] string Summary,
 [property: JsonPropertyName("actionKind")] string? ActionKind = null,
 [property: JsonPropertyName("detailsJson")] string? DetailsJson = null,
-[property: JsonPropertyName("toolKey")] string? ToolKey = null);
+[property: JsonPropertyName("toolKey")] string? ToolKey = null,
+/// <summary>
+/// 所属编排运行 id（仅 graph 挂起帧携带，FR-B.2）；交互链路的工具确认动作恒为 null。
+/// </summary>
+[property: JsonPropertyName("runId")] long? RunId = null,
+/// <summary>产生挂起的编排节点 id（graph 续跑定位用；config 模式恒 null）。</summary>
+[property: JsonPropertyName("nodeId")] string? NodeId = null,
+/// <summary>表单 schema JSON（<c>user_fillup</c> 挂起时下发；审批/工具提案恒 null）。</summary>
+[property: JsonPropertyName("formSchemaJson")] string? FormSchemaJson = null,
+/// <summary>必填字段名（<c>user_fillup</c> 校验用；审批/工具提案恒空）。</summary>
+[property: JsonPropertyName("requiredFields")] IReadOnlyList<string>? RequiredFields = null);
+
+/// <summary>
+/// SSE 相位常量：与既有阶段取值（answer/reasoning/citations/no_hit 等）同源维护，
+/// 新增相位必须同步前端分流表与契约用例。
+/// </summary>
+public static class AiChatStreamPhases
+{
+    /// <summary>
+    /// 挂起等待人工填表/审批（FR-B.2）：本帧 <see cref="AiChatStreamChunk.PendingAction"/> 携带 runId、
+    /// 节点 id、表单 schema / 提案明细；断线重连按 runId 拉取快照可重渲染同一待办卡片。
+    /// </summary>
+    public const string WaitingUser = "waiting_user";
+}
 
 /// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
 /// DegradedFrom 非空 = 本轮流式在首字节前降级（前端提示一次即可）；ScopeKind/ScopeId 标识本轮检索作用域（agent/knowledge），供历史会话恢复。</summary>

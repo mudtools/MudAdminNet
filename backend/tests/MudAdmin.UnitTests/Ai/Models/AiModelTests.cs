@@ -475,7 +475,7 @@ public class AiModelTests
     }
 
     [Fact]
-    public void 非Chat模型不得启用工具或视觉能力()
+    public void 非Chat模型不得启用扩展能力位()
     {
         Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
             "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "Y", "0", "N", null,
@@ -483,6 +483,52 @@ public class AiModelTests
         Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
             "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
             supportsVision: "Y", dimension: 768));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
+            "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
+            supportsStructuredOutput: "Y", dimension: 768));
+        Assert.Throws<DomainException>(() => SysAiModel.Create("embedding", SysAiModel.EmbeddingModelType, null,
+            "openai", "https://api.example.com/v1", "k", "embedding", 60, 0, null, "N", "0", "N", null,
+            supportsReasoning: "Y", dimension: 768));
+    }
+
+    [Fact]
+    public void 结构化输出与推理能力位默认关闭且仅Chat可开启()
+    {
+        var chat = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null);
+
+        Assert.Equal(SystemConstants.No, chat.SupportsStructuredOutput);
+        Assert.Equal(SystemConstants.No, chat.SupportsReasoning);
+        Assert.False(chat.CanUseStructuredOutput);
+        Assert.False(chat.CanUseReasoning);
+
+        var capable = SysAiModel.Create("capable", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "capable", 60, 0, null, "Y", "0", "N", null,
+            supportsStructuredOutput: "Y", supportsReasoning: "Y");
+
+        Assert.True(capable.CanUseStructuredOutput);
+        Assert.True(capable.CanUseReasoning);
+        Assert.Throws<DomainException>(() => SysAiModel.Create("bad-flag", SysAiModel.ChatModelType, null,
+            "openai", "https://api.example.com/v1", "k", "bad-flag", 60, 0, null, "Y", "0", "N", null,
+            supportsStructuredOutput: "maybe"));
+    }
+
+    [Fact]
+    public void 更新时可显式开关结构化输出与推理能力位()
+    {
+        var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
+            "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
+            supportsStructuredOutput: "Y");
+        Assert.True(entity.CanUseStructuredOutput);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            supportsStructuredOutput: "N");
+        Assert.Equal(SystemConstants.No, entity.SupportsStructuredOutput);
+        Assert.False(entity.CanUseStructuredOutput);
+
+        entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
+            supportsReasoning: "Y");
+        Assert.True(entity.CanUseReasoning);
     }
 
     [Fact]
@@ -490,7 +536,8 @@ public class AiModelTests
     {
         var entity = SysAiModel.Create("chat", SysAiModel.ChatModelType, null, "openai",
             "https://api.example.com/v1", "k", "chat", 60, 0, null, "Y", "0", "N", null,
-            supportsVision: "Y", temperature: 0.5, topP: 0.8, maxOutputTokens: 100);
+            supportsVision: "Y", supportsStructuredOutput: "Y", supportsReasoning: "Y",
+            temperature: 0.5, topP: 0.8, maxOutputTokens: 100);
 
         entity.UpdateDetails(null, null, null, null, null, null, null, null, null, null,
             modelType: SysAiModel.RerankModelType);
@@ -501,6 +548,8 @@ public class AiModelTests
         Assert.Null(entity.MaxOutputTokens);
         Assert.Equal(SystemConstants.No, entity.SupportsTools);
         Assert.Equal(SystemConstants.No, entity.SupportsVision);
+        Assert.Equal(SystemConstants.No, entity.SupportsStructuredOutput);
+        Assert.Equal(SystemConstants.No, entity.SupportsReasoning);
     }
 
     [Fact]
