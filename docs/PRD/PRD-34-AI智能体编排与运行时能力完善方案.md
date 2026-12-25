@@ -3,7 +3,7 @@
 > 版本：v1.3（评审已并入）　状态：实施中　日期：2026-12-23
 > 角色：产品经理 + 系统架构师（v1.3 增补产品经理 / 系统架构师 / 高级程序员 / 质量保障四方评审结论，见 §0.6~§0.10）
 > 关联需求基线：`docs/需求说明-05-AI.md`（FR-4 智能体、FR-6 工具与 MCP、FR-9 提示词与模板、FR-5 模型、FR-7 用量配额、FR-8 自动运行）、`docs/需求说明-06-AI知识库.md`（FR-3 检索、FR-4 引用、FR-6 智能体融合）
-> 承接：`docs/PRD/PRD-33-AI智能体Agentic检索与能力完善方案.md` §14 路线图（本方案一次性落地其规划的 **PRD-34 编排 / PRD-35 事件溯源与评测 / PRD-37 代码沙箱与信息工具** 三项能力）
+> 承接：`docs/PRD/PRD-33-AI智能体Agentic检索与能力完善方案.md` §14 路线图（本方案一次性落地其规划的 **PRD-34 编排（含事件溯源 / 回放 / 回归评测，即原路线图中 PRD-35 编号内容）/ PRD-37 代码沙箱与信息工具** 两项能力；知识编译、导航检索与 RAG 高阶能力由后续 `PRD-35-AI智能体与RAG高阶能力增强方案.md` 承接，原 PRD-36 并入其中）
 > 借鉴参考：RAGFlow `internal/agent`（`canvas/{compile,scheduler,runner,checkpoint_store,interrupt_resume,loop_subgraph,parallel_subgraph,multibranch}.go`、`component/*`、`runtime/{state,template,template_jinja}.go`、`templates/*.json`、`tool/*`、`sandbox/*`）、`internal/harness`（`events/*`、`replay/*`、`metrics/*`、`prebuilt/*`、`core/middlewares/*`）；PowerDistributionCostAudit（`backend/src/PDCA.Agents/Workflows`、`WorkflowEngine`、`frontend/src/views/system/workflow`）的 MAF Workflows DAG 工程实证（逐项评估见 §0.4 与 §17）
 > 源码核查：`D:\Repos\agent-framework` 标签 `dotnet-1.28.0`（与 backend CPM `Microsoft.Agents.AI` 1.28.0 对齐）的可执行性核查与实现坑位见 §18；本文 MAF 相关事实以该标签源码为准；`Microsoft.Agents.AI.Workflows` 1.28.0 目前仅登记在 CPM、未被任何 csproj 引用
 > 落地形态：项目未发布，**一步到位重构**：不兼容历史数据、不留过渡分支、不保留旧配置式智能体与编排式并行的双轨编排；存量数据由 CodeFirst 重建，种子由 Seeding 重新声明。
@@ -46,7 +46,7 @@
 | 预置智能体模板（含编排图） | **本方案 FR-E** | 升级 PRD-33 FR-8 的"纯前端配置预设"为"含编排图的内置模板" |
 | 事件溯源 / Replay / 回归评测 | **本方案 FR-F** | 覆盖 PRD-33 §14 的 PRD-35 |
 | 延迟流式 / 细粒度引用 grounding | **本方案 FR-G** | 增量优化 |
-| 知识编译 / 导航检索 | 不进本方案 | 属 PRD-36，另行规划 |
+| 知识编译 / 导航检索 | 不进本方案 | 由 `PRD-35-AI智能体与RAG高阶能力增强方案.md` 承接（原 PRD-36 并入其 FR-A/FR-B/FR-D） |
 
 ### 0.4 跨项目借鉴评估：PowerDistributionCostAudit（PDCA）的 MAF 工作流 DAG
 
@@ -203,7 +203,7 @@
 - **不自研 Pregel/通用 graph engine**，不引入 eino/第三方图引擎；不替换 MAF。
 - **不做纯自然语言自动生成编排图（AI 画图）**：本期编排图由用户/模板显式提供。
 - **代码沙箱/Web 搜索/Text2SQL 不开放到非授权角色**，不进入 `/mcp` 暴露面。
-- **知识编译（Graph/Tree/PageIndex/Wiki）与导航式检索**：属 PRD-36，另行规划。
+- **知识编译（Graph/Tree/PageIndex/Wiki）与导航式检索**：由 `PRD-35-AI智能体与RAG高阶能力增强方案.md` 承接（原 PRD-36 并入其 FR-A/FR-B/FR-D）。
 - 不新增面向公众的模板市场 / 分享 / 协同编辑。
 
 ---
