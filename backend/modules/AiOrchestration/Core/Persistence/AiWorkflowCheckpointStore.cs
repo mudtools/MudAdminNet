@@ -28,12 +28,14 @@ public sealed class AiWorkflowCheckpointStore(
     }
 
     /// <inheritdoc />
-    public Task<SysAiWorkflowCheckpoint?> GetLatestAsync(long runId, CancellationToken ct = default)
-        => fsql.Select<SysAiWorkflowCheckpoint>()
+    public async Task<SysAiWorkflowCheckpoint?> GetLatestAsync(long runId, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiWorkflowCheckpoint>()
             .Where(item => item.RunId == runId)
             .OrderByDescending(item => item.Cursor)
             .OrderByDescending(item => item.Id)
-            .FirstAsync(ct);
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<SysAiWorkflowCheckpoint>> ListByRunAsync(long runId,

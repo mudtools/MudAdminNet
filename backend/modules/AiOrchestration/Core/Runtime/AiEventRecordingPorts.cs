@@ -108,7 +108,7 @@ internal static class AiEventRecordingPorts
         }
 
         /// <inheritdoc />
-        public async Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+        public async Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
             CancellationToken ct = default)
         {
             var watch = Stopwatch.StartNew();
@@ -117,18 +117,18 @@ internal static class AiEventRecordingPorts
             AiToolInvokeResult result;
             try
             {
-                result = await inner.ConfirmAsync(proposalId, call, ct).ConfigureAwait(false);
+                result = await inner.ConfirmAsync(proposalId, nodeCall, ct).ConfigureAwait(false);
             }
             catch
             {
                 watch.Stop();
-                await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(call.RunId, call.NodeId,
+                await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(nodeCall.RunId, nodeCall.NodeId,
                     proposalId, Success: false, null, (long)watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
                 throw;
             }
 
             watch.Stop();
-            await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(call.RunId, call.NodeId,
+            await sink.ProposalConfirmedAsync(new AiProposalConfirmedEvent(nodeCall.RunId, nodeCall.NodeId,
                 proposalId, Success: true, null, (long)watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
             return result;
         }

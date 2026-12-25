@@ -71,7 +71,7 @@ public sealed partial class WikiSummarizer(
     /// 端口按契约回传逗号分隔的关键词串（模型口径），这里拆成清单后落库，
     /// 使 <c>keywords_json</c> 始终是按词聚合的数组而不是单条长串。
     /// </summary>
-    private static IReadOnlyList<string>? SplitKeywords(string? keywords)
+    private static string[]? SplitKeywords(string? keywords)
     {
         if (string.IsNullOrWhiteSpace(keywords))
         {

@@ -186,7 +186,7 @@ public sealed class AiKnowledgeProofreadDraftService(
         };
     }
 
-    private async Task<(AiKnowledgeOcrCorrection Correction, bool Exists)> EnsureCorrectionAsync(
+    private static async Task<(AiKnowledgeOcrCorrection Correction, bool Exists)> EnsureCorrectionAsync(
         ProofreadContext context, int version, CancellationToken ct)
     {
         if (context.Correction is not null)
@@ -248,7 +248,7 @@ public sealed class AiKnowledgeProofreadDraftService(
     }
 
     /// <summary>把前端整页行序列规范化为落库编辑项，并校验归属、长度与坐标。</summary>
-    private static IReadOnlyList<AiKnowledgeOcrProofreadItem> NormalizeItems(ProofreadContext context, int page,
+    private static List<AiKnowledgeOcrProofreadItem> NormalizeItems(ProofreadContext context, int page,
         IReadOnlyList<ProofreadItemBo> submittedItems)
     {
         if (submittedItems.Count == 0)
@@ -273,7 +273,7 @@ public sealed class AiKnowledgeProofreadDraftService(
 
     private static AiKnowledgeOcrProofreadItem NormalizeItem(ProofreadItemBo item, int sequence,
         HashSet<string> pageLineIds, HashSet<int> lockedGroups, AiKnowledgeOcrPageGeometry? geometry,
-        IReadOnlyDictionary<string, string> baselineTexts)
+        Dictionary<string, string> baselineTexts)
     {
         if (string.Equals(item.ItemType, AiKnowledgeOcrProofreadShape.LockedSectionItemType,
                 StringComparison.Ordinal))
@@ -372,7 +372,7 @@ public sealed class AiKnowledgeProofreadDraftService(
     }
 
     /// <summary>比对提交行与基线行是否完全一致；一致则从稀疏草稿移除该页。</summary>
-    private static bool ItemsEquals(IReadOnlyList<AiKnowledgeOcrProofreadItem> submitted,
+    private static bool ItemsEquals(List<AiKnowledgeOcrProofreadItem> submitted,
         IReadOnlyList<AiKnowledgeOcrProofreadItem> baseline)
     {
         if (submitted.Count != baseline.Count)

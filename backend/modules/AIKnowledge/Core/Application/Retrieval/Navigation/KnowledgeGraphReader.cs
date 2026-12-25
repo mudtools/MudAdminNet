@@ -156,7 +156,7 @@ public sealed partial class KnowledgeGraphReader(
         }
 
         var predicateKey = AiKnowledgeGraphNormalizer.NormalizeName(query.Predicate);
-        var objectKey = AiKnowledgeGraphNormalizer.NormalizeName(query.Object);
+        var objectKey = AiKnowledgeGraphNormalizer.NormalizeName(query.ObjectValue);
         var candidates = await graphStore.ListAssertionsAsync(query.KnowledgeId, AssertionFetchLimit, ct);
         var matched = new Dictionary<AssertionKey, AssertionAccumulator>();
         foreach (var row in candidates)
@@ -215,7 +215,7 @@ public sealed partial class KnowledgeGraphReader(
     }
 
     private async Task<IReadOnlyList<KnowledgeGraphEvidence>> LoadEvidenceAsync(long knowledgeId,
-        IReadOnlyCollection<long> chunkIds, CancellationToken ct)
+        List<long> chunkIds, CancellationToken ct)
     {
         if (chunkIds.Count == 0)
         {

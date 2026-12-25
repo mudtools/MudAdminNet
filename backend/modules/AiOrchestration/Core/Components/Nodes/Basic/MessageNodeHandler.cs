@@ -46,7 +46,7 @@ public sealed class MessageNodeHandler : IAiNodeHandler
     /// 汇总上游检索节点引用：先沿入边回溯全部祖先，再按画布写入顺序（执行完成序）收集，
     /// 使 <c>[ID:n]</c> 序号与注入模型上下文的顺序一致。
     /// </summary>
-    private static IReadOnlyList<AiChatCitation> CollectUpstreamRetrievalCitations(AiNodeExecutionContext context)
+    private static List<AiChatCitation> CollectUpstreamRetrievalCitations(AiNodeExecutionContext context)
     {
         if (context.Workflow is null)
         {

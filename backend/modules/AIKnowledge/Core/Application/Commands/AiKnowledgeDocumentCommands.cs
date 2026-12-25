@@ -229,7 +229,7 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
             long ossId);
 
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "删除知识文档 {DocumentId} 后清理编译产物失败（不影响删除结果）")]
+            Message = "删除知识库 {KnowledgeId} 下文档 {DocumentId} 后清理编译产物失败（不影响删除结果）")]
         public static partial void LogCompilePurgeFailed(ILogger logger, Exception exception, long knowledgeId,
             long documentId);
     }

@@ -26,8 +26,10 @@ public sealed class AiAgentTemplateStore(IFreeSql fsql) : IAiAgentTemplateStore
     }
 
     /// <inheritdoc />
-    public Task<SysAiAgentTemplate?> GetByTemplateKeyAsync(string templateKey, CancellationToken ct = default)
-        => fsql.Select<SysAiAgentTemplate>()
+    public async Task<SysAiAgentTemplate?> GetByTemplateKeyAsync(string templateKey, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiAgentTemplate>()
             .Where(template => template.TemplateKey == templateKey)
-            .FirstAsync(ct);
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 }

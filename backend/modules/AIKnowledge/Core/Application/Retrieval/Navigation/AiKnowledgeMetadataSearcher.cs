@@ -69,7 +69,7 @@ public sealed class AiKnowledgeMetadataSearcher(
     }
 
     /// <summary>解析元数据 JSON 对象为展示用字典；数组以逗号连接，非法内容返回空字典。</summary>
-    private static IReadOnlyDictionary<string, string> ParseMetaFields(string? json)
+    private static Dictionary<string, string> ParseMetaFields(string? json)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(json))
