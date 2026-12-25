@@ -11,7 +11,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 /// 工作单元实现（docs/需求说明-01-系统基础设施.md + docs/需求说明-01-系统基础设施.md）：
 /// 事务委托给 Scoped <see cref="UnitOfWorkManager"/>，业务代码经默认 Scoped IFreeSql（uowm.Orm 代理）
 /// 自动加入当前事务，零事务构造注入。
-/// 深度计数支持嵌套 ITransactionalCommand：仅根提交真正 Commit，内层提交为语义空操作。
+/// 深度计数支持命令嵌套（批量编排逐项 Send 等）：仅根提交真正 Commit，内层提交为语义空操作。
 /// 领域事件登记经 <see cref="AggregateEventRegistry"/> 环境槽：根 Begin 安装；
 /// 根提交前取事件写入发件箱（与业务同事务），提交后立即派发并标记，失败保留 pending 由中继重试。
 /// </summary>

@@ -24,7 +24,7 @@ namespace MudAdmin.IntegrationTests.Transactions;
 /// <summary>
 /// 事务机制在线集成测试（docs/需求说明-01-系统基础设施.md，真实 MySQL）：
 /// - 事务逃逸回归：事务内仓储写入对同事务读侧可见、keyed 原始实例不可见、回滚后无痕迹；
-/// - 嵌套 ITransactionalCommand 端到端：子命令异常 → 整体回滚；子命令成功 → 随根提交。
+/// - 嵌套命令端到端（默认事务 + 深度计数）：子命令异常 → 整体回滚；子命令成功 → 随根提交。
 /// 依赖 Docker（Testcontainers.MySql）；设置 MUDADMIN_TEST_MYSQL 环境变量可改用本地 MySQL
 /// （测试库独立建库，不触碰业务库）；两者皆不可用时以 Skip 显式跳过并计入报告（假绿治理）。
 /// </summary>
@@ -185,9 +185,9 @@ public sealed class TransactionScopeTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    private sealed record InsertProbeConfigCommand(string RunId, bool Fail) : ICommand<long>, ITransactionalCommand;
+    private sealed record InsertProbeConfigCommand(string RunId, bool Fail) : ICommand<long>;
 
-    private sealed record NestedProbeCommand(string RunId, bool ChildFails) : ICommand<long>, ITransactionalCommand;
+    private sealed record NestedProbeCommand(string RunId, bool ChildFails) : ICommand<long>;
 
     private sealed class InsertProbeConfigHandler(ISysConfigRepository repository)
         : ICommandHandler<InsertProbeConfigCommand, long>

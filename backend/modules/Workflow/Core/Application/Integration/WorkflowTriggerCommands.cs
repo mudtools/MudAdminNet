@@ -7,9 +7,10 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>
 /// 扫描流程触发器（TIMER 到期、EVENT 持久化投递、PENDING 恢复与 FAILED 重试）；返回本轮处理条数。
-/// 定时 CAS 与记录插入由 FireWorkflowTimerCommand 事务承载，记录执行另按租约抢占。
+/// 定时 CAS 与记录插入由 FireWorkflowTimerCommand 事务承载，记录执行另按租约抢占；
+/// 单条失败只留痕不阻断整批，故本命令显式实现 <c>INonTransactionalCommand</c>（整轮不开根事务）。
 /// </summary>
-public sealed record ScanWorkflowTriggersCommand(bool IncludeRetries = true) : ICommand<int>;
+public sealed record ScanWorkflowTriggersCommand(bool IncludeRetries = true) : ICommand<int>, INonTransactionalCommand;
 
 /// <summary>触发器扫描 Handler：先跑到期定时器，再重试失败记录（两者都有各自的幂等键）。</summary>
 public sealed partial class ScanWorkflowTriggersCommandHandler(

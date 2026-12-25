@@ -40,10 +40,10 @@ public sealed record GetSysJobLogExportQuery(
 public sealed record GetSysJobLogDetailQuery(long JobLogId) : IQuery<SysJobLogVo?>;
 
 /// <summary>批量删除调度执行日志（DELETE /monitor/jobLog/{jobLogIds}）</summary>
-public sealed record DeleteSysJobLogCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysJobLogCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>清空调度执行日志（DELETE /monitor/jobLog/clean）</summary>
-public sealed record CleanSysJobLogCommand : ICommand<object?>, ITransactionalCommand;
+public sealed record CleanSysJobLogCommand : ICommand<object?>;
 
 /// <summary>调度日志删除 Handler</summary>
 public sealed class DeleteSysJobLogCommandHandler(ISysLogRepository repository)

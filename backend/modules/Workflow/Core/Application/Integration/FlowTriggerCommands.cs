@@ -9,13 +9,13 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增流程触发器（编码唯一；按来源类型做必填校验并预排定时触发时间）</summary>
-public sealed record AddFlowTriggerCommand(FlowTriggerBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowTriggerCommand(FlowTriggerBo Body) : ICommand<long>;
 
 /// <summary>修改流程触发器（编码唯一，排除自身；密钥留空保持原值）</summary>
-public sealed record UpdateFlowTriggerCommand(FlowTriggerBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateFlowTriggerCommand(FlowTriggerBo Body) : ICommand<object?>;
 
 /// <summary>批量删除流程触发器（逻辑删除；执行记录保留）</summary>
-public sealed record DeleteFlowTriggerCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowTriggerCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>触发器新增 Handler</summary>
 public sealed class AddFlowTriggerCommandHandler(

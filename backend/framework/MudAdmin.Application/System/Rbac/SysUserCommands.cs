@@ -12,28 +12,28 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增用户（部门数据范围 + 账号/手机/邮箱唯一 + 角色岗位关联）</summary>
-public sealed record AddSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysUserCommand(SysUserBo Body) : ICommand<object?>;
 
 /// <summary>修改用户（内置用户保护 + 数据范围 + 唯一 + 关联重建）</summary>
-public sealed record UpdateSysUserCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysUserCommand(SysUserBo Body) : ICommand<object?>;
 
 /// <summary>删除用户（不能删除自己/超管/越权数据）</summary>
-public sealed record DeleteSysUserCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysUserCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>重置用户密码</summary>
-public sealed record ResetSysUserPwdCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ResetSysUserPwdCommand(SysUserBo Body) : ICommand<object?>;
 
 /// <summary>修改用户状态</summary>
-public sealed record ChangeSysUserStatusCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ChangeSysUserStatusCommand(SysUserBo Body) : ICommand<object?>;
 
 /// <summary>用户授权角色（整体替换）</summary>
-public sealed record InsertSysUserAuthCommand(long UserId, long[] RoleIds) : ICommand<object?>, ITransactionalCommand;
+public sealed record InsertSysUserAuthCommand(long UserId, long[] RoleIds) : ICommand<object?>;
 
 /// <summary>解锁用户（清空密码错误计数）</summary>
-public sealed record UnlockSysUserCommand(long UserId) : ICommand<object?>;
+public sealed record UnlockSysUserCommand(long UserId) : ICommand<object?>, INonTransactionalCommand;
 
 /// <summary>修改个人资料</summary>
-public sealed record UpdateSysUserProfileCommand(SysUserBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysUserProfileCommand(SysUserBo Body) : ICommand<object?>;
 
 /// <summary>修改个人密码</summary>
 public sealed record ChangeSysUserPwdCommand(string? OldPassword, string? NewPassword) : ICommand<object?>;

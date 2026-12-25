@@ -3,24 +3,25 @@ using Mediator;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
 /// 批量重新索引：逐条复用 <see cref="ReprocessAiKnowledgeDocumentCommand"/>。
 /// </summary>
 /// <remarks>
-/// <b>刻意不实现 <c>ITransactionalCommand</c></b>：事务管道按深度计数，只有根提交真正 Commit，
-/// 且内层回滚会把深度归零并回滚<b>根事务</b>。批量命令若自身开启事务，
-/// 第 N 条失败就会把前 N-1 条一起回滚、后续条目落在无事务状态，与"部分成功"语义相悖。
-/// 不标记事务时每条 <c>Send</c> 各自 Begin/Commit，失败只影响该条。
+/// <b>本命令显式实现 <c>INonTransactionalCommand</c></b>：整批退出默认事务，逐条 <c>Send</c> 各自成事务。
+/// 若整批开根事务，第 N 条失败会触发根回滚，把前 N-1 条已成功条目一并回滚，
+/// 与"部分成功"语义相悖；退出根事务后单条失败只影响该条。
 /// </remarks>
 public sealed record BatchReprocessAiKnowledgeDocumentsCommand(long KnowledgeId,
     IReadOnlyList<long> DocumentIds, string? OcrMode = null, bool? KeepProofread = null)
-    : ICommand<AiKnowledgeBatchResultVo>;
+    : ICommand<AiKnowledgeBatchResultVo>, INonTransactionalCommand;
 
 /// <summary>批量删除：逐条复用 <see cref="DeleteAiKnowledgeDocumentCommand"/>（含直传文档 OSS 清理）。</summary>
 public sealed record BatchRemoveAiKnowledgeDocumentsCommand(long KnowledgeId, IReadOnlyList<long> DocumentIds)
-    : ICommand<AiKnowledgeBatchResultVo>;
+    : ICommand<AiKnowledgeBatchResultVo>, INonTransactionalCommand;
 
 public sealed class BatchReprocessAiKnowledgeDocumentsCommandHandler(
     IMediator mediator,

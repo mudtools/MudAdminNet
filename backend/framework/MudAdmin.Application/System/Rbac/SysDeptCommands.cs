@@ -15,13 +15,13 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增部门（同父级名称唯一 + 父部门必须正常）</summary>
-public sealed record AddSysDeptCommand(SysDeptBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysDeptCommand(SysDeptBo Body) : ICommand<object?>;
 
 /// <summary>修改部门（数据范围校验 + 祖级列表级联 + 父级自动启用）</summary>
-public sealed record UpdateSysDeptCommand(SysDeptBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysDeptCommand(SysDeptBo Body) : ICommand<object?>;
 
 /// <summary>删除部门（默认部门/下级/用户/岗位四类前置校验）</summary>
-public sealed record DeleteSysDeptCommand(long DeptId) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysDeptCommand(long DeptId) : ICommand<object?>;
 
 /// <summary>部门用例公共守卫（超管放行，否则按可见行判定）</summary>
 internal static class SysDeptGuards

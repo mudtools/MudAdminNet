@@ -7,16 +7,16 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增菜单（名称唯一 + 外链地址 + 路由唯一）</summary>
-public sealed record AddSysMenuCommand(SysMenuBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysMenuCommand(SysMenuBo Body) : ICommand<object?>;
 
 /// <summary>修改菜单（名称唯一 + 外链地址 + 上级不能自己 + 路由唯一）</summary>
-public sealed record UpdateSysMenuCommand(SysMenuBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysMenuCommand(SysMenuBo Body) : ICommand<object?>;
 
 /// <summary>删除菜单（子菜单/已分配 → 警告码 601）</summary>
-public sealed record DeleteSysMenuCommand(long MenuId) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysMenuCommand(long MenuId) : ICommand<object?>;
 
 /// <summary>批量级联删除菜单（连带清理角色授权）</summary>
-public sealed record DeleteSysMenuCascadeCommand(long[] MenuIds) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysMenuCascadeCommand(long[] MenuIds) : ICommand<object?>;
 
 /// <summary>路由唯一性判定（源 checkRouteConfigUnique：同级路径、根目录路径、同类菜单路由名称）</summary>
 internal static class SysMenuRouteRules

@@ -9,6 +9,8 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Application.Ai.Automation;
 
 /// <summary>
@@ -161,7 +163,7 @@ public sealed class RetryAiAgentRunCommandHandler(
 /// 投递失败重试：仅终态且 delivery_status=Failed 的运行可重投；
 /// 复用与引擎终态相同的投递逻辑，成功/跳过返回 true，仍失败返回 false。
 /// </summary>
-public sealed record RedeliverAiAgentRunCommand(long Id) : ICommand<bool>;
+public sealed record RedeliverAiAgentRunCommand(long Id) : ICommand<bool>, INonTransactionalCommand;
 
 public sealed class RedeliverAiAgentRunCommandHandler(
     IAiAgentRunStore runStore,

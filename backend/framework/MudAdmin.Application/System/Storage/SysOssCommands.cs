@@ -19,13 +19,13 @@ namespace MudAdmin.Application.System;
 /// 流由调用方持有并释放（控制器 `await using`），Handler 只读不弃。
 /// </summary>
 public sealed record UploadSysOssStreamCommand(string OriginalName, string? ContentType, long Length, Stream Content)
-    : ICommand<SysOssUploadVo>;
+    : ICommand<SysOssUploadVo>, INonTransactionalCommand;
 
 /// <summary>获取文件预签名地址（私有桶回显；新增端点，不改变源端既有契约）</summary>
 public sealed record GetSysOssPresignedUrlQuery(long OssId, int ExpireSeconds) : IQuery<string>;
 
 /// <summary>删除文件（先删存储再删记录）</summary>
-public sealed record DeleteSysOssCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysOssCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>
 /// 文件分页

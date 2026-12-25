@@ -18,19 +18,19 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Application.Monitor;
 
 /// <summary>新建自定义定时任务</summary>
-public sealed record AddSysJobCommand(CustomJobBo Body) : ICommand<CustomJobVo>, ITransactionalCommand;
+public sealed record AddSysJobCommand(CustomJobBo Body) : ICommand<CustomJobVo>;
 
 /// <summary>修改自定义定时任务（执行器不可变）</summary>
-public sealed record UpdateSysJobCommand(CustomJobBo Body) : ICommand<CustomJobVo>, ITransactionalCommand;
+public sealed record UpdateSysJobCommand(CustomJobBo Body) : ICommand<CustomJobVo>;
 
 /// <summary>删除自定义定时任务（硬删除定义，历史日志保留）</summary>
-public sealed record DeleteSysJobCommand(long JobId) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteSysJobCommand(long JobId) : ICommand<bool>;
 
 /// <summary>暂停自定义定时任务（更新定义 paused，执行端收敛）</summary>
-public sealed record PauseSysJobCommand(long JobId) : ICommand<bool>, ITransactionalCommand;
+public sealed record PauseSysJobCommand(long JobId) : ICommand<bool>;
 
 /// <summary>恢复自定义定时任务（更新定义 paused，执行端收敛）</summary>
-public sealed record ResumeSysJobCommand(long JobId) : ICommand<bool>, ITransactionalCommand;
+public sealed record ResumeSysJobCommand(long JobId) : ICommand<bool>;
 
 /// <summary>
 /// 新增自定义任务：执行器必须存在且已开放（CustomSchedulable），参数必填由执行器元数据决定，

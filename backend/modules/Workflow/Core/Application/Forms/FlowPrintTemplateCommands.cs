@@ -8,14 +8,13 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增打印模板（名称同表单版本内唯一；模板文件经存储端口校验扩展名与体积）</summary>
-public sealed record AddFlowPrintTemplateCommand(FlowPrintTemplateBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowPrintTemplateCommand(FlowPrintTemplateBo Body) : ICommand<long>;
 
 /// <summary>修改打印模板（名称唯一排除自身；替换模板文件时重新校验）</summary>
-public sealed record UpdateFlowPrintTemplateCommand(FlowPrintTemplateBo Body) : ICommand<object?>,
-    ITransactionalCommand;
+public sealed record UpdateFlowPrintTemplateCommand(FlowPrintTemplateBo Body) : ICommand<object?>;
 
 /// <summary>批量删除打印模板（逻辑删除）</summary>
-public sealed record DeleteFlowPrintTemplateCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowPrintTemplateCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>打印模板新增 Handler</summary>
 public sealed class AddFlowPrintTemplateCommandHandler(

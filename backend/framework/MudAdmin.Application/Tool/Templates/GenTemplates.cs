@@ -166,13 +166,13 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Modules.{{Model.ModuleNamePascal}}.Application;
 
 /// <summary>新增（对应 POST /{{Model.ModuleName}}/{{Model.BusinessName}}；自动填充 create_*/update_*、雪花主键）</summary>
-public sealed record Add{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record Add{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long>;
 
 /// <summary>修改（对应 PUT /{{Model.ModuleName}}/{{Model.BusinessName}}）</summary>
-public sealed record Update{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long?>, ITransactionalCommand;
+public sealed record Update{{Model.ClassName}}Command({{Model.ClassName}}Bo Body) : ICommand<long?>;
 
 /// <summary>删除（对应 DELETE /{{Model.ModuleName}}/{{Model.BusinessName}}/{ids}）</summary>
-public sealed record Delete{{Model.ClassName}}Command(long[] Ids) : ICommand<int>, ITransactionalCommand;
+public sealed record Delete{{Model.ClassName}}Command(long[] Ids) : ICommand<int>;
 
 /// <summary>新增 Handler</summary>
 public sealed class Add{{Model.ClassName}}CommandHandler(I{{Model.ClassName}}Repository repository)

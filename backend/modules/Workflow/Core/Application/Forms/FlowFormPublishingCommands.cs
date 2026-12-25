@@ -15,7 +15,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>发布表单（PUT /workflow/form/publish/{id}；发布最新草稿版本）</summary>
-public sealed record PublishFlowFormCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record PublishFlowFormCommand(long Id) : ICommand<bool>;
 
 /// <summary>发布表单：先校验 rule 结构，再发布最新草稿版本并固定为当前版本</summary>
 public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, WorkflowFormPublishService publishService)
@@ -42,7 +42,7 @@ public sealed class PublishFlowFormCommandHandler(IFlowFormRepository forms, Wor
 }
 
 /// <summary>失效表单（PUT /workflow/form/invalid/{id}；被引用时拒绝）</summary>
-public sealed record InvalidateFlowFormCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record InvalidateFlowFormCommand(long Id) : ICommand<bool>;
 
 /// <summary>失效表单：被已发布定义/实例引用时拒绝</summary>
 public sealed class InvalidateFlowFormCommandHandler(IFlowFormRepository forms)
@@ -68,7 +68,7 @@ public sealed class InvalidateFlowFormCommandHandler(IFlowFormRepository forms)
 }
 
 /// <summary>复制为新版本草稿（POST /workflow/form/copy/{id}）</summary>
-public sealed record CopyFlowFormCommand(long Id) : ICommand<long>, ITransactionalCommand;
+public sealed record CopyFlowFormCommand(long Id) : ICommand<long>;
 
 /// <summary>复制为新版本草稿：以当前发布版本为模板，版本号在表头内递增</summary>
 public sealed class CopyFlowFormCommandHandler(IFlowFormRepository forms)

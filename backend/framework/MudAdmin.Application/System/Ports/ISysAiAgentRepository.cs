@@ -4,7 +4,7 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System.Ports;
 
 /// <summary>
-/// 智能体资产仓储。发布方法只执行 CAS SQL，事务由 ITransactionalCommand 管道统一包裹；
+/// 智能体资产仓储。发布方法只执行 CAS SQL，事务由默认事务管道统一包裹；
 /// 父聚合 Version 先递增作为发布互斥哨兵，保证并发发布最多一个成功。
 /// </summary>
 public interface ISysAiAgentRepository

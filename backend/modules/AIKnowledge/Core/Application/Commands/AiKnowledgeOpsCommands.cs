@@ -7,14 +7,17 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 
 
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
 /// 全量重建索引：把当前用户可见范围内的全部文档置回待索引（代次递增），由执行端重新抽取、切块与嵌入。
 /// 用于 digest 升版、分块参数模型升级等"旧分段必须整体失效"的场景；部分成功语义，失败逐条留痕。
+/// 本命令显式实现 <c>INonTransactionalCommand</c>：整批退出默认事务，逐组独立提交，单组失败不影响其他组。
 /// </summary>
 public sealed record RebuildAllAiKnowledgeIndexesCommand(string? OcrMode = null)
-    : ICommand<AiKnowledgeBatchResultVo>;
+    : ICommand<AiKnowledgeBatchResultVo>, INonTransactionalCommand;
 
 public sealed class RebuildAllAiKnowledgeIndexesCommandHandler(
     IFreeSql fsql,
@@ -78,10 +81,11 @@ public sealed class RebuildAllAiKnowledgeIndexesCommandHandler(
 
 /// <summary>
 /// 跨库批量重新索引：按 <c>knowledgeId</c> 分组后逐组调用既有
-/// <see cref="BatchReprocessAiKnowledgeDocumentsCommand"/>，绝不自开事务、绝不直改状态。
+/// <see cref="BatchReprocessAiKnowledgeDocumentsCommand"/>；本命令显式实现 <c>INonTransactionalCommand</c>，
+/// 整批退出默认事务、逐组独立提交，绝不直改状态。
 /// </summary>
 public sealed record CrossKnowledgeBatchReprocessCommand(IReadOnlyList<long> DocumentIds, string? OcrMode = null)
-    : ICommand<AiKnowledgeBatchResultVo>;
+    : ICommand<AiKnowledgeBatchResultVo>, INonTransactionalCommand;
 
 public sealed class CrossKnowledgeBatchReprocessCommandHandler(
     IFreeSql fsql,
@@ -142,10 +146,11 @@ public sealed class CrossKnowledgeBatchReprocessCommandHandler(
 
 /// <summary>
 /// 跨库批量删除：与重跑同语义——按 <c>knowledgeId</c> 分组后逐组复用既有
-/// <see cref="BatchRemoveAiKnowledgeDocumentsCommand"/>；不可见库与不存在的 id 同等留痕，不泄露存在性。
+/// <see cref="BatchRemoveAiKnowledgeDocumentsCommand"/>；本命令显式实现 <c>INonTransactionalCommand</c>，
+/// 整批退出默认事务、逐组独立提交；不可见库与不存在的 id 同等留痕，不泄露存在性。
 /// </summary>
 public sealed record CrossKnowledgeBatchRemoveCommand(IReadOnlyList<long> DocumentIds)
-    : ICommand<AiKnowledgeBatchResultVo>;
+    : ICommand<AiKnowledgeBatchResultVo>, INonTransactionalCommand;
 
 public sealed class CrossKnowledgeBatchRemoveCommandHandler(
     IFreeSql fsql,

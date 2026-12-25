@@ -6,7 +6,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// <summary>
 /// AI 工具授权存储（sys_ai_tool_authorization；docs/需求说明-05-AI.md）：
 /// 授权按角色聚合，默认拒绝；<see cref="ReplaceAsync"/> 只做 SQL，不自行开启事务，
-/// 由调用方的 <c>ITransactionalCommand</c> 管道保证"删除 + 插入"原子。
+/// 由调用方写命令的默认事务管道保证"删除 + 插入"原子。
 /// </summary>
 public sealed class AiToolGrantRepository(IFreeSql fsql) : IAiToolGrantProvider
 {

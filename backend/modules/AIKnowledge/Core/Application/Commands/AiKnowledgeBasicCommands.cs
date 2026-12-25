@@ -15,13 +15,13 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
-public sealed record AddAiKnowledgeCommand(AiKnowledgeBo Body) : ICommand<long>, ITransactionalCommand;
-public sealed record UpdateAiKnowledgeCommand(AiKnowledgeUpdateBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddAiKnowledgeCommand(AiKnowledgeBo Body) : ICommand<long>;
+public sealed record UpdateAiKnowledgeCommand(AiKnowledgeUpdateBo Body) : ICommand<long>;
 public sealed record SetAiKnowledgeStatusCommand(long Id, int Version, bool Enabled)
-    : ICommand<long>, ITransactionalCommand;
-public sealed record DeleteAiKnowledgeCommand(long Id, int Version) : ICommand<bool>, ITransactionalCommand;
+    : ICommand<long>;
+public sealed record DeleteAiKnowledgeCommand(long Id, int Version) : ICommand<bool>;
 public sealed record SaveAiKnowledgeGrantsCommand(long KnowledgeId, SaveResourceGrantsBo Body)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<long>;
 
 public sealed class SaveAiKnowledgeGrantsCommandHandler(
     IAiKnowledgeStore store,

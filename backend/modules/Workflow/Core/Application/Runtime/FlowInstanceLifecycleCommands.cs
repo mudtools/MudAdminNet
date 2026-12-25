@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>终止流程</summary>
-public sealed record TerminateFlowTaskCommand(FlowTerminateBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record TerminateFlowTaskCommand(FlowTerminateBo Body) : ICommand<bool>;
 
 /// <summary>终止流程 Handler</summary>
 public sealed class TerminateFlowTaskCommandHandler(WorkflowEngine engine)
@@ -22,7 +22,7 @@ public sealed class TerminateFlowTaskCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>撤销流程</summary>
-public sealed record CancelFlowCommand(FlowCancelBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record CancelFlowCommand(FlowCancelBo Body) : ICommand<bool>;
 
 /// <summary>撤销流程 Handler</summary>
 public sealed class CancelFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<CancelFlowCommand, bool>
@@ -32,7 +32,7 @@ public sealed class CancelFlowCommandHandler(WorkflowEngine engine) : ICommandHa
 }
 
 /// <summary>作废流程</summary>
-public sealed record InvalidFlowCommand(FlowInvalidBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record InvalidFlowCommand(FlowInvalidBo Body) : ICommand<bool>;
 
 /// <summary>作废流程 Handler</summary>
 public sealed class InvalidFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<InvalidFlowCommand, bool>
@@ -42,7 +42,7 @@ public sealed class InvalidFlowCommandHandler(WorkflowEngine engine) : ICommandH
 }
 
 /// <summary>挂起/激活实例</summary>
-public sealed record ActivateFlowCommand(long InstanceId, bool Active) : ICommand<bool>, ITransactionalCommand;
+public sealed record ActivateFlowCommand(long InstanceId, bool Active) : ICommand<bool>;
 
 /// <summary>挂起/激活 Handler</summary>
 public sealed class ActivateFlowCommandHandler(WorkflowEngine engine) : ICommandHandler<ActivateFlowCommand, bool>
@@ -52,7 +52,7 @@ public sealed class ActivateFlowCommandHandler(WorkflowEngine engine) : ICommand
 }
 
 /// <summary>更新流程变量</summary>
-public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record UpdateFlowVariableCommand(FlowVariableBo Body) : ICommand<bool>;
 
 /// <summary>变量更新 Handler</summary>
 public sealed class UpdateFlowVariableCommandHandler(WorkflowEngine engine)
@@ -63,7 +63,7 @@ public sealed class UpdateFlowVariableCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>按实例 id 删除流程实例</summary>
-public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>;
 
 /// <summary>按实例 id 删除 Handler</summary>
 public sealed class DeleteFlowInstancesCommandHandler(WorkflowEngine engine)
@@ -75,7 +75,7 @@ public sealed class DeleteFlowInstancesCommandHandler(WorkflowEngine engine)
 
 /// <summary>按业务 id 删除流程实例</summary>
 public sealed record DeleteFlowInstancesByBusinessIdsCommand(string[] BusinessIds)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 /// <summary>按业务 id 删除 Handler</summary>
 public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WorkflowEngine engine)
@@ -86,7 +86,7 @@ public sealed class DeleteFlowInstancesByBusinessIdsCommandHandler(WorkflowEngin
 }
 
 /// <summary>按实例 id 删除已结束的流程实例</summary>
-public sealed record DeleteHistoryFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteHistoryFlowInstancesCommand(long[] InstanceIds) : ICommand<bool>;
 
 /// <summary>按实例 id 删除已结束实例 Handler</summary>
 public sealed class DeleteHistoryFlowInstancesCommandHandler(WorkflowEngine engine)

@@ -7,16 +7,16 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增流程连接器（编码唯一；地址/Header/凭据须校验）</summary>
-public sealed record AddFlowConnectorCommand(FlowConnectorBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowConnectorCommand(FlowConnectorBo Body) : ICommand<long>;
 
 /// <summary>修改流程连接器（编码唯一，排除自身；同类型密钥留空保留，切换类型必须重输）</summary>
-public sealed record UpdateFlowConnectorCommand(FlowConnectorBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateFlowConnectorCommand(FlowConnectorBo Body) : ICommand<object?>;
 
 /// <summary>批量删除流程连接器（逻辑删除）</summary>
-public sealed record DeleteFlowConnectorCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowConnectorCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>连接器连通性测试（受控单次调用，不落触发记录）</summary>
-public sealed record TestFlowConnectorCommand(long Id, FlowConnectorTestBo Body) : ICommand<FlowConnectorTestVo>;
+public sealed record TestFlowConnectorCommand(long Id, FlowConnectorTestBo Body) : ICommand<FlowConnectorTestVo>, INonTransactionalCommand;
 
 /// <summary>连接器新增 Handler</summary>
 public sealed class AddFlowConnectorCommandHandler(

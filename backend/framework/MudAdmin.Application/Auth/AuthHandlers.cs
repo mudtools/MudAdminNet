@@ -4,6 +4,8 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Application.Auth;
 
 /// <summary>登录命令（body=LoginBody）</summary>
@@ -69,7 +71,7 @@ public sealed class LogoutCommandHandler(IUserSessionManager sessionManager)
 }
 
 /// <summary>刷新令牌（POST /auth/refresh；refresh 单次使用，轮换 access + refresh）</summary>
-public sealed record RefreshTokenCommand(string? RefreshToken, string? ClientVersion = null) : ICommand<LoginVo>;
+public sealed record RefreshTokenCommand(string? RefreshToken, string? ClientVersion = null) : ICommand<LoginVo>, INonTransactionalCommand;
 
 /// <summary>
 /// 刷新 Handler：兑换 refresh 记录（原子单次）→ 会话仍在则沿用快照，会话已过期则按 UserId 重建新鲜快照

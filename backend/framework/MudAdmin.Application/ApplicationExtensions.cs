@@ -85,7 +85,8 @@ public static class ApplicationExtensions
         // 自动运行结果投递：引擎终态路径与人工重投命令共用；各宿主经通用装配即可解析，避免漏注导致容器校验失败
         services.TryAddScoped<Ai.Automation.AiAgentRunDeliverer>();
 
-        // 事务管道
+        // 事务管道：补偿（外层，回滚后执行）先于事务行为注册，注册顺序即执行顺序
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(CompensationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionPipelineBehavior<,>));
 
         return services;

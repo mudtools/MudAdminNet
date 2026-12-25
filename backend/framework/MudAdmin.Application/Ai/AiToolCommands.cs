@@ -12,4 +12,4 @@ namespace MudAdmin.Application.Ai;
 /// </para>
 /// </summary>
 public sealed record SaveAiToolGrantCommand(string ToolKey, IReadOnlyList<long>? RoleIds)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;

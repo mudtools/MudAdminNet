@@ -9,16 +9,16 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增字典类型（唯一校验 + 新增后回填空列表防缓存穿透 @CachePut）</summary>
-public sealed record AddSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>;
 
 /// <summary>修改字典类型（子表 dict_type 级联 + 旧键失效 + 新键回填）</summary>
-public sealed record UpdateSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysDictTypeCommand(SysDictTypeBo Body) : ICommand<object?>;
 
 /// <summary>删除字典类型（已分配类型禁止删除）</summary>
-public sealed record DeleteSysDictTypeCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysDictTypeCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>刷新字典缓存（仅清缓存不落库，非事务）</summary>
-public sealed record ResetDictCacheCommand : ICommand<object?>;
+public sealed record ResetDictCacheCommand : ICommand<object?>, INonTransactionalCommand;
 
 /// <summary>
 /// 新增字典类型 Handler：唯一校验 → 聚合工厂（不变量在领域内）→ 持久化 → 回填空列表缓存。
@@ -78,7 +78,7 @@ public sealed class UpdateSysDictTypeCommandHandler(
         entity.UpdateDetails(body.DictName, body.DictType, body.Remark);
 
         // 子表级联改名（set(新).eq(旧).update）
-        // 逐个加载子聚合 → 领域行为变更 → 保存，事务由 ITransactionalCommand 管道保证原子性；
+        // 逐个加载子聚合 → 领域行为变更 → 保存，事务由默认事务管道保证原子性；
         // 不再由仓储提供批量 UPDATE（那是把用例编排藏进持久化层）。
         if (!string.Equals(oldType, entity.DictType, StringComparison.Ordinal))
         {

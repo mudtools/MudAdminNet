@@ -6,13 +6,13 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增表单分类（名称同父级唯一）</summary>
-public sealed record AddFlowFormCategoryCommand(FlowFormCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddFlowFormCategoryCommand(FlowFormCategoryBo Body) : ICommand<object?>;
 
 /// <summary>修改表单分类（名称唯一 + 上级不能自己 + 顶级不改父级 + 后代祖级链级联）</summary>
-public sealed record UpdateFlowFormCategoryCommand(FlowFormCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateFlowFormCategoryCommand(FlowFormCategoryBo Body) : ICommand<object?>;
 
 /// <summary>删除表单分类（存在下级或表单占用时拒绝）</summary>
-public sealed record DeleteFlowFormCategoryCommand(long CategoryId) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowFormCategoryCommand(long CategoryId) : ICommand<object?>;
 
 /// <summary>新增 Handler：名称唯一 → 父分类存在（顶级靠 0 占位）→ 聚合工厂</summary>
 public sealed class AddFlowFormCategoryCommandHandler(IFlowFormCategoryRepository repository)

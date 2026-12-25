@@ -10,19 +10,19 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增 AI 模型（POST /ai/model）</summary>
-public sealed record AddSysAiModelCommand(SysAiModelBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysAiModelCommand(SysAiModelBo Body) : ICommand<object?>;
 
 /// <summary>修改 AI 模型（PUT /ai/model；apiKey 留空 = 保持原值）</summary>
-public sealed record UpdateSysAiModelCommand(SysAiModelBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysAiModelCommand(SysAiModelBo Body) : ICommand<object?>;
 
 /// <summary>启用/停用 AI 模型（PUT /ai/model/changeStatus；默认模型不可停用）</summary>
-public sealed record ChangeSysAiModelStatusCommand(SysAiModelBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ChangeSysAiModelStatusCommand(SysAiModelBo Body) : ICommand<object?>;
 
 /// <summary>设为默认模型（PUT /ai/model/setDefault；要求已启用）</summary>
-public sealed record SetDefaultSysAiModelCommand(long Id) : ICommand<object?>, ITransactionalCommand;
+public sealed record SetDefaultSysAiModelCommand(long Id) : ICommand<object?>;
 
 /// <summary>批量删除 AI 模型（DELETE /ai/model/{ids}；默认模型不可删）</summary>
-public sealed record DeleteSysAiModelCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysAiModelCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>AI 模型分页（GET /ai/model/list）</summary>
 public sealed record GetSysAiModelPageQuery(PageQuery Page, SysAiModelQueryBo Query, string? Keyword)

@@ -52,8 +52,8 @@ Query(record，Application/Features/{UseCase}/)
 - `TransactionBehavior<TCommand, TResponse>`：**所有未实现 `INonTransactionalCommand` 的 `ICommand` 默认开启 UoW 事务**（传播级别 `Required`：`BeginAsync` → `next` → 根 `CommitAsync`；异常 → `RollbackAsync` 后原样抛出）。删除「必须实现 `ITransactionalCommand` 才有事务」的旧规则。
 - 过渡兼容：迁移期 `ITransactionalCommand` 保留为 `[Obsolete]` 空标记，管道行为**同时识别默认事务与旧标记但只开一次根事务**；Phase 3 统一删除 `ITransactionalCommand` 接口与全部引用，并由 ArchTest 禁止其残留。**该过渡方案已被 ADR-0008 §10.1 终态决策覆盖**：项目未发布、无需兼容老数据，1.0 试点按二态纪律直接删除 `ITransactionalCommand` 与 `[Obsolete]` 标记，不留双写/双识别窗口。
 - `IQuery` **永不开启新事务**：有活动 UoW 时经 Scoped `IFreeSql` 复用当前连接/事务；无活动 UoW 时直接只读查询。
-- **命令事务画像清单（Phase 1 必交）**：`backend/tests/MudAdmin.Architecture.Tests/CommandTransactionInventory.json` 登记全部命令 Handler 的画像分类：`Transactional`（仅数据库写，默认事务）/ `PureMemory` / `ExternalIo`（外部副作用、长耗时 I/O、流式输出）；清单由源码扫描 + 人工评审生成并随迁移更新。`ExternalIo` 一律为 `INonTransactionalCommand`。
-- `INonTransactionalCommand` 白名单分两类，必须逐条登记原因、责任人与模块，`TransactionArchitectureTests` 断言接口实现集合与白名单集合**精确相等**（多一个少一个都红）：
+- **命令事务画像清单（Phase 1 必交）**：`backend/tests/MudAdmin.Architecture.Tests/CommandTransactionInventory.json` 登记全部命令 Handler 的画像分类：`Transactional`（仅数据库写，默认事务）/ `PureMemory` / `ExternalIo`（外部副作用、长耗时 I/O、流式输出）/ `PerItemTransaction`（批量编排逐项独立事务，见 ADR-0008 §10.9）；清单由源码扫描 + 人工评审生成并随迁移更新。`ExternalIo` 一律为 `INonTransactionalCommand`。
+- `INonTransactionalCommand` 白名单原设计分两类，必须逐条登记原因、责任人与模块，`TransactionArchitectureTests` 断言接口实现集合与白名单集合**精确相等**（多一个少一个都红）；ADR-0008 §10.9 实施中扩展出第三类 `PerItemTransaction`，登记粒度不变：
   1. **`PureMemory`（纯内存计算/无数据库写入）**：白名单只减不增；新增须先证明无状态落库。
   2. **`ExternalIo`（外部副作用或长耗时 I/O 编排）**：允许新增，但必须登记原因/责任人，并满足「CAS 状态机 + 补偿」模式（如 `ConfirmAiToolActionCommand` 的 `TryConfirmAsync` + 外部执行器 + 失败 `RevertToPendingAsync`）；本类白名单基线 `ExternalIoWhitelistBaseline` 写入清单 JSON，新增条目在 PR 中显式审阅（基线随新增同步 +1 并留痕，不允许无登记增长）。流式 AI 对话、AgentRun、远程抓取、通知发送在基线清单中逐条归类，禁止走默认事务跨外部调用持有连接与锁。
 

@@ -10,13 +10,13 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.Ai;
 
 /// <summary>新增额度策略（POST /ai/quota/policy）</summary>
-public sealed record CreateAiQuotaPolicyCommand(AiQuotaPolicyBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record CreateAiQuotaPolicyCommand(AiQuotaPolicyBo Body) : ICommand<object?>;
 
 /// <summary>修改额度策略（PUT /ai/quota/policy；改值对全部绑定生效）</summary>
-public sealed record UpdateAiQuotaPolicyCommand(AiQuotaPolicyBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateAiQuotaPolicyCommand(AiQuotaPolicyBo Body) : ICommand<object?>;
 
 /// <summary>批量删除额度策略（DELETE /ai/quota/policy/{ids}；被引用时拒绝）</summary>
-public sealed record DeleteAiQuotaPolicyCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteAiQuotaPolicyCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>新增策略 Handler：名称唯一 + 数值不变量，落库后失效额度快照。</summary>
 public sealed class CreateAiQuotaPolicyCommandHandler(

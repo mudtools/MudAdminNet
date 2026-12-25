@@ -11,7 +11,7 @@ namespace MudAdmin.Application.Tool;
 /// dataName 为空时落主数据源 master（当前单数据源实现）。
 /// 返回提示消息（源端为「表已经存在，请勿重复导入」/「导入成功」）。
 /// </summary>
-public sealed record ImportGenTableCommand(string[] Tables, string? DataName) : ICommand<string>, ITransactionalCommand;
+public sealed record ImportGenTableCommand(string[] Tables, string? DataName) : ICommand<string>;
 
 /// <summary>导入 Handler</summary>
 public sealed class ImportGenTableCommandHandler(

@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>按页保存 OCR 校对草稿：整页最终行序列 + 乐观锁版本。</summary>
 public sealed record SaveAiKnowledgeProofreadPageCommand(long KnowledgeId, long DocumentId, int Page,
-    SaveAiKnowledgeProofreadPageBo Body) : ICommand<AiKnowledgeOcrProofreadSaveResultVo>, ITransactionalCommand;
+    SaveAiKnowledgeProofreadPageBo Body) : ICommand<AiKnowledgeOcrProofreadSaveResultVo>;
 
 public sealed class SaveAiKnowledgeProofreadPageCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,
@@ -34,7 +34,7 @@ public sealed class SaveAiKnowledgeProofreadPageCommandHandler(
 
 /// <summary>发布 OCR 人工校对：固化载荷、入队非阻断任务并推进同步态。</summary>
 public sealed record PublishAiKnowledgeProofreadCommand(long KnowledgeId, long DocumentId,
-    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadPublishVo>, ITransactionalCommand;
+    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadPublishVo>;
 
 public sealed class PublishAiKnowledgeProofreadCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,
@@ -52,7 +52,7 @@ public sealed class PublishAiKnowledgeProofreadCommandHandler(
 
 /// <summary>放弃未发布校对草稿：恢复到最近一次已发布载荷或机器基线。</summary>
 public sealed record DiscardAiKnowledgeProofreadDraftCommand(long KnowledgeId, long DocumentId,
-    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadSaveResultVo>, ITransactionalCommand;
+    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadSaveResultVo>;
 
 public sealed class DiscardAiKnowledgeProofreadDraftCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,
@@ -70,7 +70,7 @@ public sealed class DiscardAiKnowledgeProofreadDraftCommandHandler(
 
 /// <summary>恢复 OCR 机器原文索引：清空人工校对生效状态并入队 restore 任务。</summary>
 public sealed record RestoreMachineProofreadCommand(long KnowledgeId, long DocumentId,
-    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadPublishVo>, ITransactionalCommand;
+    AiKnowledgeProofreadVersionBo Body) : ICommand<AiKnowledgeOcrProofreadPublishVo>;
 
 public sealed class RestoreMachineProofreadCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,
@@ -89,7 +89,7 @@ public sealed class RestoreMachineProofreadCommandHandler(
 /// <summary>内置向量校对发布收口：同事务替换分段并推进文档目标代次。</summary>
 public sealed record CompleteAiKnowledgeProofreadCommand(AiKnowledgeProofreadPublishContext Context,
     IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target, string RunId,
-    DateTime CompletedAtUtc, string IndexDigest) : ICommand<bool>, ITransactionalCommand;
+    DateTime CompletedAtUtc, string IndexDigest) : ICommand<bool>;
 
 public sealed class CompleteAiKnowledgeProofreadCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore)
@@ -119,7 +119,7 @@ public sealed class CompleteAiKnowledgeProofreadCommandHandler(
 /// <summary>外部向量校对预写：插入分段与发件箱行，交由向量同步任务切换目标。</summary>
 public sealed record PrepareExternalAiKnowledgeProofreadCommand(AiKnowledgeProofreadPublishContext Context,
     IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target, DateTime PreparedAtUtc,
-    string IndexDigest) : ICommand<long>, ITransactionalCommand;
+    string IndexDigest) : ICommand<long>;
 
 public sealed class PrepareExternalAiKnowledgeProofreadCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore)
@@ -143,7 +143,7 @@ public sealed class PrepareExternalAiKnowledgeProofreadCommandHandler(
 /// <summary>标记/取消本页已核对：轻量进度标记，只更新 reviewed_pages 与版本号。</summary>
 public sealed record MarkAiKnowledgeProofreadPageReviewedCommand(long KnowledgeId, long DocumentId,
     MarkAiKnowledgeProofreadPageReviewedBo Body)
-    : ICommand<AiKnowledgeOcrProofreadSaveResultVo>, ITransactionalCommand;
+    : ICommand<AiKnowledgeOcrProofreadSaveResultVo>;
 
 public sealed class MarkAiKnowledgeProofreadPageReviewedCommandHandler(
     IAiKnowledgeAccessGuard accessGuard,

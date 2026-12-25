@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>流程工作台组合保存：定义、节点、跳转、描述符与表单草稿在同一事务提交。</summary>
 public sealed record SaveDesignerDefinitionCommand(DesignerSaveBo Body)
-    : ICommand<DesignerSaveVo>, ITransactionalCommand;
+    : ICommand<DesignerSaveVo>;
 
 /// <summary>设计器保存处理器。</summary>
 public sealed class SaveDesignerDefinitionCommandHandler(

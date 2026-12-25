@@ -9,13 +9,13 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增字典数据（唯一校验 + 按 type 回填缓存 @CachePut）</summary>
-public sealed record AddSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>;
 
 /// <summary>修改字典数据（唯一校验 + 按 type 回填缓存 @CachePut）</summary>
-public sealed record UpdateSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysDictDataCommand(SysDictDataBo Body) : ICommand<object?>;
 
 /// <summary>删除字典数据（逐项失效 type 缓存）</summary>
-public sealed record DeleteSysDictDataCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysDictDataCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>
 /// 新增字典数据 Handler

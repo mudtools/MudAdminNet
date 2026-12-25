@@ -22,7 +22,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 public sealed record UploadAiKnowledgeDocumentCommand(long KnowledgeId, string FileName, string? ContentType,
     long FileSize, Stream Content, string? OcrMode = null, string? ParseProfile = null,
-    bool? AttachIndexEnabled = null) : ICommand<AiKnowledgeDocumentVo>, ITransactionalCommand;
+    bool? AttachIndexEnabled = null) : ICommand<AiKnowledgeDocumentVo>;
 
 public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeStore store,
@@ -103,7 +103,7 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
 
 public sealed record ReprocessAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId,
     string? OcrMode = null, string? ParseProfile = null, bool? KeepProofread = null)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeStore store,
@@ -125,7 +125,7 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record RequestAiKnowledgeDocumentCancelCommand(long KnowledgeId, long DocumentId)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class RequestAiKnowledgeDocumentCancelCommandHandler(
     IAiKnowledgeIndexLeaseStore leaseStore,
@@ -155,7 +155,7 @@ public sealed class CancelAiKnowledgeIndexCommandHandler(
 }
 
 public sealed record DeleteAiKnowledgeDocumentCommand(long KnowledgeId, long DocumentId)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeDocumentStore documentStore,
@@ -236,7 +236,7 @@ public sealed partial class DeleteAiKnowledgeDocumentCommandHandler(
 }
 
 public sealed record ImportAiKnowledgeDocumentCommand(DocumentImportToKnowledgeRequestedEvent Event)
-    : ICommand<int>, ITransactionalCommand;
+    : ICommand<int>;
 
 public sealed class ImportAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeDocumentStore documentStore,
@@ -274,7 +274,7 @@ public sealed record CompleteAiKnowledgeDocumentCommand(
     string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null,
     AiKnowledgeOcrSnapshot? Baseline = null, string? EffectiveProofreadJson = null,
     string? EffectiveProofreadHash = null)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class CompleteAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeDocumentStore documentStore,
@@ -326,7 +326,7 @@ public sealed record PrepareExternalAiKnowledgeDocumentCommand(
     string? IndexDigest = null, AiKnowledgeExtractionDiagnostics? Diagnostics = null,
     AiKnowledgeOcrSnapshot? Baseline = null, string? EffectiveProofreadJson = null,
     string? EffectiveProofreadHash = null)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<long>;
 
 public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore,

@@ -11,7 +11,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>强制跳转（本端新增端点 POST /workflow/task/jump）：管理员把当前待办推到指定审批节点</summary>
-public sealed record JumpFlowTaskCommand(FlowJumpBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record JumpFlowTaskCommand(FlowJumpBo Body) : ICommand<bool>;
 
 /// <summary>强制跳转 Handler（节点白名单与状态合法性由引擎判定）</summary>
 public sealed class JumpFlowTaskCommandHandler(WorkflowEngine engine)
@@ -29,7 +29,7 @@ public sealed class JumpFlowTaskCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>复活已结束实例（本端新增端点 POST /workflow/instance/revive）</summary>
-public sealed record ReviveFlowInstanceCommand(FlowReviveBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record ReviveFlowInstanceCommand(FlowReviveBo Body) : ICommand<bool>;
 
 /// <summary>复活 Handler</summary>
 public sealed class ReviveFlowInstanceCommandHandler(WorkflowEngine engine)
@@ -44,7 +44,7 @@ public sealed class ReviveFlowInstanceCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>实例版本迁移（在途待办迁到同流程编码的另一个已发布版本，按节点映射改写）</summary>
-public sealed record MigrateFlowInstanceCommand(FlowMigrateBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record MigrateFlowInstanceCommand(FlowMigrateBo Body) : ICommand<bool>;
 
 /// <summary>实例版本迁移 Handler</summary>
 public sealed class MigrateFlowInstanceCommandHandler(WorkflowEngine engine)
@@ -61,7 +61,7 @@ public sealed class MigrateFlowInstanceCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>标记抄送已读（本端新增端点 POST /workflow/task/ccRead/{hisTaskId}）：仅本人的抄送行可标记</summary>
-public sealed record MarkFlowCcReadCommand(long HisTaskId) : ICommand<bool>, ITransactionalCommand;
+public sealed record MarkFlowCcReadCommand(long HisTaskId) : ICommand<bool>;
 
 /// <summary>标记抄送已读 Handler（仓储层按 接收人=当前用户 限定，重复标记幂等）</summary>
 public sealed class MarkFlowCcReadCommandHandler(IFlowEngineRepository runtime, ICurrentUser currentUser)
@@ -79,13 +79,14 @@ public sealed class MarkFlowCcReadCommandHandler(IFlowEngineRepository runtime, 
 
 /// <summary>
 /// 批量审批（本端新增端点 POST /workflow/task/batchApprove）：
-/// 逐条以 <see cref="CompleteFlowTaskCommand"/> 独立成事务办理，失败项只记明细不影响成功项。
+/// 逐条以 <see cref="CompleteFlowTaskCommand"/> 独立成事务办理，失败项只记明细不影响成功项；
+/// 故本命令显式实现 <c>INonTransactionalCommand</c>，整批不开根事务。
 /// </summary>
 public sealed record BatchApproveFlowTasksCommand(FlowBatchApproveBo Body)
-    : ICommand<FlowBatchApproveVo>;
+    : ICommand<FlowBatchApproveVo>, INonTransactionalCommand;
 
 /// <summary>
-/// 批量审批 Handler：不对整批开事务，逐条 Send <see cref="CompleteFlowTaskCommand"/>
+/// 批量审批 Handler：整批退出默认事务，逐条 Send <see cref="CompleteFlowTaskCommand"/>
 /// （该命令自带事务边界与在线表单守卫），任何一条失败只登记明细，已成功的条目保持提交。
 /// </summary>
 public sealed partial class BatchApproveFlowTasksCommandHandler(

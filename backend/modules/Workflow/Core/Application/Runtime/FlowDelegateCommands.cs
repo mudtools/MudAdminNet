@@ -8,13 +8,13 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增委托代理（同一委托人时间窗不可重叠）</summary>
-public sealed record AddFlowDelegateCommand(FlowDelegateBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowDelegateCommand(FlowDelegateBo Body) : ICommand<long>;
 
 /// <summary>修改委托代理（重置时间窗时重新校验重叠）</summary>
-public sealed record UpdateFlowDelegateCommand(FlowDelegateBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateFlowDelegateCommand(FlowDelegateBo Body) : ICommand<object?>;
 
 /// <summary>批量删除委托代理（逻辑删除）</summary>
-public sealed record DeleteFlowDelegateCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowDelegateCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>委托对象归属：普通用户只能新增、查看和维护自己发出的委托，管理员可跨用户维护。</summary>
 internal static class FlowDelegateAccess

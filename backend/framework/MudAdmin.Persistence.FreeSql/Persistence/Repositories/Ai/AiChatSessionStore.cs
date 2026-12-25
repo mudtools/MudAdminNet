@@ -10,7 +10,7 @@ namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 /// 服务端历史是唯一真相；所有读写都以 <c>user_id + session_id</c> 为前置条件，
 /// 越权与不存在同语义（返回 null/false）。
 /// <para>
-/// 本类只做 SQL，<b>不</b>开启事务：多表写由调用方的 <c>ITransactionalCommand</c> 管道统一提交，
+/// 本类只做 SQL，<b>不</b>开启事务：多表写由调用方写命令的默认事务管道统一提交，
 /// 保证"user + assistant + 会话计数"原子生效。
 /// </para>
 /// </summary>

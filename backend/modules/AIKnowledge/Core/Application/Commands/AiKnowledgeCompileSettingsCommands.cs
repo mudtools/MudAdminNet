@@ -19,7 +19,7 @@ public sealed record UpdateAiKnowledgeCompileSettingsCommand(
     int Version,
     bool? GraphEnabled,
     bool? OntologyEnabled)
-    : ICommand<AiKnowledgeCompileSettingsVo>, ITransactionalCommand;
+    : ICommand<AiKnowledgeCompileSettingsVo>;
 
 public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
     IAiKnowledgeStore store,

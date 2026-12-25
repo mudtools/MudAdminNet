@@ -9,23 +9,23 @@ using MudAdmin.SharedKernel.Numbering;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增单据规则（计数器与规则同事务创建）</summary>
-public sealed record AddSysBillRuleCommand(SysBillRuleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysBillRuleCommand(SysBillRuleBo Body) : ICommand<object?>;
 
 /// <summary>修改单据规则（编码不可改；已发号后流水语义与唯一标志冻结）</summary>
-public sealed record UpdateSysBillRuleCommand(SysBillRuleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysBillRuleCommand(SysBillRuleBo Body) : ICommand<object?>;
 
 /// <summary>启停规则（行内操作，弱 CAS）</summary>
 public sealed record ChangeSysBillRuleStatusCommand(long Id, string? Status, int? Version)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>删除规则（已发号或已被已发布表单引用时拒绝）</summary>
-public sealed record DeleteSysBillRuleCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysBillRuleCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>重置流水（原因必填，落操作日志；唯一规则禁止重置）</summary>
-public sealed record ResetSysBillRuleSequenceCommand(SysBillRuleResetBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ResetSysBillRuleSequenceCommand(SysBillRuleResetBo Body) : ICommand<object?>;
 
 /// <summary>编号试算（只读，不占号）</summary>
-public sealed record PreviewBillCodeCommand(BillCodePreviewBo Body) : ICommand<BillCodePreviewVo>;
+public sealed record PreviewBillCodeCommand(BillCodePreviewBo Body) : ICommand<BillCodePreviewVo>, INonTransactionalCommand;
 
 /// <summary>新增规则 Handler：编码归一 → 墓碑清理 → 编码唯一 → 领域工厂 → 计数器同事务创建。</summary>
 public sealed class AddSysBillRuleCommandHandler(

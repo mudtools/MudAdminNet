@@ -49,5 +49,7 @@
   <ItemGroup>
     <!-- FreeSql 共享静态只在 DependencyTests 一个集合内使用，其余集合互不共享可变状态，允许集合并行。 -->
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 命令事务画像清单：随输出复制，供 CommandTransactionInventoryTests 反射核对 -->
+    <None Update="CommandTransactionInventory.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

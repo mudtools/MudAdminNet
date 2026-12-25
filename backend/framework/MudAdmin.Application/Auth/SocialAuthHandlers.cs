@@ -9,7 +9,7 @@ namespace MudAdmin.Application.Auth;
 public sealed record GetSocialBindingUrlQuery(string Source) : IQuery<string>;
 
 /// <summary>社交回调绑定命令（需登录）</summary>
-public sealed record SocialCallbackCommand(LoginBody Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record SocialCallbackCommand(LoginBody Body) : ICommand<object?>;
 
 /// <summary>取消社交账号授权命令（需登录）</summary>
 public sealed record SocialUnbindCommand(long SocialId) : ICommand<object?>;

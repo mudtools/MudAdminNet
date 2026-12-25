@@ -11,21 +11,21 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增提示词（PromptKey 全局唯一）。</summary>
-public sealed record AddSysAiPromptCommand(SysAiPromptBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysAiPromptCommand(SysAiPromptBo Body) : ICommand<object?>;
 
 /// <summary>修改提示词（名称/正文/备注，强 Version CAS）。</summary>
-public sealed record UpdateSysAiPromptCommand(SysAiPromptBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysAiPromptCommand(SysAiPromptBo Body) : ICommand<object?>;
 
 /// <summary>批量逻辑删除提示词（逐行强 Version CAS；有草稿引用则整批拒绝）。</summary>
 public sealed record DeleteSysAiPromptCommand(long[] Ids, int[] Versions)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>
 /// 回滚到历史版本：把历史正文作为一次<b>新编辑</b>提交（版本号继续 +1，历史永不删改）。
 /// 只回滚正文，名称与备注保留当前值，避免"回滚正文顺带改了名字"的意外。
 /// </summary>
 public sealed record RollbackSysAiPromptCommand(long Id, int Version, int? ExpectedVersion)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 public sealed class AddSysAiPromptCommandHandler(
     ISysAiPromptRepository repository,
