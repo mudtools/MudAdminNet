@@ -37,7 +37,7 @@ import {
   VxeToolbar,
 } from 'vxe-table';
 
-import { getVxePreferenceManager } from './bootstrap';
+import { onVxePreferenceManager } from './bootstrap';
 
 import '@vxe-ui/plugin-render-antd/dist/style.css';
 
@@ -111,24 +111,26 @@ export function setupVbenVxeTable(setupOptions: SetupVxeTable) {
 
   initVxeTable();
 
-  const { isDark, locale } = usePreferences(getVxePreferenceManager());
-
   const localMap = {
     'zh-CN': normalizeVxeLocale(zhCN),
     'en-US': normalizeVxeLocale(enUS),
   };
 
-  watch(
-    [() => isDark.value, () => locale.value],
-    ([isDarkValue, localeValue]) => {
-      VxeUI.setTheme(isDarkValue ? 'dark' : 'light');
-      VxeUI.setI18n(localeValue, localMap[localeValue]);
-      VxeUI.setLanguage(localeValue);
-    },
-    {
-      immediate: true,
-    },
-  );
+  // 组合根注入偏好管理器的时机可能晚于本模块求值，等待注入后再绑定主题与语言
+  onVxePreferenceManager((manager) => {
+    const { isDark, locale } = usePreferences(manager);
+    watch(
+      [() => isDark.value, () => locale.value],
+      ([isDarkValue, localeValue]) => {
+        VxeUI.setTheme(isDarkValue ? 'dark' : 'light');
+        VxeUI.setI18n(localeValue, localMap[localeValue]);
+        VxeUI.setLanguage(localeValue);
+      },
+      {
+        immediate: true,
+      },
+    );
+  });
 
   configVxeTable(VxeUI);
 }

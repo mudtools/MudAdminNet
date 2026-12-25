@@ -8,6 +8,7 @@ bin-check/
 .vs/
 .idea/
 .tmp/
+.config/
 *.user
 *.suo
 *.binlog
