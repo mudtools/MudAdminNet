@@ -363,12 +363,14 @@ public sealed partial class AiKnowledgeCompileStore(
     }
 
     private async Task InsertBatchAsync<T>(IReadOnlyList<T> rows, int batchSize, CancellationToken ct)
+        where T : class
     {
         for (var offset = 0; offset < rows.Count; offset += batchSize)
         {
             var take = Math.Min(batchSize, rows.Count - offset);
             var slice = rows.Skip(offset).Take(take).ToList();
-            await fsql.Insert(slice).ExecuteAffrowsAsync(ct);
+            // 显式指定实体类型：开放泛型下 Insert(object) 重载会抢走解析，导致 FreeSql 取不到表信息。
+            await fsql.Insert<T>(slice).ExecuteAffrowsAsync(ct);
         }
     }
 
