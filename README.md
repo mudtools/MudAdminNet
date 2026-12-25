@@ -8,7 +8,7 @@ Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 1
 
 > 动手改代码前读 [AGENTS.md](AGENTS.md)（硬约束、命令与阅读路由）；后端分层 / CQRS / 事务细节见 [backend/AGENTS.md](backend/AGENTS.md)，前端见 [frontend/README.md](frontend/README.md)。
 
-> **在线 Demo 站点：https://demo.mudtools.cn/**（三端入口：`/admin/` 管理端 · `/biz/` 业务端 · `/m/` 移动 H5）
+> **在线 Demo 站点：https://demo.mudtools.cn/** （三端入口：`/admin/` 管理端 · `/biz/` 业务端 · `/m/` 移动 H5）
 
 ---
 
