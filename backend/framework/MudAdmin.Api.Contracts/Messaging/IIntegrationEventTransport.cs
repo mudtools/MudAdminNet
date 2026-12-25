@@ -6,7 +6,7 @@ namespace MudAdmin.Api.Contracts.Messaging;
 /// </summary>
 /// <param name="OutboxId">发件箱行主键：下游幂等键（至少一次投递，重复投递同 ID）</param>
 /// <param name="EventName">集成事件主题名（<c>IIntegrationEvent.EventName</c>）</param>
-/// <param name="EventType">事件类型的程序集限定名（排障/多版本共存用）</param>
+/// <param name="EventType">事件稳定逻辑键（{Context}.{EventName}.v{SchemaVersion}，跨进程排障/多版本识别用）</param>
 /// <param name="Payload">事件 JSON（与发件箱列同源）</param>
 /// <param name="OccurredOn">事件发生时间（UTC）</param>
 public sealed record IntegrationEventEnvelope(

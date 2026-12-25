@@ -19,11 +19,11 @@ public sealed class DomainEventOutboxEntry
     /// <summary>雪花主键</summary>
     public long Id { get; set; }
 
-    /// <summary>事件类型（AssemblyQualifiedName，用于反序列化回具体事件）</summary>
+    /// <summary>事件稳定逻辑键（{Context}.{EventName}.v{SchemaVersion}，唯一落库与反序列化键）</summary>
     public string EventType { get; set; } = string.Empty;
 
-    /// <summary>事件短类型名（排障/统计）</summary>
-    public string EventName { get; set; } = string.Empty;
+    /// <summary>事件模式版本（由稳定键末段解析，默认 1）</summary>
+    public int SchemaVersion { get; set; } = 1;
 
     /// <summary>事件 JSON</summary>
     public string Payload { get; set; } = string.Empty;

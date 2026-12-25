@@ -131,7 +131,7 @@ services.AddMudAdminStorage(configuration);
 
         var observed = Assert.Single(_provider.GetRequiredService<DomainEventObservedProbe>().Items);
         Assert.Equal(nameof(TestDemoValueChangedEvent), observed.EventName);
-        Assert.Equal(typeof(TestDemoValueChangedEvent).AssemblyQualifiedName, observed.EventType);
+        Assert.Equal("Demo.TestDemoValueChanged.v1", observed.EventType);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ services.AddMudAdminStorage(configuration);
         }));
 
         var entry = await _raw.Select<DomainEventOutboxEntry>()
-            .Where(a => a.EventName == nameof(TestDemoValueChangedEvent))
+            .Where(a => a.EventType == "Demo.TestDemoValueChanged.v1")
             .OrderByDescending(a => a.Id)
             .FirstAsync();
         Assert.NotNull(entry);

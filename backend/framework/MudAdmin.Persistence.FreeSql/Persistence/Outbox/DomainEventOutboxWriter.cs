@@ -24,12 +24,12 @@ public sealed class DomainEventOutboxWriter(IFreeSql fsql)
         var entries = new List<DomainEventOutboxEntry>(events.Count);
         foreach (var domainEvent in events)
         {
-            var (eventType, eventName, payload) = DomainEventOutboxSerializer.Serialize(domainEvent);
+            var (eventType, schemaVersion, payload) = DomainEventOutboxSerializer.Serialize(domainEvent);
             entries.Add(new DomainEventOutboxEntry
             {
                 Id = SnowflakeId.NextId(),
                 EventType = eventType,
-                EventName = eventName,
+                SchemaVersion = schemaVersion,
                 Payload = payload,
                 OccurredAt = domainEvent.OccurredOn,
                 CreatedAt = now,

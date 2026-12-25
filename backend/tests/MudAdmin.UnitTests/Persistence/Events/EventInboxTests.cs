@@ -255,9 +255,12 @@ public sealed class EventInboxTests : IDisposable
     }
 
     /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    [EventType("Tests.InboxEvent.v1")]
     public sealed record InboxEvent(string Tag) : DomainEvent;
 
+    [EventType("Tests.OuterEvent.v1")]
     public sealed record OuterEvent(string Tag) : DomainEvent;
 
+    [EventType("Tests.InnerEvent.v1")]
     public sealed record InnerEvent(string Tag) : DomainEvent;
 }

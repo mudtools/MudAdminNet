@@ -128,7 +128,7 @@ public sealed partial class OutboxDispatcher(
                 var eventType = DomainEventOutboxSerializer.ResolveType(row.EventType);
                 if (eventType is not null && !HasConsumers(eventType))
                 {
-                    Log.LogInformation5(logger, row.EventName, row.Id);
+                    Log.LogInformation5(logger, row.EventType, row.Id);
                     continue;
                 }
 
@@ -184,7 +184,7 @@ public sealed partial class OutboxDispatcher(
         catch (Exception ex)
         {
             // 类型缺失/坏 JSON：重试无法恢复，直接死信
-            Log.LogError5(logger, ex, row.EventName, id);
+            Log.LogError5(logger, ex, row.EventType, id);
             await MarkDeadAsync(row, ex, CancellationToken.None);
             return;
         }
@@ -194,7 +194,7 @@ public sealed partial class OutboxDispatcher(
             // 立即派发路径只有 id：反序列化后、发布前再判定一次（与中继同语义）
             if (!HasConsumers(domainEvent.GetType()))
             {
-                Log.LogInformation5(logger, row.EventName, id);
+                Log.LogInformation5(logger, row.EventType, id);
                 await ReleaseAsync(id, CancellationToken.None);
                 return;
             }
@@ -207,7 +207,7 @@ public sealed partial class OutboxDispatcher(
                 // 重试会重新派发进程内消费者（由 Inbox 以 message_id 幂等去重），故不会重复产生副作用。
                 await PublishIntegrationAsync(id, domainEvent, row, ct);
                 // 观察通知必须先完成持久化入队；失败由本行退避重试，已入队投递按 outbox_id + trigger_id 幂等
-                await PublishObservedAsync(id, row, ct);
+                await PublishObservedAsync(id, domainEvent, row, ct);
             }
             // 状态回写不受请求取消/派发超时影响：已投递事实必须落库，否则租约到期会重复投递
             await MarkPublishedAsync(id, CancellationToken.None);
@@ -220,7 +220,7 @@ public sealed partial class OutboxDispatcher(
         catch (Exception ex)
         {
             MudAdmin.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxFailed();
-            Log.LogError6(logger, ex, row.EventName, id);
+            Log.LogError6(logger, ex, row.EventType, id);
             try
             {
                 await MarkFailedAsync(row, ex, CancellationToken.None);
@@ -228,7 +228,7 @@ public sealed partial class OutboxDispatcher(
             catch (Exception markEx)
             {
                 // 标记失败时租约到期后中继会再次尝试，不向外抛出
-                Log.LogError2(logger, markEx, row.EventName, id);
+                Log.LogError2(logger, markEx, row.EventType, id);
             }
         }
     }
@@ -254,7 +254,8 @@ public sealed partial class OutboxDispatcher(
     /// 观察通知：把已派发的领域事件广播给持久化观察者。
     /// 入队异常向上抛出，由外层退避重试，避免事件已标记完成但触发器投递永久丢失。
     /// </summary>
-    private async Task PublishObservedAsync(long id, DomainEventOutboxEntry row, CancellationToken ct)
+    private async Task PublishObservedAsync(long id, IDomainEvent domainEvent, DomainEventOutboxEntry row,
+        CancellationToken ct)
     {
         // 观察者不在本进程时不得发布：Mediator 对零 Handler 直接短路，发了也不会有人入队
         if (!HasConsumers(typeof(DomainEventObserved)))
@@ -263,7 +264,7 @@ public sealed partial class OutboxDispatcher(
         }
 
         await publisher.Publish(
-            new DomainEventObserved(id, row.EventName, row.EventType, row.Payload, row.OccurredAt), ct);
+            new DomainEventObserved(id, domainEvent.GetType().Name, row.EventType, row.Payload, row.OccurredAt), ct);
     }
 
     /// <summary>释放租约但保持 Pending：把「本进程无消费者」与「派发失败」区分开（不动 RetryCount / NextAttemptAt）。</summary>
@@ -312,7 +313,7 @@ public sealed partial class OutboxDispatcher(
             MudAdmin.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxDead();
             return;
         }
-        Log.LogWarning8(logger, row.EventName, row.Id);
+        Log.LogWarning8(logger, row.EventType, row.Id);
     }
 
     private async Task MarkFailedAsync(DomainEventOutboxEntry row, Exception exception, CancellationToken ct)
@@ -339,7 +340,7 @@ public sealed partial class OutboxDispatcher(
         var affected = await update.ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {
-            Log.LogWarning9(logger, row.EventName, row.Id);
+            Log.LogWarning9(logger, row.EventType, row.Id);
             return;
         }
         if (isDead)
@@ -369,26 +370,26 @@ public sealed partial class OutboxDispatcher(
         [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继本轮扫描 {Scanned} 条待派发事件（积压 {Pending} 条）")]
         public static partial void LogInformation3(ILogger logger, int scanned, long pending);
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱行跳过（本进程无消费者，留待其他实例）：{EventName} #{Id}")]
-        public static partial void LogInformation5(ILogger logger, string eventName, long id);
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱行跳过（本进程无消费者，留待其他实例）：{EventKey} #{Id}")]
+        public static partial void LogInformation5(ILogger logger, string eventKey, long id);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件反序列化失败，置为死信：{EventName} #{Id}")]
-        public static partial void LogError5(ILogger logger, Exception exception, string eventName, long id);
+        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件反序列化失败，置为死信：{EventKey} #{Id}")]
+        public static partial void LogError5(ILogger logger, Exception exception, string eventKey, long id);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件派发失败（保留待重试）：{EventName} #{Id}")]
-        public static partial void LogError6(ILogger logger, Exception exception, string eventName, long id);
+        [LoggerMessage(Level = LogLevel.Error, Message = "领域事件派发失败（保留待重试）：{EventKey} #{Id}")]
+        public static partial void LogError6(ILogger logger, Exception exception, string eventKey, long id);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱已投递但状态更新未命中（租约过期或已被接管，存在重复投递风险）：#{Id}")]
         public static partial void LogWarning7(ILogger logger, long id);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱死信状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
-        public static partial void LogWarning8(ILogger logger, string eventName, long id);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱死信状态更新未命中（租约过期或已被接管）：{EventKey} #{Id}")]
+        public static partial void LogWarning8(ILogger logger, string eventKey, long id);
 
-        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱失败状态更新未命中（租约过期或已被接管）：{EventName} #{Id}")]
-        public static partial void LogWarning9(ILogger logger, string eventName, long id);
+        [LoggerMessage(Level = LogLevel.Warning, Message = "发件箱失败状态更新未命中（租约过期或已被接管）：{EventKey} #{Id}")]
+        public static partial void LogWarning9(ILogger logger, string eventKey, long id);
 
-        [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventName} #{Id}")]
-        public static partial void LogError2(ILogger logger, Exception exception, string? eventName, long id);
+        [LoggerMessage(Level = LogLevel.Error, Message = "更新发件箱失败状态时出错：{EventKey} #{Id}")]
+        public static partial void LogError2(ILogger logger, Exception exception, string? eventKey, long id);
 
     }
 }
