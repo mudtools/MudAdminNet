@@ -102,6 +102,38 @@ public sealed class AmbientTransactionTests : IDisposable
         Assert.Equal(2, RawCount(provider));
     }
 
+    /// <summary>
+    /// 并行分支必须各自创建独立作用域：不同 Scope 的 UoW 经 AsyncLocal 互不串扰，
+    /// 并发提交互不污染（Sqlite 单写者由连接 busy timeout 串行化）。
+    /// </summary>
+    [Fact]
+    public async Task 不同作用域并行事务应互不干扰()
+    {
+        using var provider = BuildProvider();
+
+        var first = Task.Run(async () =>
+        {
+            using var scope = provider.CreateScope();
+            var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
+            var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+            await uow.BeginAsync();
+            fsql.Insert(new TxRow { Id = 1 }).ExecuteAffrows();
+            await uow.CommitAsync();
+        });
+        var second = Task.Run(async () =>
+        {
+            using var scope = provider.CreateScope();
+            var uow = scope.ServiceProvider.GetRequiredService<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>();
+            var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
+            await uow.BeginAsync();
+            fsql.Insert(new TxRow { Id = 2 }).ExecuteAffrows();
+            await uow.CommitAsync();
+        });
+
+        await Task.WhenAll(first, second);
+        Assert.Equal(2, RawCount(provider));
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();

@@ -31,16 +31,38 @@ internal static class ExceptionResponseMapper
             NotRoleException e => new ExceptionResponse(HttpStatus.Forbidden, e.Message, null),
             DomainException e => new ExceptionResponse(HttpStatus.Warn, e.Message, null),
             ServiceException e => new ExceptionResponse(e.Code, ResolveServiceMessage(e), e.ErrorCode),
-            _ => new ExceptionResponse(HttpStatus.Error,
-                env.IsLocalOrDevelopment()
-                    ? $"{exception.Message}\n{exception.StackTrace}"
-                    : MessageUtils.Message("error.system"),
-                null)
+            // 事务类系统失败：口径与普通异常一致（Error + 生产统一 error.system，开发可见根因）
+            TransactionAbortedException or ConcurrentUowUsageException => SystemFailure(exception, env),
+            _ => SystemFailure(exception, env)
         };
 
-    /// <summary>稳定错误码优先取资源词条，未登记时回退异常自带的中文消息。</summary>
+    /// <summary>
+    /// 稳定错误码优先取资源词条，未登记时回退异常自带的中文消息。
+    /// </summary>
     private static string ResolveServiceMessage(ServiceException exception)
         => string.IsNullOrEmpty(exception.ErrorCode)
             ? exception.Message
             : MessageUtils.Message($"error.{exception.ErrorCode}", exception.Message);
+
+    /// <summary>
+    /// 系统级失败映射：生产环境统一 <c>error.system</c> 文案；开发/本地保留异常详情
+    /// （事务中止额外拼入首次业务根因），便于定位而不泄漏给生产调用方。
+    /// </summary>
+    private static ExceptionResponse SystemFailure(Exception exception, IHostEnvironment env)
+        => new(HttpStatus.Error, ResolveSystemMessage(exception, env), null);
+
+    private static string ResolveSystemMessage(Exception exception, IHostEnvironment env)
+    {
+        if (!env.IsLocalOrDevelopment())
+        {
+            return MessageUtils.Message("error.system");
+        }
+
+        var detail = exception.Message;
+        if (exception is TransactionAbortedException { InnerException: not null } aborted)
+        {
+            detail += $"\n根因：{aborted.InnerException.Message}";
+        }
+        return $"{detail}\n{exception.StackTrace ?? string.Empty}";
+    }
 }

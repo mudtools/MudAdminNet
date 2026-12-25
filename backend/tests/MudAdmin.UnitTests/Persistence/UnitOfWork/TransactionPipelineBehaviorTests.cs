@@ -3,6 +3,7 @@ using Mediator;
 using NSubstitute;
 using MudAdmin.Application.Behaviors;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.SharedKernel.Transactions;
 
 namespace MudAdmin.UnitTests.Persistence.UnitOfWork;
 
@@ -60,6 +61,30 @@ public class TransactionPipelineBehaviorTests
         Assert.Equal("boom", ex.Message);
         await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
         await unitOfWork.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// 回滚前登记当前逻辑流的失败根因：内层回滚据此标记 rollback-only，
+    /// 最终由 TransactionAbortedException 携带；Take 后即清空（后到异常可再登记）。
+    /// </summary>
+    [Fact]
+    public async Task 异常路径应登记首次业务根因供内层回滚取用()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        Exception? reported = null;
+        unitOfWork.When(u => u.RollbackAsync(Arg.Any<CancellationToken>()))
+            .Do(_ => reported = TransactionFailureContext.Take());
+        var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
+
+        var failure = new InvalidOperationException("boom");
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await behavior.Handle(new SampleCommand(1),
+                (_, _) => throw failure, CancellationToken.None));
+
+        Assert.Same(failure, ex);
+        Assert.Same(failure, reported);
+        // 已取走：同一逻辑流不残留，避免污染下一次失败
+        Assert.Null(TransactionFailureContext.Take());
     }
 
     [Fact]

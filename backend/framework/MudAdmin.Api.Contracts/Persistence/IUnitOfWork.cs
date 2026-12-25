@@ -13,6 +13,12 @@ public interface IUnitOfWork
     /// <summary>当前嵌套深度；0 表示不在事务中（用于区分"是否由当前调用开启根事务"）</summary>
     int Depth { get; }
 
+    /// <summary>
+    /// 根事务是否已被内层回滚标记为仅回滚：为真时 SQL 仍落在同一根事务内，
+    /// 但根终结只会物理回滚，提交必抛 <see cref="MudAdmin.SharedKernel.Exceptions.TransactionAbortedException"/>。
+    /// </summary>
+    bool IsRollbackOnly { get; }
+
     /// <summary>当前工作单元是否已开启真实数据库事务；用于行锁前校验，不以 ORM 代理环境槽推断。</summary>
     bool IsActive { get; }
 

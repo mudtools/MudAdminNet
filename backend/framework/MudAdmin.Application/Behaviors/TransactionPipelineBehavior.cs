@@ -4,6 +4,7 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.SharedKernel.Transactions;
 
 namespace MudAdmin.Application.Behaviors;
 
@@ -36,8 +37,10 @@ public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
             await unitOfWork.CommitAsync(cancellationToken);
             return response;
         }
-        catch
+        catch (Exception exception)
         {
+            // 登记首次业务根因：内层回滚据此标记 rollback-only，最终由 TransactionAbortedException 携带抛出
+            TransactionFailureContext.Report(exception);
             try
             {
                 await unitOfWork.RollbackAsync(cancellationToken);

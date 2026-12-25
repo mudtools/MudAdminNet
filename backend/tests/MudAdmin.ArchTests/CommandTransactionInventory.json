@@ -977,13 +977,13 @@
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.BatchRemoveAiKnowledgeDocumentsCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u5220\u9664\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279"
+      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u5220\u9664\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.BatchReprocessAiKnowledgeDocumentsCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u91CD\u8DD1\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279"
+      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u91CD\u8DD1\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CancelAiKnowledgeIndexCommand",
@@ -1025,13 +1025,13 @@
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchRemoveCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u5220\u9664\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u5220\u9664\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchReprocessCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u91CD\u8DD1\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u91CD\u8DD1\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeCommand",
@@ -1121,7 +1121,7 @@
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.RebuildAllAiKnowledgeIndexesCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u9010\u7EC4\u63D0\u4EA4\u91CD\u5EFA\u7ED3\u679C\uFF0C\u5355\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+      "Reason": "\u9010\u7EC4\u63D0\u4EA4\u91CD\u5EFA\u7ED3\u679C\uFF0C\u5355\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ReprocessAiKnowledgeDocumentCommand",
@@ -1481,7 +1481,7 @@
       "Command": "MudAdmin.Modules.Workflow.Application.BatchApproveFlowTasksCommand",
       "Module": "MudAdmin.Modules.Workflow.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u9010\u6761\u72EC\u7ACB\u529E\u7406\uFF0C\u5931\u8D25\u9879\u53EA\u8BB0\u660E\u7EC6\u4E0D\u5F71\u54CD\u6210\u529F\u9879"
+      "Reason": "\u9010\u6761\u72EC\u7ACB\u529E\u7406\uFF0C\u5931\u8D25\u9879\u53EA\u8BB0\u660E\u7EC6\u4E0D\u5F71\u54CD\u6210\u529F\u9879\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.Workflow.Application.CancelFlowCommand",
@@ -1751,13 +1751,13 @@
       "Command": "MudAdmin.Modules.Workflow.Application.ScanEventTimersCommand",
       "Module": "MudAdmin.Modules.Workflow.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u9010\u884C\u62A2\u5360\u5E76\u72EC\u7ACB\u4E8B\u52A1\u89E6\u53D1\uFF0C\u5355\u884C\u5931\u8D25\u767B\u8BB0\u91CD\u8BD5"
+      "Reason": "\u9010\u884C\u62A2\u5360\u5E76\u72EC\u7ACB\u4E8B\u52A1\u89E6\u53D1\uFF0C\u5355\u884C\u5931\u8D25\u767B\u8BB0\u91CD\u8BD5\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.Workflow.Application.ScanWorkflowTriggersCommand",
       "Module": "MudAdmin.Modules.Workflow.Core",
       "Category": "PerItemTransaction",
-      "Reason": "\u626B\u63CF\u5FAA\u73AF\u5185\u9010\u6761\u6267\u884C\u5B9A\u65F6\u5668/\u6295\u9012/\u91CD\u8BD5\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD"
+      "Reason": "\u626B\u63CF\u5FAA\u73AF\u5185\u9010\u6761\u6267\u884C\u5B9A\u65F6\u5668/\u6295\u9012/\u91CD\u8BD5\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
       "Command": "MudAdmin.Modules.Workflow.Application.StartFlowCommand",
