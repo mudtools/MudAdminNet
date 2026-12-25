@@ -136,7 +136,10 @@ internal sealed partial class AiTurnToolsetBuilder(
                 Retrieval = retrievalLedger
             };
 
-            var selected = (await toolCatalog.ResolveEntriesAsync(request, applyBudget: true, ct)).ToList();
+            // 候选数未超过动态检索阈值时全量挂载：此时 search_tools 未启用，先裁剪会让被裁工具永久丢失；
+            // 超过阈值才应用工具数预算，被裁工具可经 search_tools 命中后按已挂载键找回。
+            var useToolBudget = ShouldApplyToolBudget(candidates.Count, settings.Tools.DynamicSearchThreshold);
+            var selected = (await toolCatalog.ResolveEntriesAsync(request, applyBudget: useToolBudget, ct)).ToList();
             // 动态挂载并入：仅从授权候选中按已挂载键补齐，去重且不超出工具数预算的语义不变
             var selectedKeys = new HashSet<string>(selected.Select(entry => entry.Descriptor.ToolKey),
                 StringComparer.Ordinal);
@@ -185,6 +188,13 @@ internal sealed partial class AiTurnToolsetBuilder(
             Retrieval = retrievalLedger
         }, toolKeys, new Dictionary<string, string>(StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// 是否启用工具数预算：候选数超过动态检索阈值才裁剪，否则必须全量挂载——
+    /// 未超阈值时 search_tools 不贡献，任何裁剪都会让被裁工具在本轮无从找回。
+    /// </summary>
+    internal static bool ShouldApplyToolBudget(int candidateCount, int threshold)
+        => candidateCount > Math.Max(0, threshold);
 
     /// <summary>当前用户角色 ID（工具授权按角色命中；未登录返回空集合）</summary>
     internal static long[] RoleIds(ICurrentUser currentUser)

@@ -96,4 +96,12 @@ public sealed class AiTurnToolsetBuilderTests
         Assert.Null(result.Scope.SubContext);
         Assert.Empty(result.Scope.SubAgentNames);
     }
+
+    [Theory]
+    [InlineData(40, 40, false)]
+    [InlineData(39, 40, false)]
+    [InlineData(41, 40, true)]
+    [InlineData(1, 0, true)]
+    public void 候选数未超过动态检索阈值时不应用工具数预算(int candidates, int threshold, bool expected)
+        => Assert.Equal(expected, AiTurnToolsetBuilder.ShouldApplyToolBudget(candidates, threshold));
 }
