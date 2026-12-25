@@ -164,7 +164,7 @@ public sealed class KnowledgeGraphReaderScopeTests : IDisposable
 
         Assert.True(result.Compiled);
         var assertion = Assert.Single(result.Assertions);
-        Assert.Equal(("甲", "任职于", "乙"), (assertion.Subject, assertion.Predicate, assertion.Object));
+        Assert.Equal(("甲", "任职于", "乙"), (assertion.Subject, assertion.Predicate, assertion.ObjectValue));
         var evidence = Assert.Single(assertion.Evidence);
         Assert.Equal(visibleChunk.Id, evidence.ChunkId);
 

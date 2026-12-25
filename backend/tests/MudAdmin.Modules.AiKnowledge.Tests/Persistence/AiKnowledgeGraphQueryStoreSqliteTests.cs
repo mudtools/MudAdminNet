@@ -155,7 +155,7 @@ public sealed class AiKnowledgeGraphQueryStoreSqliteTests : IDisposable
 
         var rows = await _store.ListAssertionsAsync(knowledge.Id, 10);
 
-        Assert.Equal(new[] { 6001L, 6002L }, rows.Select(row => row.Subject == "甲" ? 6001L : 6002L));
+        Assert.Equal([6001L, 6002L], rows.Select(row => row.Subject == "甲" ? 6001L : 6002L));
         Assert.Equal([7101], rows[0].EvidenceChunkIds);
         Assert.Single(await _store.ListAssertionsAsync(knowledge.Id, 1));
         Assert.Empty(await _store.ListAssertionsAsync(0, 10));

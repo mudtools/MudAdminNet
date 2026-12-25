@@ -88,7 +88,7 @@ public sealed class AiKnowledgeMediaRefBinderTests
     [Fact]
     public void 无引用时原样返回分块()
     {
-        IReadOnlyList<TextChunk> chunks = new List<TextChunk> { Chunk(0, 0, 5, "正文") };
+        List<TextChunk> chunks = new() { Chunk(0, 0, 5, "正文") };
 
         var result = AiKnowledgeMediaRefBinder.Apply(null, chunks);
 

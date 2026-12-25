@@ -17,8 +17,11 @@ public sealed partial class AiEvalRunStore(
     ILogger<AiEvalRunStore> logger) : IAiEvalRunStore
 {
     /// <inheritdoc />
-    public Task<SysAiEvalRun?> GetAsync(long runId, CancellationToken ct = default)
-        => fsql.Select<SysAiEvalRun>().Where(run => run.Id == runId).FirstAsync(ct);
+    public async Task<SysAiEvalRun?> GetAsync(long runId, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiEvalRun>().Where(run => run.Id == runId)
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async Task<SysAiEvalRun> CreateAsync(SysAiEvalRun evalRun, CancellationToken ct = default)

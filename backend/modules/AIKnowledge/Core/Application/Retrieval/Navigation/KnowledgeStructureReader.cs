@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -10,15 +11,24 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
 /// <summary>
 /// 结构树导航读取：把编译产物切成「本层 + 限定深度的子树」，并给出继续下钻的 <c>nextPath</c>。
 /// 未编译（无状态行或无产物）统一返回 <c>not_compiled</c>，工具侧据此回退向量检索。
+/// <para>
+/// 可见性口径与原文读取、图谱工具一致：先按 ReadBit 裁决库，再确认文档归属且已就绪；
+/// 越权与不存在同文案返回，避免把库/文档存在性变成探测信号。
+/// </para>
 /// </summary>
 public sealed class KnowledgeStructureReader(
     IAiKnowledgeCompileStore compileStore,
     IAiKnowledgeDocumentStore documentStore,
+    IAiKnowledgeStore knowledgeStore,
+    IAiKnowledgeAccessGuard accessGuard,
     IOptions<AiRagOptions> ragOptions)
     : IKnowledgeStructureReader
 {
     /// <summary>缺省下钻层数（未传 depth 时）。</summary>
     public const int DefaultDepth = 1;
+
+    /// <summary>越权或不可见状态（与不存在同文案，仅工具侧指标区分）。</summary>
+    public const string StatusForbidden = "forbidden";
 
     public async Task<KnowledgeStructureSlice> ReadAsync(KnowledgeStructureQuery query,
         CancellationToken ct = default)
@@ -27,6 +37,17 @@ public sealed class KnowledgeStructureReader(
         if (knowledgeId is null || documentId is null)
         {
             return NotCompiled("缺少知识库或文档定位");
+        }
+
+        var knowledge = await knowledgeStore.GetAsync(knowledgeId.Value, ct);
+        if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            return NotCompiled("知识库不可用");
+        }
+
+        if (!await accessGuard.CanAccessAsync(knowledgeId.Value, AiKnowledgeResourceAccess.ReadBit, ct))
+        {
+            return Forbidden();
         }
 
         var tree = await compileStore.LoadTreeAsync(knowledgeId.Value, documentId.Value, ct);
@@ -69,7 +90,7 @@ public sealed class KnowledgeStructureReader(
         return new KnowledgeStructureSlice(true, AiKnowledgeCompileStatus.Ready, null,
             page.Select(node => new KnowledgeStructureNode(node.Id, node.ParentId, node.NodeType, node.Title,
                 node.Level, node.OrderNo, node.Path, node.PageNo, node.GetChunkRefs(), node.Summary)).ToArray(),
-            nextPath);
+            nextPath, knowledgeId.Value, documentId.Value);
     }
 
     private static bool IsAtOrUnder(AiKnowledgeStructureNode node, AiKnowledgeStructureNode root)
@@ -84,18 +105,24 @@ public sealed class KnowledgeStructureReader(
     private static KnowledgeStructureSlice NotCompiled(string message)
         => new(false, "not_compiled", message, [], null);
 
+    private static KnowledgeStructureSlice Forbidden()
+        => new(false, StatusForbidden, "缺少知识库或文档定位", [], null);
+
     private async Task<(long? KnowledgeId, long? DocumentId)> ResolveTargetsAsync(KnowledgeStructureQuery query,
         CancellationToken ct)
     {
         if (query.DocumentId is { } documentId)
         {
-            if (query.KnowledgeId is { } explicitKnowledgeId)
+            var document = await documentStore.GetDocumentAsync(documentId, ct);
+            // 显式库与文档必须同属一包：不静默换库加载，错配与不存在同口径返回。
+            if (document is null || document.Status != AiKnowledgeDocumentStatus.Ready
+                || (query.KnowledgeId is { } explicitKnowledgeId
+                    && document.KnowledgeId != explicitKnowledgeId))
             {
-                return (explicitKnowledgeId, documentId);
+                return (null, null);
             }
 
-            var document = await documentStore.GetDocumentAsync(documentId, ct);
-            return (document?.KnowledgeId, document is null ? null : documentId);
+            return (document.KnowledgeId, documentId);
         }
 
         if (query.KnowledgeId is { } knowledgeId)

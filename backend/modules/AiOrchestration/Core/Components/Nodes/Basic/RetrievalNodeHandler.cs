@@ -53,7 +53,10 @@ public sealed class RetrievalNodeHandler : IAiNodeHandler
         var maxContextChars = citationBudget > 0
             ? Math.Clamp(citationBudget * CharsPerToken, 500, 200_000)
             : 200_000;
-        var result = await context.Run.Ports.Retrieval.RetrieveAsync(new AiKnowledgeRetrievalRequest(
+        var retrieval = context.Run.Ports.Retrieval
+            ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed,
+                "检索端口未装配，无法执行 Retrieval 节点");
+        var result = await retrieval.RetrieveAsync(new AiKnowledgeRetrievalRequest(
             context.Run.UserId, context.Run.AgentId, context.Run.AgentVersionId, question,
             knowledgeIds, config, MaxContextChars: maxContextChars,
             CitationTokenBudget: citationBudget), ct).ConfigureAwait(false);

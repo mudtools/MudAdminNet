@@ -1,3 +1,5 @@
+using Microsoft.Extensions.AI;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Middleware;
@@ -124,7 +126,11 @@ internal sealed partial class AiTurnPlanner(
         {
             Instructions = resolution.Instructions,
             Tools = [.. toolset.Tools],
-            History = history
+            History = history,
+            // 直返表先落贡献者声明，BeforeAgent 可继续改写/覆盖（同一张表，不双写）
+            DirectReturn = toolset.DirectReturn.Count > 0
+                ? new Dictionary<string, string>(toolset.DirectReturn, StringComparer.Ordinal)
+                : null
         };
         draft = await middlewarePipeline.BeforeAgentAsync(toolset.Scope, draft, ct);
         var instructions = draft.Instructions ?? resolution.Instructions;
@@ -132,6 +138,7 @@ internal sealed partial class AiTurnPlanner(
 
         var messages = AiTurnMessageComposer.BuildTurnMessages(history.History, preparation.KnowledgeContext,
             preparation.MemoryContext, preparation.UserContent, preparation.Attachments, draft.Summary);
+        messages = await ApplyBeforeModelRewriteAsync(toolset.Scope, messages, ct);
         var directReply = draft.DirectReturn is not null
             && draft.DirectReturn.TryGetValue(preparation.UserContent, out var reply)
             ? reply
@@ -144,5 +151,39 @@ internal sealed partial class AiTurnPlanner(
             preparation.ChatMode, resolution.EffectiveParameters, tools, messages,
             history.ContextReset, resolution.Scope, toolset.Scope, DirectReply: directReply,
             ContextBreakdownJson: contextBreakdownJson);
+    }
+
+    /// <summary>
+    /// 模型输入重写：只改写本轮用户消息的纯文本，保留角色与多模态内容；
+    /// 带附件的用户消息内容含附件文本，重写会破坏定位语义，故整条跳过（保持原样）。
+    /// </summary>
+    private async Task<List<ChatMessage>> ApplyBeforeModelRewriteAsync(AiTurnAttemptScope scope,
+        List<ChatMessage> messages, CancellationToken ct)
+    {
+        if (messages.Count == 0)
+        {
+            return messages;
+        }
+
+        var last = messages[^1];
+        if (last.Role != ChatRole.User || last.Contents.Count != 1 || last.Contents[0] is not TextContent)
+        {
+            return messages;
+        }
+
+        var text = last.Text;
+        if (string.IsNullOrEmpty(text))
+        {
+            return messages;
+        }
+
+        var rewritten = await middlewarePipeline.BeforeModelRewriteAsync(scope, text, ct).ConfigureAwait(false);
+        if (string.Equals(rewritten, text, StringComparison.Ordinal) || string.IsNullOrEmpty(rewritten))
+        {
+            return messages;
+        }
+
+        messages[^1] = new ChatMessage(ChatRole.User, rewritten);
+        return messages;
     }
 }

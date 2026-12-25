@@ -369,7 +369,7 @@ internal sealed class AiToolInvokerAdapter(
     }
 
     /// <inheritdoc />
-    public async Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+    public async Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
         CancellationToken ct = default)
     {
         // 与用户确认端点同一管线：归属校验 + Pending CAS + 执行器按 ToolKey 路由 + 失败回退重试

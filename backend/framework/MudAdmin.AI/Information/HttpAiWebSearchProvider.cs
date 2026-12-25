@@ -163,7 +163,7 @@ internal sealed partial class HttpAiWebSearchProvider(
     }
 
     /// <summary>兼容对象包数组与裸数组两种上游形状；缺字段留空而不是抛错。</summary>
-    private static IReadOnlyList<AiWebSearchHit> ParseHits(JsonDocument document)
+    private static List<AiWebSearchHit> ParseHits(JsonDocument document)
     {
         var root = document.RootElement;
         var array = root.ValueKind == JsonValueKind.Array

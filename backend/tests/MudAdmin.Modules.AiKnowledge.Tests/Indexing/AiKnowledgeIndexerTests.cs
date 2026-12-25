@@ -114,7 +114,7 @@ public sealed class AiKnowledgeIndexerTests
 
         var duration = Assert.Single(metrics.Histograms, item => item.Instrument == "indexing.duration");
         Assert.Contains("result=success", duration.Tags, StringComparison.Ordinal);
-        Assert.Empty(metrics.Counters.Where(item => item.Instrument == "indexing.failed.count"));
+        Assert.DoesNotContain(metrics.Counters, item => item.Instrument == "indexing.failed.count");
     }
 
     [Fact]

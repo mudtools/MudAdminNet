@@ -551,6 +551,8 @@
   "compileGraphRelations": "关系 {count}",
   "compileGraphAssertions": "断言 {count}",
   "compileGraphExtractionSkipped": "抽取降级 {count}",
+  "compileGraphBenefit": "评测收益",
+  "compileGraphBenefitHint": "在「AI 管理 · 智能评测」查看图谱 / 本体召回的收益评测（评测集、回放与报告）",
   "keepProofread": "保留已有人工校对结果",
   "lowConfidenceBadge": "低置信 {count} 页",
   "locateFallbackHint": "原引用分段已不存在，已按片段关键词搜索展示相近内容",

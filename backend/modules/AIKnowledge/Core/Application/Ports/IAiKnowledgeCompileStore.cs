@@ -58,8 +58,9 @@ public interface IAiKnowledgeCompileStore
     /// <summary>记录当前编译阶段（tree/page_index/wiki）；终态或已被抢占时忽略。</summary>
     Task UpdateStageAsync(long knowledgeId, long documentId, string stage, CancellationToken ct = default);
 
-    /// <summary>置跳过（编译关闭、无内容等降级态）。</summary>
-    Task SkipAsync(long knowledgeId, long documentId, string reason, CancellationToken ct = default);
+    /// <summary>置跳过并保留降级分类（编译关闭、无内容等）；错误码与原因一并写入状态行。</summary>
+    Task SkipAsync(long knowledgeId, long documentId, string errorCode, string? reason,
+        CancellationToken ct = default);
 
     /// <summary>库级编译健康：全部就绪文档 + 各自编译状态与产物计数。</summary>
     Task<AiKnowledgeCompileHealthVo> LoadHealthAsync(long knowledgeId, long? documentId, bool compileEnabled,

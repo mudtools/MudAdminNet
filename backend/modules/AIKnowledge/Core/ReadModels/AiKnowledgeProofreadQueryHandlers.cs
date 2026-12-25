@@ -17,7 +17,6 @@ namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 /// OCR 校对工作区查询：只读接口同样要求 EditBit，返回的是内部草稿内容。
 /// </summary>
 public sealed class GetAiKnowledgeProofreadWorkspaceQueryHandler(
-    IAiKnowledgeAccessGuard accessGuard,
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeOcrSnapshotStore snapshotStore,
     IAiKnowledgeOcrCorrectionStore correctionStore,
@@ -73,7 +72,6 @@ public sealed class GetAiKnowledgeProofreadStatusQueryHandler(
     IAiKnowledgeAccessGuard accessGuard,
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeOcrSnapshotStore snapshotStore,
-    IAiKnowledgeOcrCorrectionStore correctionStore,
     IAiKnowledgeOcrPublishTaskStore publishTaskStore)
     : IQueryHandler<GetAiKnowledgeProofreadStatusQuery, AiKnowledgeOcrProofreadStatusVo>
 {
@@ -123,8 +121,8 @@ public sealed class GetAiKnowledgeProofreadPageImageQueryHandler(
         var content = await storedFileReader.ReadAsync(document.OssId, cancellationToken)
             ?? throw new ServiceException("源文件不存在");
         var images = await pageRenderer.RenderAsync(content.Content, [query.Page], RenderDpi, cancellationToken);
-        var image = images.FirstOrDefault();
-        if (image.Bytes.Length == 0)
+        var image = images.Count > 0 ? images[0] : null;
+        if (image is null || image.Bytes.Length == 0)
         {
             throw new DomainException("原页图渲染失败，请稍后重试");
         }

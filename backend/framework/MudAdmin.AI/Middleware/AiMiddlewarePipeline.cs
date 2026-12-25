@@ -4,21 +4,30 @@ using MudAdmin.AI.Tools;
 namespace MudAdmin.AI.Middleware;
 
 /// <summary>
-/// 中间件管道：按 <see cref="IAiTurnMiddleware.Order"/> 升序稳定排序，六钩子顺序派发，
-/// 工具调用按同一顺序反向包成洋葱（先注册者在内、后注册者在外），
-/// 保证默认语义为 Telemetry → Guard → Approval → Reduction → Skill。
+/// 中间件管道：按 <see cref="IAiTurnMiddleware.Order"/> 升序稳定排序，六钩子顺序派发；
+/// 工具调用与模型装饰均按「Order 小者在外层」包成洋葱（<see cref="WrapModelAsync"/> 与
+/// <see cref="BuildToolInvoker"/> 语义一致），Order 最小者最先进入、覆盖整段下游耗时。
+/// 默认顺序收敛为 Telemetry(100) → Guard(200) → Approval(300) → Reduction(400) →
+/// Skill(500) → SubAgent(600) → DynamicToolSearch(700) → Summarization(800)；
+/// <c>Ai:Middleware:Order</c> 可按键覆盖单个中间件（应急调序，未列出者保持默认）。
 /// 管道本身无状态；轮级可变字段全部留在 <see cref="AiTurnAttemptScope"/>。
 /// </summary>
 internal sealed class AiMiddlewarePipeline
 {
-    private readonly IReadOnlyList<IAiTurnMiddleware> _middlewares;
-    private readonly IReadOnlyList<IToolContributor> _contributors;
+    private readonly List<IAiTurnMiddleware> _middlewares;
+    private readonly List<IToolContributor> _contributors;
+    private readonly Dictionary<string, int> _orderOverrides;
 
     public AiMiddlewarePipeline(IEnumerable<IAiTurnMiddleware> middlewares,
-        IEnumerable<IToolContributor> contributors)
+        IEnumerable<IToolContributor> contributors,
+        IOptionsMonitor<AiOptions>? options = null)
     {
+        _orderOverrides = options?.CurrentValue.Middleware.Order
+            .Where(pair => pair.Value > 0)
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+            ?? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         _middlewares = middlewares
-            .OrderBy(middleware => middleware.Order)
+            .OrderBy(EffectiveOrder)
             .ThenBy(middleware => middleware.GetType().FullName, StringComparer.Ordinal)
             .ToList();
         _contributors = contributors
@@ -26,6 +35,9 @@ internal sealed class AiMiddlewarePipeline
             .ThenBy(contributor => contributor.GetType().FullName, StringComparer.Ordinal)
             .ToList();
     }
+
+    private int EffectiveOrder(IAiTurnMiddleware middleware)
+        => _orderOverrides.TryGetValue(middleware.GetType().Name, out var configured) ? configured : middleware.Order;
 
     /// <summary>已装配的中间件（只读视图，顺序即执行顺序）。</summary>
     public IReadOnlyList<IAiTurnMiddleware> Middlewares => _middlewares;
@@ -72,12 +84,12 @@ internal sealed class AiMiddlewarePipeline
     /// <summary>WrapModel：按注册顺序装饰模型调用（前者更靠近内层），结果类型由链路决定。</summary>
     public ValueTask<T> WrapModelAsync<T>(AiTurnAttemptScope scope, AiTurnAttemptPlan plan,
         Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next, CancellationToken ct)
-        => InvokeWrapAsync(scope, plan, next, ct, 0);
+        => InvokeWrapAsync(scope, plan, next, 0, ct);
 
     private async ValueTask<T> InvokeWrapAsync<T>(AiTurnAttemptScope scope,
         AiTurnAttemptPlan plan,
         Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next,
-        CancellationToken ct, int index)
+        int index, CancellationToken ct)
     {
         if (index >= _middlewares.Count)
         {
@@ -86,7 +98,7 @@ internal sealed class AiMiddlewarePipeline
 
         var middleware = _middlewares[index];
         return await middleware.WrapModelAsync(scope, plan,
-            (innerPlan, innerCt) => InvokeWrapAsync(scope, innerPlan, next, innerCt, index + 1), ct)
+            (innerPlan, innerCt) => InvokeWrapAsync(scope, innerPlan, next, index + 1, innerCt), ct)
             .ConfigureAwait(false);
     }
 
@@ -115,6 +127,28 @@ internal sealed class AiMiddlewarePipeline
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// 直返表：按贡献顺序合并各贡献者，重复键保留先贡献者（与工具集去重口径一致）。
+    /// </summary>
+    public IReadOnlyDictionary<string, string> CollectReturnDirectlyTables(AiTurnToolsetRequest request)
+    {
+        var table = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var contributor in _contributors)
+        {
+            if (!contributor.ContributeReturnDirectly(request, out var contributed) || contributed is null)
+            {
+                continue;
+            }
+
+            foreach (var pair in contributed)
+            {
+                table.TryAdd(pair.Key, pair.Value);
+            }
+        }
+
+        return table;
     }
 
     /// <summary>组合本次尝试的工具洋葱：返回统一 invoker（元数据包装由调用方完成）。</summary>

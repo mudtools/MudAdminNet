@@ -127,7 +127,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
     /// 实体合并：按 <c>(normalized_name, type)</c> 去重，首见名为展示名，别名并集，描述取最长；
     /// 按首见顺序截断到上限，保证同一输入产出确定。
     /// </summary>
-    private static IReadOnlyList<AiKnowledgeEntity> MergeEntities(long knowledgeId, long documentId,
+    private static List<AiKnowledgeEntity> MergeEntities(long knowledgeId, long documentId,
         IReadOnlyList<AiKnowledgeExtractedEntity> extracted, int maxEntities)
     {
         if (extracted.Count == 0 || maxEntities <= 0)
@@ -174,8 +174,8 @@ public sealed partial class AiKnowledgeGraphExtractor(
     /// 关系绑定：端点按 <c>(normalized_name, type)</c> 解析到已截断的实体集合；
     /// 未绑定/自环丢弃，按四元组去重（权重取大、证据并集），首见顺序截断到上限。
     /// </summary>
-    private static IReadOnlyList<AiKnowledgeExtractedRelation> BindRelations(
-        IReadOnlyList<AiKnowledgeExtractedRelation> extracted, IReadOnlyList<AiKnowledgeEntity> entities,
+    private static List<AiKnowledgeExtractedRelation> BindRelations(
+        IReadOnlyList<AiKnowledgeExtractedRelation> extracted, List<AiKnowledgeEntity> entities,
         int maxRelations)
     {
         if (extracted.Count == 0 || entities.Count == 0 || maxRelations <= 0)
@@ -218,7 +218,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
     }
 
     /// <summary>断言合并：按三元组归一化键去重（证据并集），首见顺序截断到上限。</summary>
-    private static IReadOnlyList<AiKnowledgeOntologyAssertion> MergeAssertions(long knowledgeId, long documentId,
+    private static List<AiKnowledgeOntologyAssertion> MergeAssertions(long knowledgeId, long documentId,
         IReadOnlyList<AiKnowledgeExtractedAssertion> extracted)
     {
         if (extracted.Count == 0)
@@ -232,7 +232,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
         {
             var subject = AiKnowledgeGraphNormalizer.NormalizeName(raw.Subject);
             var predicate = AiKnowledgeGraphNormalizer.NormalizeName(raw.Predicate);
-            var objectValue = AiKnowledgeGraphNormalizer.NormalizeName(raw.Object);
+            var objectValue = AiKnowledgeGraphNormalizer.NormalizeName(raw.ObjectValue);
             if (subject.Length == 0 || predicate.Length == 0 || objectValue.Length == 0)
             {
                 continue;
@@ -334,7 +334,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
         {
             Subject = raw.Subject;
             Predicate = raw.Predicate;
-            ObjectValue = raw.Object;
+            ObjectValue = raw.ObjectValue;
             _evidence = [.. raw.EvidenceChunkIds];
         }
 

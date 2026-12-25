@@ -93,13 +93,13 @@ public static class AiReplayPorts
         }
 
         /// <inheritdoc />
-        public Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+        public Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
             CancellationToken ct = default)
         {
             // 回放不触发任何对外/写副作用：提案一律按已确认的冻结口径跳过
             return offlineTools
                 ? Task.FromResult(new AiToolInvokeResult(FrozenToolSkipContent))
-                : inner.ConfirmAsync(proposalId, call, ct);
+                : inner.ConfirmAsync(proposalId, nodeCall, ct);
         }
     }
 }

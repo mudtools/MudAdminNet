@@ -190,6 +190,12 @@
         },
         {
           "section": "Ai",
+          "level": "wiring",
+          "consumer": "AiMiddlewareOptions → AiMiddlewarePipeline（中间件顺序应急覆盖：键为中间件类型名，值为升序 Order；禁止修改：改错会使模型装饰与工具洋葱顺序倒置，破坏超时、审批、削减与指标归因语义）",
+          "dynamic": "Ai:Middleware:Order"
+        },
+        {
+          "section": "Ai",
           "level": "decision",
           "consumer": "AiExternalParserOptions → MudAdmin.Documents 外部解析器适配（MinerU/Docling HTTP）：URL/令牌/超时为部署注入键，仓库内不得出现可用密钥；未配置的服务档位一律按本地引擎解析（共享配置文件不声明这些键，此处动态前缀保证部署注入时不被判为未登记）",
           "dynamic": "Ai:Rag:ExternalParser",

@@ -160,18 +160,19 @@ public sealed partial class AiKnowledgeCompileStore(
         }
     }
 
-    public async Task SkipAsync(long knowledgeId, long documentId, string reason, CancellationToken ct = default)
+    public async Task SkipAsync(long knowledgeId, long documentId, string errorCode, string? reason,
+        CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var state = await LoadStateAsync(knowledgeId, documentId, ct);
         if (state is null)
         {
             var created = AiKnowledgeCompileState.Create(knowledgeId, documentId);
-            created.MarkSkipped(reason);
+            created.MarkSkipped(errorCode, reason);
             await fsql.Insert(created).ExecuteAffrowsAsync(ct);
             return;
         }
-        state.MarkSkipped(reason);
+        state.MarkSkipped(errorCode, reason);
         var affected = await BuildUpdate(state, now).ExecuteAffrowsAsync(ct);
         if (affected == 0)
         {

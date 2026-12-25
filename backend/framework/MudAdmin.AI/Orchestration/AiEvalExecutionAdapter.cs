@@ -17,7 +17,7 @@ namespace MudAdmin.AI.Orchestration;
 /// </para>
 /// <para>本类型不引用任何模块程序集：图 DSL、端口与运行入口全部经 Api.Contracts 契约交互。</para>
 /// </summary>
-internal sealed class AiEvalExecutionAdapter(
+internal sealed partial class AiEvalExecutionAdapter(
     IAiAgentRuntimeReader agentRuntimeReader,
     IAiModelRegistry modelRegistry,
     IAiNodeModelInvoker modelInvoker,
@@ -103,7 +103,7 @@ internal sealed class AiEvalExecutionAdapter(
         catch (AiChatException exception) when (exception.ErrorCode == AiChatErrorCodes.WaitingUser)
         {
             // 离线评测不弹人工确认：HITL 挂起按执行失败收敛（写动作已被冻结/模拟，正常不应触发）
-            logger.LogWarning("评测用例触发挂起等待人工处理：runId 未产出终态 agentId={AgentId}", agentId);
+            Log.LogWaitingUserNotTerminal(logger, agentId);
             return new AiEvalExecutionResult("Failed", null, AiChatErrorCodes.WaitingUser, 0, 0);
         }
     }
@@ -155,7 +155,7 @@ internal sealed class AiEvalExecutionAdapter(
     }
 
     /// <summary>评测输入变量 → 画布种子：空对象返回 null（交由 DSL 默认值注入）。</summary>
-    private static IReadOnlyDictionary<string, JsonElement>? ToVariables(JsonElement variables)
+    private static Dictionary<string, JsonElement>? ToVariables(JsonElement variables)
     {
         if (variables.ValueKind != JsonValueKind.Object)
         {
@@ -175,5 +175,13 @@ internal sealed class AiEvalExecutionAdapter(
         }
 
         return result;
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "评测用例触发挂起等待人工处理：runId 未产出终态 agentId={AgentId}")]
+        public static partial void LogWaitingUserNotTerminal(ILogger logger, long agentId);
     }
 }

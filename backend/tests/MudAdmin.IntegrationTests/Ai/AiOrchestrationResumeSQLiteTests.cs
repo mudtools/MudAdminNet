@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using Microsoft.Data.Sqlite;
@@ -197,7 +198,8 @@ public sealed class AiOrchestrationResumeSQLiteTests : IAsyncLifetime
     }
 
     /// <summary>模型流式端口：可选延迟后产出正文与用量帧；取消时沿迭代器抛出。</summary>
-    private static async IAsyncEnumerable<AiNodeStreamFrame> ModelStreamAsync(int delayMs, CancellationToken ct)
+    private static async IAsyncEnumerable<AiNodeStreamFrame> ModelStreamAsync(
+        int delayMs, [EnumeratorCancellation] CancellationToken ct)
     {
         if (delayMs > 0)
         {

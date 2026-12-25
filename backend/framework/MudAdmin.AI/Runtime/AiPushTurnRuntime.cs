@@ -23,11 +23,12 @@ internal sealed record AiPushPreemptPayload(string Message, DateTime RequestedAt
 /// Push 运行运行时：turn 生命周期（登记/激活/收尾/回收）与 preempt/stop 信号传递。
 /// <para>
 /// 权威在数据库行（CAS 单飞幂等、租约过期归位），内存句柄只做低延迟信号与取消源；
-/// 进程重启后 <see cref="AttachAsync"/> 按库恢复活动行，句柄状态与信号不回放（已随进程丢失），
-/// 但 run 仍可继续接收新信号。
+/// 进程重启后 <see cref="AttachAsync"/> 按库恢复活动行：未消费纠偏载荷与 <c>stopping</c> 停止信号
+/// 都会从库中回放（含 immediate 的取消令牌），仅并发时序投影（谁先请求）不保留；
+/// 之后 run 仍可继续接收新信号。
 /// </para>
 /// </summary>
-internal sealed class AiPushTurnRuntime(
+internal sealed partial class AiPushTurnRuntime(
     IAiPushTurnStore store,
     IIdGenerator idGenerator,
     IAiChatSessionStore chatSessionStore,
@@ -158,6 +159,13 @@ internal sealed class AiPushTurnRuntime(
                     Math.Max(1, options.Value.Push.PreemptTimeoutMs)));
             }
 
+            // 停止信号落库后不随进程丢失：stopping 行恢复为句柄停止态（immediate 同时恢复取消源），
+            // 否则重启会让用户已提交的停止被静默吞掉、运行继续推进。
+            if (string.Equals(row.Status, SysAiPushTurn.StatusStopping, StringComparison.Ordinal))
+            {
+                recovered.RequestStop(AiPushStopModes.Normalize(row.StopMode));
+            }
+
             if (_handles.TryAdd(runId, recovered))
             {
                 await store.RenewLeaseAsync(runId, now, options.Value.Push.LeaseSeconds, ct).ConfigureAwait(false);
@@ -198,7 +206,11 @@ internal sealed class AiPushTurnRuntime(
             handle = _handles[runId];
         }
 
-        logger.LogDebug("Push 运行已登记：runId={RunId}，状态={Status}", runId, handle.Status);
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            Log.LogPushRunRegistered(logger, runId, handle.Status);
+        }
+
         return handle;
     }
 
@@ -244,7 +256,7 @@ internal sealed class AiPushTurnRuntime(
         if (!applied || message is null)
         {
             AiOrchestrationMetrics.OnPushPreempt(false, AiPushErrorCodes.Timeout);
-            logger.LogWarning("Push 纠偏信号超时未应用：runId={RunId}", runId);
+            Log.LogPreemptNotApplied(logger, runId);
             return (false, null);
         }
 
@@ -260,13 +272,6 @@ internal sealed class AiPushTurnRuntime(
         {
             removed.Dispose();
         }
-    }
-
-    /// <summary>租约过期回收：库侧 CAS 归位，返回受影响行数（供定时任务与测试调用）。</summary>
-    internal async Task<int> ReclaimExpiredLeasesAsync(int batchSize, CancellationToken ct = default)
-    {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        return await store.ReclaimExpiredLeasesAsync(now, batchSize, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -301,11 +306,24 @@ internal sealed class AiPushTurnRuntime(
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "Push 纠偏载荷解析失败，按未应用处理");
+            Log.LogPreemptPayloadParseFailed(logger, ex);
             return null;
         }
     }
 
     private static AiPushTurnSignalResult NotRunning(string errorCode)
         => new(false, SysAiPushTurn.StatusIdle, errorCode);
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Push 运行已登记：runId={RunId}，状态={Status}")]
+        public static partial void LogPushRunRegistered(ILogger logger, long runId, string status);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 纠偏信号超时未应用：runId={RunId}")]
+        public static partial void LogPreemptNotApplied(ILogger logger, long runId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 纠偏载荷解析失败，按未应用处理")]
+        public static partial void LogPreemptPayloadParseFailed(ILogger logger, Exception exception);
+    }
 }

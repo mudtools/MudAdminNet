@@ -114,8 +114,7 @@ public class AiWorkflowRunnerTests
         Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);
         Assert.Equal(AiOrchestrationRunCodes.NodeFailed, result.ErrorCode);
         Assert.False(result.Canvas.Outputs.ContainsKey("m"));
-        observer.Received().NodeFailedAsync(Arg.Any<AiCompiledNode>(), AiOrchestrationRunCodes.NodeFailed,
-            Arg.Any<string>(), true);
+        Assert.True(HasNodeFailed(observer, AiOrchestrationRunCodes.NodeFailed, true));
     }
 
     [Fact]
@@ -135,8 +134,7 @@ public class AiWorkflowRunnerTests
 
         Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);
         Assert.False(result.Canvas.Outputs.ContainsKey("m"));
-        observer.Received().NodeFailedAsync(Arg.Any<AiCompiledNode>(), AiOrchestrationRunCodes.NodeFailed,
-            Arg.Any<string>(), false);
+        Assert.True(HasNodeFailed(observer, AiOrchestrationRunCodes.NodeFailed, false));
     }
 
     [Fact]
@@ -199,11 +197,8 @@ public class AiWorkflowRunnerTests
         var observer = Substitute.For<IAiRunObserver>();
         AiRunCheckpoint? written = null;
         observer.CheckpointWrittenAsync(Arg.Any<AiRunCheckpoint>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                written = call.Arg<AiRunCheckpoint>();
-                return new ValueTask<long>(1);
-            });
+            .Returns(1L)
+            .AndDoes(call => written = call.Arg<AiRunCheckpoint>());
 
         var result = await RunAsync(workflow, observer: observer);
 
@@ -336,8 +331,8 @@ public class AiWorkflowRunnerTests
         var result = await RunAsync(workflow, ports, observer);
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
-        ports.Model.Received().OpenStreamAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
-        observer.Received().NodeStreamingAsync(Arg.Is<AiCompiledNode>(node => node.NodeId == "l"),
+        ports.Model.Received(1).OpenStreamAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
+        await observer.Received(1).NodeStreamingAsync(Arg.Is<AiCompiledNode>(node => node.NodeId == "l"),
             Arg.Is<AiNodeStreamFrame>(frame => frame.Delta == "回答"), Arg.Any<CancellationToken>());
     }
 
@@ -355,7 +350,7 @@ public class AiWorkflowRunnerTests
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
         ports.Model.DidNotReceive().OpenStreamAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
-        ports.Model.Received().InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
+        await ports.Model.Received(1).InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -372,7 +367,7 @@ public class AiWorkflowRunnerTests
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
         ports.Agent.DidNotReceive().RunStreamAsync(Arg.Any<AiNodeAgentRequest>(), Arg.Any<CancellationToken>());
-        ports.Agent.Received().RunAsync(Arg.Any<AiNodeAgentRequest>(), Arg.Any<CancellationToken>());
+        await ports.Agent.Received(1).RunAsync(Arg.Any<AiNodeAgentRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -391,7 +386,7 @@ public class AiWorkflowRunnerTests
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
         ports.Model.DidNotReceive().OpenStreamAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
-        ports.Model.Received().InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
+        await ports.Model.Received(1).InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -426,7 +421,7 @@ public class AiWorkflowRunnerTests
         var result = await RunAsync(workflow, ports, observer);
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
-        observer.Received().NodeStreamingAsync(Arg.Is<AiCompiledNode>(node => node.NodeId == "l"),
+        await observer.Received(1).NodeStreamingAsync(Arg.Is<AiCompiledNode>(node => node.NodeId == "l"),
             Arg.Is<AiNodeStreamFrame>(frame => frame.ReasoningDelta == "推理"), Arg.Any<CancellationToken>());
     }
 
@@ -503,7 +498,7 @@ public class AiWorkflowRunnerTests
         var result = await RunAsync(workflow, CreatePorts(retrieval));
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
-        retrieval.Received(1).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>());
+        await retrieval.Received(1).RetrieveAsync(Arg.Any<AiKnowledgeRetrievalRequest>(), Arg.Any<CancellationToken>());
         Assert.NotNull(seen);
         Assert.Equal(120_000, seen!.MaxContextChars);
         Assert.Equal(30_000, seen.CitationTokenBudget);
@@ -665,7 +660,7 @@ public class AiWorkflowRunnerTests
         Assert.Equal(AiOrchestrationRunCodes.StructuredOutputInvalid, result.ErrorCode);
         Assert.Contains(result.Canvas.FailedNodes,
             node => node.NodeId == "l" && node.Code == AiOrchestrationRunCodes.StructuredOutputInvalid);
-        ports.Model.Received(3).InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
+        await ports.Model.Received(3).InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -724,8 +719,8 @@ public class AiWorkflowRunnerTests
         Assert.True(second.Status == AiWorkflowRunStatuses.Succeeded,
             $"status={second.Status} code={second.ErrorCode}");
         Assert.Equal("已扣款", second.Canvas.FinalOutput?.Content);
-        resumePorts.Tool.Received(1).ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
-        resumePorts.Tool.DidNotReceive().InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
+        await resumePorts.Tool.Received(1).ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
+        await resumePorts.Tool.DidNotReceive().InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -752,9 +747,9 @@ public class AiWorkflowRunnerTests
         Assert.True(second.Status == AiWorkflowRunStatuses.Succeeded,
             $"status={second.Status} code={second.ErrorCode}");
         Assert.Contains("驳回", second.Canvas.FinalOutput?.Content);
-        resumePorts.Tool.DidNotReceive().ConfirmAsync(Arg.Any<long>(), Arg.Any<AiNodeCallContext>(),
+        await resumePorts.Tool.DidNotReceive().ConfirmAsync(Arg.Any<long>(), Arg.Any<AiNodeCallContext>(),
             Arg.Any<CancellationToken>());
-        resumePorts.Tool.DidNotReceive().InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
+        await resumePorts.Tool.DidNotReceive().InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -786,8 +781,8 @@ public class AiWorkflowRunnerTests
         Assert.True(second.Status == AiWorkflowRunStatuses.Succeeded,
             $"status={second.Status} code={second.ErrorCode}");
         Assert.Equal("已发布", second.Canvas.FinalOutput?.Content);
-        resumePorts.Tool.Received(1).ConfirmAsync(12, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
-        resumePorts.Agent.DidNotReceive().RunAsync(Arg.Any<AiNodeAgentRequest>(), Arg.Any<CancellationToken>());
+        await resumePorts.Tool.Received(1).ConfirmAsync(12, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
+        await resumePorts.Agent.DidNotReceive().RunAsync(Arg.Any<AiNodeAgentRequest>(), Arg.Any<CancellationToken>());
     }
 
     private static AiNodePorts CreateStreamPorts(params AiNodeStreamFrame[] frames)
@@ -840,6 +835,17 @@ public class AiWorkflowRunnerTests
 
         return await runner.ExecuteAsync(workflow, request, ports ?? CreatePorts(), observer: observer);
     }
+
+    /// <summary>
+    /// 节点失败回调会由节点执行层与运行汇总层各上报一次，这里只断言目标 code 与 failFast 至少出现一次。
+    /// </summary>
+    private static bool HasNodeFailed(IAiRunObserver observer, string code, bool failFast)
+        => observer.ReceivedCalls()
+            .Where(static call => call.GetMethodInfo().Name == nameof(IAiRunObserver.NodeFailedAsync))
+            .Select(static call => call.GetArguments())
+            .Any(args => args.Length > 3
+                && (string?)args[1] == code
+                && args[3] is bool actual && actual == failFast);
 
     private static AiWorkflowRunner CreateRunner(int concurrency, TimeProvider? clock = null)
         => new(

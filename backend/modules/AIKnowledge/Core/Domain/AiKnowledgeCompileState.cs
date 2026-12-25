@@ -115,11 +115,14 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
         FinishedAtUtc = finishedAtUtc;
     }
 
-    /// <summary>置为跳过（编译关闭或内容不足等降级态）。</summary>
-    public void MarkSkipped(string reason)
+    /// <summary>
+    /// 置为跳过：降级原因同时写入错误码与展示文案，避免闭合集合里的跳过分类（如
+    /// <see cref="AiKnowledgeCompileErrorCodes.CompileDisabled"/>）在状态行上丢失。
+    /// </summary>
+    public void MarkSkipped(string errorCode, string? reason)
     {
         Status = AiKnowledgeCompileStatus.Skipped;
-        ErrorCode = null;
+        ErrorCode = Normalize(errorCode, MaxErrorCodeLength);
         ErrorMessage = Normalize(reason, MaxErrorMessageLength);
         FinishedAtUtc = null;
     }

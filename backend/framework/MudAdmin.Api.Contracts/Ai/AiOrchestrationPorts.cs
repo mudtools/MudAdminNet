@@ -120,7 +120,7 @@ public interface IAiToolInvoker
     /// 人工确认后按提案主键幂等执行已落库的写动作提案：
     /// 同一提案只执行业务动作一次，重复确认由提案表 CAS 拒绝；不得再次发起工具调用生成新提案。
     /// </summary>
-    Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext call,
+    Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
         CancellationToken ct = default);
 }
 

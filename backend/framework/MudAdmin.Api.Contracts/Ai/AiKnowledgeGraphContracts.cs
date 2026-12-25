@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>抽取输入片段：编译期按 chunk 原样投喂，<paramref name="Heading"/> 提供章节上下文。</summary>
@@ -65,7 +67,7 @@ public sealed record AiKnowledgeOntologyRequest(
 public sealed record AiKnowledgeExtractedAssertion(
     string Subject,
     string Predicate,
-    string Object,
+    [property: JsonPropertyName("Object")] string ObjectValue,
     IReadOnlyList<long> EvidenceChunkIds);
 
 /// <summary>本体断言抽取结果；<paramref name="Note"/> 记录降级原因，失败不抛业务异常。</summary>

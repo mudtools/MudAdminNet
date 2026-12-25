@@ -17,12 +17,18 @@ public sealed partial class AiWorkflowRunStore(
     ILogger<AiWorkflowRunStore> logger) : IAiWorkflowRunStore
 {
     /// <inheritdoc />
-    public Task<SysAiWorkflowRun?> GetAsync(long runId, CancellationToken ct = default)
-        => fsql.Select<SysAiWorkflowRun>().Where(run => run.Id == runId).FirstAsync(ct);
+    public async Task<SysAiWorkflowRun?> GetAsync(long runId, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiWorkflowRun>().Where(run => run.Id == runId)
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
-    public Task<SysAiWorkflowRun?> GetByRunKeyAsync(string runKey, CancellationToken ct = default)
-        => fsql.Select<SysAiWorkflowRun>().Where(run => run.RunKey == runKey).FirstAsync(ct);
+    public async Task<SysAiWorkflowRun?> GetByRunKeyAsync(string runKey, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiWorkflowRun>().Where(run => run.RunKey == runKey)
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async Task<SysAiWorkflowRun> CreateAsync(SysAiWorkflowRun run, CancellationToken ct = default)

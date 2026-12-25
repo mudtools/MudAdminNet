@@ -18,8 +18,8 @@ public sealed class ValidationPatternsTests
     [Fact]
     public void 跨模块标识符最长64位()
     {
-        Assert.True(ValidationPatterns.Identifier64().IsMatch(new string('A', 64)));
-        Assert.False(ValidationPatterns.Identifier64().IsMatch(new string('A', 65)));
+        Assert.Matches(ValidationPatterns.Identifier64(), new string('A', 64));
+        Assert.DoesNotMatch(ValidationPatterns.Identifier64(), new string('A', 65));
     }
 
     [Theory]
@@ -34,8 +34,8 @@ public sealed class ValidationPatternsTests
     [Fact]
     public void 单据编码规则最长64位()
     {
-        Assert.True(ValidationPatterns.BillRuleCode().IsMatch("A" + new string('1', 63)));
-        Assert.False(ValidationPatterns.BillRuleCode().IsMatch("A" + new string('1', 64)));
+        Assert.Matches(ValidationPatterns.BillRuleCode(), "A" + new string('1', 63));
+        Assert.DoesNotMatch(ValidationPatterns.BillRuleCode(), "A" + new string('1', 64));
     }
 
     [Theory]
@@ -50,8 +50,8 @@ public sealed class ValidationPatternsTests
     [Fact]
     public void 带短横线标识最长64位()
     {
-        Assert.True(ValidationPatterns.DashedIdentifier64().IsMatch("A" + new string('-', 63)));
-        Assert.False(ValidationPatterns.DashedIdentifier64().IsMatch("A" + new string('-', 64)));
+        Assert.Matches(ValidationPatterns.DashedIdentifier64(), "A" + new string('-', 63));
+        Assert.DoesNotMatch(ValidationPatterns.DashedIdentifier64(), "A" + new string('-', 64));
     }
 
     [Theory]

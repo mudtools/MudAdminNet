@@ -5,6 +5,7 @@ import type {
 } from '@/api/ai/knowledge/model';
 
 import { computed, h, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
 import {
   aiKnowledgeCompileSettings,
@@ -30,6 +31,11 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 const { hasAccessByCodes } = useAccess();
+const router = useRouter();
+
+function goBenefit() {
+  void router.push('/ai/eval');
+}
 
 // 行级 EditBit 由后端再次校验；这里只控制可编辑态展示
 const canEdit = computed(() => hasAccessByCodes(['ai:knowledge:edit']));
@@ -169,9 +175,13 @@ async function save() {
               {{ $t('pages.ai.knowledge.compileGraphDisabled') }}
             </Tag>
           </Tooltip>
+          <Tooltip :title="$t('pages.ai.knowledge.compileGraphBenefitHint')">
+            <Button class="ml-auto" size="small" @click="goBenefit">
+              {{ $t('pages.ai.knowledge.compileGraphBenefit') }}
+            </Button>
+          </Tooltip>
           <Button
             :icon="h(ReloadOutlined)"
-            class="ml-auto"
             size="small"
             @click="() => void load()"
           >

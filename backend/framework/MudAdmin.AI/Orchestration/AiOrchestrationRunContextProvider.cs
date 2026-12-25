@@ -19,7 +19,6 @@ namespace MudAdmin.AI.Orchestration;
 internal sealed class AiOrchestrationRunContextProvider(
     AiTurnRequestGuard guard,
     AiAgentTurnResolver resolver,
-    AiAttachmentTurnPreparer attachmentPreparer,
     AiHistoryAssembler historyAssembler,
     ICurrentUser currentUser,
     IAiNodeModelInvoker modelInvoker,
@@ -126,7 +125,7 @@ internal sealed class AiOrchestrationRunContextProvider(
         => AiNodePortsFactory.Build(workflow, modelInvoker, agentRunner, toolInvoker, retrievers, quota, mask,
             citationBinder);
 
-    private static IReadOnlyList<AiNodeAttachmentRef>? ToReferences(IReadOnlyList<AiChatAttachment> attachments)
+    private static AiNodeAttachmentRef[]? ToReferences(IReadOnlyList<AiChatAttachment> attachments)
         => attachments.Count == 0
             ? null
             : attachments.Select(static attachment => new AiNodeAttachmentRef(attachment.Kind, attachment.OssId))

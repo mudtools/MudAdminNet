@@ -142,6 +142,7 @@ public sealed partial class DecisionJudge(
         var concurrency = Math.Clamp(judge.MaxConcurrent, 1, batchCount);
         using var gate = new SemaphoreSlim(concurrency, concurrency);
         var results = new double[batchCount][];
+        var failed = 0;
         var tasks = Enumerable.Range(0, batchCount)
             .Select(async batchIndex =>
             {
@@ -149,8 +150,16 @@ public sealed partial class DecisionJudge(
                 try
                 {
                     var slice = candidates.Skip(batchIndex * batchSize).Take(batchSize).ToArray();
-                    results[batchIndex] = await ScoreBatchAsync(model, request.Question, slice,
+                    var batch = await ScoreBatchAsync(model, request.Question, slice,
                         batchIndex * batchSize, ct).ConfigureAwait(false);
+                    if (batch is null)
+                    {
+                        Interlocked.Increment(ref failed);
+                    }
+                    else
+                    {
+                        results[batchIndex] = batch;
+                    }
                 }
                 finally
                 {
@@ -160,12 +169,12 @@ public sealed partial class DecisionJudge(
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
         // 任一批次解析失败即整次视为解析失败（降级语义不区分批次）。
-        if (results.Any(static batch => batch is null))
+        if (failed > 0)
         {
             return null;
         }
 
-        return results.SelectMany(static batch => batch!).ToArray();
+        return results.SelectMany(static batch => batch).ToArray();
     }
 
     private async Task<double[]?> ScoreBatchAsync(AiModelDescriptor model, string question,

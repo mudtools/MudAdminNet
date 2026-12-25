@@ -290,22 +290,22 @@ public sealed partial class AiClaimFilter(
     }
 
     /// <summary>Strict 档：低相关句改写为「根据资料无法确认」；删除比例超护栏整答案回退。</summary>
-    private AiClaimFilterResult ApplyStrict(string answer, IReadOnlyList<AiAnswerSentence> sentences,
+    private AiClaimFilterResult ApplyStrict(string answer, AiAnswerSentence[] sentences,
         IReadOnlyList<double> probs, AiRagOptions rag)
     {
         var (filtered, removed, degraded, threshold) = ApplyThreshold(answer, sentences, probs, rag);
         if (degraded)
         {
-            Log.LogClaimFilterDegraded(_logger, removed, sentences.Count, threshold);
-            return new AiClaimFilterResult(UncertainText, sentences.Count, removed, true, "removal_guard");
+            Log.LogClaimFilterDegraded(_logger, removed, sentences.Length, threshold);
+            return new AiClaimFilterResult(UncertainText, sentences.Length, removed, true, "removal_guard");
         }
 
         if (removed > 0)
         {
-            Log.LogClaimsFiltered(_logger, removed, sentences.Count, threshold);
+            Log.LogClaimsFiltered(_logger, removed, sentences.Length, threshold);
         }
 
-        return new AiClaimFilterResult(filtered, sentences.Count, removed, false,
+        return new AiClaimFilterResult(filtered, sentences.Length, removed, false,
             removed > 0 ? "filtered" : null);
     }
 

@@ -344,8 +344,9 @@ public sealed class AiKnowledgeVectorSynchronizerTests
         store.Provider.Returns("Fake");
         store.DeleteByFilterAsync(Arg.Any<string>(), Arg.Any<AiVectorFilter>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException(new InvalidOperationException("远端不可用")));
-        _mediator.Send(Arg.Any<ClaimVectorDeleteCommand>(), Arg.Any<CancellationToken>())
-            .Returns(ValueTask.FromResult<AiVectorDeleteWork?>(work));
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<ClaimVectorDeleteCommand>(), Arg.Any<CancellationToken>()),
+            _ => ValueTask.FromResult<AiVectorDeleteWork?>(work));
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<FailVectorDeleteCommand>(), Arg.Any<CancellationToken>()),
             _ => ValueTask.FromResult(true));

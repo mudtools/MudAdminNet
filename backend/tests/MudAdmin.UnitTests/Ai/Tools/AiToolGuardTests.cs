@@ -35,7 +35,7 @@ public sealed class AiToolGuardTests
     private static readonly AiToolDescriptor Descriptor = new("echo", "回显", "回显入参",
         "builtin", DescriptorKey, RequiresGrant: false);
 
-    private static AIFunction CreateGuarded(AIFunction inner, TimeSpan timeout, int hardCap,
+    private static AiMiddlewareAIFunction CreateGuarded(AIFunction inner, TimeSpan timeout, int hardCap,
         AiToolTurnBudget budget)
     {
         var toolScope = new AiTurnToolScope

@@ -6,6 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Events;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Compile;
@@ -49,6 +50,7 @@ public sealed partial class AiKnowledgeCompileExecutor(
     PageIndexBuilder pageIndexBuilder,
     WikiSummarizer wikiSummarizer,
     AiKnowledgeGraphExtractor graphExtractor,
+    IAiModelCatalog modelCatalog,
     IOptions<AiRagOptions> ragOptions,
     TimeProvider timeProvider,
     ILogger<AiKnowledgeCompileExecutor> logger)
@@ -87,7 +89,8 @@ public sealed partial class AiKnowledgeCompileExecutor(
         var options = ragOptions.Value;
         if (!options.Compile.Enabled)
         {
-            await compileStore.SkipAsync(request.KnowledgeId, request.DocumentId, "compile_disabled", ct);
+            await compileStore.SkipAsync(request.KnowledgeId, request.DocumentId,
+                AiKnowledgeCompileErrorCodes.CompileDisabled, "知识编译未启用", ct);
             return new AiKnowledgeCompileResult(AiKnowledgeCompileOutcome.Skipped, AiKnowledgeCompileStatus.Skipped,
                 Message: "知识编译未启用");
         }
@@ -106,9 +109,14 @@ public sealed partial class AiKnowledgeCompileExecutor(
         var graphEnabled = knowledge?.GraphEnabled ?? options.Compile.GraphEnabled;
         var ontologyEnabled = knowledge?.OntologyEnabled ?? options.Compile.OntologyEnabled;
 
-        var summarizerKey = "ai";
+        // 摘要模型规格取自当前生效的默认聊天模型（与摘要端口同源口径），不再写死字面量：
+        // 切换默认模型后旧 digest 必须失效，避免复用上一代模型的摘要产物。
+        var summarizerModel = await modelCatalog.GetDefaultAsync(AiModelTypes.Chat, ct).ConfigureAwait(false);
+        var summarizerKey = summarizerModel?.ModelKey;
         var digest = AiKnowledgeCompileDigest.Compute(chunks, options.Compile.WikiSummaryEnabled, summarizerKey,
-            graphEnabled, ontologyEnabled);
+            graphEnabled, ontologyEnabled, options.Compile.MaxEntitiesPerDoc, options.Compile.MaxRelationsPerDoc,
+            StructureTreeBuilder.DefaultMaxNodes, PageIndexBuilder.DefaultParagraphWindowSize, WikiSummarizer.MaxSections,
+            WikiSummarizer.MaxContentChars);
 
         var existing = await compileStore.LoadStateAsync(request.KnowledgeId, request.DocumentId, ct);
         if (!request.Force && existing?.Status == AiKnowledgeCompileStatus.Ready

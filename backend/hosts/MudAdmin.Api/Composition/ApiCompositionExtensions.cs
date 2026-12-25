@@ -146,6 +146,14 @@ public static class ApiCompositionExtensions
         services.AddScoped<AiAgentRunEngine>();
         services.AddHostedService<AiAgentRuntime>();
 
+        // Push 运行态回收：仅 Ai:Push:Enabled=true 时常驻，周期归位超时未续租的 turn 运行行
+        var pushRuntimeOptions = configuration.GetSection($"{AiOptions.SectionName}:Push")
+            .Get<AiPushRuntimeOptions>() ?? new AiPushRuntimeOptions();
+        if (pushRuntimeOptions.Enabled)
+        {
+            services.AddHostedService<MudAdmin.Api.Ai.Runtime.AiPushTurnMaintenanceService>();
+        }
+
         // 操作日志异步派发：中间件入队、后台服务在独立作用域落库，避免日志写库阻塞请求完成。
         services.AddSingleton<IOperLogDispatcher, OperLogDispatcher>();
         services.AddHostedService<OperLogDispatchService>();

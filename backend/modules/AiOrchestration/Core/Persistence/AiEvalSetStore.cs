@@ -10,8 +10,11 @@ namespace MudAdmin.Modules.AiOrchestration.Persistence;
 public sealed class AiEvalSetStore(IFreeSql fsql, IIdGenerator idGenerator, TimeProvider clock) : IAiEvalSetStore
 {
     /// <inheritdoc />
-    public Task<SysAiEvalSet?> GetAsync(long setId, CancellationToken ct = default)
-        => fsql.Select<SysAiEvalSet>().Where(set => set.Id == setId).FirstAsync(ct);
+    public async Task<SysAiEvalSet?> GetAsync(long setId, CancellationToken ct = default)
+    {
+        return await fsql.Select<SysAiEvalSet>().Where(set => set.Id == setId)
+            .FirstAsync(ct).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async Task<SysAiEvalSet> CreateAsync(SysAiEvalSet evalSet, CancellationToken ct = default)

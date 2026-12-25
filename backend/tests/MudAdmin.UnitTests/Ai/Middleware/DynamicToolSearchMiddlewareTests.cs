@@ -142,7 +142,7 @@ public sealed class DynamicToolSearchMiddlewareTests
     }
 
     /// <summary>只包含「已授权」的候选：未授权键不会出现在快照里，检索永远无法越权挂载。</summary>
-    private static IReadOnlyList<AiDynamicToolCandidate> Candidates(int count)
+    private static List<AiDynamicToolCandidate> Candidates(int count)
         => Enumerable.Range(0, count)
             .Select(index => new AiDynamicToolCandidate(
                 new AiToolDescriptor(index == 0 ? "订单查询" : $"tool{index}",
