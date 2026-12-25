@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.SharedKernel.Diagnostics;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
@@ -27,9 +28,14 @@ internal sealed class AiKnowledgeMetricsRecorder : IDisposable
         _ = AiKnowledgeMetrics.VectorSyncFailedCount;
         _ = AiKnowledgeMetrics.VectorSyncRetryCount;
         _ = AiKnowledgeMetrics.VectorSyncDeadLetterCount;
+        // 编译/导航/图谱指标自契约层迁入平台 Meter，需与知识 Meter 一并订阅
+        _ = AiRagMetrics.CompileDuration;
+        _ = AiRagMetrics.NavigateCallCount;
+        _ = AiRagMetrics.GraphExploreCallCount;
+        _ = AiRagMetrics.JudgeResultCount;
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (instrument.Meter.Name == AiKnowledgeMetrics.MeterName)
+            if (instrument.Meter.Name is AiKnowledgeMetrics.MeterName or TelemetryNames.PlatformMeter)
             {
                 listener.EnableMeasurementEvents(instrument);
             }
