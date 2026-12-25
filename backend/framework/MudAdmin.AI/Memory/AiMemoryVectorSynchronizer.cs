@@ -1,12 +1,6 @@
 using System.Text.Json;
 
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Memory;

@@ -1,15 +1,13 @@
 using Microsoft.Extensions.Options;
 
-using MudAdmin.AI;
+using MudAdmin.AI.Chat;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
-using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.UnitTests.Testing.TestDoubles;
 
 using NSubstitute;
-
-using MudAdmin.UnitTests.Testing.TestDoubles;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>

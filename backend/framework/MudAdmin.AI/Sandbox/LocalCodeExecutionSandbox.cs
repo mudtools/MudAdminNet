@@ -1,11 +1,5 @@
 using System.Diagnostics;
 
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.SharedKernel.Options;
-
 namespace MudAdmin.AI.Sandbox;
 
 /// <summary>

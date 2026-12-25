@@ -1,11 +1,7 @@
-using Microsoft.Extensions.Options;
-
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Chat;
 
 /// <summary>
 /// 附件装配：按 ossId 读原文件、校验上传者归属与体积，图片保留字节，

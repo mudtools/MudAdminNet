@@ -1,20 +1,19 @@
-using NSubstitute;
-
 using Mediator;
 
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
-using MudAdmin.SharedKernel.Constants;
+using MudAdmin.AI.Chat;
+using MudAdmin.AI.Chat.Turns;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.AI.Chat.Turns;
-using MudAdmin.AI;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
+
+using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
 

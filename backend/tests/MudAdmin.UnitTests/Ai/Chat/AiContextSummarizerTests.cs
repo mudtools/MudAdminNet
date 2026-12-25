@@ -2,8 +2,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Chat;
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;

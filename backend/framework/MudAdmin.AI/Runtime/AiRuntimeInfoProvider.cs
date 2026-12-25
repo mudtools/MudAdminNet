@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Runtime;
 
 /// <summary>
 /// AI 运行时信息（docs/需求说明-05-AI.md）：
