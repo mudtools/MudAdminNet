@@ -6,12 +6,6 @@
       "role": "shared",
       "entries": [
         {
-          "section": "Outbox",
-          "level": "decision",
-          "consumer": "DomainEventOutboxOptions → Outbox 中继开关（false=中继停跑，事件仅靠提交后立即派发，进程崩溃即丢）；其余派发/重试/清理参数为可靠性机制内部调优，默认值见类定义",
-          "keys": ["RelayEnabled"]
-        },
-        {
           "section": "Encryption",
           "level": "decision",
           "consumer": "EncryptionOptions → EncryptorManager（Api 与执行端必须同构；Enabled=true 且缺 Password 时拒绝启动；默认算法 AES+BASE64 为类默认，运维无需调整）",
@@ -417,6 +411,12 @@
           "level": "decision",
           "consumer": "SeedsOptions → ModuleSeedSynchronizer（AutoSync=false 时新增菜单/字典不落库）",
           "keys": ["AutoSync", "DisableOrphanedMenus"]
+        },
+        {
+          "section": "Outbox",
+          "level": "wiring",
+          "consumer": "DomainEventOutboxOptions.Relay → OutboxRelayMode；中继矩阵接线项，禁止修改（Api=Primary；Worker=Failover；JobWorker/AiWorker=Disabled；四宿主齐备且至少一个 Primary，改错会让事件无人派发或多副本争抢）",
+          "keys": ["Relay:Mode"]
         }
       ]
     },
@@ -459,6 +459,12 @@
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
           "keys": ["ClientId", "Subscriptions"]
+        },
+        {
+          "section": "Outbox",
+          "level": "wiring",
+          "consumer": "DomainEventOutboxOptions.Relay → OutboxRelayMode=Disabled；中继矩阵接线项，禁止修改（执行端不注册中继，事件由 Api/Worker 派发）",
+          "keys": ["Relay:Mode"]
         }
       ]
     },
@@ -489,6 +495,12 @@
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
           "keys": ["ClientId", "Subscriptions"]
+        },
+        {
+          "section": "Outbox",
+          "level": "wiring",
+          "consumer": "DomainEventOutboxOptions.Relay → OutboxRelayMode=Disabled；中继矩阵接线项，禁止修改（执行端不注册中继，事件由 Api/Worker 派发）",
+          "keys": ["Relay:Mode"]
         }
       ]
     },
@@ -526,6 +538,12 @@
           "level": "wiring",
           "consumer": "MqttOptions → MQTT 连接与订阅；ClientId 为 broker 侧会话标识，禁止修改",
           "keys": ["ClientId", "Subscriptions"]
+        },
+        {
+          "section": "Outbox",
+          "level": "wiring",
+          "consumer": "DomainEventOutboxOptions.Relay → OutboxRelayMode=Failover；中继矩阵接线项，禁止修改（仅接管租约已过期的行，Primary 失联时兜底）",
+          "keys": ["Relay:Mode"]
         }
       ]
     }

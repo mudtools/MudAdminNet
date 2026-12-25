@@ -21,7 +21,7 @@ public static class WebHostTestComposition
     public static IServiceCollection AddMudAdminTestWeb(this IServiceCollection services,
         IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
-        services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies, registerOutboxRelay: true);
+        services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies);
         services.Configure<WebOptions>(configuration.GetSection(WebOptions.SectionName));
         services.Configure<SeedsOptions>(configuration.GetSection(SeedsOptions.SectionName));
         services.AddMudAdminAiAssets(AiAssetInstallSeeds.Assets);

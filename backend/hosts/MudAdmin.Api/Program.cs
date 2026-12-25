@@ -67,6 +67,9 @@ MudAdmin.Hosting.Configuration.ConfigConsistencyValidator.ValidateOrThrow(
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "api");
 
+// 中继角色自检：Outbox:Relay:Mode 非法取值直接拒绝启动（矩阵与覆盖由架构门禁核对）
+builder.Configuration.ValidateOutboxRelayMode();
+
 // 容器门禁：构建期全量校验 + 作用域校验，防止 Scoped 被 Singleton 俘获
 builder.Host.UseDefaultServiceProvider((_, options) =>
 {

@@ -132,6 +132,35 @@ public sealed class DomainEventOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task 故障转移只接管过期租约()
+    {
+        var writer = new DomainEventOutboxWriter(_fsql);
+        writer.Enqueue([new OutboxEvent("failover-fresh"), new OutboxEvent("failover-expired")]);
+        var expiredId = _fsql.Select<DomainEventOutboxEntry>().OrderByDescending(a => a.Id).First().Id;
+        _fsql.Update<DomainEventOutboxEntry>()
+            .Set(a => a.LockOwner, "other-instance")
+            .Set(a => a.LockedUntilUnixMs, DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeMilliseconds())
+            .Where(a => a.Id == expiredId)
+            .ExecuteAffrows();
+
+        var dispatcher = CreateDispatcher(new DomainEventOutboxOptions
+        {
+            Relay = new OutboxRelayOptions { Mode = OutboxRelayMode.Failover }
+        });
+
+        await dispatcher.DispatchPendingAsync();
+
+        // 未持锁的新行留给 Primary，过期租约才被 Failover 接管
+        await _publisher.Received(1).Publish(
+            Arg.Is<IDomainEvent>(e => e.GetType() == typeof(OutboxEvent) && ((OutboxEvent)e).Tag == "failover-expired"),
+            Arg.Any<CancellationToken>());
+        Assert.Equal(DomainEventOutboxEntry.Pending,
+            _fsql.Select<DomainEventOutboxEntry>().Where(a => a.Id != expiredId).First().Status);
+        Assert.Equal(DomainEventOutboxEntry.Published,
+            _fsql.Select<DomainEventOutboxEntry>().Where(a => a.Id == expiredId).First().Status);
+    }
+
+    [Fact]
     public async Task 不可反序列化的事件应置为死信()
     {
         var now = DateTime.UtcNow;

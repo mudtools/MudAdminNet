@@ -2,6 +2,7 @@ using System.Reflection;
 
 using FreeSql;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -43,19 +44,17 @@ public static class PersistenceServiceCollectionExtensions
     public static IServiceCollection AddMudAdminPersistence(this IServiceCollection services,
         IConfiguration configuration,
         Assembly[]? moduleAssemblies = null,
-        Action<IFreeSql, IServiceProvider>? postBuild = null,
-        bool registerOutboxRelay = true)
+        Action<IFreeSql, IServiceProvider>? postBuild = null)
     {
         // 配置唯一来源：IOptions<FreeSqlOptions>（FreeSqlHandle 构建实例时读取当前值），
         // 不在注册期再做一次 Bind 快照，否则安装向导写入配置后运行期仍用启动期连接串。
         services.Configure<FreeSqlOptions>(configuration.GetSection("FreeSql"));
         services.AddMudAdminFreeSql(postBuild: postBuild, moduleAssemblies: moduleAssemblies);
 
-        // 发件箱中继：默认所有宿主启动（多实例经行级租约抢占）；
-        // 执行端（JobWorker/AiWorker）注册面收窄后必须关闭——否则会抢到本端无消费者的事件行，
-        // 虽然派发器已能「无消费者则跳过」，但不如从源头不启动中继（docs/需求说明-01-系统基础设施.md）。
+        // 发件箱中继：是否注册由 Outbox:Relay:Mode 唯一决定（Disabled 不注册，仅保留提交后立即派发）。
+        // 未显式声明时按 Primary 处理，等价于旧共享布尔开启语义；宿主矩阵由配置与架构门禁核对。
         services.Configure<DomainEventOutboxOptions>(configuration.GetSection("Outbox"));
-        if (registerOutboxRelay)
+        if (ResolveOutboxRelayMode(configuration) != OutboxRelayMode.Disabled)
         {
             services.AddHostedService<DomainEventOutboxRelay>();
         }
@@ -160,4 +159,10 @@ public static class PersistenceServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// 解析中继角色：配置缺省时按 Primary（旧共享布尔开启语义），使未显式声明的宿主保持原有中继行为。
+    /// </summary>
+    internal static OutboxRelayMode ResolveOutboxRelayMode(IConfiguration configuration)
+        => configuration.GetSection("Outbox:Relay:Mode").Get<OutboxRelayMode?>() ?? OutboxRelayMode.Primary;
 }

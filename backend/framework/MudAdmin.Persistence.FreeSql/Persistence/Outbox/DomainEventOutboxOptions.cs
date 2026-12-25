@@ -1,13 +1,13 @@
 namespace MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 /// <summary>
-/// 发件箱选项（配置节 Outbox）：控制中继轮询、批量、租约与重试退避。
-/// 立即派发路径不受 <see cref="RelayEnabled"/> 影响，仅中继后台服务受其开关。
+/// 发件箱选项（配置节 Outbox）：控制中继角色、轮询、批量、租约与重试退避。
+/// 提交后立即派发路径不受 <see cref="Relay"/> 角色影响，仅中继后台服务受其控制。
 /// </summary>
 public sealed class DomainEventOutboxOptions
 {
-    /// <summary>是否启动后台中继（关闭后仅保留提交后立即派发与待派发行）</summary>
-    public bool RelayEnabled { get; set; } = true;
+    /// <summary>中继角色（配置节 Outbox:Relay）：是否注册中继、按何种策略抢租约</summary>
+    public OutboxRelayOptions Relay { get; set; } = new();
 
     /// <summary>中继轮询间隔（秒）</summary>
     public int PollIntervalSeconds { get; set; } = 10;

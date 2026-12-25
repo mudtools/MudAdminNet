@@ -53,6 +53,9 @@ ConfigConsistencyValidator.ValidateOrThrow(
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "worker");
 
+// 中继角色自检：Outbox:Relay:Mode 非法取值直接拒绝启动（矩阵与覆盖由架构门禁核对）
+builder.Configuration.ValidateOutboxRelayMode();
+
 var executorRuntimes = new List<JobSchedulerRuntime>
 {
     new("Scheduling", "SchedulingSlices:Job",

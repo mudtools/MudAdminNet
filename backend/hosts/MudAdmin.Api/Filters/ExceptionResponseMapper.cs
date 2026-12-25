@@ -59,7 +59,7 @@ internal static class ExceptionResponseMapper
         }
 
         var detail = exception.Message;
-        if (exception is TransactionAbortedException { InnerException: not null } aborted)
+        if (exception is TransactionAbortedException aborted && aborted.InnerException is not null)
         {
             detail += $"\n根因：{aborted.InnerException.Message}";
         }

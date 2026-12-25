@@ -1,9 +1,11 @@
 using Mediator;
 
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
+using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 
 namespace MudAdmin.Hosting.Composition;
 
@@ -69,6 +71,25 @@ public static class HostCompositionGuard
             }
 
             InboxHandlerKeys.ResolveKey(handlerType);
+        }
+    }
+
+    /// <summary>
+    /// 中继角色启动自检：<c>Outbox:Relay:Mode</c> 若声明则必须可解析为三态枚举之一；
+    /// 未声明时由持久化装配按 Primary 兜底。四宿主矩阵与消费者覆盖由架构门禁核对。
+    /// </summary>
+    public static void ValidateOutboxRelayMode(this IConfiguration configuration)
+    {
+        var raw = configuration.GetSection("Outbox:Relay:Mode").Get<string>();
+        if (raw is null)
+        {
+            return;
+        }
+
+        if (!Enum.TryParse<OutboxRelayMode>(raw, ignoreCase: true, out _))
+        {
+            throw new InvalidOperationException(
+                $"Outbox:Relay:Mode 取值非法：{raw}（允许 Primary/Failover/Disabled）。");
         }
     }
 

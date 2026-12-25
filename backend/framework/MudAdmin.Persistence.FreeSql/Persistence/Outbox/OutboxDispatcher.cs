@@ -93,7 +93,8 @@ public sealed partial class OutboxDispatcher(
         }
     }
 
-    /// <summary>中继单轮：处理到期的待派发行</summary>
+    /// <summary>中继单轮：处理到期的待派发行。Failover 角色只接管租约已过期的行，
+    /// 不与 Primary 争抢未持锁的新行（Primary 存活时新行应由其处理）。</summary>
     public async Task DispatchPendingAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -102,10 +103,20 @@ public sealed partial class OutboxDispatcher(
             .CountAsync(ct);
         MudAdmin.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxPending(pending);
 
-        var rows = await fsql.Select<DomainEventOutboxEntry>()
+        var query = fsql.Select<DomainEventOutboxEntry>()
             .Where(a => a.Status == DomainEventOutboxEntry.Pending
-                        && (a.NextAttemptAtUnixMs == null || a.NextAttemptAtUnixMs <= now)
-                        && (a.LockedUntilUnixMs == null || a.LockedUntilUnixMs < now))
+                        && (a.NextAttemptAtUnixMs == null || a.NextAttemptAtUnixMs <= now));
+        if (_options.Relay.Mode == OutboxRelayMode.Failover)
+        {
+            // 故障转移仅接管"曾被占用且租约已过期"的行：未持锁的新行留给 Primary
+            query = query.Where(a => a.LockedUntilUnixMs != null && a.LockedUntilUnixMs < now);
+        }
+        else
+        {
+            query = query.Where(a => a.LockedUntilUnixMs == null || a.LockedUntilUnixMs < now);
+        }
+
+        var rows = await query
             .OrderBy(a => a.Id)
             .Limit(Math.Max(1, _options.BatchSize))
             .ToListAsync(ct);

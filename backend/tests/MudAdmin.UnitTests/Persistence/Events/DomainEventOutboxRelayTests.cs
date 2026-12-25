@@ -10,6 +10,8 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Caching.Redis;
+using MudAdmin.Hosting.Composition;
+using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.SharedKernel.Options;
@@ -125,6 +127,40 @@ public sealed class DomainEventOutboxRelayTests
         lifetime.StopApplication();
 
         await relay.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void 中继角色应按配置解析为三态()
+    {
+        Assert.Equal(OutboxRelayMode.Primary,
+            PersistenceServiceCollectionExtensions.ResolveOutboxRelayMode(
+                new ConfigurationBuilder().Build()));
+        Assert.Equal(OutboxRelayMode.Failover,
+            PersistenceServiceCollectionExtensions.ResolveOutboxRelayMode(
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Outbox:Relay:Mode"] = "Failover"
+                }).Build()));
+        Assert.Equal(OutboxRelayMode.Disabled,
+            PersistenceServiceCollectionExtensions.ResolveOutboxRelayMode(
+                new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Outbox:Relay:Mode"] = "Disabled"
+                }).Build()));
+    }
+
+    [Fact]
+    public void 非法中继角色应被启动自检拒绝()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Outbox:Relay:Mode"] = "Bogus"
+        }).Build();
+
+        Assert.Throws<InvalidOperationException>(() => configuration.ValidateOutboxRelayMode());
+
+        configuration["Outbox:Relay:Mode"] = "primary";
+        configuration.ValidateOutboxRelayMode();
     }
 
     private static FreeSqlOptions Options(string database) => new()
