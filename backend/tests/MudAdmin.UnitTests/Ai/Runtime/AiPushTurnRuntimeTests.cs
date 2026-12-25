@@ -75,10 +75,11 @@ public sealed class AiPushTurnRuntimeTests
         Assert.Null(result.ErrorCode);
         Assert.NotNull(store.Require(handle.RunId).PreemptPayloadJson);
 
-        var (applied, message) = await runtime.ConsumePreemptAsync(handle.RunId);
+        var (applied, message, timedOut) = await runtime.ConsumePreemptAsync(handle.RunId);
 
         Assert.True(applied);
         Assert.Equal("请聚焦成本", message);
+        Assert.False(timedOut);
         Assert.Null(store.Require(handle.RunId).PreemptPayloadJson);
     }
 
@@ -90,10 +91,11 @@ public sealed class AiPushTurnRuntimeTests
         await runtime.PreemptAsync(handle.RunId, "请聚焦成本");
 
         clock.Advance(TimeSpan.FromMilliseconds(600));
-        var (applied, message) = await runtime.ConsumePreemptAsync(handle.RunId);
+        var (applied, message, timedOut) = await runtime.ConsumePreemptAsync(handle.RunId);
 
         Assert.False(applied);
         Assert.Null(message);
+        Assert.True(timedOut);
         Assert.Null(store.Require(handle.RunId).PreemptPayloadJson);
     }
 
@@ -157,10 +159,11 @@ public sealed class AiPushTurnRuntimeTests
         Assert.NotNull(row.PreemptPayloadJson);
         Assert.NotNull(leaseBefore);
 
-        var (applied, message) = await newRuntime.ConsumePreemptAsync(handle.RunId);
+        var (applied, message, timedOut) = await newRuntime.ConsumePreemptAsync(handle.RunId);
 
         Assert.True(applied);
         Assert.Equal("重启前的纠偏", message);
+        Assert.False(timedOut);
         Assert.Null(store.Require(handle.RunId).PreemptPayloadJson);
     }
 
@@ -206,9 +209,10 @@ public sealed class AiPushTurnRuntimeTests
         await runtime.CompleteAsync(handle.RunId);
 
         Assert.Equal(SysAiPushTurn.StatusIdle, store.Require(handle.RunId).Status);
-        var (applied, message) = await runtime.ConsumePreemptAsync(handle.RunId);
+        var (applied, message, timedOut) = await runtime.ConsumePreemptAsync(handle.RunId);
         Assert.False(applied);
         Assert.Null(message);
+        Assert.False(timedOut);
     }
 
     private static (AiPushTurnRuntime Runtime, FakePushTurnStore Store, FakeTimeProvider Clock) Create(

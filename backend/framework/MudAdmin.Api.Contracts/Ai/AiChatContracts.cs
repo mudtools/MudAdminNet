@@ -301,6 +301,9 @@ public static class AiChatStreamPhases
 
     /// <summary>分级停止已生效：保留部分产物并结束本轮（graceful / immediate 同帧，细节见状态行）。</summary>
     public const string Stopped = "stopped";
+
+    /// <summary>纠偏信号超过有效窗口未被安全边界消费：本轮忽略并显式告知，避免用户以为纠偏已生效。</summary>
+    public const string PreemptIgnored = "preempt_ignored";
 }
 
 /// <summary>流式增量（SSE data 负载：sessionId / 增量文本 / 是否结束）。每帧带 ModelKey，首帧即可显示当前模型；
