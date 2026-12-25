@@ -3,6 +3,8 @@ using System.Reflection;
 
 using FreeSql.Aop;
 
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Messaging;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
@@ -50,6 +52,17 @@ public static class FreeSqlConfigurator
         }
 
         services.AddSingleton(new FreeSqlBuildContext(moduleAssemblies ?? [], postBuild));
+
+        // 核心映射贡献者经 DI 汇聚（TryAddEnumerable 幂等）：组合根构建实例时一次性取用，
+        // 不再由静态扫描隐式决定装配内容；模块贡献者由各自 Add{Module} 注册。
+        foreach (var contributorType in typeof(FreeSqlEntityMappings).Assembly
+            .GetTypes()
+            .Where(type => type is { IsAbstract: false, IsInterface: false }
+                && typeof(FreeSqlEntityMappingsContributor).IsAssignableFrom(type)
+                && type.GetConstructor(Type.EmptyTypes) is not null))
+        {
+            services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(FreeSqlEntityMappingsContributor), contributorType));
+        }
 
         // 实例句柄：主库/从库的唯一持有者，安装完成后由组合根调用 Reload 热替换
         services.AddSingleton<FreeSqlHandle>();
@@ -128,8 +141,21 @@ public static class FreeSqlConfigurator
             .UseExitAutoDisposePool(false)
             .Build();
 
-        // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）
-        fsql.ConfigureEntityMappings(typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlEntityMappings).Assembly, moduleAssemblies ?? []);
+        // 1) 显式实体映射（核心 + 模块贡献者），配置后立即自检并预热元数据（不连库）。
+        // 贡献者优先取自 DI 汇聚（组合根一次性装配）；容器未注册任何贡献者时（无组合根的
+        // 测试/工具直接构建实例）回退到程序集清单扫描，两条路径的登记与门禁语义一致。
+        var coreContributors = sp.GetServices<FreeSqlEntityMappingsContributor>().ToList();
+        var moduleContributors = sp.GetServices<IEntityMappingContributor>().ToList();
+        if (coreContributors.Count > 0 || moduleContributors.Count > 0)
+        {
+            fsql.ConfigureEntityMappings(coreContributors, moduleContributors);
+        }
+        else
+        {
+            fsql.ConfigureEntityMappings(
+                typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlEntityMappings).Assembly,
+                moduleAssemblies ?? []);
+        }
 
         // 2) del_flag 逻辑删除全局过滤器（覆盖 LogicalDeleteEntity）
         fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");

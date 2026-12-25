@@ -27,6 +27,5 @@
     <PackageReference Include="OpenAI" />
     <PackageReference Include="ModelContextProtocol.Core" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
-    <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
   </Project>

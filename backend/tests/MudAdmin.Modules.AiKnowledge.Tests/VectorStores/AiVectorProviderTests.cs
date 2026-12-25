@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
@@ -201,18 +202,18 @@ public sealed class AiVectorProviderTests
 
     private static QdrantVectorStore CreateQdrant(RecordingHandler handler)
     {
-        var factory = Substitute.For<IHttpClientFactory>();
+        var outbound = Substitute.For<IOutboundHttpClient>();
         var client = new HttpClient(handler)
         {
             BaseAddress = new Uri("http://127.0.0.1:6333/")
         };
-        factory.CreateClient(QdrantVectorStore.HttpClientName).Returns(client);
+        outbound.CreateClient(OutboundClientKeys.Qdrant).Returns(client);
         return new QdrantVectorStore(Options.Create(new AiVectorStoreOptions
         {
             Provider = AiVectorStoreOptions.Qdrant,
             QdrantEndpoint = "http://127.0.0.1:6333",
             QdrantApiKey = "test-key"
-        }), factory);
+        }), outbound);
     }
 
     private sealed class RecordingHandler(string responseBody) : HttpMessageHandler

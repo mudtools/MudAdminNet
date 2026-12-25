@@ -8,16 +8,16 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增对象存储配置</summary>
-public sealed record AddSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>;
 
 /// <summary>修改对象存储配置</summary>
-public sealed record UpdateSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysOssConfigCommand(SysOssConfigBo Body) : ICommand<object?>;
 
 /// <summary>切换默认配置</summary>
-public sealed record ChangeSysOssConfigStatusCommand(SysOssConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ChangeSysOssConfigStatusCommand(SysOssConfigBo Body) : ICommand<object?>;
 
 /// <summary>删除配置</summary>
-public sealed record DeleteSysOssConfigCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysOssConfigCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>配置分页</summary>
 public sealed record GetSysOssConfigPageQuery(PageQuery Page, string? ConfigKey, string? BucketName, string? Status,

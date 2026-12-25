@@ -6,13 +6,13 @@ using MudAdmin.Modules.Demo.Dtos;
 namespace MudAdmin.Modules.Demo.Application;
 
 /// <summary>新增（body=TestDemoBo；自动填充 create_*/update_*、雪花主键）</summary>
-public sealed record AddTestDemoCommand(TestDemoBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddTestDemoCommand(TestDemoBo Body) : ICommand<long>;
 
 /// <summary>修改（body=TestDemoBo）</summary>
-public sealed record UpdateTestDemoCommand(TestDemoBo Body) : ICommand<long?>, ITransactionalCommand;
+public sealed record UpdateTestDemoCommand(TestDemoBo Body) : ICommand<long?>;
 
 /// <summary>删除（逻辑删除 del_flag='1'）</summary>
-public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>, ITransactionalCommand;
+public sealed record DeleteTestDemoCommand(long[] Ids) : ICommand<int>;
 
 /// <summary>
 /// 新增 Handler：调用聚合工厂（不变量在领域内校验），持久化细节由仓储端口负责。

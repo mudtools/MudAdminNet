@@ -19,7 +19,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 复用 <see cref="WorkflowEngine.StartAsync"/>，不新写引擎逻辑。
 /// </summary>
 public sealed record StartOnlineFormFlowCommand(OnlineFormStartBo Body, string? IdempotencyKey = null)
-    : ICommand<FlowStartVo>, ITransactionalCommand;
+    : ICommand<FlowStartVo>;
 
 /// <summary>
 /// 在线表单发起处理器：锁定定义并校验修订号 → 生成业务 id → 启动实例 → 完成申请任务。
@@ -114,7 +114,7 @@ public sealed class StartOnlineFormFlowCommandHandler(
 /// </summary>
 public sealed record ExecuteFlowFormCommand(long TaskId, string? SkipType, string? Message, string? NodeCode,
     FlowExecuteHandleBo Body, int? ExpectedVersion = null, string? IdempotencyKey = null)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>
 /// 通用表单办理处理器：授权守卫 → 表单准备（权限/联动/公式/取号/校验/附件）→ 引擎办理 → 单据投影。

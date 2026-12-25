@@ -15,7 +15,7 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Application.Auth;
 
 /// <summary>用户注册命令（@ApiEncrypt 加密体）</summary>
-public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record RegisterCommand(RegisterBody Body) : ICommand<object?>;
 
 /// <summary>
 /// 注册 Handler

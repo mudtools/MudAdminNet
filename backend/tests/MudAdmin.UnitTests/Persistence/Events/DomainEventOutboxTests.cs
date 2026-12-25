@@ -12,6 +12,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 
 using MudAdmin.UnitTests.Testing;
@@ -64,6 +65,8 @@ public sealed class DomainEventOutboxTests : IDisposable
         Assert.Equal(DomainEventOutboxEntry.Published, row.Status);
         Assert.NotNull(row.PublishedAt);
         Assert.Null(row.LockOwner);
+        Assert.Equal("Tests.OutboxEvent.v1", row.EventType);
+        Assert.Equal(1, row.SchemaVersion);
     }
 
     [Fact]
@@ -135,8 +138,7 @@ public sealed class DomainEventOutboxTests : IDisposable
         _fsql.Insert(new DomainEventOutboxEntry
         {
             Id = SnowflakeId.NextId(),
-            EventType = "Missing.Type, Missing.Assembly",
-            EventName = "Missing",
+            EventType = "Missing.UnknownEvent.v1",
             Payload = "{}",
             OccurredAt = now,
             CreatedAt = now,
@@ -159,8 +161,7 @@ public sealed class DomainEventOutboxTests : IDisposable
         _fsql.Insert(new DomainEventOutboxEntry
         {
             Id = SnowflakeId.NextId(),
-            EventType = typeof(OutboxEvent).AssemblyQualifiedName!,
-            EventName = nameof(OutboxEvent),
+            EventType = "Tests.OutboxEvent.v1",
             Payload = "{}",
             OccurredAt = now,
             CreatedAt = now,
@@ -282,8 +283,7 @@ public sealed class DomainEventOutboxTests : IDisposable
         => _fsql.Insert(new DomainEventOutboxEntry
         {
             Id = SnowflakeId.NextId(),
-            EventType = typeof(OutboxEvent).AssemblyQualifiedName!,
-            EventName = nameof(OutboxEvent),
+            EventType = "Tests.OutboxEvent.v1",
             Payload = "{}",
             OccurredAt = createdAt,
             CreatedAt = createdAt,
@@ -316,5 +316,6 @@ public sealed class DomainEventOutboxTests : IDisposable
     private DomainEventOutboxEntry SingleRow() => _fsql.Select<DomainEventOutboxEntry>().First()!;
 
     /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    [EventType("Tests.OutboxEvent.v1")]
     public sealed record OutboxEvent(string Tag) : DomainEvent;
 }

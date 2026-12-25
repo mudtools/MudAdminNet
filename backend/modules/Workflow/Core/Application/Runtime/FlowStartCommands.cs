@@ -14,7 +14,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>发起流程</summary>
 public sealed record StartFlowCommand(FlowStartBo Body, string? IdempotencyKey = null)
-    : ICommand<FlowStartVo>, ITransactionalCommand;
+    : ICommand<FlowStartVo>;
 
 /// <summary>发起流程 Handler：返回实例 id + 申请节点待办 id（前端办理弹窗需要 taskId）</summary>
 public sealed class StartFlowCommandHandler(

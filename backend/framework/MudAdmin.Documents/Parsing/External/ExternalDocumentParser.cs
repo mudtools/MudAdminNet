@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
@@ -21,15 +22,12 @@ namespace MudAdmin.Documents.Parsing.External;
 /// <para>每次实际发起调用都会经 <paramref name="onUsage"/> 发出成本归因事件（组合根转发到 <c>sys_ai_usage</c>）。</para>
 /// </summary>
 public sealed partial class ExternalDocumentParser(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<AiOptions> options,
     IOptionsMonitor<OutboundPolicyOptions> outbound,
     ILogger<ExternalDocumentParser> logger,
     ExternalDocumentParseUsageHandler? onUsage = null) : IExternalDocumentParser
 {
-    /// <summary>命名客户端名：注册侧固定禁代理/禁重定向/禁 Cookie。</summary>
-    public const string HttpClientName = "mudadmin-external-parser";
-
     private const int MinTimeoutSeconds = 5;
     private const int MaxTimeoutSeconds = 600;
 
@@ -72,9 +70,7 @@ public sealed partial class ExternalDocumentParser(
         {
             try
             {
-                using var client = httpClientFactory.CreateClient(HttpClientName);
-                // 超时统一由 CancellationTokenSource 表达，避免客户端默认 100s 抢先取消
-                client.Timeout = Timeout.InfiniteTimeSpan;
+                var client = outboundHttp.CreateClient(OutboundClientKeys.ExternalParser);
                 using var form = BuildMultipart(request, endpoint.FieldName);
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint.Target) { Content = form };
                 // 令牌只由部署注入（Ai__Rag__ExternalParser__ApiKey）；缺失时按无鉴权调用，失败再回落本地。

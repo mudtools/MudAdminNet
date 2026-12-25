@@ -35,9 +35,9 @@ public sealed class InfrastructureBoundaryTests
     {
         [Persistence] = [Abstractions, "MudAdmin.Domain", "MudAdmin.Application", "MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
         [Caching] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
-        [Documents] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts"],
+        [Documents] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", Abstractions],
         // Identity 经 Application.ISysConfigRepository 读取锁定参数，Domain 引用属真实依赖
-        [Identity] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application"],
+        [Identity] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
         // Ai 经 Abstractions 共用 token 计数口径（ADR-1：用量估算与知识分块必须同一实现）
         [Ai] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
         [Platform] = ["MudAdmin.SharedKernel", "MudAdmin.Api.Contracts", "MudAdmin.Domain", "MudAdmin.Application", Abstractions],
@@ -82,7 +82,9 @@ public sealed class InfrastructureBoundaryTests
         ("AWSSDK.S3", ["MudAdmin.Platform.Storage"]),
         // 字段加密（BCrypt 除外）随加密能力下沉 Hosting
         ("BouncyCastle", ["MudAdmin.Hosting"]),
-        ("Microsoft.Extensions.Http", [Identity, Platform, Ai, Documents, "MudAdmin.Modules.Workflow.Core", "MudAdmin.Modules.AiKnowledge.Core", Install]),
+        // 出站 HTTP 唯一宿主：统一适配器按登记册装配命名客户端，业务侧只注入 IOutboundHttpClient
+        ("Microsoft.Extensions.Http", ["MudAdmin.Http.Outbound"]),
+        ("Microsoft.Extensions.Http.Resilience", ["MudAdmin.Http.Outbound"]),
         // Platform 保留 MqttHealthCheck；RabbitMqHealthCheck 随调度下沉到 Platform.Scheduling
         ("Microsoft.Extensions.Diagnostics.HealthChecks", [Persistence, Caching, Platform, "MudAdmin.Platform.Scheduling", "MudAdmin.Modules.AiKnowledge.Core"]),
         ("OpenTelemetry", ["MudAdmin.Api", "MudAdmin.JobWorker", "MudAdmin.AIWorker", "MudAdmin.Hosting"]),

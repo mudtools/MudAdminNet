@@ -5,6 +5,8 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Application.Ai;
 
 /// <summary>
@@ -12,7 +14,7 @@ namespace MudAdmin.Application.Ai;
 /// 校验归属、状态与有效期后按 <c>ToolKey</c> 路由到对应执行器，同一提案只会执行一次（CAS 保证）。
 /// 执行失败回退为 Pending，允许用户在有效期内重试。
 /// </summary>
-public sealed record ConfirmAiToolActionCommand(long ActionId) : ICommand<AiToolActionResult>;
+public sealed record ConfirmAiToolActionCommand(long ActionId) : ICommand<AiToolActionResult>, INonTransactionalCommand;
 
 /// <summary>取消 AI 工具动作（仅 Pending 可取消；已处理/已过期返回 false）。</summary>
 public sealed record CancelAiToolActionCommand(long ActionId) : ICommand<bool>;

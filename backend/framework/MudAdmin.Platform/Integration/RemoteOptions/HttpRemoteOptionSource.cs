@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
@@ -19,14 +20,11 @@ namespace MudAdmin.Platform.Integration.RemoteOptions;
 /// 只暴露 sourceKey，真实地址不出现在接口与错误文案中。
 /// </summary>
 public sealed class HttpRemoteOptionSource(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<RemoteOptionSourceOptions> options,
     IOptionsMonitor<OutboundPolicyOptions> outbound,
     ICacheStore cache) : IRemoteOptionSource
 {
-    /// <summary>远程数据源专用命名 HttpClient</summary>
-    public const string HttpClientName = "workflow-form-options";
-
     /// <summary>单次响应最大字节数</summary>
     public const int MaxResponseBytes = 64 * 1024;
 
@@ -85,7 +83,7 @@ public sealed class HttpRemoteOptionSource(
             return cached;
         }
 
-        var client = httpClientFactory.CreateClient(HttpClientName);
+        var client = outboundHttp.CreateClient(OutboundClientKeys.FormOptions);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(Math.Clamp(config.TimeoutMs, 1000, 10_000)));
 

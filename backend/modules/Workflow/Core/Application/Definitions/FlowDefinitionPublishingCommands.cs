@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 发布流程定义
 /// 办理人齐全校验 → 同 flowCode 旧版本按占用情况置失效/未发布 → 自身置已发布。
 /// </summary>
-public sealed record PublishFlowDefinitionCommand(long Id, PublishFlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record PublishFlowDefinitionCommand(long Id, PublishFlowDefinitionBo Body) : ICommand<bool>;
 
 /// <summary>发布 Handler（移植源 DefServiceImpl.publish + MudAdmin 办理人前置校验）</summary>
 public sealed class PublishFlowDefinitionCommandHandler(
@@ -118,7 +118,7 @@ public sealed class PublishFlowDefinitionCommandHandler(
 }
 
 /// <summary>取消发布（已被实例使用时禁止）</summary>
-public sealed record UnPublishFlowDefinitionCommand(long Id, string? ExpectedRevision) : ICommand<bool>, ITransactionalCommand;
+public sealed record UnPublishFlowDefinitionCommand(long Id, string? ExpectedRevision) : ICommand<bool>;
 
 /// <summary>取消发布 Handler（已产生实例则禁止）</summary>
 public sealed class UnPublishFlowDefinitionCommandHandler(
@@ -150,7 +150,7 @@ public sealed class UnPublishFlowDefinitionCommandHandler(
 }
 
 /// <summary>复制流程定义</summary>
-public sealed record CopyFlowDefinitionCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record CopyFlowDefinitionCommand(long Id) : ICommand<bool>;
 
 /// <summary>复制 Handler（定义复制升版本，节点/跳转整体复制到新定义）</summary>
 public sealed class CopyFlowDefinitionCommandHandler(
@@ -170,7 +170,7 @@ public sealed class CopyFlowDefinitionCommandHandler(
 }
 
 /// <summary>激活/挂起流程定义</summary>
-public sealed record ActivateFlowDefinitionCommand(long Id, bool Active) : ICommand<bool>, ITransactionalCommand;
+public sealed record ActivateFlowDefinitionCommand(long Id, bool Active) : ICommand<bool>;
 
 /// <summary>激活/挂起 Handler（状态重复时拒绝）</summary>
 public sealed class ActivateFlowDefinitionCommandHandler(

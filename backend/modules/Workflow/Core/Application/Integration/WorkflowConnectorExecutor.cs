@@ -15,9 +15,6 @@ public sealed class WorkflowConnectorExecutor(
     WorkflowConnectorConfigValidator configValidator,
     WorkflowConnectorHttpSender httpSender)
 {
-    /// <summary>连接器使用的命名 HttpClient（禁用自动重定向与 Cookie）。</summary>
-    public const string HttpClientName = "workflow-connector";
-
     /// <summary>Header 名称最大长度。</summary>
     public const int MaxHeaderNameLength = WorkflowOutboundHttpPolicy.MaxHeaderNameLength;
 

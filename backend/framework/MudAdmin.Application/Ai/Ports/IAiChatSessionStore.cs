@@ -110,7 +110,7 @@ public sealed record AiChatUsageSnapshot(
 /// AI 会话存储端口（服务端历史唯一真相；实现见 Persistence.FreeSql）：
 /// 所有方法都以 <c>userId</c> 为前置过滤，查不到即视为不存在（越权与不存在同语义）。
 /// <para>
-/// 写方法只做 SQL，不自行开启事务；调用方必须经 <c>ITransactionalCommand</c> 管道执行，
+/// 写方法只做 SQL，不自行开启事务；调用方的写命令默认经事务管道执行（显式退出事务的命令除外），
 /// 以保证"两行 + 会话计数"原子提交。
 /// </para>
 /// </summary>

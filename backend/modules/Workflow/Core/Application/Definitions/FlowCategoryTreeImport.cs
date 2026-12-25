@@ -28,18 +28,18 @@ public sealed class FlowCategoryImportRowVo : IExcelRow
 }
 
 /// <summary>解析预览（Excel）：只读，逐行错误不触碰数据库。</summary>
-public sealed record PreviewFlowCategoryImportCommand(byte[] Content) : ICommand<TreeImportPreviewVo>;
+public sealed record PreviewFlowCategoryImportCommand(byte[] Content) : ICommand<TreeImportPreviewVo>, INonTransactionalCommand;
 
 /// <summary>解析预览（文本粘贴）：只读。</summary>
-public sealed record PreviewFlowCategoryImportTextCommand(string Text) : ICommand<TreeImportPreviewVo>;
+public sealed record PreviewFlowCategoryImportTextCommand(string Text) : ICommand<TreeImportPreviewVo>, INonTransactionalCommand;
 
 /// <summary>确认导入（Excel）：整批事务写入，任一行非法即零落库。</summary>
 public sealed record ImportFlowCategoryTreeCommand(byte[] Content)
-    : ICommand<TreeImportResultVo>, ITransactionalCommand;
+    : ICommand<TreeImportResultVo>;
 
 /// <summary>确认导入（文本粘贴）：整批事务写入。</summary>
 public sealed record ImportFlowCategoryTreeTextCommand(string Text)
-    : ICommand<TreeImportResultVo>, ITransactionalCommand;
+    : ICommand<TreeImportResultVo>;
 
 /// <summary>
 /// 流程分类批量导入用例：与部门导入共用共享内核的路径解析/规划与祖级链维护。

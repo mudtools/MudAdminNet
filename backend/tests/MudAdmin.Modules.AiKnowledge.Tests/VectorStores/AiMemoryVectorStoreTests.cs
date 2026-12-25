@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
 
@@ -21,7 +22,7 @@ public sealed class AiMemoryVectorStoreTests
 
     private static AiMemoryVectorStore BuildStore(string provider = AiVectorStoreOptions.BuiltIn, string prefix = "mudadmin_ai")
         => new(Options.Create(new AiVectorStoreOptions { Provider = provider, CollectionPrefix = prefix }),
-            Substitute.For<System.Net.Http.IHttpClientFactory>());
+            Substitute.For<IOutboundHttpClient>());
 
     [Fact]
     public void 集合命名应为前缀加memory且点标识带mem前缀()

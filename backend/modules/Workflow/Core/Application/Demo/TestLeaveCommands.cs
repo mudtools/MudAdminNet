@@ -11,16 +11,16 @@ using MudAdmin.Modules.Workflow.ReadModels;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增请假单（返回落库后的请假单）</summary>
-public sealed record AddTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>, ITransactionalCommand;
+public sealed record AddTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>;
 
 /// <summary>修改请假单</summary>
-public sealed record UpdateTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>, ITransactionalCommand;
+public sealed record UpdateTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>;
 
 /// <summary>批量删除请假单（物理删除并级联清理流程实例）</summary>
-public sealed record DeleteTestLeaveCommand(long[] Ids) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteTestLeaveCommand(long[] Ids) : ICommand<bool>;
 
 /// <summary>提交请假单并同步发起流程</summary>
-public sealed record SubmitTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>, ITransactionalCommand;
+public sealed record SubmitTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>;
 
 /// <summary>请假单转 VO（供新增/修改/提交回显）</summary>
 internal static class TestLeaveMapper

@@ -13,8 +13,7 @@ namespace MudAdmin.Application.Ai;
 /// 由 AI 对话流水线在产出可见内容后发送，失败/零产出/未同意一律不发送。
 /// 多表写（会话计数 + 两行）由事务管道保证原子。
 /// </summary>
-public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<AiChatTurnWriteResult>,
-    ITransactionalCommand;
+public sealed record AppendAiChatTurnCommand(AiChatTurnWrite Turn) : ICommand<AiChatTurnWriteResult>;
 
 /// <summary>模型、智能体、发布版本、检索作用域或活跃窗口变化后，递增上下文代际以隔离旧轮次。</summary>
 public sealed record ResetAiChatContextCommand(
@@ -24,7 +23,7 @@ public sealed record ResetAiChatContextCommand(
     long? AgentVersionId,
     string ScopeKind,
     long ScopeId,
-    DateTime NowUtc) : ICommand<bool>, ITransactionalCommand;
+    DateTime NowUtc) : ICommand<bool>;
 
 /// <summary>重置当前用户的上下文；会话不存在时幂等成功。</summary>
 public sealed class ResetAiChatContextCommandHandler(
@@ -60,7 +59,7 @@ public sealed class AppendAiChatTurnCommandHandler(IAiChatSessionStore sessionSt
 }
 
 /// <summary>回滚最后一轮（POST /ai/session/{id}/rollback）；无轮次时幂等成功</summary>
-public sealed record RollbackAiSessionTurnCommand(string SessionId) : ICommand<bool>, ITransactionalCommand;
+public sealed record RollbackAiSessionTurnCommand(string SessionId) : ICommand<bool>;
 
 /// <summary>回滚：先校验会话标识，再删除最后一条 user 及其后的所有行</summary>
 public sealed class RollbackAiSessionTurnCommandHandler(
@@ -92,7 +91,7 @@ public sealed class RollbackAiSessionTurnCommandHandler(
 }
 
 /// <summary>删除当前用户的 AI 会话（DELETE /ai/session/{sessionId}）：逻辑删会话 + 物理删轮次</summary>
-public sealed record DeleteAiSessionCommand(string SessionId) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteAiSessionCommand(string SessionId) : ICommand<bool>;
 
 /// <summary>会话拆除：合法性校验与回滚共用同一口径</summary>
 public sealed class DeleteAiSessionCommandHandler(IAiChatSessionStore sessionStore, ICurrentUser currentUser)

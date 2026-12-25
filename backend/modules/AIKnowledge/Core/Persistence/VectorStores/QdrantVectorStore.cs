@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -12,10 +13,8 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 public sealed class QdrantVectorStore(
     IOptions<AiVectorStoreOptions> options,
-    IHttpClientFactory httpClientFactory) : IVectorStore
+    IOutboundHttpClient outboundHttp) : IVectorStore
 {
-    public const string HttpClientName = QdrantVectorHttpClient.HttpClientName;
-
     public string Provider => AiVectorStoreOptions.Qdrant;
 
     public async Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
@@ -26,15 +25,17 @@ public sealed class QdrantVectorStore(
         {
             throw new InvalidOperationException("Qdrant 集合距离算法必须为 Cosine");
         }
-        var client = QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value);
-        var collectionUri = QdrantVectorHttpClient.CollectionUri(collection.Name);
-        using var response = await client.GetAsync(collectionUri, ct);
+        var client = QdrantVectorHttpClient.CreateClient(outboundHttp);
+        var collectionUri = QdrantVectorHttpClient.CollectionUri(options.Value, collection.Name);
+        using var response = await client.SendAsync(
+            QdrantVectorHttpClient.CreateRequest(options.Value, HttpMethod.Get, collectionUri), ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            using var created = await client.PutAsJsonAsync(collectionUri, new
-            {
-                vectors = new { size = collection.Dimension, distance = "Cosine" }
-            }, ct);
+            using var created = await QdrantVectorHttpClient.SendJsonAsync(client, options.Value,
+                HttpMethod.Put, collectionUri, new
+                {
+                    vectors = new { size = collection.Dimension, distance = "Cosine" }
+                }, ct);
             QdrantVectorHttpClient.EnsureSuccess(created, "创建 Qdrant 集合失败");
             return;
         }
@@ -65,7 +66,7 @@ public sealed class QdrantVectorStore(
         {
             throw new InvalidOperationException("同一 Qdrant 集合中的向量维度不一致");
         }
-        var client = QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value);
+        var client = QdrantVectorHttpClient.CreateClient(outboundHttp);
         foreach (var batch in records.Chunk(256))
         {
             var points = batch.Select(record =>
@@ -85,8 +86,9 @@ public sealed class QdrantVectorStore(
                     }
                 };
             }).ToArray();
-            using var response = await client.PutAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(collection)}/points?wait=true", UriKind.Relative),
+            using var response = await QdrantVectorHttpClient.SendJsonAsync(client, options.Value,
+                HttpMethod.Put,
+                QdrantVectorHttpClient.PointUri(options.Value, collection, "points?wait=true"),
                 new { points }, ct);
             QdrantVectorHttpClient.EnsureSuccess(response, "写入 Qdrant 向量失败");
         }
@@ -101,11 +103,10 @@ public sealed class QdrantVectorStore(
             return;
         }
         var points = ids.Select(AiVectorCodec.ToStableUuid).ToArray();
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PostAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(collection)}/points/delete?wait=true",
-                    UriKind.Relative),
-                new { points }, ct);
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Post,
+            QdrantVectorHttpClient.PointUri(options.Value, collection, "points/delete?wait=true"),
+            new { points }, ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "删除 Qdrant 向量失败");
     }
 
@@ -122,11 +123,10 @@ public sealed class QdrantVectorStore(
         {
             return;
         }
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PostAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(collection)}/points/delete?wait=true",
-                    UriKind.Relative),
-                new { filter = BuildFilter(filter) }, ct);
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Post,
+            QdrantVectorHttpClient.PointUri(options.Value, collection, "points/delete?wait=true"),
+            new { filter = BuildFilter(filter) }, ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "按归属删除 Qdrant 向量失败");
     }
 
@@ -140,9 +140,9 @@ public sealed class QdrantVectorStore(
         {
             return [];
         }
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PostAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(collection)}/points/search", UriKind.Relative),
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Post,
+            QdrantVectorHttpClient.PointUri(options.Value, collection, "points/search"),
             new
             {
                 vector = query.ToArray(),
@@ -180,8 +180,9 @@ public sealed class QdrantVectorStore(
     public async Task<bool> IsHealthyAsync(CancellationToken ct = default)
     {
         EnsureConfigured();
-        using var response = await QdrantVectorHttpClient
-            .CreateClient(httpClientFactory, options.Value).GetAsync("readyz", ct);
+        using var response = await QdrantVectorHttpClient.CreateClient(outboundHttp).SendAsync(
+            QdrantVectorHttpClient.CreateRequest(options.Value, HttpMethod.Get,
+                new Uri($"{options.Value.QdrantEndpoint.TrimEnd('/')}/readyz", UriKind.Absolute)), ct);
         return response.IsSuccessStatusCode;
     }
 

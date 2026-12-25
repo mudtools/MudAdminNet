@@ -14,6 +14,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.Install;
+using MudAdmin.Http.Outbound;
 using MudAdmin.Install;
 
 namespace MudAdmin.UnitTests.Install;
@@ -118,6 +119,7 @@ public sealed class InstallExtensionsTests
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Persistence.IUnitOfWork>());
         // 启动数据同步已改为构造注入种子包；测试模拟的宿主基础设施提供空包
         services.AddSingleton(AiAssetSeedBundle.Empty);
+        services.AddMudAdminOutboundHttp();
         services.AddMudAdminInstall(configuration, directory);
 
         var options = new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true };

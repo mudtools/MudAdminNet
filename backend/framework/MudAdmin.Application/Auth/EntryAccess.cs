@@ -10,16 +10,18 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Application.Auth;
 
 /// <summary>入口公开配置（匿名）：返回客户端展示与登录策略，不返回 secret。</summary>
 public sealed record GetEntryConfigQuery(string? ClientId) : IQuery<EntryConfigVo>;
 
 /// <summary>签发入口票据（登录）：60 秒一次性，绑定用户、目标客户端、域与设备。</summary>
-public sealed record IssueEntryTicketCommand(EntryTicketBody Body) : ICommand<EntryTicketVo>;
+public sealed record IssueEntryTicketCommand(EntryTicketBody Body) : ICommand<EntryTicketVo>, INonTransactionalCommand;
 
 /// <summary>兑换入口票据（匿名）：原子消费后重建会话并签发目标端令牌。</summary>
-public sealed record ExchangeEntryTicketCommand(EntryExchangeBody Body) : ICommand<LoginVo>;
+public sealed record ExchangeEntryTicketCommand(EntryExchangeBody Body) : ICommand<LoginVo>, INonTransactionalCommand;
 
 /// <summary>入口票据签发 Handler。</summary>
 public sealed class IssueEntryTicketCommandHandler(

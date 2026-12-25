@@ -89,7 +89,6 @@ public static class InstallExtensions
 
         // 状态校正与门面
         services.AddSingleton<InstallStatusService>();
-        services.AddHttpClient();
         services.AddSingleton<InstallService>();
         services.AddSingleton<IInstallService>(sp => sp.GetRequiredService<InstallService>());
         services.AddHostedService<InstallStateInitializer>();

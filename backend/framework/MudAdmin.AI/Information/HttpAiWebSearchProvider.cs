@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
@@ -21,13 +22,11 @@ namespace MudAdmin.AI.Information;
 /// </para>
 /// </summary>
 internal sealed partial class HttpAiWebSearchProvider(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<AiWebSearchOptions> options,
     IOptionsMonitor<OutboundPolicyOptions> outbound,
     ILogger<HttpAiWebSearchProvider> logger) : IAiWebSearchProvider
 {
-    public const string HttpClientName = "mudadmin-ai-websearch";
-
     /// <summary>单次抓取正文的字符上限（超出截断并标注，避免上下文爆炸）。</summary>
     internal const int MaxFetchChars = 8_000;
 
@@ -68,7 +67,7 @@ internal sealed partial class HttpAiWebSearchProvider(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 1, 120)));
-            using var response = await httpClientFactory.CreateClient(HttpClientName)
+            using var response = await outboundHttp.CreateClient(OutboundClientKeys.AiWebSearch)
                 .GetAsync(requestUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -120,7 +119,7 @@ internal sealed partial class HttpAiWebSearchProvider(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 1, 120)));
-            using var response = await httpClientFactory.CreateClient(HttpClientName)
+            using var response = await outboundHttp.CreateClient(OutboundClientKeys.AiWebSearch)
                 .GetAsync(target, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);

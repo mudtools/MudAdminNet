@@ -8,6 +8,7 @@ using NSubstitute;
 
 using MudAdmin.AI.Information;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Information;
@@ -214,11 +215,11 @@ public sealed class HttpAiWebSearchProviderTests
     private static HttpAiWebSearchProvider CreateProvider(FakeHandler handler,
         AiWebSearchOptions search, OutboundTargetOptions outboundTarget)
     {
-        var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(HttpAiWebSearchProvider.HttpClientName)
+        var outbound = Substitute.For<IOutboundHttpClient>();
+        outbound.CreateClient(OutboundClientKeys.AiWebSearch)
             .Returns(_ => new HttpClient(handler));
 
-        return new HttpAiWebSearchProvider(factory, Monitor(search),
+        return new HttpAiWebSearchProvider(outbound, Monitor(search),
             Monitor(new OutboundPolicyOptions { AiWebSearch = outboundTarget }),
             NullLogger<HttpAiWebSearchProvider>.Instance);
     }

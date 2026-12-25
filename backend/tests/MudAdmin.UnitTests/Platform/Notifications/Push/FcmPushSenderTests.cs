@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Platform.Notifications.Push;
 using MudAdmin.SharedKernel.Options;
 
@@ -290,7 +291,7 @@ public class FcmPushSenderTests
         MutableTimeProvider? timeProvider = null,
         ILogger<FcmPushSender>? logger = null)
         => new(
-            NativePushTestData.Client(handler),
+            new StubOutboundHttp(handler),
             new StubOptionsMonitor<NativePushOptions>(options),
             timeProvider ?? TimeProvider.System,
             logger ?? NullLogger<FcmPushSender>.Instance);

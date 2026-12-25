@@ -1,0 +1,1889 @@
+{
+  "SchemaVersion": 1,
+  "Categories": [
+    "Transactional",
+    "PureMemory",
+    "ExternalIo",
+    "PerItemTransaction"
+  ],
+  "Commands": [
+    {
+      "Command": "MudAdmin.Application.Ai.AppendAiChatTurnCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.Automation.CancelAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.Automation.DeleteAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.Automation.RedeliverAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u91CD\u65B0\u6295\u9012 AgentRun\uFF0C\u89E6\u53D1\u5916\u90E8\u6A21\u578B\u8C03\u7528\u94FE"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.Automation.RetryAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.BatchAiQuotaAssignmentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.CancelAiToolActionCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.ClearAiTurnFeedbackCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.ConfirmAiToolActionCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "CAS \u786E\u8BA4\u540E\u8C03\u7528\u5916\u90E8\u5DE5\u5177\u6267\u884C\u5668\uFF08HTTP/SDK \u526F\u4F5C\u7528\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.CreateAiMemoryCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u5199\u5165\u8BB0\u5FC6\u540E\u89E6\u53D1\u5D4C\u5165\u4E0E\u5411\u91CF\u540C\u6B65\u7AEF\u53E3\uFF08\u5916\u90E8\u6A21\u578B/\u5411\u91CF\u5E93 IO\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.CreateAiQuotaAssignmentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.CreateAiQuotaPolicyCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.DeleteAiMemoriesCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.DeleteAiMemoryCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.DeleteAiQuotaAssignmentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.DeleteAiQuotaPolicyCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.DeleteAiSessionCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.ResetAiChatContextCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.RollbackAiSessionTurnCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.SaveAiToolGrantCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.SetAiAttachmentConsentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.SetAiTurnFeedbackCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.SetAiUserPreferenceCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.UpdateAiMemoryCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u66F4\u65B0\u8BB0\u5FC6\u540E\u89E6\u53D1\u5D4C\u5165\u4E0E\u5411\u91CF\u540C\u6B65\u7AEF\u53E3\uFF08\u5916\u90E8\u6A21\u578B/\u5411\u91CF\u5E93 IO\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.UpdateAiQuotaAssignmentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Ai.UpdateAiQuotaPolicyCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.ExchangeEntryTicketCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u7EAF\u5185\u5B58\u6821\u9A8C\u5E76\u5151\u6362\u7968\u636E\u3001\u7B7E\u53D1\u4F1A\u8BDD\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.IssueEntryTicketCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u7EAF\u5185\u5B58\u7B7E\u8FDB\u5165\u573A\u7968\u636E\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.LoginCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.LogoutCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.RefreshTokenCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u4EC5 Redis \u4F1A\u8BDD\u4E0E\u5237\u65B0\u4EE4\u724C\u8F6E\u6362\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.RegisterCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.SendEmailCodeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u8C03\u7528\u90AE\u4EF6\u670D\u52A1\u5916\u90E8\u63A5\u53E3\u53D1\u9001\u9A8C\u8BC1\u7801"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.SendSmsCodeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u8C03\u7528\u77ED\u4FE1\u670D\u52A1\u5546\u5916\u90E8\u63A5\u53E3\u53D1\u9001\u9A8C\u8BC1\u7801"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.SocialCallbackCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Auth.SocialUnbindCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.AddSysJobCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.CleanSysJobLogCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.ClearCacheAllCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.ClearCacheKeyCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.ClearCacheNameCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.DeleteSysJobCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.DeleteSysJobLogCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.ForceLogoutCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.PauseSysJobCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.RemoveSelfOnlineCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.ResumeSysJobCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Monitor.UpdateSysJobCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysAiMcpServerCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysAiModelCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysAiPromptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysBillRuleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysBusinessAppCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysClientCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysDeptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysDictDataCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysDictTypeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysMenuCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysNoticeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysOssConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysPostCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysRoleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysSensitiveTermRuleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.AddSysUserCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ArchiveSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.BatchMarkSysMessageReadCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CancelAllSysUserAuthCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CancelSysUserAuthCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysAiModelStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysBillRuleStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysClientStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysOssConfigStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysRoleStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysUserPwdCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ChangeSysUserStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CleanSysLoginInfoCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CleanSysOperLogCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CreateAiSkillVersionCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.CreateSysAiAgentDraftCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteAiSkillCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteAiSkillVersionCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysAiMcpServerCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysAiModelCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysAiPromptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysBillRuleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysBusinessAppCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysClientCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysDeptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysDictDataCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysDictTypeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysLoginInfoCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysMenuCascadeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysMenuCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysNoticeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysOperLogCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysOssCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysOssConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysPostCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysRoleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DeleteSysUserCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.DiscardSysAiAgentDraftCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ImportSysDeptTreeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ImportSysDeptTreeTextCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ImportSysUserCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.InsertSysUserAuthCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.MarkSysMessageReadCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.OfflineSysBusinessAppCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.PreviewBillCodeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u4EC5\u5185\u5B58\u6E32\u67D3\u7F16\u53F7\u9884\u89C8\uFF0C\u4E0D\u843D\u5E93"
+    },
+    {
+      "Command": "MudAdmin.Application.System.PreviewSysDeptImportCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u4EF6\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Application.System.PreviewSysDeptImportTextCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u672C\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Application.System.PublishSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.PublishSysBusinessAppCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RefreshConfigCacheCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RegisterDevicePushTokenCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RemoveDevicePushTokenCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ResetDictCacheCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u4EC5\u91CD\u7F6E\u5B57\u5178\u7F13\u5B58\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ResetSysBillRuleSequenceCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.ResetSysUserPwdCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RollbackAiSkillCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RollbackSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.RollbackSysAiPromptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.SelectAllSysUserAuthCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.SetAiSkillStatusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.SetDefaultSysAiModelCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UnlockLoginAccountCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u4EC5\u6E05\u767B\u5F55\u5931\u8D25\u8BA1\u6570\uFF08\u7F13\u5B58\uFF09\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UnlockSysUserCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "PureMemory",
+      "Reason": "\u4EC5\u6E05\u8D26\u53F7\u9501\u5B9A\u72B6\u6001\uFF08\u7F13\u5B58\uFF09\uFF0C\u65E0\u6570\u636E\u5E93\u5199"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateConfigByKeyCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysAiAgentCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysAiAgentDraftCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysAiMcpServerCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysAiModelCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysAiPromptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysBillRuleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysBusinessAppCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysBusinessAppMenusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysClientCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysDeptCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysDictDataCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysDictTypeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysMenuCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysNoticeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysOssConfigCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysPostCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysRoleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysRoleDataScopeCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysRoleMenusCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysSensitiveTermRuleCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysUserCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UpdateSysUserProfileCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UploadAiSkillCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.System.UploadSysOssStreamCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "ExternalIo",
+      "Reason": "\u6D41\u5F0F\u4E0A\u4F20\u5BF9\u8C61\u5B58\u50A8\uFF08\u5916\u90E8 IO\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Application.Tool.DeleteGenTableCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Tool.ImportGenTableCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Tool.SyncGenTableCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.Tool.UpdateGenTableCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.AddAiKnowledgeCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.BatchRemoveAiKnowledgeDocumentsCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u5220\u9664\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.BatchReprocessAiKnowledgeDocumentsCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u91CD\u8DD1\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CancelAiKnowledgeIndexCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ClaimAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ClaimVectorDeleteCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ClaimVectorOutboxCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CompleteAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CompleteAiKnowledgeProofreadCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchRemoveCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u5220\u9664\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchReprocessCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u91CD\u8DD1\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DiscardAiKnowledgeProofreadDraftCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.FailAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.FailVectorDeleteCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.FailVectorOutboxCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ImportAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.MarkAiKnowledgeProofreadPageReviewedCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.MarkVectorDeleteCleanedCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.MarkVectorUpsertedCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.PrepareExternalAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.PrepareExternalAiKnowledgeProofreadCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.PublishAiKnowledgeProofreadCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.PublishVectorOutboxCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.RebuildAllAiKnowledgeIndexesCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u9010\u7EC4\u63D0\u4EA4\u91CD\u5EFA\u7ED3\u679C\uFF0C\u5355\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ReprocessAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.RequestAiKnowledgeDocumentCancelCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ResetAiKnowledgeVectorDeleteDeadLetterCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.RestoreMachineProofreadCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.SaveAiKnowledgeGrantsCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.SaveAiKnowledgeProofreadPageCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.SetAiKnowledgeStatusCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.UpdateAiKnowledgeCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.UpdateAiKnowledgeCompileSettingsCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.UploadAiKnowledgeDocumentCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Demo.Application.AddTestDemoCommand",
+      "Module": "MudAdmin.Modules.Demo.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Demo.Application.DeleteTestDemoCommand",
+      "Module": "MudAdmin.Modules.Demo.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Demo.Application.UpdateTestDemoCommand",
+      "Module": "MudAdmin.Modules.Demo.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.AddDocumentFavoriteCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ArchiveDocumentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.CancelDocumentShareCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.CleanupDocumentAccessLogsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ClearRecycleBinCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.CreateDocumentCategoryCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.CreateDocumentShareCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.CreateDocumentTagCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.DeleteDocumentCategoryCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.DeleteDocumentShareCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.DeleteDocumentTagCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.DeleteDocumentsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.GenerateDocumentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ImportDocumentCategoryTreeCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ImportDocumentCategoryTreeTextCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ImportDocumentsToKnowledgeCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.MoveDocumentsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.PreviewDocumentCategoryImportCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u4EF6\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.PreviewDocumentCategoryImportTextCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u672C\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.PublishDocumentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.PurgeDocumentsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.PurgeExpiredDocumentsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ReadDocumentBatchCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ReadDocumentContentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.ReadDocumentShareContentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.RemoveDocumentFavoriteCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.RenewDocumentShareCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.RestoreDocumentsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.SaveDocumentGrantsCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.UpdateDocumentCategoryCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.UpdateDocumentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.UpdateDocumentTagCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.DocumentLibrary.Application.UploadDocumentCommand",
+      "Module": "MudAdmin.Modules.DocumentLibrary.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ActivateFlowCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ActivateFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowConnectorCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowDelegateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowFormCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowPrintTemplateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowSpelCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddFlowTriggerCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.AddTestLeaveCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.BackProcessCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.BatchApproveFlowTasksCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u9010\u6761\u72EC\u7ACB\u529E\u7406\uFF0C\u5931\u8D25\u9879\u53EA\u8BB0\u660E\u7EC6\u4E0D\u5F71\u54CD\u6210\u529F\u9879"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.CancelFlowCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ClaimFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.CleanupWorkflowHistoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.CompleteFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.CopyFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.CopyFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Definitions.ImportFlowCategoryTreeCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Definitions.ImportFlowCategoryTreeTextCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Definitions.PreviewFlowCategoryImportCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u4EF6\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Definitions.PreviewFlowCategoryImportTextCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "PureMemory",
+      "Reason": "\u89E3\u6790\u6587\u672C\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowConnectorCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowDelegateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowFormCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowInstancesByBusinessIdsCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowInstancesCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowPrintTemplateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowSpelCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteFlowTriggerCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteHistoryFlowInstancesCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeleteTestLeaveCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.DeliverEventMessageCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ExecuteFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.FireDueEventCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.FlowTaskOperationCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.GenerateFormSchemaCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "ExternalIo",
+      "Reason": "\u8C03\u7528 AI \u5927\u6A21\u578B\u751F\u6210\u8868\u5355 schema"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ImportFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Integration.ExecuteWorkflowTriggerRecordCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.Integration.FireWorkflowTimerCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.InvalidFlowCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.InvalidateFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.JumpFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.MarkFlowCcReadCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.MigrateFlowInstanceCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.PublishFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.PublishFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ReviveEventWaitCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ReviveFlowInstanceCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.SaveDesignerDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.SaveFlowCategoryGrantsCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.SaveFlowDefinitionGrantsCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.SaveFormContentCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ScanEventTimersCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u9010\u884C\u62A2\u5360\u5E76\u72EC\u7ACB\u4E8B\u52A1\u89E6\u53D1\uFF0C\u5355\u884C\u5931\u8D25\u767B\u8BB0\u91CD\u8BD5"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.ScanWorkflowTriggersCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "PerItemTransaction",
+      "Reason": "\u626B\u63CF\u5FAA\u73AF\u5185\u9010\u6761\u6267\u884C\u5B9A\u65F6\u5668/\u6295\u9012/\u91CD\u8BD5\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.StartFlowCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.StartOnlineFormFlowCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.SubmitTestLeaveCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.TakeBackFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.TerminateFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.TestFlowConnectorCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "ExternalIo",
+      "Reason": "\u7ECF\u8FDE\u63A5\u5668\u53D1\u9001\u53D7\u63A7\u51FA\u7AD9 HTTP \u63A2\u6D4B"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.TriggerTimerStartCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UnPublishFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowConnectorCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowDefinitionCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowDelegateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowFormCategoryCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowFormCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowPrintTemplateCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowSpelCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowTriggerCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateFlowVariableCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateTaskAssigneeCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UpdateTestLeaveCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.Workflow.Application.UrgeFlowTaskCommand",
+      "Module": "MudAdmin.Modules.Workflow.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    }
+  ]
+}

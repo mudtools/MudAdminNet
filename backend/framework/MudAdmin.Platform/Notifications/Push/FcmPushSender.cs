@@ -8,18 +8,19 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Platform.Notifications.Push;
 
 /// <summary>Firebase Cloud Messaging HTTP v1 发送器；访问令牌在内存中缓存并复用。</summary>
 public sealed partial class FcmPushSender(
-    HttpClient client,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<NativePushOptions> options,
     TimeProvider timeProvider,
     ILogger<FcmPushSender> logger) : INativePushSender, IDisposable
 {
-    public const string HttpClientName = "fcm";
+    private readonly IOutboundHttpClient _outboundHttp = outboundHttp;
     private const string FirebaseMessagingScope = "https://www.googleapis.com/auth/firebase.messaging";
     private const int MaxResponseBodyBytes = 64 * 1024;
 
@@ -56,7 +57,8 @@ public sealed partial class FcmPushSender(
 
         try
         {
-            var accessToken = await GetAccessTokenAsync(fcm, ct);
+            var client = _outboundHttp.CreateClient(OutboundClientKeys.Fcm);
+            var accessToken = await GetAccessTokenAsync(fcm, client, ct);
             if (accessToken is null)
             {
                 return [];
@@ -128,7 +130,7 @@ public sealed partial class FcmPushSender(
         }
     }
 
-    private async Task<string?> GetAccessTokenAsync(NativePushFcmOptions fcm, CancellationToken ct)
+    private async Task<string?> GetAccessTokenAsync(NativePushFcmOptions fcm, HttpClient client, CancellationToken ct)
     {
         var credentialHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{fcm.ProjectId}\u0000{fcm.ClientEmail}\u0000{fcm.PrivateKey}\u0000{fcm.TokenUri}")));

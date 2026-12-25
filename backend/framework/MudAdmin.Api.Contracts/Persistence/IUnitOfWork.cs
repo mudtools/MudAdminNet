@@ -4,7 +4,7 @@ namespace MudAdmin.Api.Contracts.Persistence;
 
 /// <summary>
 /// 工作单元（用例级事务边界）：
-/// 由应用层 TransactionPipelineBehavior 包裹标记为事务性的 Command；
+/// 由应用层 TransactionPipelineBehavior 包裹默认事务的 Command（显式 <c>INonTransactionalCommand</c> 退出）；
 /// 聚合通过 <see cref="Track"/> 登记，提交成功后由实现派发其领域事件。
 /// 跨模块端口，实现见 Infrastructure.Persistence.UnitOfWork。
 /// </summary>

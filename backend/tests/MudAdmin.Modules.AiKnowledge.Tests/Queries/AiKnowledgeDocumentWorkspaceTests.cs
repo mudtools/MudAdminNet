@@ -306,11 +306,11 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     }
 
     [Fact]
-    public void 批量命令不得实现事务命令_否则整批会被单条失败回滚()
+    public void 批量命令必须显式退出默认事务_否则整批会被单条失败回滚()
     {
-        Assert.False(typeof(MudAdmin.Api.Contracts.Commands.ITransactionalCommand)
+        Assert.True(typeof(MudAdmin.Api.Contracts.Commands.INonTransactionalCommand)
             .IsAssignableFrom(typeof(BatchReprocessAiKnowledgeDocumentsCommand)));
-        Assert.False(typeof(MudAdmin.Api.Contracts.Commands.ITransactionalCommand)
+        Assert.True(typeof(MudAdmin.Api.Contracts.Commands.INonTransactionalCommand)
             .IsAssignableFrom(typeof(BatchRemoveAiKnowledgeDocumentsCommand)));
     }
 

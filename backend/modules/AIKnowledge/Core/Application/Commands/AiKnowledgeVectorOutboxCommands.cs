@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
-public sealed record ClaimVectorOutboxCommand(string OwnerId) : ICommand<AiVectorOutboxWork?>, ITransactionalCommand;
+public sealed record ClaimVectorOutboxCommand(string OwnerId) : ICommand<AiVectorOutboxWork?>;
 
 public sealed class ClaimVectorOutboxCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -23,7 +23,7 @@ public sealed class ClaimVectorOutboxCommandHandler(
 }
 
 public sealed record MarkVectorUpsertedCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class MarkVectorUpsertedCommandHandler(IAiKnowledgeVectorOutboxStore outboxStore)
     : ICommandHandler<MarkVectorUpsertedCommand, bool>
@@ -37,7 +37,7 @@ public sealed class MarkVectorUpsertedCommandHandler(IAiKnowledgeVectorOutboxSto
 }
 
 public sealed record PublishVectorOutboxCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class PublishVectorOutboxCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -55,7 +55,7 @@ public sealed class PublishVectorOutboxCommandHandler(
 }
 
 public sealed record FailVectorOutboxCommand(long OutboxId, int Version, string OwnerId, DateTime LeaseUntil,
-    string Error) : ICommand<bool>, ITransactionalCommand;
+    string Error) : ICommand<bool>;
 
 public sealed class FailVectorOutboxCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -72,7 +72,7 @@ public sealed class FailVectorOutboxCommandHandler(
     }
 }
 
-public sealed record ClaimVectorDeleteCommand(string OwnerId) : ICommand<AiVectorDeleteWork?>, ITransactionalCommand;
+public sealed record ClaimVectorDeleteCommand(string OwnerId) : ICommand<AiVectorDeleteWork?>;
 
 public sealed class ClaimVectorDeleteCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -86,7 +86,7 @@ public sealed class ClaimVectorDeleteCommandHandler(
 }
 
 public sealed record MarkVectorDeleteCleanedCommand(long DeleteId, int Version, string OwnerId, DateTime LeaseUntil)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 public sealed class MarkVectorDeleteCleanedCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -104,7 +104,7 @@ public sealed class MarkVectorDeleteCleanedCommandHandler(
 }
 
 public sealed record FailVectorDeleteCommand(long DeleteId, int Version, string OwnerId, DateTime LeaseUntil,
-    string Error) : ICommand<bool>, ITransactionalCommand;
+    string Error) : ICommand<bool>;
 
 public sealed class FailVectorDeleteCommandHandler(
     IAiKnowledgeVectorOutboxStore outboxStore,
@@ -122,8 +122,7 @@ public sealed class FailVectorDeleteCommandHandler(
     }
 }
 
-public sealed record ResetAiKnowledgeVectorDeleteDeadLetterCommand(long KnowledgeId, long DeleteId) : ICommand<bool>,
-    ITransactionalCommand;
+public sealed record ResetAiKnowledgeVectorDeleteDeadLetterCommand(long KnowledgeId, long DeleteId) : ICommand<bool>;
 
 public sealed class ResetAiKnowledgeVectorDeleteDeadLetterCommandHandler(IAiKnowledgeVectorOutboxStore outboxStore)
     : ICommandHandler<ResetAiKnowledgeVectorDeleteDeadLetterCommand, bool>

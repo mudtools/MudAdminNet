@@ -8,13 +8,13 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增岗位（部门数据范围 + 部门有效性 + 名称/编码唯一校验）</summary>
-public sealed record AddSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysPostCommand(SysPostBo Body) : ICommand<object?>;
 
 /// <summary>修改岗位（唯一校验 + 已分配用户禁止停用 + 新部门数据范围与有效性）</summary>
-public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysPostCommand(SysPostBo Body) : ICommand<object?>;
 
 /// <summary>删除岗位（已分配岗位禁止删除；不可见 ID 整体拒绝）</summary>
-public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysPostCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>
 /// 新增岗位 Handler：部门数据范围 → 部门存在且未停用→

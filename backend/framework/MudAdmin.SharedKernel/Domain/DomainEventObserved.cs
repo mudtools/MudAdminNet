@@ -9,8 +9,8 @@ namespace MudAdmin.SharedKernel.Domain;
 /// 需要可靠恢复的消费者应先按 OutboxId 幂等持久化投递快照，再由独立扫描执行。
 /// </summary>
 /// <param name="OutboxId">原领域事件的发件箱行 id（消费者据此做幂等去重）</param>
-/// <param name="EventName">事件短类型名（发件箱 event_name，按名匹配订阅）</param>
-/// <param name="EventType">事件完整类型名（程序集限定名）</param>
+/// <param name="EventName">事件短类型名（按名匹配订阅，取已解析事件的 CLR 类型名）</param>
+/// <param name="EventType">事件稳定逻辑键（发件箱 event_type，{Context}.{EventName}.v{SchemaVersion}）</param>
 /// <param name="Payload">事件 JSON（与发件箱存根一致）</param>
 /// <param name="OccurredAt">事件发生时间（UTC）</param>
 public sealed record DomainEventObserved(

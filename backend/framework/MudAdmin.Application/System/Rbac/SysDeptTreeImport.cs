@@ -43,16 +43,16 @@ public sealed class SysDeptImportRowVo : IExcelRow
 }
 
 /// <summary>解析预览（Excel）：只读，逐行错误不触碰数据库。</summary>
-public sealed record PreviewSysDeptImportCommand(byte[] Content) : ICommand<TreeImportPreviewVo>;
+public sealed record PreviewSysDeptImportCommand(byte[] Content) : ICommand<TreeImportPreviewVo>, INonTransactionalCommand;
 
 /// <summary>解析预览（文本粘贴）：只读。</summary>
-public sealed record PreviewSysDeptImportTextCommand(string Text) : ICommand<TreeImportPreviewVo>;
+public sealed record PreviewSysDeptImportTextCommand(string Text) : ICommand<TreeImportPreviewVo>, INonTransactionalCommand;
 
 /// <summary>确认导入（Excel）：整批事务写入，任一行非法即零落库。</summary>
-public sealed record ImportSysDeptTreeCommand(byte[] Content) : ICommand<TreeImportResultVo>, ITransactionalCommand;
+public sealed record ImportSysDeptTreeCommand(byte[] Content) : ICommand<TreeImportResultVo>;
 
 /// <summary>确认导入（文本粘贴）：整批事务写入。</summary>
-public sealed record ImportSysDeptTreeTextCommand(string Text) : ICommand<TreeImportResultVo>, ITransactionalCommand;
+public sealed record ImportSysDeptTreeTextCommand(string Text) : ICommand<TreeImportResultVo>;
 
 /// <summary>
 /// 部门批量导入用例：Excel / 文本两条通道共用同一解析、规划与落库内核。

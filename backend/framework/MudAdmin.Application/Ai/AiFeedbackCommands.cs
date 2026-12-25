@@ -18,11 +18,11 @@ public sealed record SetAiTurnFeedbackCommand(
     int Seq,
     string Rating,
     IReadOnlyList<string>? ReasonTags = null,
-    string? Comment = null) : ICommand<AiTurnFeedback?>, ITransactionalCommand;
+    string? Comment = null) : ICommand<AiTurnFeedback?>;
 
 /// <summary>清空一条助手轮次的反馈（DELETE /ai/session/{sessionId}/turns/{seq}/feedback）；幂等。</summary>
 public sealed record ClearAiTurnFeedbackCommand(string SessionId, int Seq)
-    : ICommand<AiTurnFeedback?>, ITransactionalCommand;
+    : ICommand<AiTurnFeedback?>;
 
 /// <summary>
 /// 反馈写命令：所有入参在命令层归一化后再落库——

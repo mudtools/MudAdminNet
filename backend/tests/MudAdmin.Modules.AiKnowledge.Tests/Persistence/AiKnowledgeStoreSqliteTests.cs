@@ -76,9 +76,9 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
     }
 
     [Fact]
-    public void 知识库导入命令必须进入事务管道()
+    public void 知识库导入命令不得退出默认事务()
     {
-        Assert.True(typeof(ITransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
+        Assert.False(typeof(INonTransactionalCommand).IsAssignableFrom(typeof(ImportAiKnowledgeDocumentCommand)));
     }
 
     [Fact]

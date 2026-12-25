@@ -12,22 +12,22 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 未指定实例且无对应实例时按事件名匹配 MESSAGE_START 启动新实例）；返回触发条数
 /// </summary>
 public sealed record DeliverEventMessageCommand(string EventName, FlowEventMessageBo Body)
-    : ICommand<int>, ITransactionalCommand;
+    : ICommand<int>;
 
 /// <summary>
 /// 扫描到期定时事件（TIMER_CATCH/TIMER_BOUNDARY 唤醒实例 / TIMER_START 启动实例）；返回触发条数。
 /// 批处理不开事务：抢占与失败登记是单条原子更新，单行业务写入由 <see cref="FireDueEventCommand"/> 独立成事务。
 /// </summary>
-public sealed record ScanEventTimersCommand(int Limit) : ICommand<int>;
+public sealed record ScanEventTimersCommand(int Limit) : ICommand<int>, INonTransactionalCommand;
 
 /// <summary>触发单条已抢占的到期事件（独立事务：失败整行回滚，由扫描侧另起事务登记重试）</summary>
-public sealed record FireDueEventCommand(long EventWaitId, string LockOwner) : ICommand<bool>, ITransactionalCommand;
+public sealed record FireDueEventCommand(long EventWaitId, string LockOwner) : ICommand<bool>;
 
 /// <summary>手动补发启动事件任务；返回新建实例 id</summary>
-public sealed record TriggerTimerStartCommand(FlowTimerTriggerBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record TriggerTimerStartCommand(FlowTimerTriggerBo Body) : ICommand<long>;
 
 /// <summary>复活已死的事件等待记录</summary>
-public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>, ITransactionalCommand;
+public sealed record ReviveEventWaitCommand(long Id) : ICommand<bool>;
 
 /// <summary>
 /// 消息投递 Handler：
@@ -119,7 +119,8 @@ public sealed partial class DeliverEventMessageCommandHandler(IFlowEngineReposit
 
 /// <summary>
 /// 定时扫描 Handler：回收过期租约 → 取到期行 → 逐行抢占 → 独立事务触发。
-/// 单行失败只登记重试（超过上限置 DEAD），不阻断整批，也不会把半截写入提交到库里。
+/// 单行失败只登记重试（超过上限置 DEAD），不阻断整批，也不会把半截写入提交到库里；
+/// 故本命令显式实现 <c>INonTransactionalCommand</c>，逐行 Send 各自成根事务。
 /// </summary>
 public sealed partial class ScanEventTimersCommandHandler(IFlowEngineRepository repository, IMediator mediator,
     TimeProvider timeProvider, ILogger<ScanEventTimersCommandHandler> logger)

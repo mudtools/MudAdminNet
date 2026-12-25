@@ -7,13 +7,14 @@ using ModelContextProtocol.Protocol;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI;
 
 public sealed partial class McpServerProbe(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     ILoggerFactory loggerFactory,
     ILogger<McpServerProbe> logger,
     IOptionsMonitor<AiOptions>? options = null) : IMcpServerProbe
@@ -130,7 +131,7 @@ public sealed partial class McpServerProbe(
 
         var endpoint = new Uri(SysAiMcpServer.NormalizeEndpoint(body.Endpoint), UriKind.Absolute);
         var headers = SysAiMcpServer.ParseHeaders(SysAiMcpServer.NormalizeHeaders(body.Headers));
-        var httpClient = httpClientFactory.CreateClient(McpClientToolSource.HttpClientName);
+        var httpClient = outboundHttp.CreateClient(OutboundClientKeys.McpClient);
         return new HttpClientTransport(
             new HttpClientTransportOptions
             {

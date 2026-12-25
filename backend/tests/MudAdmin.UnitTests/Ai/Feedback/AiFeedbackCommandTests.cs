@@ -227,9 +227,9 @@ public sealed class AiFeedbackCommandTests
     }
 
     [Fact]
-    public void 两个反馈命令都必须进入事务管道()
+    public void 两个反馈命令都不得退出默认事务()
     {
-        Assert.IsAssignableFrom<ITransactionalCommand>(new SetAiTurnFeedbackCommand(SessionId, 1, AiFeedbackRatings.Good));
-        Assert.IsAssignableFrom<ITransactionalCommand>(new ClearAiTurnFeedbackCommand(SessionId, 1));
+        Assert.False(typeof(INonTransactionalCommand).IsAssignableFrom(typeof(SetAiTurnFeedbackCommand)));
+        Assert.False(typeof(INonTransactionalCommand).IsAssignableFrom(typeof(ClearAiTurnFeedbackCommand)));
     }
 }

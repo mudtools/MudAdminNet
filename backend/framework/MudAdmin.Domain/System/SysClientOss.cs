@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using MudAdmin.SharedKernel.Attributes;
+
 namespace MudAdmin.Domain.System;
 
 /// <summary>
@@ -285,6 +287,7 @@ public partial class SysClient : LogicalDeleteEntity, IAggregateRoot
 }
 
 /// <summary>客户端策略已变更；仅在根事务提交后消费，避免旧策略回填到新缓存。</summary>
+[EventType("Platform.SysClientPolicyChanged.v1")]
 public sealed record SysClientPolicyChangedEvent(IReadOnlyList<string> ClientIds) : DomainEvent;
 
 /// <summary>OSS对象存储表（sys_oss）</summary>

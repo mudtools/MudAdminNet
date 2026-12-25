@@ -44,10 +44,7 @@ public static class IdentityServiceCollectionExtensions
         // 第三方登录（内置 gitee/github/wechat/qq/weibo 等平台目录
         // OAuth2 握手已落地，未收录平台配置 token-url/user-info-url 后走通用标准流程）
         services.Configure<SocialOptions>(configuration.GetSection("JustAuth"));
-        // 出站 OAuth 调用命名客户端：15s 超时 + Polly 标准弹性（重试/超时）
-        services.AddHttpClient(SocialAuthProvider.HttpClientName, client =>
-            client.Timeout = TimeSpan.FromSeconds(15))
-            .AddStandardResilienceHandler();
+        // 出站 OAuth 调用：15s 超时 + Polly 标准弹性（重试/超时），由统一出站登记册装配
         services.AddScoped<ISocialAuthProvider, SocialAuthProvider>();
 
         return services;

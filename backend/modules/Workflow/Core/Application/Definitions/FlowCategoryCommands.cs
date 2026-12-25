@@ -9,13 +9,13 @@ using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>新增流程分类（名称唯一 + 父分类必须存在）</summary>
-public sealed record AddFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>;
 
 /// <summary>修改流程分类（名称唯一 + 上级不能自己 + 顶级分类父级不可改 + 后代祖级链级联）</summary>
-public sealed record UpdateFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>;
 
 /// <summary>删除流程分类（默认分类/下级/流程定义占用 → 警告码 601）</summary>
-public sealed record DeleteFlowCategoryCommand(long CategoryId) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteFlowCategoryCommand(long CategoryId) : ICommand<object?>;
 
 /// <summary>
 /// 新增 Handler：名称唯一 → 父分类存在 → 聚合工厂

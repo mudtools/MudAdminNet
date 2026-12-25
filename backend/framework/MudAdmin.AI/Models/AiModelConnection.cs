@@ -1,5 +1,7 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Net;
+using System.Net.Http;
 
 using Microsoft.Extensions.Options;
 
@@ -16,7 +18,7 @@ internal static class AiModelConnection
 {
     private const string KeylessPlaceholder = "EMPTY";
 
-    public static OpenAIClient Create(AiModelDescriptor model, AiOptions settings)
+    public static OpenAIClient Create(AiModelDescriptor model, AiOptions settings, HttpClient httpClient)
     {
         if (string.IsNullOrWhiteSpace(model.BaseUrl))
         {
@@ -28,7 +30,8 @@ internal static class AiModelConnection
         return new OpenAIClient(new ApiKeyCredential(ResolveApiKey(model)), new OpenAIClientOptions
         {
             Endpoint = new Uri(model.BaseUrl),
-            NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds)
+            NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds),
+            Transport = new HttpClientPipelineTransport(httpClient)
         });
     }
 

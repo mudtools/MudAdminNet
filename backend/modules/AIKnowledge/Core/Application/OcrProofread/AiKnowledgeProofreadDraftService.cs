@@ -11,7 +11,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 
 /// <summary>
 /// OCR 校对稿写入编排：草稿按页保存、已核对标记、发布与恢复机器原文。
-/// 事务由命令标记 <c>ITransactionalCommand</c> 统一开启，本服务只做校验、合并与落库。
+/// 事务由命令的默认事务管道统一开启，本服务只做校验、合并与落库。
 /// </summary>
 public sealed class AiKnowledgeProofreadDraftService(
     IAiKnowledgeDocumentStore documentStore,

@@ -7,6 +7,7 @@ using ModelContextProtocol.Client;
 using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -27,7 +28,7 @@ public sealed class McpClientTransportTests
             Mcp = new AiMcpOptions { Stdio = stdio ?? new AiMcpStdioOptions() }
         });
         return new McpClientToolSource(Substitute.For<IServiceScopeFactory>(),
-            Substitute.For<IHttpClientFactory>(), NullLoggerFactory.Instance, monitor);
+            Substitute.For<IOutboundHttpClient>(), NullLoggerFactory.Instance, monitor);
     }
 
     private static AiMcpServerConnection Connection(string transportType, string? command = null) => new(

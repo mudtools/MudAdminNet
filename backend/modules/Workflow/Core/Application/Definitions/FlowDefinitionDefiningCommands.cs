@@ -13,7 +13,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 新增流程定义。
 /// 与源端差异：本端同时写入 MIMIC 骨架节点/跳转，保证定义创建后即可用设计器打开。
 /// </summary>
-public sealed record AddFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<long>;
 
 /// <summary>新增 Handler：flowCode 必填 → 按同编码历史版本生成新版本 → 落定义与骨架节点</summary>
 public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
@@ -61,7 +61,7 @@ public sealed class AddFlowDefinitionCommandHandler(IFlowDefinitionRepository re
 }
 
 /// <summary>修改流程定义</summary>
-public sealed record UpdateFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record UpdateFlowDefinitionCommand(FlowDefinitionBo Body) : ICommand<bool>;
 
 /// <summary>修改 Handler：加载定义 → 合并非空字段（等价 MyBatis-Plus 非空更新）→ 保存</summary>
 public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository repository)
@@ -125,7 +125,7 @@ public sealed class UpdateFlowDefinitionCommandHandler(IFlowDefinitionRepository
 }
 
 /// <summary>批量删除流程定义</summary>
-public sealed record DeleteFlowDefinitionCommand(long[] Ids) : ICommand<bool>, ITransactionalCommand;
+public sealed record DeleteFlowDefinitionCommand(long[] Ids) : ICommand<bool>;
 
 /// <summary>
 /// 删除 Handler（移植源 FlwDefinitionServiceImpl.removeDef + DefServiceImpl.removeDef）：
@@ -174,7 +174,7 @@ public sealed class DeleteFlowDefinitionCommandHandler(
 }
 
 /// <summary>导入流程定义 JSON（解析 → 结构校验 → 落定义/节点/跳转）</summary>
-public sealed record ImportFlowDefinitionCommand(string Json, string? Category) : ICommand<bool>, ITransactionalCommand;
+public sealed record ImportFlowDefinitionCommand(string Json, string? Category) : ICommand<bool>;
 
 /// <summary>导入 Handler（移植源 importJson → importDef：结构校验通过后一次性落定义/节点/跳转）</summary>
 public sealed class ImportFlowDefinitionCommandHandler(IFlowDefinitionRepository repository,

@@ -15,7 +15,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>保存表单内容（源 POST /workflow/designer/form-content；仅草稿版本可改结构）</summary>
-public sealed record SaveFormContentCommand(FlowFormContentBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record SaveFormContentCommand(FlowFormContentBo Body) : ICommand<object?>;
 
 /// <summary>保存表单内容处理器：领域方法做状态校验，保存前校验 rule 结构白名单与远程数据源登记</summary>
 public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms,
@@ -47,7 +47,7 @@ public sealed class SaveFormContentCommandHandler(IFlowFormRepository forms,
 }
 
 /// <summary>新增表单草稿（POST /workflow/form）</summary>
-public sealed record AddFlowFormCommand(FlowFormBo Body) : ICommand<long>, ITransactionalCommand;
+public sealed record AddFlowFormCommand(FlowFormBo Body) : ICommand<long>;
 
 /// <summary>新增表单草稿：编码唯一，初始草稿版本号为 1</summary>
 public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms,
@@ -76,7 +76,7 @@ public sealed class AddFlowFormCommandHandler(IFlowFormRepository forms,
 }
 
 /// <summary>修改表单基础信息（PUT /workflow/form）</summary>
-public sealed record UpdateFlowFormCommand(FlowFormBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record UpdateFlowFormCommand(FlowFormBo Body) : ICommand<bool>;
 
 /// <summary>修改表单基础信息（已失效不可改）</summary>
 public sealed class UpdateFlowFormCommandHandler(IFlowFormRepository forms)
@@ -98,7 +98,7 @@ public sealed class UpdateFlowFormCommandHandler(IFlowFormRepository forms)
 }
 
 /// <summary>批量删除表单（DELETE /workflow/form/{ids}；从未发布删整表，已发布只删草稿版本）</summary>
-public sealed record DeleteFlowFormCommand(long[] Ids) : ICommand<int>, ITransactionalCommand;
+public sealed record DeleteFlowFormCommand(long[] Ids) : ICommand<int>;
 
 /// <summary>
 /// 批量删除：从未发布的表头连同版本整表删除；已发布表单只删最新草稿版本（发布版本只能保留用于历史展示）。

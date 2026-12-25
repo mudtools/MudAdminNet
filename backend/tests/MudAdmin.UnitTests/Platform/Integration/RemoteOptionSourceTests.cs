@@ -4,6 +4,7 @@ using System.Net.Http;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Platform.Integration.RemoteOptions;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -95,9 +96,9 @@ public sealed class RemoteOptionSourceTests
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class StubFactory(HttpMessageHandler handler) : IOutboundHttpClient
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpClient CreateClient(string clientKey) => new(handler, disposeHandler: false);
     }
 
     private static RemoteOptionSourceOptions Options(string url,

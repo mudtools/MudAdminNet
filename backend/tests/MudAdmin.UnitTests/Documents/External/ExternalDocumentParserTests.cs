@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Parsing.External;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Documents.External;
@@ -243,9 +244,9 @@ public sealed class ExternalDocumentParserTests
             NullLogger<ExternalDocumentParser>.Instance, onUsage);
     }
 
-    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class StubFactory(HttpMessageHandler handler) : IOutboundHttpClient
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpClient CreateClient(string clientKey) => new(handler, disposeHandler: false);
     }
 
     /// <summary>桩处理器：<c>respond</c> 抛出的 <see cref="OperationCanceledException"/> 视为传输层取消。</summary>

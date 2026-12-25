@@ -11,28 +11,28 @@ using MudAdmin.SharedKernel.Security;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增角色（内置管理员标识符禁用 + 名称/权限字符唯一 + 菜单授权）</summary>
-public sealed record AddSysRoleCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysRoleCommand(SysRoleBo Body) : ICommand<object?>;
 
 /// <summary>修改角色基础信息（不含菜单与数据权限）</summary>
-public sealed record UpdateSysRoleCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysRoleCommand(SysRoleBo Body) : ICommand<object?>;
 
 /// <summary>
 /// 按域重建角色菜单授权（菜单部分，按域拆分）
 /// 只替换指定域关联；返回提交后的角色新版本号，供前端连续保存其他页签时回写。
 /// </summary>
-public sealed record UpdateSysRoleMenusCommand(SysRoleMenusBo Body) : ICommand<int>, ITransactionalCommand;
+public sealed record UpdateSysRoleMenusCommand(SysRoleMenusBo Body) : ICommand<int>;
 
 /// <summary>
 /// 修改角色数据权限（数据权限部分，按域拆分）
 /// 数据范围 + 自定义部门范围；返回提交后的角色新版本号。
 /// </summary>
-public sealed record UpdateSysRoleDataScopeCommand(SysRoleDataScopeBo Body) : ICommand<int>, ITransactionalCommand;
+public sealed record UpdateSysRoleDataScopeCommand(SysRoleDataScopeBo Body) : ICommand<int>;
 
 /// <summary>修改角色状态</summary>
-public sealed record ChangeSysRoleStatusCommand(SysRoleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record ChangeSysRoleStatusCommand(SysRoleBo Body) : ICommand<object?>;
 
 /// <summary>删除角色（已分配/内置角色禁止删除）</summary>
-public sealed record DeleteSysRoleCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysRoleCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>角色用例的公共守卫（内置角色保护 + 数据范围校验）</summary>
 internal static class SysRoleGuards
@@ -387,13 +387,13 @@ public sealed class ChangeSysRoleStatusCommandHandler(ISysRoleRepository reposit
 }
 
 /// <summary>取消授权用户</summary>
-public sealed record CancelSysUserAuthCommand(long UserId, long RoleId) : ICommand<object?>, ITransactionalCommand;
+public sealed record CancelSysUserAuthCommand(long UserId, long RoleId) : ICommand<object?>;
 
 /// <summary>批量取消授权用户</summary>
-public sealed record CancelAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>, ITransactionalCommand;
+public sealed record CancelAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>;
 
 /// <summary>批量选择用户授权</summary>
-public sealed record SelectAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>, ITransactionalCommand;
+public sealed record SelectAllSysUserAuthCommand(long RoleId, long[] UserIds) : ICommand<object?>;
 
 /// <summary>取消授权单个用户 Handler（源 deleteAuthUser：不允许修改当前用户角色 + 角色与目标用户数据范围校验）</summary>
 public sealed class CancelSysUserAuthCommandHandler(ISysRoleRepository roleRepository, ISysUserRepository userRepository,

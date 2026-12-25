@@ -105,7 +105,7 @@ public sealed partial class StartupDataSynchronizer(
         if (currentFreeSqlOptions.AutoSyncStructure)
         {
             // 自动建表为惰性触发，唯一索引必须先于实体首次访问安装。
-            fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+            fsql.CodeFirst.SyncStructure(fsql.ConfiguredTypes().ToArray());
         }
 
         // 既有业务唯一索引不依赖自动建表：表缺失时单条索引失败只记日志，不阻断启动与种子补种；
@@ -185,7 +185,7 @@ public sealed partial class StartupDataSynchronizer(
         try
         {
             // AI 资产表：AutoSyncStructure 关闭的部署仍需显式建表（安装向导的 Schema 步骤只覆盖
-            // FreeSqlEntityMappings.ConfiguredTypes，此处是启动期兜底）
+            // 实例映射快照 fsql.ConfiguredTypes()，此处是启动期兜底）
             fsql.CodeFirst.SyncStructure<SysAiPrompt>();
             fsql.CodeFirst.SyncStructure<SysAiPromptVersion>();
             fsql.CodeFirst.SyncStructure<SysAiAgent>();

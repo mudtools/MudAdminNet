@@ -10,15 +10,15 @@ namespace MudAdmin.Application.System;
 
 /// <summary>新增 MCP 服务；名称在事务内校验唯一。</summary>
 public sealed record AddSysAiMcpServerCommand(SysAiMcpServerBo Body)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>修改 MCP 服务；名称唯一并使用强 Version CAS。</summary>
 public sealed record UpdateSysAiMcpServerCommand(SysAiMcpServerBo Body)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>批量逻辑删除 MCP 服务；逐行 CAS，并拒绝仍被智能体版本引用的服务。</summary>
 public sealed record DeleteSysAiMcpServerCommand(long[] Ids, int[] Versions)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 public sealed class AddSysAiMcpServerCommandHandler(
     ISysAiMcpServerRepository repository,

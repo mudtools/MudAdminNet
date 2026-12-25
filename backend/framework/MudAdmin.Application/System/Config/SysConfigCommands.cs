@@ -8,19 +8,19 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增（body=SysConfigBo；新增后回填 sys_config 缓存 @CachePut）</summary>
-public sealed record AddSysConfigCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysConfigCommand(SysConfigBo Body) : ICommand<object?>;
 
 /// <summary>修改（body=SysConfigBo；@CachePut + 键变更时旧键失效）</summary>
-public sealed record UpdateSysConfigCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysConfigCommand(SysConfigBo Body) : ICommand<object?>;
 
 /// <summary>按键名修改（无 @Validated，允许局部字段）</summary>
-public sealed record UpdateConfigByKeyCommand(SysConfigBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateConfigByKeyCommand(SysConfigBo Body) : ICommand<object?>;
 
 /// <summary>删除（内置参数禁止删除，逐项失效缓存）</summary>
-public sealed record DeleteSysConfigCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysConfigCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>刷新参数缓存</summary>
-public sealed record RefreshConfigCacheCommand : ICommand<object?>, ITransactionalCommand;
+public sealed record RefreshConfigCacheCommand : ICommand<object?>;
 
 /// <summary>
 /// 新增 Handler：唯一键校验 → 聚合工厂（不变量在领域内）→ 仓储持久化 → 缓存回填。

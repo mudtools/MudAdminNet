@@ -7,13 +7,15 @@ using MudAdmin.Api.Contracts.RateLimiting;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Utils;
 
+using MudAdmin.Api.Contracts.Commands;
+
 namespace MudAdmin.Application.Auth;
 
 /// <summary>发送短信验证码（匿名 + 60 秒 1 次限流）</summary>
-public sealed record SendSmsCodeCommand(string? PhoneNumber) : ICommand<object?>;
+public sealed record SendSmsCodeCommand(string? PhoneNumber) : ICommand<object?>, INonTransactionalCommand;
 
 /// <summary>发送邮箱验证码（匿名 + 60 秒 1 次限流）</summary>
-public sealed record SendEmailCodeCommand(string? Email) : ICommand<object?>;
+public sealed record SendEmailCodeCommand(string? Email) : ICommand<object?>, INonTransactionalCommand;
 
 /// <summary>
 /// 验证码发送公共逻辑（源 CaptchaController.smsCode/emailCode）：

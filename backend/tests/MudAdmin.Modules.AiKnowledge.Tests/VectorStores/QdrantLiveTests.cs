@@ -3,6 +3,7 @@ using System.Net.Http;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
 
@@ -35,7 +36,7 @@ public sealed class QdrantLiveTests
                 QdrantEndpoint = endpoint,
                 QdrantApiKey = apiKey
             }),
-            new StubHttpClientFactory(endpoint));
+            new StubOutboundHttp(endpoint));
 
         var name = "mudadmin_it_" + Guid.NewGuid().ToString("N")[..10];
         try
@@ -88,9 +89,9 @@ public sealed class QdrantLiveTests
         }
     }
 
-    private sealed class StubHttpClientFactory(string baseUrl) : IHttpClientFactory
+    private sealed class StubOutboundHttp(string baseUrl) : IOutboundHttpClient
     {
-        public HttpClient CreateClient(string name)
+        public HttpClient CreateClient(string clientKey)
             => new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/") };
     }
 }

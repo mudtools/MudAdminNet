@@ -117,7 +117,7 @@ public sealed partial class InstallDatabaseProvisioner(IOptions<InstallOptions> 
     public async Task<string> SynchronizeSchemaAndQuartzAsync(DbSpec database, CancellationToken cancellationToken)
     {
         using var fsql = OpenInstallDatabase(database);
-        var types = FreeSqlEntityMappings.ConfiguredTypes.ToArray();
+        var types = fsql.ConfiguredTypes().ToArray();
         fsql.CodeFirst.SyncStructure(types);
         var quartzMessage = await InitializeQuartzSchemaAsync(database, cancellationToken);
         return $"数据表结构已同步（{types.Length} 个实体）{quartzMessage}";

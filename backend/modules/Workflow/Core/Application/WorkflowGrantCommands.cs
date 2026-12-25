@@ -8,11 +8,11 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>全量替换流程定义的发起授权（直接配置，不含继承）。</summary>
 public sealed record SaveFlowDefinitionGrantsCommand(long DefinitionId, SaveResourceGrantsBo Body)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<long>;
 
 /// <summary>全量替换流程分类的发起授权。</summary>
 public sealed record SaveFlowCategoryGrantsCommand(long CategoryId, SaveResourceGrantsBo Body)
-    : ICommand<long>, ITransactionalCommand;
+    : ICommand<long>;
 
 public sealed class SaveFlowDefinitionGrantsCommandHandler(
     IResourceGrantService grants,

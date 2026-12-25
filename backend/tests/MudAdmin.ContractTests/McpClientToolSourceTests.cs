@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.ContractTests;
@@ -18,11 +19,11 @@ namespace MudAdmin.ContractTests;
 /// </summary>
 public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClassFixture<McpApiHostFactory>
 {
-    private sealed class StubFactory(HttpClient client) : IHttpClientFactory
+    private sealed class StubFactory(HttpClient client) : IOutboundHttpClient
     {
         public HttpClient Client { get; set; } = client;
 
-        public HttpClient CreateClient(string name) => Client;
+        public HttpClient CreateClient(string clientKey) => Client;
     }
 
     private sealed class StubDirectory : IAiMcpServerDirectory

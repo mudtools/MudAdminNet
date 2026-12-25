@@ -369,9 +369,9 @@ public class DependencyTests
     [Fact]
     public void 所有领域实体必须显式配置映射()
     {
-        _ = MappedFreeSql.Value;
+        var fsql = MappedFreeSql.Value;
 
-        var configured = FreeSqlEntityMappings.ConfiguredTypes.ToHashSet();
+        var configured = fsql.ConfiguredTypes().ToHashSet();
 
         var domainEntities = DomainEntitiesAndEvents()
             .Where(t => t is { IsClass: true, IsAbstract: false })
@@ -393,7 +393,7 @@ public class DependencyTests
     {
         var fsql = MappedFreeSql.Value;
 
-        foreach (var type in FreeSqlEntityMappings.ConfiguredTypes)
+        foreach (var type in fsql.ConfiguredTypes())
         {
             var table = fsql.CodeFirst.GetTableByEntity(type);
             Assert.NotNull(table);
@@ -404,7 +404,11 @@ public class DependencyTests
             {
                 Assert.False(string.IsNullOrWhiteSpace(column.Attribute.Name),
                     $"{type.Name}.{column.CsName}: 列名未声明");
-                Assert.Matches("^[a-z][a-z0-9_]*$", column.Attribute.Name);
+                if (column.Attribute.Name is null ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(column.Attribute.Name, "^[a-z][a-z0-9_]*$"))
+                {
+                    Assert.Fail($"{type.Name}.{column.CsName}: 列名必须显式声明为小写蛇形，实际 \"{column.Attribute.Name}\"");
+                }
             }
         }
     }
@@ -434,6 +438,37 @@ public class DependencyTests
     }
 
     /// <summary>
+    /// 实例隔离门禁：两个独立 IFreeSql 各自完成同一套映射装配，登记表互不影响；
+    /// 一侧追加的实体在另一侧不可见，且同表名可在各自实例下重复声明而不触发全局冲突。
+    /// </summary>
+    [Fact]
+    public void 两独立FreeSql实例映射注册互不污染()
+    {
+        using var first = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, "Data Source=:memory:")
+            .Build();
+        using var second = new FreeSqlBuilder()
+            .UseConnectionString(DataType.Sqlite, "Data Source=:memory:")
+            .Build();
+
+        first.ConfigureCoreEntityMappings();
+        second.ConfigureCoreEntityMappings();
+
+        Assert.Contains(typeof(SysUser), first.ConfiguredTypes());
+        Assert.Contains(typeof(SysUser), second.ConfiguredTypes());
+
+        // 一侧登记金丝雀：另一侧快照不变；随后另一侧以同表名声明同名实体也不应触发重复门禁
+        FreeSqlEntityMappings.Map<MappingCanaryEntity>(first, "mapping_canary_isolated", [], a =>
+            a.Property(entity => entity.Id).Name("id").IsPrimary(true).IsIdentity(false));
+        Assert.DoesNotContain(typeof(MappingCanaryEntity), second.ConfiguredTypes());
+
+        FreeSqlEntityMappings.Map<MappingCanaryEntity>(second, "mapping_canary_isolated", [], a =>
+            a.Property(entity => entity.Id).Name("id").IsPrimary(true).IsIdentity(false));
+        Assert.Contains(typeof(MappingCanaryEntity), first.ConfiguredTypes());
+        Assert.Contains(typeof(MappingCanaryEntity), second.ConfiguredTypes());
+    }
+
+    /// <summary>
     /// 系统映射按领域拆为 5 个贡献者；SysUserDevice 只保留一处定义，
     /// 列长与设备推送校验口径一致（100/50/50/50/2000）。
     /// </summary>
@@ -456,7 +491,7 @@ public class DependencyTests
             ((FreeSqlEntityMappingsContributor)Activator.CreateInstance(contributor)!).Configure(fsql);
         }
 
-        Assert.Single(FreeSqlEntityMappings.ConfiguredTypes, type => type == typeof(SysUserDevice));
+        Assert.Single(fsql.ConfiguredTypes(), type => type == typeof(SysUserDevice));
         var device = fsql.CodeFirst.GetTableByEntity(typeof(SysUserDevice));
         Assert.NotNull(device);
         var columns = device!.Columns.Values.ToDictionary(column => column.CsName, StringComparer.Ordinal);
@@ -481,9 +516,9 @@ public class DependencyTests
     [Fact]
     public void 映射忽略属性必须有效()
     {
-        _ = MappedFreeSql.Value;
+        var fsql = MappedFreeSql.Value;
 
-        foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
+        foreach (var (type, ignored) in fsql.IgnoredProperties())
         {
             foreach (var name in ignored)
             {
@@ -501,9 +536,9 @@ public class DependencyTests
     [Fact]
     public void 映射类型的计算属性必须显式忽略()
     {
-        _ = MappedFreeSql.Value;
+        var fsql = MappedFreeSql.Value;
 
-        foreach (var (type, ignored) in FreeSqlEntityMappings.IgnoredProperties)
+        foreach (var (type, ignored) in fsql.IgnoredProperties())
         {
             var computed = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(p => p.CanRead && !p.CanWrite)

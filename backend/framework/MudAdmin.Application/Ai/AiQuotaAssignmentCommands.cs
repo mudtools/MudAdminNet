@@ -10,18 +10,18 @@ namespace MudAdmin.Application.Ai;
 
 /// <summary>新增额度绑定（POST /ai/quota）</summary>
 public sealed record CreateAiQuotaAssignmentCommand(AiQuotaAssignmentBo Body)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>修改额度绑定（PUT /ai/quota；只允许换策略）</summary>
 public sealed record UpdateAiQuotaAssignmentCommand(AiQuotaAssignmentUpdateBo Body)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>批量绑定（POST /ai/quota/batch；多主体一次下发）</summary>
 public sealed record BatchAiQuotaAssignmentCommand(AiQuotaAssignmentBatchBo Body)
-    : ICommand<AiQuotaBatchResultVo>, ITransactionalCommand;
+    : ICommand<AiQuotaBatchResultVo>;
 
 /// <summary>批量解绑（DELETE /ai/quota/{ids}）</summary>
-public sealed record DeleteAiQuotaAssignmentCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteAiQuotaAssignmentCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>新增绑定 Handler：策略存在、主体存在且启用、模型为对话模型、同主体同模型唯一。</summary>
 public sealed class CreateAiQuotaAssignmentCommandHandler(

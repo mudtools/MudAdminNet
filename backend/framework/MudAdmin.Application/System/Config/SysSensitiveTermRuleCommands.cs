@@ -7,10 +7,10 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增业务敏感词规则（术语/别名唯一 + 交叉冲突校验）</summary>
-public sealed record AddSysSensitiveTermRuleCommand(SysSensitiveTermRuleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysSensitiveTermRuleCommand(SysSensitiveTermRuleBo Body) : ICommand<object?>;
 
 /// <summary>修改业务敏感词规则（唯一 + 交叉冲突 + 强 CAS）</summary>
-public sealed record UpdateSysSensitiveTermRuleCommand(SysSensitiveTermRuleBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysSensitiveTermRuleCommand(SysSensitiveTermRuleBo Body) : ICommand<object?>;
 
 /// <summary>新增规则 Handler：领域归一化 → 唯一/交叉冲突 → 持久化。</summary>
 public sealed class AddSysSensitiveTermRuleCommandHandler(ISysSensitiveTermRuleRepository repository)

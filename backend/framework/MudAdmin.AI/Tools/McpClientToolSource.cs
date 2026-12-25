@@ -10,6 +10,7 @@ using ModelContextProtocol.Protocol;
 using MudAdmin.AI.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI;
@@ -25,12 +26,10 @@ public interface IMcpClientToolSource
 
 public sealed partial class McpClientToolSource(
     IServiceScopeFactory scopeFactory,
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     ILoggerFactory loggerFactory,
     IOptionsMonitor<AiOptions> options) : IMcpClientToolSource, IAsyncDisposable
 {
-    public const string HttpClientName = "mcp-client";
-
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<McpClientToolSource>();
@@ -176,7 +175,7 @@ public sealed partial class McpClientToolSource(
             }
         }
 
-        var httpClient = httpClientFactory.CreateClient(HttpClientName);
+        var httpClient = outboundHttp.CreateClient(OutboundClientKeys.McpClient);
         var transport = CreateTransport(server, httpClient);
 
         var client = await McpClient.CreateAsync(transport, new McpClientOptions

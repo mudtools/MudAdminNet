@@ -7,33 +7,33 @@ using MudAdmin.Api.Contracts.Persistence;
 namespace MudAdmin.UnitTests.Persistence.UnitOfWork;
 
 /// <summary>
-/// 事务管道：只有实现 ITransactionalCommand 的 Command 才开启事务；异常回滚，Query/非事务命令直通。
+/// 事务管道：所有 ICommand 默认开启事务，仅 INonTransactionalCommand 退出；
+/// 补偿为独立外层行为，回滚完成后执行、失败不掩盖原始异常。
 /// </summary>
 public class TransactionPipelineBehaviorTests
 {
-    private sealed record SampleCommand(int Value) : ICommand<int>, ITransactionalCommand;
+    private sealed record SampleCommand(int Value) : ICommand<int>;
 
-    private sealed record NonTransactionalCommand(int Value) : ICommand<int>;
+    private sealed record NonTransactionalCommand(int Value) : ICommand<int>, INonTransactionalCommand;
 
     private sealed record SampleQuery(int Value) : IQuery<int>;
 
-    private sealed record CompensatingCommand(int Value) : ICommand<int>, ITransactionalCommand,
-        ICompensatingCommand
+    private sealed record CompensatingCommand(int Value) : ICommand<int>, ICompensatingCommand
     {
-        private Func<Task>? _compensation;
+        private Func<CancellationToken, Task>? _compensation;
 
-        public void SetCompensation(Func<Task> compensation) => _compensation = compensation;
+        public void SetCompensation(Func<CancellationToken, Task> compensation) => _compensation = compensation;
 
         public Task CompensateAsync(CancellationToken ct = default)
         {
             var compensation = _compensation;
             _compensation = null;
-            return compensation is null ? Task.CompletedTask : compensation();
+            return compensation is null ? Task.CompletedTask : compensation(ct);
         }
     }
 
     [Fact]
-    public async Task 事务性命令应开启并提交()
+    public async Task 默认命令应开启并提交()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
@@ -48,7 +48,7 @@ public class TransactionPipelineBehaviorTests
     }
 
     [Fact]
-    public async Task 事务性命令异常应回滚并原样抛出()
+    public async Task 默认命令异常应回滚并原样抛出()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var behavior = new TransactionPipelineBehavior<SampleCommand, int>(unitOfWork);
@@ -80,29 +80,7 @@ public class TransactionPipelineBehaviorTests
     }
 
     [Fact]
-    public async Task 事务命令回滚后应执行登记的补偿且不掩盖原始异常()
-    {
-        var unitOfWork = Substitute.For<IUnitOfWork>();
-        var behavior = new TransactionPipelineBehavior<CompensatingCommand, int>(unitOfWork);
-        var command = new CompensatingCommand(1);
-        var compensated = false;
-        command.SetCompensation(() =>
-        {
-            compensated = true;
-            return Task.CompletedTask;
-        });
-
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            behavior.Handle(command, (_, _) => throw new InvalidOperationException("boom"),
-                CancellationToken.None).AsTask());
-
-        Assert.Equal("boom", exception.Message);
-        await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());
-        Assert.True(compensated);
-    }
-
-    [Fact]
-    public async Task 查询与非事务命令不应开启事务()
+    public async Task 显式退出事务的命令与查询不应开启事务()
     {
         var unitOfWork = Substitute.For<IUnitOfWork>();
         var queryBehavior = new TransactionPipelineBehavior<SampleQuery, int>(unitOfWork);
@@ -113,5 +91,75 @@ public class TransactionPipelineBehaviorTests
             CancellationToken.None);
 
         await unitOfWork.DidNotReceive().BeginAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 补偿行为应在回滚之后执行且使用None令牌()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var calls = new List<string>();
+        unitOfWork.RollbackAsync(Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                calls.Add("rollback");
+                return Task.CompletedTask;
+            });
+
+        var transaction = new TransactionPipelineBehavior<CompensatingCommand, int>(unitOfWork);
+        var compensation = new CompensationBehavior<CompensatingCommand, int>();
+        var command = new CompensatingCommand(1);
+        var compensationTokens = new List<CancellationToken>();
+        command.SetCompensation(ct =>
+        {
+            calls.Add("compensate");
+            compensationTokens.Add(ct);
+            return Task.CompletedTask;
+        });
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            compensation.Handle(command, (request, ct) => transaction.Handle(request,
+                (_, _) => throw new InvalidOperationException("boom"), ct), CancellationToken.None).AsTask());
+
+        Assert.Equal("boom", exception.Message);
+        Assert.Equal(["rollback", "compensate"], calls);
+        var token = Assert.Single(compensationTokens);
+        Assert.Equal(CancellationToken.None, token);
+    }
+
+    [Fact]
+    public async Task 补偿失败不应掩盖原始业务异常()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var transaction = new TransactionPipelineBehavior<CompensatingCommand, int>(unitOfWork);
+        var compensation = new CompensationBehavior<CompensatingCommand, int>();
+        var command = new CompensatingCommand(1);
+        command.SetCompensation(_ => throw new InvalidOperationException("compensation boom"));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            compensation.Handle(command, (request, ct) => transaction.Handle(request,
+                (_, _) => throw new InvalidOperationException("boom"), ct), CancellationToken.None).AsTask());
+
+        Assert.Equal("boom", exception.Message);
+    }
+
+    [Fact]
+    public async Task 成功路径不应触发补偿()
+    {
+        var unitOfWork = Substitute.For<IUnitOfWork>();
+        var transaction = new TransactionPipelineBehavior<CompensatingCommand, int>(unitOfWork);
+        var compensation = new CompensationBehavior<CompensatingCommand, int>();
+        var command = new CompensatingCommand(1);
+        var compensated = false;
+        command.SetCompensation(_ =>
+        {
+            compensated = true;
+            return Task.CompletedTask;
+        });
+
+        await compensation.Handle(command, (request, ct) => transaction.Handle(request,
+            (_, _) => ValueTask.FromResult(1), ct), CancellationToken.None);
+
+        Assert.False(compensated);
+        await unitOfWork.Received(1).CommitAsync(Arg.Any<CancellationToken>());
     }
 }

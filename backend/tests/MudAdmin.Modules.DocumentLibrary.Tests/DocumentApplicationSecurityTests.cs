@@ -121,7 +121,9 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var unitOfWork = Substitute.For<IUnitOfWork>();
         unitOfWork.CommitAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("commit failed")));
-        var behavior = new TransactionPipelineBehavior<UploadDocumentCommand, long>(unitOfWork);
+        // 与生产装配一致：补偿行为在事务行为外层，回滚完成后才执行补偿。
+        var transaction = new TransactionPipelineBehavior<UploadDocumentCommand, long>(unitOfWork);
+        var behavior = new CompensationBehavior<UploadDocumentCommand, long>();
         var command = new UploadDocumentCommand("合同.txt", null, "text/plain", 5,
             new MemoryStream("hello"u8.ToArray()), 1, []);
         using var content = (MemoryStream)command.Content;
@@ -133,7 +135,9 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         });
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await behavior.Handle(command,
-            (_, _) => ValueTask.FromResult(100L), CancellationToken.None));
+            (message, cancellationToken) => transaction.Handle(message,
+                (_, _) => ValueTask.FromResult(100L), cancellationToken),
+            CancellationToken.None));
 
         Assert.Equal(1, compensations);
         await unitOfWork.Received(1).RollbackAsync(Arg.Any<CancellationToken>());

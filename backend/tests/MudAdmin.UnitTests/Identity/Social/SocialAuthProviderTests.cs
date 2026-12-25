@@ -8,6 +8,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Identity.Social;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 
 using MudAdmin.UnitTests.Testing;
@@ -52,9 +53,9 @@ public class SocialAuthProviderTests
         }
     }
 
-    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IOutboundHttpClient
     {
-        public HttpClient CreateClient(string name) => new(handler);
+        public HttpClient CreateClient(string clientKey) => new(handler);
     }
 
     private static HttpResponseMessage Json(string body) =>

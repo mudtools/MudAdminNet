@@ -1,14 +1,16 @@
 using Microsoft.Extensions.Logging;
 
+using Mediator;
+
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Persistence;
 
 namespace MudAdmin.Application.Behaviors;
 
 /// <summary>
-/// 事务管道，仅对实现了 <see cref="ITransactionalCommand"/> 的 Command 生效；事务边界由 IUnitOfWork 端口表达，
-/// Handler 不感知事务。提交成功后由工作单元派发聚合领域事件。
-/// 顺序（用例级）：Validation → Transaction → Handler；请求级限流/鉴权/操作日志在中间件管道。
+/// 事务管道：所有 <c>ICommand</c> 默认开启数据库事务，仅显式实现 <see cref="INonTransactionalCommand"/>
+/// 的命令跳过；事务边界由 IUnitOfWork 端口表达，Handler 不感知事务。提交成功后由工作单元派发聚合领域事件。
+/// 顺序（用例级）：Validation → Compensation → Transaction → Handler；请求级限流/鉴权/操作日志在中间件管道。
 /// </summary>
 public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
     IUnitOfWork unitOfWork,
@@ -17,7 +19,7 @@ public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
     where TRequest : IMessage
 {
     private static readonly bool IsTransactional =
-        typeof(ITransactionalCommand).IsAssignableFrom(typeof(TRequest));
+        IsCommand(typeof(TRequest)) && !typeof(INonTransactionalCommand).IsAssignableFrom(typeof(TRequest));
 
     public async ValueTask<TResponse> Handle(TRequest message, MessageHandlerDelegate<TRequest, TResponse> next,
         CancellationToken cancellationToken)
@@ -48,30 +50,19 @@ public sealed partial class TransactionPipelineBehavior<TRequest, TResponse>(
                     Log.RollbackFailed(logger, rollbackException, typeof(TRequest).FullName ?? "未知命令");
                 }
             }
-            if (message is ICompensatingCommand compensatingCommand)
-            {
-                try
-                {
-                    await compensatingCommand.CompensateAsync(CancellationToken.None);
-                }
-                catch (Exception compensationException)
-                {
-                    if (logger is not null)
-                    {
-                        Log.CompensationFailed(logger, compensationException, typeof(TRequest).FullName ?? "未知命令");
-                    }
-                }
-            }
+
             throw;
         }
     }
+
+    /// <summary>仅命令走默认事务；查询与其他请求直通（Mediated 3 中命令与查询同为 IRequest）</summary>
+    private static bool IsCommand(Type requestType)
+        => requestType.GetInterfaces().Any(interfaceType =>
+            interfaceType.IsGenericType && interfaceType.GetGenericTypeDefinition() == typeof(ICommand<>));
 
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "事务命令 {CommandType} 回滚失败（已忽略，保留原始异常）")]
         public static partial void RollbackFailed(ILogger logger, Exception exception, string commandType);
-
-        [LoggerMessage(Level = LogLevel.Error, Message = "事务命令 {CommandType} 失败后的副作用补偿也失败")]
-        public static partial void CompensationFailed(ILogger logger, Exception exception, string commandType);
     }
 }

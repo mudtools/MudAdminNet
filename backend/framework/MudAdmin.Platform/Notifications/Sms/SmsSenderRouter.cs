@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Notifications;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Platform.Notifications.Sms;
@@ -13,12 +14,9 @@ namespace MudAdmin.Platform.Notifications.Sms;
 /// </summary>
 public sealed class SmsSenderRouter(
     IOptionsMonitor<SmsOptions> options,
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     LoggingSmsSender loggingSender) : ISmsSender
 {
-    /// <summary>命名 HttpClient（超时/连接池统一管理）</summary>
-    public const string HttpClientName = "sms";
-
     /// <summary>厂商标识：日志</summary>
     public const string LoggingProvider = "logging";
 
@@ -44,7 +42,7 @@ public sealed class SmsSenderRouter(
 
         if (string.Equals(provider, AliyunProvider, StringComparison.OrdinalIgnoreCase))
         {
-            var sender = new AliyunSmsSender(httpClientFactory.CreateClient(HttpClientName), config);
+            var sender = new AliyunSmsSender(outboundHttp.CreateClient(OutboundClientKeys.Sms), config);
             return sender.SendCodeAsync(phoneNumber, templateId, code, ct);
         }
 

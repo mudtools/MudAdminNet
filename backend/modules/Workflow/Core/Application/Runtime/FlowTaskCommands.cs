@@ -12,7 +12,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 
 /// <summary>办理任务（通过/退回/任意跳转）</summary>
 public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body, int? ExpectedVersion = null,
-    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
+    string? IdempotencyKey = null) : ICommand<bool>;
 
 /// <summary>
 /// 办理任务 Handler：保留业务表单路径；在线表单节点必须走 <c>execute/handle</c>，
@@ -66,7 +66,7 @@ public sealed class CompleteFlowTaskCommandValidator
 
 /// <summary>任务协作操作</summary>
 public sealed record FlowTaskOperationCommand(string Operation, FlowTaskOperationBo Body,
-    int? ExpectedVersion = null, string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
+    int? ExpectedVersion = null, string? IdempotencyKey = null) : ICommand<bool>;
 
 /// <summary>任务协作操作 Handler（路由 taskOperation/{taskOperation}）</summary>
 public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
@@ -131,7 +131,7 @@ public sealed class FlowTaskOperationCommandHandler(WorkflowEngine engine, FlowT
 
 /// <summary>驳回到申请人</summary>
 public sealed record BackProcessCommand(FlowBackProcessBo Body, int? ExpectedVersion = null,
-    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
+    string? IdempotencyKey = null) : ICommand<bool>;
 
 /// <summary>驳回到申请人 Handler</summary>
 public sealed class BackProcessCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)
@@ -152,7 +152,7 @@ public sealed class BackProcessCommandHandler(WorkflowEngine engine, FlowTaskWri
 
 /// <summary>批量改派</summary>
 public sealed record UpdateTaskAssigneeCommand(IReadOnlyList<long> TaskIdList, string UserId)
-    : ICommand<bool>, ITransactionalCommand;
+    : ICommand<bool>;
 
 /// <summary>批量改派 Handler</summary>
 public sealed class UpdateTaskAssigneeCommandHandler(WorkflowEngine engine)
@@ -169,7 +169,7 @@ public sealed class UpdateTaskAssigneeCommandHandler(WorkflowEngine engine)
 }
 
 /// <summary>催办</summary>
-public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>, ITransactionalCommand;
+public sealed record UrgeFlowTaskCommand(FlowUrgeTaskBo Body) : ICommand<int>;
 
 /// <summary>催办 Handler（经站内消息端口发布，落库 + 跨节点推送）</summary>
 public sealed class UrgeFlowTaskCommandHandler(WorkflowUrgeService urgeService)
@@ -196,7 +196,7 @@ public sealed class UrgeFlowTaskCommandHandler(WorkflowUrgeService urgeService)
 /// 拿回（源 warm-flow TaskServiceImpl.revoke；本端新增端点 POST /workflow/task/takeBack）：
 /// 按已办历史任务 id 撤回自己刚办结的任务，流程回到该节点重新待办。
 /// </summary>
-public sealed record TakeBackFlowTaskCommand(FlowTakeBackBo Body) : ICommand<bool>, ITransactionalCommand;
+public sealed record TakeBackFlowTaskCommand(FlowTakeBackBo Body) : ICommand<bool>;
 
 /// <summary>拿回 Handler：按历史任务 id 撤回，位置权限与"后续是否已办理"由引擎判定</summary>
 public sealed class TakeBackFlowTaskCommandHandler(WorkflowEngine engine)
@@ -211,7 +211,7 @@ public sealed class TakeBackFlowTaskCommandHandler(WorkflowEngine engine)
 
 /// <summary>候选任务认领（本端新增端点 POST /workflow/task/claimTask/{taskId}）：仅无人可审的候选池待办可认领</summary>
 public sealed record ClaimFlowTaskCommand(long TaskId, int? ExpectedVersion = null,
-    string? IdempotencyKey = null) : ICommand<bool>, ITransactionalCommand;
+    string? IdempotencyKey = null) : ICommand<bool>;
 
 /// <summary>候选任务认领 Handler</summary>
 public sealed class ClaimFlowTaskCommandHandler(WorkflowEngine engine, FlowTaskWriteCoordinator writes)

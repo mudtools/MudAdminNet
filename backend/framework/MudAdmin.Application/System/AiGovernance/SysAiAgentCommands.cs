@@ -12,38 +12,38 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增智能体资产（草稿通过独立命令保存）。</summary>
-public sealed record AddSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>;
 
 /// <summary>修改智能体展示信息与启停状态（强 Version CAS）。</summary>
-public sealed record UpdateSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>;
 
 /// <summary>逻辑删除智能体；内置不可删，存在 Draft/Published 版本时拒绝。</summary>
 public sealed record DeleteSysAiAgentCommand(long[] Ids, int[] Versions)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>新增智能体并保存首个草稿。</summary>
 public sealed record CreateSysAiAgentDraftCommand(SysAiAgentDraftBo Body)
-    : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
+    : ICommand<SysAiAgentDraftResult>;
 
 /// <summary>修改现有智能体及其草稿。</summary>
 public sealed record UpdateSysAiAgentDraftCommand(SysAiAgentDraftBo Body)
-    : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
+    : ICommand<SysAiAgentDraftResult>;
 
 /// <summary>冻结提示词与配置并发布草稿；同事务归档旧已发布版本。</summary>
 public sealed record PublishSysAiAgentCommand(long AgentId, long AgentVersionId, int Version)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>从历史已发布/归档版本创建新草稿，不改变当前已发布版本。</summary>
 public sealed record RollbackSysAiAgentCommand(long AgentId, long SourceVersionId, int AgentVersion)
-    : ICommand<SysAiAgentDraftResult>, ITransactionalCommand;
+    : ICommand<SysAiAgentDraftResult>;
 
 /// <summary>显式归档当前已发布版本；归档后助手入口不可用。</summary>
 public sealed record ArchiveSysAiAgentCommand(long AgentId, long AgentVersionId, int Version)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>丢弃草稿；父智能体与草稿双 CAS，并同事务清理知识与 MCP 引用。</summary>
 public sealed record DiscardSysAiAgentDraftCommand(long AgentId, long AgentVersionId, int Version)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 public sealed class AddSysAiAgentCommandHandler(ISysAiAgentRepository repository)
     : ICommandHandler<AddSysAiAgentCommand, object?>

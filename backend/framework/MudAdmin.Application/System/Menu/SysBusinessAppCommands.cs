@@ -9,23 +9,23 @@ using MudAdmin.SharedKernel.Exceptions;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增业务应用（编码永久唯一；允许草稿阶段暂不配置可见范围）。</summary>
-public sealed record AddSysBusinessAppCommand(SysBusinessAppBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysBusinessAppCommand(SysBusinessAppBo Body) : ICommand<object?>;
 
 /// <summary>修改业务应用（编码不可修改；可见范围随聚合同批替换）。</summary>
-public sealed record UpdateSysBusinessAppCommand(SysBusinessAppBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysBusinessAppCommand(SysBusinessAppBo Body) : ICommand<object?>;
 
 /// <summary>替换业务应用菜单归属（完整目标集合，未包含的旧菜单自动解除归属）。</summary>
 public sealed record UpdateSysBusinessAppMenusCommand(long Id, SysBusinessAppMenusBo Body)
-    : ICommand<object?>, ITransactionalCommand;
+    : ICommand<object?>;
 
 /// <summary>发布业务应用（要求至少一个正常业务菜单和一个可见范围）。</summary>
-public sealed record PublishSysBusinessAppCommand(long Id, int? Version) : ICommand<object?>, ITransactionalCommand;
+public sealed record PublishSysBusinessAppCommand(long Id, int? Version) : ICommand<object?>;
 
 /// <summary>下架业务应用（立即从目录、路由和深链移除）。</summary>
-public sealed record OfflineSysBusinessAppCommand(long Id, int? Version) : ICommand<object?>, ITransactionalCommand;
+public sealed record OfflineSysBusinessAppCommand(long Id, int? Version) : ICommand<object?>;
 
 /// <summary>删除业务应用（仅未发布或已下架且无关联菜单的应用）。</summary>
-public sealed record DeleteSysBusinessAppCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysBusinessAppCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>新增业务应用 Handler：编码唯一 → 统一装配聚合与可见范围。</summary>
 public sealed class AddSysBusinessAppCommandHandler(

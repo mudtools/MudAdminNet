@@ -16,8 +16,4 @@
     <ProjectReference Include="..\..\..\framework\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Http" />
-  </ItemGroup>
-
 </Project>

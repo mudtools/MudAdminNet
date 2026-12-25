@@ -10,13 +10,13 @@ using MudAdmin.Domain.System;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增公告</summary>
-public sealed record AddSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record AddSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>;
 
 /// <summary>修改公告</summary>
-public sealed record UpdateSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>, ITransactionalCommand;
+public sealed record UpdateSysNoticeCommand(SysNoticeBo Body) : ICommand<object?>;
 
 /// <summary>删除公告</summary>
-public sealed record DeleteSysNoticeCommand(long[] Ids) : ICommand<object?>, ITransactionalCommand;
+public sealed record DeleteSysNoticeCommand(long[] Ids) : ICommand<object?>;
 
 /// <summary>
 /// 新增公告 Handler：保存公告后向在线用户广播公告摘要（

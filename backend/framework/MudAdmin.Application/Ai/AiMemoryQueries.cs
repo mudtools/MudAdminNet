@@ -12,13 +12,13 @@ public sealed record GetAiMemoryPageQuery(int PageNum, int PageSize, string? Mem
 public sealed record GetAiMemoryQuotaQuery : IQuery<AiMemoryQuotaVo>;
 
 /// <summary>新增记忆（POST /ai/memory）；返回主键与是否合并到既有记忆。</summary>
-public sealed record CreateAiMemoryCommand(AiMemoryCreateRequest Request) : ICommand<AiMemorySaveResult>;
+public sealed record CreateAiMemoryCommand(AiMemoryCreateRequest Request) : ICommand<AiMemorySaveResult>, INonTransactionalCommand;
 
 /// <summary>更正记忆（PUT /ai/memory/{id}）</summary>
-public sealed record UpdateAiMemoryCommand(long Id, AiMemoryUpdateRequest Request) : ICommand<bool>;
+public sealed record UpdateAiMemoryCommand(long Id, AiMemoryUpdateRequest Request) : ICommand<bool>, INonTransactionalCommand;
 
 /// <summary>遗忘记忆（DELETE /ai/memory/{id}）</summary>
 public sealed record DeleteAiMemoryCommand(long Id) : ICommand<bool>;
 
 /// <summary>批量遗忘记忆（DELETE /ai/memory/batch）；返回实际删除条数。</summary>
-public sealed record DeleteAiMemoriesCommand(IReadOnlyList<long> Ids) : ICommand<int>, ITransactionalCommand;
+public sealed record DeleteAiMemoriesCommand(IReadOnlyList<long> Ids) : ICommand<int>;

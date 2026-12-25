@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
@@ -13,12 +14,12 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 /// </summary>
 public sealed class AiMemoryVectorStore(
     IOptions<AiVectorStoreOptions> options,
-    IHttpClientFactory httpClientFactory) : IAiMemoryVectorStore
+    IOutboundHttpClient outboundHttp) : IAiMemoryVectorStore
 {
     private readonly IAiMemoryVectorStore _inner = options.Value.Provider switch
     {
         AiVectorStoreOptions.PgVector => new PgVectorMemoryStore(options),
-        AiVectorStoreOptions.Qdrant => new QdrantMemoryStore(options, httpClientFactory),
+        AiVectorStoreOptions.Qdrant => new QdrantMemoryStore(options, outboundHttp),
         _ => new BuiltInMemoryStore()
     };
 

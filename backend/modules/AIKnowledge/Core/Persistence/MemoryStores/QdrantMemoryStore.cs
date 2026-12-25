@@ -1,10 +1,10 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
@@ -12,21 +12,24 @@ namespace MudAdmin.Modules.AiKnowledge.Persistence;
 /// <summary>Qdrant 记忆向量后端：UUID 点 ID + payload 归属过滤。</summary>
 internal sealed class QdrantMemoryStore(
     IOptions<AiVectorStoreOptions> options,
-    IHttpClientFactory httpClientFactory) : IAiMemoryVectorStore
+    IOutboundHttpClient outboundHttp) : IAiMemoryVectorStore
 {
     public string Provider => AiVectorStoreOptions.Qdrant;
 
     public async Task EnsureCollectionAsync(int dimension, CancellationToken ct = default)
     {
-        var client = QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value);
+        var client = QdrantVectorHttpClient.CreateClient(outboundHttp);
         var collection = CollectionName();
-        using var response = await client.GetAsync(QdrantVectorHttpClient.CollectionUri(collection), ct);
+        var collectionUri = QdrantVectorHttpClient.CollectionUri(options.Value, collection);
+        using var response = await client.SendAsync(
+            QdrantVectorHttpClient.CreateRequest(options.Value, HttpMethod.Get, collectionUri), ct);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            using var created = await client.PutAsJsonAsync(QdrantVectorHttpClient.CollectionUri(collection), new
-            {
-                vectors = new { size = dimension, distance = "Cosine" }
-            }, ct);
+            using var created = await QdrantVectorHttpClient.SendJsonAsync(client, options.Value,
+                HttpMethod.Put, collectionUri, new
+                {
+                    vectors = new { size = dimension, distance = "Cosine" }
+                }, ct);
             QdrantVectorHttpClient.EnsureSuccess(created, "创建记忆向量集合失败");
             return;
         }
@@ -63,10 +66,10 @@ internal sealed class QdrantMemoryStore(
                 agent_id = record.AgentId
             }
         }).ToArray();
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PutAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(collection)}/points?wait=true", UriKind.Relative),
-                new { points }, ct);
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Put,
+            QdrantVectorHttpClient.PointUri(options.Value, collection, "points?wait=true"),
+            new { points }, ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "写入记忆向量失败");
     }
 
@@ -78,11 +81,10 @@ internal sealed class QdrantMemoryStore(
         }
 
         var points = pointIds.Select(AiVectorCodec.ToStableUuid).ToArray();
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PostAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(CollectionName())}/points/delete?wait=true",
-                    UriKind.Relative),
-                new { points }, ct);
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Post,
+            QdrantVectorHttpClient.PointUri(options.Value, CollectionName(), "points/delete?wait=true"),
+            new { points }, ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "删除记忆向量失败");
     }
 
@@ -112,11 +114,11 @@ internal sealed class QdrantMemoryStore(
             };
         }
 
-        using var response = await QdrantVectorHttpClient.CreateClient(httpClientFactory, options.Value)
-            .PostAsJsonAsync(
-                new Uri($"{QdrantVectorHttpClient.CollectionUri(CollectionName())}/points/search", UriKind.Relative),
-                new { vector = query.ToArray(), filter = payload, limit = Math.Clamp(topK, 1, 100), with_payload = true },
-                ct);
+        using var response = await QdrantVectorHttpClient.SendJsonAsync(
+            QdrantVectorHttpClient.CreateClient(outboundHttp), options.Value, HttpMethod.Post,
+            QdrantVectorHttpClient.PointUri(options.Value, CollectionName(), "points/search"),
+            new { vector = query.ToArray(), filter = payload, limit = Math.Clamp(topK, 1, 100), with_payload = true },
+            ct);
         QdrantVectorHttpClient.EnsureSuccess(response, "检索记忆向量失败");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);

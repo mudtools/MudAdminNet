@@ -7,6 +7,7 @@ using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Security;
 
 namespace MudAdmin.Modules.Workflow.Application;
@@ -17,7 +18,7 @@ namespace MudAdmin.Modules.Workflow.Application;
 /// 任一动作失败即抛错（fail-fast），由外层事务整体回滚。
 /// </summary>
 public sealed partial class WorkflowAutomationExecutor(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     IMessageService messages,
     IWorkflowIntegrationRepository integrationRepository,
     WorkflowConnectorExecutor connectors,
@@ -64,8 +65,8 @@ public sealed partial class WorkflowAutomationExecutor(
         WorkflowOutboundHttpPolicy.EnsureNoUserInfo(uri);
         await EnsurePublicAddressAsync(uri);
 
-        // 命名客户端在模块装配时禁用自动重定向，避免公开地址跳转到内网
-        var client = httpClientFactory.CreateClient(WorkflowModule.AutomationHttpClient);
+        // 统一出站客户端已禁自动重定向，避免公开地址跳转到内网
+        var client = outboundHttp.CreateClient(OutboundClientKeys.WorkflowAutomation);
         using var request = new HttpRequestMessage(ParseMethod(action.Method), uri);
         if (!string.IsNullOrWhiteSpace(action.Body))
         {

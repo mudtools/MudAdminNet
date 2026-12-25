@@ -79,7 +79,7 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
                 return true;
             }
 
-            var own = OwnTableNames();
+            var own = OwnTableNames(fsql);
             // Quartz AdoJobStore 表（QRTZ_ 前缀）同属本系统部署，允许随安装继续
             foreach (var table in tables)
             {
@@ -137,16 +137,16 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
         }
     }
 
-    /// <summary>本系统显式映射的表名集合（来自启动时已配置的实体映射，不连库）。</summary>
-    private HashSet<string> OwnTableNames()
+    /// <summary>本系统显式映射的表名集合（取该实例的映射快照，不连库）。</summary>
+    private HashSet<string> OwnTableNames(IFreeSql fsql)
     {
-        var names = FreeSqlEntityMappings.TableNames.Values.ToList();
+        var names = fsql.TableNames().Values.ToList();
         if (names.Count == 0)
         {
-            // 映射尚未在当前进程配置（极端情形）：用内存库构建一次元数据
+            // 映射尚未在该实例配置（极端情形）：用内存库构建一次元数据
             using var meta = BuildProbeSql("Data Source=:memory:", "sqlite");
             meta.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly, _options.ModuleAssemblies);
-            names = FreeSqlEntityMappings.TableNames.Values.ToList();
+            names = meta.TableNames().Values.ToList();
         }
 
         return new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);

@@ -77,7 +77,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                 return;
             }
 
-            raw.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+            raw.CodeFirst.SyncStructure(raw.ConfiguredTypes().ToArray());
             SeedClient(raw);
             SeedUsers(raw);
             SeedLeaveBillCodeRule(raw);

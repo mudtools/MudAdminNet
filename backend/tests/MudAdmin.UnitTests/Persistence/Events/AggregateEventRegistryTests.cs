@@ -11,6 +11,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 
 using MudAdmin.UnitTests.Testing;
@@ -243,5 +244,6 @@ public sealed class AggregateEventRegistryTests : IDisposable
     }
 
     /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    [EventType("Tests.RegistryEvent.v1")]
     public sealed record RegistryEvent(string Tag) : DomainEvent;
 }

@@ -13,8 +13,8 @@ public sealed class OutboxEntityMappings : FreeSqlEntityMappingsContributor
         Map<DomainEventOutboxEntry>(fsql, "domain_event_outbox", [], a =>
         {
             a.Property(p => p.Id).Name("outbox_id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
-            a.Property(p => p.EventType).Name("event_type").IsNullable(false).StringLength(500).Position(2);
-            a.Property(p => p.EventName).Name("event_name").IsNullable(false).StringLength(200).Position(3);
+            a.Property(p => p.EventType).Name("event_type").IsNullable(false).StringLength(128).Position(2);
+            a.Property(p => p.SchemaVersion).Name("schema_version").IsNullable(false).Position(3);
             a.Property(p => p.Payload).Name("payload").IsNullable(false).StringLength(-1).Position(4);
             a.Property(p => p.OccurredAt).Name("occurred_at").IsNullable(false).Position(5);
             a.Property(p => p.CreatedAt).Name("created_at").IsNullable(false).Position(6);

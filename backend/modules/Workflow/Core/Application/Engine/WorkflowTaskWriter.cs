@@ -10,7 +10,7 @@ namespace MudAdmin.Modules.Workflow.Application.Engine;
 /// <summary>
 /// 运行期写入协作者：待办/令牌/办理人行的构造与待办关闭（源 warm-flow 的 task 写入语义）。
 /// 从 <c>WorkflowEngine</c> 抽出，供所有推进路径复用同一套"关闭待办 → 写历史 → 消费令牌"实现；
-/// 调用方仍负责事务边界（由 Command 标注 <c>ITransactionalCommand</c>）。
+/// 调用方仍负责事务边界（默认事务由命令管道承载）。
 /// </summary>
 public sealed class WorkflowTaskWriter(
     IFlowEngineRepository runtime,

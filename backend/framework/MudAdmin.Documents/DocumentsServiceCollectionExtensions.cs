@@ -23,6 +23,7 @@ using MudAdmin.Documents.Parsing.External;
 using MudAdmin.Documents.Parsing.Media;
 using MudAdmin.Documents.Pdf;
 using MudAdmin.Documents.Print;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Documents;
@@ -116,18 +117,9 @@ public static class DocumentsServiceCollectionExtensions
     public static IServiceCollection AddMudAdminExternalDocumentParsers(this IServiceCollection services,
         Func<IServiceProvider, ExternalDocumentParseUsageHandler?>? usageHandlerFactory = null)
     {
-        // 禁代理/重定向/Cookie：外部解析服务多为内网自建，避免企业代理改写请求或跟随到不可控地址
-        services.AddHttpClient(ExternalDocumentParser.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                UseProxy = false,
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                AutomaticDecompression = DecompressionMethods.All
-            });
         services.RemoveAll<IExternalDocumentParser>();
         services.AddSingleton<IExternalDocumentParser>(provider => new ExternalDocumentParser(
-            provider.GetRequiredService<IHttpClientFactory>(),
+            provider.GetRequiredService<IOutboundHttpClient>(),
             provider.GetRequiredService<IOptionsMonitor<AiOptions>>(),
             provider.GetRequiredService<IOptionsMonitor<OutboundPolicyOptions>>(),
             provider.GetRequiredService<ILogger<ExternalDocumentParser>>(),

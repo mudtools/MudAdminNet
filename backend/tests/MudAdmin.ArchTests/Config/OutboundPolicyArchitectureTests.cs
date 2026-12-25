@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace MudAdmin.ArchTests;
 
 /// <summary>
@@ -72,6 +74,70 @@ public sealed class OutboundPolicyArchitectureTests
         Assert.False(IsAllowedPath("/MudAdmin.Modules.Workflow.Core/Application/Integration/WorkflowConnectorExecutor.cs"));
     }
 
+    /// <summary>
+    /// 全仓出站只经唯一适配器：裸 <c>HttpClient</c> / <c>IHttpClientFactory</c> /
+    /// <c>SocketsHttpHandler</c> / <c>AddHttpClient</c> 注册只允许出现在 <c>MudAdmin.Http.Outbound</c>；
+    /// <c>PublicAddressGuard</c> 作为已验证 IP pinning 原语例外。防止统一收口旁路重生。
+    /// </summary>
+    private static readonly Regex OutboundConstruction = new(
+        @"new\s+HttpClient\s*\(|AddHttpClient\s*\(|IHttpClientFactory|SocketsHttpHandler|HttpClientHandler|PrimaryHttpMessageHandler",
+        RegexOptions.Compiled);
+
+    /// <summary>允许构造出站管道的两处：统一适配器与公网 IP pinning 原语。</summary>
+    private static bool IsOutboundConstructionAllowed(string normalizedPath)
+        => normalizedPath.Contains("/MudAdmin.Http.Outbound/", StringComparison.Ordinal)
+           || normalizedPath.EndsWith("/MudAdmin.SharedKernel/Security/PublicAddressGuard.cs", StringComparison.OrdinalIgnoreCase);
+
+    [Fact]
+    public void 出站客户端构造只允许发生在统一适配器()
+    {
+        var offenders = new List<string>();
+        var scanned = 0;
+
+        foreach (var sourceDirectory in SourceDirectories().Where(Directory.Exists))
+        {
+            foreach (var file in ArchScan.Snapshots(sourceDirectory))
+            {
+                var normalized = file.Path.Replace('\\', '/');
+                if (IsOutboundConstructionAllowed(normalized))
+                {
+                    continue;
+                }
+
+                scanned++;
+                for (var index = 0; index < file.Lines.Length; index++)
+                {
+                    if (OutboundConstruction.IsMatch(file.Lines[index]))
+                    {
+                        offenders.Add($"{Path.GetRelativePath(ArchScan.RepositoryRoot, file.Path).Replace('\\', '/')}:{index + 1} {file.Lines[index].Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(scanned > 300, $"扫描文件数异常（{scanned}），禁止「扫不到文件 = 通过」。");
+        Assert.True(offenders.Count == 0,
+            "出站必须经唯一适配器 MudAdmin.Http.Outbound（注入 IOutboundHttpClient 按登记键取客户端），禁止裸 HttpClient / 工厂 / 处理器：" + Environment.NewLine
+            + "  " + string.Join(Environment.NewLine + "  ", offenders));
+    }
+
+    /// <summary>金丝雀自证：判据必须在"裸构造"样本上命中，且豁免路径不被误判为违规</summary>
+    [Fact]
+    public void 裸构造判据应命中典型样本()
+    {
+        const string constructionPattern = @"new\s+HttpClient\s*\(|AddHttpClient\s*\(|IHttpClientFactory|SocketsHttpHandler|HttpClientHandler|PrimaryHttpMessageHandler";
+        Assert.Matches(constructionPattern, "var client = new HttpClient();");
+        Assert.Matches(constructionPattern, @"services.AddHttpClient(""legacy"");");
+        Assert.Matches(constructionPattern, "private readonly IHttpClientFactory _factory;");
+
+        // 统一适配器内部允许；pinning 原语允许
+        Assert.True(IsOutboundConstructionAllowed("/MudAdmin.Http.Outbound/OutboundServiceCollectionExtensions.cs"));
+        Assert.True(IsOutboundConstructionAllowed("/MudAdmin.SharedKernel/Security/PublicAddressGuard.cs"));
+
+        // 业务侧同类构造必须被判为违规
+        Assert.False(IsOutboundConstructionAllowed("/MudAdmin.AI/Tools/AiRemoteFileParser.cs"));
+        Assert.False(IsOutboundConstructionAllowed("/MudAdmin.Modules.Workflow.Core/Application/Integration/WorkflowConnectorHttpSender.cs"));
+    }
     private static bool IsAllowedPath(string normalizedPath)
         => AllowedFiles.Any(allowed => normalizedPath.EndsWith(allowed, StringComparison.OrdinalIgnoreCase));
 

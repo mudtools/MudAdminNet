@@ -10,7 +10,7 @@ namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 单据编号取号实现：模板在服务端渲染，计数器走 (current_value, current_period) 乐观 CAS，
-/// 冲突重读重试；无流水段的模板不写计数器。事务由调用方写命令的 <c>ITransactionalCommand</c> 保证：
+/// 冲突重读重试；无流水段的模板不写计数器。事务由调用方写命令的默认事务管道保证：
 /// 业务事务回滚时计数器推进一并回滚，不产生号段空洞。
 /// </summary>
 public sealed class BillCodeGenerator(

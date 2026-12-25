@@ -12,6 +12,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 
 using MudAdmin.UnitTests.Testing;
@@ -64,7 +65,7 @@ public sealed class IntegrationEventTransportTests : IDisposable
         await _transport.Received(1).PublishAsync(
             Arg.Is<IntegrationEventEnvelope>(e => e.OutboxId == row.Id
                                                   && e.EventName == nameof(OutboxIntegrationEvent)
-                                                  && e.EventType.Contains(nameof(OutboxIntegrationEvent))
+                                                  && e.EventType == "Tests.TransportIntegration.v1"
                                                   && e.Payload.Contains("dispatch")
                                                   && e.OccurredOn == row.OccurredAt),
             Arg.Any<CancellationToken>());
@@ -145,8 +146,10 @@ public sealed class IntegrationEventTransportTests : IDisposable
     private DomainEventOutboxEntry SingleRow() => _fsql.Select<DomainEventOutboxEntry>().First()!;
 
     /// <summary>public 以便 Outbox 反序列化（System.Text.Json 需要可访问的具体类型）</summary>
+    [EventType("Tests.TransportOutbox.v1")]
     public sealed record OutboxEvent(string Tag) : DomainEvent;
 
     /// <summary>集成事件样例：除进程内分发外还应经传输层投递</summary>
+    [EventType("Tests.TransportIntegration.v1")]
     public sealed record OutboxIntegrationEvent(string Tag) : DomainEvent, IIntegrationEvent;
 }
