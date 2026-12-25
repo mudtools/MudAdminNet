@@ -131,13 +131,20 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
-    <div class="flex h-full flex-col gap-3">
-      <Tabs v-model:active-key="activeTab">
+  <Page :auto-content-height="true">
+    <div
+      class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg p-4"
+    >
+      <Tabs
+        v-model:active-key="activeTab"
+        class="h-full min-h-0"
+        :classes="{
+          body: 'h-full min-h-0',
+          content: 'h-full min-h-0',
+        }"
+      >
         <TabPane key="sets" :tab="$t('pages.ai.eval.tabSets')">
-          <div
-            class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg"
-          >
+          <div class="flex h-full min-h-0 flex-col overflow-hidden">
             <VxeGrid ref="setTableRef" v-bind="gridOptions" class="pt-0 pb-2">
               <template #toolbar-left>
                 <Space>
@@ -147,6 +154,7 @@ onMounted(async () => {
                   <Button
                     v-access:code="['ai:eval:list']"
                     :icon="h(ReloadOutlined)"
+                    size="small"
                     @click="reloadSets"
                   >
                     {{ $t('pages.ai.eval.refresh') }}
@@ -154,6 +162,7 @@ onMounted(async () => {
                   <Button
                     v-access:code="['ai:eval:manage']"
                     :icon="h(PlusOutlined)"
+                    size="small"
                     type="primary"
                     @click="handleCreateSet"
                   >
@@ -190,7 +199,7 @@ onMounted(async () => {
           </div>
         </TabPane>
         <TabPane key="replay" :tab="$t('pages.ai.eval.tabReplay')">
-          <div class="bg-card rounded-lg p-4">
+          <div class="h-full overflow-auto">
             <ReplayPanel />
           </div>
         </TabPane>
@@ -203,3 +212,10 @@ onMounted(async () => {
     <EvalReportDrawerComponent />
   </Page>
 </template>
+
+<style scoped>
+/* 本页表格需占满标签内容区，覆盖全局 .vxe-grid 的 auto 高度 */
+:deep(.vxe-grid) {
+  height: 100% !important;
+}
+</style>
