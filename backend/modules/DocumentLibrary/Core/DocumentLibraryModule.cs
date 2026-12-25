@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Install;
@@ -17,7 +18,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.DocumentLibrary;
 
-/// <summary>文档中心模块装配入口；实体映射与 Handler 由宿主模块清单扫描。</summary>
+/// <summary>文档中心模块装配入口；实体映射经 DI 注册到映射汇聚，Handler 由宿主模块清单扫描。</summary>
 public static class DocumentLibraryModule
 {
     public static Assembly Assembly => typeof(DocumentLibraryModule).Assembly;
@@ -25,6 +26,9 @@ public static class DocumentLibraryModule
     public static IServiceCollection AddMudAdminDocumentLibraryModule(this IServiceCollection services,
         IConfiguration configuration)
     {
+        // 实体映射贡献者经 DI 汇聚（TryAddEnumerable 幂等）：组合根构建 FreeSql 实例时一次性取用
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEntityMappingContributor, DocumentLibraryEntityMappings>());
+
         services.AddValidatorsFromAssembly(Assembly);
         services.Configure<DocumentLibraryOptions>(configuration.GetSection(DocumentLibraryOptions.SectionName));
         services.AddScoped<IDocumentAccessChecker, DocumentAccessChecker>();

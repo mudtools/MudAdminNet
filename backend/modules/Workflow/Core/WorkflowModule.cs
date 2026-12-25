@@ -4,9 +4,11 @@ using FluentValidation;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Application.Completion;
 using MudAdmin.Modules.Workflow.Application.Conditions;
@@ -27,7 +29,7 @@ namespace MudAdmin.Modules.Workflow;
 /// 工作流模块装配入口（模块范式见 docs/需求说明-01-系统基础设施.md）：
 /// 宿主接线三步——moduleAssemblies 清单加入 <see cref="Assembly"/>（实体映射/调度/ApplicationPart 共用）、
 /// 调用 <see cref="AddMudAdminWorkflowModule"/> 注册模块私有服务、Api 另加 AddApplicationPart。
-/// 实体映射经 <see cref="WorkflowEntityMappings"/>（IEntityMappingContributor）由清单扫描自动生效；
+/// 实体映射经 <see cref="WorkflowEntityMappings"/>（IEntityMappingContributor）注册到 DI 后由映射汇聚取用；
 /// Command/Query Handler 由宿主 Mediator 源生成器扫描本程序集注册。
 /// </summary>
 public static class WorkflowModule
@@ -37,6 +39,9 @@ public static class WorkflowModule
     public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services,
         IConfiguration configuration)
     {
+        // 实体映射贡献者经 DI 汇聚（TryAddEnumerable 幂等）：组合根构建 FreeSql 实例时一次性取用
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEntityMappingContributor, WorkflowEntityMappings>());
+
         services.Configure<WorkflowDesignerOptions>(configuration.GetSection(WorkflowDesignerOptions.SectionName));
         services.AddOptions<WorkflowStartScopeOptions>()
             .Configure<IConfiguration>((options, configuration) =>

@@ -48,7 +48,7 @@ public sealed class DemoDataSeederTests : IDisposable
         {
             fsql.ConfigureCoreEntityMappings();
             fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
-            fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+            fsql.CodeFirst.SyncStructure(fsql.ConfiguredTypes().ToArray());
         }));
 
     public DemoDataSeederTests()

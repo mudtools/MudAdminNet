@@ -33,7 +33,7 @@ try
         .UseAutoSyncStructure(false)
         .Build();
     fsql.ConfigureEntityMappings(typeof(FreeSqlEntityMappings).Assembly, options.Assemblies.ToArray());
-    fsql.CodeFirst.SyncStructure(FreeSqlEntityMappings.ConfiguredTypes.ToArray());
+    fsql.CodeFirst.SyncStructure(fsql.ConfiguredTypes().ToArray());
 
     EnsureRoles(fsql);
     var contributors = InstallSeedCatalog.LoadContributors(options.Assemblies);

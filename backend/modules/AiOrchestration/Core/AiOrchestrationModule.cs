@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Install;
 using MudAdmin.Modules.AiOrchestration.Compile;
@@ -30,6 +31,9 @@ public static class AiOrchestrationModule
     public static IServiceCollection AddMudAdminAiOrchestrationModule(this IServiceCollection services,
         IConfiguration configuration)
     {
+        // 实体映射贡献者经 DI 汇聚（TryAddEnumerable 幂等），不再依赖模块清单扫描发现
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEntityMappingContributor, AiOrchestrationEntityMappings>());
+
         services.AddOptions<AiOrchestrationOptions>()
             .Bind(configuration.GetSection(AiOrchestrationOptions.SectionName))
             .Validate(value => value.GetValidationError() is null,
@@ -58,7 +62,7 @@ public static class AiOrchestrationModule
             provider.GetRequiredService<AiWorkflowCompiler>());
         services.AddScoped<AiVariableTemplateRenderer>();
 
-        // 运行态持久化（模块 Persistence）：检查点/事件/运行行；映射贡献者经清单扫描自动生效
+        // 运行态持久化（模块 Persistence）：检查点/事件/运行行；映射贡献者已注册到 DI 汇聚
         services.AddScoped<IAiWorkflowRunStore, AiWorkflowRunStore>();
         services.AddScoped<IAiWorkflowCheckpointStore, AiWorkflowCheckpointStore>();
         services.AddScoped<IExecutionEventStore, AiExecutionEventStore>();

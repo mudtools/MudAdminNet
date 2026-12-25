@@ -12,6 +12,7 @@ using FluentValidation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
+using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Compile;
@@ -38,6 +39,10 @@ public static class AiKnowledgeModule
     public static IServiceCollection AddMudAdminAiKnowledgeModule(this IServiceCollection services,
         IConfiguration configuration)
     {
+        // 实体映射贡献者经 DI 汇聚（TryAddEnumerable 幂等）：组合根构建 FreeSql 实例时一次性取用
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEntityMappingContributor, AiKnowledgeEntityMappings>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IEntityMappingContributor, AiKnowledgeCompileEntityMappings>());
+
         services.AddValidatorsFromAssembly(Assembly);
         services.Configure<AiRagOptions>(configuration.GetSection("Ai:Rag"));
         services.AddOptions<AiVectorStoreOptions>()
