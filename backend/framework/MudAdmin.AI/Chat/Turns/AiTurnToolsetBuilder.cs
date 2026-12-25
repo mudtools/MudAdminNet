@@ -10,9 +10,9 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;
 
-/// <summary>工具集构建结果：可见工具、一一对应的 ToolKey 与本次尝试的轮级作用域。</summary>
+/// <summary>工具集构建结果：可见工具、一一对应的 ToolKey、直返表与本次尝试的轮级作用域。</summary>
 internal sealed record AiToolsetBuild(IReadOnlyList<AITool> Tools, AiTurnAttemptScope Scope,
-    IReadOnlyList<string> ToolKeys);
+    IReadOnlyList<string> ToolKeys, IReadOnlyDictionary<string, string> DirectReturn);
 
 /// <summary>
 /// 工具集构建阶段：解析可用子智能体、调用工具目录按「模型能力 ∩ 发布快照 ∩ 当前用户授权」裁剪、
@@ -159,6 +159,9 @@ internal sealed partial class AiTurnToolsetBuilder(
                 }
             }
 
+            // 直返表：贡献者按请求声明精确匹配的直返回复，随工具集结果交给启动前装配
+            var directReturn = middlewarePipeline.CollectReturnDirectlyTables(request);
+
             // 统一走中间件洋葱：超时 / 错误信封 / 结果硬上限 / 预算 / 指标
             var invoker = middlewarePipeline.BuildToolInvoker(attemptScope);
             foreach (var entry in selected)
@@ -167,7 +170,7 @@ internal sealed partial class AiTurnToolsetBuilder(
                 toolKeys.Add(entry.Descriptor.ToolKey);
             }
 
-            return new AiToolsetBuild(tools, attemptScope, toolKeys);
+            return new AiToolsetBuild(tools, attemptScope, toolKeys, directReturn);
         }
 
         return new AiToolsetBuild(tools, new AiTurnAttemptScope
@@ -180,7 +183,7 @@ internal sealed partial class AiTurnToolsetBuilder(
             SubContext = subContext,
             SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
             Retrieval = retrievalLedger
-        }, toolKeys);
+        }, toolKeys, new Dictionary<string, string>(StringComparer.Ordinal));
     }
 
     /// <summary>当前用户角色 ID（工具授权按角色命中；未登录返回空集合）</summary>
