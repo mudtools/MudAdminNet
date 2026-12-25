@@ -19,6 +19,9 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
+
+using NSubstitute;
 
 namespace MudAdmin.UnitTests.Ai.Models;
 
@@ -1121,6 +1124,7 @@ public class AiModelTests
 
     private static OpenAiChatClientProvider Provider(int timeoutSeconds = 60)
         => new(new FakeOptionsMonitor<AiOptions>(new AiOptions { TimeoutSeconds = timeoutSeconds }),
+            new FakeOutboundHttp(new StubHttpHandler(HttpStatusCode.OK, "{}")),
             NullLogger<OpenAiChatClientProvider>.Instance);
 
     /// <summary>连通性测试构造：Chat/Embedding 走桩件，Rerank 走可拦截的 HttpMessageHandler</summary>
@@ -1128,16 +1132,16 @@ public class AiModelTests
         StubHttpHandler? handler = null)
         => new(repository, provider ?? Provider(),
             new FakeOptionsMonitor<AiOptions>(new AiOptions { TimeoutSeconds = 60 }),
-            new FakeHttpClientFactory(handler ?? new StubHttpHandler(HttpStatusCode.OK, "{}")),
+            new FakeOutboundHttp(handler ?? new StubHttpHandler(HttpStatusCode.OK, "{}")),
             NullLogger<AiModelProbe>.Instance);
 
-    private sealed class FakeHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class FakeOutboundHttp(HttpMessageHandler handler) : IOutboundHttpClient
     {
-        public List<string> Names { get; } = [];
+        public List<string> Keys { get; } = [];
 
-        public HttpClient CreateClient(string name)
+        public HttpClient CreateClient(string clientKey)
         {
-            Names.Add(name);
+            Keys.Add(clientKey);
             return new HttpClient(handler, disposeHandler: false);
         }
     }

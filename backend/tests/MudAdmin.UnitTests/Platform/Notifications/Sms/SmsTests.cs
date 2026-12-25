@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Platform.Notifications;
 using MudAdmin.Platform.Notifications.Sms;
 using MudAdmin.SharedKernel.Exceptions;
@@ -41,9 +42,9 @@ public class SmsTests
         }
     }
 
-    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class StubFactory(HttpMessageHandler handler) : IOutboundHttpClient
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpClient CreateClient(string clientKey) => new(handler, disposeHandler: false);
     }
 
     private static SmsProviderConfig AliyunConfig() => new()

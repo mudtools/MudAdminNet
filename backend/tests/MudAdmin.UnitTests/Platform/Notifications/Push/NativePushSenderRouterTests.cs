@@ -8,6 +8,8 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Platform;
+using MudAdmin.Http.Outbound;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Platform.Notifications.Push;
 using MudAdmin.SharedKernel.Options;
 
@@ -35,10 +37,10 @@ public class NativePushSenderRouterTests
             var options = NativePushTestData.Options(privateKey);
             var monitor = new StubOptionsMonitor<NativePushOptions>(options);
             using var fcm = new FcmPushSender(
-                NativePushTestData.Client(fcmHandler), monitor, TimeProvider.System,
+                new StubOutboundHttp(fcmHandler), monitor, TimeProvider.System,
                 NullLogger<FcmPushSender>.Instance);
             var apns = new ApnsPushSender(
-                NativePushTestData.Client(apnsHandler), monitor, TimeProvider.System,
+                new StubOutboundHttp(apnsHandler), monitor, TimeProvider.System,
                 NullLogger<ApnsPushSender>.Instance);
             var router = new NativePushSenderRouter(monitor, fcm, apns);
 
@@ -64,10 +66,10 @@ public class NativePushSenderRouterTests
             var monitor = new StubOptionsMonitor<NativePushOptions>(
                 NativePushTestData.Options(privateKey, enabled: false));
             using var fcm = new FcmPushSender(
-                NativePushTestData.Client(handler), monitor, TimeProvider.System,
+                new StubOutboundHttp(handler), monitor, TimeProvider.System,
                 NullLogger<FcmPushSender>.Instance);
             var apns = new ApnsPushSender(
-                NativePushTestData.Client(handler), monitor, TimeProvider.System,
+                new StubOutboundHttp(handler), monitor, TimeProvider.System,
                 NullLogger<ApnsPushSender>.Instance);
             var router = new NativePushSenderRouter(monitor, fcm, apns);
 
@@ -89,6 +91,7 @@ public class NativePushSenderRouterTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddMudAdminPlatform(configuration);
+        services.AddMudAdminOutboundHttp();
         using var provider = services.BuildServiceProvider();
 
         var sender = provider.GetRequiredService<INativePushSender>();

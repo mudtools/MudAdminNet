@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.Workflow.Tests;
@@ -17,11 +18,6 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// </summary>
 public sealed class WorkflowConnectorExecutorTests
 {
-    private sealed class NoopHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new();
-    }
-
     private sealed class StubHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public int Hits { get; private set; }
@@ -42,15 +38,15 @@ public sealed class WorkflowConnectorExecutorTests
         }
     }
 
-    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class StubFactory(HttpMessageHandler handler) : IOutboundHttpClient
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
     private static WorkflowConnectorExecutor Executor(params string[] allowedHosts)
-        => Executor(new NoopHttpClientFactory(), allowedHosts);
+        => Executor(new StubFactory(new StubHandler(HttpStatusCode.OK, "{}")), allowedHosts);
 
-    private static WorkflowConnectorExecutor Executor(IHttpClientFactory factory, params string[] allowedHosts)
+    private static WorkflowConnectorExecutor Executor(IOutboundHttpClient outboundHttp, params string[] allowedHosts)
     {
         var monitor = new FixedOutboundMonitor(new OutboundPolicyOptions
         {
@@ -63,7 +59,7 @@ public sealed class WorkflowConnectorExecutorTests
         var outbound = new WorkflowConnectorOutboundPolicy(monitor);
         return new WorkflowConnectorExecutor(
             new WorkflowConnectorConfigValidator(outbound),
-            new WorkflowConnectorHttpSender(factory, outbound, NullLogger<WorkflowConnectorHttpSender>.Instance));
+            new WorkflowConnectorHttpSender(outboundHttp, outbound, NullLogger<WorkflowConnectorHttpSender>.Instance));
     }
 
     private sealed class FixedOutboundMonitor(OutboundPolicyOptions value) : IOptionsMonitor<OutboundPolicyOptions>

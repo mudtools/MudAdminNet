@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.AI.Tools;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -28,7 +29,8 @@ public sealed class AiRemoteFileParserTests
         outbound.CurrentValue.Returns(new OutboundPolicyOptions { AiRemoteFile = policy });
         var textExtractor = extractor ?? Substitute.For<IDocumentTextExtractor>();
         textExtractor.SupportedExtensions.Returns(SupportedExtensions);
-        return new AiRemoteFileParser(textExtractor, options, outbound, NullLogger<AiRemoteFileParser>.Instance);
+        return new AiRemoteFileParser(textExtractor, options,
+            Substitute.For<IOutboundHttpClient>(), outbound, NullLogger<AiRemoteFileParser>.Instance);
     }
 
     [Fact]

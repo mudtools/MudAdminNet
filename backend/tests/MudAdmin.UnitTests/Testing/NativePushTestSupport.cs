@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Platform.Notifications.Push;
 using MudAdmin.SharedKernel.Options;
@@ -161,4 +162,10 @@ internal static class NativePushTestData
 
     public static HttpResponseMessage Json(HttpStatusCode status, string body)
         => new(status) { Content = new StringContent(body) };
+}
+
+/// <summary>统一出站端口的测试替身：把指定 Handler 包成已登记客户端。</summary>
+internal sealed class StubOutboundHttp(HttpMessageHandler handler) : IOutboundHttpClient
+{
+    public HttpClient CreateClient(string clientKey) => NativePushTestData.Client(handler);
 }
