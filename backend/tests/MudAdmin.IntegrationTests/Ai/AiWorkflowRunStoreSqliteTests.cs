@@ -206,7 +206,7 @@ public sealed class AiWorkflowRunStoreSqliteTests : IAsyncLifetime
         Assert.Equal("b", latest!.NodeId);
 
         var all = await _checkpoints.ListByRunAsync(runId);
-        Assert.Equal(new[] { "a", "c", "b" }, all.Select(static item => item.NodeId));
+        Assert.Equal(["a", "c", "b"], all.Select(static item => item.NodeId));
         Assert.Null(await _checkpoints.GetLatestAsync(runId + 1));
     }
 
