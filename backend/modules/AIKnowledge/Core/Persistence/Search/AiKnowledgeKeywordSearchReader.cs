@@ -26,7 +26,7 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
     {
         var ids = knowledgeIds.Distinct().ToArray();
         var tokens = keywords.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(8).ToArray();
+            .Take(AiKnowledgeKeywordSearch.MaxTokens).ToArray();
         if (ids.Length == 0 || tokens.Length == 0)
         {
             return [];
@@ -62,7 +62,14 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
 
         try
         {
-            return await dialect.SearchAsync(fsql, ids, terms, limit, documentFilter, ct);
+            var rows = await dialect.SearchAsync(fsql, ids, terms, limit, documentFilter, ct);
+            if (rows.Count > 0)
+            {
+                return rows;
+            }
+            // 全文索引按字符片段匹配，改写/同义问题可能零命中；此时用 LIKE 粗筛兜底，避免关键词通道整体失效。
+            Log.LogKeywordSearchNoHitFallback(logger, dialect.Mode);
+            return await SearchWithLikeAsync(ids, tokens, limit, documentFilter, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -81,5 +88,9 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "关键词全文检索（{Mode}）失败，本次回退 LIKE 粗筛")]
         public static partial void LogKeywordSearchFallback(ILogger logger, Exception exception, string mode);
+
+        [LoggerMessage(Level = LogLevel.Debug,
+            Message = "关键词全文检索（{Mode}）零命中，本次回退 LIKE 粗筛")]
+        public static partial void LogKeywordSearchNoHitFallback(ILogger logger, string mode);
     }
 }
