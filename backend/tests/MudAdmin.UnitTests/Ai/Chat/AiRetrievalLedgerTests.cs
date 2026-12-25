@@ -48,6 +48,21 @@ public sealed class AiRetrievalLedgerTests
     }
 
     [Fact]
+    public void 精读补全正文时_空片段一并填补()
+    {
+        var ledger = new AiRetrievalLedger();
+
+        ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节", string.Empty);
+        var upgraded = ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节", "精读正文");
+
+        Assert.Equal("精读正文", upgraded.Snippet);
+        // 已有非空片段不被覆盖
+        ledger.RegisterRead(11, 2, 1, "库A", 4, "甲.md", "CODE-A", "第6节", "原片段");
+        var kept = ledger.RegisterRead(11, 2, 1, "库A", 4, "甲.md", "CODE-A", "第6节", "更长的精读正文");
+        Assert.Equal("原片段", kept.Snippet);
+    }
+
+    [Fact]
     public void 重复调用护栏_第N次被拦截且计数不超限()
     {
         var ledger = new AiRetrievalLedger();

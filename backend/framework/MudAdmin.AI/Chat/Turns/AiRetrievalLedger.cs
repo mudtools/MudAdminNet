@@ -115,7 +115,12 @@ public sealed class AiRetrievalLedger
                 {
                     return existing;
                 }
-                var updated = existing with { Content = clamped };
+                // 空片段（如导航证据只有标题）在精读补全正文时一并填补，避免引用预览长期为空。
+                var updated = existing with
+                {
+                    Content = clamped,
+                    Snippet = existing.Snippet.Length == 0 ? Clamp(clamped, DefaultMaxSnippetChars) : existing.Snippet
+                };
                 _entries[chunkId] = updated;
                 TotalChars += updated.Content.Length - existing.Content.Length;
                 return updated;
