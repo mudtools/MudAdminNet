@@ -1,6 +1,6 @@
 {
   "list": "Online Users",
-  "onlineCount": "({count} online)",
+  "onlineCount": "({count} online sessions)",
   "platform": "Login Platform",
   "account": "Login Account",
   "deptName": "Department",

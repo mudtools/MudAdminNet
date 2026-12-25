@@ -1,6 +1,6 @@
 {
   "list": "在线用户列表",
-  "onlineCount": "(共 {count} 人在线)",
+  "onlineCount": "(共 {count} 个在线会话)",
   "platform": "登录平台",
   "account": "登录账号",
   "deptName": "部门名称",

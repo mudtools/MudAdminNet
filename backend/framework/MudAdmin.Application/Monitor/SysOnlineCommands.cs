@@ -26,8 +26,8 @@ public sealed class ForceLogoutCommandHandler(
             return null;
         }
 
-        // 在线用户页按账号聚合展示，强退语义是“把这个人踢下线”：
-        // 只撤销当前令牌会留下同一账号的历史会话，刷新后该账号又以旧会话出现在列表里。
+        // 在线用户页虽然按设备会话逐行展示，强退语义仍是“把这个账号踢下线”：
+        // 只撤销当前令牌会留下同账号其他设备的历史会话，刷新后又以多行出现在列表里。
         var session = await tokenService.LoadSessionAsync(command.TokenId, cancellationToken);
         if (session?.UserId is { } userId)
         {
