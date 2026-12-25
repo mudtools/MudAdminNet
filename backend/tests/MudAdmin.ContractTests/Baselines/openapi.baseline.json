@@ -4200,6 +4200,15 @@
         "200"
       ]
     },
+    "POST /ai/agent/{agentId}/orchestration/project": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/agent/{agentId}/rollback": {
       "parameters": [
         "path:agentId"
@@ -9022,6 +9031,15 @@
       "displayName": "string?",
       "parentId": "string?"
     },
+    "AiWorkflowProjectionResult": {
+      "workflow": "$ref:AiWorkflowDsl",
+      "warnings": "array<$ref:AiWorkflowProjectionWarning>"
+    },
+    "AiWorkflowProjectionWarning": {
+      "field": "string",
+      "message": "string",
+      "suggestion": "string?"
+    },
     "AiWorkflowRunSummary": {
       "runId": "any",
       "runKey": "string",
@@ -11137,6 +11155,12 @@
       "data": "oneOf($ref:AiUsageOverview|null)",
       "errorCode": "string?"
     },
+    "ROfAiWorkflowProjectionResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiWorkflowProjectionResult|null)",
+      "errorCode": "string?"
+    },
     "ROfBillCodePreviewVo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -12738,6 +12762,8 @@
       "status": "string",
       "visibleDomains": "string",
       "isBuiltIn": "boolean",
+      "orchestrationMode": "string",
+      "workflowNodeCount": "union(integer|string)?",
       "draftVersionId": "any",
       "publishedVersionId": "any",
       "publishedVersionNo": "union(integer|string)?",

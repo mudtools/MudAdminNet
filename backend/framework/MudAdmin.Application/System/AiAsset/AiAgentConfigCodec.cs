@@ -140,6 +140,50 @@ public static class AiAgentConfigCodec
     }
 
     /// <summary>
+    /// 不抛地读取配置的编排摘要（列表/卡片展示用）：返回编排模式与图节点数。
+    /// 草稿与发布快照均在顶层携带 <c>orchestrationMode</c>/<c>workflow</c>；畸形 JSON 按 config 与 0 处理。
+    /// </summary>
+    public static bool TryGetOrchestrationSummary(string? json, out string orchestrationMode, out int workflowNodeCount)
+    {
+        orchestrationMode = AiOrchestrationModes.Config;
+        workflowNodeCount = 0;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (document.RootElement.TryGetProperty("orchestrationMode", out var mode)
+                && mode.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(mode.GetString()))
+            {
+                orchestrationMode = AiOrchestrationModes.Normalize(mode.GetString());
+            }
+
+            if (document.RootElement.TryGetProperty("workflow", out var workflow)
+                && workflow.ValueKind == JsonValueKind.Object
+                && workflow.TryGetProperty("nodes", out var nodes)
+                && nodes.ValueKind == JsonValueKind.Array)
+            {
+                workflowNodeCount = nodes.GetArrayLength();
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// 采样参数取值范围校验（发布与运行期共用唯一口径）：
     /// Temperature 0–2、TopP (0,1]、MaxOutputTokens 1–1000000；null 表示使用模型资产默认值。
     /// </summary>

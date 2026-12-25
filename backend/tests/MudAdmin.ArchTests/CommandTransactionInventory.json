@@ -692,6 +692,12 @@
       "Reason": "\u89E3\u6790\u6587\u672C\u540E\u5185\u5B58\u89C4\u5212\u9884\u89C8\uFF0C\u65E0\u5199\u5E93\u4E0E\u5916\u90E8 IO"
     },
     {
+      "Command": "MudAdmin.Application.System.AiAsset.Projection.ProjectAiWorkflowCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u53EA\u8BFB\u6295\u5F71\u8BA1\u7B97\uFF0C\u672A\u6807\u8BB0\u975E\u4E8B\u52A1\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
       "Command": "MudAdmin.Application.System.PublishSysAiAgentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",

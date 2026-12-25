@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Push;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.System;
+using MudAdmin.Application.System.AiAsset.Projection;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;
@@ -87,6 +88,17 @@ public sealed partial class AiAgentController(
     [RequirePermission("ai:agent:add")]
     public async Task<R<SysAiAgentDraftResult>> SaveDraft([FromBody] SysAiAgentDraftBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CreateSysAiAgentDraftCommand(body), ct));
+
+    /// <summary>
+    /// 配置→初始编排图投影（只读计算，不落库）：返回可编译的初始 DSL 与未映射项。
+    /// 前端写入草稿后仍走既有草稿保存接口，保持单一保存路径。
+    /// </summary>
+    [HttpPost("{agentId:long}/orchestration/project")]
+    [OperLog("AI 智能体", BusinessType.Query, Action = "生成智能体编排初始图", Target = "AI 智能体",
+        TargetRouteKey = "agentId")]
+    [RequirePermission("ai:agent:edit")]
+    public async Task<R<AiWorkflowProjectionResult>> ProjectOrchestration(long agentId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ProjectAiWorkflowCommand(agentId), ct));
 
     [HttpPut("draft")]
     [OperLog("AI 智能体", BusinessType.Update, Action = "保存智能体草稿", Target = "AI 智能体")]

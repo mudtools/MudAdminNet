@@ -27,6 +27,9 @@
     "AiAgentController.PreviewChatStream": [
       "ai:agent:edit"
     ],
+    "AiAgentController.ProjectOrchestration": [
+      "ai:agent:edit"
+    ],
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],
