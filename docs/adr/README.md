@@ -23,6 +23,7 @@
 | [0006](./0006-cross-cutting-and-platform-adapters.md) | 横切能力与平台适配器的归属与治理 | Accepted |
 | [0007](./0007-ai-subsystem-migration.md) | AI 子系统：上下文与共享适配器划分 | Accepted |
 | [0008](./0008-1.0-pilot-validation-plan.md) | 1.0 试点验证计划（2.0 方向前置验证） | Accepted |
+| [0009](./0009-1.0-additional-advance-plan.md) | 1.0 提前到位改造补充计划（P7~P10） | Accepted |
 | [phase-0-task-list](./phase-0-task-list.md) | Phase 0 可执行任务清单 | In Progress |
 
 ## 三、限界上下文总览（L2，共 8 个）
