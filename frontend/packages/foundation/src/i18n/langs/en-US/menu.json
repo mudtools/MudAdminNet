@@ -45,6 +45,7 @@
     "prompt": "Prompt Assets",
     "tool": "Tool Authorization",
     "agent": "AI Agents",
+    "agentEdit": "Edit Agent",
     "usage": "Usage Analytics",
     "quota": "Quota Management",
     "agentRun": "AI Automated Tasks",

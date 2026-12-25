@@ -3,15 +3,10 @@ import type { AiAgent } from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, onMounted, ref, useTemplateRef } from 'vue';
+import { h, onActivated, onMounted, ref, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import {
-  aiAgentInfo,
-  aiAgentList,
-  aiAgentRemove,
-  aiAgentUpdate,
-} from '@/api/ai/agent';
+import { aiAgentList, aiAgentRemove, aiAgentUpdate } from '@/api/ai/agent';
 import { aiAgentTemplates } from '@/api/ai/orchestration';
 import { Page, useVbenModal } from '@/components';
 import {
@@ -27,7 +22,6 @@ import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
-import AgentDraftModal from './agent-draft-modal.vue';
 import AgentSearchForm from './agent-search.vue';
 import AgentVersionModal from './agent-version-modal.vue';
 import AiAgentCard from './ai-agent-card.vue';
@@ -70,10 +64,6 @@ const gridOptions = withDefaultVxeGridOptions<AiAgent>({
   id: 'ai-agent-index',
 });
 
-const [AgentDraftModalComponent, draftModalApi] = useVbenModal({
-  connectedComponent: AgentDraftModal,
-});
-
 const [AgentVersionModalComponent, versionModalApi] = useVbenModal({
   connectedComponent: AgentVersionModal,
 });
@@ -112,6 +102,15 @@ const {
 
 const route = useRoute();
 const router = useRouter();
+const EDIT_PATH = '/ai/agent-edit/index';
+
+function openEditPage(agentId: ID, view: 'config' | 'graph' = 'config') {
+  void router.push({
+    path: `${EDIT_PATH}/${String(agentId)}`,
+    query: { view },
+  });
+}
+
 onMounted(() => {
   // 模板库唯一来源是后端种子：菜单随页面加载一次，失败仅提示不阻断列表
   void loadTemplates();
@@ -128,19 +127,23 @@ onMounted(() => {
     versionModalApi.open();
     return;
   }
-  draftModalApi.setData({ agentId: String(agentId) });
-  draftModalApi.open();
+  void router.replace({
+    path: `${EDIT_PATH}/${String(agentId)}`,
+    query: { view: 'config' },
+  });
+});
+
+onActivated(() => {
+  void refresh();
 });
 
 function handleAdd() {
-  draftModalApi.setData({});
-  draftModalApi.open();
+  void router.push(`${EDIT_PATH}/new`);
 }
 
-/** 模板入口：只传模板标识，套用发生在草稿弹窗内（见 agent-draft-modal.vue） */
+/** 模板入口：套用发生在新建编辑页向导内（见 edit/index.vue） */
 function handleAddFromTemplate(templateKey: string) {
-  draftModalApi.setData({ templateKey });
-  draftModalApi.open();
+  void router.push({ path: `${EDIT_PATH}/new`, query: { templateKey } });
 }
 
 /**
@@ -168,8 +171,11 @@ async function loadTemplates() {
 }
 
 async function handleEdit(row: AiAgent) {
-  draftModalApi.setData({ agentId: row.id });
-  draftModalApi.open();
+  openEditPage(row.id, 'config');
+}
+
+function handleOrchestrate(row: AiAgent) {
+  openEditPage(row.id, 'graph');
 }
 
 function handleVersions(row: AiAgent) {
@@ -180,14 +186,6 @@ function handleVersions(row: AiAgent) {
 /** 发布：体检与确认流程见 publish-action（保持列表页脚本预算） */
 async function handlePublish(row: AiAgent) {
   await publishAgent(row, { refresh, router, t });
-}
-
-/** 保存草稿后的发布引导：复用列表的发布体检与二次确认 */
-async function handlePublishById(agentId: ID) {
-  const row = await aiAgentInfo(agentId);
-  if (row) {
-    await handlePublish(row);
-  }
 }
 
 /**
@@ -322,6 +320,19 @@ async function handleToggleStatus(row: AiAgent) {
                 </Tag>
               </Space>
             </template>
+            <template #orchestration="{ row }">
+              <Tag
+                :color="
+                  row.orchestrationMode === 'graph' ? 'purple' : 'default'
+                "
+              >
+                {{
+                  row.orchestrationMode === 'graph'
+                    ? $t('pages.ai.agent.orchestrationTagGraph')
+                    : $t('pages.ai.agent.orchestrationTagDefault')
+                }}
+              </Tag>
+            </template>
             <template #published="{ row }">
               <span v-if="row.publishedVersionNo"
                 >v{{ row.publishedVersionNo }}</span
@@ -337,6 +348,12 @@ async function handleToggleStatus(row: AiAgent) {
                   @click="handleEdit(row)"
                 >
                   {{ $t('pages.ai.agent.editConfig') }}
+                </action-button>
+                <action-button
+                  v-access:code="['ai:agent:edit']"
+                  @click="handleOrchestrate(row)"
+                >
+                  {{ $t('pages.ai.agent.orchestrationAction') }}
                 </action-button>
                 <action-button
                   v-access:code="['ai:agent:query']"
@@ -391,6 +408,7 @@ async function handleToggleStatus(row: AiAgent) {
                 :record="record"
                 @delete="handleDelete"
                 @edit="handleEdit"
+                @orchestrate="handleOrchestrate"
                 @publish="handlePublish"
                 @toggle-status="handleToggleStatus"
                 @versions="handleVersions"
@@ -400,10 +418,6 @@ async function handleToggleStatus(row: AiAgent) {
         </div>
       </div>
     </Spin>
-    <AgentDraftModalComponent
-      @publish="handlePublishById"
-      @reload="() => refresh()"
-    />
     <AgentVersionModalComponent @reload="() => refresh()" />
   </Page>
 </template>

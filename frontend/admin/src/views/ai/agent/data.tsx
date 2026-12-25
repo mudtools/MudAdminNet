@@ -37,6 +37,13 @@ export const columns: VxeGridProps['columns'] = [
   },
   {
     align: 'center',
+    field: 'orchestrationMode',
+    slots: { default: 'orchestration' },
+    title: 'pages.ai.agent.orchestrationColumn',
+    width: 110,
+  },
+  {
+    align: 'center',
     field: 'visibleDomains',
     slots: { default: 'domains' },
     title: 'pages.ai.agent.visibleDomains',

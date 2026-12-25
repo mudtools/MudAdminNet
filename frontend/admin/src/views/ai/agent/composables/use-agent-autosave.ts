@@ -1,0 +1,184 @@
+import type { Component } from 'vue';
+
+import type {
+  AgentDraftApi,
+  AgentDraftForm,
+  AgentDraftSaveOutcome,
+  AgentDraftTranslate,
+} from './agent-draft-context';
+
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
+
+import {
+  CheckCircleOutlined,
+  EditOutlined,
+  ExclamationCircleOutlined,
+  LoadingOutlined,
+} from '@antdv-next/icons';
+
+export type AgentSaveState =
+  'conflict' | 'failed' | 'saved' | 'saving' | 'unsaved';
+
+export interface AgentAutosaveOptions {
+  /** 新建时主键/名称未填全不自动保存，避免产生半成品草稿 */
+  canAutosave: () => boolean;
+  /** 新建首次保存成功后同步路由到正式编辑地址 */
+  onCreated?: (outcome: AgentDraftSaveOutcome) => Promise<void>;
+  t: AgentDraftTranslate;
+}
+
+/** 编辑页保存状态机：1.5s 防抖自动保存、乐观锁冲突停写、离开前二次确认 */
+export function useAgentAutosave(
+  form: AgentDraftForm,
+  draft: AgentDraftApi,
+  options: AgentAutosaveOptions,
+) {
+  const { canAutosave, onCreated, t } = options;
+  const saveState = ref<AgentSaveState>('saved');
+  let autosaveTimer: number | undefined;
+
+  const saveStateText = computed(() => {
+    const map: Record<AgentSaveState, string> = {
+      conflict: t('pages.ai.agent.editorSaveStatusConflict'),
+      failed: t('pages.ai.agent.editorSaveStatusFailed'),
+      saved: t('pages.ai.agent.editorSaveStatusSaved'),
+      saving: t('pages.ai.agent.editorSaveStatusSaving'),
+      unsaved: t('pages.ai.agent.editorSaveStatusUnsaved'),
+    };
+    return map[saveState.value];
+  });
+
+  const saveStateIcon = computed<Component>(() => {
+    switch (saveState.value) {
+      case 'conflict':
+      case 'failed':
+        return ExclamationCircleOutlined;
+      case 'saving':
+        return LoadingOutlined;
+      case 'unsaved':
+        return EditOutlined;
+      default:
+        return CheckCircleOutlined;
+    }
+  });
+
+  function clearTimer() {
+    if (autosaveTimer !== undefined) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = undefined;
+    }
+  }
+
+  function markSaved() {
+    saveState.value = 'saved';
+  }
+
+  async function performSave(
+    validate: boolean,
+  ): Promise<AgentDraftSaveOutcome | undefined> {
+    if (draft.saving.value) {
+      return undefined;
+    }
+    saveState.value = 'saving';
+    const outcome = await draft.saveDraft({
+      close: false,
+      publishGuide: false,
+      validate,
+    });
+    if (!outcome.ok) {
+      saveState.value = outcome.conflict ? 'conflict' : 'failed';
+      if (outcome.conflict) {
+        window.message.warning(t('pages.ai.agent.editorSaveStatusConflict'));
+      }
+      return outcome;
+    }
+    saveState.value = 'saved';
+    if (outcome.created && outcome.agentId) {
+      await onCreated?.(outcome);
+    }
+    return outcome;
+  }
+
+  async function flushAutosave() {
+    if (
+      draft.loading.value ||
+      draft.saving.value ||
+      saveState.value === 'conflict' ||
+      !draft.dirty.value ||
+      !canAutosave()
+    ) {
+      return;
+    }
+    await performSave(false);
+  }
+
+  function scheduleAutosave() {
+    clearTimer();
+    autosaveTimer = window.setTimeout(() => {
+      autosaveTimer = undefined;
+      void flushAutosave();
+    }, 1500);
+  }
+
+  watch(
+    form,
+    () => {
+      if (draft.loading.value || !draft.dirty.value) {
+        return;
+      }
+      saveState.value = 'unsaved';
+      scheduleAutosave();
+    },
+    { deep: true },
+  );
+
+  function handleBeforeUnload(event: BeforeUnloadEvent) {
+    if (!draft.dirty.value) {
+      return;
+    }
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  onMounted(() => {
+    window.addEventListener('beforeunload', handleBeforeUnload);
+  });
+
+  onBeforeUnmount(() => {
+    clearTimer();
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+  });
+
+  onBeforeRouteLeave(async () => {
+    clearTimer();
+    if (!draft.dirty.value) {
+      return true;
+    }
+    return new Promise<boolean>((resolve) => {
+      window.modal.confirm({
+        title: t('pages.ai.agent.editorUnsavedTitle'),
+        content: t('pages.ai.agent.editorUnsavedContent'),
+        okText: t('pages.ai.agent.editorUnsavedLeave'),
+        cancelText: t('pages.ai.agent.continueEditing'),
+        onCancel: () => resolve(false),
+        onOk: async () => {
+          if (canAutosave()) {
+            await performSave(false);
+          }
+          resolve(true);
+        },
+      });
+    });
+  });
+
+  return {
+    flushAutosave,
+    markSaved,
+    performSave,
+    saveState,
+    saveStateIcon,
+    saveStateText,
+    scheduleAutosave,
+  };
+}

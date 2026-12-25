@@ -123,4 +123,26 @@ describe('backMenuToVbenMenu', () => {
       expect(componentViews).not.toHaveProperty(component);
     }
   });
+
+  it('智能体编辑页路由应以路径作为标签键，避免视图切换新开标签', () => {
+    const menu: Menu = {
+      children: [],
+      component: 'ai/agent/edit',
+      domain: 'admin',
+      hidden: true,
+      meta: {
+        icon: 'lucide:brain-circuit',
+        noCache: false,
+        title: '编辑智能体',
+      },
+      mobile: false,
+      name: 'AiAgentEdit',
+      path: 'agent-edit/index/:agentId',
+    };
+
+    const [route] = backMenuToVbenMenu([menu], '/ai');
+
+    expect(route?.meta).toMatchObject({ fullPathKey: false });
+    expect(componentViews).toHaveProperty('ai/agent/edit.vue');
+  });
 });

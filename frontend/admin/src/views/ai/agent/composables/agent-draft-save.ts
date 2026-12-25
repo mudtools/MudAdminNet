@@ -10,6 +10,8 @@ import type { Ref } from 'vue';
 import type {
   AgentDraftCallbacks,
   AgentDraftForm,
+  AgentDraftSaveOptions,
+  AgentDraftSaveOutcome,
 } from './agent-draft-context';
 
 import { nextTick } from 'vue';
@@ -44,6 +46,7 @@ export interface AgentDraftSaveDeps {
 /** 保存动作：校验、payload 组装、乐观锁补拉、发布引导与失败提示 */
 export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
   confirm: () => Promise<void>;
+  save: (options?: AgentDraftSaveOptions) => Promise<AgentDraftSaveOutcome>;
 } {
   const {
     agentVersionId,
@@ -84,20 +87,25 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
     });
   }
 
-  async function confirm(): Promise<void> {
+  async function save(
+    options: AgentDraftSaveOptions = {},
+  ): Promise<AgentDraftSaveOutcome> {
+    const { close = true, publishGuide = true, validate = true } = options;
     validationError.value = '';
     const instance = formInstance.value;
-    if (!instance) {
+    if (!instance && validate) {
       // 加载中表单尚未挂载，不能跳过校验直接提交默认值
       window.message.warning(t('pages.ai.agent.formNotReady'));
-      return;
+      return { conflict: false, created: false, ok: false };
     }
-    try {
-      await instance.validate();
-    } catch (error) {
-      // 校验失败只切换 Tab，不再走保存分支（避免锁定按钮与重复提示）
-      focusFirstError(error);
-      return;
+    if (instance && validate) {
+      try {
+        await instance.validate();
+      } catch (error) {
+        // 校验失败只切换 Tab，不再走保存分支（避免锁定按钮与重复提示）
+        focusFirstError(error);
+        return { conflict: false, created: false, ok: false };
+      }
     }
     let createdAgentId: ID | undefined;
     try {
@@ -145,15 +153,25 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
       }
       callbacks.onReload();
       markPristine();
-      await callbacks.close();
-      if (createdAgentId) {
+      if (close) {
+        await callbacks.close();
+      }
+      if (createdAgentId && publishGuide) {
         askPublishAfterCreate(createdAgentId);
       }
+      return {
+        agentId: createdAgentId ?? currentAgentId.value,
+        agentVersionId: agentVersionId.value,
+        conflict: false,
+        created: createdAgentId !== undefined,
+        ok: true,
+      };
     } catch (error) {
       // 失败提示由 @mud/core 的响应处理统一弹出，这里只负责复位按钮与弹窗状态；
       // 乐观锁冲突（601）额外给出明确引导：编辑内容保留，刷新后重试即可
       console.error(error);
-      if (error instanceof BusinessException && error.code === 601) {
+      const conflict = error instanceof BusinessException && error.code === 601;
+      if (conflict) {
         validationError.value = t('pages.ai.agent.saveConflictTip');
         void nextTick(() =>
           formBodyEl.value?.scrollIntoView({
@@ -162,11 +180,16 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
           }),
         );
       }
+      return { conflict, created: false, ok: false };
     } finally {
       saving.value = false;
       callbacks.lock(false);
     }
   }
 
-  return { confirm };
+  async function confirm(): Promise<void> {
+    await save({ close: true, publishGuide: true, validate: true });
+  }
+
+  return { confirm, save };
 }

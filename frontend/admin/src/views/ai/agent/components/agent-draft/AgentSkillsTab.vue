@@ -1,5 +1,8 @@
 <script lang="ts" setup>
+import { computed, h } from 'vue';
+
 import { FormInputNumber, FormSelect } from '@/components/global/form';
+import { ApiOutlined, AppstoreOutlined, ToolOutlined } from '@antdv-next/icons';
 import {
   Alert,
   Col,
@@ -45,12 +48,28 @@ const {
   toolMax,
   upgradeSkill,
 } = options;
+
+const skillSubTabIcons = {
+  mcp: h(ApiOutlined),
+  skills: h(AppstoreOutlined),
+  tools: h(ToolOutlined),
+};
+const skillSegmentedOptions = computed(() =>
+  skillSubTabOptions.value.map((option) => ({
+    ...option,
+    icon: skillSubTabIcons[option.value],
+  })),
+);
 </script>
 
 <template>
   <div>
-    <div class="mb-3 flex justify-center">
-      <Segmented v-model:value="skillSubTab" :options="skillSubTabOptions" />
+    <div class="mb-3">
+      <Segmented
+        v-model:value="skillSubTab"
+        block
+        :options="skillSegmentedOptions"
+      />
     </div>
     <div v-show="skillSubTab === 'tools'">
       <div class="text-muted-foreground mb-2 text-xs leading-5">

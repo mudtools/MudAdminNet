@@ -212,7 +212,7 @@ export function useAgentDraft(
     markPristine,
   });
 
-  const { confirm } = useAgentDraftSave({
+  const { confirm, save } = useAgentDraftSave({
     agentVersionId,
     assetVersion,
     buildConfig,
@@ -234,6 +234,7 @@ export function useAgentDraft(
     activeTab,
     agentVersionId,
     applyConfig,
+    assetVersion,
     bindForm,
     bindFormBody,
     buildConfig,
@@ -242,6 +243,7 @@ export function useAgentDraft(
     currentAgentId,
     dirty,
     domainOptions,
+    draftVersion,
     form,
     formRules: rules.formRules,
     handleRecallChange,
@@ -255,6 +257,7 @@ export function useAgentDraft(
     promptCreated,
     resetPromptVersion,
     runtimeAdvancedOpen,
+    saveDraft: save,
     saving,
     setKnowledgeIds,
     skillSubTab,

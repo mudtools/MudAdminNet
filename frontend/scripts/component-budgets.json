@@ -23,10 +23,6 @@
     "admin/src/views/document/list"
   ],
   "entries": {
-    "admin/src/views/ai/agent/agent-draft-modal.vue": {
-      "total": 350,
-      "script": 250
-    },
     "admin/src/views/_core/install/index.vue": {
       "total": 300,
       "script": 200
@@ -53,7 +49,6 @@
     }
   },
   "baselines": {
-    "admin/src/views/ai/agent/agent-draft-modal.vue": 277,
     "admin/src/views/_core/install/index.vue": 257,
     "admin/src/views/workflow/components/designer/mimic/MimicDesigner.vue": 338,
     "admin/src/views/ai/model/ai-model-drawer.vue": 250,
