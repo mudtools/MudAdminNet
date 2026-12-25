@@ -57,12 +57,26 @@ public sealed partial class WikiSummarizer(
         return rows;
     }
 
-    private static async Task<AiKnowledgeWiki> SummarizeOneAsync(IAiKnowledgeWikiSummarizer summarizer,
+    private async Task<AiKnowledgeWiki> SummarizeOneAsync(IAiKnowledgeWikiSummarizer summarizer,
         long knowledgeId, long documentId, long ownerUserId, string scope, long refId, string title,
         string content, string? sectionTitle, CancellationToken ct)
     {
-        var result = await summarizer.SummarizeAsync(
-            new AiKnowledgeWikiRequest(ownerUserId, title, Truncate(content), sectionTitle), ct);
+        AiKnowledgeWikiResult? result = null;
+        try
+        {
+            result = await summarizer.SummarizeAsync(
+                new AiKnowledgeWikiRequest(ownerUserId, title, Truncate(content), sectionTitle), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // 端口异常按「该条降级」处理：保留标题行、摘要/关键词置空，编译整体仍完成。
+            Log.WikiSummarizeFailed(logger, exception, knowledgeId, documentId, scope, refId);
+        }
+
         return AiKnowledgeWiki.Create(knowledgeId, documentId, scope, refId, title,
             result?.Summary, SplitKeywords(result?.Keywords));
     }
@@ -94,5 +108,10 @@ public sealed partial class WikiSummarizer(
         [LoggerMessage(Level = LogLevel.Information,
             Message = "知识 Wiki 摘要端口未注册实现，本次编译不产出 Wiki 行")]
         public static partial void ModelUnavailable(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "知识 Wiki 摘要单条降级：knowledgeId={KnowledgeId}, documentId={DocumentId}, scope={Scope}, refId={RefId}")]
+        public static partial void WikiSummarizeFailed(ILogger logger, Exception exception,
+            long knowledgeId, long documentId, string scope, long refId);
     }
 }

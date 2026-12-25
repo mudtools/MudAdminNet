@@ -115,11 +115,8 @@ public sealed class AiKnowledgeRetrievalPipeline(
 
         var kept = outcome.KeptChunkIds.ToHashSet();
         var filtered = ordered.Where(candidate => kept.Contains(candidate.Row.ChunkId)).ToList();
+        // 指标由判官实现统一记录（kept/dropped），此处不再重复计数。
         trace.AddStage("judge", ordered.Count, filtered.Count, $"判官过滤后保留 {filtered.Count}/{ordered.Count}");
-        if (filtered.Count != ordered.Count)
-        {
-            AiKnowledgeMetrics.OnJudge(ordered.Count - filtered.Count, "dropped");
-        }
 
         return filtered;
     }

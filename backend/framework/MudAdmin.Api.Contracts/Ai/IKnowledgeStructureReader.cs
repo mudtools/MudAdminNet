@@ -26,13 +26,17 @@ public sealed record KnowledgeStructureNode(
 /// <summary>
 /// 结构树切片结果：<see cref="Compiled"/> 为 false 时表示该库/文档尚未编译，
 /// 工具侧据此返回 <c>not_compiled</c> 并回退向量检索。
+/// <para><see cref="ResolvedKnowledgeId"/> / <see cref="ResolvedDocumentId"/> 是读取端按可见性裁决后
+/// 实际定位到的库/文档（入参只给一侧时由读取端补全），供工具侧登记证据账本与稳定输出。</para>
 /// </summary>
 public sealed record KnowledgeStructureSlice(
     bool Compiled,
     string Status,
     string? Message,
     IReadOnlyList<KnowledgeStructureNode> Nodes,
-    string? NextPath);
+    string? NextPath,
+    long? ResolvedKnowledgeId = null,
+    long? ResolvedDocumentId = null);
 
 /// <summary>
 /// 知识结构只读端口（结构树导航）：实现位于知识模块，工具源与治理端共用；

@@ -8,6 +8,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -142,7 +143,8 @@ public sealed class AiKnowledgeCompileExecutorTests
 
         Assert.Equal(AiKnowledgeCompileOutcome.Skipped, result.Outcome);
         Assert.Equal(AiKnowledgeCompileStatus.Skipped, result.Status);
-        await store.Received(1).SkipAsync(1, 11, "compile_disabled", Arg.Any<CancellationToken>());
+        await store.Received(1).SkipAsync(1, 11, AiKnowledgeCompileErrorCodes.CompileDisabled,
+            Arg.Any<string?>(), Arg.Any<CancellationToken>());
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
@@ -171,8 +173,8 @@ public sealed class AiKnowledgeCompileExecutorTests
         await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
 
         Assert.Contains(recorder.Counters,
-            sample => sample.Instrument == "rag.compile.result" && sample.Tags.Contains("result=compiled"));
-        Assert.Contains(recorder.Histograms, sample => sample.Instrument == "rag.compile.duration");
+            sample => sample.Instrument == "ai.rag.compile.result" && sample.Tags.Contains("result=compiled"));
+        Assert.Contains(recorder.Histograms, sample => sample.Instrument == "ai.rag.compile.duration");
     }
 
     private static (AiKnowledgeCompileExecutor Executor, IAiKnowledgeCompileStore Store,
@@ -215,6 +217,13 @@ public sealed class AiKnowledgeCompileExecutorTests
         var graphExtractor = new AiKnowledgeGraphExtractor([], [],
             NullLogger<AiKnowledgeGraphExtractor>.Instance);
 
+        // 默认聊天模型即摘要模型规格来源；键固定为 "ai"，与 digest 复用断言保持一致。
+        var modelCatalog = Substitute.For<IAiModelCatalog>();
+        modelCatalog.GetDefaultAsync(AiModelTypes.Chat, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiModelCatalogItem?>(new AiModelCatalogItem(
+                1, "ai", "AI", AiModelTypes.Chat, IsDefault: true, Enabled: true, TimeoutSeconds: 30,
+                Dimension: null)));
+
         var executor = new AiKnowledgeCompileExecutor(
             store,
             documentStore,
@@ -223,6 +232,7 @@ public sealed class AiKnowledgeCompileExecutorTests
             new PageIndexBuilder(ids),
             new WikiSummarizer([wikiPort], NullLogger<WikiSummarizer>.Instance),
             graphExtractor,
+            modelCatalog,
             options,
             TimeProvider.System,
             NullLogger<AiKnowledgeCompileExecutor>.Instance);
