@@ -77,6 +77,8 @@ if (!builder.Services.Any(d =>
 
 // 生命周期不变量自检：发布器 Scoped、重连处理器 Singleton（违反即拒绝启动）
 builder.Services.ValidateDiInvariants();
+// Inbox 稳定键自检：本端注册的全部处理器须标注 [InboxHandler] 或 [SkipInbox]
+builder.Services.ValidateInboxHandlerKeys();
 
 var host = builder.Build();
 

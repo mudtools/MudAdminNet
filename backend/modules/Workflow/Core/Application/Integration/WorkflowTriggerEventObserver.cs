@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Modules.Workflow.Application.Integration;
@@ -8,6 +9,7 @@ namespace MudAdmin.Modules.Workflow.Application.Integration;
 /// 领域事件观察消费者：每个匹配触发器先持久化投递快照，执行失败由独立扫描恢复。
 /// 持久化入队失败必须抛回发件箱，避免原事件被标记完成后永久丢失；已写入的投递靠唯一键幂等。
 /// </summary>
+[InboxHandler("Workflow.DomainEventObserved.v1")]
 public sealed partial class WorkflowTriggerEventObserver(
     WorkflowTriggerDispatcher dispatcher,
     ILogger<WorkflowTriggerEventObserver> logger) : INotificationHandler<DomainEventObserved>

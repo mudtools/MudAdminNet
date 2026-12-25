@@ -38,6 +38,7 @@
     <ProjectReference Include="..\..\framework\MudAdmin.Documents\MudAdmin.Documents.csproj" />
     <!-- 发件箱迁移工具的可执行程序集：迁移逻辑以 RunAsync 暴露，单测用 SQLite 造历史行验证幂等与失败语义 -->
     <ProjectReference Include="..\..\tools\OutboxEventKeyMigration\OutboxEventKeyMigration.csproj" />
+    <ProjectReference Include="..\..\tools\InboxHandlerKeyMigration\InboxHandlerKeyMigration.csproj" />
   </ItemGroup>
 
   <!-- 配置构建器（Options / 配置一致性单元测试用）；AddInMemoryCollection 已包含在 Microsoft.Extensions.Configuration 中 -->

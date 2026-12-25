@@ -189,9 +189,43 @@ public sealed class EventInboxTests : IDisposable
         Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
     }
 
+    [Fact]
+    public async Task 未标注稳定键的处理器应在首次投递时失败()
+    {
+        var handler = new UnannotatedHandler();
+        var handlers = Handlers(handler);
+
+        using (OutboxMessageContext.BeginScope(3002))
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await _publisher.Publish(handlers, new InboxEvent("unannotated"), CancellationToken.None));
+            Assert.Contains("未标注 [InboxHandler", exception.Message);
+        }
+
+        Assert.Equal(0, handler.Calls);
+        Assert.Equal(0, _fsql.Select<EventInboxEntry>().Count());
+    }
+
+    [Fact]
+    public async Task 去重键应为稳定逻辑键而非类型全名()
+    {
+        var handler = new CountingHandler();
+        var handlers = Handlers(handler);
+
+        using (OutboxMessageContext.BeginScope(3003))
+        {
+            await _publisher.Publish(handlers, new InboxEvent("stable-key"), CancellationToken.None);
+        }
+
+        var row = _fsql.Select<EventInboxEntry>().First();
+        Assert.Equal("Tests.Counting.v1", row.HandlerName);
+        Assert.DoesNotContain(typeof(CountingHandler).FullName!, row.HandlerName);
+    }
+
     private static NotificationHandlers<InboxEvent> Handlers(params INotificationHandler<InboxEvent>[] handlers)
         => new(handlers, isArray: true);
 
+    [InboxHandler("Tests.Counting.v1")]
     private sealed class CountingHandler : INotificationHandler<InboxEvent>
     {
         public int Calls { get; private set; }
@@ -203,6 +237,7 @@ public sealed class EventInboxTests : IDisposable
         }
     }
 
+    [InboxHandler("Tests.SecondCounting.v1")]
     private sealed class SecondCountingHandler : INotificationHandler<InboxEvent>
     {
         public int Calls { get; private set; }
@@ -214,10 +249,23 @@ public sealed class EventInboxTests : IDisposable
         }
     }
 
+    [InboxHandler("Tests.Failing.v1")]
     private sealed class FailingHandler : INotificationHandler<InboxEvent>
     {
         public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
             => throw new InvalidOperationException("消费失败");
+    }
+
+    /// <summary>故意不标注稳定键：验证首次投递即失败（负向夹具，不参与正常用例）</summary>
+    private sealed class UnannotatedHandler : INotificationHandler<InboxEvent>
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask Handle(InboxEvent notification, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return ValueTask.CompletedTask;
+        }
     }
 
     [SkipInbox]
@@ -232,6 +280,7 @@ public sealed class EventInboxTests : IDisposable
         }
     }
 
+    [InboxHandler("Tests.NestedPublish.v1")]
     private sealed class NestedPublishHandler(Func<ValueTask> publishNested) : INotificationHandler<OuterEvent>
     {
         public int Calls { get; private set; }
@@ -243,6 +292,7 @@ public sealed class EventInboxTests : IDisposable
         }
     }
 
+    [InboxHandler("Tests.CountingInner.v1")]
     private sealed class CountingInnerHandler : INotificationHandler<InnerEvent>
     {
         public int Calls { get; private set; }

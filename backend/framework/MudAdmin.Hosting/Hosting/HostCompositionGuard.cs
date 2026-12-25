@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 
 namespace MudAdmin.Hosting.Composition;
 
@@ -27,4 +28,51 @@ public static class HostCompositionGuard
                 "IConnectionSwappedHandler 必须为 Singleton：RedisConnectionReloader 从根容器解析全部重连处理器。");
         }
     }
+
+    /// <summary>
+    /// Inbox 稳定键启动自检：本宿主注册的全部通知处理器必须标注 [InboxHandler]（或 [SkipInbox] 旁路），
+    /// 未标注者在 AddMediator 之后立即失败，避免把去重键漂移推迟到首次投递或永远不暴露。
+    /// 只读注册描述符，不实例化任何处理器与数据库依赖。
+    /// </summary>
+    public static void ValidateInboxHandlerKeys(this IServiceCollection services)
+    {
+        var factoryRegistrations = services
+            .Where(static descriptor => descriptor.ServiceType.IsGenericType
+                                        && descriptor.ServiceType.GetGenericTypeDefinition() == typeof(INotificationHandler<>))
+            .ToList();
+        if (factoryRegistrations.Count == 0)
+        {
+            return;
+        }
+
+        var handlerTypes = services
+            .Select(static descriptor => descriptor.ImplementationType)
+            .Where(static type => type is not null)
+            .Select(static type => type!)
+            .Distinct()
+            .Where(IsNotificationHandler)
+            .ToList();
+
+        // Mediator 会把每个处理器自注册为具体类型；若只见包装注册、取不到具体实现，说明生成器形态已变，
+        // 此时不能放行（否则门禁空转）。
+        if (handlerTypes.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "已注册 INotificationHandler<> 包装却取不到处理器具体类型，无法执行 Inbox 稳定键自检（注册形态可能已变化）。");
+        }
+
+        foreach (var handlerType in handlerTypes)
+        {
+            if (InboxHandlerKeys.IsSkipped(handlerType))
+            {
+                continue;
+            }
+
+            InboxHandlerKeys.ResolveKey(handlerType);
+        }
+    }
+
+    private static bool IsNotificationHandler(Type type)
+        => type.GetInterfaces().Any(static interfaceType => interfaceType.IsGenericType
+                                                           && interfaceType.GetGenericTypeDefinition() == typeof(INotificationHandler<>));
 }

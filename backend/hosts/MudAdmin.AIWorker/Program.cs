@@ -2,6 +2,7 @@ using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
+using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
@@ -92,6 +93,9 @@ if (!builder.Services.Any(d =>
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
 }
+
+// Inbox 稳定键自检：本端注册的全部处理器须标注 [InboxHandler] 或 [SkipInbox]
+builder.Services.ValidateInboxHandlerKeys();
 
 var host = builder.Build();
 
