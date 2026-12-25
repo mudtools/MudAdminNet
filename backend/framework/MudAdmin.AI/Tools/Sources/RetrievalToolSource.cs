@@ -605,7 +605,7 @@ internal sealed partial class RetrievalToolSource(
             {
                 subject = assertion.Subject,
                 predicate = assertion.Predicate,
-                objectValue = assertion.Object,
+                objectValue = assertion.ObjectValue,
                 evidence
             });
         }
@@ -617,7 +617,7 @@ internal sealed partial class RetrievalToolSource(
             knowledgeId = effectiveKnowledgeId.Value,
             subject = normalizedSubject,
             predicate = query.Predicate,
-            objectValue = query.Object,
+            objectValue = query.ObjectValue,
             assertions,
             hint = HintPrefix
         });

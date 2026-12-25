@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>图谱邻接查询：从实体出发做有界跳数遍历，超跳由实现收敛并提示。</summary>
@@ -53,13 +55,13 @@ public sealed record KnowledgeOntologyQuery(
     long KnowledgeId,
     string Subject,
     string? Predicate,
-    string? Object);
+    [property: JsonPropertyName("Object")] string? ObjectValue);
 
 /// <summary>单条本体断言（主语-谓语-宾语）与证据来源。</summary>
 public sealed record KnowledgeOntologyAssertion(
     string Subject,
     string Predicate,
-    string Object,
+    [property: JsonPropertyName("Object")] string ObjectValue,
     IReadOnlyList<KnowledgeGraphEvidence> Evidence);
 
 /// <summary>本体断言查询结果。</summary>

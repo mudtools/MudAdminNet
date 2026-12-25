@@ -907,7 +907,7 @@ internal sealed partial class AiTurnEngine(
     /// 构建聚合回复：引用恒为集合（空命中回传空列表），推荐为空列表时回落 null。
     /// <paramref name="assistantSeq"/> 仅在本轮已落库时携带（done 帧与即时反馈共用同一口径）。
     /// </summary>
-    private AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
+    private static AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
         IReadOnlyList<string> recommendations, TokenUsage tokens,
         IReadOnlyList<AiToolCallTrace>? traces = null, int? assistantSeq = null,
         DateTime? completedAt = null, int? durationMs = null)
@@ -1017,7 +1017,7 @@ internal sealed partial class AiTurnEngine(
     /// 绑定当前异步流上的 Push 运行句柄：仅长任务/自动运行轮次存在，
     /// 未启用时直接跳过，交互短问答不进入该路径。
     /// </summary>
-    private async Task BindPushContextAsync(AiTurnAttemptPlan plan, IAiTurnEventSink sink,
+    private static async Task BindPushContextAsync(AiTurnAttemptPlan plan, IAiTurnEventSink sink,
         CancellationToken ct)
     {
         // 子智能体与父轮共享同一异步流环境：必须显式排除，否则会把父运行句柄串进子轮计划

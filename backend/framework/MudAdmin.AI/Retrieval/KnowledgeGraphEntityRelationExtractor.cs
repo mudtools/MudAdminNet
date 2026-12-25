@@ -198,7 +198,7 @@ public sealed partial class KnowledgeGraphEntityRelationExtractor(
             ? Math.Clamp(weight, 0d, 1d)
             : 0.5d;
 
-    private static IReadOnlyList<string> StringList(JsonElement element, string property)
+    private static string[] StringList(JsonElement element, string property)
     {
         if (!element.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Array)
         {

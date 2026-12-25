@@ -173,9 +173,10 @@ internal sealed partial class SkillToolSource(
 
         var missing = boundTools.Where(toolKey =>
             !string.IsNullOrWhiteSpace(toolKey) && !granted.Contains(toolKey)).ToArray();
-        if (missing.Length > 0)
+        if (missing.Length > 0 && logger.IsEnabled(LogLevel.Information))
         {
-            Log.LogBoundToolsUnavailable(logger, skillName, string.Join("、", missing));
+            var toolKeys = string.Join("、", missing);
+            Log.LogBoundToolsUnavailable(logger, skillName, toolKeys);
         }
     }
 

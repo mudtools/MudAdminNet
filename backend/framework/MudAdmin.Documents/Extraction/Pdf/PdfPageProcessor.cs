@@ -215,7 +215,7 @@ internal sealed class PdfPageProcessor(
             tally.Reason("mixed-page");
         }
         var pageSpans = mixed ? PdfMixedPageText.Merge(page, textSpans, ocrSpans) : ocrSpans;
-        var pageText = mixed ? PdfMixedPageText.BuildPageText(pageSpans) : ocr.Text.Trim();
+        var pageText = mixed ? PdfMixedPageText.BuildPageText(pageSpans) : (ocr.Text ?? string.Empty).Trim();
         var descriptions = await regionDescriber
             .DescribeAsync(layout: ocrLayout, spans: pageSpans, image: normalized.Page, limits: limits,
                 tally: tally, ct: ct).ConfigureAwait(false);

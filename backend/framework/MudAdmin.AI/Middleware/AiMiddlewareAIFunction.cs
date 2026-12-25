@@ -35,9 +35,9 @@ internal sealed class AiMiddlewareAIFunction(
 
     protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments,
         CancellationToken cancellationToken)
-        => InvokeAsync(arguments, cancellationToken);
+        => InvokeWrappedAsync(arguments, cancellationToken);
 
-    private async ValueTask<object?> InvokeAsync(AIFunctionArguments arguments, CancellationToken ct)
+    private async ValueTask<object?> InvokeWrappedAsync(AIFunctionArguments arguments, CancellationToken ct)
     {
         var execution = await invoker(new AiToolInvocation(descriptor, inner, arguments), ct)
             .ConfigureAwait(false);

@@ -11,8 +11,8 @@ namespace MudAdmin.AI.Middleware;
 /// </summary>
 internal sealed class AiMiddlewarePipeline
 {
-    private readonly IReadOnlyList<IAiTurnMiddleware> _middlewares;
-    private readonly IReadOnlyList<IToolContributor> _contributors;
+    private readonly List<IAiTurnMiddleware> _middlewares;
+    private readonly List<IToolContributor> _contributors;
 
     public AiMiddlewarePipeline(IEnumerable<IAiTurnMiddleware> middlewares,
         IEnumerable<IToolContributor> contributors)
@@ -72,12 +72,12 @@ internal sealed class AiMiddlewarePipeline
     /// <summary>WrapModel：按注册顺序装饰模型调用（前者更靠近内层），结果类型由链路决定。</summary>
     public ValueTask<T> WrapModelAsync<T>(AiTurnAttemptScope scope, AiTurnAttemptPlan plan,
         Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next, CancellationToken ct)
-        => InvokeWrapAsync(scope, plan, next, ct, 0);
+        => InvokeWrapAsync(scope, plan, next, 0, ct);
 
     private async ValueTask<T> InvokeWrapAsync<T>(AiTurnAttemptScope scope,
         AiTurnAttemptPlan plan,
         Func<AiTurnAttemptPlan, CancellationToken, ValueTask<T>> next,
-        CancellationToken ct, int index)
+        int index, CancellationToken ct)
     {
         if (index >= _middlewares.Count)
         {
@@ -86,7 +86,7 @@ internal sealed class AiMiddlewarePipeline
 
         var middleware = _middlewares[index];
         return await middleware.WrapModelAsync(scope, plan,
-            (innerPlan, innerCt) => InvokeWrapAsync(scope, innerPlan, next, innerCt, index + 1), ct)
+            (innerPlan, innerCt) => InvokeWrapAsync(scope, innerPlan, next, index + 1, innerCt), ct)
             .ConfigureAwait(false);
     }
 

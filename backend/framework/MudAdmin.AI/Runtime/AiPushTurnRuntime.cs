@@ -27,7 +27,7 @@ internal sealed record AiPushPreemptPayload(string Message, DateTime RequestedAt
 /// 但 run 仍可继续接收新信号。
 /// </para>
 /// </summary>
-internal sealed class AiPushTurnRuntime(
+internal sealed partial class AiPushTurnRuntime(
     IAiPushTurnStore store,
     IIdGenerator idGenerator,
     IAiChatSessionStore chatSessionStore,
@@ -198,7 +198,11 @@ internal sealed class AiPushTurnRuntime(
             handle = _handles[runId];
         }
 
-        logger.LogDebug("Push 运行已登记：runId={RunId}，状态={Status}", runId, handle.Status);
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            Log.LogPushRunRegistered(logger, runId, handle.Status);
+        }
+
         return handle;
     }
 
@@ -244,7 +248,7 @@ internal sealed class AiPushTurnRuntime(
         if (!applied || message is null)
         {
             AiOrchestrationMetrics.OnPushPreempt(false, AiPushErrorCodes.Timeout);
-            logger.LogWarning("Push 纠偏信号超时未应用：runId={RunId}", runId);
+            Log.LogPreemptNotApplied(logger, runId);
             return (false, null);
         }
 
@@ -301,11 +305,24 @@ internal sealed class AiPushTurnRuntime(
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "Push 纠偏载荷解析失败，按未应用处理");
+            Log.LogPreemptPayloadParseFailed(logger, ex);
             return null;
         }
     }
 
     private static AiPushTurnSignalResult NotRunning(string errorCode)
         => new(false, SysAiPushTurn.StatusIdle, errorCode);
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Debug, Message = "Push 运行已登记：runId={RunId}，状态={Status}")]
+        public static partial void LogPushRunRegistered(ILogger logger, long runId, string status);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 纠偏信号超时未应用：runId={RunId}")]
+        public static partial void LogPreemptNotApplied(ILogger logger, long runId);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 纠偏载荷解析失败，按未应用处理")]
+        public static partial void LogPreemptPayloadParseFailed(ILogger logger, Exception exception);
+    }
 }
