@@ -44,6 +44,7 @@
   "policyAdd": "新增策略",
   "policyName": "策略名称",
   "policyBoundCount": "被引用",
+  "action": "操作",
   "policySearchPlaceholder": "策略名称 / 备注",
   "policyNameRequired": "请填写策略名称",
   "policyLimitRequired": "每日次数与 token 上限不能同时为 0",
