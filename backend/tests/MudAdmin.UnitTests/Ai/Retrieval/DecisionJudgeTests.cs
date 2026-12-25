@@ -166,12 +166,13 @@ public sealed class DecisionJudgeTests
         Assert.Equal(1, chat.CallCount);
 
         // 到期放行一次试探；调用恢复但输出不可解析则继续降级并再次熔断。
+        // 输出不可解析会按统一口径再试一次，故本轮累计调用两次。
         clock.Advance(TimeSpan.FromSeconds(2));
         chat.FailWith = null;
         var third = await judge.JudgeAsync(Request([Candidate(101, "甲")]));
         Assert.True(third.Degraded);
         Assert.Equal("parse_failed", third.Reason);
-        Assert.Equal(2, chat.CallCount);
+        Assert.Equal(3, chat.CallCount);
 
         // 再次到期后给出合法输出：重置熔断并正常服务，避免污染后续用例。
         clock.Advance(TimeSpan.FromSeconds(2));

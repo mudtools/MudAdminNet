@@ -91,17 +91,20 @@ public sealed partial class AiClaimFilter(
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(rag.ClaimTimeoutSeconds, 1, 60)));
+            // 超时为「单轮」额度：首轮与重试各自计时，避免推理型模型首轮思考就耗尽共享预算。
+            var perCallTimeout = TimeSpan.FromSeconds(Math.Clamp(rag.ClaimTimeoutSeconds, 1, 120));
 
             IReadOnlyList<AiAnswerSentence> eligibleSentences = eligible;
             var client = clientProvider.GetClient(model);
-            var response = await client.GetResponseAsync(
-                [new ChatMessage(ChatRole.User, BuildPrompt(eligibleSentences, request.Evidence))],
-                new ChatOptions { Temperature = 0f, MaxOutputTokens = Math.Clamp(eligible.Length * 24, 128, 2_000) },
-                timeout.Token).ConfigureAwait(false);
+            var budget = Math.Clamp(eligible.Length * 24, 128, 2_000);
+            // 推理型模型会把预算耗在思考上导致正文为空，由统一口径关闭推理并抬升预算重试一次。
+            var invocation = await AiStructuredInvoker.InvokeAsync(client,
+                new ChatMessage(ChatRole.User, BuildPrompt(eligibleSentences, request.Evidence)), budget,
+                text => ParseProbabilities(text, eligible.Length) is not null,
+                perCallTimeout: perCallTimeout, ct: ct)
+                .ConfigureAwait(false);
 
-            var probs = ParseProbabilities(response.Text, eligible.Length);
+            var probs = ParseProbabilities(invocation.Text, eligible.Length);
             if (probs is null)
             {
                 await RecordAsync(request.UserId, model, startedAt, 0, 0, success: false).ConfigureAwait(false);

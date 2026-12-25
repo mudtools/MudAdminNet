@@ -151,6 +151,26 @@ public sealed class AiClaimFilterTests
     }
 
     [Fact]
+    public async Task 首轮不可用时重试应按单轮额度各自计时()
+    {
+        // 首轮输出不可用（触发重试），两轮各耗时 700ms；共享预算会让第二轮被误杀。
+        var chat = new ScriptedChatClient("unused")
+        {
+            Replies = new Queue<string>(["这不是 JSON", Json(new[] { (0, 0.9), (1, 0.9) })]),
+            DelayMilliseconds = 700
+        };
+        var filter = Create(chat,
+            new AiRagOptions { ClaimFilterEnabled = true, ClaimTimeoutSeconds = 1, ClaimThreshold = 0.5 },
+            enabledScope: true);
+
+        var result = await filter.FilterAsync(Request("甲公司从事软件开发。乙公司主营餐饮业务。"));
+
+        Assert.Equal(2, chat.CallCount);
+        Assert.Null(result.Reason);
+        Assert.Equal("甲公司从事软件开发。乙公司主营餐饮业务。", result.Answer);
+    }
+
+    [Fact]
     public async Task 解析失败应降级为原答案()
     {
         var chat = new ScriptedChatClient("这不是 JSON");
@@ -281,10 +301,19 @@ public sealed class AiClaimFilterTests
 
         public Exception? FailWith { get; init; }
 
+        public int DelayMilliseconds { get; init; }
+
+        public Queue<string>? Replies { get; init; }
+
         public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             CallCount++;
+            if (DelayMilliseconds > 0)
+            {
+                await Task.Delay(DelayMilliseconds, cancellationToken);
+            }
+
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
             if (FailWith is not null)
@@ -292,7 +321,8 @@ public sealed class AiClaimFilterTests
                 throw FailWith;
             }
 
-            return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply));
+            var text = Replies is { Count: > 0 } ? Replies.Dequeue() : reply;
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, text));
         }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

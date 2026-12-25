@@ -603,8 +603,8 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>删除比例护栏（0~1）：超过即整答案回退为「根据资料无法确认」</summary>
     public double ClaimMaxRemovalRatio { get; set; } = 0.3;
 
-    /// <summary>Claim 判定的独立超时（秒）</summary>
-    public int ClaimTimeoutSeconds { get; set; } = 5;
+    /// <summary>Claim 判定单轮超时（秒）；推理型模型首轮思考较慢，默认给足时间</summary>
+    public int ClaimTimeoutSeconds { get; set; } = 30;
 
     /// <summary>
     /// Agentic 检索总开关（默认关闭）：开启后由对话链路执行多轮「检索→阅读命中块→追问子查询」循环，

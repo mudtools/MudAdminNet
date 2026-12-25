@@ -27,6 +27,9 @@ public sealed partial class MetadataExtractor(
 {
     private const int MaxPromptContentChars = 12_000;
 
+    /// <summary>元数据 JSON 的输出预算；推理型模型空输出时由统一口径抬升重试。</summary>
+    private const int MaxOutputTokens = 400;
+
     private static readonly Regex CombinedValueSeparators = GetCombinedValueSeparators();
 
     public async Task<AiMetadataExtractionResult> ExtractAsync(AiMetadataExtractionRequest request,
@@ -49,12 +52,13 @@ public sealed partial class MetadataExtractor(
         try
         {
             var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
-            var response = await client.GetResponseAsync(
-                [new ChatMessage(ChatRole.User, BuildPrompt(request.Schema, request.Content))],
-                new ChatOptions { Temperature = 0f, MaxOutputTokens = 400 }, ct);
-            var (input, output) = AiResponseUsage.Read(response);
-            await RecordAsync(request.OwnerUserId, model, startedAt, input, output, success: true);
-            var fields = ParseFields(response.Text, request.Schema);
+            // 推理型模型会把预算耗在思考上导致正文为空，由统一口径关闭推理并抬升预算重试一次。
+            var invocation = await AiStructuredInvoker.InvokeAsync(client,
+                new ChatMessage(ChatRole.User, BuildPrompt(request.Schema, request.Content)), MaxOutputTokens,
+                    text => !string.IsNullOrWhiteSpace(AiJsonReplyExtractor.Extract(text)), ct: ct);
+            await RecordAsync(request.OwnerUserId, model, startedAt, invocation.InputTokens,
+                invocation.OutputTokens, success: true);
+            var fields = ParseFields(invocation.Text, request.Schema);
             if (fields.Count == 0)
             {
                 return new AiMetadataExtractionResult(null);
