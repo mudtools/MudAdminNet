@@ -13,7 +13,7 @@ namespace MudAdmin.Http.Outbound;
 public sealed class OutboundHttpHandlerFactory
 {
     /// <summary>按登记项创建供命名客户端使用的主 Handler（生命周期由 HttpClientFactory 托管）。</summary>
-    public HttpMessageHandler CreateHandler(OutboundClientRegistration registration)
+    public static HttpMessageHandler CreateHandler(OutboundClientRegistration registration)
     {
         ArgumentNullException.ThrowIfNull(registration);
 

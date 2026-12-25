@@ -22,8 +22,7 @@ public static class OutboundServiceCollectionExtensions
             {
                 value.Timeout = registration.Timeout;
             });
-            client.ConfigurePrimaryHttpMessageHandler(provider =>
-                provider.GetRequiredService<OutboundHttpHandlerFactory>().CreateHandler(registration));
+            client.ConfigurePrimaryHttpMessageHandler(_ => OutboundHttpHandlerFactory.CreateHandler(registration));
 
             if (registration.Retryable)
             {
@@ -32,7 +31,6 @@ public static class OutboundServiceCollectionExtensions
             }
         }
 
-        services.TryAddSingleton<OutboundHttpHandlerFactory>();
         services.TryAddSingleton<IOutboundHttpClient, OutboundHttpClient>();
         return services;
     }
