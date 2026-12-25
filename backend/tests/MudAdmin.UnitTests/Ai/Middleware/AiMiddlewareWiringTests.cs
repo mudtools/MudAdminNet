@@ -145,7 +145,7 @@ public sealed class AiMiddlewareWiringTests
     };
 
     private static AiTurnAttemptPlan Plan() => new(null!, null!, null!, "指令", "chat",
-        new AiAgentModelParameters(null, null, null, null, null), [], [], false, null, Scope(),
+        new AiAgentModelParameters(null, null, null, null, null), [], [], false, null!, Scope(),
         DirectReply: null, ContextBreakdownJson: null);
 
     private static AiToolDescriptor Descriptor()

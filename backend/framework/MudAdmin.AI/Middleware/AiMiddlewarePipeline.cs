@@ -14,9 +14,9 @@ namespace MudAdmin.AI.Middleware;
 /// </summary>
 internal sealed class AiMiddlewarePipeline
 {
-    private readonly IReadOnlyList<IAiTurnMiddleware> _middlewares;
-    private readonly IReadOnlyList<IToolContributor> _contributors;
-    private readonly IReadOnlyDictionary<string, int> _orderOverrides;
+    private readonly List<IAiTurnMiddleware> _middlewares;
+    private readonly List<IToolContributor> _contributors;
+    private readonly Dictionary<string, int> _orderOverrides;
 
     public AiMiddlewarePipeline(IEnumerable<IAiTurnMiddleware> middlewares,
         IEnumerable<IToolContributor> contributors,

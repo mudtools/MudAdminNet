@@ -94,7 +94,7 @@ public sealed class KnowledgeStructureReaderTests
         Assert.Equal("1.1.1", slice.NextPath);
     }
 
-    private IKnowledgeStructureReader Builder()
+    private KnowledgeStructureReader Builder()
         => new KnowledgeStructureReader(compileStore, documentStore, knowledgeStore, accessGuard,
             Options.Create(new AiRagOptions()));
 
