@@ -3,12 +3,16 @@ import type {
   AiQuotaAssignmentVo,
   AiQuotaSubjectType,
 } from '@mud/contracts/ai';
+import type { MenuProps } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
+
+import type { Component } from 'vue';
 
 import { computed, h, ref, useTemplateRef } from 'vue';
 
 import { aiQuotaPage, aiQuotaRemove } from '@/api/ai/quota';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -17,15 +21,20 @@ import {
 import { getDictOptions } from '@/utils/dict';
 import {
   AimOutlined,
+  ApartmentOutlined,
   DeleteOutlined,
+  GlobalOutlined,
+  MoreOutlined,
   PlusOutlined,
   ReloadOutlined,
   SettingOutlined,
   SnippetsOutlined,
+  TeamOutlined,
+  UserOutlined,
 } from '@antdv-next/icons';
 import { dateCell, DictEnum } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
+import { Button, Dropdown, Popconfirm, Segmented, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import QuotaAssignmentModal from './quota-assignment-modal.vue';
@@ -38,11 +47,24 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
+/** 主体维度图标：字典值固定为 User / Dept / Role / Global，未命中时回退全局图标 */
+const tabIcons: Record<string, Component> = {
+  Dept: ApartmentOutlined,
+  Global: GlobalOutlined,
+  Role: TeamOutlined,
+  User: UserOutlined,
+};
+
 /** 额度按主体维度分 Tab：用户直配 / 部门 / 角色 / 全局默认，取值统一取字典 */
 const activeTab = ref<AiQuotaSubjectType>('User');
 const tabOptions = computed(() =>
-  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE),
+  getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE).map((option) => ({
+    ...option,
+    icon: h(tabIcons[String(option.value)] ?? GlobalOutlined),
+  })),
 );
+
+const { hasAccessByCodes } = useAccess();
 
 const searchFormRef = ref<InstanceType<typeof QuotaSearch>>();
 const tableRef =
@@ -232,6 +254,60 @@ function handleCleanupStale() {
   });
 }
 
+/** “更多”下拉菜单动作 */
+function handleMoreAction(key: string) {
+  switch (key) {
+    case 'cleanup': {
+      handleCleanupStale();
+      break;
+    }
+    case 'delete': {
+      handleMultiDelete();
+      break;
+    }
+    case 'effective': {
+      effectiveModalApi.open();
+      break;
+    }
+    case 'refresh': {
+      void reload();
+      break;
+    }
+  }
+}
+
+/** 低频次级操作统一收进“更多”下拉，批量绑定与策略管理保持主工具条可见 */
+const moreMenuItems = computed<MenuProps['items']>(() => {
+  const items: NonNullable<MenuProps['items']> = [];
+  if (hasAccessByCodes(['ai:quota:list'])) {
+    items.push({
+      icon: h(AimOutlined),
+      key: 'effective',
+      label: t('pages.ai-quota.effectiveTitle'),
+    });
+  }
+  if (hasAccessByCodes(['ai:quota:edit'])) {
+    items.push({
+      danger: true,
+      disabled: checkedRows.value.length === 0,
+      icon: h(DeleteOutlined),
+      key: 'delete',
+      label: t('pages.common.delete'),
+    });
+    items.push({
+      disabled: activeTab.value === 'Global',
+      key: 'cleanup',
+      label: t('pages.ai-quota.cleanupStale'),
+    });
+  }
+  items.push({
+    icon: h(ReloadOutlined),
+    key: 'refresh',
+    label: t('pages.common.refresh'),
+  });
+  return items;
+});
+
 const [AssignmentModalComponent, assignmentModalApi] = useVbenModal({
   connectedComponent: QuotaAssignmentModal,
 });
@@ -293,32 +369,17 @@ const [EffectiveModalComponent, effectiveModalApi] = useVbenModal({
               >
                 {{ $t('pages.ai-quota.policyTitle') }}
               </Button>
-              <Button
-                v-access:code="['ai:quota:list']"
-                :icon="h(AimOutlined)"
-                @click="effectiveModalApi.open()"
+              <Dropdown
+                :menu="{
+                  items: moreMenuItems,
+                  onClick: (info) => handleMoreAction(info.key),
+                }"
+                :trigger="['click']"
               >
-                {{ $t('pages.ai-quota.effectiveTitle') }}
-              </Button>
-              <Button
-                v-access:code="['ai:quota:edit']"
-                danger
-                :disabled="checkedRows.length === 0"
-                :icon="h(DeleteOutlined)"
-                @click="handleMultiDelete"
-              >
-                {{ $t('pages.common.delete') }}
-              </Button>
-              <Button
-                v-access:code="['ai:quota:edit']"
-                :disabled="activeTab === 'Global'"
-                @click="handleCleanupStale"
-              >
-                {{ $t('pages.ai-quota.cleanupStale') }}
-              </Button>
-              <Button :icon="h(ReloadOutlined)" @click="() => reload()">
-                {{ $t('pages.common.refresh') }}
-              </Button>
+                <Button :icon="h(MoreOutlined)">
+                  {{ $t('pages.common.more') }}
+                </Button>
+              </Dropdown>
             </div>
           </template>
         </QuotaSearch>
