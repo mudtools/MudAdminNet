@@ -155,12 +155,18 @@ internal sealed partial class GraphToolSource(
             var evidence = new List<object>(node.ChunkRefs.Count);
             if (resolvedKnowledgeId is not null && resolvedDocumentId is not null)
             {
+                // 分段定位元数据由读取端回表补齐；缺失时退化为节点标题，引用仍可定位。
+                var meta = (node.Chunks ?? []).ToDictionary(item => item.ChunkId);
                 foreach (var chunkId in node.ChunkRefs)
                 {
+                    meta.TryGetValue(chunkId, out var chunkMeta);
                     var entry = scope.Retrieval.RegisterRead(chunkId, resolvedDocumentId.Value,
-                        resolvedKnowledgeId.Value, knowledgeName: string.Empty, chunkNo: 0,
-                        fileName: string.Empty, documentCode: null, heading: title,
-                        content: summary ?? title);
+                        resolvedKnowledgeId.Value, knowledgeName: string.Empty,
+                        chunkNo: chunkMeta?.ChunkNo ?? 0, fileName: chunkMeta?.FileName ?? string.Empty,
+                        documentCode: null,
+                        heading: string.IsNullOrEmpty(chunkMeta?.Heading) ? title : chunkMeta.Heading,
+                        // 掩码把空摘要转成空串，必须按空串回退标题，否则证据正文与片段会丢失。
+                        content: string.IsNullOrEmpty(summary) ? title : summary);
                     evidence.Add(new { n = entry.IdNumber, chunkId });
                 }
             }

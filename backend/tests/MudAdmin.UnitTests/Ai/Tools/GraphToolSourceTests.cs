@@ -200,6 +200,43 @@ public sealed class GraphToolSourceTests
     }
 
     [Fact]
+    public async Task 导航证据_按回表元数据登记分段号与文件名()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(true, "ok", null,
+            [
+                new KnowledgeStructureNode(5, null, "toc", "根", 0, 1, "1", 3, [101, 102], null,
+                [new KnowledgeStructureChunkMeta(102, 9, "乙.md", "第9节")])
+            ], "1.1", 1, 11));
+        var ledger = new AiRetrievalLedger();
+        var source = Create(structureReader: structureReader);
+        var scope = Scope(ledger);
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = 1
+        });
+
+        var withMeta = ledger.Snapshot().Single(entry => entry.ChunkId == 102);
+        Assert.Equal(9, withMeta.ChunkNo);
+        Assert.Equal("乙.md", withMeta.FileName);
+        Assert.Equal("第9节", withMeta.Heading);
+        // 未回表到的分段仍退化为节点标题，引用可定位。
+        var withoutMeta = ledger.Snapshot().Single(entry => entry.ChunkId == 101);
+        Assert.Equal(0, withoutMeta.ChunkNo);
+        Assert.Equal("根", withoutMeta.Heading);
+        // 空摘要必须回退标题，证据片段不得为空。
+        Assert.Equal("根", withoutMeta.Snippet);
+    }
+
+    [Fact]
     public async Task 快照裁剪_名单外导航工具不挂载()
     {
         var source = Create();
