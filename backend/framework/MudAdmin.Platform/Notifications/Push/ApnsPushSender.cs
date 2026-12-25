@@ -7,18 +7,19 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Platform.Notifications.Push;
 
 /// <summary>Apple Push Notification service HTTP/2 发送器，使用 ES256 Provider Token。</summary>
 public sealed partial class ApnsPushSender(
-    HttpClient client,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<NativePushOptions> options,
     TimeProvider timeProvider,
     ILogger<ApnsPushSender> logger) : INativePushSender
 {
-    public const string HttpClientName = "apns";
+    private readonly IOutboundHttpClient _outboundHttp = outboundHttp;
     private const int MaxResponseBodyBytes = 64 * 1024;
 
     public async Task<IReadOnlyList<NativePushTarget>> SendAsync(
@@ -49,6 +50,7 @@ public sealed partial class ApnsPushSender(
 
         try
         {
+            var client = _outboundHttp.CreateClient(OutboundClientKeys.Apns);
             var now = timeProvider.GetUtcNow();
             var lifetime = TimeSpan.FromMinutes(55);
             var providerToken = NativePushJwt.CreateEs256Jwt(

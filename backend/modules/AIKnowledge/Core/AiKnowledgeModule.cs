@@ -44,16 +44,6 @@ public static class AiKnowledgeModule
             .Bind(configuration.GetSection("Ai:VectorStore"))
             .Validate(value => value.GetValidationError() is null, "Ai:VectorStore 配置无效，请检查 Provider、集合前缀与外部连接配置")
             .ValidateOnStart();
-        services.AddHttpClient(QdrantVectorStore.HttpClientName)
-            .ConfigureHttpClient((services, client) =>
-            {
-                var options = services.GetRequiredService<IOptions<AiVectorStoreOptions>>().Value;
-                if (Uri.TryCreate(options.QdrantEndpoint, UriKind.Absolute, out var endpoint))
-                {
-                    client.BaseAddress = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/");
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                }
-            });
         services.AddKeyedScoped<IVectorStore, BuiltInVectorStore>(AiVectorStoreOptions.BuiltIn);
         services.AddKeyedScoped<IVectorStore, PgVectorVectorStore>(AiVectorStoreOptions.PgVector);
         services.AddKeyedScoped<IVectorStore, QdrantVectorStore>(AiVectorStoreOptions.Qdrant);

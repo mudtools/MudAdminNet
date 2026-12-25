@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -6,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
@@ -25,6 +25,7 @@ namespace MudAdmin.AI.Tools;
 public sealed partial class AiRemoteFileParser(
     IDocumentTextExtractor textExtractor,
     IOptionsMonitor<AiOptions> options,
+    IOutboundHttpClient outboundHttp,
     IOptionsMonitor<OutboundPolicyOptions> outbound,
     ILogger<AiRemoteFileParser> logger) : IAiRemoteFileParser
 {
@@ -67,10 +68,8 @@ public sealed partial class AiRemoteFileParser(
         timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 5, 300)));
         try
         {
-            // 连接层固定本次校验通过的 IP（防 DNS 重绑定）：复用统一出站 Handler，禁代理/重定向/Cookie
-            using var handler = PublicAddressGuard.CreateHandler("远程文件 ");
-            handler.AutomaticDecompression = DecompressionMethods.All;
-            using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            // 连接层固定本次校验通过的 IP（防 DNS 重绑定）：统一出站客户端已禁代理/重定向/Cookie 并固定已验证 IP
+            var client = outboundHttp.CreateClient(OutboundClientKeys.AiRemoteFile);
             using var httpRequest = new HttpRequestMessage(HttpMethod.Get, uri);
             using var response = await client.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead,
                 timeout.Token);

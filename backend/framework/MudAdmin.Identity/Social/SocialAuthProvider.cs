@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Identity.Social.OAuth2;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Identity.Social;
@@ -25,17 +26,14 @@ namespace MudAdmin.Identity.Social;
 public sealed class SocialAuthProvider(
     IOptions<SocialOptions> options,
     ICacheStore cache,
-    IHttpClientFactory httpClientFactory) : ISocialAuthProvider
+    IOutboundHttpClient outboundHttp) : ISocialAuthProvider
 {
-    /// <summary>命名 HttpClient：第三方平台出站调用（令牌交换/用户信息），超时与弹性经 DI 配置</summary>
-    public const string HttpClientName = "social";
-
     private const string UnknownPlatform = "{0}平台账号暂不支持";
     private static readonly CompositeFormat UnknownPlatformFormat = CompositeFormat.Parse(UnknownPlatform);
 
     private readonly IOptions<SocialOptions> _options = options;
     private readonly ICacheStore _cache = cache;
-    private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
+    private readonly IOutboundHttpClient _outboundHttp = outboundHttp;
 
     public string GetAuthorizeUrl(string source, string state)
     {
@@ -99,7 +97,7 @@ public sealed class SocialAuthProvider(
             };
         }
 
-        var http = _httpClientFactory.CreateClient(HttpClientName);
+        var http = _outboundHttp.CreateClient(OutboundClientKeys.SocialAuth);
         return await OAuth2Flow.AuthenticateAsync(profile, config, code, http, ct);
     }
 
@@ -126,7 +124,7 @@ public sealed class SocialAuthProvider(
         });
         var url = "https://api.weixin.qq.com/sns/jscode2session?" + query;
 
-        var http = _httpClientFactory.CreateClient(HttpClientName);
+        var http = _outboundHttp.CreateClient(OutboundClientKeys.SocialAuth);
         var body = await http.GetStringAsync(url, ct);
         var node = JsonNode.Parse(body);
         if (node is not JsonObject obj)

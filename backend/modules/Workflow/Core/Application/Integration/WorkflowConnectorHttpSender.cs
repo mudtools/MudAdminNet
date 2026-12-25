@@ -2,16 +2,17 @@ using System.Text;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
-/// 连接器发送：命名 HttpClient 单次发送、瞬时错误分类与退避重试、响应限长与非 2xx 处理。
+/// 连接器发送：统一出站客户端单次发送、瞬时错误分类与退避重试、响应限长与非 2xx 处理。
 /// 每次实际发送前经 <see cref="WorkflowConnectorOutboundPolicy"/> 复核主机（防 DNS 重绑定）。
 /// </summary>
 public sealed partial class WorkflowConnectorHttpSender(
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     WorkflowConnectorOutboundPolicy outboundPolicy,
     ILogger<WorkflowConnectorHttpSender> logger)
 {
@@ -51,7 +52,7 @@ public sealed partial class WorkflowConnectorHttpSender(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(connector.TimeoutMs));
 
-        var client = httpClientFactory.CreateClient(WorkflowConnectorExecutor.HttpClientName);
+        var client = outboundHttp.CreateClient(OutboundClientKeys.WorkflowConnector);
         HttpResponseMessage response;
         try
         {

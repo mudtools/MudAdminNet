@@ -8,6 +8,7 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Platform.Health;
 using MudAdmin.Platform.Integration.IpLocation;
 using MudAdmin.Platform.Integration.Mqtt;
@@ -51,7 +52,6 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         // 短信非幂等，只设超时不挂自动重试管道
         services.Configure<SmsOptions>(configuration.GetSection(SmsOptions.SectionName));
-        services.AddHttpClient(SmsSenderRouter.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<LoggingSmsSender>();
         services.AddSingleton<ISmsSender, SmsSenderRouter>();
 
@@ -60,17 +60,13 @@ public static class PlatformServiceCollectionExtensions
         services.Configure<NativePushOptions>(configuration.GetSection(NativePushOptions.SectionName));
         services.AddSingleton<IValidateOptions<NativePushOptions>, NativePushOptionsValidator>();
         services.AddOptions<NativePushOptions>().ValidateOnStart();
-        services.AddHttpClient(FcmPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
-        services.AddHttpClient(ApnsPushSender.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.AddSingleton<FcmPushSender>(sp => new FcmPushSender(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(FcmPushSender.HttpClientName),
+            sp.GetRequiredService<IOutboundHttpClient>(),
             sp.GetRequiredService<IOptionsMonitor<NativePushOptions>>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<FcmPushSender>>()));
         services.AddSingleton<ApnsPushSender>(sp => new ApnsPushSender(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(ApnsPushSender.HttpClientName),
+            sp.GetRequiredService<IOutboundHttpClient>(),
             sp.GetRequiredService<IOptionsMonitor<NativePushOptions>>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ApnsPushSender>>()));
@@ -90,8 +86,6 @@ public static class PlatformServiceCollectionExtensions
 
         // 表单远程数据源：只接受后台登记的 sourceKey；禁重定向/Cookie，出网校验在实现内完成
         services.Configure<RemoteOptionSourceOptions>(configuration.GetSection(RemoteOptionSourceOptions.SectionName));
-        services.AddHttpClient(HttpRemoteOptionSource.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("表单远程数据源 "));
         services.AddSingleton<IRemoteOptionSource, HttpRemoteOptionSource>();
 
         // 跨进程集成事件默认空实现：接入真实投递时由部署侧覆盖

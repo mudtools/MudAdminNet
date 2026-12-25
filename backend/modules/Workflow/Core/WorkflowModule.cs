@@ -32,9 +32,6 @@ namespace MudAdmin.Modules.Workflow;
 /// </summary>
 public static class WorkflowModule
 {
-    /// <summary>自动化节点使用的命名 HttpClient（禁用自动重定向，超时 10s）</summary>
-    public const string AutomationHttpClient = "workflow-automation";
-
     public static Assembly Assembly => typeof(WorkflowModule).Assembly;
 
     public static IServiceCollection AddMudAdminWorkflowModule(this IServiceCollection services,
@@ -48,13 +45,6 @@ public static class WorkflowModule
                     or WorkflowStartScopeOptions.Everyone,
                 "工作流未配置发起范围策略必须为 AdminOnly 或 Everyone")
             .ValidateOnStart();
-
-        services.AddHttpClient(AutomationHttpClient, client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
-        // 连接器出站：禁用重定向与 Cookie，连接层固定已验证 IP，超时由每次调用的连接器配置控制
-        services.AddHttpClient(WorkflowConnectorExecutor.HttpClientName,
-                client => client.Timeout = TimeSpan.FromSeconds(60))
-            .ConfigurePrimaryHttpMessageHandler(() => PublicAddressGuard.CreateHandler("自动化 HTTP "));
 
         services.AddScoped<IFlowCategoryRepository, FlowCategoryRepository>();
         services.AddScoped<IFlowSpelRepository, FlowSpelRepository>();

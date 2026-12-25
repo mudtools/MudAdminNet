@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -15,6 +16,7 @@ namespace MudAdmin.AI;
 public sealed partial class OpenAiEmbeddingClient(
     ISysAiModelRepository repository,
     IOptionsMonitor<AiOptions> options,
+    IOutboundHttpClient outboundHttp,
     ILogger<OpenAiEmbeddingClient> logger,
     IAiUsageRecorder? usageRecorder = null) : IEmbeddingClient
 {
@@ -46,7 +48,8 @@ public sealed partial class OpenAiEmbeddingClient(
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
-            var client = AiModelConnection.Create(descriptor, options.CurrentValue);
+            var client = AiModelConnection.Create(descriptor, options.CurrentValue,
+                outboundHttp.CreateClient(OutboundClientKeys.AiModel));
             var response = await client.GetEmbeddingClient(model.ModelName)
                 .GenerateEmbeddingsAsync(inputs, options: null, ct);
             var vectors = response.Value.Select(item => item.ToFloats()).ToList();

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI;
@@ -34,6 +35,7 @@ public interface IAiChatClientProvider
 /// <inheritdoc />
 public sealed partial class OpenAiChatClientProvider(
     IOptionsMonitor<AiOptions> options,
+    IOutboundHttpClient outboundHttp,
     ILogger<OpenAiChatClientProvider> logger) : IAiChatClientProvider, IDisposable
 {
     /// <summary>缓存键 = model_key（键空间受模型数量约束，不会无序增长）</summary>
@@ -85,7 +87,8 @@ public sealed partial class OpenAiChatClientProvider(
         var timeoutSeconds = AiModelConnection.GetTimeoutSeconds(model, settings);
         Log.LogClientCreated(logger, model.ModelKey, model.ModelName, model.BaseUrl, timeoutSeconds);
 
-        var client = AiModelConnection.Create(model, settings);
+        var client = AiModelConnection.Create(model, settings,
+            outboundHttp.CreateClient(OutboundClientKeys.AiModel));
         return client.GetChatClient(model.ModelName).AsIChatClient();
     }
 

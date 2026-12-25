@@ -12,6 +12,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -30,13 +31,11 @@ namespace MudAdmin.AI;
 public sealed partial class OpenAiRerankClient(
     ISysAiModelRepository repository,
     IOptionsMonitor<AiOptions> options,
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     ILogger<OpenAiRerankClient> logger,
     IAiUsageRecorder usageRecorder,
     ICurrentUser currentUser) : IRerankClient
 {
-    public const string HttpClientName = "mudadmin-rerank";
-
     public async Task<AiRerankResult> RerankAsync(string modelKey, string query, IReadOnlyList<string> documents,
         int topN, AiUsageContext? usage = null, CancellationToken ct = default)
     {
@@ -81,7 +80,7 @@ public sealed partial class OpenAiRerankClient(
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
                 AiModelConnection.ResolveApiKey(descriptor));
 
-            var client = httpClientFactory.CreateClient(HttpClientName);
+            var client = outboundHttp.CreateClient(OutboundClientKeys.Rerank);
             using var response = await client.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {

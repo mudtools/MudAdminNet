@@ -2,13 +2,15 @@ using System.Net.Http;
 
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Infrastructure.Abstractions.Http;
+
 namespace MudAdmin.Install;
 
 /// <summary>
 /// Qdrant 探测：GET {endpoint}/readyz，2xx 即视为就绪。
-/// 使用注入的 <see cref="IHttpClientFactory"/>（不使用静态可变 HttpClient），超时与密钥不落日志。
+/// 使用统一出站端口（登记键 mudadmin-install-probe），超时与密钥不落日志。
 /// </summary>
-public sealed partial class QdrantProbe(IHttpClientFactory httpClientFactory, ILogger<QdrantProbe> logger)
+public sealed partial class QdrantProbe(IOutboundHttpClient outboundHttp, ILogger<QdrantProbe> logger)
     : IVectorStoreProbe
 {
     private const int HttpTimeoutSeconds = 30;
@@ -35,7 +37,8 @@ public sealed partial class QdrantProbe(IHttpClientFactory httpClientFactory, IL
                 request.Headers.Add("api-key", vectorStore.QdrantApiKey);
             }
 
-            using var response = await httpClientFactory.CreateClient().SendAsync(request, timeout.Token);
+            using var client = outboundHttp.CreateClient(OutboundClientKeys.InstallProbe);
+            using var response = await client.SendAsync(request, timeout.Token);
             if (response.IsSuccessStatusCode)
             {
                 return new VectorStoreProbeResult(true, "Qdrant 服务就绪",

@@ -62,14 +62,6 @@ public static class AiServiceCollectionExtensions
             .Validate(value => value.GetValidationError() is null,
                 "Ai:WebSearch 配置无效，请检查 Enabled/Endpoint/MaxResults/TimeoutSeconds")
             .ValidateOnStart();
-        services.AddHttpClient(HttpAiWebSearchProvider.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                UseProxy = false,
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                AutomaticDecompression = DecompressionMethods.All
-            });
         services.AddScoped<IAiWebSearchProvider, HttpAiWebSearchProvider>();
         // 代码沙箱：默认关闭；local provider 仅进程隔离，生产必须切换 docker/remote。
         services.AddOptions<AiSandboxOptions>()
@@ -92,8 +84,6 @@ public static class AiServiceCollectionExtensions
         // 对话附件装载：读原文 + 归属校验 + 文本抽取（依赖 Documents 抽取端口）
         services.AddScoped<IAiAttachmentContentLoader, AiAttachmentContentLoader>();
         // 外部 MCP 工具：Singleton 持有逐服务缓存，每次发现时创建作用域读取数据库服务目录
-        services.AddHttpClient(McpClientToolSource.HttpClientName,
-            client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddSingleton<IMcpClientToolSource, McpClientToolSource>();
         // 覆盖 UnavailableMcpServerProbe，RemoveAll 保证单一有效描述符
         services.RemoveAll<IMcpServerProbe>();
@@ -252,7 +242,6 @@ public static class AiServiceCollectionExtensions
         // Embedding 缓存：索引侧与检索侧共用；读写失败按未命中/告警处理不阻断主链路，未注册 ICacheStore 时退化为无缓存
         services.AddScoped<IEmbeddingCache, DistributedEmbeddingCache>();
         // 知识检索结果重排（远程 Rerank 模型）：未配置或失败时降级为原顺序
-        services.AddHttpClient(OpenAiRerankClient.HttpClientName);
         services.AddScoped<OpenAiRerankClient>();
         services.AddScoped<IRerankClient>(provider => provider.GetRequiredService<OpenAiRerankClient>());
         return services;

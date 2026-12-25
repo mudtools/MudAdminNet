@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -28,7 +29,7 @@ public sealed partial class AiModelProbe(
     ISysAiModelRepository repository,
     IAiChatClientProvider clientProvider,
     IOptionsMonitor<AiOptions> options,
-    IHttpClientFactory httpClientFactory,
+    IOutboundHttpClient outboundHttp,
     ILogger<AiModelProbe> logger) : IAiModelProbe
 {
     /// <summary>上游错误摘要最大长度（避免把整段 HTML 错误页回传前端）</summary>
@@ -158,7 +159,8 @@ public sealed partial class AiModelProbe(
             throw new ServiceException("Embedding 模型必须填写大于 0 的输出维度");
         }
 
-        var client = AiModelConnection.Create(descriptor, options.CurrentValue);
+        var client = AiModelConnection.Create(descriptor, options.CurrentValue,
+            outboundHttp.CreateClient(OutboundClientKeys.AiModel));
         var response = await client.GetEmbeddingClient(descriptor.ModelName)
             .GenerateEmbeddingsAsync(EmbeddingProbeInputs, options: null, ct);
         var actualDimension = response.Value.FirstOrDefault()?.ToFloats().Length ?? 0;
@@ -190,7 +192,7 @@ public sealed partial class AiModelProbe(
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
             AiModelConnection.ResolveApiKey(descriptor));
 
-        var client = httpClientFactory.CreateClient(OpenAiRerankClient.HttpClientName);
+        var client = outboundHttp.CreateClient(OutboundClientKeys.Rerank);
         using var response = await client.SendAsync(message, timeout.Token);
         if (!response.IsSuccessStatusCode)
         {
