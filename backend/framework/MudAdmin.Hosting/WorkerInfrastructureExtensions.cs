@@ -16,6 +16,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Infrastructure.Abstractions.Security;
 using MudAdmin.Hosting.Configuration;
+using MudAdmin.Http.Outbound;
 using MudAdmin.Hosting.Context;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Permissions;
@@ -62,6 +63,9 @@ public static class WorkerInfrastructureExtensions
         services.Configure<OutboundPolicyOptions>(configuration.GetSection(OutboundPolicyOptions.SectionName));
         services.AddSingleton<IValidateOptions<OutboundPolicyOptions>, OutboundPolicyOptionsValidator>();
         services.AddOptions<OutboundPolicyOptions>().ValidateOnStart();
+
+        // 统一出站：全部出口登记册 + 传输护栏在组合根一次性装配（全仓唯一 AddHttpClient 所在）
+        services.AddMudAdminOutboundHttp();
 
         // 资源级授权统一内核：描述符目录 + 求值上下文 + 启动期校验（模块只注册描述符）
         services.AddSingleton<IResourceAccessCatalog, ResourceAccessCatalog>();

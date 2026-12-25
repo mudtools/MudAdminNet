@@ -12,6 +12,7 @@
     <ProjectReference Include="..\MudAdmin.Api.Contracts\MudAdmin.Api.Contracts.csproj" />
     <ProjectReference Include="..\MudAdmin.Application\MudAdmin.Application.csproj" />
     <ProjectReference Include="..\MudAdmin.Infrastructure.Abstractions\MudAdmin.Infrastructure.Abstractions.csproj" />
+    <ProjectReference Include="..\MudAdmin.Http.Outbound\MudAdmin.Http.Outbound.csproj" />
     <ProjectReference Include="..\MudAdmin.Persistence.FreeSql\MudAdmin.Persistence.FreeSql.csproj" />
     <ProjectReference Include="..\MudAdmin.Caching.Redis\MudAdmin.Caching.Redis.csproj" />
   </ItemGroup>
