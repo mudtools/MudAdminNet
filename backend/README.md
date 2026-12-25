@@ -9,29 +9,29 @@
 
 ## 能力索引
 
-| 能力域       | 关键实现                                                                                                                                               | 入口                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| 安装向导     | 首次启动进入 `/install`，探测数据库/缓存、建表、写入种子、落盘部署配置；单机模式安装完成后 Api 热加载连接配置                                          | `hosts/MudAdmin.Api/Controllers/Install`                                         |
-| 认证鉴权     | JWT + Redis 会话双重校验 + refresh 单次轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 默认认证兜底 + 权限过滤器 + 跨端授权票据                   | `Controllers/AuthController.cs`、`Authentication/`                               |
-| 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁              | `Controllers/System`                                                             |
-| 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             | `IResourceGrantService`、`Controllers/System/ResourceAccessCatalogController.cs` |
-| 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   | `Controllers/Monitor`                                                            |
-| 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce               | `Platform/Scheduling`、`hosts/MudAdmin.JobWorker`、`hosts/MudAdmin.AIWorker`     |
-| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              | `Controllers/Push`、`Push/SseSessionManager.cs`、`Hosting/Push`                  |
-| 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 | `modules/Workflow`                                                               |
-| AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     | `Controllers/Ai`、`Ai/McpEndpoint.cs`、`framework/MudAdmin.AI`                   |
-| AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             | `modules/AIKnowledge`                                                            |
-| 文档中心     | 文档列表与卡片 / 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权                                                              | `modules/DocumentLibrary`                                                        |
-| 业务应用     | 业务应用目录与授权、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                  | `Controllers/System/SysBusinessAppController.cs`、`sys_menu.domain`              |
-| 单据规则     | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                            | `Controllers/System/SysBillRuleController.cs`                                    |
-| 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码，产物可编译                                                          | `Controllers/Tool`                                                               |
-| 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                                                                            | `Platform/Storage`、`Controllers/Resource`                                       |
-| 文档处理     | NPOI 导入导出 / PDFsharp-MigraDoc PDF / 打印渲染 / PdfPig 文本抽取 / PaddleOCR 图片识别                                                                | `framework/MudAdmin.Documents`                                                   |
-| 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展                                     | `Persistence.FreeSql/Persistence/Outbox`、`Persistence/Inbox`                    |
-| 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 请求解密                                                                                                  | `Middleware/ApiCryptoMiddleware.cs`、`Platform/Serialization/Encryption`         |
-| 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信（阿里云）/ 邮件验证码                                                                 | `Platform/Integration`、`Platform/Notifications`、`Identity/`                    |
-| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     | `Hosting/Observability`、`/health`、`/health/ready`                              |
-| 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）                                                                     | 配置节 `Deployment:Profile`                                                      |
+| 能力域       | 关键实现                                                                                                                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 安装向导     | 首次启动进入 `/install`，探测数据库/缓存、建表、写入种子、落盘部署配置；单机模式安装完成后 Api 热加载连接配置                                          |
+| 认证鉴权     | JWT + Redis 会话双重校验 + refresh 单次轮换 + BCrypt（兼容 hutool `$2a$`）+ clientid 校验 + 默认认证兜底 + 权限过滤器 + 跨端授权票据                   |
+| 组织与权限   | 用户 / 角色 / 部门 / 岗位 / 菜单（按端分页签）/ 客户端 / 业务应用 / 社交登录 / 字典 / 参数 / 公告 / 敏感词 / 角色成员，含数据权限与乐观锁              |
+| 统一资源授权 | `sys_resource_grant` 单表承载文档、工作流发起范围、AI 知识库的行级授权；加法授权 + 数据范围 OR 组合，资源侧只需声明 schema                             |
+| 监控运维     | 服务器 / 缓存 / 在线用户 / 登录日志 / 操作日志 / 调度任务 / 调度日志                                                                                   |
+| 任务调度     | Quartz 多执行端（Api 管理端 + JobWorker/AiWorker 双执行端，两套物理隔离的具名调度器）、AdoJobStore、RabbitMQ 跨实例广播、分片、MapReduce               |
+| 消息推送     | SSE 长连接 + Redis Pub/Sub 跨节点广播、登录欢迎推送、多标签页并存、会话撤销联动、心跳复验                                                              |
+| 工作流       | warm-flow 办理语义与设计器契约移植（.NET 原生轻量令牌模型）：分类 / 定义 / 设计器 / 表单 / SpEL / 办理 / 事件等待 / 抄送 / 触发器 / Webhook / 打印模板 |
+| AI 对话      | Microsoft Agent Framework（Agent + Workflows）+ MCP 服务端/客户端 + 多模型注册 / 智能体版本 / 提示词 / 工具授权 / 会话历史 / 多模态附件 / 用量配额     |
+| AI 知识库    | RAG 全链路：文档导入与文本抽取（含 OCR）/ 多策略分块 / 向量与关键词混合召回 / RRF 融合 / 重排 / 引用回溯 / 配额 / 资源授权                             |
+| 文档中心     | 文档列表与卡片 / 分类 / 标签 / 回收站 / 分享与公开访问 / 访问日志 / 统计报表 / 文档级授权                                                              |
+| 业务应用     | 业务应用目录与授权、菜单域（管理端 / 业务端·APP）、APP 入口按授权裁剪                                                                                  |
+| 单据规则     | 单据编号模板 DSL + 数据库原子取号 + 服务端预览/显式重置，供在线表单、业务模块与代码生成共用                                                            |
+| 代码生成     | 数据库表结构导入 → 按模块范式生成 Domain/Application/Persistence/Controllers 代码，产物可编译                                                          |
+| 对象存储     | 本地磁盘兜底 + S3 兼容（AWS SDK），多配置源                                                                                                            |
+| 文档处理     | NPOI 导入导出 / PDFsharp-MigraDoc PDF / 打印渲染 / PdfPig 文本抽取 / PaddleOCR 图片识别                                                                |
+| 事务性消息   | 领域事件 Outbox（提交前入队）+ Inbox 去重（`sys_event_inbox`）；跨进程集成事件经 `IIntegrationEventTransport` 扩展                                     |
+| 接口加解密   | 字段级 AES/SM4/RSA/SM2 加密 + 接口级 RSA+AES 请求解密                                                                                                  |
+| 集成能力     | MQTT 客户端（MQTTnet 5）+ IP 归属地离线库（IP2Region xdb）+ 短信（阿里云）/ 邮件验证码                                                                 |
+| 可观测       | OpenTelemetry（AspNetCore/HTTP/Runtime）+ Serilog + `TraceId` 富化 + 存活/就绪探针                                                                     |
+| 部署形态     | `Single`（单机全功能）/ `ApiOnly`（无执行端）/ `Cluster`（多实例，三键齐备才放行）                                                                     |
 
 ---
 
