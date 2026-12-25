@@ -1,0 +1,109 @@
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.SharedKernel.Options;
+
+using NSubstitute;
+
+namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
+
+/// <summary>
+/// 结构树导航读取的可见性回归：越权、错配归属与停用库都必须先于产物读取被拦截，
+/// 且不因状态差异泄露库/文档存在性（FR-B.8、FR-D.5）。
+/// </summary>
+public sealed class KnowledgeStructureReaderTests
+{
+    private readonly IAiKnowledgeCompileStore compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+    private readonly IAiKnowledgeDocumentStore documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+    private readonly IAiKnowledgeStore knowledgeStore = Substitute.For<IAiKnowledgeStore>();
+    private readonly IAiKnowledgeAccessGuard accessGuard = Substitute.For<IAiKnowledgeAccessGuard>();
+
+    [Fact]
+    public async Task 文档归属与显式库不一致_不读结构树()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+
+        var slice = await reader.ReadAsync(new KnowledgeStructureQuery(7, 2, 11, null, 1));
+
+        Assert.False(slice.Compiled);
+        Assert.Equal("not_compiled", slice.Status);
+        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 越权_返回forbidden且不读结构树()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+        knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
+        accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(false);
+
+        var slice = await reader.ReadAsync(new KnowledgeStructureQuery(7, 1, 11, null, 1));
+
+        Assert.False(slice.Compiled);
+        Assert.Equal(KnowledgeStructureReader.StatusForbidden, slice.Status);
+        Assert.Empty(slice.Nodes);
+        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 库未启用_返回not_compiled且不触发权限裁决()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+        knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Disabled });
+
+        var slice = await reader.ReadAsync(new KnowledgeStructureQuery(7, 1, 11, null, 1));
+
+        Assert.False(slice.Compiled);
+        Assert.Equal("not_compiled", slice.Status);
+        await accessGuard.DidNotReceive().CanAccessAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 有权访问_返回本层与限定深度子树()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+        knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
+        accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        [
+            Node(1, null, "root", "根", 0, 1, "1"),
+            Node(2, 1, "section", "第一章", 1, 1, "1.1"),
+            Node(3, 2, "subsection", "小节", 2, 1, "1.1.1")
+        ]);
+
+        var slice = await reader.ReadAsync(new KnowledgeStructureQuery(7, 1, 11, null, 1));
+
+        Assert.True(slice.Compiled);
+        Assert.Equal(AiKnowledgeCompileStatus.Ready, slice.Status);
+        Assert.Equal([1L, 2L], slice.Nodes.Select(node => node.NodeId));
+        Assert.Equal("1.1.1", slice.NextPath);
+    }
+
+    private KnowledgeStructureReader Builder()
+        => new KnowledgeStructureReader(compileStore, documentStore, knowledgeStore, accessGuard,
+            Options.Create(new AiRagOptions()));
+
+    private static AiKnowledgeStructureNode Node(long id, long? parentId, string type, string title,
+        int level, int orderNo, string path)
+    {
+        var node = AiKnowledgeStructureNode.Create(1, 11, parentId, type, title, level, orderNo, path,
+            pageNo: null, chunkRefs: [1]);
+        node.Id = id;
+        return node;
+    }
+}

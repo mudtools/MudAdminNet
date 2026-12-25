@@ -205,15 +205,23 @@ internal sealed partial class AiTurnEngine(
                 AiModelRunResult result;
                 try
                 {
+                    // immediate 停止必须能中断在途调用：把句柄取消源链接进本次步骤令牌
+                    using var pushStopCancellation = LinkPushStopCancellation(plan.AttemptScope, ct);
                     result = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
                         (innerPlan, innerCt) => new ValueTask<AiModelRunResult>(
-                            runner.InvokeAsync(innerPlan, innerCt)), ct);
+                            runner.InvokeAsync(innerPlan, innerCt)),
+                        pushStopCancellation?.Token ?? ct);
                     tokens = new TokenUsage(result.InputTokens, result.OutputTokens);
                     traces = result.ToolCallTraces;
                     if (preparation.AutoRun is { } autoRun)
                     {
                         autoRun.PendingAction = plan.AttemptScope.ToolScope.Proposals.TakePending();
                     }
+                }
+                catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                {
+                    // immediate 停止打断在途尝试：退出主循环并按分级停止语义保留部分产物收口
+                    break;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
@@ -509,9 +517,22 @@ internal sealed partial class AiTurnEngine(
 
                 pushStepCompleted = true;
 
-                var session = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
-                    (innerPlan, innerCt) => new ValueTask<AiModelStreamSession>(
-                        runner.OpenStreamAsync(innerPlan, innerCt)), ct);
+                AiModelStreamSession session;
+                try
+                {
+                    // immediate 停止必须能中断在途调用：流首帧前同样受句柄取消源约束
+                    using var pushStopCancellation = LinkPushStopCancellation(plan.AttemptScope, ct);
+                    session = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
+                        (innerPlan, innerCt) => new ValueTask<AiModelStreamSession>(
+                            runner.OpenStreamAsync(innerPlan, innerCt)),
+                        pushStopCancellation?.Token ?? ct);
+                }
+                catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                {
+                    pushStopRequested = true;
+                    break;
+                }
+
                 raw = session.RawEnumerator;
                 if (session.Exception is null)
                 {
@@ -546,7 +567,7 @@ internal sealed partial class AiTurnEngine(
 
             if (events is not null)
             {
-                do
+                while (true)
                 {
                     // 输出重写：归一化事件进入引擎事件循环前统一过中间件（默认恒等）
                     var modelEvent = await middlewarePipeline.AfterModelRewriteAsync(plan.AttemptScope,
@@ -635,8 +656,24 @@ internal sealed partial class AiTurnEngine(
                             tokens = TokenUsage.Add(tokens, usage);
                             break;
                     }
+
+                    bool hasNext;
+                    try
+                    {
+                        hasNext = await events.MoveNextAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                    {
+                        // immediate 停止打断在途流：保留已流式产物并按分级停止语义收口
+                        pushStopRequested = true;
+                        break;
+                    }
+
+                    if (!hasNext)
+                    {
+                        break;
+                    }
                 }
-                while (await events.MoveNextAsync().ConfigureAwait(false));
             }
 
             // 分级停止：保留已流式产出的部分产物，冻结正文并结束本轮（graceful / immediate 同帧）
@@ -1064,6 +1101,26 @@ internal sealed partial class AiTurnEngine(
     private static string BuildPushPreemptInstruction(string correction)
         => "【系统·运行纠偏】用户在本轮运行中提交了纠偏指令，请以其为准继续推进（历史保留，不要重复已完成的步骤）：\n"
            + correction;
+
+    /// <summary>
+    /// 是否为 Push immediate 停止导致的取消：请求令牌未取消而句柄取消源已触发。
+    /// 仅用于把这类 OCE 与真实用户断开（请求令牌取消）区分开。
+    /// </summary>
+    private static bool IsPushStopCancellation(AiTurnAttemptPlan plan, CancellationToken ct)
+        => !ct.IsCancellationRequested && plan.AttemptScope.Push?.IsImmediateStop == true;
+
+    /// <summary>
+    /// 把 Push 句柄的 immediate 取消源链接进本次步骤令牌：信号在模型/工具调用在途时到达也能即时中断。
+    /// 无 Push 句柄或句柄尚未启用取消源时返回 null（直接用原令牌）。
+    /// </summary>
+    private static CancellationTokenSource? LinkPushStopCancellation(AiTurnAttemptScope scope,
+        CancellationToken ct)
+    {
+        var stop = scope.Push?.ImmediateStopToken;
+        return stop is { CanBeCanceled: true }
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct, stop.Value)
+            : null;
+    }
 
     private static partial class Log
     {

@@ -43,11 +43,11 @@
 
 | 目标 | 口径 |
 |---|---|
-| 效果 | 同一评测集下 TopK 命中率、引用准确率不低于 RAGFlow 同配置基线（基线值以首次 `tools/RagEval` 运行为准入库，见 FR-G.3） |
+| 效果 | 同一评测集下 TopK 命中率、引用准确率不低于 RAGFlow 同配置基线（基线值以首次 `AiEvalService` 评测链运行入库为准，见 FR-G.3） |
 | 广度 | 支持邮件/Epub 等 RAGFlow 同类文档类型（**明确不支持音视频**，上传端直接拒绝），PDF 解析保持现有本地引擎并对齐其逐页自适应分流 |
 | 韧性 | 任一模型/向量供应商故障不导致整库索引失败；候选池扩容后召回不稀释 |
 | 可治理 | 新增能力全部纳入既有四动作位与配额体系，零新增表级权限模型 |
-| 成本可控 | Agentic 等高消耗能力默认关闭，开关粒度到库/智能体；GraphRAG 本期暂缓（见附录 C） |
+| 成本可控 | Agentic 等高消耗能力默认关闭，开关粒度到库/智能体；GraphRAG 不再暂缓，由 PRD-35 FR-D 正式立项并按收益闸门灰度（见附录 C） |
 
 ### 1.3 设计原则
 
@@ -190,27 +190,27 @@ flowchart LR
 
 **评审补充（流式协议，架构师要求）**：句级归因在流式场景下**不得边流边插 marker**。约定：流式回答正常推送原文 → 流结束后由后端对完整文本归因 → 通过 SSE 补发 `event: citations` 帧（携带 `citations` 数组，字段与现有 `AiChatStreamChunk.citations` 一致）；管理端/业务端在流结束后用该帧刷新引用面板。若宿主不支持补帧，则退化为「消息落库时附引用，前端刷新消息体」。该协议变更需前后端同步联调并补契约测试。
 
-**验收**：自动归因把样例集引用覆盖率提升且误挂率低于基线阈值（阈值以首次 `tools/RagEval` 入库基线为准）；越权/已删 chunk 永不出现在引用；Claim Filter 开启后明显减少无证据断言，且不得把正常句子误删到语义残缺（抽样人工评估 + 删除比例护栏）。
+**验收**：自动归因把样例集引用覆盖率提升且误挂率低于基线阈值（阈值以首次 `AiEvalService` 评测链入库基线为准）；越权/已删 chunk 永不出现在引用；Claim Filter 开启后明显减少无证据断言，且不得把正常句子误删到语义残缺（抽样人工评估 + 删除比例护栏）。
 
-### FR-F GraphRAG 轻量版（本期暂缓，不实施）
+### FR-F GraphRAG 轻量版（已并入 PRD-35 FR-D，正式立项）
 
-> 产品决策：本期暂不做，后续评估收益与成本后再立项。以下为设计稿，仅作为评估输入；不进入 M1~M3 排期，本期不产生任何配置键、表结构与代码改动。
+> 边界修订：原「本期暂缓」令解除，GraphRAG 由 PRD-35 FR-D 承接并落地。以下为设计稿（作为 PRD-35 的输入保留），实施口径、表结构、配置键与验收一律以 PRD-35 FR-D 为准；本文不再单列排期。
 
 | 编号 | 需求 | 规则 |
 |---|---|---|
-| FR-F.1 | 实体抽取 | （设计稿）索引期可选开关 `Ai:Rag:EntityExtractionEnabled`；对每篇正文调 LLM 抽「实体-关系-实体」三元组（schema 受控，枚举外丢弃），落新表 `ai_knowledge_graph_edge`（含审计列，KB/文档/块外键，软删跟随） |
-| FR-F.2 | 图谱召回 | （设计稿）检索前对用户问题抽种子实体，沿边做 2 跳扩展（上限 200 边），扩展出的块并入粗排池并在 trace 标注 `graph_expand`；图谱不可用自动跳过 |
-| FR-F.3 | 权限 | （设计稿）图谱边继承源文档可见性（召回时按同一 `VisibilityPushdown` 谓词过滤），历史引用复核不变 |
+| FR-F.1 | 实体抽取 | （设计稿，落地见 PRD-35 FR-D.2/D.3）索引期按库开关（库级 GraphEnabled）；对每篇正文调 LLM 抽「实体-关系-实体」三元组（schema 受控，枚举外丢弃），物理落 `ai_knowledge_entity`/`ai_knowledge_relation`（含审计列，知识库/文档维度替换单元） |
+| FR-F.2 | 图谱召回 | （设计稿，落地见 PRD-35 FR-D.4）检索前对用户问题抽种子实体，沿边做 2 跳扩展（上限 200 边），扩展出的块并入粗排池并在 trace 标注图谱来源；图谱不可用自动跳过 |
+| FR-F.3 | 权限 | （设计稿，落地见 PRD-35 FR-D.5）图谱产物继承源文档可见性（召回时按同一 `VisibilityPushdown` 谓词过滤），历史引用复核不变 |
 
-**后续评估入口**：以评测集中多跳问题占比、Agentic 检索增益与构建成本为决策依据；若立项，按本设计稿实现并补齐权限、配额与门禁用例。
+**收益闸门**：以 `AiEvalService` 评测链统计多跳问题占比、Agentic 检索增益与构建成本；未达标保持默认关闭（见 PRD-35 FR-D.7）。
 
 ### FR-G 配置与可观测
 
 | 编号 | 需求 | 规则 |
 |---|---|---|
-| FR-G.1 | 配置 | 新增键全部落 `Ai:Rag:*`（CoarseTopK、AgenticRetrievalEnabled/MaxRounds、ClaimFilterEnabled/ClaimThreshold、ParseProfile、MaxDocumentBytes 默认值、ExternalParser:*、EmbedBudget*、CoarseTopK 等；FailoverGroup 由模型目录而非配置）并同步 `config.manifest.json`；启动期校验取值域（如 CoarseTopK ≥ TopK）。GraphRAG 相关键（`EntityExtractionEnabled` 等）随 FR-F 暂缓，本期不新增 |
+| FR-G.1 | 配置 | 新增键全部落 `Ai:Rag:*`（CoarseTopK、AgenticRetrievalEnabled/MaxRounds、ClaimFilterEnabled/ClaimThreshold、ParseProfile、MaxDocumentBytes 默认值、ExternalParser:*、EmbedBudget*、CoarseTopK 等；FailoverGroup 由模型目录而非配置）并同步 `config.manifest.json`；启动期校验取值域（如 CoarseTopK ≥ TopK）。GraphRAG 相关键不再暂缓：按库开关由 PRD-35 FR-D 定义并落 `config.manifest.json`（见附录 C） |
 | FR-G.2 | 诊断端点 | `GET ai/knowledge/ops/status` 增字段：解析档可用性、Agentic/Claim 开关态、粗排池配置、上次全量重建时间；管理端置顶告警沿用 |
-| FR-G.3 | 评测工具 | 新增 `backend/tools/RagEval`（控制台）：读入样本集（jsonl：问题+期望证据块），输出命中率/引用准确率/延迟分位报告，供版本间回归；不作为交付门禁（人工使用）。**评审补充（评测集来源，QA 要求）**：样本集随仓库版本化，位于 `backend/tools/RagEval/samples/*.jsonl`，字段 `{id, question, expectedChunkIds[], expectedDocIds[], tags[]}`；首版规模 ≥ 30 条，覆盖单库直查、多库融合、无命中三类；首次运行把结果写入 `samples/baseline.json` 作为回归基线；RAGFlow 基线数值以手工录入的参考值形式存在于 `samples/README.md`，**不接入自动化门禁**（无法在 CI 运行 RAGFlow） |
+| FR-G.3 | 评测载体 | 复用 `AiOrchestration` 的 `AiEvalService` 评测链：读入样本集（jsonl：问题+期望证据块），输出命中率/引用准确率/延迟分位报告与回放 diff，供版本间回归；不新建独立控制台工具，不作为交付门禁（人工使用）。**评审补充（评测集来源，QA 要求）**：样本集随仓库版本化，位于 `backend/modules/AiOrchestration/samples/*.jsonl`，字段 `{id, question, expectedChunkIds[], expectedDocIds[], tags[]}`；首版规模 ≥ 30 条，覆盖单库直查、多库融合、无命中三类；首次运行把结果写入 `samples/baseline.json` 作为回归基线；RAGFlow 基线数值以手工录入的参考值形式存在于 `samples/README.md`，**不接入自动化门禁**（无法在 CI 运行 RAGFlow） |
 
 ---
 
@@ -229,7 +229,7 @@ flowchart LR
 | ALG-7 | 模型组 failover + 429 冷却 | `internal/ingestion/task/embedder.go:254-508` | 组内逐成员翻转；provider 维度共享冷却；退避 5s→120s 带抖动 | 模型目录 + `IndexEmbeddingService`/`IndexVectorPublisher` | 中 |
 | ALG-8 | 运行标识 + 进度快照 | `internal/ingestion/.../progress_tracker.go`、`entity/ingestion_task.go:33` | `pipeline_log_id` 不可变；进度单调不回退；旧 run 写入失效 | `IndexProgressReporter` + `RunId` 字段 | 小 |
 | ALG-9 | Claim 过滤 | `internal/agentic_rag/decision_filter.go` | 逐句 prob 判定 + 相对阈值 + 决策熔断 | 新增 `AiClaimFilter`，开关控制 | 大 |
-| ALG-10 | 图谱 2 跳扩展 | `internal/agentic_rag/kg_service.go:51-57` | 实体种子 → 2 跳 → 证据块 | 暂缓（随 FR-F，见附录 C） | 大 |
+| ALG-10 | 图谱 2 跳扩展 | `internal/agentic_rag/kg_service.go:51-57` | 实体种子 → 2 跳 → 证据块 | 由 PRD-35 FR-D 承接（见附录 C） | 大 |
 
 ---
 
@@ -240,7 +240,7 @@ flowchart LR
 | `ai_knowledge_document` | + `last_run_id`、+ `parse_profile`、+ `media_meta_json`；`index_digest` 沿用升版 | 运行标识、解析档、digest v2；`last_run_id` 同时是 fencing 依据 |
 | `ai_knowledge_chunk` | + `source_kind`（auto/manual/dsl）、+ `media_refs_json`、+ `pipeline_version_id` | 人工/DSL 块与多模态；`source_kind` 默认 `auto` |
 | `ai_knowledge_chunk_pipeline`（新） | 库级管线：`knowledge_id`、名称、种类（template/dsl）、模板快照 JSON、DSL JSON、版本、启用态、审计列全集 | 支撑模板与 DSL 版本化；唯一索引建议 `(knowledge_id, name)`；绑定时写入库级 `pipeline_version_id` |
-| `ai_knowledge_graph_edge`（新） | from/to 实体、关系、文档/块引用、审计列、软删 | **暂缓**：随 FR-F 本期不建表（见附录 C） |
+| `ai_knowledge_entity` / `ai_knowledge_relation`（新） | 实体、关系、本体断言与文档来源、审计列；产物以 `(knowledge_id, document_id)` 为替换单元 | 由 PRD-35 FR-D 落地：按库开关开启后建表并写入，关闭时相关表不写、工具不可见（实施口径以 PRD-35 为准，见附录 C） |
 | `ai_knowledge_vector_outbox` 等 | 不变 | 保持 outbox 契约 |
 
 实体映射在 `Persistence/AiKnowledgeEntityMappings.cs` 与新增 contributor 中显式声明；新增表必须含基类审计列全集（ArchTests 会红）。**评审补充**：新列/新表必须在映射中显式声明（漏配启动即失败）；`media_refs_json`/`media_meta_json` 用 `JsonDefaults.Storage` 往返，禁止 `new JsonSerializerOptions`。
@@ -263,7 +263,7 @@ flowchart LR
 |---|---|---|
 | M1 基座（P0） | ALG-1/2/6/8 + FR-B.1/B.2(除 DSL)/C.1/C.2/C.3/C.5 + FR-D.1/D.2/D.3 + digest v2 全量重建 | 模块测试 + ArchTests + 召回评测基线 |
 | M2 体验（P1） | ALG-5 + FR-E.1/E.2/E.3（开关默认关）、FR-A.1~A.6、FR-B.3/B.4、FR-G.1/G.2 | 契约门禁 + 前端三端联动用例 |
-| M3 智能（P2） | ALG-9 + FR-D.6 + FR-E.4 + FR-G.3（Graph 相关 ALG-10 / FR-D.7 / FR-F 暂缓，见附录 C） | 评测集回归（命中率/引用准确率对比基线） |
+| M3 智能（P2） | ALG-9 + FR-D.6 + FR-E.4 + FR-G.3（Graph 相关 ALG-10 / FR-D.7 由 PRD-35 FR-D 承接，见附录 C） | 评测集回归（命中率/引用准确率对比基线） |
 
 ### 7.1 M1 工作包（可独立提交、独立验证）
 
@@ -301,7 +301,7 @@ flowchart LR
 4. 粗排池 + 两段融合上线后，评测集 TopK 命中率 ≥ 现状基线；引用覆盖率提升且越权/删除块零出现。
 5. Agentic/Claim 默认关闭时，系统行为与资源消耗与现状一致。
 6. 全量重建命令可在维护窗口完成且幂等；诊断端点字段齐全。
-7. **评审新增（量化口径）**：评测基线以 `tools/RagEval` 首次运行结果入库；「不低于基线」的判定脚本化输出 diff；误挂率、命中率、P95 延迟三项均需出现在报告中，人工签核。
+7. **评审新增（量化口径）**：评测基线以 `AiEvalService` 评测链首次运行结果入库；「不低于基线」的判定脚本化输出 diff；误挂率、命中率、P95 延迟三项均需出现在报告中，人工签核。
 
 ---
 
@@ -325,11 +325,14 @@ flowchart LR
 2. FR-3.2 的 `FusionMode` 需补 `Knn` 取值与两段融合语义。
 3. FR-13.1 的 digest 输入清单需与本方案 FR-C.5 对齐（v2 字段序列）。
 
-## 附录 C：暂缓需求登记
+## 附录 C：边界修订登记（GraphRAG 暂缓令解除）
 
-| 项 | 内容 | 暂缓理由 | 后续评估入口 |
+| 项 | 原口径 | 修订后口径 | 依据 |
 |---|---|---|---|
-| GraphRAG 轻量版（FR-F、ALG-10、FR-D.7） | 实体抽取 + 2 跳图谱召回 + `ai_knowledge_graph_edge` 表 | 构建与多跳召回成本高、收益未经验证；避免过早引入新表与新权限面 | 用 `tools/RagEval` 统计多跳问题占比与 Agentic 检索增益，达标后再单独立项 |
+| GraphRAG 轻量版（FR-F、ALG-10、FR-D.7） | 本期暂缓：不实施、不建表、不新增配置键，收益验证后再立项 | 由 PRD-35 FR-D 正式立项并落地：按库开关（GraphEnabled）灰度，实体/关系产物落 `ai_knowledge_entity`/`ai_knowledge_relation`，工具与表写入受可见性与授权约束 | PRD-35 FR-D（含 FR-D.7 收益闸门） |
+| 收益评估载体 | `backend/tools/RagEval` 统计多跳问题占比与 Agentic 检索增益 | 复用 `AiOrchestration` 的 `AiEvalService` 评测链（评测集/用例/运行存储 + 回放 diff）；样本集随仓库版本化，基线入库 | PRD-35 R3 |
+
+> 说明：本附录为边界修订记录。上述实施口径、配置键、验收标准一律以 PRD-35 为准；本文其他章节若与 PRD-35 冲突，以 PRD-35 为准。
 
 ## 附录 D：评审修订记录（v1.0 → v1.1）
 

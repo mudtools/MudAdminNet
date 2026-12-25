@@ -47,6 +47,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolSource, SchedulingToolSource>();
         // Agentic 知识检索工具（retrieval:*）：只读、需授权；仅 agentic 模式且部署总闸开启时产出，位于业务源之后
         services.AddScoped<IAiToolSource, RetrievalToolSource>();
+        // Agentic 结构/图谱导航工具（navigate_tree/graph_explore/traverse_ontology）：与检索源同口径，独立成源便于授权归类
+        services.AddScoped<IAiToolSource, GraphToolSource>();
         // 联网信息工具（web_search/web_fetch）：授权页恒定登记占位，运行期仅 Enabled+Endpoint 时产出；
         // 出站策略判定与公网校验在 provider 内完成，与其余来源共用同一护栏/预算/审计链路。
         services.AddScoped<IAiToolSource, WebSearchToolSource>();

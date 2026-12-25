@@ -174,67 +174,27 @@ public static class AiKnowledgeMetrics
         Meter.CreateCounter<long>("retrieval.agentic.round.count", "{round}",
             "Agentic 多步检索轮次（按智能体/深度档位打标）");
 
-    /// <summary>知识编译单次执行耗时（毫秒，标签 result：compiled/reused/skipped/busy/failed）</summary>
-    public static readonly Histogram<double> CompileDuration =
-        Meter.CreateHistogram<double>("rag.compile.duration", "ms", "知识编译单次执行耗时");
+    /// <summary>记录一次知识编译耗时与结果（指标定义见 <see cref="AiRagMetrics"/>）</summary>
+    public static void OnCompile(double elapsedMs, string result)
+        => AiRagMetrics.OnCompile(elapsedMs, result);
 
-    /// <summary>知识编译执行结果次数（标签 result：compiled/reused/skipped/busy/failed）</summary>
-    public static readonly Counter<long> CompileResultCount =
-        Meter.CreateCounter<long>("rag.compile.result", "{time}", "知识编译执行结果次数");
-
-    /// <summary>结构导航工具调用次数（标签 tool：navigate_tree；result：ok/not_compiled/forbidden/blocked/error）</summary>
-    public static readonly Counter<long> NavigateCallCount =
-        Meter.CreateCounter<long>("rag.navigate.call", "{call}", "结构导航工具调用次数");
-
-    /// <summary>图谱/本体工具调用次数（标签 tool：graph_explore/traverse_ontology；result：ok/not_compiled/forbidden/blocked/error）</summary>
-    public static readonly Counter<long> GraphExploreCallCount =
-        Meter.CreateCounter<long>("rag.graph.explore", "{call}", "图谱/本体工具调用次数");
-
-    /// <summary>编译期图谱/本体抽取降级次数（标签 stage：graph/ontology）</summary>
+    /// <summary>记录一次编译期图谱/本体抽取降级（stage：graph/ontology）</summary>
     public static readonly Counter<long> GraphExtractSkipCount =
         Meter.CreateCounter<long>("rag.graph.extract.skip", "{skip}", "编译期图谱/本体抽取降级次数");
 
-    /// <summary>
-    /// 候选判官结果（标签 result：kept/dropped/degraded；degraded 附 reason）：
-    /// kept/dropped 按候选条数计，degraded 按调用次数计。
-    /// </summary>
-    public static readonly Counter<long> JudgeResultCount =
-        Meter.CreateCounter<long>("retrieval.judge", "{result}", "候选相关性判官结果");
-
-    /// <summary>记录一次知识编译耗时与结果</summary>
-    public static void OnCompile(double elapsedMs, string result)
-    {
-        CompileDuration.Record(elapsedMs, new KeyValuePair<string, object?>("result", result));
-        CompileResultCount.Add(1, new KeyValuePair<string, object?>("result", result));
-    }
-
-    /// <summary>记录一次结构导航工具调用（result：ok/not_compiled/forbidden/blocked/error）</summary>
+    /// <summary>记录一次结构导航工具调用（指标定义见 <see cref="AiRagMetrics"/>）</summary>
     public static void OnNavigateCall(string tool, string result)
-        => NavigateCallCount.Add(1,
-            new KeyValuePair<string, object?>("tool", tool),
-            new KeyValuePair<string, object?>("result", result));
-
-    /// <summary>记录一次图谱/本体工具调用（result：ok/not_compiled/forbidden/blocked/error）</summary>
-    public static void OnGraphExplore(string tool, string result)
-        => GraphExploreCallCount.Add(1,
-            new KeyValuePair<string, object?>("tool", tool),
-            new KeyValuePair<string, object?>("result", result));
+        => AiRagMetrics.OnNavigateCall(tool, result);
 
     /// <summary>记录一次编译期图谱/本体抽取降级（stage：graph/ontology）</summary>
     public static void OnGraphExtractSkip(string stage)
         => GraphExtractSkipCount.Add(1, new KeyValuePair<string, object?>("stage", stage));
 
-    /// <summary>记录一次判官调用结果（result：kept/dropped/degraded；degraded 附 reason）</summary>
-    public static void OnJudge(long count, string result, string? reason = null)
-    {
-        if (reason is null)
-        {
-            JudgeResultCount.Add(count, new KeyValuePair<string, object?>("result", result));
-            return;
-        }
+    /// <summary>记录一次图谱/本体工具调用（指标定义见 <see cref="AiRagMetrics"/>）</summary>
+    public static void OnGraphExplore(string tool, string result)
+        => AiRagMetrics.OnGraphExplore(tool, result);
 
-        JudgeResultCount.Add(count,
-            new KeyValuePair<string, object?>("result", result),
-            new KeyValuePair<string, object?>("reason", reason));
-    }
+    /// <summary>记录一次判官调用结果（指标定义见 <see cref="AiRagMetrics"/>）</summary>
+    public static void OnJudge(long count, string result, string? reason = null)
+        => AiRagMetrics.OnJudge(count, result, reason);
 }

@@ -90,9 +90,6 @@ internal sealed class DynamicToolSearchMiddleware : IToolContributor
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(new[] { new AiToolFunction(descriptor, function) });
     }
 
-    /// <inheritdoc />
-    public IReadOnlyList<AiToolDescriptor> ContributeToolInfos(AiTurnToolsetRequest request) => [];
-
     private static string SearchAsync(AiDynamicToolSearchState state, string query)
     {
         var matches = state.Search(query, MaxResultsPerSearch);

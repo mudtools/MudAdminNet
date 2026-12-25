@@ -464,7 +464,7 @@ active ──stop(graceful|immediate)──▶ stopping ──▶ idle(保留部
 
 ## 12. 前端（三端，最小面）
 
-- **管理端**：知识库工作台新增「编译 / 图谱」Tab：编译状态（Pending/Compiling/Ready/Failed/Skipped）+ 产物计数 + 失败原因 + 一键重编；按库 Graph/Ontology 开关；图谱摘要（实体/关系计数、失败率、`tools/RagEval` 收益入口）。
+- **管理端**：知识库工作台新增「编译 / 图谱」Tab：编译状态（Pending/Compiling/Ready/Failed/Skipped）+ 产物计数 + 失败原因 + 一键重编；按库 Graph/Ontology 开关；图谱摘要（实体/关系计数、失败率、评测收益入口，载体按 R3 为 `AiEvalService` 评测链）。
 - **对话时间线（三端一致）**：新增导航检索阶段帧文案（"正在浏览文档目录 / 沿实体关系扩展 / 全文定位"），复用既有 `phase` 帧与状态条合并规则（错误 > 提示 > 阶段）。
 - **配置器**：智能体配置的检索工具集选择新增导航/图谱工具项；中间件/动态工具以"能力开关"呈现（不暴露内部管道细节）。
 - **APP 边界**：仅消费 `phase` 帧与契约，不引入 `@mud/ui`/`antdv-next`；i18n 走命名空间。
@@ -476,7 +476,7 @@ active ──stop(graceful|immediate)──▶ stopping ──▶ idle(保留部
 
 | 阶段 | 交付 | 关键前置 | 独立验证 |
 | --- | --- | --- | --- |
-| **S1（P1）** | 编译底座：结构树/页索引/Wiki 编译阶段 + 编译状态表 + 健康/重编端点 + `navigate_tree` 升级 + 判官 + 证据治理增强 | 索引完成钩子；`IEmbeddingClient` 复用 | 模块测试（SQLite 内存库 + Fake 编译/检索）+ RagEval 基线 |
+| **S1（P1）** | 编译底座：结构树/页索引/Wiki 编译阶段 + 编译状态表 + 健康/重编端点 + `navigate_tree` 升级 + 判官 + 证据治理增强 | 索引完成钩子；`IEmbeddingClient` 复用 | 模块测试（SQLite 内存库 + Fake 编译/检索）+ `AiEvalService` 评测链基线 |
 | **S2（P1）** | 管理端编译/图谱 Tab + 对话阶段帧（三端） | S1 契约 | 前端单测 + `pnpm check` |
 | **S3（P2）** | 图谱/本体：实体关系/断言抽取 + `graph_explore`/`traverse_ontology`/`grep_chunks`/`search_metadata` + 按库灰度 | S1 | 图谱召回收益评测 + 越权剔除用例 |
 | **S4（P2）** | 中间件重构（先立后破，行为等价）+ 动态工具检索 | 无（可独立并行） | 中间件等价回归 + `search_tools` 集成 |
@@ -515,7 +515,7 @@ active ──stop(graceful|immediate)──▶ stopping ──▶ idle(保留部
 | 图谱邻接表 2 跳性能 | 查询慢 | 邻接表索引 + 跳数/节点硬上限 + 超限收敛提示 |
 | `sys_ai_push_turn` 与 `sys_ai_agent_run` 职责边界 | 语义污染 | 独立表；复用租约机制不复用运行语义（S5 裁决） |
 
-**开放问题**：①判官默认模型与阈值需 RagEval 校准；②图谱/本体抽取的实体类型体系（是否引入受控类型表）在 S3 定稿；③Push 运行是否对交互短问答开放（默认否）。
+**开放问题**：①判官默认模型与阈值需 `AiEvalService` 评测链校准；②图谱/本体抽取的实体类型体系（是否引入受控类型表）在 S3 定稿；③Push 运行是否对交互短问答开放（默认否）。
 
 ---
 

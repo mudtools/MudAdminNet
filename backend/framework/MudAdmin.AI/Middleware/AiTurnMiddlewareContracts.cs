@@ -121,8 +121,11 @@ internal interface IAiTurnMiddleware
 }
 
 /// <summary>
-/// 工具贡献者：中间件按请求贡献工具函数、工具元数据与直返表，
-/// 由工具集构建阶段自动合并，来源与中间件解耦、免手工 Bind。
+/// 工具贡献者：中间件按请求贡献工具函数与直返表，由工具集构建阶段自动合并，来源与中间件解耦、免手工 Bind。
+/// <para>
+/// 仅元数据（授权页/运行时信息可见但不参与本轮调用）的工具不在此处登记：
+/// 这类工具由各 <c>IAiToolSource</c> 以占位描述符恒定登记，避免出现第二套注册口径。
+/// </para>
 /// </summary>
 internal interface IToolContributor
 {
@@ -134,10 +137,7 @@ internal interface IToolContributor
         AiTurnAttemptScope attemptScope, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<AiToolFunction>>(Array.Empty<AiToolFunction>());
 
-    /// <summary>贡献仅元数据（授权页/运行时信息可见，但不参与本轮调用）。</summary>
-    IReadOnlyList<AiToolDescriptor> ContributeToolInfos(AiTurnToolsetRequest request) => [];
-
-    /// <summary>贡献直返表（精确匹配用户输入 → 直接回复）。</summary>
+    /// <summary>贡献直返表（精确匹配用户输入 → 直接回复）；返回 false 表示本次无贡献。</summary>
     bool ContributeReturnDirectly(AiTurnToolsetRequest request,
         out IReadOnlyDictionary<string, string>? table)
     {

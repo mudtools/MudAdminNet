@@ -50,10 +50,20 @@ internal sealed class AiPushTurnHandle : IDisposable
         get { lock (_gate) { return _stopMode; } }
     }
 
-    /// <summary>立即停止取消令牌（仅 immediate 模式非空）；供引擎判定「本轮不再起新步骤」。</summary>
+    /// <summary>立即停止是否已生效。</summary>
     internal bool IsImmediateStop
     {
         get { lock (_gate) { return _immediateCancel?.IsCancellationRequested == true; } }
+    }
+
+    /// <summary>
+    /// 立即停止取消令牌：句柄生命周期内恒定，首次访问即创建。
+    /// 执行引擎在每次模型/工具步骤前把它与请求令牌链接，使 immediate 信号能即时中断在途调用；
+    /// 库侧 stopping 行在重启归位时经 <see cref="RequestStop"/> 恢复同一信号。
+    /// </summary>
+    internal CancellationToken ImmediateStopToken
+    {
+        get { lock (_gate) { return (_immediateCancel ??= new CancellationTokenSource()).Token; } }
     }
 
     /// <summary>进入执行边界：planning → active 并续租。</summary>

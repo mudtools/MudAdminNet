@@ -1,0 +1,350 @@
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.AI;
+using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Tools;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
+
+using NSubstitute;
+
+namespace MudAdmin.UnitTests.Ai.Tools;
+
+/// <summary>
+/// Agentic 结构/图谱导航工具源：模式产出口径、快照裁剪、LoopGuard 重复调用拦截、
+/// 证据账本登记与稳定 [ID:n]、深度上限收敛。
+/// </summary>
+public sealed class GraphToolSourceTests
+{
+    private static readonly KnowledgeGraphEvidence Evidence = new(101, 11, 1, "库A", 3,
+        "甲.md", "CODE-A", "第5节", "摘要");
+
+    [Fact]
+    public async Task agentic模式_产出全部导航工具()
+    {
+        var source = Create();
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+
+        Assert.Equal(
+        [
+            AiToolCatalog.NavigateTreeToolName,
+            AiToolCatalog.GraphExploreToolName,
+            AiToolCatalog.TraverseOntologyToolName
+        ], functions.Select(item => item.Descriptor.Name));
+    }
+
+    [Fact]
+    public async Task prefetch模式_不产出工具()
+    {
+        var source = Create();
+
+        var functions = await source.GetFunctionsAsync(Context(retrievalMode: AiRetrievalModes.Prefetch),
+            CancellationToken.None);
+
+        Assert.Empty(functions);
+    }
+
+    [Fact]
+    public async Task 部署总闸关闭_不产出工具()
+    {
+        var source = Create(enabled: false);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+
+        Assert.Empty(functions);
+    }
+
+    [Fact]
+    public async Task 未装配模块端口_导航与图谱分别降级为不可用错误()
+    {
+        var source = Create(structureReader: null, graphReader: null);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+        var graph = functions.Single(item => item.Descriptor.Name == AiToolCatalog.GraphExploreToolName);
+
+        var navigateResult = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = null
+        });
+        var graphResult = await graph.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["entity"] = "甲",
+            ["relationType"] = null,
+            ["depth"] = null
+        });
+
+        Assert.Contains("知识结构导航服务当前不可用", navigateResult?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("知识图谱服务当前不可用", graphResult?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 未编译文档_导航返回not_compiled并提示回退检索()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(false, "not_compiled", "该文档尚未编译结构树", [], null));
+        var source = Create(structureReader: structureReader);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = null
+        });
+
+        Assert.Contains("\"status\":\"not_compiled\"", result?.ToString(), StringComparison.Ordinal);
+        await structureReader.Received(1).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 绑定库外的知识库标识_导航拒绝且不触达读取端口()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        var source = Create(structureReader: structureReader);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 99L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = null
+        });
+
+        Assert.Contains("\"forbidden\"", result?.ToString(), StringComparison.Ordinal);
+        await structureReader.DidNotReceive().ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 相同导航参数重复调用_第二次被LoopGuard拦截且不执行()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(true, "ok", null,
+            [
+                new KnowledgeStructureNode(1, null, "toc", "根", 0, 1, "1", null, [101], null)
+            ], null));
+        var source = Create(structureReader: structureReader);
+        var scope = Scope();
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var first = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = "1",
+            ["depth"] = 2
+        });
+        var second = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = "1",
+            ["depth"] = 2
+        });
+
+        Assert.Contains("\"status\":\"ok\"", first?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("retrieval_repeat_blocked", second?.ToString(), StringComparison.Ordinal);
+        await structureReader.Received(1).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 导航命中片段入账本并输出稳定编号()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(true, "ok", null,
+            [
+                new KnowledgeStructureNode(5, null, "toc", "根", 0, 1, "1", 3, [101, 102], "摘要")
+            ], "1.1", 1, 11));
+        var ledger = new AiRetrievalLedger();
+        var source = Create(structureReader: structureReader);
+        var scope = Scope(ledger);
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = 1
+        });
+        var payload = result?.ToString() ?? string.Empty;
+
+        Assert.Contains("\"evidence\":[{\"n\":1,\"chunkId\":101},{\"n\":2,\"chunkId\":102}]", payload,
+            StringComparison.Ordinal);
+        Assert.Contains("\"knowledgeId\":1", payload, StringComparison.Ordinal);
+        Assert.Equal(2, ledger.Snapshot().Count);
+    }
+
+    [Fact]
+    public async Task 快照裁剪_名单外导航工具不挂载()
+    {
+        var source = Create();
+        var skills = new AiAgentSkillsConfig([AiToolCatalog.NavigateTreeToolName]);
+
+        var functions = await source.GetFunctionsAsync(Context(skills: skills), CancellationToken.None);
+
+        Assert.Equal([AiToolCatalog.NavigateTreeToolName], functions.Select(item => item.Descriptor.Name));
+    }
+
+    [Fact]
+    public async Task 图谱遍历深度_超过2跳按2跳收敛()
+    {
+        var graphReader = Substitute.For<IKnowledgeGraphReader>();
+        KnowledgeGraphQuery? captured = null;
+        graphReader.ExploreAsync(Arg.Any<KnowledgeGraphQuery>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                captured = callInfo.ArgAt<KnowledgeGraphQuery>(0);
+                return new KnowledgeGraphExploreResult(true, "ok", null, [], [], []);
+            });
+        var source = Create(graphReader: graphReader, navigateMaxDepth: 3);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var graph = functions.Single(item => item.Descriptor.Name == AiToolCatalog.GraphExploreToolName);
+
+        var result = await graph.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["entity"] = "甲",
+            ["relationType"] = null,
+            ["depth"] = 5
+        });
+
+        Assert.Contains("\"status\":\"ok\"", result?.ToString(), StringComparison.Ordinal);
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.Depth);
+    }
+
+    [Fact]
+    public async Task 本体通配参数不同_不被误判为重复调用()
+    {
+        var graphReader = Substitute.For<IKnowledgeGraphReader>();
+        graphReader.TraverseAsync(Arg.Any<KnowledgeOntologyQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeOntologyResult(true, "ok", null, []));
+        var source = Create(graphReader: graphReader);
+        var scope = Scope();
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var ontology = functions.Single(item => item.Descriptor.Name == AiToolCatalog.TraverseOntologyToolName);
+
+        var first = await ontology.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["subject"] = "甲",
+            ["predicate"] = null,
+            ["objectValue"] = "A"
+        });
+        var second = await ontology.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["subject"] = "甲",
+            ["predicate"] = null,
+            ["objectValue"] = "B"
+        });
+
+        Assert.Contains("\"status\":\"ok\"", first?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"", second?.ToString(), StringComparison.Ordinal);
+        await graphReader.Received(2).TraverseAsync(Arg.Any<KnowledgeOntologyQuery>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 本体与图谱证据_去重后分配稳定编号()
+    {
+        var graphReader = Substitute.For<IKnowledgeGraphReader>();
+        graphReader.ExploreAsync(Arg.Any<KnowledgeGraphQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeGraphExploreResult(true, "ok", null,
+            [new KnowledgeGraphEntity(1, "甲", "人员", "描述")],
+            [],
+            [Evidence, Evidence with { ChunkId = 102 }]));
+        var ledger = new AiRetrievalLedger();
+        var source = Create(graphReader: graphReader);
+        var scope = Scope(ledger);
+
+        var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
+        var graph = functions.Single(item => item.Descriptor.Name == AiToolCatalog.GraphExploreToolName);
+
+        var result = await graph.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["entity"] = "甲",
+            ["relationType"] = null,
+            ["depth"] = null
+        });
+
+        Assert.Contains("\"n\":1", result?.ToString(), StringComparison.Ordinal);
+        // 两个不同分段各登记一次，编号互不复用
+        Assert.Equal(2, ledger.Snapshot().Count);
+    }
+
+    private static AiToolSourceContext Context(AiTurnToolScope? scope = null,
+        string? retrievalMode = AiRetrievalModes.Agentic,
+        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium) =>
+        new(false, [], skills, false, null, [], null, null, scope ?? Scope(),
+            Knowledge: new AiAgentKnowledgeConfig { RecallEnabled = true },
+            KnowledgeIds: [1],
+            RetrievalMode: retrievalMode,
+            AgenticDepth: depth,
+            AgentId: 1,
+            AgentVersionId: 2);
+
+    private static AiTurnToolScope Scope(AiRetrievalLedger? ledger = null) => new()
+    {
+        UserId = 7,
+        SessionId = "session",
+        Proposals = new AiToolProposalState(),
+        DocumentBudget = new AiDocumentTurnBudget(new AiDocumentToolOptions()),
+        SkillResourceBudget = new AiSkillResourceTurnBudget(new AiSkillOptions()),
+        SkillResourceCache = new Dictionary<string, (long Bytes, string Content)>(),
+        Retrieval = ledger ?? new AiRetrievalLedger()
+    };
+
+    private static GraphToolSource Create(IKnowledgeStructureReader? structureReader = null,
+        IKnowledgeGraphReader? graphReader = null, bool enabled = true, int navigateMaxDepth = 3)
+    {
+        var options = Substitute.For<IOptionsMonitor<AiOptions>>();
+        options.CurrentValue.Returns(new AiOptions
+        {
+            Rag = new AiRagOptions
+            {
+                AgenticRetrievalEnabled = enabled,
+                AgenticMaxRounds = 10,
+                Navigate = new AiRagNavigateOptions { MaxDepth = navigateMaxDepth }
+            },
+            Tools = new AiToolRuntimeOptions { MaxCallsPerTurn = 8 }
+        });
+        var masker = Substitute.For<IAiContentMasker>();
+        masker.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => Task.FromResult(callInfo.ArgAt<string>(0)));
+        return new GraphToolSource(
+            structureReader is null ? [] : [structureReader],
+            graphReader is null ? [] : [graphReader],
+            masker,
+            options,
+            NullLogger<GraphToolSource>.Instance);
+    }
+}

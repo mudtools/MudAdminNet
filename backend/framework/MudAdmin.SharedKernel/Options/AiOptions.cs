@@ -63,6 +63,20 @@ public sealed class AiOptions
 
     /// <summary>Push 运行（Ai:Push）：长任务/自动运行的 turn 生命周期、纠偏与分级停止</summary>
     public AiPushRuntimeOptions Push { get; set; } = new();
+
+    /// <summary>对话中间件管道（Ai:Middleware；顺序覆盖为内部调优，默认不配即收敛）</summary>
+    public AiMiddlewareOptions Middleware { get; set; } = new();
+}
+
+/// <summary>
+/// 对话中间件顺序护栏（Ai:Middleware；接线项，禁止随意修改）：
+/// 仅允许在应急排障时覆盖单个中间件的 <c>Order</c>，键取中间件类型名（不含命名空间）。
+/// 未列出的中间件保持自身默认值；缺失/未知键忽略，排序稳定性由类型全名兜底。
+/// </summary>
+public sealed class AiMiddlewareOptions
+{
+    /// <summary>中间件类型名 → 升序 Order（小者在外层）；空字典表示全默认</summary>
+    public Dictionary<string, int> Order { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>

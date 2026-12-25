@@ -7,6 +7,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Compile;
 
@@ -99,6 +100,18 @@ public sealed class AiKnowledgeCompileTests
 
         var changed = new[] { Chunk(1, "正文甲改", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
         Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(changed, false, "ai", false, false));
+
+        // 产物形态参数（抽取上限/树节点上界/段落窗口/章节数/内容预算）变化必须触发重建。
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
+            maxEntitiesPerDoc: 50));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
+            structureMaxNodes: 50));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
+            paragraphWindowSize: 3));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
+            wikiMaxSections: 10));
+        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
+            wikiMaxContentChars: 1_000));
     }
 
     [Fact]
@@ -174,6 +187,25 @@ public sealed class AiKnowledgeCompileTests
         Assert.Equal("甲.md", row.Title);
         Assert.Null(row.Summary);
         Assert.Empty(row.GetKeywords());
+    }
+
+    [Fact]
+    public async Task Wiki摘要端口抛异常_降级为无摘要且不抛出()
+    {
+        var summarizer = Substitute.For<IAiKnowledgeWikiSummarizer>();
+        summarizer.SummarizeAsync(Arg.Any<AiKnowledgeWikiRequest>(), Arg.Any<CancellationToken>())
+            .Throws(new InvalidOperationException("模型不可用"));
+        var compiler = new WikiSummarizer([summarizer], NullLogger<WikiSummarizer>.Instance);
+
+        var rows = await compiler.SummarizeAsync(1, 11, 7, "甲.md", [Root(100), Section(200)],
+            [Chunk(1, "正文", null, null, 1)], wikiSummaryEnabled: true);
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row =>
+        {
+            Assert.NotNull(row.Title);
+            Assert.Null(row.Summary);
+        });
     }
 
     private static StructureTreeBuilder Builder()
