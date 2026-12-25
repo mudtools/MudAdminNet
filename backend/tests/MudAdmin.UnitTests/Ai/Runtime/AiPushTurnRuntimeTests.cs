@@ -165,6 +165,39 @@ public sealed class AiPushTurnRuntimeTests
     }
 
     [Fact]
+    public async Task 重启归位_停止中的行恢复graceful停止信号()
+    {
+        var (oldRuntime, store, _) = Create();
+        var handle = await oldRuntime.AttachAsync(508, SessionId, 2);
+        await oldRuntime.MarkActiveAsync(handle.RunId);
+        await oldRuntime.StopAsync(handle.RunId, AiPushStopModes.Graceful);
+
+        var (newRuntime, _, _) = Create(store: store);
+        var recovered = await newRuntime.AttachAsync(handle.RunId, SessionId, 2);
+
+        Assert.Equal(SysAiPushTurn.StatusStopping, recovered.Status);
+        Assert.True(recovered.IsStopRequested);
+        Assert.Equal(AiPushStopModes.Graceful, recovered.StopMode);
+    }
+
+    [Fact]
+    public async Task 重启归位_停止中的行恢复immediate取消源()
+    {
+        var (oldRuntime, store, _) = Create();
+        var handle = await oldRuntime.AttachAsync(509, SessionId, 2);
+        await oldRuntime.MarkActiveAsync(handle.RunId);
+        await oldRuntime.StopAsync(handle.RunId, AiPushStopModes.Immediate);
+
+        var (newRuntime, _, _) = Create(store: store);
+        var recovered = await newRuntime.AttachAsync(handle.RunId, SessionId, 2);
+
+        Assert.True(recovered.IsStopRequested);
+        Assert.Equal(AiPushStopModes.Immediate, recovered.StopMode);
+        Assert.True(recovered.IsImmediateStop);
+        Assert.True(recovered.ImmediateStopToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task Complete_归idle并释放句柄与当前流()
     {
         var (runtime, store, _) = Create();
