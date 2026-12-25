@@ -111,6 +111,9 @@
     "AiEvalController.Diff": [
       "ai:eval:list"
     ],
+    "AiEvalController.GraphBenefit": [
+      "ai:eval:manage"
+    ],
     "AiEvalController.RunDetail": [
       "ai:eval:list"
     ],

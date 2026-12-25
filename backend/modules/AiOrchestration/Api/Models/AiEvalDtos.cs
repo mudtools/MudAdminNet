@@ -49,6 +49,15 @@ public sealed record AiEvalStrategyRequest(string Label, string ModelKey, bool F
 public sealed record AiEvalBatchRunRequest(IReadOnlyList<AiEvalStrategyRequest> Strategies);
 
 /// <summary>
+/// 图谱收益评测入参：基线（无图谱）与图谱策略各一，标签必须不同；
+/// <paramref name="MultiHopCaseIds"/> 必须是评测集内的多跳用例 id，用于量化样本结构占比。
+/// </summary>
+public sealed record AiEvalGraphBenefitRequest(
+    AiEvalStrategyRequest Baseline,
+    AiEvalStrategyRequest Graph,
+    IReadOnlyList<long> MultiHopCaseIds);
+
+/// <summary>
 /// 评测运行详情：状态、聚合指标与解析后的回归报告（未完成时 <see cref="Report"/> 为空）。
 /// </summary>
 public sealed record AiEvalRunView(

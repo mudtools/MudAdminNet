@@ -416,6 +416,7 @@ active ──stop(graceful|immediate)──▶ stopping ──▶ idle(保留部
 | `GET /ai/knowledge/{id}/compile/settings` / `PUT .../settings` | `ai:knowledge:query` / `ai:knowledge:edit` | Graph/Ontology 等开关 |
 | `GET /ai/knowledge/{id}/graph/summary` | `ai:knowledge:query` | 实体/关系计数、抽取失败率（运维最小面） |
 | `POST /ai/orchestration/runs/{runId}/preempt` | `ai:chat:use` | Push 运行纠偏（interactive/自动运行同权） |
+| `POST /ai/orchestration/eval/sets/{setId}/graph-benefit` | `ai:eval:manage` | 图谱收益评测（基线 vs 图谱策略，结论回写运行报告，供 FR-D.7 闸门留档） |
 
 ### 9.2 端口（Contracts）
 
