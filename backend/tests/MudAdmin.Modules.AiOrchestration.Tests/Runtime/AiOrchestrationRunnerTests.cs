@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -356,7 +357,7 @@ public class AiOrchestrationRunnerTests
     }
 
     /// <summary>被永久阻塞的流式端口：仅在取消时沿迭代器抛出，用于验证断开不落终态。</summary>
-    private static async IAsyncEnumerable<AiNodeStreamFrame> PendingStream(CancellationToken ct)
+    private static async IAsyncEnumerable<AiNodeStreamFrame> PendingStream([EnumeratorCancellation] CancellationToken ct)
     {
         await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
         yield return new AiNodeStreamFrame("回答");

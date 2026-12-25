@@ -135,7 +135,7 @@ public sealed class AiKnowledgeCompileTests
         Assert.Equal(3, rows.Count);
         Assert.Equal(["document", "section", "section"], rows.Select(row => row.Scope));
         Assert.Equal([0L, 200L, 201L], rows.Select(row => row.RefId));
-        Assert.All(rows, row => Assert.Equal(new[] { "甲", "乙" }, row.GetKeywords()));
+        Assert.All(rows, row => Assert.Equal(["甲", "乙"], row.GetKeywords()));
         Assert.Equal("摘要-甲.md", rows[0].Summary);
         await summarizer.Received(3).SummarizeAsync(Arg.Any<AiKnowledgeWikiRequest>(), Arg.Any<CancellationToken>());
     }

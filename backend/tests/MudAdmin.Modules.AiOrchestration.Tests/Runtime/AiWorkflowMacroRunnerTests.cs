@@ -341,7 +341,7 @@ public sealed class AiWorkflowMacroRunnerTests
             .Returns(call =>
             {
                 invokes++;
-                return call.Arg<AiToolInvokeRequest>().ArgumentsJson.Contains("2")
+                return call.Arg<AiToolInvokeRequest>().ArgumentsJson.Contains('2')
                     ? new AiToolInvokeResult("pending", action)
                     : new AiToolInvokeResult($"完成{call.Arg<AiToolInvokeRequest>().ArgumentsJson}");
             });
@@ -370,7 +370,7 @@ public sealed class AiWorkflowMacroRunnerTests
         Assert.True(second.Status == AiWorkflowRunStatuses.Succeeded,
             $"status={second.Status} code={second.ErrorCode} failed={string.Join(';', second.Canvas.FailedNodes.Select(static node => $"{node.NodeId}:{node.Code}"))}");
         Assert.Equal(3, invokes);
-        resumePorts.Tool.Received(1).ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
+        await resumePorts.Tool.Received(1).ConfirmAsync(9, Arg.Any<AiNodeCallContext>(), Arg.Any<CancellationToken>());
         Assert.Equal("已执行", second.Canvas.Outputs["t"].Content);
         using var summary = JsonDocument.Parse(second.Canvas.Outputs["l"].Content);
         Assert.Equal(3, summary.RootElement.GetProperty("iterations").GetInt32());
@@ -399,7 +399,7 @@ public sealed class AiWorkflowMacroRunnerTests
         Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);
         Assert.Contains(result.Canvas.FailedNodes,
             node => node.NodeId == "c1" && node.Code == AiOrchestrationRunCodes.NodeFailed);
-        ports.Tool.Received(2).InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
+        await ports.Tool.Received(2).InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
         using var summary = JsonDocument.Parse(result.Canvas.Outputs["p"].Content);
         Assert.Equal(2, summary.RootElement.GetProperty("count").GetInt32());
         Assert.Equal("ok", summary.RootElement.GetProperty("results")[0].GetString());
