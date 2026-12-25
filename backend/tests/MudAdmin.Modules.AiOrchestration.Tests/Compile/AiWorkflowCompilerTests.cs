@@ -432,6 +432,19 @@ public sealed class AiWorkflowCompilerTests
         Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.SandboxDisabled);
     }
 
+    [Fact]
+    public void 编排总闸关闭时应拒绝编译图()
+    {
+        var compiler = AiWorkflowCompilerForTest.Create(orchestrationEnabled: false);
+
+        var result = compiler.Compile(CompileDsl(
+            N(Begin("b"), Message("m", """{"template":"hi"}""")),
+            E(Seq("b", "m"))));
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.OrchestrationDisabled);
+    }
+
     [Theory]
     [InlineData("""{"script":"print(1)"}""", AiWorkflowCompileCodes.NodeParamRequired)]
     [InlineData("""{"lang":"python"}""", AiWorkflowCompileCodes.NodeParamRequired)]

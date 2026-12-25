@@ -12,11 +12,13 @@ namespace MudAdmin.Modules.AiOrchestration.Tests;
 /// </summary>
 internal static class AiWorkflowCompilerForTest
 {
-    public static AiWorkflowCompiler Create(bool sandboxEnabled = true, int? maxLoopIterations = null)
+    public static AiWorkflowCompiler Create(bool sandboxEnabled = true, int? maxLoopIterations = null,
+        bool orchestrationEnabled = true)
         => new(new AiNodeComponentRegistry(),
             new FixedOptionsMonitor<AiSandboxOptions>(new AiSandboxOptions { Enabled = sandboxEnabled }),
             new FixedOptionsMonitor<AiOrchestrationOptions>(new AiOrchestrationOptions
             {
+                Enabled = orchestrationEnabled,
                 MaxLoopIterations = maxLoopIterations ?? 1024
             }));
 }

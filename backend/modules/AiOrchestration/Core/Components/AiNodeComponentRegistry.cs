@@ -35,8 +35,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "temperature":{"type":"number","minimum":0,"maximum":2},
                   "topP":{"type":"number","minimum":0,"maximum":1},
                   "maxOutputTokens":{"type":"integer","minimum":1,"maximum":100000},
-                  "reasoningEffort":{"type":"string","enum":["low","medium","high"]},
-                  "reasoningOutput":{"type":"string","enum":["none","delta","full"]},
+                  "reasoningEffort":{"type":"string","enum":["none","low","medium","high","extra_high"]},
+                  "reasoningOutput":{"type":"string","enum":["none","summary","full"]},
                   "structuredOutput":{"type":"object","additionalProperties":true},
                   "inputMap":{"type":"object","additionalProperties":{"type":"string"}},
                   "visualAttachments":{"type":"boolean"}
@@ -54,6 +54,12 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "mcpServerIds":{"type":"array","items":{"type":"integer"},"maxItems":16},
                   "maxTurns":{"type":"integer","minimum":1,"maximum":100},
                   "allowWriteTools":{"type":"boolean"},
+                  "historyWindow":{"type":"integer","minimum":0,"maximum":50},
+                  "temperature":{"type":"number","minimum":0,"maximum":2},
+                  "topP":{"type":"number","minimum":0,"maximum":1},
+                  "maxOutputTokens":{"type":"integer","minimum":1,"maximum":100000},
+                  "reasoningEffort":{"type":"string","enum":["none","low","medium","high","extra_high"]},
+                  "reasoningOutput":{"type":"string","enum":["none","summary","full"]},
                   "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
                 }}
                 """, ["agent"], true, "text"),

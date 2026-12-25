@@ -52,7 +52,15 @@ internal sealed partial class AiOrchestrationRunner(
     {
         if (!options.Value.Enabled)
         {
-            return null;
+            // 总闸关闭时仍要识别 graph 智能体并显式报错，避免静默回落到 config 造成「配置不生效」错觉
+            prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);
+            if (prepared is null)
+            {
+                return null;
+            }
+
+            throw new AiChatException(AiChatErrorCodes.AgentUnavailable,
+                "编排引擎总闸已关闭（Ai:Orchestration:Enabled=false），该编排图智能体暂不可用，请联系管理员开启或改用默认配置");
         }
 
         prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);
@@ -114,7 +122,14 @@ internal sealed partial class AiOrchestrationRunner(
     {
         if (!options.Value.Enabled)
         {
-            return null;
+            prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);
+            if (prepared is null)
+            {
+                return null;
+            }
+
+            throw new AiChatException(AiChatErrorCodes.AgentUnavailable,
+                "编排引擎总闸已关闭（Ai:Orchestration:Enabled=false），该编排图智能体暂不可用，请联系管理员开启或改用默认配置");
         }
 
         prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);

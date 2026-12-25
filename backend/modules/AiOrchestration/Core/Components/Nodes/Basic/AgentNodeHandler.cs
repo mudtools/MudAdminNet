@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
@@ -68,7 +69,7 @@ public sealed class AgentNodeHandler : IAiNodeHandler
         }
 
         var agentRequest = new AiNodeAgentRequest(context.Call, modelKey,
-            systemInstruction, chat, tools, null, maxTurns, allowWriteTools);
+            systemInstruction, chat, tools, BuildParameters(node), maxTurns, allowWriteTools);
 
         try
         {
@@ -129,6 +130,24 @@ public sealed class AgentNodeHandler : IAiNodeHandler
 
         await ports.Quota.CommitAsync(lease, Math.Max(0, outputTokens), ct).ConfigureAwait(false);
         return new AiNodeExecutionData(answer.ToString(), agentRequest.ModelKey, inputTokens, outputTokens);
+    }
+
+    /// <summary>采样与推理参数：与 LLM 节点同口径，未配置时返回 null 交由模型默认值。</summary>
+    private static AiAgentModelParameters? BuildParameters(AiCompiledNode node)
+    {
+        var temperature = AiNodeParams.DoubleParam(node, "temperature");
+        var topP = AiNodeParams.DoubleParam(node, "topP");
+        var maxOutputTokens = node.IntParam("maxOutputTokens");
+        var reasoningEffort = node.StringParam("reasoningEffort");
+        var reasoningOutput = node.StringParam("reasoningOutput");
+
+        if (temperature is null && topP is null && maxOutputTokens is null
+            && reasoningEffort is null && reasoningOutput is null)
+        {
+            return null;
+        }
+
+        return new AiAgentModelParameters(temperature, topP, maxOutputTokens, reasoningEffort, reasoningOutput);
     }
 
     /// <summary>确认提交判定：<c>confirmed=true</c> 视为通过（与前端待办卡片一致）。</summary>

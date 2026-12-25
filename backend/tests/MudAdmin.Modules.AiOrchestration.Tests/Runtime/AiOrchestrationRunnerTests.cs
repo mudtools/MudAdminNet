@@ -29,14 +29,34 @@ public class AiOrchestrationRunnerTests
     private static readonly AiWorkflowCompiler _compiler = AiWorkflowCompilerForTest.Create();
 
     [Fact]
-    public async Task 总闸关闭时两个分流入口都应返回空()
+    public async Task 总闸关闭时非图智能体仍返回空交回既有引擎()
     {
         var harness = CreateHarness(enabled: false);
+        harness.Contexts.PrepareAsync(Arg.Any<AiChatRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiOrchestrationPreparedRun?>(null));
 
         Assert.Null(await harness.Runner.TryDispatchStreamAsync(Request()));
         Assert.Null(await harness.Runner.TryDispatchAsync(Request()));
-        await harness.Contexts.DidNotReceive().PrepareAsync(
-            Arg.Any<AiChatRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 总闸关闭时已发布编排图应显式提示不可用()
+    {
+        var harness = CreateHarness(enabled: false);
+        var dsl = Dsl([Begin("b"), Message("m", """{"template":"x"}""")], [Seq("b", "m")]);
+        // 先构建替身，避免在 Returns 参数里创建其他 NSubstitute 调用而丢失当前配置调用
+        var prepared = Prepared(dsl);
+        harness.Contexts.PrepareAsync(Arg.Any<AiChatRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiOrchestrationPreparedRun?>(prepared));
+
+        var streamError = await Assert.ThrowsAsync<AiChatException>(
+            () => harness.Runner.TryDispatchStreamAsync(Request()));
+        Assert.Equal(AiChatErrorCodes.AgentUnavailable, streamError.ErrorCode);
+        Assert.Contains("Ai:Orchestration:Enabled=false", streamError.Message, StringComparison.Ordinal);
+
+        var syncError = await Assert.ThrowsAsync<AiChatException>(
+            () => harness.Runner.TryDispatchAsync(Request()));
+        Assert.Equal(AiChatErrorCodes.AgentUnavailable, syncError.ErrorCode);
     }
 
     [Fact]
