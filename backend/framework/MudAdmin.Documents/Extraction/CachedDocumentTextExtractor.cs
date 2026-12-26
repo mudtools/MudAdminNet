@@ -90,7 +90,9 @@ public sealed class CachedDocumentTextExtractor : IDocumentTextExtractor
                      // 区域语义描述：描述文本会进入分段正文，改开关/模型/预算必须换键，
                      // 否则「关掉再打开」会静默复用旧结果（与索引 digest 的 Extraction 维度同源）。
                      + $"|{limits.RegionDescriptionEnabled}|{limits.RegionDescribeModel}"
-                     + $"|{limits.RegionDescribeMaxCount}|{limits.RegionDescribeBudgetSeconds}";
+                     + $"|{limits.RegionDescribeMaxCount}|{limits.RegionDescribeBudgetSeconds}"
+                     // 多模态裁剪图独立于视觉描述产出：只开 MediaRefs 时也要换键，否则复用无媒体载荷的旧结果
+                     + $"|{limits.MediaRefsEnabled}";
         return Convert.ToHexString(hash) + "|" + suffix;
     }
 

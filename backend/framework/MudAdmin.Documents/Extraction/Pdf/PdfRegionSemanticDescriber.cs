@@ -26,20 +26,19 @@ internal sealed partial class PdfRegionSemanticDescriber(
     {
         var descriptions = new Dictionary<DocumentLayoutRegion, string>();
         var media = new Dictionary<DocumentLayoutRegion, DocumentSectionMedia>();
-        if (!limits.RegionDescriptionEnabled
-            || layout is null || limits.RegionDescribeMaxCount <= 0 || !image.HasGeometry)
+        // 视觉描述与图形裁剪图解耦：MediaRefsEnabled 单独开启时也要产出裁剪图，
+        // 否则「只开多模态引用」会因 RegionDescriptionEnabled=false 静默拿不到任何媒体载荷。
+        var describe = limits.RegionDescriptionEnabled && limits.RegionDescribeMaxCount > 0;
+        var captureMedia = limits.MediaRefsEnabled;
+        if ((!describe && !captureMedia) || layout is null || !image.HasGeometry)
         {
             return new Result(descriptions, media);
         }
 
-        using var session = describer.OpenSession();
-        if (session is null)
-        {
-            return new Result(descriptions, media);
-        }
+        using var session = describe ? describer.OpenSession() : null;
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (limits.RegionDescribeBudgetSeconds > 0)
+        if (describe && limits.RegionDescribeBudgetSeconds > 0)
         {
             budget.CancelAfter(TimeSpan.FromSeconds(limits.RegionDescribeBudgetSeconds));
         }
@@ -68,7 +67,7 @@ internal sealed partial class PdfRegionSemanticDescriber(
 
         foreach (var region in candidates)
         {
-            if (descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
+            if (describe && descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
             {
                 tally.Reason("region-describe-count-limit");
                 break;
@@ -89,10 +88,15 @@ internal sealed partial class PdfRegionSemanticDescriber(
                 {
                     continue;
                 }
-                if (region.Kind == DocumentRegionKind.Figure)
+                if (captureMedia && region.Kind == DocumentRegionKind.Figure)
                 {
                     media[region] = new DocumentSectionMedia(crop.Width, crop.Height, png);
                 }
+                if (!describe || session is null)
+                {
+                    continue;
+                }
+
                 string? description;
                 try
                 {

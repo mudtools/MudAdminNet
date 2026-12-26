@@ -64,7 +64,12 @@ public sealed record DocumentSection(
     /// <summary>区域语义描述；未产出时为 null。</summary>
     string? SemanticDescription = null,
     /// <summary>区域裁剪图（PNG）：仅图形区域且抽取期已渲染时携带，供索引侧生成缩略图媒体引用。</summary>
-    DocumentSectionMedia? Media = null);
+    DocumentSectionMedia? Media = null,
+    /// <summary>
+    /// 媒体引用的原图对象主键覆盖；为 null 时取文档源对象。
+    /// 图片型附件自身即原图，需指向附件对象而非主文档，避免缩略图引用回错源。
+    /// </summary>
+    long? MediaSourceOssId = null);
 
 /// <summary>
 /// 单页几何（显示 pt 尺寸，左上角原点）；与 <c>IDocumentPageRenderer</c> 的渲染页宽高同口径。

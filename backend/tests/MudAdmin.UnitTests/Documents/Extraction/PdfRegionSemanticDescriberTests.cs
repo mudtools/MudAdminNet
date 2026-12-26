@@ -34,6 +34,21 @@ public sealed class PdfRegionSemanticDescriberTests
     }
 
     [Fact]
+    public async Task 仅开启多模态引用时应产出裁剪图且不开启视觉会话()
+    {
+        var port = new FakeRegionDescriber();
+        var describer = Build(port);
+
+        var result = await describer.DescribeAsync(Layout(), [], Page(),
+            Enabled with { RegionDescriptionEnabled = false, MediaRefsEnabled = true },
+            new PdfPageTally(), default);
+
+        Assert.Empty(result.Descriptions);
+        Assert.Single(result.Media);
+        Assert.Equal(0, port.OpenSessionCalls);
+    }
+
+    [Fact]
     public async Task 无可用描述器时返回空且不记降级原因()
     {
         var port = new FakeRegionDescriber { HasSession = false };
@@ -91,7 +106,8 @@ public sealed class PdfRegionSemanticDescriberTests
         var describer = Build(port);
         var tally = new PdfPageTally();
 
-        var result = await describer.DescribeAsync(Layout(), [], Page(), Enabled, tally, default);
+        var result = await describer.DescribeAsync(Layout(), [], Page(),
+            Enabled with { MediaRefsEnabled = true }, tally, default);
 
         Assert.Empty(result.Descriptions);
         // 图形区域裁剪图在调用描述端口之前已落库，描述失败不影响媒体引用

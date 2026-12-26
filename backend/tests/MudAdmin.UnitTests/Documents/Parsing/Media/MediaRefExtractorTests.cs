@@ -30,7 +30,8 @@ public sealed class MediaRefExtractorTests
             {
                 using var memory = new MemoryStream();
                 ((Stream)call.Args()[3]).CopyTo(memory);
-                var uploaded = new Uploaded((string)call.Args()[0]!, (string?)call.Args()[4], memory.ToArray());
+                var uploaded = new Uploaded((string)call.Args()[0]!, (string?)call.Args()[1],
+                    (string?)call.Args()[4], memory.ToArray());
                 _uploads.Add(uploaded);
                 return new AiStoredFileRef(900 + _uploads.Count, uploaded.Name, "image/png", memory.Length);
             });
@@ -159,6 +160,54 @@ public sealed class MediaRefExtractorTests
         Assert.Equal(25, bitmap.Height);
     }
 
+    [Fact]
+    public async Task 区域携带原图对象主键时应覆盖默认源对象()
+    {
+        var request = Request(new DocumentTextResult("图形说明", false, null)
+        {
+            Sections =
+            [
+                new DocumentSection("图形说明", Page: 1, Kind: DocumentSectionKind.Figure,
+                    Media: new DocumentSectionMedia(20, 10, PngBytes(20, 10)), MediaSourceOssId: 901),
+            ],
+        });
+
+        var result = await Create().ExtractAsync(request, CancellationToken.None);
+
+        Assert.Equal(901, Assert.Single(result.Refs).SourceOssId);
+    }
+
+    [Fact]
+    public async Task 未带尺寸且无需缩小的载荷应编码为PNG保持对象类型一致()
+    {
+        byte[] JpegBytes(int width, int height)
+        {
+            using var bitmap = new SKBitmap(width, height);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear(SKColors.Gray);
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+            return data.ToArray();
+        }
+
+        var request = Request(new DocumentTextResult("图形说明", false, null)
+        {
+            Sections =
+            [
+                // 图片型附件直传：载荷是 JPEG 字节但未带尺寸，边长又未超限
+                new DocumentSection("图形说明", Page: 1, Kind: DocumentSectionKind.Figure,
+                    Media: new DocumentSectionMedia(0, 0, JpegBytes(20, 10))),
+            ],
+        });
+
+        var result = await Create().ExtractAsync(request, CancellationToken.None);
+
+        Assert.NotNull(Assert.Single(result.Refs).ThumbnailOssId);
+        var upload = Assert.Single(_uploads);
+        Assert.Equal("image/png", upload.ContentType);
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], upload.Bytes.Take(4).ToArray());
+    }
+
     private MediaRefExtractor Create() => new(_writer, NullLogger<MediaRefExtractor>.Instance);
 
     private static DocumentMediaRefRequest Request(DocumentTextResult extracted, int maxRefs = 50, int maxEdge = 1_024)
@@ -174,5 +223,5 @@ public sealed class MediaRefExtractorTests
         return data.ToArray();
     }
 
-    private sealed record Uploaded(string Name, string? Prefix, byte[] Bytes);
+    private sealed record Uploaded(string Name, string ContentType, string? Prefix, byte[] Bytes);
 }

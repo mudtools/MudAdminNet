@@ -65,8 +65,8 @@ internal sealed partial class MediaRefExtractor(
                 uploadFailed++;
                 Log.ThumbnailUploadFailed(logger, request.DocumentId, section.Page, ex);
             }
-            refs.Add(new DocumentMediaRef(request.SourceOssId, section.Page ?? 0, anchor.Value.Start,
-                anchor.Value.End, section.Text, thumbnailOssId));
+            refs.Add(new DocumentMediaRef(section.MediaSourceOssId ?? request.SourceOssId,
+                section.Page ?? 0, anchor.Value.Start, anchor.Value.End, section.Text, thumbnailOssId));
         }
 
         return new DocumentMediaRefResult(refs, BuildNote(skippedNoText, skippedNotFound, uploadFailed));
@@ -102,7 +102,7 @@ internal sealed partial class MediaRefExtractor(
     /// <summary>超限边长等比缩小，控制 OSS 体积；解码失败返回原字节。</summary>
     private static byte[] Downscale(DocumentSectionMedia media, int maxEdge)
     {
-        if (media.Width <= 0 || media.Height <= 0 || maxEdge <= 0)
+        if (maxEdge <= 0)
         {
             return media.Png;
         }
@@ -111,10 +111,19 @@ internal sealed partial class MediaRefExtractor(
         {
             return media.Png;
         }
+
+        // 载荷未带尺寸（如图片型附件直传）时按解码结果判定：需要缩小时仍走 PNG 编码，
+        // 保证上传对象与 .png 后缀/MIME 一致，避免把 JPEG 字节写成 PNG 对象。
         var longest = Math.Max(bitmap.Width, bitmap.Height);
-        if (longest <= maxEdge)
+        if (longest <= maxEdge && (media.Width > 0 && media.Height > 0))
         {
             return media.Png;
+        }
+        if (longest <= maxEdge)
+        {
+            using var small = SKImage.FromBitmap(bitmap);
+            using var encoded = small.Encode(SKEncodedImageFormat.Png, 90);
+            return encoded?.ToArray() ?? media.Png;
         }
         var scale = (double)maxEdge / longest;
         var width = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
