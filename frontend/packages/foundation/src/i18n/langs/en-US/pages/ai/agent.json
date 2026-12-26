@@ -388,6 +388,8 @@
   "orchConnectHint": "Drag components from the left panel; drag from a node output port to connect",
   "orchConnectedEdges": "Connected edges",
   "orchDefaultBranch": "Default branch",
+  "orchDeleteToastEdge": "Edge deleted",
+  "orchDeleteToastNode": "Node deleted",
   "orchDesignerTipsTitle": "Canvas tips",
   "orchDuplicateNode": "Duplicate",
   "orchEdgeCountLabel": "Edges",

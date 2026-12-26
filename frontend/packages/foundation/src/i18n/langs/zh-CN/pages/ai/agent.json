@@ -388,6 +388,8 @@
   "orchConnectHint": "拖动左侧组件入库；从节点右侧圆点拉线到下游节点即可连接",
   "orchConnectedEdges": "关联连线",
   "orchDefaultBranch": "默认分支",
+  "orchDeleteToastEdge": "已删除连线",
+  "orchDeleteToastNode": "已删除节点",
   "orchDesignerTipsTitle": "画布操作提示",
   "orchDuplicateNode": "复制节点",
   "orchEdgeCountLabel": "连线",

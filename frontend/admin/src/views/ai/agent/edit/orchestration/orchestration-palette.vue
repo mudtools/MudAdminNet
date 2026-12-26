@@ -6,7 +6,6 @@ import { useI18n } from 'vue-i18n';
 
 import {
   AppstoreOutlined,
-  DeleteOutlined,
   DownOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -305,19 +304,6 @@ function locateNode(nodeId: string) {
               </span>
             </span>
           </button>
-          <a-button
-            v-if="node.type !== 'Begin'"
-            size="small"
-            type="text"
-            danger
-            class="opacity-0 group-hover:opacity-100"
-            :title="t('pages.ai.agent.nodeDelete')"
-            @click.stop="editor.removeNode(node.nodeId)"
-          >
-            <template #icon>
-              <DeleteOutlined class="text-xs" />
-            </template>
-          </a-button>
         </div>
       </div>
     </template>

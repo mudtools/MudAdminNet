@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import type { AiWorkflowProjectionWarning } from '@mud/contracts/ai';
 
+import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
+
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue';
 
 import { aiAgentProjectOrchestration } from '@/api/ai/agent';
@@ -21,6 +23,7 @@ import {
   saveOrchestrationQuietly,
   useOrchestrationTrial,
 } from './use-orchestration-trial';
+import { useWorkflowDeleteToast } from './use-workflow-delete-toast';
 import { useWorkflowHistory } from './use-workflow-history';
 import { useWorkflowShortcuts } from './use-workflow-shortcuts';
 import { warningSectionOf } from './workflow-canvas-ops';
@@ -44,13 +47,26 @@ const OrchestrationTrialPanel = defineAsyncComponent(
 );
 
 const { draft, form, t } = useAgentDraftContext();
-const editor = useWorkflowEditor({ form, t });
 const history = useWorkflowHistory(
   () => form.workflow,
   (dsl) => {
     form.workflow = dsl;
   },
 );
+// 删除提示的撤销复用画布历史栈；删除入口统一收敛在编辑器，包装一层即可覆盖全部删除路径
+const { notifyDeleted } = useWorkflowDeleteToast(() => history.undo());
+const workflowEditor = useWorkflowEditor({ form, t });
+const editor: WorkflowEditorApi = {
+  ...workflowEditor,
+  removeEdge: (index) => {
+    workflowEditor.removeEdge(index);
+    notifyDeleted('edge');
+  },
+  removeNode: (nodeId) => {
+    workflowEditor.removeNode(nodeId);
+    notifyDeleted('node');
+  },
+};
 useWorkflowShortcuts(editor, history);
 
 const {
