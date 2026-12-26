@@ -91,6 +91,14 @@ export const columns: VxeGridProps['columns'] = [
     formatter: loginTimeCell,
   },
   {
+    // isCurrent 由后端按「同账号且同设备标识（或令牌）」口径判定，个人中心与本页共用该列
+    title: 'pages.monitor.online.current',
+    field: 'isCurrent',
+    width: 90,
+    align: 'center',
+    slots: { default: 'current' },
+  },
+  {
     field: 'action',
     fixed: 'right',
     slots: { default: 'action' },

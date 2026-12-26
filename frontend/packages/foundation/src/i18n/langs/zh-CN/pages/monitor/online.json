@@ -9,6 +9,9 @@
   "browser": "浏览器",
   "os": "系统",
   "loginTime": "登录时间",
-  "forceLogout": "强制下线",
-  "forceLogoutConfirm": "确认强制下线[{userName}]？"
+  "current": "当前会话",
+  "lastRefresh": "最后更新：{time}",
+  "forceLogout": "强制下线该账号",
+  "forceLogoutConfirm": "确认强制下线账号 [{userName}]（{deptName}）？该账号在所有设备上的会话将全部下线。",
+  "forceLogoutDisabledTip": "不能强制下线当前会话，账号级撤销会连带本机登录一起失效"
 }

@@ -9,6 +9,9 @@
   "browser": "Browser",
   "os": "OS",
   "loginTime": "Login Time",
-  "forceLogout": "Force Offline",
-  "forceLogoutConfirm": "Force user [{userName}] offline?"
+  "current": "Current Session",
+  "lastRefresh": "Last updated: {time}",
+  "forceLogout": "Force Offline Account",
+  "forceLogoutConfirm": "Force offline account [{userName}] ({deptName})? All sessions of this account on every device will be signed out.",
+  "forceLogoutDisabledTip": "The current session cannot be forced offline; account-level revocation also signs out this device"
 }
