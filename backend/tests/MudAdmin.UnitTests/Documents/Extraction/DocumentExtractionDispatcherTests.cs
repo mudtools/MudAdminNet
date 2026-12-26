@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Extraction.Formats;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Documents.Extraction;
 
@@ -37,8 +39,10 @@ public sealed class DocumentExtractionDispatcherTests
     [InlineData("a.doc", "旧格式")]
     [InlineData("a.xls", "旧格式")]
     [InlineData("a.zip", "不属于可读文档")]
-    [InlineData("a.mp4", "不属于可读文档")]
     [InlineData("a.unknown", "暂不支持的文件类型")]
+    [InlineData("a.mp3", "不支持音/视频格式")]
+    [InlineData("a.mp4", "不支持音/视频格式")]
+    [InlineData("a.MOV", "不支持音/视频格式")]
     public async Task 非法或不可读类型返回中文提示(string fileName, string expected)
     {
         var dispatcher = Build(new StubExtractor());
@@ -113,8 +117,30 @@ public sealed class DocumentExtractionDispatcherTests
         Assert.Equal([".txt"], dispatcher.SupportedExtensions);
     }
 
-    private static DocumentExtractionDispatcher Build(IDocumentFormatExtractor extractor)
-        => new(new DocumentFormatExtractorRegistry([extractor]), NullLogger<DocumentExtractionDispatcher>.Instance);
+    [Fact]
+    public async Task html与jsonl应分派到专用抽取器并产出可读正文()
+    {
+        var dispatcher = Build(new HtmlFormatExtractor(),
+            new JsonlFormatExtractor(Options.Create(new AiOptions())));
+
+        var html = await dispatcher.ExtractAsync(
+            "<html><head><title>帮助中心</title></head><body><article><h1>退款</h1><p>联系在线客服 &amp; 留言</p></article></body></html>"u8.ToArray(),
+            "help.html", Limits, default);
+        Assert.True(html.Success);
+        Assert.Contains("帮助中心", html.Text, StringComparison.Ordinal);
+        Assert.Contains("退款", html.Text, StringComparison.Ordinal);
+        Assert.Contains("联系在线客服 & 留言", html.Text, StringComparison.Ordinal);
+
+        var jsonl = await dispatcher.ExtractAsync(
+            "{\"question\":\"如何退款\",\"answer\":\"联系客服\"}\n{\"question\":\"如何开票\",\"answer\":\"订单页申请\"}"u8.ToArray(),
+            "faq.jsonl", Limits, default);
+        Assert.True(jsonl.Success);
+        Assert.Contains("如何退款", jsonl.Text, StringComparison.Ordinal);
+        Assert.Contains("联系客服", jsonl.Text, StringComparison.Ordinal);
+    }
+
+    private static DocumentExtractionDispatcher Build(params IDocumentFormatExtractor[] extractors)
+        => new(new DocumentFormatExtractorRegistry(extractors), NullLogger<DocumentExtractionDispatcher>.Instance);
 
     private sealed class StubExtractor : IDocumentFormatExtractor
     {

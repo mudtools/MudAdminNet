@@ -48,15 +48,16 @@ public sealed class DocumentFormatExtractorRegistryTests
     }
 
     [Fact]
-    public void 六类格式抽取器支持清单与原实现一致()
+    public void 默认格式抽取器支持清单与装配一致()
     {
         var registry = new DocumentFormatExtractorRegistry(BuildDefaultExtractors());
 
-        Assert.Equal(21, registry.SupportedExtensions.Count);
+        Assert.Equal(25, registry.SupportedExtensions.Count);
         Assert.Equal(
             [
-                ".bmp", ".csv", ".docx", ".gif", ".jpeg", ".jpg", ".json", ".log", ".markdown", ".md",
-                ".pdf", ".png", ".pptx", ".tif", ".tiff", ".txt", ".webp", ".xlsx", ".xml", ".yaml", ".yml"
+                ".bmp", ".csv", ".docx", ".gif", ".htm", ".html", ".jpeg", ".jpg", ".json", ".jsonl",
+                ".log", ".markdown", ".md", ".ndjson", ".pdf", ".png", ".pptx", ".tif", ".tiff", ".txt",
+                ".webp", ".xlsx", ".xml", ".yaml", ".yml"
             ],
             registry.SupportedExtensions.Order().ToList());
     }
@@ -75,6 +76,8 @@ public sealed class DocumentFormatExtractorRegistryTests
         return
         [
             new PlainTextFormatExtractor(),
+            new HtmlFormatExtractor(),
+            new JsonlFormatExtractor(Options.Create(new AiOptions())),
             new WordFormatExtractor(),
             new ExcelFormatExtractor(),
             new PowerPointFormatExtractor(),

@@ -99,6 +99,7 @@
             "Rag:MaxDocumentBytes",
             "Rag:ParseProfile",
             "Rag:AttachIndexEnabled",
+            "Rag:JsonlFieldWhitelist",
             "Rag:MediaRefsEnabled",
             "Rag:TokenizerAssetDirectory",
             "Rag:FilterEmptyPlaceholderChunks",
