@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h, isRef, reactive } from 'vue';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AgentEditPage from '../edit/index.vue';
 
@@ -421,14 +421,26 @@ function harness(vm: any): any {
   );
 }
 
+// 组件持有 1.5s 自动保存定时器，用例结束必须卸载，否则定时器会漏到后续用例触发提交
+const mounted: Array<{ unmount: () => void }> = [];
+
+afterEach(() => {
+  for (const wrapper of mounted) {
+    wrapper.unmount();
+  }
+  mounted.length = 0;
+});
+
 function mountPage() {
-  return mount(AgentEditPage, {
+  const wrapper = mount(AgentEditPage, {
     global: {
       stubs: {
         'a-button': { template: '<button><slot /></button>' },
       },
     },
   });
+  mounted.push(wrapper);
+  return wrapper;
 }
 
 describe('智能体草稿编辑', () => {

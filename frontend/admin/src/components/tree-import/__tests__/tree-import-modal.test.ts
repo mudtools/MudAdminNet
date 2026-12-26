@@ -4,6 +4,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// 首个用例要承担弹窗组件与依赖的即时转换成本，并发门禁下容易击穿默认 5s 超时。
+vi.setConfig({ testTimeout: 20_000 });
+
 const harness = vi.hoisted(() => ({
   close: vi.fn(async () => undefined),
   downloadByData: vi.fn(),
