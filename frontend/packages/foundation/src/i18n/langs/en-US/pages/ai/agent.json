@@ -435,5 +435,16 @@
   "orchVariablesEditableHint": "Variables can be referenced by name in templates and branch expressions",
   "orchZoomIn": "Zoom in",
   "orchZoomOut": "Zoom out",
-  "orchLocateNode": "Locate node"
+  "orchLocateNode": "Locate node",
+  "orchBuiltInTag": "Built-in",
+  "orchCollapsePalette": "Collapse panel",
+  "orchCompilingShort": "Validating",
+  "orchExpandPalette": "Expand panel",
+  "orchGraphSummary": "{nodes} nodes · {edges} edges",
+  "orchLegendTitle": "Edge types",
+  "orchMinimap": "Minimap",
+  "orchNotValidatedShort": "Not validated",
+  "orchPropsTab": "Properties",
+  "orchResetZoom": "Reset zoom to 100%",
+  "orchValidateFailedShort": "Validation failed"
 }

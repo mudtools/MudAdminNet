@@ -2,7 +2,7 @@
 import type { AiEdgeKind } from '@mud/contracts/ai';
 
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
-import type {BranchConditionForm} from './workflow-graph-model';
+import type { BranchConditionForm } from './workflow-graph-model';
 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -11,9 +11,8 @@ import { DeleteOutlined } from '@antdv-next/icons';
 import { FormItem, Input, InputNumber, Select, Switch } from 'antdv-next';
 
 import {
-  
   parseBranchCondition,
-  serializeBranchCondition
+  serializeBranchCondition,
 } from './workflow-graph-model';
 import { isGateType } from './workflow-node-style';
 

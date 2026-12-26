@@ -25,35 +25,28 @@ const hasSelection = computed(
     Boolean(props.editor.selectedNode.value),
 );
 
-const headerTitle = computed(() => {
-  if (props.editor.selectedEdgeIndex.value >= 0) {
-    return t('pages.ai.agent.orchEdgeSettingsTitle');
-  }
-  if (props.editor.selectedNode.value) {
-    return t('pages.ai.agent.orchNodeSettingsTitle');
-  }
-  return t('pages.ai.agent.orchGraphOverviewTitle');
-});
+const headerTitle = computed(() =>
+  props.editor.selectedEdgeIndex.value >= 0
+    ? t('pages.ai.agent.orchEdgeSettingsTitle')
+    : t('pages.ai.agent.orchNodeSettingsTitle'),
+);
 </script>
 
 <template>
-  <aside
-    class="bg-card flex min-h-0 flex-col overflow-hidden rounded-lg border"
-  >
-    <div class="flex h-11 shrink-0 items-center gap-1.5 border-b px-3">
-      <Tooltip v-if="hasSelection">
-        <template #title>
-          {{ t('pages.ai.agent.orchBackOverview') }}
-        </template>
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div
+      v-if="hasSelection"
+      class="flex h-9 shrink-0 items-center gap-1.5 border-b px-2.5"
+    >
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchBackOverview') }}</template>
         <a-button
           size="small"
           type="text"
-          class="-ml-1.5"
+          class="-ml-1"
           @click="editor.clearSelection()"
         >
-          <template #icon>
-            <ArrowLeftOutlined class="text-xs" />
-          </template>
+          <ArrowLeftOutlined class="text-xs" />
         </a-button>
       </Tooltip>
       <span class="truncate text-xs font-semibold">{{ headerTitle }}</span>
@@ -73,5 +66,5 @@ const headerTitle = computed(() => {
         @focus-node="emit('focusNode', $event)"
       />
     </div>
-  </aside>
+  </div>
 </template>

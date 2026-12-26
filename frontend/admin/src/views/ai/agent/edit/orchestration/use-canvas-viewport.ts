@@ -1,11 +1,11 @@
 import type { AiWorkflowNode } from '@mud/contracts/ai';
 
-import type {Ref} from 'vue';
+import type { Ref } from 'vue';
 
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 import type { Point } from './workflow-graph-model';
 
-import { computed, reactive, ref  } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { resolvePositions } from './workflow-graph-model';
 import { NODE_HEIGHT, NODE_WIDTH, PORT_Y_OFFSET } from './workflow-node-style';
@@ -180,9 +180,9 @@ export function useCanvasViewport(
     const maxX = Math.max(...list.map((item) => item.x + NODE_WIDTH)) + 60;
     const maxY = Math.max(...list.map((item) => item.y + NODE_HEIGHT)) + 60;
     const nextZoom = Math.min(
-      1.3,
+      1.2,
       Math.max(
-        0.3,
+        0.75,
         Math.min(
           viewport.width / (maxX - minX),
           viewport.height / (maxY - minY),
@@ -239,6 +239,33 @@ export function useCanvasViewport(
     };
   });
 
+  const minimapManual = ref<boolean | null>(null);
+
+  const showMinimap = computed(() => {
+    if (minimapManual.value !== null) {
+      return minimapManual.value;
+    }
+    const hasOutOfView = nodes.value.some((node) => {
+      const pos = positions.value[node.nodeId];
+      if (!pos) {
+        return false;
+      }
+      const left = pos.x * zoom.value + pan.x;
+      const top = pos.y * zoom.value + pan.y;
+      return (
+        left < 0 ||
+        top < 0 ||
+        left + NODE_WIDTH * zoom.value > viewport.width ||
+        top + NODE_HEIGHT * zoom.value > viewport.height
+      );
+    });
+    return nodes.value.length > 6 || hasOutOfView;
+  });
+
+  function toggleMinimap() {
+    minimapManual.value = !showMinimap.value;
+  }
+
   function onMinimapClick(event: MouseEvent) {
     if (!minimap.value) {
       return;
@@ -280,6 +307,8 @@ export function useCanvasViewport(
     onWheel,
     pan,
     positions,
+    showMinimap,
+    toggleMinimap,
     setViewportSize: (width: number, height: number) => {
       viewport.width = width;
       viewport.height = height;

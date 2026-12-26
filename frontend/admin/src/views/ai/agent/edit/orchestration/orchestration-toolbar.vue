@@ -1,17 +1,20 @@
 <script lang="ts" setup>
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 
-import { h } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  AimOutlined,
   ApartmentOutlined,
-  ArrowLeftOutlined,
+  BlockOutlined,
   CheckCircleOutlined,
   DeleteOutlined,
-  PlayCircleOutlined,
+  InfoCircleOutlined,
+  LoadingOutlined,
+  MinusOutlined,
+  PlusOutlined,
+  QuestionCircleOutlined,
   RedoOutlined,
-  RollbackOutlined,
   SafetyOutlined,
   UndoOutlined,
   WarningOutlined,
@@ -20,30 +23,38 @@ import { Popover, Tooltip } from 'antdv-next';
 
 defineOptions({ name: 'OrchestrationToolbar' });
 
-const props = defineProps<{
-  canRedo: boolean;
-  canUndo: boolean;
-  editor: WorkflowEditorApi;
-  hasSelection: boolean;
-  trialOpen: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    canRedo?: boolean;
+    canUndo?: boolean;
+    editor: WorkflowEditorApi;
+    hasSelection: boolean;
+    minimapVisible: boolean;
+    zoom: number;
+  }>(),
+  {
+    canRedo: false,
+    canUndo: false,
+  },
+);
 
 const emit = defineEmits<{
   autoLayout: [];
-  backConfig: [];
   deleteSelected: [];
+  fitView: [];
   focusNode: [nodeId: string];
   redo: [];
-  remove: [];
-  trial: [];
+  resetZoom: [];
+  toggleMinimap: [];
   undo: [];
+  zoomIn: [];
+  zoomOut: [];
 }>();
 
 const { t } = useI18n();
 
-function locateIssue(nodeId: string) {
+function locateIssue(nodeId: string | undefined) {
   if (nodeId) {
-    props.editor.selectNode(nodeId);
     emit('focusNode', nodeId);
   }
 }
@@ -51,18 +62,14 @@ function locateIssue(nodeId: string) {
 
 <template>
   <div
-    class="bg-card flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5"
+    class="pointer-events-none flex items-start justify-between gap-3"
+    @pointerdown.stop
   >
-    <div class="flex flex-wrap items-center gap-0.5">
-      <a-button size="small" type="text" @click="emit('backConfig')">
-        <template #icon>
-          <ArrowLeftOutlined />
-        </template>
-        {{ t('pages.ai.agent.orchBackConfig') }}
-      </a-button>
-      <span class="bg-border mx-1 h-4 w-px"></span>
+    <div
+      class="bg-card/95 pointer-events-auto flex flex-wrap items-center gap-0.5 rounded-lg border px-1 py-0.5 shadow-sm backdrop-blur"
+    >
       <Tooltip>
-        <template #title>{{ t('pages.ai.agent.orchUndo') }}</template>
+        <template #title>{{ t('pages.ai.agent.orchUndo') }} (Ctrl+Z)</template>
         <a-button
           size="small"
           type="text"
@@ -73,7 +80,7 @@ function locateIssue(nodeId: string) {
         </a-button>
       </Tooltip>
       <Tooltip>
-        <template #title>{{ t('pages.ai.agent.orchRedo') }}</template>
+        <template #title>{{ t('pages.ai.agent.orchRedo') }} (Ctrl+Y)</template>
         <a-button
           size="small"
           type="text"
@@ -97,18 +104,108 @@ function locateIssue(nodeId: string) {
           <DeleteOutlined />
         </a-button>
       </Tooltip>
-      <span class="bg-border mx-1 h-4 w-px"></span>
+      <span class="bg-border mx-0.5 h-4 w-px"></span>
       <Tooltip>
         <template #title>{{ t('pages.ai.agent.orchAutoLayout') }}</template>
         <a-button size="small" type="text" @click="emit('autoLayout')">
           <ApartmentOutlined />
         </a-button>
       </Tooltip>
+      <span class="bg-border mx-0.5 h-4 w-px"></span>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchZoomOut') }}</template>
+        <a-button size="small" type="text" @click="emit('zoomOut')">
+          <MinusOutlined />
+        </a-button>
+      </Tooltip>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchResetZoom') }}</template>
+        <button
+          type="button"
+          class="hover:bg-muted w-11 cursor-pointer rounded text-center text-xs"
+          @click="emit('resetZoom')"
+        >
+          {{ Math.round(zoom * 100) }}%
+        </button>
+      </Tooltip>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchZoomIn') }}</template>
+        <a-button size="small" type="text" @click="emit('zoomIn')">
+          <PlusOutlined />
+        </a-button>
+      </Tooltip>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchFitView') }}</template>
+        <a-button size="small" type="text" @click="emit('fitView')">
+          <AimOutlined />
+        </a-button>
+      </Tooltip>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchMinimap') }}</template>
+        <a-button
+          size="small"
+          type="text"
+          :class="minimapVisible ? 'text-primary bg-primary/10' : ''"
+          @click="emit('toggleMinimap')"
+        >
+          <BlockOutlined />
+        </a-button>
+      </Tooltip>
+      <Popover trigger="hover" placement="bottomLeft">
+        <template #content>
+          <div class="w-72 space-y-2.5 text-xs">
+            <div>
+              <div class="mb-1.5 font-medium">
+                {{ t('pages.ai.agent.orchLegendTitle') }}
+              </div>
+              <div
+                class="text-muted-foreground flex flex-wrap items-center gap-3 text-[11px]"
+              >
+                <span class="inline-flex items-center gap-1">
+                  <i class="inline-block h-0.5 w-4 bg-slate-400"></i>
+                  {{ t('pages.ai.agent.edgeKindSequential') }}
+                </span>
+                <span class="inline-flex items-center gap-1">
+                  <i class="inline-block h-0.5 w-4 bg-purple-600"></i>
+                  {{ t('pages.ai.agent.edgeKindBranch') }}
+                </span>
+                <span class="inline-flex items-center gap-1">
+                  <i class="inline-block h-0.5 w-4 bg-sky-600"></i>
+                  {{ t('pages.ai.agent.edgeKindFanOut') }} /
+                  {{ t('pages.ai.agent.edgeKindFanIn') }}
+                </span>
+              </div>
+            </div>
+            <div
+              class="text-muted-foreground border-t pt-2 text-[11px] leading-5"
+            >
+              <div class="text-foreground mb-0.5 font-medium">
+                {{ t('pages.ai.agent.orchDesignerTipsTitle') }}
+              </div>
+              <div>· {{ t('pages.ai.agent.orchTipDrag') }}</div>
+              <div>· {{ t('pages.ai.agent.orchTipZoom') }}</div>
+              <div>· {{ t('pages.ai.agent.orchTipShortcut') }}</div>
+            </div>
+          </div>
+        </template>
+        <a-button size="small" type="text">
+          <QuestionCircleOutlined />
+        </a-button>
+      </Popover>
     </div>
 
-    <div class="flex flex-wrap items-center gap-1.5">
+    <div
+      class="bg-card/95 pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-lg border py-0.5 pr-1 pl-1.5 shadow-sm backdrop-blur"
+    >
+      <span
+        v-if="editor.compiling.value"
+        class="text-primary inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs"
+      >
+        <LoadingOutlined />
+        {{ t('pages.ai.agent.orchCompilingShort') }}
+      </span>
       <Popover
-        v-if="editor.issues.value.length > 0"
+        v-else-if="editor.issues.value.length > 0"
         trigger="click"
         placement="bottomRight"
       >
@@ -118,7 +215,7 @@ function locateIssue(nodeId: string) {
               v-for="(issue, index) in editor.issues.value"
               :key="`${issue.nodeId}-${index}`"
               type="button"
-              class="hover:bg-muted block w-full rounded px-2 py-1.5 text-left text-xs"
+              class="hover:bg-muted block w-full cursor-pointer rounded px-2 py-1.5 text-left text-xs"
               @click="locateIssue(issue.nodeId)"
             >
               <span class="font-mono font-medium text-red-500">{{
@@ -133,7 +230,7 @@ function locateIssue(nodeId: string) {
         </template>
         <button
           type="button"
-          class="mr-1 inline-flex cursor-pointer items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-500"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-red-500/10 px-2 py-1 text-xs font-medium text-red-500"
         >
           <WarningOutlined />
           {{
@@ -143,41 +240,46 @@ function locateIssue(nodeId: string) {
           }}
         </button>
       </Popover>
+      <Tooltip v-else-if="editor.compileError.value">
+        <template #title>{{ editor.compileError.value }}</template>
+        <span
+          class="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-1 text-xs text-red-500"
+        >
+          <WarningOutlined />
+          {{ t('pages.ai.agent.orchValidateFailedShort') }}
+        </span>
+      </Tooltip>
       <span
         v-else-if="editor.lastResult.value?.success"
-        class="mr-1 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-600"
+        class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-xs text-emerald-600"
       >
         <CheckCircleOutlined />
         {{ t('pages.ai.agent.orchCompilePassedShort') }}
       </span>
-
-      <a-button
-        size="small"
-        :loading="editor.compiling.value"
-        @click="editor.compile()"
-      >
-        <template #icon>
-          <SafetyOutlined />
-        </template>
-        {{ t('pages.ai.agent.compileAction') }}
-      </a-button>
-      <a-button
-        size="small"
-        :type="trialOpen ? 'primary' : 'default'"
-        :icon="h(PlayCircleOutlined)"
-        @click="emit('trial')"
-      >
-        {{ t('pages.ai.agent.orchestrationTryRun') }}
-      </a-button>
-      <a-button
-        size="small"
-        danger
-        type="text"
-        :icon="h(RollbackOutlined)"
-        @click="emit('remove')"
-      >
-        {{ t('pages.ai.agent.orchestrationRemove') }}
-      </a-button>
+      <Tooltip v-else>
+        <template #title>{{ t('pages.ai.agent.orchNoValidateHint') }}</template>
+        <span
+          class="text-muted-foreground inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs"
+        >
+          <InfoCircleOutlined />
+          {{ t('pages.ai.agent.orchNotValidatedShort') }}
+        </span>
+      </Tooltip>
+      <span class="bg-border mx-0.5 h-4 w-px"></span>
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.compileAction') }}</template>
+        <a-button
+          size="small"
+          type="text"
+          shape="circle"
+          :loading="editor.compiling.value"
+          @click="editor.compile()"
+        >
+          <template #icon>
+            <SafetyOutlined v-if="!editor.compiling.value" />
+          </template>
+        </a-button>
+      </Tooltip>
     </div>
   </div>
 </template>

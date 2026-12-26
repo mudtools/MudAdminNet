@@ -435,5 +435,16 @@
   "orchVariablesEditableHint": "声明后可在节点模板与分支表达式中按变量名引用",
   "orchZoomIn": "放大",
   "orchZoomOut": "缩小",
-  "orchLocateNode": "定位节点"
+  "orchLocateNode": "定位节点",
+  "orchBuiltInTag": "内置",
+  "orchCollapsePalette": "收起面板",
+  "orchCompilingShort": "校验中",
+  "orchExpandPalette": "展开面板",
+  "orchGraphSummary": "共 {nodes} 个节点 · {edges} 条连线",
+  "orchLegendTitle": "连线类型",
+  "orchMinimap": "小地图",
+  "orchNotValidatedShort": "未校验",
+  "orchPropsTab": "属性",
+  "orchResetZoom": "重置缩放为 100%",
+  "orchValidateFailedShort": "校验未通过"
 }

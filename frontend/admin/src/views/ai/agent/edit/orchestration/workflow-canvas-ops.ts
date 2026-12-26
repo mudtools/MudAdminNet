@@ -4,13 +4,10 @@ import type {
   AiWorkflowLayoutItem,
 } from '@mud/contracts/ai';
 
-import type {Point} from './workflow-graph-model';
+import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
+import type { Point } from './workflow-graph-model';
 
-import {
-  computeLayeredLayout,
-  
-  resolvePositions
-} from './workflow-graph-model';
+import { computeLayeredLayout, resolvePositions } from './workflow-graph-model';
 import {
   defaultBranchCondition,
   defaultEdgeKind,
@@ -161,6 +158,17 @@ export function warningSectionOf(field: string): string {
   if (field.startsWith('knowledge.')) return 'knowledge';
   if (field.startsWith('skills.')) return 'skills';
   return 'basic';
+}
+
+export function deleteWorkflowSelection(editor: WorkflowEditorApi): void {
+  if (editor.selectedEdgeIndex.value >= 0) {
+    editor.removeEdge(editor.selectedEdgeIndex.value);
+    return;
+  }
+  const selected = editor.selectedNode.value;
+  if (selected && selected.type !== 'Begin') {
+    editor.removeNode(selected.nodeId);
+  }
 }
 
 export function isTypingElement(target: EventTarget | null): boolean {

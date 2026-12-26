@@ -3,7 +3,7 @@ import type { AiAgent } from '@/api/ai/agent/model';
 
 import type { AgentDraftCallbacks } from '../composables/agent-draft-context';
 
-import { computed, h, onMounted, provide, reactive } from 'vue';
+import { computed, h, onMounted, provide, reactive, ref } from 'vue';
 
 import { aiAgentInfo } from '@/api/ai/agent';
 import { Page, useVbenModal } from '@/components';
@@ -14,11 +14,13 @@ import {
   CloudUploadOutlined,
   HistoryOutlined,
   MessageOutlined,
+  MoreOutlined,
+  PlayCircleOutlined,
   SaveOutlined,
   SlidersOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Alert, Form } from 'antdv-next';
+import { Alert, Dropdown, Form, Tag, Tooltip } from 'antdv-next';
 
 import PromptModal from '../../prompt/prompt-modal.vue';
 import AgentPreviewDialog from '../agent-preview-dialog.vue';
@@ -179,6 +181,23 @@ async function handlePreview() {
   });
 }
 
+const orchestrationRef = ref<{
+  openTrial: () => Promise<void>;
+  removeOrchestration: () => void;
+}>();
+
+function handleRemoveOrchestration() {
+  orchestrationRef.value?.removeOrchestration();
+}
+
+async function handlePreviewEntry() {
+  if (view.value === 'graph') {
+    await orchestrationRef.value?.openTrial();
+    return;
+  }
+  await handlePreview();
+}
+
 async function handlePublish() {
   const outcome = await autosave.performSave(true);
   const agentId = outcome?.ok
@@ -221,17 +240,37 @@ onMounted(async () => {
 <template>
   <Page
     auto-content-height
-    icon="icon-[lucide--brain-circuit]"
-    :description="t('pages.ai.agent.editPageBrief')"
     :title="form.name.trim() || t('pages.ai.agent.editorNewTabTitle')"
-    content-class="flex min-h-0 flex-col gap-3"
+    :content-class="
+      view === 'graph'
+        ? 'flex min-h-0 flex-col gap-2'
+        : 'flex min-h-0 flex-col gap-3'
+    "
     extra-class="max-lg:basis-full max-lg:flex max-lg:justify-end"
-    header-class="flex-wrap gap-y-2"
+    header-class="items-center flex-wrap gap-y-2 px-4 py-2.5"
   >
+    <template #title>
+      <div class="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden="true"
+          class="icon-[lucide--brain-circuit] text-primary size-5 shrink-0"
+        ></span>
+        <span class="truncate text-lg font-semibold">
+          {{ form.name.trim() || t('pages.ai.agent.editorNewTabTitle') }}
+        </span>
+        <Tooltip v-if="isBuiltIn">
+          <template #title>{{ t('pages.ai.agent.builtInTip') }}</template>
+          <Tag color="blue" class="mr-0 shrink-0">
+            {{ t('pages.ai.agent.orchBuiltInTag') }}
+          </Tag>
+        </Tooltip>
+      </div>
+    </template>
     <template #extra>
-      <div class="flex flex-wrap items-center justify-end gap-2">
+      <div class="flex flex-wrap items-center justify-end gap-1.5">
         <div class="flex items-center gap-1">
           <a-button
+            size="small"
             :icon="h(SlidersOutlined)"
             :type="view === 'config' ? 'primary' : 'default'"
             @click="changeView('config')"
@@ -239,6 +278,7 @@ onMounted(async () => {
             {{ t('pages.ai.agent.editorViewConfig') }}
           </a-button>
           <a-button
+            size="small"
             :icon="h(BranchesOutlined)"
             :type="view === 'graph' ? 'primary' : 'default'"
             @click="changeView('graph')"
@@ -246,30 +286,36 @@ onMounted(async () => {
             {{ t('pages.ai.agent.editorViewGraph') }}
           </a-button>
         </div>
-        <span
-          class="flex items-center gap-1 text-xs"
-          :class="
-            saveState === 'conflict' || saveState === 'failed'
-              ? 'text-destructive'
-              : 'text-muted-foreground'
-          "
-        >
-          <component :is="saveStateIcon" />
-          {{ saveStateText }}
-        </span>
+        <Tooltip>
+          <template #title>{{ t('pages.ai.agent.editPageBrief') }}</template>
+          <span
+            class="mr-1 ml-1 flex items-center gap-1 text-xs"
+            :class="
+              saveState === 'conflict' || saveState === 'failed'
+                ? 'text-destructive'
+                : 'text-muted-foreground'
+            "
+          >
+            <component :is="saveStateIcon" />
+            {{ saveStateText }}
+          </span>
+        </Tooltip>
         <a-button
           v-access:code="['ai:agent:edit']"
-          :disabled="loading || !agentVersionId"
-          :icon="h(MessageOutlined)"
-          :title="
-            agentVersionId ? undefined : t('pages.ai.agent.previewNeedSave')
-          "
-          @click="handlePreview"
+          size="small"
+          :disabled="loading || (view === 'config' && !agentVersionId)"
+          :icon="h(view === 'graph' ? PlayCircleOutlined : MessageOutlined)"
+          @click="handlePreviewEntry"
         >
-          {{ t('pages.ai.agent.previewAction') }}
+          {{
+            view === 'graph'
+              ? t('pages.ai.agent.orchestrationTryRun')
+              : t('pages.ai.agent.previewAction')
+          }}
         </a-button>
         <a-button
           v-access:code="['ai:agent:edit']"
+          size="small"
           :disabled="loading"
           :icon="h(SaveOutlined)"
           :loading="saving"
@@ -279,33 +325,56 @@ onMounted(async () => {
         </a-button>
         <a-button
           v-access:code="['ai:agent:publish']"
+          size="small"
+          type="primary"
           :disabled="loading || !agentVersionId"
           :icon="h(CloudUploadOutlined)"
           @click="handlePublish"
         >
           {{ t('pages.ai.agent.publish') }}
         </a-button>
-        <a-button
-          v-access:code="['ai:agent:query']"
-          :disabled="!draft.currentAgentId.value"
-          :icon="h(HistoryOutlined)"
-          @click="handleVersions"
+        <Tooltip>
+          <template #title>{{ t('pages.ai.agent.versionHistory') }}</template>
+          <a-button
+            v-access:code="['ai:agent:query']"
+            size="small"
+            :icon="h(HistoryOutlined)"
+            :disabled="!draft.currentAgentId.value"
+            @click="handleVersions"
+          />
+        </Tooltip>
+        <Dropdown
+          v-if="view === 'graph'"
+          placement="bottomRight"
+          :menu="{
+            items: [
+              {
+                key: 'remove',
+                label: t('pages.ai.agent.orchestrationRemove'),
+                danger: true,
+              },
+            ],
+            onClick: handleRemoveOrchestration,
+          }"
+          :trigger="['click']"
         >
-          {{ t('pages.ai.agent.versionHistory') }}
-        </a-button>
-        <a-button :icon="h(CloseOutlined)" @click="handleCloseTab">
-          {{ t('pages.ai.agent.editorCloseTab') }}
-        </a-button>
+          <a-button
+            v-access:code="['ai:agent:edit']"
+            size="small"
+            :icon="h(MoreOutlined)"
+          />
+        </Dropdown>
+        <Tooltip>
+          <template #title>{{ t('pages.ai.agent.editorCloseTab') }}</template>
+          <a-button
+            size="small"
+            :icon="h(CloseOutlined)"
+            @click="handleCloseTab"
+          />
+        </Tooltip>
       </div>
     </template>
 
-    <Alert
-      v-if="isBuiltIn"
-      class="shrink-0"
-      :message="t('pages.ai.agent.builtInTip')"
-      show-icon
-      type="info"
-    />
     <Alert
       v-if="validationError"
       class="shrink-0"
@@ -332,6 +401,7 @@ onMounted(async () => {
       >
         <OrchestrationWorkspace
           v-if="view === 'graph'"
+          ref="orchestrationRef"
           @config="changeView('config')"
           @locate="handleLocate"
           @preview="handlePreview"

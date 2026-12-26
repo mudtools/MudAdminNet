@@ -6,7 +6,7 @@ import type {
 
 import { NODE_HEIGHT, NODE_WIDTH } from './workflow-node-style';
 
-const LAYER_GAP_X = 104;
+const LAYER_GAP_X = 72;
 const ROW_GAP_Y = 52;
 const ORIGIN_X = 48;
 const ORIGIN_Y = 48;

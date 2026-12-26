@@ -6,22 +6,30 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-  AimOutlined,
-  ApartmentOutlined,
-  MinusOutlined,
-  PartitionOutlined,
-  PlusOutlined,
-} from '@antdv-next/icons';
+import { PartitionOutlined } from '@antdv-next/icons';
 
 import OrchestrationNodeCard from './orchestration-node-card.vue';
+import OrchestrationToolbar from './orchestration-toolbar.vue';
 import { nodeOutputPort, useCanvasViewport } from './use-canvas-viewport';
+import { deleteWorkflowSelection } from './workflow-canvas-ops';
 import { getEdgePath } from './workflow-graph-model';
 import { edgeVisual, NODE_HEIGHT, NODE_WIDTH } from './workflow-node-style';
 
 defineOptions({ name: 'OrchestrationCanvas' });
 
-const props = defineProps<{ editor: WorkflowEditorApi }>();
+const props = withDefaults(
+  defineProps<{
+    canRedo?: boolean;
+    canUndo?: boolean;
+    editor: WorkflowEditorApi;
+  }>(),
+  {
+    canRedo: false,
+    canUndo: false,
+  },
+);
+
+const emit = defineEmits<{ redo: []; undo: [] }>();
 
 const { t } = useI18n();
 const uid = `orch-canvas-${Math.random().toString(36).slice(2, 8)}`;
@@ -29,6 +37,12 @@ const containerRef = ref<HTMLDivElement>();
 const insertMenu = ref<null | { nodeId: string; x: number; y: number }>(null);
 
 const view = useCanvasViewport(containerRef, props.editor, t);
+
+const hasSelection = computed(
+  () =>
+    props.editor.selectedEdgeIndex.value >= 0 ||
+    Boolean(props.editor.selectedNode.value),
+);
 
 const issueCountByNode = computed(() => {
   const map = new Map<string, number>();
@@ -301,25 +315,26 @@ defineExpose({
       </div>
     </div>
 
-    <!-- 左上角图例 -->
-    <div
-      class="bg-card/95 text-muted-foreground absolute top-3 left-3 z-10 flex flex-wrap items-center gap-3 rounded-md border px-2.5 py-1.5 text-[11px] shadow-2xs backdrop-blur"
-      @pointerdown.stop
-    >
-      <span class="inline-flex items-center gap-1">
-        <i class="inline-block h-0.5 w-4 bg-slate-400"></i>
-        {{ t('pages.ai.agent.edgeKindSequential') }}
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <i class="inline-block h-0.5 w-4 bg-purple-600"></i>
-        {{ t('pages.ai.agent.edgeKindBranch') }}
-      </span>
-      <span class="inline-flex items-center gap-1">
-        <i class="inline-block h-0.5 w-4 bg-sky-600"></i>
-        {{ t('pages.ai.agent.edgeKindFanOut') }} /
-        {{ t('pages.ai.agent.edgeKindFanIn') }}
-      </span>
-    </div>
+    <!-- 画布悬浮 Dock -->
+    <OrchestrationToolbar
+      class="absolute top-3 right-3 left-3 z-10"
+      :can-redo="canRedo"
+      :can-undo="canUndo"
+      :editor="editor"
+      :has-selection="hasSelection"
+      :minimap-visible="view.showMinimap.value"
+      :zoom="view.zoom.value"
+      @auto-layout="view.autoLayoutAndFit()"
+      @delete-selected="deleteWorkflowSelection(editor)"
+      @fit-view="view.fitView()"
+      @focus-node="view.centerNode"
+      @redo="emit('redo')"
+      @reset-zoom="view.setZoomAt(1)"
+      @toggle-minimap="view.toggleMinimap()"
+      @undo="emit('undo')"
+      @zoom-in="view.setZoomAt(view.zoom.value * 1.2)"
+      @zoom-out="view.setZoomAt(view.zoom.value / 1.2)"
+    />
 
     <!-- 空画布提示 -->
     <div
@@ -335,55 +350,9 @@ defineExpose({
       </div>
     </div>
 
-    <!-- 左下缩放控制条 -->
-    <div
-      class="bg-card/95 absolute bottom-3 left-3 z-10 flex items-center gap-0.5 rounded-md border p-0.5 shadow-xs backdrop-blur"
-      @pointerdown.stop
-    >
-      <a-button
-        size="small"
-        type="text"
-        :title="t('pages.ai.agent.orchZoomOut')"
-        @click="view.setZoomAt(view.zoom.value / 1.2)"
-      >
-        <MinusOutlined />
-      </a-button>
-      <button
-        type="button"
-        class="text-muted-foreground w-12 text-center text-xs"
-        @click="view.setZoomAt(1)"
-      >
-        {{ Math.round(view.zoom.value * 100) }}%
-      </button>
-      <a-button
-        size="small"
-        type="text"
-        :title="t('pages.ai.agent.orchZoomIn')"
-        @click="view.setZoomAt(view.zoom.value * 1.2)"
-      >
-        <PlusOutlined />
-      </a-button>
-      <a-button
-        size="small"
-        type="text"
-        :title="t('pages.ai.agent.orchFitView')"
-        @click="view.fitView()"
-      >
-        <AimOutlined />
-      </a-button>
-      <a-button
-        size="small"
-        type="text"
-        :title="t('pages.ai.agent.orchAutoLayout')"
-        @click="view.autoLayoutAndFit()"
-      >
-        <ApartmentOutlined />
-      </a-button>
-    </div>
-
     <!-- 小地图 -->
     <div
-      v-if="view.minimap.value"
+      v-if="view.minimap.value && view.showMinimap.value"
       class="bg-card/95 absolute right-3 bottom-3 z-10 rounded-md border p-1 shadow-xs backdrop-blur"
       @pointerdown.stop
     >
