@@ -46,8 +46,24 @@
 ## 基线
 
 - 召回基线：`tests/MudAdmin.Modules.AiKnowledge.Tests/Retrieval/Fixtures/recall-baseline.json`（schema 2，含上述全部指标）。
+- RRF 回退路径单独一份基线：`recall-baseline-rrf.json`，避免把融合策略差异误判成回归。
 - 性能基线：`tests/MudAdmin.Modules.AiKnowledge.Tests/Retrieval/Fixtures/perf-baseline.json`。
 - 变更涉及召回/分块/融合时必须输出 diff 并经人工签核；基线只允许上调（棘轮）。
+
+## 回归门禁（脚本化）
+
+```powershell
+cd backend
+./tools/recall-eval.ps1          # 召回指标 diff（默认融合 + RRF 回退）
+./tools/recall-eval.ps1 -Perf    # 追加内置向量库扫描 P95（播种 10 万分段，数分钟）
+```
+
+脚本执行带基线断言的评测用例（`MUDADMIN_RECALL_EVAL=1`），读取测试落盘的 `backend/artifacts/recall/current*.json`
+与 `Fixtures/*.json`，生成 `backend/artifacts/recall/latest-diff.md`：逐项列出基线、当前值、变化方向与判定，
+任一指标劣化或 P95 超过 25% 容差即非零退出。报告与当前值都落在 `artifacts/`（不入库），仅 baseline 是版本化事实源。
+
+签核流程：① 跑脚本拿到 diff；② 劣化先定位原因，禁止直接改基线；③ 确认收益后人工更新对应 baseline
+（只上调），提交说明写明「指标 + 旧值→新值 + 样本/语料变更」；④ P95 超容差需重新采集并复核环境噪声。
 
 ## RAGFlow 参考值（手工录入）
 

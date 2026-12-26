@@ -37,6 +37,7 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
     private const int ScanTopK = 5;
     private const int Iterations = 20;
     private const string BaselineFile = "perf-baseline.json";
+    private const string CurrentPerfReportFile = "current-perf.json";
 
     /// <summary>P95 基线的环境噪声容差：超过该幅度才算真实劣化。</summary>
     private const double NoiseTolerance = 0.25;
@@ -88,6 +89,9 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
         // 两个口径共用一次播种与同一查询：用户可见 TopK 与混合检索粗排池（CoarseTopK）。
         var scanP95 = await MeasureAsync(store, query, ScanTopK);
         var coarseP95 = await MeasureAsync(store, query, rag.CoarseTopK);
+        // 本轮实测落盘到 artifacts（不入库），供 tools/recall-eval.ps1 生成性能 diff 报告。
+        await WriteCurrentReportAsync(new PerfBaseline(BuiltinScanCase, DocumentCount * ChunksPerDocument,
+            Iterations, Math.Round(scanP95, 3), Math.Round(coarseP95, 3)), CurrentPerfReportFile);
 
         var path = Path.Combine(FixturesDirectory(), BaselineFile);
         if (!File.Exists(path))
@@ -143,6 +147,27 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
 
     private static string FixturesDirectory([CallerFilePath] string sourceFile = "")
         => Path.Combine(Path.GetDirectoryName(sourceFile)!, "Fixtures");
+
+    /// <summary>本轮实测写入 <c>backend/artifacts/recall/</c>（不入库），供 diff 脚本生成性能对照。</summary>
+    private static async Task WriteCurrentReportAsync(PerfBaseline current, string fileName)
+    {
+        var directory = ArtifactsDirectory();
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, fileName),
+            JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
+    }
+
+    private static string ArtifactsDirectory([CallerFilePath] string sourceFile = "")
+    {
+        var directory = new DirectoryInfo(Path.GetDirectoryName(sourceFile)!);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx")))
+        {
+            directory = directory.Parent;
+        }
+        Assert.True(directory is not null, "无法定位后端根（MudAdmin.slnx 位于 backend/）");
+        // MudAdmin.slnx 就在 backend/，制品目录直接挂在后端根下。
+        return Path.Combine(directory.FullName, "artifacts", "recall");
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 

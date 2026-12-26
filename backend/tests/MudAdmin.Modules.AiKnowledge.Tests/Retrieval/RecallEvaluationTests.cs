@@ -198,6 +198,7 @@ public sealed class RecallEvaluationTests : IDisposable
         var samples = LoadSamples();
 
         var current = await EvaluateAsync(_retriever, samples, rerankModelKey: null);
+        await WriteCurrentReportAsync(current, CurrentReportFile);
         var baseline = await EnsureBaselineAsync(current, BaselineFile);
 
         var report = Describe(current, baseline);
@@ -225,6 +226,7 @@ public sealed class RecallEvaluationTests : IDisposable
         var retriever = BuildRetriever(fusionMode: AiRagOptions.FusionModeRrf);
 
         var current = await EvaluateAsync(retriever, samples, rerankModelKey: null);
+        await WriteCurrentReportAsync(current, CurrentRrfReportFile);
         // RRF 是回退路径，单独一份基线：与默认加权求和共用基线会把「融合策略差异」误判成回归。
         var baseline = await EnsureBaselineAsync(current, RrfBaselineFile);
         AssertTrue(current.RecallAt1 >= baseline.RecallAt1
@@ -372,6 +374,9 @@ public sealed class RecallEvaluationTests : IDisposable
 
     private const string BaselineFile = "recall-baseline.json";
     private const string RrfBaselineFile = "recall-baseline-rrf.json";
+    // 评测报告落盘到仓库制品目录（artifacts/ 已被 .gitignore 忽略），供 diff 脚本与人工签核消费。
+    private const string CurrentReportFile = "current.json";
+    private const string CurrentRrfReportFile = "current-rrf.json";
     private const string RerankReportFile = "rerank-eval-report.json";
     private const string ProxyRerankKey = "rerank-proxy";
 
@@ -403,6 +408,30 @@ public sealed class RecallEvaluationTests : IDisposable
 
     private static string FixturesDirectory([CallerFilePath] string sourceFile = "")
         => Path.Combine(Path.GetDirectoryName(sourceFile)!, "Fixtures");
+
+    /// <summary>
+    /// 把本轮评测指标写入 <c>backend/artifacts/recall/</c>，供 <c>tools/recall-eval.ps1</c> 生成 diff 报告；
+    /// 该目录不入库，避免「每次跑评测都产生无意义改动」。
+    /// </summary>
+    private static async Task WriteCurrentReportAsync(RecallBaseline current, string fileName)
+    {
+        var directory = ArtifactsDirectory();
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(Path.Combine(directory, fileName),
+            JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
+    }
+
+    private static string ArtifactsDirectory([CallerFilePath] string sourceFile = "")
+    {
+        var directory = new DirectoryInfo(Path.GetDirectoryName(sourceFile)!);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx")))
+        {
+            directory = directory.Parent;
+        }
+        Assert.True(directory is not null, "无法定位后端根（MudAdmin.slnx 位于 backend/）");
+        // MudAdmin.slnx 就在 backend/，制品目录直接挂在后端根下。
+        return Path.Combine(directory.FullName, "artifacts", "recall");
+    }
 
     /// <summary>
     /// 版本化样本目录：从测试源文件位置回推到仓库根，再进入 modules/AiOrchestration/samples。
