@@ -10,7 +10,7 @@ import { useTemplateRef } from 'vue';
 import { forceLogout2, onlineDeviceList } from '@/api/monitor/online';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
 import { columns } from '@/views/monitor/online/data';
-import { Popconfirm, Spin } from 'antdv-next';
+import { Popconfirm, Spin, Tag, Tooltip } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 const onlineDeviceColumns: VxeGridProps['columns'] = [
@@ -78,20 +78,35 @@ async function query(params: Record<string, any> = {}) {
           {{ $t('pages.core.profile.onlineDevice.title') }}
         </div>
       </template>
+      <template #current="{ row }">
+        <Tag v-if="row.isCurrent" color="blue">
+          {{ $t('pages.monitor.online.current') }}
+        </Tag>
+        <span v-else class="text-muted-foreground">-</span>
+      </template>
       <template #action="{ row }">
-        <Popconfirm
+        <Tooltip
           :title="
-            $t('pages.core.profile.onlineDevice.forceOfflineConfirm', {
-              userName: row.userName,
-            })
+            row.isCurrent
+              ? $t('pages.monitor.online.forceLogoutDisabledTip')
+              : undefined
           "
-          placement="left"
-          @confirm="handleForceOffline(row)"
         >
-          <a-button danger size="small" type="link">
-            {{ $t('pages.core.profile.onlineDevice.forceOffline') }}
-          </a-button>
-        </Popconfirm>
+          <Popconfirm
+            :disabled="row.isCurrent"
+            :title="
+              $t('pages.core.profile.onlineDevice.forceOfflineConfirm', {
+                userName: row.userName,
+              })
+            "
+            placement="left"
+            @confirm="handleForceOffline(row)"
+          >
+            <a-button danger size="small" type="link" :disabled="row.isCurrent">
+              {{ $t('pages.core.profile.onlineDevice.forceOffline') }}
+            </a-button>
+          </Popconfirm>
+        </Tooltip>
       </template>
       <template #loading>
         <Spin :spinning="true" size="large" />
