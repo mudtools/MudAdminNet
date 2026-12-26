@@ -1,3 +1,6 @@
+import './iconify-offline/offline-icons';
+import './svg/load';
+
 export { GiteeIcon } from './iconify-offline';
 export { createOfflineIconifyIcon } from './iconify-offline/create-offline-icon';
 export { default as EmptyIcon } from './icons/empty-icon.vue';
