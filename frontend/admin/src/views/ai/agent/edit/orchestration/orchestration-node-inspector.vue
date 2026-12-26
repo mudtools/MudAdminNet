@@ -4,11 +4,9 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { CopyOutlined, DeleteOutlined } from '@antdv-next/icons';
 import { Alert, FormItem, Input, Select } from 'antdv-next';
 
 import AgentWorkflowParams from '../../components/agent-draft/AgentWorkflowParams.vue';
-import { resolvePositions } from './workflow-graph-model';
 import { nodeAccentColor, nodeTypeIcon } from './workflow-node-style';
 
 defineOptions({ name: 'OrchestrationNodeInspector' });
@@ -58,32 +56,6 @@ const relatedEdges = computed(() => {
       text: `${edge.from} → ${edge.to} (${edge.kind})`,
     }));
 });
-
-function duplicateNode() {
-  const current = node.value;
-  if (!current) {
-    return;
-  }
-  const dsl = props.editor.workflow.value;
-  const positions = resolvePositions(
-    dsl?.nodes ?? [],
-    dsl?.edges ?? [],
-    dsl?.layout,
-  );
-  const origin = positions[current.nodeId] ?? { x: 80, y: 80 };
-  const newId = props.editor.addNode(current.type, {
-    x: origin.x + 48,
-    y: origin.y + 120,
-  });
-  if (!newId) {
-    return;
-  }
-  props.editor.setNodeParams(
-    newId,
-    current.params ? JSON.parse(JSON.stringify(current.params)) : {},
-  );
-  props.editor.setNodeDisplayName(current.displayName ?? null);
-}
 </script>
 
 <template>
@@ -206,27 +178,6 @@ function duplicateNode() {
           {{ item.text }}
         </button>
       </div>
-    </div>
-
-    <div class="flex gap-2 border-t pt-3">
-      <a-button block size="small" @click="duplicateNode">
-        <template #icon>
-          <CopyOutlined />
-        </template>
-        {{ t('pages.ai.agent.orchDuplicateNode') }}
-      </a-button>
-      <a-button
-        block
-        danger
-        size="small"
-        :disabled="node.type === 'Begin'"
-        @click="editor.removeNode(node.nodeId)"
-      >
-        <template #icon>
-          <DeleteOutlined />
-        </template>
-        {{ t('pages.ai.agent.nodeDelete') }}
-      </a-button>
     </div>
   </div>
 </template>

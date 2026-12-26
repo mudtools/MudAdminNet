@@ -4,7 +4,12 @@ import type { AiWorkflowNode } from '@mud/contracts/ai';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ApartmentOutlined, PlusOutlined } from '@antdv-next/icons';
+import {
+  ApartmentOutlined,
+  CopyOutlined,
+  DeleteOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { Tooltip } from 'antdv-next';
 
 import {
@@ -23,7 +28,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   connectStart: [event: PointerEvent];
+  duplicate: [node: AiWorkflowNode];
   insertAfter: [node: AiWorkflowNode];
+  remove: [node: AiWorkflowNode];
   select: [nodeId: string];
 }>();
 
@@ -116,6 +123,38 @@ const title = computed(
           @pointerdown.stop
         >
           <PlusOutlined class="text-xs" />
+        </button>
+      </Tooltip>
+    </div>
+
+    <div
+      class="bg-card absolute -top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full border px-1 py-0.5 shadow-md transition-opacity"
+      :class="
+        selected
+          ? 'pointer-events-auto opacity-100'
+          : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100'
+      "
+      @click.stop
+      @pointerdown.stop
+    >
+      <Tooltip>
+        <template #title>{{ t('pages.ai.agent.orchDuplicateNode') }}</template>
+        <button
+          type="button"
+          class="text-muted-foreground hover:bg-muted hover:text-primary flex size-5 cursor-pointer items-center justify-center rounded-full"
+          @click.stop="emit('duplicate', node)"
+        >
+          <CopyOutlined class="text-[10px]" />
+        </button>
+      </Tooltip>
+      <Tooltip v-if="node.type !== 'Begin'">
+        <template #title>{{ t('pages.ai.agent.nodeDelete') }}</template>
+        <button
+          type="button"
+          class="text-muted-foreground flex size-5 cursor-pointer items-center justify-center rounded-full hover:bg-red-500/10 hover:text-red-500"
+          @click.stop="emit('remove', node)"
+        >
+          <DeleteOutlined class="text-[10px]" />
         </button>
       </Tooltip>
     </div>

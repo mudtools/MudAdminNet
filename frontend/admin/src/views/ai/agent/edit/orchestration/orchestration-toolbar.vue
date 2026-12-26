@@ -92,17 +92,25 @@ function locateIssue(nodeId: string | undefined) {
       </Tooltip>
       <Tooltip>
         <template #title
-          >{{ t('pages.ai.agent.nodeDelete') }} (Delete)</template
+          >{{
+            hasSelection
+              ? t('pages.ai.agent.nodeDelete')
+              : t('pages.ai.agent.nodeDeleteHint')
+          }}
+          (Delete)</template
         >
-        <a-button
-          size="small"
-          type="text"
-          danger
-          :disabled="!hasSelection"
-          @click="emit('deleteSelected')"
-        >
-          <DeleteOutlined />
-        </a-button>
+        <!-- 禁用态按钮不派发鼠标事件，需包一层才能稳定触发 Tooltip -->
+        <span class="inline-flex">
+          <a-button
+            size="small"
+            type="text"
+            danger
+            :disabled="!hasSelection"
+            @click="emit('deleteSelected')"
+          >
+            <DeleteOutlined />
+          </a-button>
+        </span>
       </Tooltip>
       <span class="bg-border mx-0.5 h-4 w-px"></span>
       <Tooltip>

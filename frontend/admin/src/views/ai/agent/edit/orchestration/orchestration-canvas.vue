@@ -6,12 +6,16 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { PartitionOutlined } from '@antdv-next/icons';
+import { DeleteOutlined, PartitionOutlined } from '@antdv-next/icons';
+import { Tooltip } from 'antdv-next';
 
 import OrchestrationNodeCard from './orchestration-node-card.vue';
 import OrchestrationToolbar from './orchestration-toolbar.vue';
 import { nodeOutputPort, useCanvasViewport } from './use-canvas-viewport';
-import { deleteWorkflowSelection } from './workflow-canvas-ops';
+import {
+  deleteWorkflowSelection,
+  duplicateWorkflowNode,
+} from './workflow-canvas-ops';
 import { getEdgePath } from './workflow-graph-model';
 import { edgeVisual, NODE_HEIGHT, NODE_WIDTH } from './workflow-node-style';
 
@@ -118,6 +122,18 @@ function insertChild(type: string) {
     props.editor.addNode(type, undefined, insertMenu.value.nodeId);
   }
   insertMenu.value = null;
+}
+
+function removeNode(node: AiWorkflowNode) {
+  // Begin 为流程入口不可删除，与工具栏/快捷键的删除规则保持一致
+  if (node.type === 'Begin') {
+    return;
+  }
+  props.editor.removeNode(node.nodeId);
+}
+
+function duplicateNode(node: AiWorkflowNode) {
+  duplicateWorkflowNode(props.editor, node);
 }
 
 let observer: ResizeObserver | undefined;
@@ -268,7 +284,7 @@ defineExpose({
         v-for="item in edgeViews"
         v-show="item.label || item.selected"
         :key="`label-${item.index}`"
-        class="pointer-events-auto absolute"
+        class="pointer-events-auto absolute flex items-center gap-1"
         :style="{
           left: `${item.mx}px`,
           top: `${item.my}px`,
@@ -289,6 +305,17 @@ defineExpose({
         >
           {{ item.label || t('pages.ai.agent.edgeKindSequential') }}
         </button>
+        <Tooltip v-if="item.selected">
+          <template #title>{{ t('pages.ai.agent.edgeRemove') }}</template>
+          <button
+            type="button"
+            class="bg-card inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-red-500 transition-colors hover:bg-red-500 hover:text-white"
+            @click.stop="editor.removeEdge(item.index)"
+            @pointerdown.stop
+          >
+            <DeleteOutlined class="text-[9px]" />
+          </button>
+        </Tooltip>
       </div>
 
       <div
@@ -311,7 +338,9 @@ defineExpose({
             view.connectHoverId.value === node.nodeId
           "
           @connect-start="view.startConnect(node, $event)"
+          @duplicate="duplicateNode"
           @insert-after="openInsertMenu"
+          @remove="removeNode"
           @select="editor.selectNode"
         />
       </div>

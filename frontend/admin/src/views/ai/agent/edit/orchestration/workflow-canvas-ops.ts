@@ -2,6 +2,7 @@ import type {
   AiEdgeKind,
   AiWorkflowDsl,
   AiWorkflowLayoutItem,
+  AiWorkflowNode,
 } from '@mud/contracts/ai';
 
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
@@ -158,6 +159,36 @@ export function warningSectionOf(field: string): string {
   if (field.startsWith('knowledge.')) return 'knowledge';
   if (field.startsWith('skills.')) return 'skills';
   return 'basic';
+}
+
+/** 复制节点：原点右下偏移落点，参数深拷贝，展示名沿用；无可用节点时静默跳过 */
+export function duplicateWorkflowNode(
+  editor: WorkflowEditorApi,
+  node?: AiWorkflowNode,
+): void {
+  const current = node ?? editor.selectedNode.value;
+  if (!current) {
+    return;
+  }
+  const dsl = editor.workflow.value;
+  const positions = resolvePositions(
+    dsl?.nodes ?? [],
+    dsl?.edges ?? [],
+    dsl?.layout,
+  );
+  const origin = positions[current.nodeId] ?? { x: 80, y: 80 };
+  const newId = editor.addNode(current.type, {
+    x: origin.x + 48,
+    y: origin.y + 120,
+  });
+  if (!newId) {
+    return;
+  }
+  editor.setNodeParams(
+    newId,
+    current.params ? JSON.parse(JSON.stringify(current.params)) : {},
+  );
+  editor.setNodeDisplayName(current.displayName ?? null);
 }
 
 export function deleteWorkflowSelection(editor: WorkflowEditorApi): void {
