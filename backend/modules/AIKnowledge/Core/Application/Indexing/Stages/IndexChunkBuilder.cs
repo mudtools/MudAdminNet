@@ -1,12 +1,15 @@
+using System.Text.Json;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
@@ -15,12 +18,18 @@ public sealed partial class IndexChunkBuilder(
     KnowledgeChunker chunker,
     IOptions<AiRagOptions> ragOptions,
     IOptions<AiVectorStoreOptions> vectorOptions,
+    IEmbeddingTokenCounter tokenCounter,
     ILogger<IndexChunkBuilder> logger)
 {
     public bool RequiresSentenceEmbeddings(string? preset) => chunker.RequiresSentenceEmbeddings(preset);
 
+    public bool RequiresSentenceEmbeddings(ChunkPolicy policy) => chunker.RequiresSentenceEmbeddings(policy);
+
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride sizing)
         => chunker.SplitSentences(text, sizing);
+
+    public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkPolicy policy)
+        => chunker.SplitSentences(text, policy);
 
     public static IReadOnlyList<SentenceVector> BuildSentenceVectors(IReadOnlyList<SentenceSpan> sentences,
         IReadOnlyList<ReadOnlyMemory<float>> embeddings)
@@ -31,17 +40,30 @@ public sealed partial class IndexChunkBuilder(
     public static bool IsQaPreset(AiKnowledgeBase knowledge)
         => string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa, StringComparison.OrdinalIgnoreCase);
 
-    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, long documentId, string fileName,
-        DocumentTextResult extracted, ChunkSizingOverride sizing, IReadOnlyList<SentenceVector>? sentenceVectors,
+    public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, AiKnowledgeDocument document,
+        AiKnowledgeChunkPipelineExecution? pipeline, string fileName, DocumentTextResult extracted,
+        ChunkSizingOverride sizing, IReadOnlyList<SentenceVector>? sentenceVectors,
         ICollection<string> chunkNotes)
     {
-        var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
         return chunker.Chunk(
             new ChunkRequest(extracted.Sections, extracted.Text, sentenceVectors, fileName,
-                knowledge.Id, documentId),
-            new ChunkPolicy(knowledge.ChunkingPreset, sizing, knowledge.ChunkOverlapPercent,
-                parentChild, knowledge.TableRowsPerChunk),
+                knowledge.Id, document.Id),
+            CreatePolicy(knowledge, document, pipeline, sizing),
             chunkNotes);
+    }
+
+    /// <summary>
+    /// 构造生效切块策略：绑定管线时管线快照覆盖库级预设/调参；manual 边界从文档行解析（索引期再做坐标契约复验）。
+    /// </summary>
+    public ChunkPolicy CreatePolicy(AiKnowledgeBase knowledge, AiKnowledgeDocument document,
+        AiKnowledgeChunkPipelineExecution? pipeline, ChunkSizingOverride sizing)
+    {
+        var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
+        var manualBoundaries = string.IsNullOrWhiteSpace(document.ManualBoundariesJson)
+            ? null
+            : AiKnowledgeManualChunkBoundaries.Parse(document.ManualBoundariesJson!);
+        return new ChunkPolicy(knowledge.ChunkingPreset, sizing, knowledge.ChunkOverlapPercent,
+            parentChild, knowledge.TableRowsPerChunk, pipeline, manualBoundaries);
     }
 
     public static TextChunk[] VisibleChunks(IReadOnlyList<TextChunk> textChunks)
@@ -100,23 +122,29 @@ public sealed partial class IndexChunkBuilder(
     }
 
     public AiKnowledgeIndexChunk[] BuildIndexChunks(IReadOnlyList<TextChunk> textChunks,
-        AiKnowledgeChunkEnhanceResult? enhancement, IReadOnlyList<ReadOnlyMemory<float>> vectors)
+        AiKnowledgeChunkEnhanceResult? enhancement, IReadOnlyList<ReadOnlyMemory<float>> vectors,
+        AiKnowledgeEmbeddingInputContext? embedding = null, ICollection<string>? tokenFallbackNotes = null)
     {
         var chunks = new AiKnowledgeIndexChunk[textChunks.Count];
         var visibleIndex = 0;
+        var tokenizerFallbackNoted = false;
         for (var index = 0; index < textChunks.Count; index++)
         {
             var chunk = textChunks[index];
             var enriched = default(AiKnowledgeChunkEnhancement);
             var vector = ReadOnlyMemory<float>.Empty;
             var tokenCount = 0;
+            string? embeddingInputJson = null;
             if (chunk.IsVisible)
             {
                 enriched = enhancement?.Items is { } items && visibleIndex < items.Count
                     ? items[visibleIndex]
                     : null;
                 vector = vectors[visibleIndex];
-                tokenCount = TokenCounter.Count(ragOptions.Value.ChunkTokenizerModel, chunk.Text);
+                tokenCount = CountTokens(chunk.Text);
+                embeddingInputJson = embedding is null
+                    ? null
+                    : SerializeEmbeddingInput(embedding.Value, chunk, enriched?.Summary);
                 visibleIndex++;
             }
             chunks[index] = new AiKnowledgeIndexChunk(index + 1, chunk.Text, tokenCount, vector,
@@ -125,9 +153,69 @@ public sealed partial class IndexChunkBuilder(
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText,
                 MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                 chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
-                enriched?.Summary, MediaRefsJson: chunk.MediaRefsJson);
+                enriched?.Summary, chunk.SourceKind ?? AiKnowledgeChunk.SourceKindAuto, chunk.PipelineVersionId,
+                chunk.MediaRefsJson, embeddingInputJson);
         }
         return chunks;
+
+        /// <summary>
+        /// 块级 token 计数唯一走 <see cref="IEmbeddingTokenCounter"/>，且与向量输入同口径：
+        /// 有模型上下文时用模型卡的 <c>EmbeddingModelKey</c>/<c>TokenizerAssetId</c>，否则回落库级分词模型。
+        /// 档位偏离（启发式或词表资产缺失）必须上报指标并写诊断注记，禁止静默降级。
+        /// </summary>
+        int CountTokens(string text)
+        {
+            var modelKey = embedding is { } context && !string.IsNullOrWhiteSpace(context.EmbeddingModelKey)
+                ? context.EmbeddingModelKey
+                : ragOptions.Value.ChunkTokenizerModel;
+            var count = tokenCounter.Count(modelKey, embedding?.TokenizerAssetId, text);
+            var label = count.FallbackLabel;
+            if (label is not (EmbeddingTokenizerModes.Real or EmbeddingTokenizerModes.Asset))
+            {
+                AiKnowledgeMetrics.OnTokenizerFallback(label);
+                if (!tokenizerFallbackNoted && tokenFallbackNotes is not null)
+                {
+                    tokenizerFallbackNoted = true;
+                    tokenFallbackNotes.Add(
+                        $"tokenizer_fallback=块级 token 计数未按模型卡口径完成（tokenizer_mode={label}" +
+                        (string.IsNullOrWhiteSpace(count.Detail) ? "" : $"，{count.Detail}") +
+                        "），块大小与嵌入预算按降级档位估算");
+                }
+            }
+
+            return count.Tokens;
+        }
+    }
+
+    /// <summary>
+    /// 生成块的 embedding 输入快照：fields 记录实际参与向量拼接的片段（与 AiChunkVectorText.Resolve 同口径）。
+    /// </summary>
+    private static string? SerializeEmbeddingInput(AiKnowledgeEmbeddingInputContext context, TextChunk chunk,
+        string? summary)
+    {
+        var fields = ResolveVectorFields(chunk, summary);
+        return JsonSerializer.Serialize(
+            new AiKnowledgeEmbeddingInput(context.Title, fields, context.TitleWeight, context.TokenizerAssetId,
+                context.EmbeddingModelKey, context.Dimension),
+            JsonDefaults.Storage);
+    }
+
+    private static List<string> ResolveVectorFields(TextChunk chunk, string? summary)
+    {
+        if (!string.IsNullOrWhiteSpace(chunk.Text))
+        {
+            return string.IsNullOrWhiteSpace(summary) ? [chunk.Text] : [summary, chunk.Text];
+        }
+        var parts = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            parts.Add(summary);
+        }
+        if (!string.IsNullOrWhiteSpace(chunk.Keywords))
+        {
+            parts.Add(chunk.Keywords);
+        }
+        return parts;
     }
 
     private static string? MergeKeywords(string? chunkKeywords, string? enhancedKeywords)

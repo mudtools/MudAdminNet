@@ -100,6 +100,12 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
     public DateTime? LastFullRebuildAt { get; set; }
 
+    /// <summary>
+    /// 库级生效的切块管线版本主键；<c>null</c>=未绑定，沿用库级切块字段。
+    /// <para>绑定后管线快照是唯一切块来源，库级 ChunkTargetChars/Overlap/Preset 不再参与 digest 与切块。</para>
+    /// </summary>
+    public long? ActivePipelineVersionId { get; set; }
+
     /// <summary>新建知识库；校验名称、描述、模型标识与编码，初始版本为 1。</summary>
     public static AiKnowledgeBase Create(string name, string? description, string embeddingModelKey, long ownerId,
         string code)
@@ -435,6 +441,37 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
         ChangeVisualModel(settings.VisualModelKey);
         return sizingChanged || schemaChanged || presetChanged || overlapChanged || questionsChanged
                || parentChildChanged || tableRowsChanged;
+    }
+
+    /// <summary>
+    /// 绑定切块管线版本；返回是否变化——变化即切块输入改变，调用方必须整库重建索引。
+    /// 同一库只允许一个生效绑定，重复绑定同一版本为无操作。
+    /// </summary>
+    public bool BindActivePipeline(long? pipelineVersionId)
+    {
+        if (pipelineVersionId is <= 0)
+        {
+            throw new DomainException("切块管线版本主键无效");
+        }
+        if (ActivePipelineVersionId == pipelineVersionId)
+        {
+            return false;
+        }
+
+        ActivePipelineVersionId = pipelineVersionId;
+        return true;
+    }
+
+    /// <summary>解绑切块管线，回到库级切块字段；返回是否变化（变化必须整库重建）。</summary>
+    public bool UnbindActivePipeline()
+    {
+        if (ActivePipelineVersionId is null)
+        {
+            return false;
+        }
+
+        ActivePipelineVersionId = null;
+        return true;
     }
 
     /// <summary>停用知识库。</summary>

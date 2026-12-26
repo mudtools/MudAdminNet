@@ -41,6 +41,11 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.TopP).Name("top_p").IsNullable(true).Position(26);
             a.Property(p => p.MaxOutputTokens).Name("max_output_tokens").IsNullable(true).Position(27);
             a.Property(p => p.Dimension).Name("dimension").IsNullable(true).Position(28);
+            // Embedding 资源位：词表资产 / 输入窗口 / 单批条数；追加在末尾，避免重排既有列序。
+            a.Property(p => p.TokenizerAssetId).Name("tokenizer_asset_id").IsNullable(true)
+                .StringLength(SysAiModel.MaxTokenizerAssetIdLength).Position(34);
+            a.Property(p => p.MaxTokens).Name("max_tokens").IsNullable(true).Position(35);
+            a.Property(p => p.BatchSize).Name("batch_size").IsNullable(true).Position(36);
             a.Property(p => p.ReasoningEffort).Name("reasoning_effort").IsNullable(true).StringLength(16).Position(29);
             a.Property(p => p.ReasoningOutput).Name("reasoning_output").IsNullable(true).StringLength(16).Position(30);
             a.Property(p => p.IsDefault).Name("is_default").IsNullable(false).StringLength(1).Position(14);

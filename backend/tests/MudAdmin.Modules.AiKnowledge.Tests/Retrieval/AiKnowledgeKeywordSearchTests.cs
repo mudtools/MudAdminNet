@@ -1,6 +1,9 @@
+using Microsoft.Extensions.Options;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
@@ -132,5 +135,55 @@ public sealed class AiKnowledgeKeywordSearchTests
         Assert.Empty(AiKnowledgeKeywordSearch.Rank(
             [new AiKnowledgeKeywordChunk(1, 100, 200, "无关内容")],
             AiKnowledgeKeywordSearch.Tokenize("权限"), 10));
+    }
+
+    [Fact]
+    public void 繁体字形应先归一再切词()
+    {
+        var options = new AiRagOptions();
+        var normalizer = new AiKeywordQueryNormalizer(Options.Create(options));
+
+        Assert.Equal("万能", normalizer.Normalize("萬能"));
+        Assert.True(normalizer.NormalizesTraditional);
+        Assert.Single(AiKnowledgeKeywordSearch.Tokenize("萬能", normalizer));
+        Assert.Equal("万能", AiKnowledgeKeywordSearch.Tokenize("萬能", normalizer)[0]);
+    }
+
+    [Fact]
+    public void 关闭简繁归一时应保留原字形()
+    {
+        var options = new AiRagOptions();
+        options.KeywordScoring.NormalizeTraditionalChinese = false;
+        var normalizer = new AiKeywordQueryNormalizer(Options.Create(options));
+
+        Assert.False(normalizer.NormalizesTraditional);
+        Assert.Equal("萬能", normalizer.Normalize("萬能"));
+    }
+
+    [Fact]
+    public void 同义词应与原词一起进入检索词()
+    {
+        var options = new AiRagOptions();
+        options.KeywordScoring.SynonymGroups = ["知识库,知识庫,知识仓库"];
+        var normalizer = new AiKeywordQueryNormalizer(Options.Create(options));
+
+        var tokens = AiKnowledgeKeywordSearch.Tokenize("知识库", normalizer);
+        Assert.Contains("知识库", tokens);
+        Assert.Contains("知识庫", tokens);
+        Assert.Contains("知识仓库", tokens);
+
+        var terms = AiKnowledgeKeywordSearch.FullTextTerms("知识库", normalizer);
+        Assert.Contains("知识库", terms);
+        Assert.Contains("知识仓库", terms);
+    }
+
+    [Fact]
+    public void 无同义词配置时不应扩张词表()
+    {
+        var normalizer = new AiKeywordQueryNormalizer(Options.Create(new AiRagOptions()));
+
+        var tokens = AiKnowledgeKeywordSearch.Tokenize("知识库权限", normalizer);
+
+        Assert.Equal(AiKnowledgeKeywordSearch.Tokenize("知识库权限"), tokens);
     }
 }

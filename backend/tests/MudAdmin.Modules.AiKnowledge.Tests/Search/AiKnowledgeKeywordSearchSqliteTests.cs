@@ -235,11 +235,55 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
         Assert.Contains(rows, a => a.ChunkId == 302L);
     }
 
+    [Fact]
+    public async Task 词项统计应只覆盖可见已发布块并按块去重()
+    {
+        await SeedReadyDocumentAsync();
+
+        var stats = await Search().GetTermStatisticsAsync([KnowledgeId],
+            ["知识库", "mudadmin", "不存在"]);
+
+        Assert.Equal(2, stats.TotalChunks);
+        Assert.Equal(1, stats.DocumentFrequency["知识库"]);
+        Assert.Equal(1, stats.DocumentFrequency["mudadmin"]);
+        Assert.Equal(0, stats.DocumentFrequency["不存在"]);
+    }
+
+    [Fact]
+    public async Task 隐藏块与未就绪文档不应进入词项统计()
+    {
+        await SeedReadyDocumentAsync();
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => a.IsVisible, false)
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+
+        var stats = await Search().GetTermStatisticsAsync([KnowledgeId], ["知识库"]);
+
+        Assert.Equal(1, stats.TotalChunks);
+        Assert.Equal(0, stats.DocumentFrequency["知识库"]);
+    }
+
+    [Fact]
+    public async Task 统计规模超阈值时应跳过逐词项扫描但保留总数()
+    {
+        await SeedReadyDocumentAsync();
+        var options = new AiRagOptions();
+        options.KeywordScoring.MaxStatisticsChunks = 1;
+
+        var stats = await Search(options).GetTermStatisticsAsync([KnowledgeId], ["知识库"]);
+
+        Assert.Equal(2, stats.TotalChunks);
+        Assert.Empty(stats.DocumentFrequency);
+    }
+
     private AiKnowledgeKeywordSearchReader Search(AiRagOptions? options = null,
         ILogger<AiKnowledgeKeywordSearchReader>? logger = null)
-        => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
-            Options.Create(options ?? new AiRagOptions()),
+    {
+        var rag = options ?? new AiRagOptions();
+        return new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
+            Options.Create(rag), new AiKeywordQueryNormalizer(Options.Create(rag)),
             logger ?? NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+    }
 
     private async Task DropFullTextIndexAsync()
     {

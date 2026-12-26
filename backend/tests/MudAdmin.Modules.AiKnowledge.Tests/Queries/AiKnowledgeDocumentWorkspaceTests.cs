@@ -395,7 +395,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
                 new AiModelCatalogItem(1, "embedding", "测试向量模型", AiModelTypes.Embedding, true, true, 30, 1024)
             ]));
         var handler = new GetAiKnowledgeWorkspaceQueryHandler(_fsql, Repository(knowledgeId),
-            guard ?? AllowGuard(), modelCatalog);
+            guard ?? AllowGuard(), Substitute.For<IAiKnowledgeChunkPipelineStore>(), modelCatalog);
         return await handler.Handle(new GetAiKnowledgeWorkspaceQuery(knowledgeId), CancellationToken.None);
     }
 
@@ -429,7 +429,8 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
         guard.ApplyVisibilityAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(_fsql.Select<AiKnowledgeBase>()));
         var handler = new GetAiKnowledgePageQueryHandler(guard,
-            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard, directory,
+            new AiKnowledgeVoAssembler(_fsql, modelCatalog, knowledgeStore, guard,
+                Substitute.For<IAiKnowledgeChunkPipelineStore>(), directory,
                 Options.Create(new AiRagOptions())));
         var page = await handler.Handle(
             new GetAiKnowledgePageQuery(new PageQuery(), null, null, null, ids),

@@ -340,6 +340,26 @@ public sealed class ChunkingStrategyTests
     }
 
     [Fact]
+    public void 语义预设缺句向量应记录切块降级注记()
+    {
+        var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions
+        {
+            ChunkTargetChars = 40,
+            ChunkOverlapChars = 0
+        });
+        var chunker = new KnowledgeChunker(rag);
+        var text = string.Concat(Enumerable.Repeat("切块降级可见性用例。", 20));
+        var notes = new List<string>();
+
+        chunker.Chunk(new ChunkRequest([], text),
+            new ChunkPolicy { Preset = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeChunkingPresets.Summary },
+            notes);
+
+        Assert.Contains(notes, note => note.StartsWith("chunking_fallback=recursive_reason",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void 父子分块子块应继承章节标题与页码()
     {
         var rag = Microsoft.Extensions.Options.Options.Create(new MudAdmin.SharedKernel.Options.AiRagOptions

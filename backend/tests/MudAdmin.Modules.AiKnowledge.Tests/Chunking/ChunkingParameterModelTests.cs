@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -168,7 +169,7 @@ public sealed class ChunkingParameterModelTests
         Assert.True(chunker.RequiresSentenceEmbeddings("enriched"));
         Assert.False(chunker.RequiresSentenceEmbeddings("outline"));
         Assert.False(chunker.RequiresSentenceEmbeddings("email"));
-        Assert.False(chunker.RequiresSentenceEmbeddings(null));
+        Assert.False(chunker.RequiresSentenceEmbeddings((string?)null));
     }
 
     [Fact]
@@ -188,18 +189,52 @@ public sealed class ChunkingParameterModelTests
         Assert.All(chunks, chunk => Assert.Equal("第一章", chunk.Heading));
     }
 
-    [Theory]
-    [InlineData(AiKnowledgeChunkingPresets.Manual)]
-    [InlineData(AiKnowledgeChunkingPresets.Dsl)]
-    public void 人工与DSL占位预设应显式拒绝而不是静默误切(string preset)
+    [Fact]
+    public void manual预设缺少人工边界应显式拒绝()
+    {
+        var chunker = new KnowledgeChunker(Options.Create(new AiRagOptions()));
+
+        // manual 不再是「永远不可用」的占位：未提交人工边界时必须拒绝，避免静默按递归策略误切。
+        var exception = Assert.Throws<DomainException>(() =>
+            chunker.Chunk(new ChunkRequest([], "需要切块的正文" + new string('甲', 50)),
+                new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Manual }));
+
+        Assert.Contains("manual 预设必须提交人工切块边界", exception.Message);
+    }
+
+    [Fact]
+    public void dsl预设未绑定管线应显式拒绝()
     {
         var chunker = new KnowledgeChunker(Options.Create(new AiRagOptions()));
 
         var exception = Assert.Throws<DomainException>(() =>
             chunker.Chunk(new ChunkRequest([], "需要切块的正文" + new string('甲', 50)),
-                new ChunkPolicy { Preset = preset }));
+                new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Dsl }));
 
         Assert.Contains("切块管线", exception.Message);
+    }
+
+    [Fact]
+    public void manual预设应按人工边界物化并补齐空白区间()
+    {
+        var chunker = new KnowledgeChunker(Options.Create(new AiRagOptions()));
+        var text = "开头片段" + new string('甲', 60) + "人工段落";
+
+        const int manualStart = 4 + 60;
+        var chunks = chunker.Chunk(new ChunkRequest([], text),
+            new ChunkPolicy
+            {
+                Preset = AiKnowledgeChunkingPresets.Manual,
+                ManualBoundaries =
+                [
+                    new AiKnowledgeManualChunkBoundary(manualStart, manualStart + "人工段落".Length)
+                ]
+            });
+
+        Assert.Equal(2, chunks.Count);
+        Assert.Equal("auto", chunks[0].SourceKind);
+        Assert.Equal("manual", chunks[1].SourceKind);
+        Assert.Equal("人工段落", chunks[1].Text);
     }
 
     [Fact]

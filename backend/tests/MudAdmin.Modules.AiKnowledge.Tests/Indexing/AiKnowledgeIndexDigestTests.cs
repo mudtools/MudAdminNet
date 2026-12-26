@@ -36,9 +36,9 @@ public sealed class AiKnowledgeIndexDigestTests
             System.Security.Cryptography.SHA256.HashData(Content)).ToLowerInvariant();
 
         var fromBytes = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
-            parseInputs, "proofread-hash");
+            parseInputs, effectiveProofreadHash: "proofread-hash");
         var fromSha256 = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge,
-            AiKnowledgeOcrMode.Default, rag, parseInputs, "proofread-hash");
+            AiKnowledgeOcrMode.Default, rag, parseInputs, effectiveProofreadHash: "proofread-hash");
 
         Assert.Equal(fromBytes, fromSha256);
     }
@@ -53,14 +53,83 @@ public sealed class AiKnowledgeIndexDigestTests
         var none = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
             parseInputs);
         var corrected = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
-            parseInputs, "corrected-hash");
+            parseInputs, effectiveProofreadHash: "corrected-hash");
         var other = IndexDigest.ComputeIndexDigest(Content, knowledge, AiKnowledgeOcrMode.Default, rag,
-            parseInputs, "other-hash");
+            parseInputs, effectiveProofreadHash: "other-hash");
 
         Assert.NotEqual(none, corrected);
         Assert.NotEqual(corrected, other);
         Assert.NotEqual(none, other);
-        Assert.Equal(IndexDigest.DigestSchemaVersion, 5);
+        Assert.Equal(IndexDigest.DigestSchemaVersion, 6);
+    }
+
+    [Fact]
+    public void 绑定切块管线后库级切块字段不再参与摘要()
+    {
+        // 绑定后管线快照是唯一切块事实源：目标/重叠/预设/百分比/父子/表格行等库级覆盖全部中和，
+        // 否则「顺手改一个无关数值」会让整库分段静默重建。
+        var chunkInputs = new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash);
+
+        var configured = Knowledge();
+        configured.ChangeChunkingPreset("qa");
+        configured.ChangeChunkOverlapPercent(10);
+        configured.ChangeAutoQuestions(true);
+        configured.ChangeParentChild(true);
+        configured.ChangeTableRowsPerChunk(4);
+        configured.ChangeChunkSizing(800, 100);
+
+        var baseline = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: chunkInputs);
+        var changed = Digest(Content, configured, new AiRagOptions(), chunkInputs: chunkInputs);
+
+        Assert.Equal(baseline, changed);
+    }
+
+    [Fact]
+    public void 未绑定管线时库级切块字段仍参与摘要()
+    {
+        var baselineKnowledge = Knowledge();
+        var changedKnowledge = Knowledge();
+        changedKnowledge.ChangeTableRowsPerChunk(2);
+
+        var baseline = Digest(Content, baselineKnowledge, new AiRagOptions());
+        var changed = Digest(Content, changedKnowledge, new AiRagOptions());
+
+        Assert.NotEqual(baseline, changed);
+    }
+
+    [Fact]
+    public void 切块管线版本或哈希变化应改变摘要()
+    {
+        var baseline = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash));
+
+        var versionChanged = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: new IndexDigest.DocumentChunkInputs(8, "hash-a", IndexDigest.NoProofreadHash));
+        var hashChanged = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-b", IndexDigest.NoProofreadHash));
+
+        Assert.NotEqual(baseline, versionChanged);
+        Assert.NotEqual(baseline, hashChanged);
+    }
+
+    [Fact]
+    public void 人工切块边界指纹应进入摘要且未设置时为none()
+    {
+        var bound = new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash);
+        var none = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: bound);
+        var manual = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: bound with { ManualBoundariesHash = IndexDigest.ComputeManualBoundariesHash("""
+                {"version":1,"boundaries":[{"start":0,"end":10}]}
+                """) });
+        var otherManual = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: bound with { ManualBoundariesHash = IndexDigest.ComputeManualBoundariesHash("""
+                {"version":1,"boundaries":[{"start":0,"end":20}]}
+                """) });
+
+        Assert.NotEqual(none, manual);
+        Assert.NotEqual(manual, otherManual);
+        Assert.Equal(IndexDigest.NoProofreadHash, IndexDigest.ComputeManualBoundariesHash(null));
+        Assert.Equal(IndexDigest.NoProofreadHash, IndexDigest.ComputeManualBoundariesHash(""));
     }
 
     [Fact]
@@ -194,10 +263,32 @@ public sealed class AiKnowledgeIndexDigestTests
             new AiRagOptions { MediaRefsEnabled = true }));
     }
 
+    [Fact]
+    public void tokenizer资产标识变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+        var changed = Digest(Content, knowledge, new AiRagOptions(), tokenizerAssetId: "bpe-asset");
+
+        Assert.NotEqual(baseline, changed);
+    }
+
+    [Fact]
+    public void 文件名权重变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+        var changed = Digest(Content, knowledge, new AiRagOptions { FileNameEmbdWeight = 0.3 });
+
+        Assert.NotEqual(baseline, changed);
+    }
+
     private static string Digest(ReadOnlySpan<byte> content, AiKnowledgeBase knowledge, AiRagOptions rag,
-        string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null)
+        string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null,
+        IndexDigest.DocumentChunkInputs? chunkInputs = null, string? tokenizerAssetId = null)
         => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag,
-            parseInputs ?? new IndexDigest.DocumentParseInputs("local", true));
+            parseInputs ?? new IndexDigest.DocumentParseInputs("local", true), chunkInputs ?? default,
+            tokenizerAssetId: tokenizerAssetId);
 
     private static AiKnowledgeBase Knowledge()
         => AiKnowledgeBase.Create("测试库", null, "embedding-model", 1, "KB0001");

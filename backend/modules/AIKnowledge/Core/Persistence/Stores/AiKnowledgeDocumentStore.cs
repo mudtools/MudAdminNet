@@ -128,6 +128,33 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return false;
         }
+
+        return await ReprocessCoreAsync(document, ocrMode, parseProfile, keepProofread, nowUtc, ct);
+    }
+
+    public async Task<bool> ApplyManualBoundariesAsync(long knowledgeId, long documentId,
+        string? manualBoundariesJson, DateTime nowUtc, CancellationToken ct = default)
+    {
+        if (!await queryScope.IsVisibleAsync(fsql, knowledgeId, ct))
+        {
+            return false;
+        }
+        var document = await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.Id == documentId && a.KnowledgeId == knowledgeId).FirstAsync(ct);
+        if (document is null)
+        {
+            return false;
+        }
+
+        document.ReplaceManualBoundaries(manualBoundariesJson);
+        // 人工边界随重跑落库：保持当前解析档，仅改变切块输入。
+        return await ReprocessCoreAsync(document, document.OcrMode, parseProfile: null, keepProofread: true,
+            nowUtc, ct);
+    }
+
+    private async Task<bool> ReprocessCoreAsync(AiKnowledgeDocument document, string ocrMode,
+        string? parseProfile, bool keepProofread, DateTime nowUtc, CancellationToken ct)
+    {
         // 保留校对时代跑不得清掉旧值：先快照旧列，更新语句按开关回填。
         var keptStatus = document.ProofreadStatus;
         var keptSyncStatus = document.ProofreadSyncStatus;
@@ -145,6 +172,10 @@ public sealed class AiKnowledgeDocumentStore(
             .Set(a => a.ChunkCount, 0)
             // 重跑按请求档位更新解析档；上一代媒体元数据（附件指纹等）随代次失效必须清空。
             .Set(a => a.ParseProfile, document.ParseProfile)
+            // 请求档与生效档同步落库：后续索引期回落只改 parse_profile，请求值保留供治理端对比。
+            .Set(a => a.RequestedParseProfile, document.RequestedParseProfile)
+            // 人工切块边界随重跑代次持久化（普通重跑回写当前值，语义不变）。
+            .Set(a => a.ManualBoundariesJson, document.ManualBoundariesJson)
             .Set(a => a.MediaMetaJson, (string?)null)
             .Set(a => a.IndexedAt, null)
             .Set(a => new AiKnowledgeDocument
@@ -191,12 +222,12 @@ public sealed class AiKnowledgeDocumentStore(
         // 不保留校对时连同校对稿一并清空，避免旧草稿在新基线上被误发布。
         if (!keepProofread)
         {
-            await fsql.Delete<AiKnowledgeOcrCorrection>().Where(a => a.DocumentId == documentId)
+            await fsql.Delete<AiKnowledgeOcrCorrection>().Where(a => a.DocumentId == document.Id)
                 .ExecuteAffrowsAsync(ct);
         }
         await outboxWriter.CreateUnpublishedDeleteTombstonesAsync(document.Id, document.PublishedTargetId, nowUtc,
             TimeSpan.FromMinutes(Math.Clamp(ragOptions.Value.VectorDeleteRetentionMinutes, 1, 7 * 24 * 60)), ct);
-        await outboxWriter.SupersedeOutboxesAsync(knowledgeId, documentId, ct);
+        await outboxWriter.SupersedeOutboxesAsync(document.KnowledgeId, document.Id, ct);
         document.MarkIndexRequested();
         AggregateEvents.MarkSaved(document);
         return true;
@@ -252,7 +283,7 @@ public sealed class AiKnowledgeDocumentStore(
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
                 a.StartPosition, a.EndPosition, a.Heading, a.HeadingLevel, a.Page, a.Top, a.Left, a.ParentKey,
                 a.IsVisible, a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription,
-                a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson), ct);
+                a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson, a.EmbeddingInputJson), ct);
     }
 
     /// <inheritdoc />

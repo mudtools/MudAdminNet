@@ -887,7 +887,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
     private AiKnowledgeKeywordSearchReader KeywordSearch(AiRagOptions options)
         => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
-            Options.Create(options), NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+            Options.Create(options), new AiKeywordQueryNormalizer(Options.Create(options)),
+            NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
 
     private static AiKnowledgeRetrievalRequest Request(double threshold, int maxContextChars = 24_000,
         string question = "问题", string? rerankModelKey = null)

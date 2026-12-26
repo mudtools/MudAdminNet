@@ -50,11 +50,21 @@ public sealed record RetrievalRun(
     CancellationToken TimeoutToken);
 
 /// <summary>召回结果：每轮尝试追加到 rankings / keywordMatches，并记录调试用原始分。</summary>
+/// <param name="KeywordTsim">关键词通道 IDF 相似度（仅由 IAiKeywordScorer 产出），供 rank feature 加性提权。</param>
+/// <param name="KeywordIdf">逐块词项 IDF 明细，供 trace 复算展示。</param>
 public sealed record RecallOutcome(
     IReadOnlyList<IReadOnlyList<AiVectorMatch>> Rankings,
     List<AiVectorMatch> KeywordMatches,
     Dictionary<long, double> VectorDebugScores,
-    Dictionary<long, double> TermDebugScores);
+    Dictionary<long, double> TermDebugScores,
+    IReadOnlyDictionary<long, double>? KeywordTsim = null,
+    IReadOnlyDictionary<long, IReadOnlyList<AiKeywordTermScore>>? KeywordIdf = null);
+
+/// <summary>关键词通道召回结果：匹配列表 + IDF 打分产物。</summary>
+public sealed record AiKeywordRecallResult(
+    IReadOnlyList<AiVectorMatch> Matches,
+    IReadOnlyDictionary<long, double> KeywordTsim,
+    IReadOnlyDictionary<long, IReadOnlyList<AiKeywordTermScore>> KeywordIdf);
 
 /// <summary>融合后的候选与其对应就绪引用行。</summary>
 public sealed record CitationCandidate(AiKnowledgeCitationRow Row, double Score);

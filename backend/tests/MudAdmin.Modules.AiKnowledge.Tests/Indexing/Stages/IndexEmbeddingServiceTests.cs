@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
 using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -165,15 +164,15 @@ public sealed class IndexEmbeddingServiceTests
     }
 
     [Fact]
-    public async Task 批次因超窗被拒时应逐块收缩重发而非整批失败()
+    public async Task 批次因超窗被拒时应按比例阶梯逐块重发而非整批失败()
     {
-        var longText = new string('长', 64);
+        var longText = new string('长', 200);
         _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
                 Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 var inputs = call.ArgAt<IReadOnlyList<string>>(1);
-                if (inputs.Any(text => text.Length > 32))
+                if (inputs.Any(text => text.Length > 64))
                 {
                     throw new ServiceException("input is too long for model context length");
                 }
@@ -183,20 +182,20 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", longText], 4, null,
-            CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
-            onDegraded: notes.Add);
+        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2, maxTokens: 128), ModelKey,
+            ["a", longText], 4, null, CancellationToken.None,
+            budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)), onDegraded: notes.Add);
 
         Assert.False(vectors[0].IsEmpty);
         Assert.False(vectors[1].IsEmpty);
         var note = Assert.Single(notes);
-        Assert.Contains("截断", note);
-        // 第一次按原文重发被拒，第二次按减半后的文本成功，未继续收缩到四分之一
+        Assert.Contains("裁剪", note);
+        // 阶梯 1 → 0.75 → 0.5：整窗（128）与 3/4 档（96）被拒，第 3 档（64）成功，不再继续收缩
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
-            inputs.Count == 1 && inputs[0].Length == longText.Length / 2), Arg.Any<AiUsageContext?>(),
+            inputs.Count == 1 && inputs[0].Length == 64), Arg.Any<AiUsageContext?>(),
             Arg.Any<CancellationToken>());
         await _client.DidNotReceive().EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
-            inputs.Count == 1 && inputs[0].Length == longText.Length / 4), Arg.Any<AiUsageContext?>(),
+            inputs.Count == 1 && inputs[0].Length == 32), Arg.Any<AiUsageContext?>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -277,10 +276,68 @@ public sealed class IndexEmbeddingServiceTests
         Assert.Empty(notes);
     }
 
-    private IndexEmbeddingService CreateService(IEmbeddingCache? cache = null, AiRagOptions? rag = null)
-        => new(_client, _modelCatalog, cache is null ? [] : [cache], Options.Create(rag ?? new AiRagOptions()),
-            NullLogger<IndexEmbeddingService>.Instance);
+    [Theory]
+    [InlineData("text-embedding-3-small", 8_191)]
+    [InlineData("ada-002", 8_191)]
+    [InlineData("cl100k-base-model", 8_191)]
+    [InlineData("bge-m3", 8_192)]
+    public void 未配置窗口时应按提供方约定解析输入窗口(string modelKey, int expected)
+    {
+        var model = new AiModelCatalogItem(1, modelKey, "Embedding", AiModelTypes.Embedding, false, true,
+            60, 2);
 
-    private static AiModelCatalogItem Model(int MaxDimension)
-        => new(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, MaxDimension);
+        Assert.Equal(expected, IndexEmbeddingService.ResolveEmbeddingWindow(model));
+    }
+
+    [Fact]
+    public void 模型卡窗口与批大小应优先于全局配置并统一钳制()
+    {
+        var model = new AiModelCatalogItem(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true,
+            60, 2, MaxTokens: 512, BatchSize: 64);
+
+        Assert.Equal(512, IndexEmbeddingService.ResolveEmbeddingWindow(model));
+        Assert.Equal(64, IndexEmbeddingService.ResolveBatchSize(model, 10));
+
+        var fallback = new AiModelCatalogItem(1, "bge-m3", "Embedding", AiModelTypes.Embedding, false, true,
+            60, 2);
+        Assert.Equal(1, IndexEmbeddingService.ResolveBatchSize(fallback, 0));
+        Assert.Equal(256, IndexEmbeddingService.ResolveBatchSize(fallback, 1_000));
+    }
+
+    [Fact]
+    public async Task 超窗裁剪注记应暴露词表资产缺失档位()
+    {
+        var longText = new string('长', 200);
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var inputs = call.ArgAt<IReadOnlyList<string>>(1);
+                if (inputs.Any(text => text.Length > 64))
+                {
+                    throw new ServiceException("input is too long for model context length");
+                }
+                return new AiEmbeddingResult(ModelKey, 2,
+                    inputs.Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray());
+            });
+        var service = CreateService();
+        var notes = new List<string>();
+
+        var vectors = await service.EmbedTextsAsync(
+            Model(MaxDimension: 2, maxTokens: 128, tokenizerAssetId: "missing.tiktoken"), ModelKey,
+            ["a", longText], 4, null, CancellationToken.None,
+            budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)), onDegraded: notes.Add);
+
+        Assert.False(vectors[1].IsEmpty);
+        Assert.Contains(notes, note => note.Contains("tokenizer_mode=asset_missing"));
+    }
+
+    private IndexEmbeddingService CreateService(IEmbeddingCache? cache = null, AiRagOptions? rag = null)
+        => new(_client, _modelCatalog, cache is null ? [] : [cache], new EmbeddingTokenCounter(),
+            Options.Create(rag ?? new AiRagOptions()), NullLogger<IndexEmbeddingService>.Instance);
+
+    private static AiModelCatalogItem Model(int MaxDimension, int? maxTokens = null,
+        string? tokenizerAssetId = null)
+        => new(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, MaxDimension,
+            TokenizerAssetId: tokenizerAssetId, MaxTokens: maxTokens);
 }

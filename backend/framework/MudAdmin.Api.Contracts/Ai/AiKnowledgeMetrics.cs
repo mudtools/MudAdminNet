@@ -118,6 +118,16 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> IndexingRetryCount =
         Meter.CreateCounter<long>("indexing.retry.count", "{time}", "知识文档索引实际重试执行次数");
 
+    /// <summary>索引期 token 计数降级次数（tokenizer_mode：heuristic/asset_missing；真实分词不可用时必须可见）</summary>
+    public static readonly Counter<long> TokenizerFallbackCount =
+        Meter.CreateCounter<long>("indexing.tokenizer.fallback.count", "{time}",
+            "索引期 token 计数降级次数（按档位打标）");
+
+    /// <summary>超窗嵌入输入按比例阶梯裁剪重发次数</summary>
+    public static readonly Counter<long> EmbeddingWindowShrinkCount =
+        Meter.CreateCounter<long>("indexing.embedding.window.shrink.count", "{time}",
+            "超窗嵌入输入按比例阶梯裁剪重发次数");
+
     /// <summary>向量同步单条耗时（毫秒，标签 operation / result）</summary>
     public static readonly Histogram<double> VectorSyncDuration =
         Meter.CreateHistogram<double>("vector_sync.duration", "ms", "外部向量同步单条处理耗时");
@@ -145,6 +155,25 @@ public static class AiKnowledgeMetrics
     /// <summary>记录一次实际重试执行</summary>
     public static void OnIndexingRetry()
         => IndexingRetryCount.Add(1);
+
+    /// <summary>记录一次 token 计数降级（tokenizer_mode：heuristic/asset_missing）</summary>
+    public static void OnTokenizerFallback(string tokenizerMode)
+        => TokenizerFallbackCount.Add(1, new KeyValuePair<string, object?>("tokenizer_mode", tokenizerMode));
+
+    /// <summary>记录一次超窗输入按比例裁剪重发</summary>
+    public static void OnEmbeddingWindowShrink()
+        => EmbeddingWindowShrinkCount.Add(1);
+
+    /// <summary>
+    /// 召回期零长度语义占位块剔除条数（reason：filter_empty 入口剔除 / share_cap 占比护栏）
+    /// </summary>
+    public static readonly Counter<long> PlaceholderFilteredCount =
+        Meter.CreateCounter<long>("retrieval.placeholder.filtered.count", "{chunk}",
+            "召回期零长度语义占位块剔除条数（按原因打标）");
+
+    /// <summary>记录一条占位块剔除（reason：filter_empty/share_cap）</summary>
+    public static void OnPlaceholderFiltered(string reason)
+        => PlaceholderFilteredCount.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     /// <summary>记录一条向量同步耗时（operation：upsert/delete；result：success/failed）</summary>
     public static void OnVectorSyncDuration(double elapsedMs, string operation, string result)

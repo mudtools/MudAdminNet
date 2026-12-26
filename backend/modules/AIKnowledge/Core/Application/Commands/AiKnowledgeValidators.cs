@@ -225,3 +225,50 @@ public sealed class MarkAiKnowledgeProofreadPageReviewedCommandValidator
         RuleFor(x => x.Body.Page).GreaterThan(0).WithMessage("页码必须大于 0");
     }
 }
+
+public sealed class CreateAiKnowledgeChunkPipelineCommandValidator
+    : AbstractValidator<CreateAiKnowledgeChunkPipelineCommand>
+{
+    public CreateAiKnowledgeChunkPipelineCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Name).NotEmpty().WithMessage("请输入切块管线名称")
+            .MaximumLength(AiKnowledgeChunkPipeline.MaxNameLength)
+            .WithMessage($"切块管线名称不能超过 {AiKnowledgeChunkPipeline.MaxNameLength} 个字符");
+        RuleFor(x => x.Body.Kind).NotEmpty().WithMessage("请选择切块管线种类")
+            .Must(kind => kind is AiKnowledgeChunkPipeline.KindTemplate or AiKnowledgeChunkPipeline.KindDsl)
+            .WithMessage("切块管线种类只能是 template 或 dsl");
+        RuleFor(x => x.Body.ChunkingPreset).MaximumLength(50).WithMessage("分块预设无效");
+        RuleFor(x => x.Body.ChunkOverlapPercent).InclusiveBetween(0, 50).WithMessage("重叠百分比必须在 0~50 之间");
+        RuleFor(x => x.Body.TableRowsPerChunk)
+            .Must(rows => rows is null or (>= 1 and <= 1000))
+            .WithMessage("表格行粒度必须在 1~1000 之间");
+        RuleFor(x => x.Body.DslJson).MaximumLength(AiKnowledgeChunkPipeline.MaxDslLength)
+            .WithMessage($"DSL 定义不能超过 {AiKnowledgeChunkPipeline.MaxDslLength} 个字符");
+    }
+}
+
+public sealed class BindAiKnowledgeChunkPipelineCommandValidator
+    : AbstractValidator<BindAiKnowledgeChunkPipelineCommand>
+{
+    public BindAiKnowledgeChunkPipelineCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.Version).GreaterThanOrEqualTo(1).WithMessage("数据版本无效，请刷新后重试");
+    }
+}
+
+public sealed class ReplaceAiKnowledgeDocumentManualBoundariesCommandValidator
+    : AbstractValidator<ReplaceAiKnowledgeDocumentManualBoundariesCommand>
+{
+    public ReplaceAiKnowledgeDocumentManualBoundariesCommandValidator()
+    {
+        RuleFor(x => x.KnowledgeId).GreaterThan(0).WithMessage("知识库标识无效");
+        RuleFor(x => x.DocumentId).GreaterThan(0).WithMessage("文档标识无效");
+        RuleFor(x => x.Body).NotNull().WithMessage("请求内容不能为空");
+        RuleFor(x => x.Body.BoundariesJson).MaximumLength(AiKnowledgeDocument.MaxManualBoundariesLength)
+            .WithMessage($"人工切块边界不能超过 {AiKnowledgeDocument.MaxManualBoundariesLength} 个字符");
+    }
+}

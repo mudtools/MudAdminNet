@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -13,8 +14,10 @@ using NpgsqlTypes;
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
 /// <summary>基于 PostgreSQL pgvector 扩展的外部向量存储适配器。</summary>
-public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, IOptions<AiRagOptions> ragOptions)
-    : IVectorStore
+public sealed partial class PgVectorVectorStore(
+    IOptions<AiVectorStoreOptions> options,
+    IOptions<AiRagOptions> ragOptions,
+    ILogger<PgVectorVectorStore> logger) : IVectorStore, IVectorIndexInspector
 {
     private const int UpsertBatchSize = 256;
 
@@ -33,6 +36,52 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
         var statements = Sql.BuildEnsureCollection(collection,
             ragOptions.Value.PgVectorEnableHnsw, ragOptions.Value.PgVectorHnswDimensionLimit);
         await ExecuteStatementsAsync(statements, "初始化 PgVector 集合失败", ct);
+        // 维度超限是静默性能退化：建集合时即告警，治理端据 ops/status 定位（不阻断写入）。
+        if (ragOptions.Value.PgVectorEnableHnsw
+            && collection.Dimension > ragOptions.Value.PgVectorHnswDimensionLimit)
+        {
+            Log.HnswSkippedByDimension(logger, collection.Name, collection.Dimension,
+                ragOptions.Value.PgVectorHnswDimensionLimit);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<AiVectorIndexInfo> DescribeAsync(string collection, int dimension,
+        CancellationToken ct = default)
+    {
+        EnsureConfigured();
+        var table = Sql.QuoteCollection(collection, dimension).Trim('"');
+        var hasHnsw = await PgVectorConnectionExecutor.ExecuteAsync("读取 PgVector 索引信息失败",
+            options.Value.PgVectorConnectionString, async connection =>
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT indexdef FROM pg_indexes WHERE tablename = @table", connection);
+            command.Parameters.Add(new NpgsqlParameter("@table", NpgsqlDbType.Text) { Value = table });
+            var found = false;
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if ((reader.GetString(0)?.Contains("USING hnsw", StringComparison.OrdinalIgnoreCase) ?? false))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            return found;
+        }, ct);
+
+        if (hasHnsw)
+        {
+            return new AiVectorIndexInfo(collection, dimension, "hnsw", null);
+        }
+
+        var reason = !ragOptions.Value.PgVectorEnableHnsw
+            ? $"配置未启用 HNSW（Ai:Rag:PgVectorEnableHnsw=false），当前为精确扫描"
+            : dimension > ragOptions.Value.PgVectorHnswDimensionLimit
+                ? $"向量维度 {dimension} 超过 HNSW 上限 {ragOptions.Value.PgVectorHnswDimensionLimit}，" +
+                  "pgvector 拒绝在更宽的列上建索引，已回落精确扫描"
+                : "未找到 HNSW 索引（集合为空或索引尚未创建）";
+        return new AiVectorIndexInfo(collection, dimension, "exact", reason);
     }
 
     public async Task UpsertAsync(string collection, IReadOnlyList<AiVectorRecord> records,
@@ -497,6 +546,13 @@ public sealed class PgVectorVectorStore(IOptions<AiVectorStoreOptions> options, 
             }
         }
 
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "PgVector 集合 {Collection} 维度 {Dimension} 超过 HNSW 上限 {Limit}，已跳过近似索引，检索将走精确扫描")]
+        public static partial void HnswSkippedByDimension(ILogger logger, string collection, int dimension, int limit);
     }
 }
 

@@ -85,9 +85,12 @@ public sealed class AiKnowledgeRetrievalReadStoreSqliteTests : IDisposable
     private AiKnowledgeRetrievalReadStore ReadStore() => new(_fsql);
 
     private AiKnowledgeKeywordSearchReader KeywordSearch()
-        => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
-            Options.Create(new AiRagOptions()),
+    {
+        var options = new AiRagOptions();
+        return new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
+            Options.Create(options), new AiKeywordQueryNormalizer(Options.Create(options)),
             NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+    }
 
     private async Task SeedAsync()
     {

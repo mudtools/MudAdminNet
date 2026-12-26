@@ -85,7 +85,10 @@ public static partial class ValidationPatterns
     [GeneratedRegex("[^a-zA-Z0-9_ ,]", RegexOptions.CultureInvariant)]
     public static partial Regex OrderByUnsafeChars();
 
-    /// <summary>答案中的裸引用编号 <c>[n]</c>（相对规范 <c>[ID:n]</c> 的简写），统一归一化后进入引用绑定。</summary>
+    /// <summary>
+    /// 答案中的裸引用编号 <c>[n]</c>：仅用于「本轮无注入片段」时剥离残留死引用，
+    /// 不做归一化后进入引用绑定（绑定层只认规范标记 <c>[ID:n]</c>，避免正文下标被误挂）。
+    /// </summary>
     [GeneratedRegex(@"\[([1-9]\d{0,2})\](?!\()", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     public static partial Regex BareCitationMarker();
 }

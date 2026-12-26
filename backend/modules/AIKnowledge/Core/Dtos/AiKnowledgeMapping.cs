@@ -38,6 +38,8 @@ internal static class AiKnowledgeMapping
         OcrFailureKind = entity.OcrFailureKind,
         OcrMode = entity.OcrMode,
         ParseProfile = entity.ParseProfile,
+        RequestedParseProfile = entity.RequestedParseProfile,
+        DegradedReasons = entity.DegradedReasons,
         AttachIndexEnabled = entity.AttachIndexEnabled,
         IndexStage = entity.IndexStage,
         IndexProgress = entity.IndexProgress,
@@ -52,4 +54,17 @@ internal static class AiKnowledgeMapping
         CreateTime = entity.CreateTime,
         UpdateTime = entity.UpdateTime
     };
+
+    public static AiKnowledgeChunkPipelineVo ToPipelineVo(AiKnowledgeChunkPipeline entity) => new(
+        entity.Id,
+        entity.KnowledgeId,
+        entity.Name,
+        entity.Kind,
+        entity.PipelineVersion,
+        entity.PipelineHash,
+        entity.Enabled,
+        entity.TemplateSnapshotJson,
+        entity.DslJson,
+        entity.CreateTime,
+        entity.UpdateTime);
 }

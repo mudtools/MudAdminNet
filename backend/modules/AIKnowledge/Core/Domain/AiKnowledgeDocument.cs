@@ -42,6 +42,9 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// <summary>媒体元数据 JSON 列宽（附件 SHA256 清单等）；与 <c>media_meta_json</c> 对齐。</summary>
     public const int MaxMediaMetaLength = 8_000;
 
+    /// <summary>人工切块边界 JSON 列宽；与 <c>manual_boundaries_json</c> 对齐。</summary>
+    public const int MaxManualBoundariesLength = 8_000;
+
     /// <summary>文档主键。</summary>
     public long Id { get; set; }
 
@@ -152,6 +155,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
     /// <summary>
+    /// 用户请求的解析档位（<see cref="AiKnowledgeParseProfile"/>）：创建/重处理时的原始选择，
+    /// 索引期不再被生效值覆盖，供治理端对比「请求了什么」。
+    /// </summary>
+    public string RequestedParseProfile { get; set; } = AiKnowledgeParseProfile.Local;
+
+    /// <summary>
     /// 实际生效的解析档位（<see cref="AiKnowledgeParseProfile"/>）：默认本地引擎；
     /// 请求外部档但调用失败回落时写 <see cref="AiKnowledgeParseProfile.Local"/>。
     /// </summary>
@@ -167,6 +176,12 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
     /// 无附件或未启用时为 <c>null</c>。
     /// </summary>
     public string? MediaMetaJson { get; set; }
+
+    /// <summary>
+    /// 人工切块边界 JSON（字符区间数组，manual 预设用）；提交时先做结构校验，
+    /// 索引期再用与 DSL 同一个坐标契约校验器结合全文校验。无人工边界时为 <c>null</c>。
+    /// </summary>
+    public string? ManualBoundariesJson { get; set; }
 
     /// <summary>已产出的分段数量。</summary>
     public int ChunkCount { get; set; }
@@ -245,6 +260,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
             ChunkCount = 0,
             OcrMode = ocrMode is null ? AiKnowledgeOcrMode.Default : AiKnowledgeOcrMode.Normalize(ocrMode),
             ParseProfile = parseProfile is null
+                ? AiKnowledgeParseProfile.Default
+                : AiKnowledgeParseProfile.Normalize(parseProfile),
+            // 请求档与生效档同源写入：索引期的回落只改 ParseProfile，请求值保留供治理端对比。
+            RequestedParseProfile = parseProfile is null
                 ? AiKnowledgeParseProfile.Default
                 : AiKnowledgeParseProfile.Normalize(parseProfile),
             AttachIndexEnabled = attachIndexEnabled,
@@ -465,6 +484,7 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
             {
                 throw new DomainException($"未知的解析档位：{parseProfile}");
             }
+            RequestedParseProfile = AiKnowledgeParseProfile.Normalize(parseProfile);
             ParseProfile = AiKnowledgeParseProfile.Normalize(parseProfile);
         }
         // 媒体元数据属于上一代解析产物，必须清空，避免旧附件指纹误导去重与 digest 归因。
@@ -620,6 +640,37 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         }
         var trimmed = reasons.Trim();
         return trimmed.Length <= MaxDegradedReasonsLength ? trimmed : trimmed[..MaxDegradedReasonsLength];
+    }
+
+    /// <summary>
+    /// 追加一条索引期降级注记（如解析档位回落、切块策略降级）。与解析诊断共用同一字段与列宽，
+    /// 保证治理端只需读 <see cref="DegradedReasons"/> 即可看到全部降级信息。
+    /// </summary>
+    public void AppendDegradedReason(string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return;
+        }
+        DegradedReasons = NormalizeDegradedReasons(
+            DegradedReasons is null ? reason.Trim() : $"{DegradedReasons};{reason.Trim()}");
+    }
+
+    /// <summary>
+    /// 提交人工切块边界（字符区间 JSON）；<c>null</c>/空串表示清除。
+    /// 结构合法性由 <c>AiKnowledgeManualChunkBoundaries.Parse</c> 校验，坐标契约在索引期结合全文复验。
+    /// </summary>
+    public void ReplaceManualBoundaries(string? manualBoundariesJson)
+    {
+        if (string.IsNullOrWhiteSpace(manualBoundariesJson))
+        {
+            ManualBoundariesJson = null;
+            return;
+        }
+        var trimmed = manualBoundariesJson.Trim();
+        ManualBoundariesJson = trimmed.Length <= MaxManualBoundariesLength
+            ? trimmed
+            : trimmed[..MaxManualBoundariesLength];
     }
 
     /// <summary>复用 schema 的规范化口径处理文档元数据。</summary>

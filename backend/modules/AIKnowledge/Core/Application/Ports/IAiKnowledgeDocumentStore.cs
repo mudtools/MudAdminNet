@@ -25,6 +25,13 @@ public interface IAiKnowledgeDocumentStore
     Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
         string? parseProfile = null, bool keepProofread = true, CancellationToken ct = default);
 
+    /// <summary>
+    /// 提交（或清除）人工切块边界并按当前解析档重跑文档：边界结构已在命令期校验，
+    /// 坐标契约由索引期结合全文复验；复用 <see cref="ReprocessAsync"/> 的重跑收口。
+    /// </summary>
+    Task<bool> ApplyManualBoundariesAsync(long knowledgeId, long documentId, string? manualBoundariesJson,
+        DateTime nowUtc, CancellationToken ct = default);
+
     /// <summary>重算并落库人工校对生效状态（草稿保存/丢弃后调用）。</summary>
     Task SetProofreadStatusAsync(long documentId, string proofreadStatus, DateTime nowUtc,
         CancellationToken ct = default);
@@ -78,4 +85,6 @@ public sealed record AiKnowledgeReusableChunk(
     /// <summary>产出本代分块的 DSL 管线版本；内置切分为 null。</summary>
     long? PipelineVersionId = null,
     /// <summary>多模态媒体引用 JSON；无媒体为 null。</summary>
-    string? MediaRefsJson = null);
+    string? MediaRefsJson = null,
+    /// <summary>embedding 输入快照 JSON；digest 命中复用时原样携带，保证判据不因复用而丢失。</summary>
+    string? EmbeddingInputJson = null);

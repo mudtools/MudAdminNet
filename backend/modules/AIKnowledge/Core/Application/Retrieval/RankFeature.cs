@@ -69,15 +69,22 @@ public static class RankFeature
         return result;
     }
 
-    /// <summary>按「融合分 + 标签 + 块重要度」重排候选；分数相同保持原顺序。</summary>
+    /// <summary>
+    /// 按「融合分 + 标签 + tsim + 块重要度」重排候选；分数相同保持原顺序。
+    /// <paramref name="keywordTsim"/> 为关键词通道 IDF 相似度（唯一来自 IAiKeywordScorer），
+    /// 与标签分、块重要度共用同一条加性链，不新建第二套提权来源。
+    /// </summary>
     public static IReadOnlyList<(AiKnowledgeCitationRow Row, double Score)> Boost(
         IReadOnlyList<(AiKnowledgeCitationRow Row, double Score)> candidates,
-        IReadOnlyDictionary<long, double> tagScoreByDocument, AiRagRankFeatureOptions options)
+        IReadOnlyDictionary<long, double> tagScoreByDocument, AiRagRankFeatureOptions options,
+        IReadOnlyDictionary<long, double>? keywordTsim = null)
     {
+        var tsimWeight = Math.Max(0d, options.TsimWeight);
         return candidates
             .Select((candidate, index) => (candidate.Row,
                 Score: candidate.Score
                        + options.TagWeight * tagScoreByDocument.GetValueOrDefault(candidate.Row.DocumentId)
+                       + tsimWeight * (keywordTsim?.GetValueOrDefault(candidate.Row.ChunkId) ?? 0d)
                        + BlockImportance(candidate.Row, options),
                 OriginalIndex: index))
             .OrderByDescending(item => item.Score)

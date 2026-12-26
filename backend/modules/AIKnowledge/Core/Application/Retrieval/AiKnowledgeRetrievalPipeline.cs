@@ -57,7 +57,7 @@ public sealed class AiKnowledgeRetrievalPipeline(
         {
             return RetrievalResultFactory.Empty();
         }
-        var candidates = await citationAssembler.ResolveCandidatesAsync(best, timeoutToken);
+        var candidates = await citationAssembler.ResolveCandidatesAsync(best, trace, timeoutToken);
         if (candidates.Length == 0)
         {
             return RetrievalResultFactory.Empty();

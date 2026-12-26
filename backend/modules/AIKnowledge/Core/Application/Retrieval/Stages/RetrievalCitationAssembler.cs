@@ -11,7 +11,7 @@ public sealed class RetrievalCitationAssembler(
     IOptions<AiRagOptions> ragOptions)
 {
     public async Task<CitationCandidate[]> ResolveCandidatesAsync(IReadOnlyList<AiVectorMatch> best,
-        CancellationToken timeoutToken)
+        IRetrievalTraceSink trace, CancellationToken timeoutToken)
     {
         var rows = await readStore.ListReadyCitationRowsAsync(best.Select(a => a.ChunkId).ToArray(),
             timeoutToken);
@@ -20,20 +20,62 @@ public sealed class RetrievalCitationAssembler(
             return [];
         }
         var rowMap = rows.ToDictionary(a => a.ChunkId);
-        return best.Where(a => rowMap.ContainsKey(a.ChunkId))
-            .Select(a => new CitationCandidate(rowMap[a.ChunkId], a.Score))
-            .ToArray();
+        var matches = best.Where(a => rowMap.ContainsKey(a.ChunkId)).ToArray();
+        var candidates = matches.Select(a => new CitationCandidate(rowMap[a.ChunkId], a.Score)).ToList();
+        var rag = ragOptions.Value;
+
+        // 零长度语义占位块：开启 filter_empty 时剔除纯向量命中，仅保留关键词命中作补充候选。
+        var (kept, filteredCount) = AiKnowledgePlaceholderPolicy.FilterRecallCandidates(
+            candidates, matches.ToDictionary(a => a.ChunkId), rag.FilterEmptyPlaceholderChunks);
+        candidates = kept.ToList();
+        for (var i = 0; i < filteredCount; i++)
+        {
+            AiKnowledgeMetrics.OnPlaceholderFiltered("filter_empty");
+        }
+        trace.AddStage("placeholder_filter", matches.Length, candidates.Count, filteredCount > 0
+            ? $"filter_empty 剔除 {filteredCount} 个纯向量占位块（仅保留关键词命中）"
+            : null);
+
+        var placeholderCount = candidates.Count(a => AiKnowledgePlaceholderPolicy.IsPlaceholder(a.Row));
+        if (placeholderCount > 0)
+        {
+            candidates = candidates
+                .Select(a => AiKnowledgePlaceholderPolicy.IsPlaceholder(a.Row)
+                    ? a with { Score = a.Score * AiKnowledgePlaceholderPolicy.ScorePenalty }
+                    : a)
+                .ToList();
+        }
+        trace.AddStage("placeholder_weight", candidates.Count, candidates.Count, placeholderCount > 0
+            ? $"{placeholderCount} 个占位块按 ×{AiKnowledgePlaceholderPolicy.ScorePenalty:0.#} 降权"
+            : null);
+
+        var (dropped, sources) = AiKnowledgePlaceholderPolicy.ApplyShareCap(
+            candidates, AiKnowledgePlaceholderPolicy.MaxShare);
+        for (var i = 0; i < dropped; i++)
+        {
+            AiKnowledgeMetrics.OnPlaceholderFiltered("share_cap");
+        }
+        trace.AddStage("placeholder_cap", candidates.Count + dropped, candidates.Count, dropped > 0
+            ? $"占比护栏丢弃 {dropped} 个占位块；保留来源：{sources}"
+            : null);
+
+        return candidates.ToArray();
     }
 
     public async Task<AiKnowledgeRetrievalResult> AssembleAsync(RetrievalPlan plan,
         IReadOnlyList<CitationCandidate> ordered, IRetrievalTraceSink trace, CancellationToken timeoutToken)
     {
-        var citable = ordered.Where(a => !string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
-        if (citable.Length < ordered.Count)
+        var skippedPlaceholders = ordered.Where(a => string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
+        if (skippedPlaceholders.Length > 0)
         {
-            trace.AddStage("citation_empty_content", ordered.Count, citable.Length,
-                "空正文语义占位块已跳过，不作为引用");
+            // 占位来源在 trace 中可区分：按块级语义来源标记聚合展示。
+            var sources = skippedPlaceholders
+                .GroupBy(a => string.IsNullOrWhiteSpace(a.Row.SemanticSource) ? "empty" : a.Row.SemanticSource!)
+                .Select(g => $"{g.Key}×{g.Count()}");
+            trace.AddStage("citation_empty_content", ordered.Count, ordered.Count - skippedPlaceholders.Length,
+                $"空正文语义占位块已跳过（{string.Join("，", sources)}），不作为引用");
         }
+        var citable = ordered.Where(a => !string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
 
         var promoted = citable
             .Select(a => new PromotedKnowledgeCandidate(a.Row, a.Score, a.Row.Content, 1))

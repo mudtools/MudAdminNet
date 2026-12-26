@@ -57,6 +57,10 @@ public static class WorkerCompositionExtensions
         services.AddMudAdminAiKnowledgeOcrProofreadDispatcher();
         services.AddMudAdminAiEmbedding(configuration);
         services.AddMudAdminDocuments(configuration);
+        // 外部解析器（MinerU/Docling）与多模态引用抽取：索引执行可能落在本宿主，
+        // 缺任一件都会静默回落本地引擎/丢失媒体引用，必须与 Api、AiWorker 保持同一装配面。
+        services.AddMudAdminMediaRefs();
+        services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.FromServices);
 
         // 执行端组合根；Outbox 中继关闭（Api 独占）
         services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies);

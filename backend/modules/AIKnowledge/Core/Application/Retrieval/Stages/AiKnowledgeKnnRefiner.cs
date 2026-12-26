@@ -34,6 +34,7 @@ public sealed class AiKnowledgeKnnRefiner(IAiKnowledgeRetrievalReadStore readSto
         var termSimilarities = new Dictionary<string, double>(candidates.Length);
         var scored = new List<(CitationCandidate Candidate, double Score)>(candidates.Length);
         var fallbackCount = 0;
+        var placeholderCount = 0;
         foreach (var candidate in candidates)
         {
             var row = candidate.Row;
@@ -46,6 +47,12 @@ public sealed class AiKnowledgeKnnRefiner(IAiKnowledgeRetrievalReadStore readSto
             }
             var weight = Math.Clamp(plan.WeightByKnowledge.GetValueOrDefault(row.KnowledgeId), 0d, 1d);
             var score = (1 - weight) * termScore + weight * vectorScore;
+            // 第二段重算分数，占位块降权需在此复现，避免被精确余弦覆盖回同权。
+            if (AiKnowledgePlaceholderPolicy.IsPlaceholder(row))
+            {
+                placeholderCount++;
+                score *= AiKnowledgePlaceholderPolicy.ScorePenalty;
+            }
             termSimilarities[row.ChunkId.ToString(CultureInfo.InvariantCulture)] = termScore;
             scored.Add((candidate, score));
         }
@@ -55,8 +62,17 @@ public sealed class AiKnowledgeKnnRefiner(IAiKnowledgeRetrievalReadStore readSto
             .ThenBy(a => a.Candidate.Row.ChunkId)
             .Select(a => new CitationCandidate(a.Candidate.Row, a.Score))
             .ToArray();
+        var notes = new List<string>(2);
+        if (fallbackCount > 0)
+        {
+            notes.Add($"{fallbackCount} 个分段缺少本地向量或查询向量，已回退召回原始分");
+        }
+        if (placeholderCount > 0)
+        {
+            notes.Add($"{placeholderCount} 个占位块按 ×{AiKnowledgePlaceholderPolicy.ScorePenalty:0.#} 降权");
+        }
         trace.AddStage("knn_fusion", candidates.Length, refined.Length,
-            fallbackCount == 0 ? null : $"{fallbackCount} 个分段缺少本地向量或查询向量，已回退召回原始分");
+            notes.Count == 0 ? null : string.Join("；", notes));
         trace.SetKnnSecondPass(refined.Length, termSimilarities);
         return refined;
     }

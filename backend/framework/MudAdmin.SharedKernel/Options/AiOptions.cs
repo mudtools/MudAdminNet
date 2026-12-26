@@ -459,10 +459,22 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）</summary>
     public string ChunkTokenizerModel { get; set; } = "gpt-4";
 
+    /// <summary>
+    /// 外部词表资产根目录（部署注入，如 /var/lib/mudadmin/tokenizers）；模型卡
+    /// <c>TokenizerAssetId</c> 在该目录下解析。空表示只用内置编码，资产缺失会显式留痕而不静默。
+    /// </summary>
+    public string? TokenizerAssetDirectory { get; set; }
+
     public AiCompactionOptions Compaction { get; set; } = new();
 
     /// <summary>检索后处理：按余弦相似度去除近重复块</summary>
     public bool EnableRedundancyFilter { get; set; } = true;
+
+    /// <summary>
+    /// 召回入口过滤零长正文占位块（默认开）：占位块不再与正文块同权竞争 TopK；
+    /// 仅在其关键词命中时作为补充候选注入，避免稀释正文召回。
+    /// </summary>
+    public bool FilterEmptyPlaceholderChunks { get; set; } = true;
 
     /// <summary>去重阈值：与已保留块余弦相似度 ≥ 该值即丢弃（0~1）</summary>
     public double RedundancyThreshold { get; set; } = 0.95;
@@ -733,8 +745,11 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>送排候选总量上限（字符）：预算用尽停止追加，未入选候选按融合分数兜底排序</summary>
     public int RerankMaxTotalChars { get; set; } = 20000;
 
-    /// <summary>库级 rank feature 加分口径：最终分 = 融合分 + TagWeight·标签相似度 + 块重要度</summary>
+    /// <summary>库级 rank feature 加分口径：最终分 = 融合分 + TagWeight·标签相似度 + TsimWeight·关键词IDF分 + 块重要度</summary>
     public AiRagRankFeatureOptions RankFeature { get; set; } = new();
+
+    /// <summary>关键词通道 IDF/tsim 打分口径（Ai:Rag:KeywordScoring）</summary>
+    public AiRagKeywordScoringOptions KeywordScoring { get; set; } = new();
 
     public int IndexBatchSize { get; set; } = 10;
     public int IndexLeaseMinutes { get; set; } = 5;
@@ -828,6 +843,34 @@ public sealed class AiRagRankFeatureOptions
 
     /// <summary>QA 块（带生成问题）加分</summary>
     public double QuestionBlockWeight { get; set; } = 0.3;
+
+    /// <summary>关键词 IDF 相似度（tsim）乘数；与标签分、块重要度共用同一条加性提权链</summary>
+    public double TsimWeight { get; set; } = 1.0;
+}
+
+/// <summary>
+/// 关键词通道 IDF/tsim 打分护栏（Ai:Rag:KeywordScoring）。
+/// <para>
+/// tsim 为唯一由 <c>IAiKeywordScorer</c> 产出的词法相似度，作为加性项进入 rank feature；
+/// 关键词原始计数分仍由 <c>AiKnowledgeKeywordSearch.Rank</c> 独立产出，二者不得混用。
+/// </para>
+/// </summary>
+public sealed class AiRagKeywordScoringOptions
+{
+    /// <summary>IDF/tsim 打分总开关；关闭后关键词通道只保留原始计数分。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>参与 IDF 统计的最大可见块数；超过该规模时跳过 df 统计（各词项 IDF 退化为同值，仅影响区分度不影响可用性）。</summary>
+    public int MaxStatisticsChunks { get; set; } = 50_000;
+
+    /// <summary>关键词/问题字段相对正文的命中权重。</summary>
+    public double KeywordFieldWeight { get; set; } = 0.8;
+
+    /// <summary>查询期同义词组，每组以英文逗号分隔（如 <c>汽车,轿车,车载</c>）；命中任一词即视同命中整组。</summary>
+    public IReadOnlyList<string> SynonymGroups { get; set; } = [];
+
+    /// <summary>查询期简繁归一：把繁体字形映射为简体后再切词与匹配。</summary>
+    public bool NormalizeTraditionalChinese { get; set; } = true;
 }
 
 /// <summary>向量存储配置；外部连接信息仅由部署注入</summary>

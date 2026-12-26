@@ -87,4 +87,13 @@ public sealed record TextChunk
     /// 仅随分段落库供召回侧展示与鉴权读取，不作为可引用正文、不参与坐标契约。
     /// </summary>
     public string? MediaRefsJson { get; init; }
+
+    /// <summary>
+    /// 切块来源：auto/manual/dsl（对齐 <c>AiKnowledgeChunk.SourceKind*</c>）；
+    /// 由门面按生效配置补写，策略内部保持为空。
+    /// </summary>
+    public string? SourceKind { get; init; }
+
+    /// <summary>产出本块的切块管线版本主键；自动切块为空。</summary>
+    public long? PipelineVersionId { get; init; }
 }

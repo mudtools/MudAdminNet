@@ -377,6 +377,42 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 重复执行全量重建应产出一致结果()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedDocumentAsync(VisibleKnowledgeId, 200, "甲.txt", "C-200", AiKnowledgeDocumentStatus.Ready,
+            AiKnowledgeVectorSyncStatus.Synced, BaseTime);
+        var mediator = Substitute.For<IMediator>();
+        ValueTaskStub.ReturnsFor(
+            () => mediator.Send(Arg.Any<BatchReprocessAiKnowledgeDocumentsCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                var command = call.Arg<BatchReprocessAiKnowledgeDocumentsCommand>();
+                return ValueTask.FromResult(new AiKnowledgeBatchResultVo(command.DocumentIds.Count, []));
+            });
+        var handler = new RebuildAllAiKnowledgeIndexesCommandHandler(_fsql, mediator,
+            Guard([VisibleKnowledgeId]), TimeProvider.System);
+
+        var first = await handler.Handle(new RebuildAllAiKnowledgeIndexesCommand(), CancellationToken.None);
+        var firstDispatched = DispatchedDocumentIds(mediator);
+        mediator.ClearReceivedCalls();
+
+        var second = await handler.Handle(new RebuildAllAiKnowledgeIndexesCommand(), CancellationToken.None);
+        var secondDispatched = DispatchedDocumentIds(mediator);
+
+        Assert.Equal(1, first.Succeeded);
+        Assert.Equal(first.Succeeded, second.Succeeded);
+        Assert.Empty(second.Failures);
+        Assert.Equal(firstDispatched, secondDispatched);
+    }
+
+    private static long[] DispatchedDocumentIds(IMediator mediator) => mediator.ReceivedCalls()
+        .Select(call => call.GetArguments().FirstOrDefault())
+        .OfType<BatchReprocessAiKnowledgeDocumentsCommand>()
+        .SelectMany(command => command.DocumentIds)
+        .ToArray();
+
+    [Fact]
     public async Task 全量重建无可见文档时不应派发任何命令()
     {
         await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");

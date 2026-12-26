@@ -174,7 +174,8 @@ public sealed class IndexLeaseCoordinatorTests
     }
 
     private IndexLeaseCoordinator CreateCoordinator()
-        => new(_documentStore, _store, _mediator, NullLogger<IndexLeaseCoordinator>.Instance);
+        => new(_documentStore, _store, Substitute.For<IAiKnowledgeChunkPipelineStore>(), _mediator,
+            NullLogger<IndexLeaseCoordinator>.Instance);
 
     private static AiKnowledgeIndexChunk[] SampleChunks() =>
         [new AiKnowledgeIndexChunk(1, "内容", 2, new ReadOnlyMemory<float>(new float[] { 1, 0 }))];

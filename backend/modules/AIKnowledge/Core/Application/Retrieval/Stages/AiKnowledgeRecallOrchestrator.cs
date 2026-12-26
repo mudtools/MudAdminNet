@@ -23,6 +23,8 @@ public sealed class AiKnowledgeRecallOrchestrator(
         var keywordEnabled = rag.HybridSearchEnabled && plan.KeywordKnowledgeIds.Count > 0;
         var vectorDebugScores = new Dictionary<long, double>();
         var termDebugScores = new Dictionary<long, double>();
+        var keywordTsim = new Dictionary<long, double>();
+        var keywordIdf = new Dictionary<long, IReadOnlyList<AiKeywordTermScore>>();
 
         async Task RecallKeywordsAsync(int limit, string channelPrefix = "")
         {
@@ -30,12 +32,20 @@ public sealed class AiKnowledgeRecallOrchestrator(
             {
                 return;
             }
-            var matches = await recallService.RecallByKeywordAsync(plan.KeywordKnowledgeIds, plan.Request.Question,
+            var result = await recallService.RecallByKeywordAsync(plan.KeywordKnowledgeIds, plan.Request.Question,
                 trace, timeoutToken, plan.AllowedDocumentIds, limit, channelPrefix);
-            if (matches.Count > 0)
+            if (result.Matches.Count > 0)
             {
-                AiKnowledgeMetrics.KeywordRecallCount.Add(matches.Count);
-                keywordMatches.AddRange(matches);
+                AiKnowledgeMetrics.KeywordRecallCount.Add(result.Matches.Count);
+                keywordMatches.AddRange(result.Matches);
+            }
+            foreach (var pair in result.KeywordTsim)
+            {
+                keywordTsim[pair.Key] = pair.Value;
+            }
+            foreach (var pair in result.KeywordIdf)
+            {
+                keywordIdf[pair.Key] = pair.Value;
             }
         }
 
@@ -103,6 +113,7 @@ public sealed class AiKnowledgeRecallOrchestrator(
             termDebugScores[match.ChunkId] = Math.Max(
                 termDebugScores.GetValueOrDefault(match.ChunkId), match.Score);
         }
-        return new RecallOutcome(rankings, keywordMatches, vectorDebugScores, termDebugScores);
+        return new RecallOutcome(rankings, keywordMatches, vectorDebugScores, termDebugScores,
+            keywordTsim.Count > 0 ? keywordTsim : null, keywordIdf.Count > 0 ? keywordIdf : null);
     }
 }

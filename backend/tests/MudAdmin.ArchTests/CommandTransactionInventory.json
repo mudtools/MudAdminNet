@@ -992,6 +992,12 @@
       "Reason": "\u9010\u6761 Send \u590D\u7528\u5355\u6587\u6863\u91CD\u8DD1\uFF0C\u5355\u6761\u5931\u8D25\u7559\u75D5\u4E0D\u5F71\u54CD\u6574\u6279\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.BindAiKnowledgeChunkPipelineCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "数据库写命令，走默认事务"
+    },
+    {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CancelAiKnowledgeIndexCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",
@@ -1038,6 +1044,12 @@
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
       "Reason": "\u8DE8\u5E93\u5206\u7EC4\u9010\u7EC4\u91CD\u8DD1\uFF0C\u6574\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CreateAiKnowledgeChunkPipelineCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "数据库写命令，走默认事务"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeCommand",
@@ -1128,6 +1140,12 @@
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "PerItemTransaction",
       "Reason": "\u9010\u7EC4\u63D0\u4EA4\u91CD\u5EFA\u7ED3\u679C\uFF0C\u5355\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ReplaceAiKnowledgeDocumentManualBoundariesCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "数据库写命令，走默认事务"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ReprocessAiKnowledgeDocumentCommand",

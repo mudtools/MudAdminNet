@@ -60,6 +60,21 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>降级链 JSON 长度上限（层数 × 标识长度 + 分隔符）</summary>
     public const int MaxFallbackChainJsonLength = 300;
 
+    /// <summary>分词资产标识列宽（文件名或绝对路径，留足余量）</summary>
+    public const int MaxTokenizerAssetIdLength = 255;
+
+    /// <summary>Embedding 输入窗口未配置时的 provider 约定默认值（对齐主流 OpenAI 兼容端点）</summary>
+    public const int DefaultEmbeddingMaxTokens = 8_192;
+
+    /// <summary>Embedding 输入窗口取值上界（防止误填天文数字触发无意义裁剪）</summary>
+    public const int MaxEmbeddingMaxTokens = 1_000_000;
+
+    /// <summary>Embedding 单批条数下界（必须至少 1 条）</summary>
+    public const int MinEmbeddingBatchSize = 1;
+
+    /// <summary>Embedding 单批条数上界（供应商批量限制普遍在 64~256）</summary>
+    public const int MaxEmbeddingBatchSize = 256;
+
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
     /// <summary>主键（应用侧雪花）</summary>
@@ -123,6 +138,18 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
     /// <summary>Embedding 输出维度（可空；Embedding 模型必须为正整数）</summary>
     public int? Dimension { get; set; }
 
+    /// <summary>
+    /// 分词资产标识（仅 Embedding）：外部词表根目录（Ai:Rag:TokenizerAssetDirectory）下的
+    /// <c>.tiktoken</c>/<c>.model</c>/<c>tokenizer.json</c> 文件名或绝对路径；空表示只用内置编码。
+    /// </summary>
+    public string? TokenizerAssetId { get; set; }
+
+    /// <summary>Embedding 输入窗口 token 上限（仅 Embedding；空时按 provider 约定解析）</summary>
+    public int? MaxTokens { get; set; }
+
+    /// <summary>Embedding 单批最大条数（仅 Embedding；空时用全局 <c>Ai:Rag:EmbeddingBatchSize</c>）</summary>
+    public int? BatchSize { get; set; }
+
     /// <summary>推理档位（可空；none/low/medium/high/extra_high，仅 Chat 可配置）</summary>
     public string? ReasoningEffort { get; set; }
 
@@ -177,7 +204,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         double? temperature = null, double? topP = null, int? maxOutputTokens = null, int? dimension = null,
         string? reasoningEffort = null, string? reasoningOutput = null,
         int? contextWindowTokens = null,
-        string? supportsStructuredOutput = null, string? supportsReasoning = null)
+        string? supportsStructuredOutput = null, string? supportsReasoning = null,
+        string? tokenizerAssetId = null, int? maxTokens = null, int? batchSize = null)
     {
         ValidateModelKey(modelKey);
         ValidateEndpoint(baseUrl, modelName);
@@ -189,6 +217,7 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         {
             throw new DomainException("仅 Chat 模型可配置降级链");
         }
+        ValidateEmbeddingResourceConfiguration(type, tokenizerAssetId, maxTokens, batchSize);
         var tools = NormalizeCapabilityFlag(supportsTools, type == ChatModelType ? SystemConstants.Yes : SystemConstants.No);
         var vision = NormalizeCapabilityFlag(supportsVision, SystemConstants.No);
         var structured = NormalizeCapabilityFlag(supportsStructuredOutput, SystemConstants.No);
@@ -219,6 +248,9 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
             TopP = topP,
             MaxOutputTokens = maxOutputTokens,
             Dimension = dimension,
+            TokenizerAssetId = type == EmbeddingModelType ? TrimToNull(tokenizerAssetId) : null,
+            MaxTokens = type == EmbeddingModelType ? ResolveMaxTokens(maxTokens) : null,
+            BatchSize = type == EmbeddingModelType ? ClampBatchSize(batchSize) : null,
             ReasoningEffort = effort,
             ReasoningOutput = output,
             Status = NormalizeStatus(status),
@@ -241,7 +273,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         string? supportsVision = null, string? modelType = null, double? temperature = null, double? topP = null,
         int? maxOutputTokens = null, int? dimension = null, string? reasoningEffort = null,
         string? reasoningOutput = null, int? contextWindowTokens = null,
-        string? supportsStructuredOutput = null, string? supportsReasoning = null)
+        string? supportsStructuredOutput = null, string? supportsReasoning = null,
+        string? tokenizerAssetId = null, int? maxTokens = null, int? batchSize = null)
     {
         var nextBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? BaseUrl : baseUrl.Trim();
         var nextModelName = string.IsNullOrWhiteSpace(modelName) ? ModelName : modelName.Trim();
@@ -272,6 +305,8 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         var nextTopP = nextType == ChatModelType ? topP : null;
         var nextMaxOutputTokens = nextType == ChatModelType ? maxOutputTokens : null;
         var nextDimension = dimension ?? (nextType == EmbeddingModelType ? Dimension : null);
+        ValidateEmbeddingResourceConfiguration(nextType, tokenizerAssetId ?? TokenizerAssetId, maxTokens,
+            batchSize);
         var nextEffort = nextType == ChatModelType ? NormalizeReasoningEffort(reasoningEffort) : null;
         var nextOutput = nextType == ChatModelType ? NormalizeReasoningOutput(reasoningOutput) : null;
         ValidateConfiguration(nextType, nextTools, nextVision, nextStructured, nextReasoningEnabled,
@@ -288,6 +323,19 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
         TopP = nextTopP;
         MaxOutputTokens = nextMaxOutputTokens;
         Dimension = nextDimension;
+        // PUT 语义：三个新增可选字段 null = 保持原值；显式空串 / 0 / 负数 = 清除。
+        if (nextType != EmbeddingModelType || tokenizerAssetId is not null)
+        {
+            TokenizerAssetId = nextType == EmbeddingModelType ? TrimToNull(tokenizerAssetId) : null;
+        }
+        if (nextType != EmbeddingModelType || maxTokens.HasValue)
+        {
+            MaxTokens = nextType == EmbeddingModelType ? ResolveMaxTokens(maxTokens) : null;
+        }
+        if (nextType != EmbeddingModelType || batchSize.HasValue)
+        {
+            BatchSize = nextType == EmbeddingModelType ? ClampBatchSize(batchSize) : null;
+        }
         ReasoningEffort = nextEffort;
         ReasoningOutput = nextOutput;
         FallbackChainJson = nextFallback;
@@ -574,6 +622,42 @@ public partial class SysAiModel : LogicalDeleteEntity, IAggregateRoot
 
     private static int ClampCallLimit(int? value)
         => Math.Clamp(value ?? 0, 0, MaxDailyCallLimit);
+
+    /// <summary>
+    /// Embedding 资源位校验：分词资产/窗口/批量仅 Embedding 可配，且取值必须在护栏内。
+    /// </summary>
+    private static void ValidateEmbeddingResourceConfiguration(string modelType, string? tokenizerAssetId,
+        int? maxTokens, int? batchSize)
+    {
+        if (!string.IsNullOrWhiteSpace(tokenizerAssetId))
+        {
+            if (modelType != EmbeddingModelType)
+            {
+                throw new DomainException("仅 Embedding 模型可配置分词资产");
+            }
+            if (tokenizerAssetId.Trim().Length > MaxTokenizerAssetIdLength)
+            {
+                throw new DomainException($"分词资产标识不能超过 {MaxTokenizerAssetIdLength} 个字符");
+            }
+        }
+        if (maxTokens.HasValue && maxTokens.Value is <= 0 or > MaxEmbeddingMaxTokens)
+        {
+            throw new DomainException($"Embedding 输入窗口必须大于 0 且不超过 {MaxEmbeddingMaxTokens}");
+        }
+        if (batchSize.HasValue && batchSize.Value is < MinEmbeddingBatchSize or > MaxEmbeddingBatchSize)
+        {
+            throw new DomainException(
+                $"Embedding 单批条数必须在 {MinEmbeddingBatchSize} 到 {MaxEmbeddingBatchSize} 之间");
+        }
+    }
+
+    /// <summary>Embedding 窗口落库值：未配置保持 null，运行时按 provider 约定解析。</summary>
+    private static int? ResolveMaxTokens(int? value)
+        => value is > 0 ? Math.Clamp(value.Value, 1, MaxEmbeddingMaxTokens) : null;
+
+    /// <summary>Embedding 批量落库值：未配置保持 null，运行时回退全局批量。</summary>
+    private static int? ClampBatchSize(int? value)
+        => value.HasValue ? Math.Clamp(value.Value, MinEmbeddingBatchSize, MaxEmbeddingBatchSize) : null;
 
     private static int ClampTokenLimit(int? value)
         => Math.Clamp(value ?? 0, 0, MaxDailyTokenLimit);

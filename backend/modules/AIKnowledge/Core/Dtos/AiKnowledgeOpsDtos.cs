@@ -41,6 +41,12 @@ public sealed class AiKnowledgeOpsDocumentVo
     /// <summary>解析档位：Basic / Enhanced / Vision / Default。</summary>
     public string OcrMode { get; set; } = AiKnowledgeOcrMode.Default;
 
+    /// <summary>用户请求的外部解析档（local/mineru/docling）；与生效值不同即发生降级。</summary>
+    public string RequestedParseProfile { get; set; } = "";
+
+    /// <summary>实际生效的外部解析档（local/mineru/docling）；外部档回落时为 local。</summary>
+    public string ParseProfile { get; set; } = "";
+
     /// <summary>OCR 文本平均置信度（按字符加权，0~1）；未启用 OCR 或无法统计时为 <c>null</c>。</summary>
     public double? OcrAverageConfidence { get; set; }
 
@@ -142,7 +148,13 @@ public sealed record AiKnowledgeOpsStatusVo(
     bool ClaimFilterEnabled,
     /// <summary>可见范围内最近一次全量重建时间（UTC）；从未重建过为 null。</summary>
     DateTime? LastFullRebuildAt,
-    bool RestartRequired);
+    bool RestartRequired,
+    /// <summary>代表性集合的向量维度（可见范围内已发布目标的最大维度）。</summary>
+    int VectorDimension,
+    /// <summary>实际索引类型：hnsw / exact / scan / n/a（适配器未实现诊断端口）。</summary>
+    string VectorIndexType,
+    /// <summary>未使用近似索引的原因；已用近似索引时为 <c>null</c>。</summary>
+    string? HnswSkippedReason);
 
 /// <summary>召回测试库选择器项：可见性已按 ReadBit 收窄，附就绪数与停用标记。</summary>
 public sealed record AiKnowledgePreviewTargetVo(

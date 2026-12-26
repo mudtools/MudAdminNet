@@ -50,6 +50,27 @@ public interface IAiVectorStoreResolver
     Task<IVectorStore> ResolveAsync(AiVectorTargetSnapshot target, CancellationToken ct = default);
 }
 
+/// <summary>
+/// 向量索引形态快照：实际生效的索引类型与跳过原因。用于治理端发现「维度超限导致精确扫描」这类静默性能退化。
+/// </summary>
+/// <param name="Collection">集合名（对应一个知识库的向量表）。</param>
+/// <param name="Dimension">该集合的向量维度。</param>
+/// <param name="IndexType">实际索引类型：<c>hnsw</c> / <c>exact</c>（无索引，精确扫描）/ <c>scan</c>（内置库流式扫描）/ <c>n/a</c>。</param>
+/// <param name="SkippedReason">未使用近似索引的原因；已用近似索引时为 <c>null</c>。</param>
+public sealed record AiVectorIndexInfo(
+    string Collection,
+    int Dimension,
+    string IndexType,
+    string? SkippedReason);
+
+/// <summary>
+/// 可选端口：报告某集合实际建立的向量索引形态。未实现时治理端按配置推断，不虚构运行期状态。
+/// </summary>
+public interface IVectorIndexInspector
+{
+    Task<AiVectorIndexInfo> DescribeAsync(string collection, int dimension, CancellationToken ct = default);
+}
+
 /// <summary>可插拔向量存储；当前仅内置，外部适配器交付前不得静默回退。</summary>
 public interface IVectorStore
 {

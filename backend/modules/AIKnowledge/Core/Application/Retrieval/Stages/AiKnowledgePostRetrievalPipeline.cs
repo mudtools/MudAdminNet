@@ -48,13 +48,14 @@ public sealed partial class AiKnowledgePostRetrievalPipeline(
                         await readStore.ListDocumentMetadataAsync(rankFeatureKnowledgeIds,
                             candidates.Select(a => a.Row.DocumentId).Distinct().ToArray(), timeoutToken));
                 var before = candidates.Length;
+                var tsimCount = run.Recall.KeywordTsim?.Count ?? 0;
                 candidates = RankFeature.Boost(candidates.Select(a => (a.Row, a.Score)).ToArray(),
-                        tagScores, rag.RankFeature)
+                        tagScores, rag.RankFeature, run.Recall.KeywordTsim)
                     .Select(a => new CitationCandidate(a.Row, a.Score))
                     .ToArray();
-                trace.AddStage("rank_feature", before, candidates.Length, importantFields.Count == 0
-                    ? "无重要标签声明，仅块重要度加权"
-                    : "标签相似度与块重要度加权");
+                trace.AddStage("rank_feature", before, candidates.Length,
+                    $"标签相似度、块重要度" + (tsimCount > 0 ? $"与关键词 IDF（{tsimCount} 条）" : string.Empty)
+                    + "加权");
             }
             catch (OperationCanceledException) when (timeoutToken.IsCancellationRequested)
             {

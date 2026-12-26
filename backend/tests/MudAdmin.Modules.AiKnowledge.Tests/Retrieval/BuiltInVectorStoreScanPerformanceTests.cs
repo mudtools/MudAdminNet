@@ -18,7 +18,7 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 内置向量库全量扫描性能基线（FR-KB-09 / BUG-07）：10 万分段、TopK=5 的余弦扫描 P95 不得高于基线。
+/// 内置向量库全量扫描性能基线：10 万分段、TopK=5 的余弦扫描 P95 不得高于基线。
 /// <para>
 /// 默认跳过：仅当 <c>MUDADMIN_PERF_EVAL=1</c> 时运行（播种 10 万行有秒级开销），Nightly/发布前手工触发。
 /// PgVector 3072 维 exact 扫描需要真实 Postgres，按「不接入 CI 外部服务」原则只留接口位，不在本用例执行。

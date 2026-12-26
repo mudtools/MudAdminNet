@@ -1,12 +1,15 @@
+using System.Text.Json;
+
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 
@@ -118,14 +121,118 @@ public sealed class IndexChunkBuilderTests
         Assert.Equal("正文二", texts[1]);
     }
 
-    private static IndexChunkBuilder CreateBuilder(string provider, int builtInMaxChunks = 0,
-        int oneChunkSoftLimit = 0)
+    [Fact]
+    public void 构建索引分段应写入嵌入输入快照并在缺上下文时为空()
+    {
+        var builder = CreateBuilder(AiVectorStoreOptions.BuiltIn);
+        var chunks = new[]
+        {
+            new TextChunk { Text = "正文", ChunkIndex = 0, Keywords = "关键词" },
+            // 占位块与 RegionSemanticApplier 同口径：正文空、关键词来自区域语义描述。
+            new TextChunk
+            {
+                Text = "",
+                ChunkIndex = 1,
+                Keywords = "架构图关键词",
+                SemanticDescription = "架构图描述"
+            }
+        };
+        var enhancement = new AiKnowledgeChunkEnhanceResult(
+        [
+            new AiKnowledgeChunkEnhancement(null, null, "摘要"),
+            new AiKnowledgeChunkEnhancement("区域词", null, "区域摘要")
+        ]);
+        var vectors = new[]
+        {
+            new ReadOnlyMemory<float>(new float[] { 1, 0 }),
+            new ReadOnlyMemory<float>(new float[] { 0, 1 })
+        };
+
+        var withoutContext = builder.BuildIndexChunks(chunks, enhancement, vectors);
+        Assert.All(withoutContext, chunk => Assert.Null(chunk.EmbeddingInputJson));
+
+        var context = new AiKnowledgeEmbeddingInputContext("文档标题", 0.25, "bpe-asset", ModelKey, 3);
+        var withContext = builder.BuildIndexChunks(chunks, enhancement, vectors, context);
+
+        var input = JsonSerializer.Deserialize<AiKnowledgeEmbeddingInput>(
+            withContext[0].EmbeddingInputJson!, JsonDefaults.Storage);
+        Assert.NotNull(input);
+        Assert.Equal("文档标题", input!.Title);
+        Assert.Equal(0.25, input.TitleWeight);
+        Assert.Equal("bpe-asset", input.TokenizerAssetId);
+        Assert.Equal(ModelKey, input.EmbeddingModelKey);
+        Assert.Equal(3, input.Dimension);
+        // 与向量文本同口径：摘要存在时前置；占位块按「摘要 + 区域关键词」拼接。
+        Assert.Equal(["摘要", "正文"], input.Fields);
+        var placeholder = JsonSerializer.Deserialize<AiKnowledgeEmbeddingInput>(
+            withContext[1].EmbeddingInputJson!, JsonDefaults.Storage);
+        Assert.NotNull(placeholder);
+        Assert.Equal(["区域摘要", "架构图关键词"], placeholder!.Fields);
+    }
+
+    [Fact]
+    public void token计数降级应写入索引诊断注记()
     {
         var rag = new AiRagOptions
         {
             ChunkTargetChars = 100,
             ChunkOverlapChars = 10,
-            ChunkTokenizerModel = "o200k_base",
+            ChunkTokenizerModel = "unknown-embedding-model"
+        };
+        var builder = new IndexChunkBuilder(new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            new EmbeddingTokenCounter(), NullLogger<IndexChunkBuilder>.Instance);
+        var chunks = new[] { new TextChunk { Text = "正文", ChunkIndex = 0 } };
+        var notes = new List<string>();
+
+        builder.BuildIndexChunks(chunks, null,
+            [new ReadOnlyMemory<float>(new float[] { 1, 0 })], null, notes);
+
+        var note = Assert.Single(notes);
+        Assert.StartsWith("tokenizer_fallback=", note);
+        Assert.Contains("tokenizer_mode=fallback", note);
+    }
+
+    [Fact]
+    public void 块级token计数应按模型卡口径并在降级时留痕()
+    {
+        var chunks = new[] { new TextChunk { Text = "中文正文", ChunkIndex = 0 } };
+        var vectors = new[] { new ReadOnlyMemory<float>(new float[] { 1, 0 }) };
+
+        // 无模型上下文：沿用库级分词模型（真实编码），不产生降级注记。
+        var defaultNotes = new List<string>();
+        var defaultChunk = CreateBuilder(AiVectorStoreOptions.BuiltIn, tokenizerModel: "gpt-4")
+            .BuildIndexChunks(chunks, null, vectors, null, defaultNotes);
+        Assert.Empty(defaultNotes);
+        Assert.Equal(TokenCounter.Count("gpt-4", "中文正文"), defaultChunk[0].TokenCount);
+
+        // 模型卡声明的编码器不可用：按启发式估算并显式留痕。
+        var heuristicNotes = new List<string>();
+        var heuristicChunk = CreateBuilder(AiVectorStoreOptions.BuiltIn, tokenizerModel: "gpt-4")
+            .BuildIndexChunks(chunks, null, vectors,
+                new AiKnowledgeEmbeddingInputContext("文档标题", 0, null, "unknown-embedding-model", 3),
+                heuristicNotes);
+        Assert.Contains(heuristicNotes, note => note.Contains("tokenizer_mode=fallback"));
+        Assert.Equal(TokenCounter.Heuristic("中文正文"), heuristicChunk[0].TokenCount);
+
+        // 模型卡声明词表资产但加载失败：即便回落到内置真实编码，也按资产缺失告警。
+        var assetNotes = new List<string>();
+        var assetChunk = CreateBuilder(AiVectorStoreOptions.BuiltIn, tokenizerModel: "gpt-4")
+            .BuildIndexChunks(chunks, null, vectors,
+                new AiKnowledgeEmbeddingInputContext("文档标题", 0, "missing.tiktoken", "gpt-4", 3),
+                assetNotes);
+        Assert.Contains(assetNotes, note => note.Contains("tokenizer_mode=asset_missing"));
+        Assert.Equal(TokenCounter.Count("gpt-4", "中文正文"), assetChunk[0].TokenCount);
+    }
+
+    private static IndexChunkBuilder CreateBuilder(string provider, int builtInMaxChunks = 0,
+        int oneChunkSoftLimit = 0, string tokenizerModel = "o200k_base")
+    {
+        var rag = new AiRagOptions
+        {
+            ChunkTargetChars = 100,
+            ChunkOverlapChars = 10,
+            ChunkTokenizerModel = tokenizerModel,
             OneChunkSoftLimit = oneChunkSoftLimit
         };
         return new IndexChunkBuilder(new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
@@ -134,6 +241,7 @@ public sealed class IndexChunkBuilderTests
                 Provider = provider,
                 BuiltInMaxChunks = builtInMaxChunks
             }),
+            new EmbeddingTokenCounter(),
             NullLogger<IndexChunkBuilder>.Instance);
     }
 }

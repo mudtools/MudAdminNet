@@ -13,6 +13,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Compile;
@@ -45,6 +46,13 @@ public static class AiKnowledgeModule
 
         services.AddValidatorsFromAssembly(Assembly);
         services.Configure<AiRagOptions>(configuration.GetSection("Ai:Rag"));
+        // token 计数唯一事实源在启动期绑定外部词表资产目录；未配置即只用内置编码。
+        var ragSection = configuration.GetSection("Ai:Rag");
+        if (ragSection.Get<AiRagOptions>() is { } configuredRag)
+        {
+            TokenCounter.Configure(configuredRag.TokenizerAssetDirectory);
+        }
+        services.AddSingleton<IEmbeddingTokenCounter, EmbeddingTokenCounter>();
         services.AddOptions<AiVectorStoreOptions>()
             .Bind(configuration.GetSection("Ai:VectorStore"))
             .Validate(value => value.GetValidationError() is null, "Ai:VectorStore 配置无效，请检查 Provider、集合前缀与外部连接配置")
@@ -102,6 +110,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IAiKnowledgeCompileStore, AiKnowledgeCompileStore>();
         services.AddScoped<IAiKnowledgeGraphQueryStore, AiKnowledgeGraphQueryStore>();
         services.AddScoped<IAiKnowledgeProbeStore, AiKnowledgeProbeStore>();
+        services.AddScoped<IAiKnowledgeChunkPipelineStore, AiKnowledgeChunkPipelineStore>();
         services.AddScoped<StructureTreeBuilder>();
         services.AddScoped<PageIndexBuilder>();
         services.AddScoped<WikiSummarizer>();
@@ -130,6 +139,8 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeProofreadOutboxSynchronizer>();
         services.AddScoped<IAiKnowledgeRetrievalReadStore, AiKnowledgeRetrievalReadStore>();
         services.AddScoped<IAiKnowledgeKeywordSearch, AiKnowledgeKeywordSearchReader>();
+        services.AddSingleton<AiKeywordQueryNormalizer>();
+        services.AddSingleton<IAiKeywordScorer, AiKeywordScorer>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, SqliteFtsKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, PostgresTrigramKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, LikeKeywordSearchDialect>();

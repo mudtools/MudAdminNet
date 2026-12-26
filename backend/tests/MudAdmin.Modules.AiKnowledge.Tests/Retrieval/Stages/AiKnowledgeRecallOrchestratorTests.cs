@@ -142,6 +142,52 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         Assert.Equal(512, trace.Build().CoarseTopK);
     }
 
+    [Fact]
+    public async Task 关键词IDF应进入召回结果与追踪()
+    {
+        var options = new AiRagOptions { HybridSearchEnabled = true };
+        var plan = CreatePlan(options);
+        var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
+        keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+                Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
+                Arg.Any<CancellationToken>())
+            .Returns([new AiKnowledgeKeywordChunk(300, KnowledgeId, DocumentId, "问题说明")]);
+        keywordSearch.GetTermStatisticsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+                Arg.Any<IReadOnlyCollection<long>?>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKeywordTermStatistics(4,
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["问题"] = 1 }));
+        var orchestrator = CreateOrchestrator(options, keywordSearch);
+        var trace = new RetrievalTraceCollector();
+
+        var outcome = await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
+
+        Assert.NotNull(outcome.KeywordTsim);
+        Assert.True(outcome.KeywordTsim!.ContainsKey(300));
+        Assert.InRange(outcome.KeywordTsim[300], 0d, 1d);
+        Assert.NotNull(outcome.KeywordIdf);
+        Assert.Contains(trace.Build().Stages, stage => stage.Stage == "keyword_idf");
+    }
+
+    [Fact]
+    public async Task 关闭词项打分时不应产出tsim阶段()
+    {
+        var options = new AiRagOptions { HybridSearchEnabled = true };
+        options.KeywordScoring.Enabled = false;
+        var plan = CreatePlan(options);
+        var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
+        keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
+                Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
+                Arg.Any<CancellationToken>())
+            .Returns([new AiKnowledgeKeywordChunk(300, KnowledgeId, DocumentId, "问题说明")]);
+        var orchestrator = CreateOrchestrator(options, keywordSearch);
+        var trace = new RetrievalTraceCollector();
+
+        var outcome = await orchestrator.ExecuteAsync(plan, Embedding(), trace, CancellationToken.None);
+
+        Assert.Null(outcome.KeywordTsim);
+        Assert.DoesNotContain(trace.Build().Stages, stage => stage.Stage == "keyword_idf");
+    }
+
     private static AiKnowledgeRecallOrchestrator CreateOrchestrator(AiRagOptions options,
         IAiKnowledgeKeywordSearch? keywordSearch = null, IVectorStore? store = null)
     {
@@ -150,6 +196,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(store ?? Substitute.For<IVectorStore>());
         var service = new AiKnowledgeRecallService(search, resolver, Options.Create(options),
+            new AiKeywordScorer(Options.Create(options)), new AiKeywordQueryNormalizer(Options.Create(options)),
             NullLogger<AiKnowledgeRecallService>.Instance);
         return new AiKnowledgeRecallOrchestrator(service, Options.Create(options));
     }

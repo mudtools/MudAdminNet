@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -348,7 +349,7 @@ public sealed class PgVectorVectorStoreTests
         {
             Provider = AiVectorStoreOptions.PgVector,
             PgVectorConnectionString = connectionString ?? OfflineConnectionString
-        }), Options.Create(new AiRagOptions()));
+        }), Options.Create(new AiRagOptions()), NullLogger<PgVectorVectorStore>.Instance);
 
     private static AiVectorRecord Record(string id, long knowledgeId, long documentId,
         long chunkId, int generation, float[] vector)

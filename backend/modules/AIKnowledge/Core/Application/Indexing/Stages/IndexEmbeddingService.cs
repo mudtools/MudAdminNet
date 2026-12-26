@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -19,6 +20,7 @@ public sealed partial class IndexEmbeddingService(
     IEmbeddingClient embeddingClient,
     IAiModelCatalog modelCatalog,
     IEnumerable<IEmbeddingCache> embeddingCaches,
+    IEmbeddingTokenCounter tokenCounter,
     IOptions<AiRagOptions> ragOptions,
     ILogger<IndexEmbeddingService> logger)
 {
@@ -113,7 +115,23 @@ public sealed partial class IndexEmbeddingService(
         return fileNameVector;
     }
 
-    private const int MinShrinkChars = 1;
+    /// <summary>超窗裁剪比例阶梯：整窗 → 3/4 → 1/2 → 1/4 → 1/8，逐级收敛而不是对半硬切。</summary>
+    private static readonly double[] WindowLadder = [1d, 0.75d, 0.5d, 0.25d, 0.125d];
+
+    /// <summary>裁剪地板：即使窗口很小也保留至少 64 token，避免单块被切成无意义碎片。</summary>
+    private const int MinWindowTokens = 64;
+
+    /// <summary>单批条数下限（与 SysAiModel.MinEmbeddingBatchSize 同口径）。</summary>
+    private const int MinBatchSize = 1;
+
+    /// <summary>单批条数上限（与 SysAiModel.MaxEmbeddingBatchSize 同口径）。</summary>
+    private const int MaxBatchSize = 256;
+
+    /// <summary>模型卡未配置输入窗口时的 provider 约定默认值（对齐主流 OpenAI 兼容端点）。</summary>
+    private const int DefaultWindowTokens = 8_192;
+
+    /// <summary>ada/cl100k/text-embedding-3 系列约定的输入窗口。</summary>
+    private const int OpenAiWindowTokens = 8_191;
 
     public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
         string modelKey, string[] texts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
@@ -209,7 +227,7 @@ public sealed partial class IndexEmbeddingService(
                 Log.EmbeddingBatchRejectedByWindow(logger, modelKey, batch.Length);
                 foreach (var index in batchIndexes)
                 {
-                    var (vector, note) = await EmbedSingleWithShrinkAsync(model, modelKey, texts[index], usage, ct);
+                    var (vector, note) = await EmbedSingleWithLadderAsync(model, modelKey, texts[index], usage, ct);
                     vectors[index] = vector;
                     if (note is not null)
                     {
@@ -261,15 +279,23 @@ public sealed partial class IndexEmbeddingService(
            && budgetStopwatch.Elapsed >= budget.Value.MaxDuration;
 
     /// <summary>
-    /// 单条嵌入并在超窗时逐级减半重发；收缩到下限仍超窗则置空该块并注记，不牵连整篇文档。
+    /// 单条嵌入并按比例阶梯裁剪重发：1 → 0.75 → 0.5 → 0.25 → 0.125（地板 64 token），
+    /// 每档都从原文重新裁剪而不是在上次结果上继续切，避免误差累积；全部档位失败才置空该块。
     /// </summary>
-    private async Task<(ReadOnlyMemory<float> Vector, string? Note)> EmbedSingleWithShrinkAsync(
+    private async Task<(ReadOnlyMemory<float> Vector, string? Note)> EmbedSingleWithLadderAsync(
         AiModelCatalogItem model, string modelKey, string text, AiUsageContext? usage, CancellationToken ct)
     {
-        var candidate = text;
-        var shrunk = false;
-        while (true)
+        var window = ResolveEmbeddingWindow(model);
+        var floor = Math.Clamp(MinWindowTokens, 1, Math.Max(1, window));
+        for (var step = 0; step < WindowLadder.Length; step++)
         {
+            var target = Math.Max(floor, (int)Math.Floor(window * WindowLadder[step]));
+            // 比例取整可能让最后一档与上一档同值，去掉重复档位
+            if (step > 0 && target >= (int)Math.Floor(window * WindowLadder[step - 1]))
+            {
+                continue;
+            }
+            var candidate = TokenCounter.TruncateToTokenBudget(modelKey, model.TokenizerAssetId, text, target);
             AiEmbeddingResult embedded;
             try
             {
@@ -279,30 +305,69 @@ public sealed partial class IndexEmbeddingService(
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (EmbeddingFailureClassifier.IsInputTooLong(ex))
             {
-                if (!EmbeddingFailureClassifier.IsInputTooLong(ex))
-                {
-                    throw;
-                }
-                if (candidate.Length <= MinShrinkChars)
-                {
-                    Log.EmbeddingChunkDegraded(logger, modelKey);
-                    return (ReadOnlyMemory<float>.Empty, "文本超出模型窗口且收缩到下限仍不可嵌入，已置空该块向量");
-                }
-                candidate = ShrinkHead(candidate);
-                shrunk = true;
+                Log.EmbeddingLadderRetry(logger, modelKey, step + 1, target);
                 continue;
             }
 
             ValidateEmbedded(embedded, model, 1);
+            var shrunk = candidate.Length < text.Length;
             if (!shrunk)
             {
                 return (embedded.Vectors[0], null);
             }
-            Log.EmbeddingChunkShrunk(logger, modelKey, candidate.Length);
-            return (embedded.Vectors[0], $"文本超出模型窗口，已截断为 {candidate.Length} 字后完成嵌入");
+            if (step > 0)
+            {
+                AiKnowledgeMetrics.OnEmbeddingWindowShrink();
+            }
+            var count = tokenCounter.Count(modelKey, model.TokenizerAssetId, candidate);
+            TrackTokenizerMode(count);
+            Log.EmbeddingChunkShrunk(logger, modelKey, window, step + 1, count.Tokens);
+            return (embedded.Vectors[0],
+                $"文本超出模型窗口，按阶梯第 {step + 1} 档裁剪为 {count.Tokens} token" +
+                $"（窗口 {window}，tokenizer_mode={count.FallbackLabel}）后完成嵌入");
         }
+
+        Log.EmbeddingChunkDegraded(logger, modelKey, window);
+        return (ReadOnlyMemory<float>.Empty,
+            $"文本超出模型窗口且逐档裁剪到地板 {floor} token 仍不可嵌入，已置空该块向量");
+    }
+
+    /// <summary>
+    /// 输入窗口：模型卡显式配置优先；未配置时按 provider 约定解析（ada/cl100k/text-embedding-3 为 8191，其余默认 8192）。
+    /// </summary>
+    public static int ResolveEmbeddingWindow(AiModelCatalogItem model)
+    {
+        if (model.MaxTokens is > 0)
+        {
+            return model.MaxTokens.Value;
+        }
+        var key = model.ModelKey ?? string.Empty;
+        return key.Contains("ada", StringComparison.OrdinalIgnoreCase)
+               || key.Contains("cl100k", StringComparison.OrdinalIgnoreCase)
+               || key.Contains("embedding-3", StringComparison.OrdinalIgnoreCase)
+            ? OpenAiWindowTokens
+            : DefaultWindowTokens;
+    }
+
+    /// <summary>单批条数：模型卡可覆盖全局配置，两者统一钳到实体允许区间（与 SysAiModel 同口径）。</summary>
+    public static int ResolveBatchSize(AiModelCatalogItem model, int configuredBatchSize)
+        => model.BatchSize is > 0
+            ? Math.Clamp(model.BatchSize.Value, MinBatchSize, MaxBatchSize)
+            : Math.Clamp(configuredBatchSize, MinBatchSize, MaxBatchSize);
+
+    /// <summary>
+    /// fallback 一律留痕：档位偏离模型卡口径（启发式，或词表资产加载失败）时按标签计数，禁止静默。
+    /// </summary>
+    private static void TrackTokenizerMode(EmbeddingTokenCount count)
+    {
+        if (count.FallbackLabel is EmbeddingTokenizerModes.Real or EmbeddingTokenizerModes.Asset)
+        {
+            return;
+        }
+
+        AiKnowledgeMetrics.OnTokenizerFallback(count.FallbackLabel);
     }
 
     private static void ValidateEmbedded(AiEmbeddingResult embedded, AiModelCatalogItem model, int expectedCount)
@@ -314,34 +379,23 @@ public sealed partial class IndexEmbeddingService(
         }
     }
 
-    private static string ShrinkHead(string text)
-    {
-        var length = Math.Max(MinShrinkChars, text.Length / 2);
-        if (length >= text.Length)
-        {
-            return text;
-        }
-        // 避免把代理对切成两半产生无效字符
-        if (char.IsHighSurrogate(text[length - 1]) && length > MinShrinkChars)
-        {
-            length--;
-        }
-        return text[..length];
-    }
-
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "Embedding 批次因输入超出模型窗口被上游拒绝：modelKey={ModelKey} count={Count}，改为逐块收缩重发")]
+            Message = "Embedding 批次因输入超出模型窗口被上游拒绝：modelKey={ModelKey} count={Count}，改为逐块按比例阶梯裁剪重发")]
         public static partial void EmbeddingBatchRejectedByWindow(ILogger logger, string? modelKey, int count);
 
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "文本嵌入超窗收缩后完成：modelKey={ModelKey} length={Length}")]
-        public static partial void EmbeddingChunkShrunk(ILogger logger, string? modelKey, int length);
+        [LoggerMessage(Level = LogLevel.Debug,
+            Message = "Embedding 超窗裁剪第 {Step} 档仍被拒（target={TargetTokens} token），继续下一档：modelKey={ModelKey}")]
+        public static partial void EmbeddingLadderRetry(ILogger logger, string? modelKey, int step, int targetTokens);
 
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "文本嵌入收缩到下限仍超窗，该块向量置空：modelKey={ModelKey}")]
-        public static partial void EmbeddingChunkDegraded(ILogger logger, string? modelKey);
+            Message = "文本嵌入超窗按阶梯第 {Step} 档裁剪后完成：modelKey={ModelKey} window={Window} tokens={Tokens}")]
+        public static partial void EmbeddingChunkShrunk(ILogger logger, string? modelKey, int window, int step, int tokens);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "文本嵌入逐档裁剪到地板仍超窗，该块向量置空：modelKey={ModelKey} window={Window}")]
+        public static partial void EmbeddingChunkDegraded(ILogger logger, string? modelKey, int window);
 
         [LoggerMessage(Level = LogLevel.Debug, Message = "Embedding 缓存 {ModelKey} 读取失败，已按未命中处理")]
         public static partial void EmbeddingCacheReadFailed(ILogger logger, string? modelKey, Exception exception);

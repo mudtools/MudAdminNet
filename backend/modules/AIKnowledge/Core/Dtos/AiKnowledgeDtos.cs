@@ -72,6 +72,9 @@ public sealed class AiKnowledgeVo
 
     public string? ChunkingPreset { get; set; }
 
+    /// <summary>切块策略实际生效来源（含语义/问答的降级提示），供库详情展示。</summary>
+    public string ChunkingEffectiveSource { get; set; } = "";
+
     public int? ChunkOverlapPercent { get; set; }
 
     public bool? AutoQuestions { get; set; }
@@ -102,6 +105,18 @@ public sealed class AiKnowledgeVo
 
     /// <summary>库级本体断言抽取开关；留空表示沿用全局默认。</summary>
     public bool? OntologyEnabled { get; set; }
+
+    /// <summary>生效切块管线版本主键；未绑定为 <c>null</c>（沿用库级切块字段）。</summary>
+    public long? ActivePipelineVersionId { get; set; }
+
+    /// <summary>生效管线名称；未绑定为空。</summary>
+    public string? ActivePipelineName { get; set; }
+
+    /// <summary>生效管线种类（template/dsl）；未绑定为空。</summary>
+    public string ActivePipelineKind { get; set; } = "";
+
+    /// <summary>生效管线快照哈希；未绑定为空，供「生效来源」比对与诊断留档。</summary>
+    public string ActivePipelineHash { get; set; } = "";
 
     public int? Version { get; set; }
     public DateTime? CreateTime { get; set; }
@@ -182,7 +197,11 @@ public sealed record AiKnowledgeChunkVo(
     /// <summary>语义来源；正文为空时非空（当前仅 region_description）。</summary>
     string? SemanticSource = null,
     /// <summary>区域视觉描述原文；仅供展示，<b>不得当作原文引用</b>。</summary>
-    string? SemanticDescription = null);
+    string? SemanticDescription = null,
+    /// <summary>切块来源：auto / manual / dsl；用于区分人工与管线产出。</summary>
+    string SourceKind = "auto",
+    /// <summary>产出本代分块的切块管线版本；库级切分为 <c>null</c>。</summary>
+    long? PipelineVersionId = null);
 
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
     IReadOnlyList<string> RejectedExtensions, int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
@@ -221,6 +240,19 @@ public sealed class AiKnowledgeWorkspaceVo
     public bool CanRead { get; set; }
     public bool CanEditDocuments { get; set; }
     public bool CanManage { get; set; }
+
+    /// <summary>生效切块管线版本主键；未绑定为 <c>null</c>。与库详情同口径，供工作台直接展示生效来源。</summary>
+    public long? ActivePipelineVersionId { get; set; }
+
+    /// <summary>生效管线名称；未绑定为空。</summary>
+    public string? ActivePipelineName { get; set; }
+
+    /// <summary>生效管线种类（template/dsl）；未绑定为空。</summary>
+    public string ActivePipelineKind { get; set; } = "";
+
+    /// <summary>生效管线快照哈希；未绑定为空。</summary>
+    public string ActivePipelineHash { get; set; } = "";
+
     public int? Version { get; set; }
 }
 
@@ -489,6 +521,12 @@ public sealed class AiKnowledgeDocumentVo
 
     /// <summary>实际生效的外部解析档：local / mineru / docling（回落本地时为 local）。</summary>
     public string ParseProfile { get; set; } = "local";
+
+    /// <summary>用户请求的外部解析档；与 <see cref="ParseProfile"/> 不一致即发生降级。</summary>
+    public string RequestedParseProfile { get; set; } = "local";
+
+    /// <summary>索引期降级原因汇总（分号分隔，如解析档位回落、切块策略降级）；无则 <c>null</c>。</summary>
+    public string? DegradedReasons { get; set; }
 
     /// <summary>邮件/Epub 附件是否参与索引。</summary>
     public bool AttachIndexEnabled { get; set; } = true;

@@ -150,11 +150,17 @@
     "AiKnowledgeController.Add": [
       "ai:knowledge:add"
     ],
+    "AiKnowledgeController.AddPipeline": [
+      "ai:knowledge:edit"
+    ],
     "AiKnowledgeController.BatchRemove": [
       "ai:knowledge:document:remove"
     ],
     "AiKnowledgeController.BatchReprocess": [
       "ai:knowledge:document:reprocess"
+    ],
+    "AiKnowledgeController.BindPipeline": [
+      "ai:knowledge:edit"
     ],
     "AiKnowledgeController.CancelIndex": [
       "ai:knowledge:document:reprocess"
@@ -208,6 +214,9 @@
     "AiKnowledgeController.List": [
       "ai:knowledge:list"
     ],
+    "AiKnowledgeController.Pipelines": [
+      "ai:knowledge:query"
+    ],
     "AiKnowledgeController.Preview": [
       "ai:knowledge:query"
     ],
@@ -222,6 +231,9 @@
     ],
     "AiKnowledgeController.References": [
       "ai:knowledge:reference:list"
+    ],
+    "AiKnowledgeController.ReplaceManualBoundaries": [
+      "ai:knowledge:document:reprocess"
     ],
     "AiKnowledgeController.Reprocess": [
       "ai:knowledge:document:reprocess"

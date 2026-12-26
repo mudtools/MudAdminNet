@@ -22,7 +22,13 @@ public sealed record AiModelCatalogItem(
     /// <summary>是否支持结构化 JSON 输出（Chat 且能力位 Y）；发布体检据此核对 LLM/Agent 节点声明</summary>
     bool SupportsStructuredOutput = false,
     /// <summary>是否支持推理档位/思考输出（Chat 且能力位 Y）；发布体检据此核对 LLM 节点声明</summary>
-    bool SupportsReasoning = false);
+    bool SupportsReasoning = false,
+    /// <summary>分词资产标识（仅 Embedding）；空表示只用内置编码</summary>
+    string? TokenizerAssetId = null,
+    /// <summary>Embedding 输入窗口 token 上限（未配置为 null，运行时按 provider 约定解析）</summary>
+    int? MaxTokens = null,
+    /// <summary>Embedding 单批最大条数（未配置为 null，运行时回退全局批量）</summary>
+    int? BatchSize = null);
 
 /// <summary>供知识模块与执行端读取模型类型/默认/维度，不依赖聊天运行时注册表</summary>
 public interface IAiModelCatalog
