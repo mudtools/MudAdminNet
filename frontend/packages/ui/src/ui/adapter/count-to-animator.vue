@@ -10,10 +10,10 @@ interface Props {
   decimal?: string;
   decimals?: number;
   duration?: number;
-  endVal?: number;
+  endVal?: number | string;
   prefix?: string;
   separator?: string;
-  startVal?: number;
+  startVal?: number | string;
   suffix?: string;
   transition?: keyof typeof TransitionPresets;
   useEasing?: boolean;
@@ -43,15 +43,21 @@ const emit = defineEmits<{
   started: [];
 }>();
 
-const source = ref(props.startVal);
+const source = ref(toNumber(props.startVal));
 const disabled = ref(false);
 let outputValue = useTransition(source);
 
 const value = computed(() => formatNumber(unref(outputValue)));
 
 watchEffect(() => {
-  source.value = props.startVal;
+  source.value = toNumber(props.startVal);
 });
+
+/** 后端 long 字段按字符串下发（防 JS 精度丢失），动画起止值必须先折算成数字，否则 useTransition 抛类型错误 */
+function toNumber(value: number | string): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
 
 watch([() => props.startVal, () => props.endVal], () => {
   if (props.autoplay) {
@@ -67,11 +73,11 @@ onMounted(() => {
 
 function start() {
   run();
-  source.value = props.endVal;
+  source.value = toNumber(props.endVal);
 }
 
 function reset() {
-  source.value = props.startVal;
+  source.value = toNumber(props.startVal);
   run();
 }
 
