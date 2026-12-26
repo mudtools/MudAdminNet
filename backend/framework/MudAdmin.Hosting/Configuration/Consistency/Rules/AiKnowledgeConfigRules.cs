@@ -114,6 +114,30 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
                 "否则粗排池会被向量适配器截断"));
         }
 
+        // 关键词通道检索词上限与 LIKE 回退超时：配错会静默改变召回面，或让慢查询拖垮整轮检索。
+        var hybridTermLimit = rag.GetValue("HybridSearchTermLimit", ragDefaults.HybridSearchTermLimit);
+        if (hybridTermLimit is < 1 or > 32)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:HybridSearchTermLimit 必须在 1~32 之间（全文索引单次查询使用的检索词上限）"));
+        }
+        var likeFallbackTimeout = rag.GetValue("HybridSearchLikeFallbackTimeoutSeconds",
+            ragDefaults.HybridSearchLikeFallbackTimeoutSeconds);
+        if (likeFallbackTimeout is < 0 or > 60)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:HybridSearchLikeFallbackTimeoutSeconds 必须在 0~60 之间（0 表示不限时长）"));
+        }
+
+        // 内置向量库规模告警阈值：负数语义不明，写 0 表示刻意关闭（不告警）。
+        var builtInScaleWarningChunks = rag.GetValue("BuiltInVectorScaleWarningChunks",
+            ragDefaults.BuiltInVectorScaleWarningChunks);
+        if (builtInScaleWarningChunks < 0)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:BuiltInVectorScaleWarningChunks 不能为负数（0 表示关闭规模告警）"));
+        }
+
         // F：区域语义描述预算。抽取器对超预算的区域一律跳过，配成负数或过大值都不会报错，
         // 只会让“开了开关却永远没有描述 / 成本失控”继续静默——与同类问题，启动期拦住。
         // 注意 0 的语义按 AiRagOptions 口径：区域数为 0 = 不做区域描述；时长为 0 = 不限时长，均属合法。

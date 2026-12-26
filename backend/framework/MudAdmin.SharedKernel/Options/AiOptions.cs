@@ -394,6 +394,12 @@ public sealed class AiRagOptions
     /// </summary>
     public bool MediaRefsEnabled { get; set; }
 
+    /// <summary>
+    /// 内置向量库规模告警阈值：可见范围内已发布分段总量超过该值时告警，
+    /// ops/status 给出迁移 PgVector/Qdrant 的建议；0 关闭告警。默认 20 万。
+    /// </summary>
+    public int BuiltInVectorScaleWarningChunks { get; set; } = 200_000;
+
     /// <summary>外部解析器连接参数（Ai:Rag:ExternalParser:*）；URL 与令牌只由部署注入，不落共享配置</summary>
     public AiExternalParserOptions ExternalParser { get; set; } = new();
 
@@ -710,6 +716,18 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     public const string HybridSearchModeLike = "Like";
     public const string HybridSearchModeSqliteFts = "SqliteFts";
     public const string HybridSearchModePostgresTrigram = "PostgresTrigram";
+
+    /// <summary>
+    /// 全文索引单次查询使用的检索词上限：超出部分按批 OR 并合并去重，避免长查询只用了前几个词。
+    /// 合法区间 1~32，默认 8（pg_trgm 单批 OR 分支不宜过多，实际分批由方言内部控制）。
+    /// </summary>
+    public int HybridSearchTermLimit { get; set; } = 8;
+
+    /// <summary>
+    /// LIKE 回退路径单次查询超时（秒）：超时按零命中处理并计数告警，避免慢查询拖垮整轮检索；
+    /// 0 表示不限时长。默认 5 秒。
+    /// </summary>
+    public int HybridSearchLikeFallbackTimeoutSeconds { get; set; } = 5;
 
     /// <summary>把配置值归一化为四个受支持模式之一；未知值按 Auto 处理</summary>
     public static string NormalizeHybridSearchMode(string? mode)
