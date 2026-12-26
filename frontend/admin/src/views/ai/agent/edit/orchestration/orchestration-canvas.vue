@@ -156,10 +156,12 @@ defineExpose({
 <template>
   <div
     ref="containerRef"
-    class="bg-muted/30 relative h-full min-h-0 w-full overflow-hidden rounded-lg border select-none"
+    class="relative h-full min-h-0 w-full overflow-hidden rounded-lg border select-none"
     :style="{
+      backgroundColor:
+        'color-mix(in srgb, var(--ant-color-bg-layout) 65%, var(--ant-color-border) 35%)',
       backgroundImage:
-        'radial-gradient(circle, var(--border) 1px, transparent 1px)',
+        'radial-gradient(circle, var(--ant-color-border) 1.2px, transparent 1.4px)',
       backgroundSize: `${20 * view.zoom.value}px ${20 * view.zoom.value}px`,
       backgroundPosition: `${view.pan.x}px ${view.pan.y}px`,
     }"

@@ -44,7 +44,7 @@ const title = computed(
         ? 'border-red-500 shadow-[0_0_0_2px_rgba(239,68,68,0.14)]'
         : selected
           ? 'border-primary shadow-[0_0_0_3px_rgba(22,119,255,0.18)]'
-          : 'border-border hover:border-primary/60 hover:shadow-md',
+          : 'border-border hover:border-primary/60 shadow-xs hover:shadow-md',
     ]"
     @click.stop="emit('select', node.nodeId)"
   >
