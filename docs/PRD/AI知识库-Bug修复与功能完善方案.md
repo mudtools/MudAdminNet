@@ -282,6 +282,8 @@
 
 **验收**：任意一次索引与召回都能在 trace/诊断中定位「为什么不是最优路径」；上述字段在演示环境可截图留档。
 
+**实施回填（2026-12-26，Phase 4 已完成）**：按「配置态 / 文档态 / 请求态」三层落地，避免把运行期事实塞进配置快照。① 配置态 `GET ai/knowledge/ops/status` 新增 `tokenizerFallbackCount` / `embeddingDegradedBlocks` / `chunkingFallbackCount` 三个进程内累计（重启清零），与 Meter `indexing.tokenizer.fallback.count`(reason) / `indexing.embedding.degraded_blocks.count`(reason) / `indexing.chunking.fallback.count`(reason) 同一事实源；连同既有 `provider` / `vectorIndexType` / `hnswSkippedReason` / `parseProfile` / 外部档可用性 / `keywordSearchCount` / `keywordLikeFallbackCount` / `keywordFallbackRate` / 可见分段规模与迁移建议，覆盖 token 计数、嵌入降级、切块回退、向量形态四条线。② 文档态队列行 `requestedParseProfile` / `parseProfile` / `degradedReasons`（含 `tokenizer_fallback=heuristic|asset_missing`、`chunking_fallback=...`）与 `last_run_id`，保证单次索引的降级原因与请求/生效双档可追溯。③ 请求态 `IRetrievalTraceSink` 新增 `SetIndexDiagnostics`：预览 trace 输出本次实际命中的 `vectorProvider` / `vectorIndexType` / `hnswSkippedReason`（仅 IncludeTrace=true 时向实现 `IVectorIndexInspector` 的适配器查询，生产链路零开销），叠加既有通道 fallback reason（关键词 LIKE 回退/超时、占位块过滤）、阶段进出数、粗排池与 KNN 二段明细。管线身份在工作台库列表 `ActivePipelineVersionId/Name/Kind/Hash` 与分段行 `PipelineVersionId` 闭环。已附用例：嵌入置空按原因累计、切块回退计数、ops/status 静态值一致性、预览 trace 索引形态回显。
+
 ### FR-KB-09　评测基线与回归门禁
 
 **需求**：复用 `AiEvalService`/`SysAiEvalSet/Case/Run`：
@@ -291,6 +293,8 @@
 3. 不接入 CI 的外部服务依赖（RAGFlow 基线以手工录入参考值形式存在于 `samples/README.md`）。
 
 **验收**：baseline 可复现；回归 diff 脚本化；本方案各项能力上线均有对应样本与数字结论。
+
+**实施回填（2026-12-26，Phase 4 已完成）**：评测基座升级为可复现的回归门禁，替代「口头承诺指标没退步」。① `RecallEvaluationTests` 在基线断言前把本轮指标落盘到 `backend/artifacts/recall/current.json`，RRF 回退路径单独 `current-rrf.json`；性能用例落 `current-perf.json`（TopK=5 扫描与粗排池双口径 P95）。制品目录不入库，`Fixtures/*.json` baseline 仍是唯一版本化事实源。② 新增 `tools/recall-eval.ps1`：设置 `MUDADMIN_RECALL_EVAL=1`（`-Perf` 追加 `MUDADMIN_PERF_EVAL=1`）执行带基线断言的评测，读取 baseline 与 current 生成 `artifacts/recall/latest-diff.md`（Recall@1/@3/@5、MRR、引用准确率、误挂率、样本数对照；性能按 25% 环境噪声容差判定），任一指标劣化或 P95 超阈值即非零退出；脚本不自动改写基线，只允许人工上调（棘轮）。③ `modules/AiOrchestration/samples/README.md` 补充门禁用法、diff 报告模板与人工签核流程（指标名 + 旧值→新值 + 样本/语料变更）。本轮实测：默认融合与 RRF 六项指标全部持平，TopK=5 扫描 P95 727.782ms、粗排池 737.418ms（基线 792.899 / 779.591，阈值 ×1.25 = 991.124 / 974.489），`recall-eval.ps1` 与 `-Perf` 均 exit 0。
 
 ### FR-KB-10　Agentic 检索与知识编译对齐验收（不重复设计）
 
@@ -377,6 +381,8 @@
 - FR-KB-09 回归门禁固化（diff 报告模板、签核流程）；
 - 交付：任意索引/召回可定位降级原因；门禁文档化。
 
+> **实施状态（2026-12-26）**：FR-KB-08 全量字段已按配置态/文档态/请求态三层闭环（详见 FR-KB-08 回填）；FR-KB-09 回归门禁固化完成，`tools/recall-eval.ps1` 与 `-Perf` 均通过且报告模板、签核流程已写入 samples/README.md（详见 FR-KB-09 回填）。AIKnowledge 测试工程 net10.0：975 通过 / 4 跳过 / 0 失败。
+
 ### Phase 5　高阶能力对齐验收
 
 - FR-KB-10：Agentic 多轮检索预算与权限不变式、Compile 产物、Claim Filter 护栏；
@@ -409,7 +415,7 @@
 5. **词法通道**：IDF/tsim 可复算并在 trace 展示；同义词维护可用；召回率不劣于 baseline。
 6. **格式**：html/jsonl 可索引召回；docx/pdf 的 qa 预设按内容生效或明确提示；音视频拒绝文案精确。
 7. **多模态**：图片可作为独立候选召回；AI 描述不进引用正文；媒体引用随文档级联清理。
-8. **可观测**：ops/status 与 trace 覆盖 tokenizer/索引类型/解析档/降级原因/管线版本。
+8. **可观测**：配置态（ops/status）、文档态（诊断行/降级原因）与请求态（trace）分层覆盖 tokenizer/索引类型/解析档/降级原因/管线版本，任意一次索引与召回可定位「为什么不是最优路径」。
 9. **评测**：baseline 与回归 diff 可复现，命中率、引用准确率、误挂率、P95 四项有数字结论。
 10. **门禁**：`./tools/gate.ps1` 全绿；ArchTests 无新增违规；新增包/表/配置键均有登记。
 
