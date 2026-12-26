@@ -11,5 +11,6 @@
   "MudAdmin.Caching.Redis": { "line": 54 },
   "MudAdmin.Modules.DocumentLibrary": { "line": 63 },
   "MudAdmin.Modules.AiKnowledge": { "line": 68 },
+  "MudAdmin.Modules.AiOrchestration": { "line": 45 },
   "MudAdmin.Modules.Demo": { "line": 24 }
 }

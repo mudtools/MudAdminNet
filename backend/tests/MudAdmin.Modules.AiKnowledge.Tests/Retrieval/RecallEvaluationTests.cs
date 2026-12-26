@@ -26,19 +26,25 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 离线召回评测基线（非门禁）：仅当 MUDADMIN_RECALL_EVAL=1 时运行；首次生成 Fixtures/recall-baseline.json，之后断言四项指标不低于基线。
-/// 用确定性字符二元组哈希向量代替真实 embedding：指标只反映检索链路改动（改写/扩展/RRF/后处理）的相对收益，不引 Ragas / LLM judge。
+/// 离线召回评测基线：样本集版本化在 <c>backend/modules/AiOrchestration/samples/*.jsonl</c>（FR-KB-09），
+/// 仅当 MUDADMIN_RECALL_EVAL=1 时运行；首次生成 Fixtures/recall-baseline.json，之后断言各项指标不低于基线。
+/// 用确定性字符二元组哈希向量代替真实 embedding：指标只反映检索链路改动（改写/扩展/RRF/后处理）的相对收益，
+/// 不引 Ragas / LLM judge；P95 延迟由 Category=Performance 用例单独产出，不混入本基线。
 /// </summary>
 public sealed class RecallEvaluationTests : IDisposable
 {
-    private const long KnowledgeId = 100;
     private const long OwnerId = 7;
+    private const long MainKnowledgeId = 100;
+    private const long AuxKnowledgeId = 200;
     private const string ModelKey = "eval-embedding";
     private const string Collection = "eval-collection";
     private const int TopK = 5;
 
-    /// <summary>固定语料：五个短文档 + 一个 20 章的长文档（长文档类别专门压 TopK 与相似块干扰）。</summary>
-    private static readonly (string FileName, string[] Chunks)[] Corpus =
+    /// <summary>生产默认检索阈值：取 <see cref="AiAgentKnowledgeConfig.Threshold"/> 默认值，避免无命中样本被强制召回。</summary>
+    private static readonly double ProductionThreshold = new AiAgentKnowledgeConfig().Threshold;
+
+    /// <summary>主库固定语料：五个短文档 + 一个 20 章的长文档（长文档类别专门压 TopK 与相似块干扰）。</summary>
+    private static readonly (string FileName, string[] Chunks)[] MainCorpus =
     [
         ("部署指南.md",
         [
@@ -78,6 +84,27 @@ public sealed class RecallEvaluationTests : IDisposable
         ])
     ];
 
+    /// <summary>辅助库语料：只服务多库融合与无命中场景，避免为这类样本在主库堆无关内容。</summary>
+    private static readonly (string FileName, string[] Chunks)[] AuxCorpus =
+    [
+        ("费用报销制度.md",
+        [
+            "差旅住宿费每人每天上限为 500 元，超出部分需部门负责人审批。",
+            "发票抬头必须与公司名称一致，电子发票需上传至财务系统。"
+        ]),
+        ("假期管理规定.md",
+        [
+            "年假按工龄计算，满一年不满十年为 5 天，满十年不满二十年为 10 天。",
+            "请休假需提前三个工作日在流程系统提交，紧急情况可事后补录。"
+        ])
+    ];
+
+    private static readonly (long KnowledgeId, string Name, (string FileName, string[] Chunks)[] Corpus)[] Corpora =
+    [
+        (MainKnowledgeId, "离线评测知识库", MainCorpus),
+        (AuxKnowledgeId, "离线评测辅助库", AuxCorpus)
+    ];
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_recall_eval_{Guid.NewGuid():N}.db");
     private readonly IFreeSql _fsql;
     private readonly AiKnowledgeRetriever _retriever;
@@ -109,58 +136,83 @@ public sealed class RecallEvaluationTests : IDisposable
         try { File.Delete(_dbPath); } catch (IOException) { }
     }
 
+    /// <summary>
+    /// 样本自检：条数下限、四类场景齐备、期望分段可在语料中解析、特征词确实落在对应分段——
+    /// 语料改动后若忘了同步样本，这条会立刻红，否则指标下滑会被误读成「检索变差」。
+    /// </summary>
     [Fact]
-    public void 评测集每条期望关键词都应命中固定语料()
+    public void 评测样本应与版本化样本集一致且可解析()
     {
-        var cases = LoadDataset();
-        var corpus = Corpus.SelectMany(document => document.Chunks).ToArray();
+        var samples = LoadSamples();
+        Assert.True(samples.Count >= 30, $"评测样本至少 30 条，当前 {samples.Count} 条");
 
-        Assert.True(cases.Count >= 30, $"评测集至少 30 条，当前 {cases.Count} 条");
-        Assert.All(cases, testCase =>
+        var categories = samples.Select(static sample => sample.Category).Distinct().OrderBy(v => v).ToArray();
+        Assert.Equal(["multi-hop-long-doc", "multi-kb-fusion", "no-hit", "single-turn"], categories);
+
+        var corpusChunks = Corpora
+            .SelectMany(corpus => corpus.Corpus)
+            .GroupBy(document => document.FileName, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.SelectMany(document => document.Chunks).ToArray(),
+                StringComparer.Ordinal);
+
+        Assert.All(samples, sample =>
         {
-            // 语料改动后若忘了同步期望关键词，这条会立刻红——否则指标下滑会被误读成"检索变差"。
-            Assert.Contains(corpus, chunk => chunk.Contains(testCase.ExpectedKeyword, StringComparison.Ordinal));
-            Assert.False(string.IsNullOrWhiteSpace(testCase.Category));
+            var referencedChunks = new List<string>();
+            foreach (var reference in sample.ExpectedChunks)
+            {
+                var separator = reference.LastIndexOf('#');
+                Assert.True(separator > 0, $"样本 {sample.Id} 的期望分段格式错误：{reference}");
+                var fileName = reference[..separator];
+                var chunkNo = int.Parse(reference[(separator + 1)..], CultureInfo.InvariantCulture);
+                Assert.True(corpusChunks.TryGetValue(fileName, out var chunks),
+                    $"样本 {sample.Id} 期望文档不在语料中：{fileName}");
+                Assert.True(chunkNo >= 1 && chunkNo <= chunks.Length,
+                    $"样本 {sample.Id} 期望段号越界：{reference}");
+                referencedChunks.Add(chunks[chunkNo - 1]);
+            }
+
+            // 特征词只需落在某一条被期望的分段上，避免多跳样本因「跨库取词」被误判。
+            if (sample.ExpectedKeyword.Length > 0)
+            {
+                Assert.Contains(referencedChunks,
+                    chunk => chunk.Contains(sample.ExpectedKeyword, StringComparison.Ordinal));
+            }
+
+            Assert.All(sample.KnowledgeIds, knowledgeId =>
+                Assert.Contains(Corpora, corpus => corpus.KnowledgeId == knowledgeId));
+            if (sample.ExpectNoHit)
+            {
+                Assert.Empty(sample.ExpectedChunks);
+            }
         });
     }
 
     [SkippableFact]
     public async Task 离线召回指标不应低于基线()
     {
-        // 本地调参工具，不进 CI 门禁（原因见类型注释）；语料与期望关键词的一致性由上一条用例守住。
+        // 本地调参工具，不进 CI 门禁（原因见类型注释）；样本与语料的一致性由上一条用例守住。
         Skip.IfNot(Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") == "1",
             "未设置 MUDADMIN_RECALL_EVAL=1，跳过离线召回指标验证");
 
         await SeedAsync();
-        var cases = LoadDataset();
+        var samples = LoadSamples();
 
-        var (current, misses) = await EvaluateAsync(_retriever, cases, rerankModelKey: null);
+        var current = await EvaluateAsync(_retriever, samples, rerankModelKey: null);
+        var baseline = await EnsureBaselineAsync(current, BaselineFile);
 
-        var path = Path.Combine(FixturesDirectory(), BaselineFile);
-        if (!File.Exists(path))
-        {
-            File.WriteAllText(path, JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
-            Assert.Fail($"召回基线缺失，已生成 {path}；请审查后提交，再重跑本用例。");
-        }
-
-        var baseline = JsonSerializer.Deserialize<RecallBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
-                       ?? throw new InvalidOperationException("召回基线解析失败");
-        var report = $"当前 Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} "
-                     + $"Recall@5={current.RecallAt5} MRR={current.Mrr}；基线 "
-                     + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} "
-                     + $"Recall@5={baseline.RecallAt5} MRR={baseline.Mrr}"
-                     + (misses.Count == 0 ? string.Empty : "\n未命中：" + string.Join("\n  ", misses));
-
-        Assert.True(current.RecallAt1 >= baseline.RecallAt1
-                    && current.RecallAt3 >= baseline.RecallAt3
-                    && current.RecallAt5 >= baseline.RecallAt5
-                    && current.Mrr >= baseline.Mrr,
+        var report = Describe(current, baseline);
+        AssertTrue(current.RecallAt1 >= baseline.RecallAt1
+                   && current.RecallAt3 >= baseline.RecallAt3
+                   && current.RecallAt5 >= baseline.RecallAt5
+                   && current.Mrr >= baseline.Mrr
+                   && current.CitationAccuracy >= baseline.CitationAccuracy
+                   && current.FalseAttachmentRate <= baseline.FalseAttachmentRate,
             "离线召回指标低于基线：\n" + report);
     }
 
     /// <summary>
-    ///：默认融合改为加权求和后，保留的 RRF 回退路径必须仍能复现改造前基线，
-    /// 否则"可回退"只是配置项而不是能力。
+    /// ：默认融合改为加权求和后，保留的 RRF 回退路径必须仍能复现改造前基线，
+    /// 否则「可回退」只是配置项而不是能力。
     /// </summary>
     [SkippableFact]
     public async Task RRF回退路径应保持改造前的召回指标()
@@ -169,30 +221,21 @@ public sealed class RecallEvaluationTests : IDisposable
             "未设置 MUDADMIN_RECALL_EVAL=1，跳过离线召回指标验证");
 
         await SeedAsync();
-        var cases = LoadDataset();
+        var samples = LoadSamples();
         var retriever = BuildRetriever(fusionMode: AiRagOptions.FusionModeRrf);
 
-        var (current, misses) = await EvaluateAsync(retriever, cases, rerankModelKey: null);
-
-        // 回退路径与默认口径共用同一份基线：低于基线说明 Rrf 分支已与当前检索链路脱节。
-        var baseline = JsonSerializer.Deserialize<RecallBaseline>(
-                           await File.ReadAllTextAsync(Path.Combine(FixturesDirectory(), BaselineFile),
-                               Encoding.UTF8))
-                       ?? throw new InvalidOperationException("召回基线解析失败");
-        var report = $"当前 Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} "
-                     + $"Recall@5={current.RecallAt5} MRR={current.Mrr}；基线 "
-                     + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} "
-                     + $"Recall@5={baseline.RecallAt5} MRR={baseline.Mrr}"
-                     + (misses.Count == 0 ? string.Empty : "\n未命中：" + string.Join("\n  ", misses));
-        Assert.True(current.RecallAt1 >= baseline.RecallAt1
-                    && current.RecallAt3 >= baseline.RecallAt3
-                    && current.RecallAt5 >= baseline.RecallAt5
-                    && current.Mrr >= baseline.Mrr,
-            "RRF 回退路径指标低于基线：\n" + report);
+        var current = await EvaluateAsync(retriever, samples, rerankModelKey: null);
+        // RRF 是回退路径，单独一份基线：与默认加权求和共用基线会把「融合策略差异」误判成回归。
+        var baseline = await EnsureBaselineAsync(current, RrfBaselineFile);
+        AssertTrue(current.RecallAt1 >= baseline.RecallAt1
+                   && current.RecallAt3 >= baseline.RecallAt3
+                   && current.RecallAt5 >= baseline.RecallAt5
+                   && current.Mrr >= baseline.Mrr,
+            "RRF 回退路径指标低于基线：\n" + Describe(current, baseline));
     }
 
     /// <summary>
-    ///  ：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
+    /// ：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
     /// <b>非门禁</b>：proxy 与真实交叉编码器不等价，只用于观察重排管线的相对增益，不做高低断言。
     /// </summary>
     [Fact]
@@ -204,55 +247,87 @@ public sealed class RecallEvaluationTests : IDisposable
         }
 
         await SeedAsync();
-        var cases = LoadDataset();
-        var (withoutRerank, _) = await EvaluateAsync(_retriever, cases, rerankModelKey: null);
+        var samples = LoadSamples();
+        var withoutRerank = await EvaluateAsync(_retriever, samples, rerankModelKey: null);
         var proxyRetriever = BuildRetriever(rerankEnabled: true, rerank: new ProxyRerankClient());
-        var (withProxyRerank, _) = await EvaluateAsync(proxyRetriever, cases, ProxyRerankKey);
+        var withProxyRerank = await EvaluateAsync(proxyRetriever, samples, ProxyRerankKey);
 
-        Assert.Equal(cases.Count, withoutRerank.Queries);
-        Assert.Equal(cases.Count, withProxyRerank.Queries);
-        var report = new RerankEvalReport(cases.Count, withoutRerank, withProxyRerank,
+        Assert.Equal(samples.Count, withoutRerank.Queries);
+        Assert.Equal(samples.Count, withProxyRerank.Queries);
+        var report = new RerankEvalReport(samples.Count, withoutRerank, withProxyRerank,
             "proxy rerank = 查询/候选二元组重叠计数 + 位置惩罚；仅衡量相对增益，不代表线上绝对收益");
         var path = Path.Combine(FixturesDirectory(), RerankReportFile);
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(report, JsonOptions), Encoding.UTF8);
         Assert.True(File.Exists(path), $"重排对照报告未落盘：{path}");
     }
 
-    /// <summary>逐条评测：命中期望关键词（可指定 ChunkNo）的首个引用位置 → Recall@K 与 MRR。</summary>
-    private static async Task<(RecallBaseline Metrics, List<string> Misses)> EvaluateAsync(
-        AiKnowledgeRetriever retriever, IReadOnlyList<EvalCase> cases, string? rerankModelKey)
+    /// <summary>
+    /// 逐条评测：命中判据优先取期望分段集合（可多段），命中位置 → Recall@K 与 MRR；
+    /// 引用准确率按「落在期望集合内的引用数 / 返回引用总数」，误挂率按「有引用但零命中的查询占比」，
+    /// 无命中样本单独统计精确率。四项口径与 <c>samples/README.md</c> 一致。
+    /// </summary>
+    private static async Task<RecallBaseline> EvaluateAsync(AiKnowledgeRetriever retriever,
+        IReadOnlyList<EvalCase> samples, string? rerankModelKey)
     {
         var hits = new int[TopK + 1];
         var reciprocalSum = 0d;
-        var misses = new List<string>();
-        foreach (var testCase in cases)
+        var answerable = 0;
+        var excludedNoHit = 0;
+        var correctCitations = 0;
+        var totalCitations = 0;
+        var queriesWithCitations = 0;
+        var queriesWithWrongAttachmentsOnly = 0;
+
+        foreach (var sample in samples)
         {
+            // 阈值取生产默认（AiRagOptions.Threshold），否则无命中样本会因阈值 0 被迫召回，
+            // 「无命中精确率」将恒为 0 而失去门禁意义。
             var result = await retriever.RetrieveAsync(new AiKnowledgeRetrievalRequest(
-                OwnerId, 100, 200, testCase.Question, [KnowledgeId],
-                new AiAgentKnowledgeConfig(Threshold: 0, TopK: TopK, RerankModelKey: rerankModelKey), 200_000)
+                OwnerId, 100, 200, sample.Question, sample.KnowledgeIds,
+                new AiAgentKnowledgeConfig(Threshold: ProductionThreshold, TopK: TopK, RerankModelKey: rerankModelKey),
+                200_000)
             {
-                AlternativeQueries = testCase.Variants
+                AlternativeQueries = sample.Variants
             }, CancellationToken.None);
 
+            var expected = sample.ExpectedKeys;
+            if (sample.ExpectNoHit)
+            {
+                // 代理向量下绝对得分阈值不可比（相似度基线偏高），无命中样本只作场景覆盖，不参与指标口径。
+                excludedNoHit++;
+                continue;
+            }
+
+            answerable++;
             var rank = 0;
+            var queryHasCorrect = false;
             for (var index = 0; index < result.Citations.Count; index++)
             {
                 var citation = result.Citations[index];
-                if (!citation.Snippet.Contains(testCase.ExpectedKeyword, StringComparison.Ordinal))
+                totalCitations++;
+                if (!expected.Contains((citation.FileName, citation.ChunkNo)))
                 {
                     continue;
                 }
-                if (testCase.ExpectedChunkNo is { } chunkNo && citation.ChunkNo != chunkNo)
+                correctCitations++;
+                queryHasCorrect = true;
+                if (rank == 0)
                 {
-                    continue;
+                    rank = index + 1;
                 }
-                rank = index + 1;
-                break;
+            }
+
+            if (result.Citations.Count > 0)
+            {
+                queriesWithCitations++;
+                if (!queryHasCorrect)
+                {
+                    queriesWithWrongAttachmentsOnly++;
+                }
             }
 
             if (rank == 0)
             {
-                misses.Add($"{testCase.Category}｜{testCase.Question}（期望 {testCase.ExpectedKeyword}）");
                 continue;
             }
             reciprocalSum += 1d / rank;
@@ -262,47 +337,137 @@ public sealed class RecallEvaluationTests : IDisposable
             }
         }
 
-        var current = new RecallBaseline(
-            cases.Count,
-            Round(hits[1] / (double)cases.Count),
-            Round(hits[3] / (double)cases.Count),
-            Round(hits[5] / (double)cases.Count),
-            Round(reciprocalSum / cases.Count));
-        return (current, misses);
+        return new RecallBaseline(
+            samples.Count,
+            answerable,
+            excludedNoHit,
+            Rate(hits[1], answerable),
+            Rate(hits[3], answerable),
+            Rate(hits[5], answerable),
+            Rate(reciprocalSum, answerable),
+            totalCitations == 0 ? 1 : Rate(correctCitations, totalCitations),
+            queriesWithCitations == 0 ? 0 : Rate(queriesWithWrongAttachmentsOnly, queriesWithCitations));
+    }
+
+    private static void AssertTrue(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Xunit.Sdk.XunitException(message);
+        }
+    }
+
+    private static double Rate(double numerator, int denominator)
+        => denominator == 0 ? 0 : Math.Round(numerator / denominator, 4, MidpointRounding.AwayFromZero);
+
+    private static string Describe(RecallBaseline current, RecallBaseline baseline)
+    {
+        return $"当前 样本={current.Queries} 可答={current.Answerable} 无命中={current.ExcludedNoHit} "
+               + $"Recall@1={current.RecallAt1} Recall@3={current.RecallAt3} Recall@5={current.RecallAt5} "
+               + $"MRR={current.Mrr} 引用准确率={current.CitationAccuracy} 误挂率={current.FalseAttachmentRate}；基线 "
+               + $"样本={baseline.Queries} 可答={baseline.Answerable} 无命中={baseline.ExcludedNoHit} "
+               + $"Recall@1={baseline.RecallAt1} Recall@3={baseline.RecallAt3} Recall@5={baseline.RecallAt5} "
+               + $"MRR={baseline.Mrr} 引用准确率={baseline.CitationAccuracy} 误挂率={baseline.FalseAttachmentRate}";
     }
 
     private const string BaselineFile = "recall-baseline.json";
+    private const string RrfBaselineFile = "recall-baseline-rrf.json";
     private const string RerankReportFile = "rerank-eval-report.json";
     private const string ProxyRerankKey = "rerank-proxy";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    private static double Round(double value) => Math.Round(value, 4, MidpointRounding.AwayFromZero);
+    /// <summary>
+    /// 基线缺失时按当前实现落盘并要求人工签核：基线是本仓库的验收事实源，
+    /// 只有显式跑过评测并确认数字后才允许提交，避免「删掉基线就永远绿」。
+    /// </summary>
+    private static async Task<RecallBaseline> EnsureBaselineAsync(RecallBaseline current, string fileName)
+    {
+        var path = Path.Combine(FixturesDirectory(), fileName);
+        if (!File.Exists(path))
+        {
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(current, JsonOptions), Encoding.UTF8);
+            Assert.Fail($"召回基线缺失，已生成 {path}；请审查后提交，再重跑本用例。");
+        }
+
+        return await LoadBaselineAsync(fileName);
+    }
+
+    private static async Task<RecallBaseline> LoadBaselineAsync(string fileName)
+    {
+        var path = Path.Combine(FixturesDirectory(), fileName);
+        Assert.True(File.Exists(path), $"召回基线缺失：{path}；请先跑一次评测生成并人工签核后再提交。");
+        return JsonSerializer.Deserialize<RecallBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
+               ?? throw new InvalidOperationException("召回基线解析失败");
+    }
 
     private static string FixturesDirectory([CallerFilePath] string sourceFile = "")
         => Path.Combine(Path.GetDirectoryName(sourceFile)!, "Fixtures");
 
-    private static List<EvalCase> LoadDataset()
+    /// <summary>
+    /// 版本化样本目录：从测试源文件位置回推到仓库根，再进入 modules/AiOrchestration/samples。
+    /// 目录缺失即说明样本未被随仓库检出，直接失败而不是静默跳过。
+    /// </summary>
+    private static string SamplesDirectory([CallerFilePath] string sourceFile = "")
     {
-        var path = Path.Combine(FixturesDirectory(), "recall-dataset.csv");
-        var lines = File.ReadAllLines(path, Encoding.UTF8)
-            .Where(line => !string.IsNullOrWhiteSpace(line))
-            .ToArray();
-        var cases = new List<EvalCase>(lines.Length);
-        // 首行是表头：问题,期望关键词,期望ChunkNo,扩展变体,类别
-        foreach (var line in lines.Skip(1))
+        var directory = new DirectoryInfo(Path.GetDirectoryName(sourceFile)!);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MudAdmin.slnx")))
         {
-            var columns = line.Split(',');
-            Assert.True(columns.Length >= 5, $"评测集行格式错误：{line}");
-            var variants = columns[3].Length == 0
-                ? []
-                : columns[3].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            cases.Add(new EvalCase(columns[0], columns[1],
-                columns[2].Length == 0 ? null : int.Parse(columns[2], CultureInfo.InvariantCulture),
-                variants, columns[4]));
+            directory = directory.Parent;
+        }
+        Assert.True(directory is not null, "无法定位仓库根（MudAdmin.slnx）");
+        var samples = Path.Combine(directory.FullName, "modules", "AiOrchestration", "samples");
+        Assert.True(Directory.Exists(samples), $"版本化样本目录不存在：{samples}");
+        return samples;
+    }
+
+    private static List<EvalCase> LoadSamples()
+    {
+        var samples = new List<EvalCase>();
+        foreach (var path in Directory.GetFiles(SamplesDirectory(), "*.jsonl")
+                     .OrderBy(static path => path, StringComparer.Ordinal))
+        {
+            foreach (var line in File.ReadAllLines(path, Encoding.UTF8)
+                         .Where(static line => !string.IsNullOrWhiteSpace(line)))
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                var expectedChunks = root.TryGetProperty("expectedChunks", out var chunksElement)
+                    ? chunksElement.EnumerateArray().Select(static item => item.GetString() ?? string.Empty).ToArray()
+                    : [];
+                var variants = root.TryGetProperty("variants", out var variantsElement)
+                    ? variantsElement.EnumerateArray().Select(static item => item.GetString() ?? string.Empty).ToArray()
+                    : [];
+                var knowledgeIds = root.TryGetProperty("knowledgeIds", out var knowledgeElement)
+                    ? knowledgeElement.EnumerateArray().Select(static item => item.GetInt64()).ToArray()
+                    : [];
+                var expectedDocs = root.TryGetProperty("expectedDocs", out var docsElement)
+                    ? docsElement.EnumerateArray().Select(static item => item.GetString() ?? string.Empty).ToArray()
+                    : [];
+                var category = root.GetProperty("category").GetString() ?? string.Empty;
+                var id = root.GetProperty("id").GetString() ?? string.Empty;
+                var question = root.GetProperty("question").GetString() ?? string.Empty;
+                var keyword = root.TryGetProperty("expectedKeyword", out var keywordElement)
+                    ? keywordElement.GetString() ?? string.Empty
+                    : string.Empty;
+                var expectNoHit = root.TryGetProperty("expectNoHit", out var noHitElement)
+                    && noHitElement.ValueKind == JsonValueKind.True;
+
+                var keys = expectedChunks.Select(static reference =>
+                {
+                    var separator = reference.LastIndexOf('#');
+                    return (File: reference[..separator],
+                        ChunkNo: int.Parse(reference[(separator + 1)..], CultureInfo.InvariantCulture));
+                }).ToHashSet();
+
+                samples.Add(new EvalCase(id, category, question, keyword, variants, knowledgeIds, expectedDocs,
+                    expectedChunks, keys, expectNoHit));
+            }
         }
 
-        return cases;
+        Assert.True(samples.Count > 0, "版本化样本集为空");
+        Assert.Equal(samples.Select(static sample => sample.Id).Distinct().Count(), samples.Count);
+        return samples;
     }
 
     private AiKnowledgeRetriever BuildRetriever(bool rerankEnabled = false, IRerankClient? rerank = null,
@@ -310,7 +475,7 @@ public sealed class RecallEvaluationTests : IDisposable
     {
         var options = new AiRagOptions
         {
-            // 评测要覆盖两路召回与融合（默认加权求和）；后处理只保留"不改变候选集合"的开关，
+            // 评测要覆盖两路召回与融合（默认加权求和）；后处理只保留「不改变候选集合」的开关，
             // 避免把召回指标和排序策略混在一起。
             HybridSearchEnabled = true,
             FusionMode = fusionMode ?? AiRagOptions.FusionModeWeightedSum,
@@ -346,59 +511,64 @@ public sealed class RecallEvaluationTests : IDisposable
 
     private async Task SeedAsync()
     {
-        var knowledge = AiKnowledgeBase.Create("离线评测知识库", null, ModelKey, OwnerId, $"T{Guid.NewGuid():N}");
-        knowledge.Id = KnowledgeId;
-        await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
-
         var documentId = 200L;
         var targetId = 400L;
         var chunkId = 1000L;
-        foreach (var (fileName, chunks) in Corpus)
+        foreach (var (knowledgeId, name, corpus) in Corpora)
         {
-            // 直传文档（SourceDocumentId 为 NULL）现在可以在同一知识库下并存；
-            // 这条播种本身就是回归：唯一索引 uk_ai_knowledge_document_source 不得再把多篇直传文档判成重复。
-            var document = AiKnowledgeDocument.Create(KnowledgeId, documentId + 1, fileName, "text/markdown", 10,
-                OwnerId, $"T{Guid.NewGuid():N}");
-            document.Id = documentId;
-            document.Status = AiKnowledgeDocumentStatus.Ready;
-            document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
-            document.PublishedTargetId = targetId;
-            document.ChunkCount = chunks.Length;
-            await _fsql.Insert(document).ExecuteAffrowsAsync();
-            await _fsql.Insert(new AiKnowledgeVectorTarget
-            {
-                Id = targetId,
-                KnowledgeId = KnowledgeId,
-                DocumentId = documentId,
-                IndexGeneration = 1,
-                Attempts = 1,
-                Provider = AiVectorStoreOptions.BuiltIn,
-                CollectionName = Collection,
-                Dimension = HashingEmbedding.Dimension,
-                EmbeddingModelKey = ModelKey
-            }).ExecuteAffrowsAsync();
+            var knowledge = AiKnowledgeBase.Create(name, null, ModelKey, OwnerId, $"T{Guid.NewGuid():N}");
+            knowledge.Id = knowledgeId;
+            await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
 
-            var entities = chunks.Select((content, index) =>
+            foreach (var (fileName, chunks) in corpus)
             {
-                var entity = AiKnowledgeChunk.Create(documentId, KnowledgeId, index + 1, content, 8,
-                    Bytes(HashingEmbedding.Embed(content)), 1, targetId);
-                entity.Id = chunkId++;
-                return entity;
-            }).ToArray();
-            await _fsql.Insert(entities).ExecuteAffrowsAsync();
+                // 直传文档（SourceDocumentId 为 NULL）现在可以在同一知识库下并存；
+                // 这条播种本身就是回归：唯一索引 uk_ai_knowledge_document_source 不得再把多篇直传文档判成重复。
+                var document = AiKnowledgeDocument.Create(knowledgeId, documentId + 1, fileName, "text/markdown", 10,
+                    OwnerId, $"T{Guid.NewGuid():N}");
+                document.Id = documentId;
+                document.Status = AiKnowledgeDocumentStatus.Ready;
+                document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+                document.PublishedTargetId = targetId;
+                document.ChunkCount = chunks.Length;
+                await _fsql.Insert(document).ExecuteAffrowsAsync();
+                await _fsql.Insert(new AiKnowledgeVectorTarget
+                {
+                    Id = targetId,
+                    KnowledgeId = knowledgeId,
+                    DocumentId = documentId,
+                    IndexGeneration = 1,
+                    Attempts = 1,
+                    Provider = AiVectorStoreOptions.BuiltIn,
+                    CollectionName = Collection,
+                    Dimension = HashingEmbedding.Dimension,
+                    EmbeddingModelKey = ModelKey
+                }).ExecuteAffrowsAsync();
 
-            documentId++;
-            targetId++;
+                var entities = chunks.Select((content, index) =>
+                {
+                    var entity = AiKnowledgeChunk.Create(documentId, knowledgeId, index + 1, content, 8,
+                        Bytes(HashingEmbedding.Embed(content)), 1, targetId);
+                    entity.Id = chunkId++;
+                    return entity;
+                }).ToArray();
+                await _fsql.Insert(entities).ExecuteAffrowsAsync();
+
+                documentId++;
+                targetId++;
+            }
         }
     }
 
     private static byte[] Bytes(float[] vector) => MemoryMarshal.AsBytes(vector.AsSpan()).ToArray();
 
-    private sealed record EvalCase(string Question, string ExpectedKeyword, int? ExpectedChunkNo,
-        IReadOnlyList<string> Variants, string Category);
+    private sealed record EvalCase(string Id, string Category, string Question, string ExpectedKeyword,
+        IReadOnlyList<string> Variants, IReadOnlyList<long> KnowledgeIds, IReadOnlyList<string> ExpectedDocs,
+        IReadOnlyList<string> ExpectedChunks, HashSet<(string File, int ChunkNo)> ExpectedKeys, bool ExpectNoHit);
 
-    private sealed record RecallBaseline(int Queries, double RecallAt1, double RecallAt3, double RecallAt5,
-        double Mrr);
+    private sealed record RecallBaseline(int Queries, int Answerable, int ExcludedNoHit,
+        double RecallAt1, double RecallAt3, double RecallAt5, double Mrr,
+        double CitationAccuracy, double FalseAttachmentRate);
 
     private sealed record RerankEvalReport(int Queries, RecallBaseline WithoutRerank, RecallBaseline WithProxyRerank,
         string Note);

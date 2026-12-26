@@ -1,7 +1,11 @@
 ﻿{
-  "Queries": 36,
-  "RecallAt1": 0.8333,
-  "RecallAt3": 0.8889,
-  "RecallAt5": 0.8889,
-  "Mrr": 0.8565
+  "Queries": 44,
+  "Answerable": 38,
+  "ExcludedNoHit": 6,
+  "RecallAt1": 0.8947,
+  "RecallAt3": 0.9737,
+  "RecallAt5": 0.9737,
+  "Mrr": 0.9254,
+  "CitationAccuracy": 0.2421,
+  "FalseAttachmentRate": 0.0263
 }

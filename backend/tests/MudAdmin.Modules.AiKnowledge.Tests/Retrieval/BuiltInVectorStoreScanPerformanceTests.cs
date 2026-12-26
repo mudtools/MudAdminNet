@@ -1,0 +1,211 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+
+using FreeSql;
+using MudAdmin.Persistence.FreeSql.Persistence;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.SharedKernel.Options;
+
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
+
+/// <summary>
+/// 内置向量库全量扫描性能基线（FR-KB-09 / BUG-07）：10 万分段、TopK=5 的余弦扫描 P95 不得高于基线。
+/// <para>
+/// 默认跳过：仅当 <c>MUDADMIN_PERF_EVAL=1</c> 时运行（播种 10 万行有秒级开销），Nightly/发布前手工触发。
+/// PgVector 3072 维 exact 扫描需要真实 Postgres，按「不接入 CI 外部服务」原则只留接口位，不在本用例执行。
+/// </para>
+/// </summary>
+[Trait("Category", "Performance")]
+public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
+{
+    private const long KnowledgeId = 100;
+    private const string ModelKey = "perf-embedding";
+    private const string Collection = "perf-collection";
+    private const int DocumentCount = 10;
+    private const int ChunksPerDocument = 10_000;
+    private const int VectorDimension = 96;
+    private const int TopK = 5;
+    private const int Iterations = 20;
+    private const string BaselineFile = "perf-baseline.json";
+
+    /// <summary>P95 基线的环境噪声容差：超过该幅度才算真实劣化。</summary>
+    private const double NoiseTolerance = 0.25;
+
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"mudadmin_perf_eval_{Guid.NewGuid():N}.db");
+    private readonly IFreeSql _fsql;
+
+    public BuiltInVectorStoreScanPerformanceTests()
+    {
+        File.Copy(SqliteSchemaTemplate.Get(GetType().FullName, fsql =>
+        {
+            new AiKnowledgeEntityMappings().Apply(fsql);
+            fsql.CodeFirst.SyncStructure<AiKnowledgeBase>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeDocument>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
+            fsql.CodeFirst.SyncStructure<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>();
+        }), _dbPath, overwrite: true);
+        _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
+            .UseAutoSyncStructure(false).Build();
+        new AiKnowledgeEntityMappings().Apply(_fsql);
+    }
+
+    public void Dispose()
+    {
+        _fsql.Dispose();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { File.Delete(_dbPath); } catch (IOException) { }
+    }
+
+    [SkippableFact]
+    public async Task 内置向量库全量扫描P95不应高于基线()
+    {
+        Skip.IfNot(Environment.GetEnvironmentVariable("MUDADMIN_PERF_EVAL") == "1",
+            "未设置 MUDADMIN_PERF_EVAL=1，跳过性能基线用例");
+
+        await SeedAsync();
+
+        var options = Options.Create(new AiVectorStoreOptions
+        {
+            Provider = AiVectorStoreOptions.BuiltIn,
+            MaxSearchResults = 200
+        });
+        var store = new BuiltInVectorStore(_fsql, options);
+        var query = PseudoRandom(VectorDimension, seed: 42);
+
+        // 预热：排除首次 SQL 编译与连接建立造成的离群值。
+        await store.SearchAsync(Collection, query, TopK,
+            new AiVectorFilter([KnowledgeId]), CancellationToken.None);
+
+        var latencies = new double[Iterations];
+        for (var i = 0; i < Iterations; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            var matches = await store.SearchAsync(Collection, query, TopK,
+                new AiVectorFilter([KnowledgeId]), CancellationToken.None);
+            watch.Stop();
+            Assert.Equal(TopK, matches.Count);
+            latencies[i] = watch.Elapsed.TotalMilliseconds;
+        }
+
+        var p95 = Percentile(latencies, 0.95);
+        var path = Path.Combine(FixturesDirectory(), BaselineFile);
+        if (!File.Exists(path))
+        {
+            var fresh = new PerfBaseline(BuiltinScanCase, DocumentCount * ChunksPerDocument, Iterations, TopK,
+                Math.Round(p95, 3));
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(fresh, JsonOptions), Encoding.UTF8);
+            Assert.Fail($"性能基线缺失，已生成 {path}（P95={fresh.P95Ms}ms）；请审查后提交，再重跑本用例。");
+        }
+
+        var baseline = JsonSerializer.Deserialize<PerfBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
+                       ?? throw new InvalidOperationException("性能基线解析失败");
+        Assert.True(baseline.Case == BuiltinScanCase && baseline.Chunks == DocumentCount * ChunksPerDocument,
+            $"性能基线口径已变化：{baseline.Case}/{baseline.Chunks}，请同步样本与用例常量后重新生成基线。");
+        // 单机耗时含系统噪声，允许 25% 环境容差；超过即视为真实劣化，需要人工复核或上调基线。
+        var ceiling = baseline.P95Ms * (1 + NoiseTolerance);
+        Assert.True(p95 <= ceiling,
+            $"内置向量库扫描 P95 劣化：当前 {p95:0.###}ms > 基线 {baseline.P95Ms}ms × {1 + NoiseTolerance:0.##}"
+            + $"（{DocumentCount * ChunksPerDocument} 分段、TopK={TopK}、{Iterations} 次）");
+    }
+
+    private const string BuiltinScanCase = "builtin-scan-visible-chunks";
+
+    private static double Percentile(double[] values, double percentile)
+    {
+        var ordered = values.Order().ToArray();
+        var index = Math.Ceiling(percentile * ordered.Length) - 1;
+        return ordered[Math.Clamp((int)index, 0, ordered.Length - 1)];
+    }
+
+    private static string FixturesDirectory([CallerFilePath] string sourceFile = "")
+        => Path.Combine(Path.GetDirectoryName(sourceFile)!, "Fixtures");
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    /// <summary>确定性伪随机单位向量：同一种子必得同一查询，保证耗时可比。</summary>
+    private static float[] PseudoRandom(int dimension, int seed)
+    {
+        var random = new Random(seed);
+        var vector = new float[dimension];
+        for (var i = 0; i < dimension; i++)
+        {
+            vector[i] = (float)(random.NextDouble() * 2 - 1);
+        }
+        var norm = MathF.Sqrt(vector.Sum(value => value * value));
+        for (var i = 0; i < dimension; i++)
+        {
+            vector[i] /= norm;
+        }
+        return vector;
+    }
+
+    private async Task SeedAsync()
+    {
+        var knowledge = AiKnowledgeBase.Create("性能评测知识库", null, ModelKey, OwnerId, $"T{Guid.NewGuid():N}");
+        knowledge.Id = KnowledgeId;
+        await _fsql.Insert(knowledge).ExecuteAffrowsAsync();
+
+        var documentId = 200L;
+        var chunkId = 1000L;
+        for (var document = 0; document < DocumentCount; document++)
+        {
+            var fileName = $"批量文档{document + 1}.md";
+            var target = (long)documentId;
+            var entity = AiKnowledgeDocument.Create(KnowledgeId, documentId + 1, fileName, "text/markdown", 10,
+                OwnerId, $"T{Guid.NewGuid():N}");
+            entity.Id = documentId;
+            entity.Status = AiKnowledgeDocumentStatus.Ready;
+            entity.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+            entity.PublishedTargetId = target;
+            entity.ChunkCount = ChunksPerDocument;
+            await _fsql.Insert(entity).ExecuteAffrowsAsync();
+            await _fsql.Insert(new AiKnowledgeVectorTarget
+            {
+                Id = target,
+                KnowledgeId = KnowledgeId,
+                DocumentId = documentId,
+                IndexGeneration = 1,
+                Attempts = 1,
+                Provider = AiVectorStoreOptions.BuiltIn,
+                CollectionName = Collection,
+                Dimension = VectorDimension,
+                EmbeddingModelKey = ModelKey
+            }).ExecuteAffrowsAsync();
+
+            var entities = new List<AiKnowledgeChunk>(ChunksPerDocument);
+            for (var chunkNo = 1; chunkNo <= ChunksPerDocument; chunkNo++)
+            {
+                var vector = PseudoRandom(VectorDimension, seed: document * ChunksPerDocument + chunkNo);
+                var item = AiKnowledgeChunk.Create(documentId, KnowledgeId, chunkNo,
+                    $"第 {document + 1} 篇第 {chunkNo} 段：批量性能语料。", 8,
+                    ToBytes(vector), 1, target);
+                item.Id = chunkId++;
+                entities.Add(item);
+            }
+            await _fsql.Insert(entities).ExecuteAffrowsAsync();
+
+            documentId++;
+        }
+    }
+
+    private static byte[] ToBytes(float[] vector)
+    {
+        var bytes = new byte[vector.Length * sizeof(float)];
+        Buffer.BlockCopy(vector, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    private const long OwnerId = 7;
+
+    private sealed record PerfBaseline(string Case, int Chunks, int Iterations, int TopK, double P95Ms);
+}

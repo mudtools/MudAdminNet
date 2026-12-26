@@ -1,0 +1,6 @@
+{"id":"nh-001","category":"no-hit","question":"公司股票代码是多少","variants":[],"knowledgeIds":[100],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","finance"]}
+{"id":"nh-002","category":"no-hit","question":"食堂营业时间是什么","variants":[],"knowledgeIds":[100],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","admin"]}
+{"id":"nh-003","category":"no-hit","question":"门禁卡补办流程","variants":[],"knowledgeIds":[100,200],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","admin"]}
+{"id":"nh-004","category":"no-hit","question":"试用期时长多久","variants":[],"knowledgeIds":[100,200],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","hr"]}
+{"id":"nh-005","category":"no-hit","question":"团建经费标准是多少","variants":[],"knowledgeIds":[100],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","finance"]}
+{"id":"nh-006","category":"no-hit","question":"办公用品领用登记在哪做","variants":[],"knowledgeIds":[100,200],"expectedDocs":[],"expectedChunks":[],"expectedKeyword":"","expectNoHit":true,"tags":["no-hit","admin"]}
