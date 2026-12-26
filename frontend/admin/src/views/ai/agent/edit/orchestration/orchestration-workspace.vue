@@ -4,7 +4,11 @@ import type { AiWorkflowProjectionWarning } from '@mud/contracts/ai';
 import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue';
 
 import { aiAgentProjectOrchestration } from '@/api/ai/agent';
-import { BranchesOutlined } from '@antdv-next/icons';
+import {
+  BranchesOutlined,
+  PlayCircleOutlined,
+  SlidersOutlined,
+} from '@antdv-next/icons';
 import { Alert } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../composables/agent-draft-context';
@@ -273,7 +277,10 @@ defineExpose({ openTrial, removeOrchestration });
               "
               @click="sideTab = 'props'"
             >
-              {{ t('pages.ai.agent.orchPropsTab') }}
+              <span class="inline-flex items-center gap-1.5">
+                <SlidersOutlined class="text-xs" />
+                {{ t('pages.ai.agent.orchPropsTab') }}
+              </span>
             </button>
             <button
               type="button"
@@ -285,7 +292,10 @@ defineExpose({ openTrial, removeOrchestration });
               "
               @click="activateTrialTab"
             >
-              {{ t('pages.ai.agent.orchestrationTryRun') }}
+              <span class="inline-flex items-center gap-1.5">
+                <PlayCircleOutlined class="text-xs" />
+                {{ t('pages.ai.agent.orchestrationTryRun') }}
+              </span>
             </button>
           </div>
           <div
