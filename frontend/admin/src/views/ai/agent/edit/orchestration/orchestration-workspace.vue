@@ -1,21 +1,32 @@
 <script lang="ts" setup>
-import type { ID } from '@/api/common';
-import type {
-  AiEdgeKind,
-  AiWorkflowProjectionWarning,
-} from '@mud/contracts/ai';
+import type { AiWorkflowProjectionWarning } from '@mud/contracts/ai';
 
-import { computed, h, reactive, ref, watch } from 'vue';
+import type { AgentPreviewPayload } from '../../composables/agent-draft-context';
+
+import {
+  computed,
+  defineAsyncComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import { aiAgentProjectOrchestration } from '@/api/ai/agent';
-import { FormInput, FormSelect } from '@/components/global/form';
 import { BranchesOutlined } from '@antdv-next/icons';
-import { Alert, FormItem } from 'antdv-next';
+import { Alert } from 'antdv-next';
 
-import AgentWorkflowParams from '../../components/agent-draft/AgentWorkflowParams.vue';
 import { useAgentDraftContext } from '../../composables/agent-draft-context';
 import { useWorkflowEditor } from '../../composables/use-workflow-editor';
+import OrchestrationCanvas from './orchestration-canvas.vue';
 import OrchestrationEmptyIllustration from './orchestration-empty-illustration.vue';
+import OrchestrationInspector from './orchestration-inspector.vue';
+import OrchestrationPalette from './orchestration-palette.vue';
+import OrchestrationToolbar from './orchestration-toolbar.vue';
+import { useWorkflowHistory } from './use-workflow-history';
+import { isTypingElement, warningSectionOf } from './workflow-canvas-ops';
 
 defineOptions({ name: 'AgentOrchestrationWorkspace' });
 
@@ -25,49 +36,98 @@ const emit = defineEmits<{
   preview: [];
 }>();
 
+interface CanvasExpose {
+  autoLayoutAndFit: () => void;
+  centerNode: (nodeId: string) => void;
+  fitView: () => void;
+}
+
+const OrchestrationTrialPanel = defineAsyncComponent(
+  () => import('./orchestration-trial-panel.vue'),
+);
+
 const { draft, form, t } = useAgentDraftContext();
 const editor = useWorkflowEditor({ form, t });
+const history = useWorkflowHistory(
+  () => form.workflow,
+  (dsl) => {
+    form.workflow = dsl;
+  },
+);
 
+const canvasRef = ref<CanvasExpose>();
 const entering = ref(false);
 const warnings = ref<AiWorkflowProjectionWarning[]>([]);
+const trialOpen = ref(false);
+const trialReloadKey = ref(0);
+const trialPayload = ref<AgentPreviewPayload | null>(null);
+let compiledOnEntry = false;
 
 const isGraph = computed(
   () => form.orchestrationMode === 'graph' && !!form.workflow,
+);
+const hasSelection = computed(
+  () =>
+    editor.selectedEdgeIndex.value >= 0 || Boolean(editor.selectedNode.value),
 );
 
 watch(
   () => [form.orchestrationMode, !!form.workflow] as const,
   ([mode, hasWorkflow]) => {
     if (mode === 'graph' && hasWorkflow) {
-      void editor.loadComponents();
+      void editor.loadComponents().then(async () => {
+        if (!compiledOnEntry) {
+          compiledOnEntry = true;
+          await editor.compile();
+        }
+        await nextTick();
+        canvasRef.value?.fitView();
+      });
     }
   },
   { immediate: true },
 );
 
-const selectedNode = computed(() => editor.selectedNode.value);
-const selectedDescriptor = computed(() =>
-  selectedNode.value ? editor.descriptorOf(selectedNode.value.type) : undefined,
-);
-
-const edgeForm = reactive<{ from: string; kind: AiEdgeKind; to: string }>({
-  from: '',
-  kind: 'sequential',
-  to: '',
-});
-
-function addEdgeRow() {
-  const added = editor.addEdge(edgeForm.from, edgeForm.to, edgeForm.kind);
-  if (!added) {
-    window.message.warning(t('pages.ai.agent.edgeAddFailed'));
+function deleteSelected() {
+  if (editor.selectedEdgeIndex.value >= 0) {
+    editor.removeEdge(editor.selectedEdgeIndex.value);
     return;
   }
-  edgeForm.from = '';
-  edgeForm.to = '';
-  edgeForm.kind = 'sequential';
+  const selected = editor.selectedNode.value;
+  if (selected && selected.type !== 'Begin') {
+    editor.removeNode(selected.nodeId);
+  }
 }
 
-async function saveQuiet(): Promise<ID | undefined> {
+function onKeydown(event: KeyboardEvent) {
+  if (isTypingElement(event.target)) {
+    return;
+  }
+  const key = event.key.toLowerCase();
+  if (key === 'delete' || key === 'backspace') {
+    if (hasSelection.value) {
+      event.preventDefault();
+      deleteSelected();
+    }
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && key === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) {
+      history.redo();
+    } else {
+      history.undo();
+    }
+  } else if ((event.ctrlKey || event.metaKey) && key === 'y') {
+    event.preventDefault();
+    history.redo();
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+
+async function saveQuiet() {
   const outcome = await draft.saveDraft({
     close: false,
     publishGuide: false,
@@ -75,15 +135,15 @@ async function saveQuiet(): Promise<ID | undefined> {
   });
   if (!outcome.ok) {
     window.message.warning(t('pages.ai.agent.orchestrationRemoveNeedSave'));
-    return undefined;
+    return null;
   }
-  return outcome.agentId ?? draft.currentAgentId.value;
+  return outcome;
 }
 
-function precheck(): boolean {
+function precheck() {
   if (!form.modelKey.trim() || !form.promptKey.trim()) {
     window.message.warning(t('pages.ai.agent.orchestrationSetModelFirst'));
-    emit('config');
+    emit('locate', 'runtime');
     return false;
   }
   return true;
@@ -95,8 +155,8 @@ async function enterOrchestration() {
   }
   entering.value = true;
   try {
-    // 首次进入：先保存草稿拿到版本与草稿 ID，再让后端投影初始图
-    const agentId = (await saveQuiet()) ?? draft.currentAgentId.value;
+    const savedBefore = await saveQuiet();
+    const agentId = savedBefore?.agentId ?? draft.currentAgentId.value;
     if (!agentId) {
       return;
     }
@@ -116,9 +176,12 @@ async function enterOrchestration() {
     if (!saved.ok) {
       return;
     }
+    history.reset();
     await editor.loadComponents();
     window.message.success(t('pages.ai.agent.orchestrationLoaded'));
     await editor.compile();
+    await nextTick();
+    canvasRef.value?.fitView();
   } catch (error) {
     console.error(error);
     window.message.error(t('pages.ai.agent.orchestrationProjectFailed'));
@@ -134,49 +197,59 @@ function removeOrchestration() {
     okText: t('pages.ai.agent.orchestrationRemoveOk'),
     okType: 'danger',
     onOk: async () => {
+      trialOpen.value = false;
       form.orchestrationMode = 'config';
       form.workflow = null;
       warnings.value = [];
+      history.reset();
       await saveQuiet();
       emit('config');
     },
   });
 }
 
-function dismissWarnings() {
-  warnings.value = [];
+function focusNode(nodeId: string) {
+  nextTick(() => canvasRef.value?.centerNode(nodeId));
 }
 
-function warningSection(field: string): string {
-  if (field.startsWith('prompt.')) {
-    return 'runtime';
+async function reloadTrial() {
+  await editor.compile();
+  if (editor.issues.value.length > 0) {
+    window.message.warning(t('pages.ai.agent.orchestrationCompileBeforeRun'));
+    return;
   }
-  if (field.startsWith('knowledge.')) {
-    return 'knowledge';
+  const outcome = await saveQuiet();
+  if (!outcome) {
+    return;
   }
-  if (field.startsWith('skills.')) {
-    return 'skills';
+  draft.openPreview((payload) => {
+    trialPayload.value = payload;
+    trialOpen.value = true;
+    trialReloadKey.value += 1;
+  });
+}
+
+async function toggleTrial() {
+  if (trialOpen.value) {
+    trialOpen.value = false;
+    return;
   }
-  return 'basic';
+  await reloadTrial();
 }
 
 function locateWarning(field: string) {
-  emit('locate', warningSection(field));
-}
-
-function nodeLabel(index: number, nodeId: string, name: string) {
-  return `${index + 1}. ${name}（${nodeId}）`;
+  emit('locate', warningSectionOf(field));
 }
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+  <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
     <div
       v-if="!isGraph"
-      class="bg-card flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border p-6 text-center"
+      class="bg-card flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto rounded-lg border p-6 text-center"
     >
       <OrchestrationEmptyIllustration
-        class="mb-4 h-auto w-[520px] max-w-full"
+        class="mb-2 h-auto w-[640px] max-w-full"
       />
       <div class="text-base font-medium">
         {{ t('pages.ai.agent.orchestrationSummaryTitle') }}
@@ -184,10 +257,26 @@ function nodeLabel(index: number, nodeId: string, name: string) {
       <div class="text-muted-foreground max-w-xl text-sm leading-6">
         {{ t('pages.ai.agent.orchestrationSummaryDesc') }}
       </div>
+      <div
+        class="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs"
+      >
+        <span class="bg-muted/60 rounded-md px-2.5 py-1">
+          {{ t('pages.ai.agent.orchSummaryModel') }}:
+          <b class="font-mono">{{ form.modelKey || '-' }}</b>
+        </span>
+        <span class="bg-muted/60 rounded-md px-2.5 py-1">
+          {{ t('pages.ai.agent.orchSummaryKnowledgeLabel') }}:
+          <b>{{ form.knowledgeIds.length }}</b>
+        </span>
+        <span class="bg-muted/60 rounded-md px-2.5 py-1">
+          {{ t('pages.ai.agent.orchSummaryToolsLabel') }}:
+          <b>{{ form.toolNames.length }}</b>
+        </span>
+      </div>
       <a-button
         :icon="h(BranchesOutlined)"
         :loading="entering"
-        class="mt-1"
+        class="mt-2"
         type="primary"
         @click="enterOrchestration"
       >
@@ -204,11 +293,13 @@ function nodeLabel(index: number, nodeId: string, name: string) {
             count: warnings.length,
           })
         "
+        closable
         show-icon
         type="warning"
+        @close="warnings = []"
       >
         <template #description>
-          <div class="flex flex-col gap-1">
+          <div class="flex max-h-20 flex-col gap-0.5 overflow-y-auto">
             <button
               v-for="(warning, index) in warnings"
               :key="`${warning.field}-${index}`"
@@ -224,339 +315,76 @@ function nodeLabel(index: number, nodeId: string, name: string) {
                 }}）
               </span>
             </button>
-            <div>
-              <a-button size="small" @click="dismissWarnings">
-                {{ t('pages.ai.agent.orchestrationWarningsDismiss') }}
-              </a-button>
-            </div>
           </div>
         </template>
       </Alert>
-
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <a-button @click="emit('config')">
-          {{ t('pages.ai.agent.editorViewConfig') }}
-        </a-button>
-        <a-button @click="emit('preview')">
-          {{ t('pages.ai.agent.orchestrationTryRun') }}
-        </a-button>
-        <a-button :loading="editor.compiling.value" @click="editor.compile()">
-          {{ t('pages.ai.agent.compileAction') }}
-        </a-button>
-        <a-button danger @click="removeOrchestration">
-          {{ t('pages.ai.agent.orchestrationRemove') }}
-        </a-button>
-        <span class="text-muted-foreground ml-auto text-xs">
-          {{ t('pages.ai.agent.orchestrationSavedHint') }}
-        </span>
-      </div>
 
       <Alert
         v-if="editor.componentsLoadFailed.value"
         class="shrink-0"
         :message="t('pages.ai.agent.componentsLoadFailed')"
+        show-icon
         type="warning"
       />
 
-      <div
-        class="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)_340px] gap-3 overflow-hidden"
-      >
-        <div
-          class="bg-card flex min-h-0 flex-col overflow-y-auto rounded-lg border p-3"
-        >
-          <div class="mb-2 text-sm font-medium">
-            {{ t('pages.ai.agent.paletteTitle') }}
-          </div>
+      <OrchestrationToolbar
+        :can-redo="history.canRedo.value"
+        :can-undo="history.canUndo.value"
+        :editor="editor"
+        :has-selection="hasSelection"
+        :trial-open="trialOpen"
+        @auto-layout="canvasRef?.autoLayoutAndFit()"
+        @back-config="emit('config')"
+        @delete-selected="deleteSelected"
+        @focus-node="focusNode"
+        @redo="history.redo()"
+        @remove="removeOrchestration"
+        @trial="toggleTrial"
+        @undo="history.undo()"
+      />
+
+      <div class="flex min-h-0 flex-1 gap-3 overflow-hidden">
+        <OrchestrationPalette
+          class="w-[236px] shrink-0"
+          :editor="editor"
+          @focus-node="focusNode"
+        />
+
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+          <OrchestrationCanvas
+            ref="canvasRef"
+            class="min-h-0 flex-1"
+            :editor="editor"
+          />
           <div
-            v-for="group in editor.categories.value"
-            :key="group.category"
-            class="mb-3"
+            class="text-muted-foreground flex shrink-0 items-center justify-between px-1 pt-1.5 text-[11px]"
           >
-            <div class="text-muted-foreground mb-1 text-xs">
-              {{ group.category }}
-            </div>
-            <div class="flex flex-wrap gap-1">
-              <a-button
-                v-for="item in group.items"
-                :key="item.type"
-                size="small"
-                @click="editor.addNode(item.type)"
-              >
-                {{ item.displayName }}
-              </a-button>
-            </div>
-          </div>
-          <div
-            v-if="editor.categories.value.length === 0"
-            class="text-muted-foreground text-xs"
-          >
-            {{ t('pages.ai.agent.componentsLoading') }}
-          </div>
-
-          <div class="border-border mt-4 border-t pt-3">
-            <div class="mb-2 text-sm font-medium">
-              {{ t('pages.ai.agent.nodeListTitle') }}
-            </div>
-            <div
-              v-if="(editor.workflow.value?.nodes?.length ?? 0) === 0"
-              class="text-muted-foreground text-xs"
-            >
-              {{ t('pages.ai.agent.nodeListEmpty') }}
-            </div>
-            <div
-              v-for="(node, index) in editor.workflow.value?.nodes ?? []"
-              :key="node.nodeId"
-              class="hover:bg-muted/60 mb-1 flex items-center justify-between rounded px-2 py-1"
-              :class="{
-                'bg-muted': editor.selectedNodeId.value === node.nodeId,
-              }"
-            >
-              <button
-                type="button"
-                class="min-w-0 flex-1 truncate text-left text-xs"
-                @click="editor.selectNode(node.nodeId)"
-              >
-                {{ nodeLabel(index, node.nodeId, node.name) }}
-              </button>
-              <a-button
-                size="small"
-                type="link"
-                @click="editor.removeNode(node.nodeId)"
-              >
-                {{ t('pages.ai.agent.nodeDelete') }}
-              </a-button>
-            </div>
+            <span>
+              {{ t('pages.ai.agent.orchNodeCountLabel') }}
+              {{ form.workflow?.nodes?.length ?? 0 }} ·
+              {{ t('pages.ai.agent.orchEdgeCountLabel') }}
+              {{ form.workflow?.edges?.length ?? 0 }}
+            </span>
+            <span>{{ t('pages.ai.agent.orchestrationSavedHint') }}</span>
           </div>
         </div>
 
-        <div class="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-1">
-          <div class="bg-card shrink-0 rounded-lg border p-3">
-            <div class="mb-2 flex items-center gap-3">
-              <div class="text-sm font-medium">
-                {{ t('pages.ai.agent.compileTitle') }}
-              </div>
-            </div>
-            <div
-              v-if="!editor.lastResult.value && !editor.compileError.value"
-              class="text-muted-foreground text-xs"
-            >
-              {{ t('pages.ai.agent.compileEmpty') }}
-            </div>
-            <Alert
-              v-if="editor.compileError.value"
-              type="error"
-              :message="editor.compileError.value"
-            />
-            <Alert
-              v-else-if="editor.lastResult.value?.success"
-              type="success"
-              :message="
-                t('pages.ai.agent.compilePassed', {
-                  hash: editor.lastResult.value.semanticHash ?? '-',
-                })
-              "
-            />
-            <div
-              v-else-if="editor.issues.value.length > 0"
-              class="flex flex-col gap-1"
-            >
-              <div class="text-xs font-medium">
-                {{ t('pages.ai.agent.compileIssuesTitle') }}
-              </div>
-              <button
-                v-for="(issue, index) in editor.issues.value"
-                :key="`${issue.nodeId}-${issue.field}-${index}`"
-                type="button"
-                class="text-left text-xs text-red-500 hover:underline"
-                @click="issue.nodeId && editor.selectNode(issue.nodeId)"
-              >
-                {{ t('pages.ai.agent.issueNode', { nodeId: issue.nodeId }) }}
-                {{ issue.field }} · {{ issue.message }}
-              </button>
-            </div>
-          </div>
-
-          <div class="bg-card shrink-0 rounded-lg border p-3">
-            <div class="mb-2 text-sm font-medium">
-              {{ t('pages.ai.agent.edgesTitle') }}
-            </div>
-            <div
-              v-if="(editor.workflow.value?.edges?.length ?? 0) === 0"
-              class="text-muted-foreground text-xs"
-            >
-              {{ t('pages.ai.agent.edgeEmpty') }}
-            </div>
-            <div
-              v-for="(edge, index) in editor.workflow.value?.edges ?? []"
-              :key="`${edge.from}-${edge.to}-${index}`"
-              class="mb-2 flex flex-wrap items-end gap-2"
-            >
-              <FormItem :label="t('pages.ai.agent.edgeFrom')" class="mb-0">
-                <FormSelect
-                  style="width: 150px"
-                  :value="edge.from"
-                  :options="editor.nodeOptions.value"
-                  @update:value="
-                    editor.updateEdge(index, { from: $event as string })
-                  "
-                />
-              </FormItem>
-              <FormItem :label="t('pages.ai.agent.edgeTo')" class="mb-0">
-                <FormSelect
-                  style="width: 150px"
-                  :value="edge.to"
-                  :options="editor.nodeOptions.value"
-                  @update:value="
-                    editor.updateEdge(index, { to: $event as string })
-                  "
-                />
-              </FormItem>
-              <FormItem :label="t('pages.ai.agent.edgeKind')" class="mb-0">
-                <FormSelect
-                  style="width: 120px"
-                  :value="edge.kind"
-                  :options="editor.edgeKindOptions.value"
-                  @update:value="
-                    editor.updateEdge(index, { kind: $event as AiEdgeKind })
-                  "
-                />
-              </FormItem>
-              <FormItem
-                v-if="edge.kind === 'branch'"
-                :label="t('pages.ai.agent.edgeCondition')"
-                class="mb-0"
-              >
-                <FormInput
-                  style="width: 180px"
-                  :value="edge.condition ?? ''"
-                  :tooltip="t('pages.ai.agent.edgeConditionExtra')"
-                  @update:value="
-                    editor.updateEdge(index, { condition: $event || null })
-                  "
-                />
-              </FormItem>
-              <FormItem
-                v-if="edge.kind === 'fan_in'"
-                :label="t('pages.ai.agent.edgeDataFrom')"
-                class="mb-0"
-              >
-                <FormSelect
-                  style="width: 150px"
-                  allow-clear
-                  :value="edge.dataFrom ?? undefined"
-                  :options="editor.nodeOptions.value"
-                  :tooltip="t('pages.ai.agent.edgeDataFromExtra')"
-                  @update:value="
-                    editor.updateEdge(index, {
-                      dataFrom: ($event || null) as string | null,
-                    })
-                  "
-                />
-              </FormItem>
-              <a-button
-                size="small"
-                type="link"
-                @click="editor.removeEdge(index)"
-              >
-                {{ t('pages.ai.agent.edgeRemove') }}
-              </a-button>
-            </div>
-            <div class="mt-3 flex flex-wrap items-end gap-2 border-t pt-3">
-              <FormItem :label="t('pages.ai.agent.edgeFrom')" class="mb-0">
-                <FormSelect
-                  style="width: 150px"
-                  v-model:value="edgeForm.from"
-                  :options="editor.nodeOptions.value"
-                />
-              </FormItem>
-              <FormItem :label="t('pages.ai.agent.edgeTo')" class="mb-0">
-                <FormSelect
-                  style="width: 150px"
-                  v-model:value="edgeForm.to"
-                  :options="editor.nodeOptions.value"
-                />
-              </FormItem>
-              <FormItem :label="t('pages.ai.agent.edgeKind')" class="mb-0">
-                <FormSelect
-                  style="width: 120px"
-                  v-model:value="edgeForm.kind"
-                  :options="editor.edgeKindOptions.value"
-                />
-              </FormItem>
-              <a-button size="small" type="primary" @click="addEdgeRow">
-                {{ t('pages.ai.agent.edgeAdd') }}
-              </a-button>
-            </div>
-          </div>
-
-          <div class="bg-card shrink-0 rounded-lg border p-3">
-            <div class="mb-2 text-sm font-medium">
-              {{ t('pages.ai.agent.variablesTitle') }}
-            </div>
-            <div class="text-muted-foreground mb-2 text-xs">
-              {{ t('pages.ai.agent.variablesReadonly') }}
-            </div>
-            <div
-              v-if="editor.variablesEntries.value.length === 0"
-              class="text-muted-foreground text-xs"
-            >
-              {{ t('pages.ai.agent.variablesEmpty') }}
-            </div>
-            <div
-              v-for="variable in editor.variablesEntries.value"
-              :key="variable.key"
-              class="text-xs"
-            >
-              {{ variable.key }}：{{ variable.type ?? 'string' }}
-            </div>
-          </div>
-        </div>
-
-        <div
-          class="bg-card flex min-h-0 flex-col overflow-y-auto rounded-lg border p-3"
-        >
-          <div v-if="!selectedNode" class="text-muted-foreground text-xs">
-            {{ t('pages.ai.agent.selectedNodeEmpty') }}
-          </div>
-          <template v-else>
-            <div class="mb-3 grid grid-cols-2 gap-3">
-              <FormItem :label="t('pages.ai.agent.nodeId')">
-                <FormInput :value="selectedNode?.nodeId" readonly />
-                <div class="text-muted-foreground mt-1 text-xs">
-                  {{ t('pages.ai.agent.nodeIdExtra') }}
-                </div>
-              </FormItem>
-              <FormItem :label="t('pages.ai.agent.nodeName')">
-                <FormInput
-                  :value="selectedNode?.name"
-                  @update:value="editor.setNodeName($event)"
-                />
-              </FormItem>
-            </div>
-            <div class="mb-3">
-              <FormItem :label="t('pages.ai.agent.nodeDisplayName')">
-                <FormInput
-                  :value="selectedNode?.displayName ?? ''"
-                  :placeholder="selectedNode?.name"
-                  @update:value="editor.setNodeDisplayName($event || null)"
-                />
-              </FormItem>
-            </div>
-            <div
-              v-if="selectedDescriptor?.description"
-              class="text-muted-foreground mb-3 text-xs"
-            >
-              {{ selectedDescriptor.description }}
-            </div>
-            <AgentWorkflowParams
-              :schema="selectedDescriptor?.paramSchema"
-              :model-value="selectedNode?.params ?? null"
-              @update:model-value="
-                editor.setNodeParams(editor.selectedNodeId.value, $event)
-              "
-            />
-          </template>
-        </div>
+        <OrchestrationTrialPanel
+          v-if="trialOpen"
+          class="w-[380px] shrink-0"
+          :agent-version-id="trialPayload?.agentVersionId"
+          :preview-agent-basic="trialPayload?.previewAgentBasic"
+          :reload-key="trialReloadKey"
+          @close="trialOpen = false"
+          @open-modal="emit('preview')"
+          @reload="reloadTrial"
+        />
+        <OrchestrationInspector
+          v-else
+          class="w-[320px] shrink-0"
+          :editor="editor"
+          @focus-node="focusNode"
+        />
       </div>
     </template>
   </div>

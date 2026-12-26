@@ -147,7 +147,11 @@ function commitJson(key: string) {
     </div>
     <template v-else>
       <div v-for="meta in metas" :key="meta.key" class="mb-3">
-        <FormItem :label="labelOf(meta)" :tooltip="hintOf(meta)">
+        <FormItem
+          layout="vertical"
+          :label="labelOf(meta)"
+          :tooltip="hintOf(meta)"
+        >
           <FormSelect
             v-if="meta.kind === 'string' && meta.enumOptions.length > 0"
             :value="current[meta.key]"

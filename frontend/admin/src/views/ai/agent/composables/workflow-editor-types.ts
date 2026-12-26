@@ -22,6 +22,11 @@ export interface WorkflowVariableEntry {
   type?: string;
 }
 
+export interface WorkflowNodePosition {
+  x: number;
+  y: number;
+}
+
 /** 编排编辑状态对外契约：页面只依赖本接口，不接触内部 ref 结构 */
 export interface WorkflowEditorApi {
   readonly categories: ComputedRef<WorkflowComponentGroup[]>;
@@ -39,14 +44,31 @@ export interface WorkflowEditorApi {
   readonly selectNode: (nodeId: string) => void;
   readonly selectedNode: ComputedRef<AiWorkflowNode | undefined>;
   readonly selectedNodeId: Ref<string>;
+  readonly selectedEdgeIndex: Ref<number>;
+  readonly selectEdge: (index: number) => void;
+  readonly clearSelection: () => void;
   readonly setNodeDisplayName: (displayName: null | string) => void;
   readonly setNodeName: (name: string) => void;
+  readonly setNodeParent: (nodeId: string, parentId: null | string) => void;
   readonly setNodeParams: (
     nodeId: string,
     params: null | Record<string, unknown>,
   ) => void;
+  readonly setNodePosition: (
+    nodeId: string,
+    position: WorkflowNodePosition,
+  ) => void;
+  readonly applyPositions: (
+    positions: Record<string, WorkflowNodePosition>,
+  ) => void;
+  readonly autoLayout: () => void;
   readonly addEdge: (from: string, to: string, kind: AiEdgeKind) => boolean;
-  readonly addNode: (type: string) => void;
+  readonly connectNodes: (from: string, to: string) => boolean;
+  readonly addNode: (
+    type: string,
+    position?: WorkflowNodePosition,
+    fromNodeId?: string,
+  ) => string;
   readonly compile: () => Promise<void>;
   readonly loadComponents: () => Promise<void>;
   readonly removeEdge: (index: number) => void;

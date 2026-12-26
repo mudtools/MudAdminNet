@@ -49,6 +49,16 @@ const components: AiNodeComponentDescriptor[] = [
     type: 'Llm',
   },
   {
+    category: '控制',
+    description: '条件分支门',
+    displayName: '条件分支',
+    outputContract: 'route',
+    paramSchema: { properties: {}, type: 'object' },
+    requiredCapabilities: [],
+    supportsStreaming: false,
+    type: 'Condition',
+  },
+  {
     category: '知识',
     description: '知识库检索',
     displayName: '检索',
@@ -95,6 +105,7 @@ describe('use-workflow-editor', () => {
     expect(editor.categories.value.map((group) => group.category)).toEqual([
       '基础',
       '模型',
+      '控制',
       '知识',
     ]);
     expect(editor.categories.value[1]?.items[0]?.type).toBe('Llm');
@@ -228,5 +239,56 @@ describe('use-workflow-editor', () => {
 
     expect(editor.compileError.value).toBe('pages.ai.agent.compileError');
     expect(editor.compiling.value).toBe(false);
+  });
+  it('画布连线按分支门自动使用 branch 并给后续出边生成非空条件', async () => {
+    const { editor, form } = createEditor();
+    await editor.loadComponents();
+
+    const gateId = editor.addNode('Condition', { x: 300, y: 80 });
+    editor.addNode('Llm');
+    editor.addNode('Retrieval');
+    const targetIds = (form.workflow?.nodes ?? [])
+      .filter((node) => node.nodeId !== gateId)
+      .map((node) => node.nodeId);
+    const first = targetIds[0] ?? '';
+    const second = targetIds[1] ?? '';
+
+    expect(editor.connectNodes(gateId, first)).toBe(true);
+    expect(editor.connectNodes(gateId, second)).toBe(true);
+    expect(form.workflow?.layout?.[gateId]).toEqual({ x: 300, y: 80 });
+    const kinds = form.workflow?.edges.map((edge) => edge.kind);
+    expect(kinds).toEqual(['branch', 'branch']);
+    expect(form.workflow?.edges[1]?.condition).toBeTruthy();
+
+    expect(editor.connectNodes(gateId, first)).toBe(false);
+    expect(editor.addNode('Retrieval', { x: 20, y: 30 }, gateId)).toContain(
+      'retrieval',
+    );
+  });
+
+  it('自动布局写入 layout，删除节点同步清理 layout 与边选中态', async () => {
+    const { editor, form } = createEditor();
+    await editor.loadComponents();
+    const a = editor.addNode('Begin');
+    const b = editor.addNode('Llm', { x: 40, y: 300 }, a);
+
+    editor.selectEdge(0);
+    expect(editor.selectedEdgeIndex.value).toBe(0);
+    editor.selectNode(a);
+    expect(editor.selectedEdgeIndex.value).toBe(-1);
+
+    editor.autoLayout();
+    const layoutA = form.workflow?.layout?.[a];
+    const layoutB = form.workflow?.layout?.[b];
+    expect(layoutA).toBeTruthy();
+    expect(layoutB?.x ?? 0).toBeGreaterThan(layoutA?.x ?? 0);
+
+    editor.setNodePosition(b, { x: 500.4, y: 120.6 });
+    expect(form.workflow?.layout?.[b]).toEqual({ x: 500, y: 121 });
+
+    editor.selectEdge(0);
+    editor.removeNode(b);
+    expect(form.workflow?.layout?.[b]).toBeUndefined();
+    expect(editor.selectedEdgeIndex.value).toBe(-1);
   });
 });

@@ -3,7 +3,6 @@ import type {
   AiNodeComponentDescriptor,
   AiOrchestrationCompileIssue,
   AiOrchestrationCompileResult,
-  AiWorkflowDsl,
   AiWorkflowEdge,
   AiWorkflowNode,
 } from '@mud/contracts/ai';
@@ -15,7 +14,6 @@ import type {
 import type {
   WorkflowComponentGroup,
   WorkflowEditorApi,
-  WorkflowVariableEntry,
 } from './workflow-editor-types';
 
 import { computed, ref } from 'vue';
@@ -25,12 +23,23 @@ import {
   aiOrchestrationComponents,
 } from '@/api/ai/orchestration';
 
+import {
+  applyWorkflowPositions,
+  autoWorkflowLayout,
+  connectWorkflowNodes,
+  ensureWorkflowDsl,
+  nextWorkflowNodeId,
+  setWorkflowPosition,
+  suggestNewNodePosition,
+  workflowNodeOptions,
+  workflowVariablesOf,
+} from '../edit/orchestration/workflow-canvas-ops';
+
 /** 与后端 AiWorkflowDsl.SupportedSchemaVersion 对齐（契约禁止运行时常量） */
 export const WORKFLOW_SCHEMA_VERSION = 1;
 
 /** 边语义与后端 AiEdgeKinds 一致；顺序即下拉展示顺序 */
 const EDGE_KINDS: AiEdgeKind[] = ['sequential', 'branch', 'fan_out', 'fan_in'];
-
 const EDGE_KIND_LABEL_KEYS: Record<AiEdgeKind, string> = {
   sequential: 'edgeKindSequential',
   branch: 'edgeKindBranch',
@@ -58,22 +67,13 @@ export function useWorkflowEditor(
   const componentsLoadFailed = ref(false);
 
   const selectedNodeId = ref('');
+  const selectedEdgeIndex = ref(-1);
   const compiling = ref(false);
   const compileError = ref('');
   const issues = ref<AiOrchestrationCompileIssue[]>([]);
   const lastResult = ref<AiOrchestrationCompileResult | null>(null);
 
-  /** graph 模式尚未建图时兜底出空图，避免渲染层处处判空 */
-  function ensureWorkflow(): AiWorkflowDsl {
-    if (!form.workflow) {
-      form.workflow = {
-        schemaVersion: WORKFLOW_SCHEMA_VERSION,
-        nodes: [],
-        edges: [],
-      };
-    }
-    return form.workflow;
-  }
+  const ensureWorkflow = () => ensureWorkflowDsl(form, WORKFLOW_SCHEMA_VERSION);
 
   async function loadComponents() {
     if (componentsReady.value || componentsLoading.value) {
@@ -117,59 +117,47 @@ export function useWorkflowEditor(
 
   const workflow = computed(() => form.workflow ?? null);
 
-  const nodeOptions = computed(() =>
-    (form.workflow?.nodes ?? []).map((node) => ({
-      label: `${node.name}（${node.nodeId}）`,
-      value: node.nodeId,
-    })),
-  );
+  const nodeOptions = computed(() => workflowNodeOptions(form.workflow));
 
   const selectedNode = computed(() => {
     const nodes = form.workflow?.nodes ?? [];
     return nodes.find((node) => node.nodeId === selectedNodeId.value);
   });
 
-  const variablesEntries = computed<WorkflowVariableEntry[]>(() => {
-    const variables = form.workflow?.variables ?? {};
-    return Object.entries(variables).map(([key, variable]) => ({
-      key,
-      type: variable?.type,
-    }));
-  });
+  const variablesEntries = computed(() => workflowVariablesOf(form.workflow));
 
   const descriptorOf = (type: string) => descriptorMap.value.get(type);
 
-  function nextNodeId(dsl: AiWorkflowDsl, type: string) {
-    const prefix = type.toLowerCase();
-    let index = dsl.nodes.length + 1;
-    let candidate = `${prefix}_${index}`;
-    const existing = new Set(dsl.nodes.map((node) => node.nodeId));
-    while (existing.has(candidate)) {
-      index += 1;
-      candidate = `${prefix}_${index}`;
-    }
-    return candidate;
-  }
-
-  function addNode(type: string) {
+  function addNode(
+    type: string,
+    position?: { x: number; y: number },
+    fromNodeId?: string,
+  ): string {
     const descriptor = descriptorOf(type);
     if (!descriptor) {
-      return;
+      return '';
     }
     const dsl = ensureWorkflow();
-    const nodeId = nextNodeId(dsl, type);
+    const nodeId = nextWorkflowNodeId(dsl, type);
     const params: Record<string, unknown> = {};
-    // LLM / Agent 节点默认沿用表单当前模型，减少一次必填遗漏
-    if ((type === 'Llm' || type === 'Agent') && form.modelKey) {
+    // 后端 LLM 类型值为大写 LLM；兼容历史 Llm 别名，预填当前模型减少必填遗漏
+    if ((type.toLowerCase() === 'llm' || type === 'Agent') && form.modelKey) {
       params.modelKey = form.modelKey;
     }
+    const placeAt = position ?? suggestNewNodePosition(dsl, fromNodeId);
     dsl.nodes.push({
       nodeId,
       type,
       name: `${descriptor.displayName} ${dsl.nodes.length + 1}`,
       params,
     });
+    setWorkflowPosition(dsl, nodeId, placeAt);
     selectedNodeId.value = nodeId;
+    selectedEdgeIndex.value = -1;
+    if (fromNodeId) {
+      connectWorkflowNodes(dsl, fromNodeId, nodeId);
+    }
+    return nodeId;
   }
 
   function removeNode(nodeId: string) {
@@ -178,13 +166,42 @@ export function useWorkflowEditor(
     dsl.edges = dsl.edges.filter(
       (edge) => edge.from !== nodeId && edge.to !== nodeId,
     );
+    if (dsl.layout) {
+      dsl.layout = Object.fromEntries(
+        Object.entries(dsl.layout).filter(([key]) => key !== nodeId),
+      );
+    }
     if (selectedNodeId.value === nodeId) {
       selectedNodeId.value = '';
     }
+    selectedEdgeIndex.value = -1;
   }
 
   function selectNode(nodeId: string) {
     selectedNodeId.value = nodeId;
+    selectedEdgeIndex.value = -1;
+  }
+
+  function selectEdge(index: number) {
+    selectedEdgeIndex.value = index;
+    selectedNodeId.value = '';
+  }
+
+  function clearSelection() {
+    selectedNodeId.value = '';
+    selectedEdgeIndex.value = -1;
+  }
+
+  function setNodePosition(nodeId: string, position: { x: number; y: number }) {
+    setWorkflowPosition(ensureWorkflow(), nodeId, position);
+  }
+
+  function applyPositions(positions: Record<string, { x: number; y: number }>) {
+    applyWorkflowPositions(ensureWorkflow(), positions);
+  }
+
+  function autoLayout() {
+    autoWorkflowLayout(ensureWorkflow());
   }
 
   function mutateNode(nodeId: string, patch: Partial<AiWorkflowNode>) {
@@ -194,6 +211,13 @@ export function useWorkflowEditor(
       return;
     }
     Object.assign(node, patch);
+  }
+
+  function setNodeParent(nodeId: string, parentId: null | string) {
+    const node = form.workflow?.nodes.find((item) => item.nodeId === nodeId);
+    if (node) {
+      node.parentId = parentId;
+    }
   }
 
   function setNodeName(name: string) {
@@ -248,6 +272,11 @@ export function useWorkflowEditor(
   function removeEdge(index: number) {
     const dsl = ensureWorkflow();
     dsl.edges.splice(index, 1);
+    selectedEdgeIndex.value = -1;
+  }
+
+  function connectNodes(from: string, to: string) {
+    return connectWorkflowNodes(ensureWorkflow(), from, to);
   }
 
   const edgeKindOptions = computed(() =>
@@ -294,11 +323,19 @@ export function useWorkflowEditor(
     lastResult,
     nodeOptions,
     selectNode,
+    selectEdge,
+    selectedEdgeIndex,
+    clearSelection,
     selectedNode,
     selectedNodeId,
     setNodeDisplayName,
     setNodeName,
+    setNodeParent,
     setNodeParams,
+    setNodePosition,
+    applyPositions,
+    autoLayout,
+    connectNodes,
     addEdge,
     addNode,
     compile,
