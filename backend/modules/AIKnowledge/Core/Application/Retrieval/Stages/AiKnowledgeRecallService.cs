@@ -35,6 +35,15 @@ public sealed partial class AiKnowledgeRecallService(
                 try
                 {
                     var store = await vectorStoreResolver.ResolveAsync(first.Target, timeoutToken);
+                    // 索引形态是「为什么不是最优路径」的一半答案：仅预览采集时向适配器查询，生产链路零开销。
+                    if (trace is RetrievalTraceCollector collector && store is IVectorIndexInspector inspector)
+                    {
+                        var indexInfo = await inspector.DescribeAsync(first.Target.Collection,
+                            first.Target.Dimension, timeoutToken);
+                        collector.SetIndexDiagnostics(store.Provider,
+                            string.IsNullOrWhiteSpace(indexInfo.IndexType) ? "n/a" : indexInfo.IndexType,
+                            indexInfo.SkippedReason);
+                    }
                     var generations = storeGroup.ToDictionary(a => a.DocumentId, a => a.Generation);
                     var channelHits = 0;
                     foreach (var queryVector in embedded)

@@ -16,4 +16,12 @@ public interface IRetrievalTraceSink
     void SetKnnSecondPass(int idCount, IReadOnlyDictionary<string, double> termSimilarities)
     {
     }
+
+    /// <summary>
+    /// 记录本次召回实际命中的向量库与索引形态（provider / hnsw|exact|n/a / 未用近似原因）；
+    /// 只在预览采集时由检索链路写入，空实现无需覆盖。
+    /// </summary>
+    void SetIndexDiagnostics(string provider, string indexType, string? hnswSkippedReason)
+    {
+    }
 }

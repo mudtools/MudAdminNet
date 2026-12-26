@@ -26,6 +26,9 @@ internal sealed class RetrievalTraceCollector : IRetrievalTraceSink
     private int? _coarseTopK;
     private int? _knnSecondPassIds;
     private IReadOnlyDictionary<string, double>? _termSimilarities;
+    private string? _vectorProvider;
+    private string? _vectorIndexType;
+    private string? _hnswSkippedReason;
 
     public void AddChannel(string channel, int hitCount, string? fallbackReason = null)
         => _channels.Add(new AiKnowledgePreviewChannel(channel, hitCount, fallbackReason));
@@ -41,6 +44,13 @@ internal sealed class RetrievalTraceCollector : IRetrievalTraceSink
         _termSimilarities = termSimilarities;
     }
 
+    public void SetIndexDiagnostics(string provider, string indexType, string? hnswSkippedReason)
+    {
+        _vectorProvider = provider;
+        _vectorIndexType = indexType;
+        _hnswSkippedReason = hnswSkippedReason;
+    }
+
     public AiKnowledgePreviewTrace Build() => new(_channels, _stages, _coarseTopK, _knnSecondPassIds,
-        _termSimilarities);
+        _termSimilarities, _vectorProvider, _vectorIndexType, _hnswSkippedReason);
 }

@@ -173,12 +173,18 @@ public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> 
 /// <param name="CoarseTopK">粗排池大小（向量 KNN 首次取数上限）；未进入粗排链路时为 null。</param>
 /// <param name="KnnSecondPassIds">两段融合第二段的候选 ID 数；非 Knn 模式为 null。</param>
 /// <param name="TermSimilarities">两段融合第二段的词项相似度明细（键为分段 ID 字符串）；非 Knn 模式为 null。</param>
+/// <param name="VectorProvider">本次召回实际命中的向量库提供者；未进入向量通道时为 null。</param>
+/// <param name="VectorIndexType">实际索引形态：hnsw / exact / scan / n/a（适配器未实现诊断端口）。</param>
+/// <param name="HnswSkippedReason">未使用近似索引的原因；已用近似索引时为 null。</param>
 public sealed record AiKnowledgePreviewTrace(
     IReadOnlyList<AiKnowledgePreviewChannel> Channels,
     IReadOnlyList<AiKnowledgePreviewStage> Stages,
     int? CoarseTopK = null,
     int? KnnSecondPassIds = null,
-    IReadOnlyDictionary<string, double>? TermSimilarities = null);
+    IReadOnlyDictionary<string, double>? TermSimilarities = null,
+    string? VectorProvider = null,
+    string? VectorIndexType = null,
+    string? HnswSkippedReason = null);
 
 /// <summary>单条召回通道的命中数；<paramref name="FallbackReason"/> 非空表示该通道降级/未启用。</summary>
 public sealed record AiKnowledgePreviewChannel(string Channel, int HitCount, string? FallbackReason = null);

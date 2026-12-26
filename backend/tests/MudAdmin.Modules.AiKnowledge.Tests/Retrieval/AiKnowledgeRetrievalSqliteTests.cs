@@ -740,6 +740,34 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Single(embeddings.Calls);
     }
 
+    /// <summary>测试装饰器：在真实内置库外叠加索引形态自报端口，验证 trace 的索引诊断链路。</summary>
+    private sealed class InspectingVectorStore(IVectorStore inner, AiVectorIndexInfo info)
+        : IVectorStore, IVectorIndexInspector
+    {
+        public string Provider => inner.Provider;
+
+        public Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
+            => inner.EnsureCollectionAsync(collection, ct);
+
+        public Task UpsertAsync(string collection, IReadOnlyList<AiVectorRecord> records, CancellationToken ct = default)
+            => inner.UpsertAsync(collection, records, ct);
+
+        public Task DeleteAsync(string collection, IReadOnlyList<string> ids, CancellationToken ct = default)
+            => inner.DeleteAsync(collection, ids, ct);
+
+        public Task DeleteByFilterAsync(string collection, AiVectorFilter filter, CancellationToken ct = default)
+            => inner.DeleteByFilterAsync(collection, filter, ct);
+
+        public Task<IReadOnlyList<AiVectorMatch>> SearchAsync(string collection, ReadOnlyMemory<float> query,
+            int topK, AiVectorFilter filter, CancellationToken ct = default)
+            => inner.SearchAsync(collection, query, topK, filter, ct);
+
+        public Task<bool> IsHealthyAsync(CancellationToken ct = default) => inner.IsHealthyAsync(ct);
+
+        public Task<AiVectorIndexInfo> DescribeAsync(string collection, int dimension, CancellationToken ct = default)
+            => Task.FromResult(info);
+    }
+
     private static AiRagOptions PlainOptions() => new()
     {
         HybridSearchEnabled = false,
@@ -800,6 +828,20 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 开启调试时应记录本次命中的向量库与实际索引形态()
+    {
+        await SeedReadyDocumentAsync();
+        var decorated = new InspectingVectorStore(_vectorStore,
+            new AiVectorIndexInfo("collection", 2, "exact", "维度超过 HNSW 支持上限"));
+
+        var preview = await CreatePreviewer(vectorStore: decorated).PreviewAsync(PreviewRequest(includeTrace: true));
+
+        Assert.Equal(AiVectorStoreOptions.BuiltIn, preview.Trace!.VectorProvider);
+        Assert.Equal("exact", preview.Trace.VectorIndexType);
+        Assert.Equal("维度超过 HNSW 支持上限", preview.Trace.HnswSkippedReason);
+    }
+
+    [Fact]
     public async Task 关闭混合检索时调试信息应标注关键词通道未启用()
     {
         await SeedReadyDocumentAsync();
@@ -835,7 +877,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         };
 
     private AiKnowledgeRetriever CreateRetriever(long userId = 7, AiRagOptions? options = null,
-        IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null)
+        IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null,
+        IVectorStore? vectorStore = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -861,7 +904,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
         var keywordSearch = KeywordSearch(options ?? new AiRagOptions());
         var resolver = Substitute.For<IAiVectorStoreResolver>();
-        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
+        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
+            .Returns(vectorStore ?? _vectorStore);
         return AiKnowledgeComposition.CreateRetriever(readStore, keywordSearch, catalog, models, embeddings,
             _rerank, resolver,
             accessGuard, Options.Create(options ?? new AiRagOptions()), embeddingCache: embeddingCache);
@@ -869,7 +913,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
     private AiKnowledgePreviewer CreatePreviewer(long userId = 7, AiRagOptions? options = null,
         IEmbeddingCache? embeddingCache = null, IEmbeddingClient? embeddingClient = null,
-        IAiKnowledgeQueryExpander? queryExpander = null)
+        IAiKnowledgeQueryExpander? queryExpander = null, IVectorStore? vectorStore = null)
     {
         var catalog = Substitute.For<IAiKnowledgeCatalog>();
         catalog.GetHealthAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
@@ -895,7 +939,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
         var keywordSearch = KeywordSearch(options ?? new AiRagOptions());
         var resolver = Substitute.For<IAiVectorStoreResolver>();
-        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>()).Returns(_vectorStore);
+        resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
+            .Returns(vectorStore ?? _vectorStore);
         return AiKnowledgeComposition.CreatePreviewer(readStore, keywordSearch, catalog, models, embeddings,
             _rerank, resolver,
             accessGuard, Options.Create(options ?? new AiRagOptions()), currentUser,
