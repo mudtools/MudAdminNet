@@ -93,6 +93,24 @@ function Add-RecallSection {
     $script:lines.Add('')
 }
 
+function Add-MultiHopSection {
+    $path = Join-Path $artifacts 'current-multihop.json'
+    if (-not (Test-Path $path)) { return }
+    $mh = Get-Content $path -Raw | ConvertFrom-Json
+    $script:lines.Add('## 多跳样本（收益闸门输入，未开启图谱/Agentic 的当前对照）')
+    $script:lines.Add('')
+    $script:lines.Add('| 指标 | 数值 |')
+    $script:lines.Add('|---|---:|')
+    $script:lines.Add(('| 可答样本 | {0} |' -f $mh.Answerable))
+    $script:lines.Add(('| Recall@1 | {0:0.####} |' -f ([double]$mh.RecallAt1)))
+    $script:lines.Add(('| Recall@3 | {0:0.####} |' -f ([double]$mh.RecallAt3)))
+    $script:lines.Add(('| Recall@5 | {0:0.####} |' -f ([double]$mh.RecallAt5)))
+    $script:lines.Add(('| MRR | {0:0.####} |' -f ([double]$mh.Mrr)))
+    $script:lines.Add(('| 引用准确率 | {0:0.####} |' -f ([double]$mh.CitationAccuracy)))
+    $script:lines.Add(('| 误挂率 | {0:0.####} |' -f ([double]$mh.FalseAttachmentRate)))
+    $script:lines.Add('')
+}
+
 function Add-PerformanceSection {
     $baselinePath = Join-Path $fixtures 'perf-baseline.json'
     $currentPath = Join-Path $artifacts 'current-perf.json'
@@ -134,6 +152,7 @@ try {
     $script:lines.Add('')
     Add-RecallSection -Title '默认融合（加权求和）' -BaselineFile 'recall-baseline.json' -CurrentFile 'current.json'
     Add-RecallSection -Title 'RRF 回退路径' -BaselineFile 'recall-baseline-rrf.json' -CurrentFile 'current-rrf.json'
+    Add-MultiHopSection
     if ($Perf) { Add-PerformanceSection }
 
     $script:lines.Add('## 签核要求')

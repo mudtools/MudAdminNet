@@ -237,6 +237,27 @@ public sealed class RecallEvaluationTests : IDisposable
     }
 
     /// <summary>
+    /// 多跳/长文档子集单独落盘：收益闸门要求以多跳样本的命中率与引用准确率为依据。
+    /// 本用例只产出当前（图谱/Agentic 均未开启）的对照数字，不做高低断言；
+    /// 样本一致性由「评测样本应与版本化样本集一致且可解析」守住。
+    /// </summary>
+    [SkippableFact]
+    public async Task 多跳样本应输出分类指标对照()
+    {
+        Skip.IfNot(Environment.GetEnvironmentVariable("MUDADMIN_RECALL_EVAL") == "1",
+            "未设置 MUDADMIN_RECALL_EVAL=1，跳过离线召回指标验证");
+
+        await SeedAsync();
+        var samples = LoadSamples()
+            .Where(static sample => sample.Category == "multi-hop-long-doc")
+            .ToArray();
+        Assert.NotEmpty(samples);
+
+        var current = await EvaluateAsync(_retriever, samples, rerankModelKey: null);
+        await WriteCurrentReportAsync(current, CurrentMultiHopReportFile);
+    }
+
+    /// <summary>
     /// ：同一评测集分别以「不重排 / proxy 重排」跑两组指标，写出对照报告。
     /// <b>非门禁</b>：proxy 与真实交叉编码器不等价，只用于观察重排管线的相对增益，不做高低断言。
     /// </summary>
@@ -377,6 +398,8 @@ public sealed class RecallEvaluationTests : IDisposable
     // 评测报告落盘到仓库制品目录（artifacts/ 已被 .gitignore 忽略），供 diff 脚本与人工签核消费。
     private const string CurrentReportFile = "current.json";
     private const string CurrentRrfReportFile = "current-rrf.json";
+    // 多跳/长文档子集单独落盘：收益闸门以多跳样本的命中率与引用准确率为依据，只对照不断言。
+    private const string CurrentMultiHopReportFile = "current-multihop.json";
     private const string RerankReportFile = "rerank-eval-report.json";
     private const string ProxyRerankKey = "rerank-proxy";
 
