@@ -107,6 +107,7 @@ pnpm --dir admin test:unit src/api/__tests__/auth.test.ts
 - **权限码**：`packages/foundation/src/core/constants/permission-codes.ts` 与 `permission-dependencies.ts` 由 `pnpm gen:permissions` 从后端契约基线生成，禁止手改；源码引用的权限码必须存在于基线（`pnpm check:permissions`）。后端新增权限后先更新 `backend/tests/MudAdmin.ContractTests/Baselines/permissions.baseline.json`，再重新生成。
 - **字典与国际化**：新增/删除后端种子字典类型必须同步 `packages/foundation/src/core/constants/dict-enum.ts` 的 `DictEnum`（纯演示类型标 `Demo: true`；`pnpm check:dict-registry` 双向校验），消费方索引见 `docs/字典消费方索引.md`；新业务枚举必须走字典渲染，禁止新增硬编码选项数组/映射，确需豁免到 `frontend/scripts/dict-hardcode-allowlist.json` 登记理由（`pnpm check:dict-hardcode`）；用户可见文案走 vue-i18n 并按命名空间归属（`pnpm check:i18n` / `check:i18n-namespaces`），种子菜单 `I18nKey` 必须与前端语言包双向一致（`MenuI18nSeedArchitectureTests`）。
 - **组件结构预算**：`frontend/scripts/component-budgets.json` 的受控目录内文件必须满足预算（默认 SFC 600 行 / `<script setup>` 250 行 / 子组件 500 行 / TS 350 行，或对应条目与基线），超限需拆分或按既有流程登记，`pnpm check:component-budgets` 守护。
+- **自动刷新**：实时监控类页面必须声明刷新间隔、展示最后更新时间；被 `KeepAlive` 缓存的页面经 `onActivated/onDeactivated` 启停计时器并做首挂去重，轮询失败保留快照不中断盯守（人工检查 + 页面单测守护，细则见 `frontend/AGENTS.md`「实时刷新与页面生命周期」）。
 - **重复代码与产物**：跨应用重复实现应收敛到共享包（`pnpm check:dup`）；构建产物与体积由 `pnpm check:size` / `pnpm check:artifacts` 检查（随 `pnpm gate` 执行）。
 
 ## 6. 通用工程约定

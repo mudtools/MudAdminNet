@@ -159,6 +159,12 @@ check:boundaries → check:dup → check:api-drift → check:permissions → che
 - PC 共享 UI 复用 `@mud/ui` 与 `@mud/shell` 的布局/挂件，不要在业务页面重复实现外壳；移动端使用 Vant 与 `@mud/styles/mobile.css`，禁止依赖 PC 包。
 - 组件结构预算由 `pnpm check:component-budgets` 守护：仅扫描 `scripts/component-budgets.json` 的 `watchedRoots`。默认 SFC 600 行、`<script setup>` 250 行、`components/` 或 `steps/` 下子组件 500 行、TS 350 行；受控文件另有切片上限 / 基线 / 豁免。超限优先拆分组件或提取 composable，不要只改预算数字。
 
+### 实时刷新与页面生命周期
+
+- 实时监控类页面（在线用户监控、调度实例页等）必须显式声明自动刷新策略：刷新间隔、当前页刷新而非整表重载、展示最后更新时间；手动刷新重置计时起点，轮询失败保留上一次快照且不得中断后续轮询。
+- 被 `KeepAlive` 缓存的页面用 `onActivated/onDeactivated` 启停计时器，不能只在 `onMounted` 启动、`onUnmounted` 停止（切走仍在后台空跑）；首挂时 `onMounted` 与 `onActivated` 会连续触发，必须做首激活去重。卸载时清理计时器，避免泄漏。
+- 实现优先参照 `monitor/server/index.vue` 的 `useIntervalFn + useDocumentVisibility`；既有手写 `setInterval` 页面（如 scheduler 实例页）保持同页风格一致。该约定由页面单测覆盖生命周期（首挂、切走、切回、失败续跑）守护，属人工检查项。
+
 ## 5. 共享包与边界硬约束
 
 ### 5.1 依赖边界（`pnpm check:boundaries`）
