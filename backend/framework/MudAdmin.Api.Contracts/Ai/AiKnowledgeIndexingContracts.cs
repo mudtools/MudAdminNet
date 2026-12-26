@@ -30,7 +30,20 @@ public sealed record AiKnowledgeIndexChunk(
     /// <summary>产出本代分块的 DSL 管线版本；内置切分为 null。</summary>
     long? PipelineVersionId = null,
     /// <summary>多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 null。</summary>
-    string? MediaRefsJson = null);
+    string? MediaRefsJson = null,
+    /// <summary>embedding 输入快照 JSON（title/fields/title_weight/tokenizer_asset_id/embedding_model_key/dimension）。</summary>
+    string? EmbeddingInputJson = null);
+
+/// <summary>
+/// 索引期 embedding 输入上下文：主流水线与校对发布链路在切块前解析一次（模型卡 + 文件名权重），
+/// 由 <c>IndexChunkBuilder</c> 逐块生成 <c>embedding_input_json</c>，保证同一代分块的口径一致。
+/// </summary>
+public readonly record struct AiKnowledgeEmbeddingInputContext(
+    string Title,
+    double TitleWeight,
+    string? TokenizerAssetId,
+    string EmbeddingModelKey,
+    int Dimension);
 
 /// <summary>
 /// 索引期分块增强（关键词/问题抽取）端口：知识模块只依赖本契约，

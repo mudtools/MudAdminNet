@@ -459,10 +459,22 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>分块与上下文预算使用的 tokenizer 模型名（默认 gpt-4 → cl100k_base）</summary>
     public string ChunkTokenizerModel { get; set; } = "gpt-4";
 
+    /// <summary>
+    /// 外部词表资产根目录（部署注入，如 /var/lib/mudadmin/tokenizers）；模型卡
+    /// <c>TokenizerAssetId</c> 在该目录下解析。空表示只用内置编码，资产缺失会显式留痕而不静默。
+    /// </summary>
+    public string? TokenizerAssetDirectory { get; set; }
+
     public AiCompactionOptions Compaction { get; set; } = new();
 
     /// <summary>检索后处理：按余弦相似度去除近重复块</summary>
     public bool EnableRedundancyFilter { get; set; } = true;
+
+    /// <summary>
+    /// 召回入口过滤零长正文占位块（默认开）：占位块不再与正文块同权竞争 TopK；
+    /// 仅在其关键词命中时作为补充候选注入，避免稀释正文召回。
+    /// </summary>
+    public bool FilterEmptyPlaceholderChunks { get; set; } = true;
 
     /// <summary>去重阈值：与已保留块余弦相似度 ≥ 该值即丢弃（0~1）</summary>
     public double RedundancyThreshold { get; set; } = 0.95;

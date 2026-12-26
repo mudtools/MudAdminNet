@@ -66,5 +66,8 @@ public sealed class AiModelCatalog(IFreeSql fsql) : IAiModelCatalog
         SupportsVision: model.SupportsImageInput,
         SupportsTools: model.SupportsToolCalls,
         SupportsStructuredOutput: model.CanUseStructuredOutput,
-        SupportsReasoning: model.CanUseReasoning);
+        SupportsReasoning: model.CanUseReasoning,
+        TokenizerAssetId: model.TokenizerAssetId,
+        MaxTokens: model.MaxTokens,
+        BatchSize: model.BatchSize);
 }

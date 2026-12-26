@@ -48,6 +48,15 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
             .GreaterThan(0).WithMessage("最大输出 token 数必须大于 0");
         RuleFor(x => x.Dimension)
             .GreaterThan(0).WithMessage("输出维度必须大于 0");
+        RuleFor(x => x.TokenizerAssetId)
+            .MaximumLength(SysAiModel.MaxTokenizerAssetIdLength).WithMessage("分词资产标识过长")
+            .When(x => !string.IsNullOrWhiteSpace(x.TokenizerAssetId));
+        RuleFor(x => x.MaxTokens)
+            .GreaterThan(0).WithMessage("Embedding 输入窗口必须大于 0")
+            .LessThanOrEqualTo(SysAiModel.MaxEmbeddingMaxTokens).WithMessage("Embedding 输入窗口过大");
+        RuleFor(x => x.BatchSize)
+            .InclusiveBetween(SysAiModel.MinEmbeddingBatchSize, SysAiModel.MaxEmbeddingBatchSize)
+            .WithMessage($"Embedding 单批条数必须在 {SysAiModel.MinEmbeddingBatchSize} 到 {SysAiModel.MaxEmbeddingBatchSize} 之间");
         RuleFor(x => x.SupportsTools)
             .Must(IsFlag).WithMessage("工具能力位只能为 Y 或 N");
         RuleFor(x => x.SupportsVision)
@@ -75,6 +84,10 @@ public sealed class SysAiModelBoValidator : AbstractValidator<SysAiModelBo>
         RuleFor(x => x)
             .Must(x => !HasModelType(x.ModelType) || IsEmbedding(x.ModelType) || x.Dimension is null)
             .WithMessage("仅 Embedding 模型可配置输出维度");
+        RuleFor(x => x)
+            .Must(x => !HasModelType(x.ModelType) || IsEmbedding(x.ModelType)
+                || (string.IsNullOrWhiteSpace(x.TokenizerAssetId) && x.MaxTokens is null && x.BatchSize is null))
+            .WithMessage("仅 Embedding 模型可配置分词资产、输入窗口与单批条数");
         RuleFor(x => x)
             .Must(x => !IsNonChat(x.ModelType)
                 || (string.IsNullOrWhiteSpace(x.ReasoningEffort) && string.IsNullOrWhiteSpace(x.ReasoningOutput)))

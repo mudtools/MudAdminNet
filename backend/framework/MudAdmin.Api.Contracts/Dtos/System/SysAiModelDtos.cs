@@ -68,6 +68,15 @@ public class SysAiModelVo
     /// <summary>Embedding 输出维度（Embedding 模型必填且必须为正整数）</summary>
     public int? Dimension { get; set; }
 
+    /// <summary>分词资产标识（仅 Embedding；外部词表文件名或绝对路径，空 = 只用内置编码）</summary>
+    public string? TokenizerAssetId { get; set; }
+
+    /// <summary>Embedding 输入窗口 token 上限（仅 Embedding；空时按 provider 约定解析）</summary>
+    public int? MaxTokens { get; set; }
+
+    /// <summary>Embedding 单批最大条数（仅 Embedding；空时用全局批量）</summary>
+    public int? BatchSize { get; set; }
+
     /// <summary>推理档位（可空；仅 Chat）</summary>
     public string? ReasoningEffort { get; set; }
 
@@ -166,6 +175,15 @@ public class SysAiModelBo
 
     /// <summary>Embedding 输出维度（可空；Embedding 必填且必须为正整数）</summary>
     public int? Dimension { get; set; }
+
+    /// <summary>分词资产标识（仅 Embedding；修改 null = 保持原值，空串 = 清除）</summary>
+    public string? TokenizerAssetId { get; set; }
+
+    /// <summary>Embedding 输入窗口 token 上限（仅 Embedding；修改 null = 保持原值，0/负数 = 清除）</summary>
+    public int? MaxTokens { get; set; }
+
+    /// <summary>Embedding 单批最大条数（仅 Embedding；修改 null = 保持原值，0/负数 = 清除）</summary>
+    public int? BatchSize { get; set; }
 
     /// <summary>推理档位（可空；none/low/medium/high/extra_high；修改 null = 清除；仅 Chat）</summary>
     public string? ReasoningEffort { get; set; }
