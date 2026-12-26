@@ -47,7 +47,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<IRetrievalTraceSink?>(), Arg.Any<CancellationToken>())
             .Returns([]);
         var store = Substitute.For<IVectorStore>();
         store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
@@ -81,7 +81,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<IRetrievalTraceSink?>(), Arg.Any<CancellationToken>())
             .Returns([]);
         var store = Substitute.For<IVectorStore>();
         store.SearchAsync(Collection, Arg.Any<ReadOnlyMemory<float>>(), Arg.Any<int>(), Arg.Any<AiVectorFilter>(),
@@ -106,7 +106,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<IRetrievalTraceSink?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<IReadOnlyList<AiKnowledgeKeywordChunk>>(
                 new InvalidOperationException("fts broken")));
         var store = Substitute.For<IVectorStore>();
@@ -150,7 +150,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<IRetrievalTraceSink?>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeKeywordChunk(300, KnowledgeId, DocumentId, "问题说明")]);
         keywordSearch.GetTermStatisticsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<IReadOnlyCollection<long>?>(), Arg.Any<CancellationToken>())
@@ -177,7 +177,7 @@ public sealed class AiKnowledgeRecallOrchestratorTests
         var keywordSearch = Substitute.For<IAiKnowledgeKeywordSearch>();
         keywordSearch.ListKeywordChunksAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<IReadOnlyCollection<string>>(),
                 Arg.Any<int>(), Arg.Any<string>(), Arg.Any<IReadOnlyCollection<long>?>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<IRetrievalTraceSink?>(), Arg.Any<CancellationToken>())
             .Returns([new AiKnowledgeKeywordChunk(300, KnowledgeId, DocumentId, "问题说明")]);
         var orchestrator = CreateOrchestrator(options, keywordSearch);
         var trace = new RetrievalTraceCollector();

@@ -60,6 +60,38 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> KeywordFallbackCount =
         Meter.CreateCounter<long>("retrieval.keyword.fallback.count", "{time}", "关键词通道降级次数");
 
+    /// <summary>关键词通道进入检索的次数（标签 channel：fulltext/like/zero_term，用于计算回退触发率）</summary>
+    public static readonly Counter<long> KeywordSearchCount =
+        Meter.CreateCounter<long>("retrieval.keyword.search.count", "{query}", "关键词通道检索次数（按通道打标）");
+
+    /// <summary>全文索引回退 LIKE 粗筛次数（标签 reason：zero_hit/exception/timeout）</summary>
+    public static readonly Counter<long> KeywordLikeFallbackCount =
+        Meter.CreateCounter<long>("retrieval.keyword.like_fallback.count", "{time}",
+            "关键词全文索引回退 LIKE 粗筛次数（按原因打标）");
+
+    private static long _keywordSearchCount;
+    private static long _keywordLikeFallbackCount;
+
+    /// <summary>进程内累计的关键词通道检索次数（ops/status 回退触发率诊断用，重启清零）。</summary>
+    public static long KeywordSearchCountValue => Volatile.Read(ref _keywordSearchCount);
+
+    /// <summary>进程内累计的 LIKE 回退次数（ops/status 回退触发率诊断用，重启清零）。</summary>
+    public static long KeywordLikeFallbackCountValue => Volatile.Read(ref _keywordLikeFallbackCount);
+
+    /// <summary>记录一次关键词通道检索（channel：fulltext/like/zero_term）</summary>
+    public static void OnKeywordSearch(string channel)
+    {
+        Interlocked.Increment(ref _keywordSearchCount);
+        KeywordSearchCount.Add(1, new KeyValuePair<string, object?>("channel", channel));
+    }
+
+    /// <summary>记录一次全文索引回退 LIKE（reason：zero_hit/exception/timeout）</summary>
+    public static void OnKeywordLikeFallback(string reason)
+    {
+        Interlocked.Increment(ref _keywordLikeFallbackCount);
+        KeywordLikeFallbackCount.Add(1, new KeyValuePair<string, object?>("reason", reason));
+    }
+
     /// <summary>空结果降级重试后重新命中的次数</summary>
     public static readonly Counter<long> EmptyRetryRecoveredCount =
         Meter.CreateCounter<long>("retrieval.empty.retry.recovered.count", "{time}",

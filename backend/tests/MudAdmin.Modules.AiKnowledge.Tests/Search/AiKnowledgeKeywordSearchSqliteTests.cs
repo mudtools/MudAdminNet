@@ -8,10 +8,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Search;
@@ -236,6 +238,69 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 全文索引零命中回退LIKE时应写入fallback标记与计数()
+    {
+        await SeedReadyDocumentAsync();
+        var query = "两个通道的排序结果怎么合并";
+        using var recorder = new AiKnowledgeMetricsRecorder();
+        var trace = new RetrievalTraceCollector();
+
+        var rows = await Search().ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize(query), 10, query, trace: trace);
+
+        // 语料不含该同义问题的任何检索词：全文零命中 → LIKE 兜底仍无候选，但降级必须可见。
+        Assert.Empty(rows);
+        var stage = Assert.Single(trace.Build().Stages,
+            item => item.Stage == "keyword_channel_fallback");
+        Assert.Equal("like", stage.Note);
+        Assert.Contains(recorder.Counters,
+            sample => sample.Instrument == "retrieval.keyword.search.count"
+                      && sample.Tags == "channel=fulltext" && sample.Value == 1);
+        Assert.Contains(recorder.Counters,
+            sample => sample.Instrument == "retrieval.keyword.like_fallback.count"
+                      && sample.Tags == "reason=zero_hit" && sample.Value == 1);
+    }
+
+    [Fact]
+    public async Task 检索词应按可配置上限截断后交给方言()
+    {
+        await SeedReadyDocumentAsync();
+        var rag = new AiRagOptions { HybridSearchTermLimit = 3 };
+        var dialect = new RecordingFtsDialect();
+        var search = new AiKnowledgeKeywordSearchReader(_fsql,
+            [dialect, new LikeKeywordSearchDialect()], Options.Create(rag),
+            new AiKeywordQueryNormalizer(Options.Create(rag)),
+            NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+
+        await search.ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("知识库权限说明"), 10, "知识库权限说明");
+
+        var expected = AiKnowledgeKeywordSearch.FullTextTerms("知识库权限说明").Take(3).ToArray();
+        Assert.Equal(expected, dialect.LastTerms);
+    }
+
+    [Fact]
+    public async Task LIKE回退超时应返回空并记录timeout原因()
+    {
+        await SeedReadyDocumentAsync();
+        var rag = new AiRagOptions { HybridSearchLikeFallbackTimeoutSeconds = 1 };
+        var logger = new CapturingLogger();
+        var search = new AiKnowledgeKeywordSearchReader(_fsql,
+            [new SqliteFtsKeywordSearchDialect(), new StallingLikeDialect()], Options.Create(rag),
+            new AiKeywordQueryNormalizer(Options.Create(rag)), logger);
+        var before = AiKnowledgeMetrics.KeywordLikeFallbackCountValue;
+
+        // 「权限」只有二元组、抽不出 trigram，必然走 LIKE 回退；回退方言挂起直到超时取消。
+        var rows = await search.ListKeywordChunksAsync([KnowledgeId],
+            AiKnowledgeKeywordSearch.Tokenize("权限"), 10, "权限");
+
+        Assert.Empty(rows);
+        Assert.True(AiKnowledgeMetrics.KeywordLikeFallbackCountValue > before);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Contains("超时", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task 词项统计应只覆盖可见已发布块并按块去重()
     {
         await SeedReadyDocumentAsync();
@@ -345,6 +410,40 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
             {
                 Warnings.Add(formatter(state, exception));
             }
+        }
+    }
+
+    /// <summary>记录方言实际收到的检索词，用于断言上限截断发生在 Reader 而非某个方言。</summary>
+    private sealed class RecordingFtsDialect : IAiKnowledgeKeywordSearchDialect
+    {
+        public IReadOnlyList<string> LastTerms { get; private set; } = [];
+
+        public string Mode => AiRagOptions.HybridSearchModeSqliteFts;
+
+        public bool Supports(DataType dataType) => dataType == DataType.Sqlite;
+
+        public Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchAsync(IFreeSql fsql,
+            IReadOnlyList<long> knowledgeIds, IReadOnlyList<string> terms, int limit,
+            IReadOnlyList<long>? documentIds, CancellationToken ct)
+        {
+            LastTerms = terms;
+            return Task.FromResult<IReadOnlyList<AiKnowledgeKeywordChunk>>([]);
+        }
+    }
+
+    /// <summary>直到取消才返回的 LIKE 方言：确定性触发回退超时分支。</summary>
+    private sealed class StallingLikeDialect : IAiKnowledgeKeywordSearchDialect
+    {
+        public string Mode => AiRagOptions.HybridSearchModeLike;
+
+        public bool Supports(DataType dataType) => true;
+
+        public async Task<IReadOnlyList<AiKnowledgeKeywordChunk>> SearchAsync(IFreeSql fsql,
+            IReadOnlyList<long> knowledgeIds, IReadOnlyList<string> terms, int limit,
+            IReadOnlyList<long>? documentIds, CancellationToken ct)
+        {
+            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
+            return [];
         }
     }
 }

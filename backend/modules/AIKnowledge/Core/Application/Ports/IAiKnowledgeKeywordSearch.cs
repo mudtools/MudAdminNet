@@ -1,5 +1,7 @@
 namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
 
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+
 /// <summary>关键词召回端口：在可见且已发布的知识库分段中检索，返回候选（未打分）。</summary>
 public interface IAiKnowledgeKeywordSearch
 {
@@ -11,10 +13,15 @@ public interface IAiKnowledgeKeywordSearch
     /// 全文索引不可用、未启用或查询词过短时自动回退 LIKE，打分与排序始终由
     /// <c>AiKnowledgeKeywordSearch</c> 在内存完成，保证 RRF 语义不变。
     /// </para>
+    /// <para>
+    /// <paramref name="trace"/> 为可选的召回调试采集器：全文索引回退 LIKE 时记
+    /// <c>keyword_channel_fallback=like</c>；传空实现（默认）时不产生任何额外开销。
+    /// </para>
     /// </summary>
     Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
-        string query, IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default);
+        string query, IReadOnlyCollection<long>? documentIds = null, IRetrievalTraceSink? trace = null,
+        CancellationToken ct = default);
 
     /// <summary>
     /// 词项文档频率统计：N 为可见已发布块总数，df 为包含该词项的块数（按块去重）。
