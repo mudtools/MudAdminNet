@@ -6,7 +6,8 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 internal sealed record QaChunkResult(IReadOnlyList<TextChunk> Chunks, int SkippedPairs, int MergedLines);
 
 /// <summary>
-/// qa 预设的纯规则解析：支持 TAB、逗号（CSV）与 Markdown 表格三种形态的 txt/csv/md。
+/// qa 预设的纯规则解析：支持 TAB、逗号（CSV）与 Markdown 表格三种形态的问答文本，
+/// 与文件名无关（docx/pdf 等抽取后的文本同样适用）。
 /// <para>
 /// 块正文 = "问题：{q}\t回答：{a}"（英文档 Question:/Answer:），其中模板进
 /// <see cref="TextChunk.PrefixText"/>、正文区间仍指向原文答案切片，坐标契约与常规策略一致；
@@ -16,17 +17,48 @@ internal sealed record QaChunkResult(IReadOnlyList<TextChunk> Chunks, int Skippe
 /// </summary>
 internal static class QaChunkParser
 {
-    private static readonly string[] Extensions = [".txt", ".csv", ".md", ".markdown"];
+    private static readonly string[] QuestionPrefixes =
+        ["如何", "怎么", "为什么", "什么", "请问", "是否", "能否", "how", "what", "why", "when", "where", "who", "which", "can", "is", "are", "do", "does", "should"];
 
-    public static bool Supports(string? fileName)
+    /// <summary>
+    /// 内容形态判定：能被解析出问答对、且多数非空行呈问答形态时才按 QA 成块；
+    /// 文件名不参与判定（调用方仅用它做告警提示）。
+    /// </summary>
+    public static bool IsQaContent(string text)
     {
-        if (string.IsNullOrWhiteSpace(fileName))
+        if (string.IsNullOrWhiteSpace(text))
         {
             return false;
         }
 
-        var extension = Path.GetExtension(fileName);
-        return Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+        var lines = EnumerateLines(text);
+        var delimiter = DetectDelimiter(text, lines);
+        var parsed = Parse(text, lines, delimiter);
+        if (parsed.Pairs.Count == 0 && delimiter != '\t')
+        {
+            parsed = Parse(text, lines, '\t');
+        }
+
+        if (parsed.Pairs.Count == 0)
+        {
+            return false;
+        }
+
+        var nonEmpty = 0;
+        var shaped = 0;
+        foreach (var (start, end) in lines)
+        {
+            var line = text.AsSpan(start, end - start).Trim();
+            if (line.IsEmpty)
+            {
+                continue;
+            }
+
+            nonEmpty++;
+            shaped += LooksLikeQaLine(line) ? 1 : 0;
+        }
+
+        return shaped > 0 && shaped * 2 >= nonEmpty;
     }
 
     public static QaChunkResult Chunk(string text)
@@ -307,6 +339,58 @@ internal static class QaChunkParser
         }
 
         return lines;
+    }
+
+    private static bool LooksLikeQaLine(ReadOnlySpan<char> line)
+    {
+        if (line.IsEmpty)
+        {
+            return false;
+        }
+
+        if (IsMarkdownRow(line))
+        {
+            return !IsMarkdownSeparator(line);
+        }
+
+        var tab = line.IndexOf('\t');
+        if (tab > 0 && tab < line.Length - 1)
+        {
+            return !line[..tab].Trim().IsEmpty && !line[(tab + 1)..].Trim().IsEmpty;
+        }
+
+        var comma = line.IndexOf(',');
+        if (comma <= 0 || comma >= line.Length - 1)
+        {
+            return false;
+        }
+
+        return !line[..comma].Trim().IsEmpty
+            && !line[(comma + 1)..].Trim().IsEmpty
+            && LooksLikeQuestion(line[..comma].Trim());
+    }
+
+    private static bool LooksLikeQuestion(ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty)
+        {
+            return false;
+        }
+
+        if (value[^1] is '?' or '？' || value.Length <= 10)
+        {
+            return true;
+        }
+
+        foreach (var prefix in QuestionPrefixes)
+        {
+            if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool ContainsCjk(string value)
