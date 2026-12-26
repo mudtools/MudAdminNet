@@ -263,6 +263,8 @@
 
 **验收**：图片可作为独立候选在召回结果中出现；其 AI 描述不出现在引用正文；删除文档时媒体引用级联清理。
 
+**实施回填（2026-12-26，Phase 3c 已完成）**：采取「默认关但链路完整可验证」口径（保持 `Ai:Rag:MediaRefsEnabled=false`，避免默认增加视觉调用成本）。链路缺口已补齐并测试收口：① `PdfRegionSemanticDescriber` 解除与 `RegionDescriptionEnabled` 的隐式耦合——仅开 `MediaRefsEnabled` 也会产出图形裁剪图且不开启视觉会话（原实现会静默拿不到任何媒体载荷）；② 新增 `DocumentSection.MediaSourceOssId`，`MediaRefExtractor` 以片段自带对象优先、回落文档源对象，图片型附件（`image/*` 或 `.png/.jpg/...` 扩展名）由 `IndexAttachmentProcessor` 合成「附件：{文件名}」图形片段并入索引，成为可独立召回的候选；③ `Downscale` 对未带尺寸的载荷按解码结果重编码 PNG，保证缩略图对象后缀/MIME 一致；④ 召回读模型 `ListReadyCitationRowsAsync` 回表 `media_refs_json`，预览项新增 `AiKnowledgePreviewMedia`（源对象/页码/UTF-16 锚点/缩略图对象），非法列值按无媒体降级不阻断预览；⑤ 知识库级删除经 `ListKnowledgeMediaOssIdsAsync` 级联清理全部文档（含逻辑删除历史文档）的附件与缩略图对象，元数据无法解析的文档不再静默漏删——随附未解析清单并由删除端写告警日志待人工核对。AI 区域描述仍只进关键词通道：占位块引用排除沿用既有规则（空正文不作为引用）。
+
 ### FR-KB-08　可观测性与诊断闭环
 
 **需求**：`GET ai/knowledge/ops/status` 与文档/库诊断增字段：
