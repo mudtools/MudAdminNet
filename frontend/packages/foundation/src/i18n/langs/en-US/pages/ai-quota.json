@@ -44,6 +44,7 @@
   "policyAdd": "Add Policy",
   "policyName": "Policy Name",
   "policyBoundCount": "Bindings",
+  "action": "Action",
   "policySearchPlaceholder": "Policy name / remark",
   "policyNameRequired": "Please enter a policy name",
   "policyLimitRequired": "Daily call and token limits cannot both be 0",

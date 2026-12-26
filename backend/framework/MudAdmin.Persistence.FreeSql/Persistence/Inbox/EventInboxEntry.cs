@@ -10,7 +10,7 @@ public sealed class EventInboxEntry
     /// <summary>发件箱行 ID（OutboxMessageContext.CurrentMessageId）</summary>
     public long MessageId { get; set; }
 
-    /// <summary>处理器稳定标识（类型 FullName）</summary>
+    /// <summary>处理器稳定键（<see cref="MudAdmin.SharedKernel.Attributes.InboxHandlerAttribute"/> 声明的逻辑键，非类型全名）</summary>
     public string HandlerName { get; set; } = string.Empty;
 
     /// <summary>处理完成时间（UTC，仅展示/清理用）</summary>

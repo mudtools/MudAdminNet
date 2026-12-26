@@ -24,7 +24,8 @@ public static class AiKnowledgeKeywordSearch
     /// <summary>命中来源：问题字段。</summary>
     public const string SourceQuestion = "keyword_question";
 
-    private const int MaxTokens = 12;
+    /// <summary>单次检索保留的最大检索词数（完整短语 + 二元组/英文词），读取方按此截断避免词表前后脱节。</summary>
+    public const int MaxTokens = 12;
     private const int MaxFullTextTerms = 24;
     private const int MaxTokenLength = 32;
 

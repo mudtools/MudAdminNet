@@ -27,7 +27,12 @@ public sealed partial class KnowledgeOntologyExtractor(
     IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeOntologyExtractor
 {
     private const int MaxPromptContentChars = 16_000;
-    private const int MaxOutputTokens = 2_000;
+
+    /// <summary>首轮输出预算；推理型模型可能把预算全部耗在思考上，触发一次重试。</summary>
+    private const int FirstAttemptMaxOutputTokens = 2_000;
+
+    /// <summary>重试预算上限：断言集合 JSON 体量大，8000 会截断成不完整 JSON 而降级。</summary>
+    private const int RetryMaxOutputTokens = 16_000;
 
     public async Task<AiKnowledgeOntologyResult> ExtractAsync(AiKnowledgeOntologyRequest request,
         CancellationToken ct = default)
@@ -48,12 +53,21 @@ public sealed partial class KnowledgeOntologyExtractor(
         try
         {
             var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
-            var response = await client.GetResponseAsync(
-                [new ChatMessage(ChatRole.User, BuildPrompt(request))],
-                new ChatOptions { Temperature = 0f, MaxOutputTokens = MaxOutputTokens }, ct);
-            var (input, output) = AiResponseUsage.Read(response);
-            await RecordAsync(request.OwnerUserId, model, startedAt, input, output, success: true);
-            return Parse(response.Text, request);
+            var prompt = new ChatMessage(ChatRole.User, BuildPrompt(request));
+            // 推理型模型会把首轮预算全部耗在思考上导致正文为空/截断，由统一口径关闭推理并抬升预算重试。
+            var invocation = await AiStructuredInvoker.InvokeAsync(client, prompt, FirstAttemptMaxOutputTokens,
+                    text => !string.IsNullOrWhiteSpace(AiJsonReplyExtractor.Extract(text)),
+                    retryMaxOutputTokens: RetryMaxOutputTokens, ct: ct)
+                .ConfigureAwait(false);
+
+            await RecordAsync(request.OwnerUserId, model, startedAt, invocation.InputTokens,
+                invocation.OutputTokens, success: true).ConfigureAwait(false);
+            if (invocation.Attempts > 1)
+            {
+                Log.RetryForUnusableOutput(logger);
+            }
+
+            return Parse(invocation.Text, request);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -61,7 +75,7 @@ public sealed partial class KnowledgeOntologyExtractor(
         }
         catch (Exception ex)
         {
-            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false);
+            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false).ConfigureAwait(false);
             Log.LogExtractionFailed(logger, ex, "本体断言");
             return new AiKnowledgeOntologyResult([], "本体断言抽取失败，已跳过（编译继续）");
         }
@@ -183,6 +197,9 @@ public sealed partial class KnowledgeOntologyExtractor(
     {
         [LoggerMessage(Level = LogLevel.Debug, Message = "未配置默认对话模型，已跳过{Stage}抽取")]
         public static partial void LogModelMissing(ILogger logger, string stage);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "本体抽取输出不可用，已重试一次")]
+        public static partial void RetryForUnusableOutput(ILogger logger);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "{Stage}抽取失败")]
         public static partial void LogExtractionFailed(ILogger logger, Exception exception, string stage);

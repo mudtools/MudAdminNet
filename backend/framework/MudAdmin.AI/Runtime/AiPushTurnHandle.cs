@@ -73,7 +73,7 @@ internal sealed class AiPushTurnHandle : IDisposable
     internal Task HeartbeatAsync(CancellationToken ct) => _runtime.HeartbeatAsync(_runId, ct);
 
     /// <summary>消费纠偏信号（安全边界注入点）。</summary>
-    internal Task<(bool Applied, string? Message)> ConsumePreemptAsync(CancellationToken ct)
+    internal Task<(bool Applied, string? Message, bool TimedOut)> ConsumePreemptAsync(CancellationToken ct)
         => _runtime.ConsumePreemptAsync(_runId, ct);
 
     /// <summary>本轮收尾归 idle。</summary>

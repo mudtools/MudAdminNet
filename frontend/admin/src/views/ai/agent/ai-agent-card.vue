@@ -19,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   delete: [record: AiAgent];
   edit: [record: AiAgent];
+  orchestrate: [record: AiAgent];
   publish: [record: AiAgent];
   toggleStatus: [record: AiAgent];
   versions: [record: AiAgent];
@@ -49,6 +50,9 @@ const domains = computed(() => domainLabels(props.record.visibleDomains));
 const publishedText = computed(() =>
   props.record.publishedVersionNo ? `v${props.record.publishedVersionNo}` : '',
 );
+const isOrchestrated = computed(
+  () => props.record.orchestrationMode === 'graph',
+);
 const updateText = computed(
   () => formatDateTime(props.record.updateTime ?? undefined) || '-',
 );
@@ -73,6 +77,13 @@ const updateText = computed(
       </Tag>
       <Tag v-if="record.isBuiltIn" color="blue">
         {{ $t('pages.ai.agent.builtInTag') }}
+      </Tag>
+      <Tag :color="isOrchestrated ? 'purple' : 'default'">
+        {{
+          isOrchestrated
+            ? $t('pages.ai.agent.orchestrationTagGraph')
+            : $t('pages.ai.agent.orchestrationTagDefault')
+        }}
       </Tag>
     </template>
 
@@ -115,6 +126,12 @@ const updateText = computed(
         @click="emit('edit', record)"
       >
         {{ $t('pages.ai.agent.editConfig') }}
+      </action-button>
+      <action-button
+        v-access:code="['ai:agent:edit']"
+        @click="emit('orchestrate', record)"
+      >
+        {{ $t('pages.ai.agent.orchestrationAction') }}
       </action-button>
       <action-button
         v-access:code="['ai:agent:query']"

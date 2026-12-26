@@ -21,6 +21,7 @@ public sealed class KnowledgeStructureReaderTests
     private readonly IAiKnowledgeDocumentStore documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IAiKnowledgeStore knowledgeStore = Substitute.For<IAiKnowledgeStore>();
     private readonly IAiKnowledgeAccessGuard accessGuard = Substitute.For<IAiKnowledgeAccessGuard>();
+    private readonly IAiKnowledgeRetrievalReadStore retrievalReadStore = Substitute.For<IAiKnowledgeRetrievalReadStore>();
 
     [Fact]
     public async Task 文档归属与显式库不一致_不读结构树()
@@ -94,9 +95,40 @@ public sealed class KnowledgeStructureReaderTests
         Assert.Equal("1.1.1", slice.NextPath);
     }
 
+    [Fact]
+    public async Task 已就绪分段_回表补齐分段号与文件名()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+        knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
+        accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        [
+            Node(1, null, "root", "根", 0, 1, "1"),
+            Node(2, 1, "section", "第一章", 1, 1, "1.1")
+        ]);
+        retrievalReadStore.ListReadyCitationRowsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(
+            [
+                new AiKnowledgeCitationRow(1, 1, 11, 7, "正文", "甲.md", "CODE-A", "库A",
+                    10, 0, 4, "一、根", 2, null, string.Empty)
+            ]);
+
+        var slice = await reader.ReadAsync(new KnowledgeStructureQuery(7, 1, 11, null, 1));
+
+        var node = slice.Nodes.Single(item => item.NodeId == 1);
+        var meta = Assert.Single(node.Chunks!);
+        Assert.Equal(1L, meta.ChunkId);
+        Assert.Equal(7, meta.ChunkNo);
+        Assert.Equal("甲.md", meta.FileName);
+        Assert.Equal("一、根", meta.Heading);
+    }
+
     private KnowledgeStructureReader Builder()
         => new KnowledgeStructureReader(compileStore, documentStore, knowledgeStore, accessGuard,
-            Options.Create(new AiRagOptions()));
+            retrievalReadStore, Options.Create(new AiRagOptions()));
 
     private static AiKnowledgeStructureNode Node(long id, long? parentId, string type, string title,
         int level, int orderNo, string path)

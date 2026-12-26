@@ -129,6 +129,10 @@ export interface AiAgent {
   id: ID;
   isBuiltIn: boolean;
   name: string;
+  /** 编排模式摘要（草稿优先、否则已发布快照；缺省 config） */
+  orchestrationMode?: AiOrchestrationMode | null;
+  /** 编排图节点数摘要（非 graph 或未建图为 0） */
+  workflowNodeCount?: null | number;
   publishedVersionId?: ID | null;
   publishedVersionNo?: null | number;
   status: string;

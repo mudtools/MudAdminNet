@@ -181,16 +181,13 @@ public sealed partial class DecisionJudge(
         IReadOnlyList<AiDecisionJudgeCandidate> candidates, int indexOffset, CancellationToken ct)
     {
         var client = clientProvider.GetClient(model);
-        var response = await client.GetResponseAsync(
-            [new ChatMessage(ChatRole.User, BuildPrompt(question, candidates, indexOffset))],
-            new ChatOptions
-            {
-                Temperature = 0f,
-                MaxOutputTokens = Math.Clamp(candidates.Count * 24, 128, 2_000)
-            },
-            ct).ConfigureAwait(false);
+        var budget = Math.Clamp(candidates.Count * 24, 128, 2_000);
+        // 推理型模型会把预算耗在思考上导致正文为空，由统一口径关闭推理并抬升预算重试一次。
+        var invocation = await AiStructuredInvoker.InvokeAsync(client,
+            new ChatMessage(ChatRole.User, BuildPrompt(question, candidates, indexOffset)), budget,
+            text => AiClaimFilter.ParseProbabilities(text, candidates.Count) is not null, ct: ct).ConfigureAwait(false);
         // 复用 Claim Filter 的解析口径（index/prob 结构完全同构），避免第二套解析实现。
-        return AiClaimFilter.ParseProbabilities(response.Text, candidates.Count);
+        return AiClaimFilter.ParseProbabilities(invocation.Text, candidates.Count);
     }
 
     /// <summary>判官提示词：用户问题 + 候选片段（含文件名/标题定位），要求逐条返回相关分 JSON。</summary>

@@ -26,10 +26,11 @@ public sealed class ConfigConsumptionArchitectureTests
         "/MudAdmin.Install/Execution/InstallConfigPublisher.cs"
     ];
 
-    /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）</summary>
+    /// <summary>整节仅允许出现在 backend/appsettings.Shared.json（宿主重复整段即为漂移）。
+    /// Outbox 除外：P10 起中继角色按宿主声明（Outbox:Relay:Mode 是宿主差异矩阵，见 HostSpecificKeys）。</summary>
     private static readonly string[] SharedOnlySections =
     [
-        "Outbox", "Display", "Retention", "Outbound", "SchedulingSlices", "Oss"
+        "Display", "Retention", "Outbound", "SchedulingSlices", "Oss"
     ];
 
     /// <summary>
@@ -47,7 +48,9 @@ public sealed class ConfigConsumptionArchitectureTests
         ["Observability"] = ["ServiceName"],
         ["Mqtt"] = ["ClientId", "Subscriptions"],
         // 调度接线项（实例名/调度器名/表前缀/管理端模式/心跳角色）必须由宿主声明，其余（注册表/AdoStore/广播）在共享文件
-        ["Scheduling"] = ["InstanceId", "SchedulerName", "TablePrefix", "ManageOnly", "InstanceRole"]
+        ["Scheduling"] = ["InstanceId", "SchedulerName", "TablePrefix", "ManageOnly", "InstanceRole"],
+        // 中继矩阵：每个宿主只声明自己的角色（Api=Primary、Worker=Failover、JobWorker/AiWorker=Disabled），其余参数留类默认
+        ["Outbox"] = ["Relay"]
     };
 
     /// <summary>

@@ -5,6 +5,7 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
@@ -52,6 +53,9 @@ internal static class SysAiAssetMapper
             .OrderByDescending(v => v.VersionNo).FirstOrDefault();
         var published = versions.Where(v => v.Status == SysAiAgentVersion.Published)
             .OrderByDescending(v => v.VersionNo).FirstOrDefault();
+        var configJson = draft?.ConfigJson ?? published?.ConfigJson;
+        _ = AiAgentConfigCodec.TryGetOrchestrationSummary(configJson, out var orchestrationMode,
+            out var workflowNodeCount);
         return new SysAiAgentVo
         {
             Id = entity.Id,
@@ -62,6 +66,8 @@ internal static class SysAiAssetMapper
             Status = entity.Status,
             VisibleDomains = entity.VisibleDomains,
             IsBuiltIn = entity.IsBuiltIn,
+            OrchestrationMode = orchestrationMode,
+            WorkflowNodeCount = workflowNodeCount,
             DraftVersionId = draft?.Id,
             PublishedVersionId = published?.Id,
             PublishedVersionNo = published?.VersionNo,

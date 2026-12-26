@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Modules.Demo.Domain;
+using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Modules.Demo.Notifications;
 
@@ -11,6 +12,7 @@ namespace MudAdmin.Modules.Demo.Notifications;
 /// 链路：聚合行为 raise → 工作单元提交后 publish → 本 Handler 转集成事件 → 系统侧落库。
 /// 说明：HTTP 入口的操作日志由中间件统一采集；本 Handler 同时服务非 HTTP 场景（后台任务/消息消费）。
 /// </summary>
+[InboxHandler("Demo.ValueChanged.v1")]
 public sealed partial class TestDemoValueChangedNotificationHandler(
     IPublisher publisher,
     ILogger<TestDemoValueChangedNotificationHandler> logger) : INotificationHandler<TestDemoValueChangedEvent>

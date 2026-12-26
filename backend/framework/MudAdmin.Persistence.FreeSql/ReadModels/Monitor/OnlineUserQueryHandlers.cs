@@ -14,7 +14,7 @@ namespace MudAdmin.Persistence.FreeSql.ReadModels.Monitor;
 
 /// <summary>
 /// 在线用户监控 Handler
-/// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 按账号聚合（保留最近会话）→ 按登录时间倒序。
+/// SCAN 枚举会话键 → 读取会话快照（LoginUser）→ 过滤 → 按账号 + 设备实例聚合（保留最近会话）→ 按登录时间倒序。
 /// 已登出/过期的键由 Redis TTL 自然消失，读取不到时跳过。
 /// </summary>
 public sealed class GetSysOnlineUserPageQueryHandler(
@@ -52,12 +52,11 @@ public sealed class GetSysOnlineUserPageQueryHandler(
                 (a.Session.LoginLocation?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
         }
 
-        // 同一账号因重复登录/多标签/关闭浏览器未登出会在 Redis 中留下多条令牌会话；
-        // 在线用户页展示“人”而不是“会话”：每账号只保留最近一次会话（tokenId 取该会话令牌），
-        // 否则同一浏览器会贡献几十行重复数据，把真实在线的其他账号挤出首页，在线数也会虚高。
+        // 按「账号 + 设备实例」聚合：同设备重复登录只保留最近一次，同账号不同设备/IP 的会话全部保留；
+        // 同一浏览器切换账号时设备标识相同，也必须按账号拆行，不能把不同账号合并成一条。
         sessions = sessions
             .Where(a => a.Session.UserId is not null)
-            .GroupBy(a => a.Session.UserId)
+            .GroupBy(a => new { UserId = a.Session.UserId, Signature = OnlineDeviceSignature.Of(a.Session) })
             .Select(g => g.MaxBy(a => a.Session.LoginTime ?? 0))
             .OrderByDescending(a => a.Session.LoginTime ?? 0)
             .ToList();

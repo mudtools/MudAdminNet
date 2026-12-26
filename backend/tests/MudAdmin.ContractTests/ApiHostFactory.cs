@@ -43,7 +43,7 @@ public class ApiHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("FreeSql:AutoSyncStructure", "false");
         // 契约宿主要能在本机 appsettings.Install.json（可能是 SQLite）下启动：Quartz 退回 RAMJobStore
         builder.UseSetting("Scheduling:UseAdoStore", "false");
-        builder.UseSetting("Outbox:RelayEnabled", "false");
+        builder.UseSetting("Outbox:Relay:Mode", "Disabled");
         builder.UseSetting("Mqtt:Enabled", "false");
         // 既不需要 SSE 订阅也不需要真实 Redis 连接（开关真实生效：不注册 HostedService，端口回落空实现）
         builder.UseSetting("Message:Enabled", "false");

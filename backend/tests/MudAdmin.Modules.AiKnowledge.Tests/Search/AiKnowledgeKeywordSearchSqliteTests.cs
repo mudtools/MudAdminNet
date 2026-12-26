@@ -213,6 +213,28 @@ public sealed class AiKnowledgeKeywordSearchSqliteTests : IDisposable
         Assert.Equal([300L], rows.Select(a => a.ChunkId));
     }
 
+    [Fact]
+    public async Task 全文索引零命中且长查询尾部检索词应回退LIKE()
+    {
+        await SeedReadyDocumentAsync();
+        var query = "两个通道的排序结果怎么合并";
+        var chunk = AiKnowledgeChunk.Create(DocumentId, KnowledgeId, 3, "混合检索把两路结果用 RRF 融合。", 8,
+            Bytes(0, 1), 1, TargetId);
+        chunk.Id = 302L;
+        await _fsql.Insert(chunk).ExecuteAffrowsAsync();
+
+        // 该同义问题的三元组与语料没有交集，全文索引必然零命中。
+        var ftsRows = await new SqliteFtsKeywordSearchDialect().SearchAsync(_fsql, [KnowledgeId],
+            AiKnowledgeKeywordSearch.FullTextTerms(query), 10, null, CancellationToken.None);
+        Assert.Empty(ftsRows);
+        var tokens = AiKnowledgeKeywordSearch.Tokenize(query);
+        Assert.Contains("结果", tokens);
+
+        var rows = await Search().ListKeywordChunksAsync([KnowledgeId], tokens, 10, query);
+
+        Assert.Contains(rows, a => a.ChunkId == 302L);
+    }
+
     private AiKnowledgeKeywordSearchReader Search(AiRagOptions? options = null,
         ILogger<AiKnowledgeKeywordSearchReader>? logger = null)
         => new(_fsql, [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],

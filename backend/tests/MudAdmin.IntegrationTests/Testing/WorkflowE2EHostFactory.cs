@@ -133,7 +133,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
             ?? $"127.0.0.1:6379,password=letmein,defaultDatabase={RedisTestDatabase}");
         builder.UseSetting("Redis:Database", RedisTestDatabase.ToString(CultureInfo.InvariantCulture));
         // 后台轮询/推送/调度/安装状态初始化一律关闭，只保留请求管道
-        builder.UseSetting("Outbox:RelayEnabled", "false");
+        builder.UseSetting("Outbox:Relay:Mode", "Disabled");
         builder.UseSetting("Mqtt:Enabled", "false");
         builder.UseSetting("Message:Enabled", "false");
         builder.UseSetting("Seeds:AutoSync", "false");

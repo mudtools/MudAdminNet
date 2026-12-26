@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
-using MudAdmin.SharedKernel.Attributes;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Inbox;
 
@@ -58,7 +57,7 @@ public sealed partial class IdempotentNotificationPublisher(
         }
 
         // 显式豁免：纯日志/只读/自带幂等键的外部 I/O Handler
-        if (Attribute.IsDefined(handler.GetType(), typeof(SkipInboxAttribute)))
+        if (InboxHandlerKeys.IsSkipped(handler.GetType()))
         {
             using (OutboxMessageContext.EnterConsumer())
             {
@@ -67,7 +66,8 @@ public sealed partial class IdempotentNotificationPublisher(
             return;
         }
 
-        var handlerName = handler.GetType().FullName ?? handler.GetType().Name;
+        // 稳定去重键：未标注者在首次投递即失败（启动自检已提前拦截，这里兜底动态解析场景）
+        var handlerName = InboxHandlerKeys.ResolveKey(handler.GetType());
 
         // 事务外快速路径：崩溃重放/租约接管等重复投递直接跳过，避免无谓事务
         if (await Inbox.IsProcessedAsync(handlerName, cancellationToken))

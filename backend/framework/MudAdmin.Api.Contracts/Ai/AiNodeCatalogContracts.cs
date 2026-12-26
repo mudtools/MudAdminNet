@@ -43,6 +43,9 @@ public static class AiWorkflowCompileCodes
     /// <summary>代码节点存在但沙箱总闸未启用（Ai:Sandbox:Enabled=false）</summary>
     public const string SandboxDisabled = "SANDBOX_DISABLED";
 
+    /// <summary>编排引擎总闸未启用（Ai:Orchestration:Enabled=false）</summary>
+    public const string OrchestrationDisabled = "ORCHESTRATION_DISABLED";
+
     /// <summary>节点参数不是 JSON 对象</summary>
     public const string NodeParamsNotObject = "NODE_PARAMS_NOT_OBJECT";
 

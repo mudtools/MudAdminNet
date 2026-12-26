@@ -325,3 +325,11 @@ public sealed record AiAgentTemplateApplyRequest(
     string? Name = null,
     string? Description = null,
     IReadOnlyList<long>? KnowledgeIds = null);
+
+/// <summary>配置→初始图投影的未映射项：字段、原因与建议动作；界面必须显式展示，不得静默丢弃。</summary>
+public sealed record AiWorkflowProjectionWarning(string Field, string Message, string? Suggestion = null);
+
+/// <summary>配置→初始图投影结果：可编译的初始 DSL 与未映射项清单（由后端唯一实现生成）。</summary>
+public sealed record AiWorkflowProjectionResult(
+    AiWorkflowDsl Workflow,
+    IReadOnlyList<AiWorkflowProjectionWarning> Warnings);

@@ -212,12 +212,31 @@ export interface AgentDraftCallbacks {
   onReload: () => void;
 }
 
+/** 草稿保存结果：页面自动保存与手动保存共用，不吞掉结果 */
+export interface AgentDraftSaveOutcome {
+  agentId?: ID;
+  agentVersionId?: ID;
+  /** 乐观锁冲突（601） */
+  conflict: boolean;
+  created: boolean;
+  ok: boolean;
+}
+
+/** 保存选项：向导/自动保存可跳过整表校验或关闭动作 */
+export interface AgentDraftSaveOptions {
+  close?: boolean;
+  publishGuide?: boolean;
+  validate?: boolean;
+}
+
 /** 草稿状态与动作：Tab 组件与壳共用同一份实例 */
 export interface AgentDraftApi {
   readonly activeTab: Ref<AgentDraftTabKey>;
   readonly agentVersionId: Ref<ID | undefined>;
+  readonly assetVersion: Ref<number | undefined>;
   /** 当前编辑的资产主键（新建为 undefined），供选项过滤自身引用 */
   readonly currentAgentId: Ref<ID | undefined>;
+  readonly draftVersion: Ref<number | undefined>;
   readonly applyConfig: (
     json?: null | string,
     knowledgeIds?: ID[],
@@ -230,6 +249,9 @@ export interface AgentDraftApi {
   readonly bindFormBody: (element: unknown) => void;
   readonly buildConfig: () => AiAgentDraftConfig;
   readonly confirm: () => Promise<void>;
+  readonly saveDraft: (
+    options?: AgentDraftSaveOptions,
+  ) => Promise<AgentDraftSaveOutcome>;
   readonly contextRules: ComputedRef<Rule[]>;
   readonly dirty: ComputedRef<boolean>;
   readonly domainOptions: ComputedRef<{ label: string; value: string }[]>;

@@ -187,6 +187,8 @@ internal static class InstallSeedData
     /// <summary>MCP 服务（数据库维护连接与加密请求头）</summary>
     private const long AiMcpMenu = 1761400000000000143L;
     private const long AiAgentMenu = 1761400000000000139L;
+    /// <summary>编辑智能体（隐藏路由标签页：agent-edit/index/:agentId，复用编辑权限，不进行侧栏）</summary>
+    private const long AiAgentEditMenu = 1761400000000001700L;
     /// <summary>AI 自动任务（运行记录列表/详情；任务定义复用调度中心自定义任务）</summary>
     private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
@@ -247,6 +249,7 @@ internal static class InstallSeedData
                 new(AiPromptMenu, AiDirId, "提示词资产", 2, "C", "prompt", "ai/prompt/index", "ai:prompt:query", "lucide:notebook-pen", I18nKey: "menu.ai.prompt"),
                 new(AiToolMenu, AiDirId, "工具授权", 6, "C", "tool", "ai/tool/index", "ai:tool:list", "lucide:wrench", I18nKey: "menu.ai.tool"),
                 new(AiAgentMenu, AiDirId, "AI 智能体", 3, "C", "agent", "ai/agent/index", "ai:agent:query", "lucide:brain-circuit", I18nKey: "menu.ai.agent"),
+                new(AiAgentEditMenu, AiDirId, "编辑智能体", 20, "C", "agent-edit/index/:agentId", "ai/agent/edit", "ai:agent:edit", "lucide:brain-circuit", Hidden: true, I18nKey: "menu.ai.agentEdit"),
                 new(AiSkillMenu, AiDirId, "AI 技能", 4, "C", "skill", "ai/skill/index", "ai:skill:list", "lucide:package-open", I18nKey: "menu.ai.skill"),
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),

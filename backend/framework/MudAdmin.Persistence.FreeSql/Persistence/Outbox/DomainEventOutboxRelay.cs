@@ -25,13 +25,15 @@ public sealed partial class DomainEventOutboxRelay(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
-        if (!settings.RelayEnabled)
+        if (settings.Relay.Mode == OutboxRelayMode.Disabled)
         {
             // 中继关闭时无轮询者刷新积压指标，显式归零避免监控看到陈旧值
             MudAdmin.SharedKernel.Diagnostics.AggregateEventMetrics.OnOutboxPending(0);
-            Log.LogInformation1(logger);
+            Log.LogInformation1(logger, settings.Relay.Mode);
             return;
         }
+
+        Log.LogDebug1(logger, settings.Relay.Mode);
 
         // BackgroundService 的 stoppingToken 只在逆序 StopAsync 轮到本服务时才取消，前序服务停得慢时中继仍在跑。
         // 链接 ApplicationStopping 保证停机一开始就停轮询，不再依赖逆序 StopAsync 的到达顺序。
@@ -127,8 +129,11 @@ public sealed partial class DomainEventOutboxRelay(
     /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
     private static partial class Log
     {
-        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继未启用（Outbox:RelayEnabled=false）")]
-        public static partial void LogInformation1(ILogger logger);
+        [LoggerMessage(Level = LogLevel.Debug, Message = "发件箱中继启动（模式 {Mode}）")]
+        public static partial void LogDebug1(ILogger logger, OutboxRelayMode mode);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "发件箱中继未启用（Outbox:Relay:Mode={Mode}）")]
+        public static partial void LogInformation1(ILogger logger, OutboxRelayMode mode);
 
         [LoggerMessage(Level = LogLevel.Error, Message = "发件箱清理失败，等待下一周期")]
         public static partial void LogError2(ILogger logger, Exception exception);

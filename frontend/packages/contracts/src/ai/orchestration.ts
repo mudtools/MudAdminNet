@@ -149,3 +149,16 @@ export interface AiAgentTemplateApplyRequest {
   description?: null | string;
   knowledgeIds?: Array<number | string> | null;
 }
+
+/** 配置→初始图投影未映射项：界面必须显式展示，不得静默丢弃 */
+export interface AiWorkflowProjectionWarning {
+  field: string;
+  message: string;
+  suggestion?: null | string;
+}
+
+/** 配置→初始图投影结果（后端唯一实现生成，前端直接写回草稿） */
+export interface AiWorkflowProjectionResult {
+  workflow: AiWorkflowDsl;
+  warnings: AiWorkflowProjectionWarning[];
+}

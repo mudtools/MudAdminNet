@@ -8,7 +8,7 @@ namespace MudAdmin.Application.Monitor;
 
 /// <summary>
 /// 在线用户监控列表
-/// ipaddr/userName 精确匹配；同一账号的多次登录聚合为一行（保留最近会话），结果按登录时间倒序。
+/// ipaddr/userName 精确匹配；同一账号的不同设备会话各自成行，同设备重复登录只保留最近会话，结果按登录时间倒序。
 /// </summary>
 public sealed record GetSysOnlineUserPageQuery(string? Ipaddr, string? UserName, string? Keyword)
     : IQuery<PageResult<SysUserOnlineVo>>;

@@ -313,19 +313,19 @@ internal sealed partial class RetrievalToolSource(
     {
         if (_grepReader is null)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "error");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "error");
             return Error("error", "知识全文定位服务当前不可用，请稍后重试");
         }
         var (effectiveKnowledgeId, reject) = ResolveBoundKnowledge(knowledgeId, knowledgeIds);
         if (reject is not null || effectiveKnowledgeId is null)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "forbidden");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "forbidden");
             return reject!;
         }
         var normalizedPattern = pattern?.Trim();
         if (string.IsNullOrEmpty(normalizedPattern))
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "blocked");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "blocked");
             return BlockedEnvelope("invalid_argument", "pattern 不能为空");
         }
 
@@ -333,12 +333,12 @@ internal sealed partial class RetrievalToolSource(
         var callKey = $"grep_chunks|{effectiveKnowledgeId.Value}|{normalizedPattern}|{isRegex}|{effectiveLimit}";
         if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "blocked");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "blocked");
             return BlockedEnvelope("retrieval_repeat_blocked", "同一全文定位参数每轮只需调用一次。");
         }
         if (scope.Retrieval.TotalChars >= budget.MaxRetrievedChars)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "blocked");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "blocked");
             return BlockedEnvelope("retrieval_budget_exhausted", "本轮检索字符预算已用完；请基于已读内容回答。");
         }
 
@@ -346,7 +346,7 @@ internal sealed partial class RetrievalToolSource(
             normalizedPattern, isRegex, effectiveLimit), ct);
         if (!result.Compiled)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, result.Status);
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, result.Status);
             return Serialize(new
             {
                 status = result.Status,
@@ -376,7 +376,7 @@ internal sealed partial class RetrievalToolSource(
             });
         }
 
-        AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GrepChunksToolName, "ok");
+        AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.GrepChunksToolName, "ok");
         return Serialize(new
         {
             status = "ok",
@@ -399,18 +399,18 @@ internal sealed partial class RetrievalToolSource(
     {
         if (_metadataSearcher is null)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.SearchMetadataToolName, "error");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.SearchMetadataToolName, "error");
             return Error("error", "知识元数据筛选服务当前不可用，请稍后重试");
         }
         var (effectiveKnowledgeId, reject) = ResolveBoundKnowledge(knowledgeId, knowledgeIds);
         if (reject is not null || effectiveKnowledgeId is null)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.SearchMetadataToolName, "forbidden");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.SearchMetadataToolName, "forbidden");
             return reject!;
         }
         if (scope.Retrieval.TotalChars >= budget.MaxRetrievedChars)
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.SearchMetadataToolName, "blocked");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.SearchMetadataToolName, "blocked");
             return BlockedEnvelope("retrieval_budget_exhausted", "本轮检索字符预算已用完；请基于已读内容回答。");
         }
 
@@ -422,7 +422,7 @@ internal sealed partial class RetrievalToolSource(
             + string.Join("|", serializedConditions);
         if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
-            AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.SearchMetadataToolName, "blocked");
+            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.SearchMetadataToolName, "blocked");
             return BlockedEnvelope("retrieval_repeat_blocked", "同一元数据筛选参数每轮只需调用一次。");
         }
 
@@ -440,7 +440,7 @@ internal sealed partial class RetrievalToolSource(
             });
         }
 
-        AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.SearchMetadataToolName, "ok");
+        AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.SearchMetadataToolName, "ok");
         return Serialize(new
         {
             status = "ok",

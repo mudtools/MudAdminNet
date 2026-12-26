@@ -76,6 +76,13 @@ public sealed partial class AiWorkflowCompiler(
             return Failure(issues, normalized.SchemaVersion);
         }
 
+        // 总闸关闭时运行期必然拒绝，发布前即给出可见问题，避免管理端误以为已可运行
+        if (!orchestrationOptions.CurrentValue.Enabled)
+        {
+            issues.Add(Issue(string.Empty, "orchestration", AiWorkflowCompileCodes.OrchestrationDisabled,
+                "编排引擎总闸已关闭（Ai:Orchestration:Enabled=false），无法发布编排图，请联系管理员开启"));
+        }
+
         var nodes = ValidateNodes(normalized, issues);
         var edges = ValidateEdges(normalized, nodes, issues);
         var variables = ValidateVariables(normalized, issues);

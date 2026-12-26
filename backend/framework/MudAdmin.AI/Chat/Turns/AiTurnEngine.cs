@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Tools;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Middleware;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -36,7 +37,7 @@ internal sealed partial class AiTurnEngine(
     IIdGenerator idGenerator,
     TimeProvider timeProvider,
     ILogger<AiTurnEngine> logger,
-    MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline) : IAiSubAgentInvoker
+    AiMiddlewarePipeline middlewarePipeline) : IAiSubAgentInvoker
 {
     /// <summary>顶层非流式对话：返回聚合回复，内部仍复用状态机的统一收尾。</summary>
     public async Task<AiChatReply> RunAsync(AiChatRequest request, IAiTurnEventSink sink,
@@ -135,7 +136,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, visible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, visible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var completedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -160,7 +161,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, directVisible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, directVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
@@ -178,7 +179,8 @@ internal sealed partial class AiTurnEngine(
                 if (plan.AttemptScope.Push is { } pushHandle)
                 {
                     await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
-                    var (preemptApplied, correction) = await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
+                    var (preemptApplied, correction, preemptTimedOut) =
+                        await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
                     if (preemptApplied && !string.IsNullOrEmpty(correction))
                     {
                         plan = plan with
@@ -190,6 +192,14 @@ internal sealed partial class AiTurnEngine(
                         {
                             await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
                                 "已应用运行纠偏", null, ct).ConfigureAwait(false);
+                        }
+                    }
+                    else if (preemptTimedOut)
+                    {
+                        if (plan.AttemptScope.Sink is { } ignoredSink)
+                        {
+                            await ignoredSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptIgnored,
+                                "运行纠偏超时未生效，本轮已忽略", null, ct).ConfigureAwait(false);
                         }
                     }
 
@@ -267,7 +277,7 @@ internal sealed partial class AiTurnEngine(
                     }
 
                     await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                        new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
+                        new AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
                             tokens.Input, tokens.Output, Error: null), ct);
                     await sink.OnNoHitAsync(plan, strictVisible, ct);
                     var strictCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -305,7 +315,7 @@ internal sealed partial class AiTurnEngine(
 
                 var completedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var finalAnswer = await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, answer, reasoning, tokens.Input,
+                    new AiTurnAgentOutcome(true, answer, reasoning, tokens.Input,
                         tokens.Output, Error: null), ct);
                 var reply = BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer,
                     finalizer.PersistableReasoning(reasoning),
@@ -330,7 +340,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, stoppedVisible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, stoppedVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 if (plan.AttemptScope.Sink is { } stoppedSink)
                 {
@@ -439,7 +449,7 @@ internal sealed partial class AiTurnEngine(
                 served = quotaSettled;
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, visible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, visible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var noHitCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -474,7 +484,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, directVisible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, directVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
                 var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
@@ -493,7 +503,8 @@ internal sealed partial class AiTurnEngine(
                 if (plan.AttemptScope.Push is { } pushHandle)
                 {
                     await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
-                    var (preemptApplied, correction) = await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
+                    var (preemptApplied, correction, preemptTimedOut) =
+                        await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
                     if (preemptApplied && !string.IsNullOrEmpty(correction))
                     {
                         plan = plan with
@@ -505,6 +516,14 @@ internal sealed partial class AiTurnEngine(
                         {
                             await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
                                 "已应用运行纠偏", null, ct).ConfigureAwait(false);
+                        }
+                    }
+                    else if (preemptTimedOut)
+                    {
+                        if (plan.AttemptScope.Sink is { } ignoredSink)
+                        {
+                            await ignoredSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptIgnored,
+                                "运行纠偏超时未生效，本轮已忽略", null, ct).ConfigureAwait(false);
                         }
                     }
 
@@ -741,7 +760,7 @@ internal sealed partial class AiTurnEngine(
                 served = quotaSettled;
 
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                    new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
+                    new AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, strictVisible, ct);
                 var noHitReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
@@ -813,7 +832,7 @@ internal sealed partial class AiTurnEngine(
             turnAppended = true;
             var completedAt = timeProvider.GetUtcNow().UtcDateTime;
             var finalAnswer = await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-                new MudAdmin.AI.Middleware.AiTurnAgentOutcome(true, answer.ToString(),
+                new AiTurnAgentOutcome(true, answer.ToString(),
                     finalizer.PersistableReasoning(reasoning.ToString()), tokens.Input, tokens.Output,
                     Error: null), ct);
             var reply = BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer.ToString(),

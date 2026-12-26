@@ -110,10 +110,10 @@ function tooltipText(card: SkillCard) {
         {{ $t('pages.ai.agent.skillClear') }}
       </a-button>
     </div>
-    <CheckboxGroup v-model:value="model" class="block w-full">
+    <CheckboxGroup v-model:value="model" class="!block !w-full">
       <div
         v-if="cards.length > 0"
-        class="grid h-[200px] grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
+        class="grid h-[200px] w-full grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
       >
         <div
           v-for="card in cards"

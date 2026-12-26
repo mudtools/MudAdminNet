@@ -2,6 +2,7 @@ using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Application;
 using MudAdmin.Documents;
+using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
@@ -44,6 +45,9 @@ ConfigConsistencyValidator.ValidateOrThrow(
     builder.Environment.EnvironmentName,
     warning => Console.WriteLine($"[配置自检] {warning}"),
     hostRole: "worker");
+
+// 中继角色自检：Outbox:Relay:Mode 非法取值直接拒绝启动（矩阵与覆盖由架构门禁核对）
+builder.Configuration.ValidateOutboxRelayMode();
 
 builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
@@ -92,6 +96,9 @@ if (!builder.Services.Any(d =>
     throw new InvalidOperationException(
         "Outbox 幂等未启用：AddMediator 必须设置 NotificationPublisherType = typeof(IdempotentNotificationPublisher)。");
 }
+
+// Inbox 稳定键自检：本端注册的全部处理器须标注 [InboxHandler] 或 [SkipInbox]
+builder.Services.ValidateInboxHandlerKeys();
 
 var host = builder.Build();
 

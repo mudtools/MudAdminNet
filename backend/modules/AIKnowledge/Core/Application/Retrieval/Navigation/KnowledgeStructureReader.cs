@@ -21,6 +21,7 @@ public sealed class KnowledgeStructureReader(
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
+    IAiKnowledgeRetrievalReadStore retrievalReadStore,
     IOptions<AiRagOptions> ragOptions)
     : IKnowledgeStructureReader
 {
@@ -87,11 +88,43 @@ public sealed class KnowledgeStructureReader(
                 : descendants.FirstOrDefault(node => node.Level > startLevel + depth)?.Path
             : null;
 
+        var meta = await LoadChunkMetaAsync(page, ct).ConfigureAwait(false);
+
         return new KnowledgeStructureSlice(true, AiKnowledgeCompileStatus.Ready, null,
             page.Select(node => new KnowledgeStructureNode(node.Id, node.ParentId, node.NodeType, node.Title,
-                node.Level, node.OrderNo, node.Path, node.PageNo, node.GetChunkRefs(), node.Summary)).ToArray(),
+                node.Level, node.OrderNo, node.Path, node.PageNo, node.GetChunkRefs(), node.Summary,
+                MetaFor(node, meta))).ToArray(),
             nextPath, knowledgeId.Value, documentId.Value);
     }
+
+    /// <summary>
+    /// 按本批节点的分段主键回表已就绪分段，补齐分段号/文件名/标题位；
+    /// 未就绪或不可见的分段不回表，工具侧按缺失退化为节点标题，保持引用可定位。
+    /// </summary>
+    private async Task<IReadOnlyDictionary<long, KnowledgeStructureChunkMeta>> LoadChunkMetaAsync(
+        List<AiKnowledgeStructureNode> page, CancellationToken ct)
+    {
+        var ids = page.SelectMany(node => node.GetChunkRefs()).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return new Dictionary<long, KnowledgeStructureChunkMeta>();
+        }
+
+        var rows = await retrievalReadStore.ListReadyCitationRowsAsync(ids, ct).ConfigureAwait(false);
+        if (rows is not { Count: > 0 })
+        {
+            return new Dictionary<long, KnowledgeStructureChunkMeta>();
+        }
+
+        return rows.GroupBy(row => row.ChunkId)
+            .ToDictionary(group => group.Key,
+                group => new KnowledgeStructureChunkMeta(group.Key, group.First().ChunkNo,
+                    group.First().FileName, group.First().Heading));
+    }
+
+    private static IReadOnlyList<KnowledgeStructureChunkMeta> MetaFor(AiKnowledgeStructureNode node,
+        IReadOnlyDictionary<long, KnowledgeStructureChunkMeta> meta)
+        => [.. node.GetChunkRefs().Where(meta.ContainsKey).Select(id => meta[id])];
 
     private static bool IsAtOrUnder(AiKnowledgeStructureNode node, AiKnowledgeStructureNode root)
     {

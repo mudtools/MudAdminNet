@@ -1,4 +1,5 @@
 import type { ID, PageQuery, PageResult } from '@/api/common';
+import type { AiWorkflowProjectionResult } from '@mud/contracts/ai';
 
 import type {
   AiAgent,
@@ -63,6 +64,16 @@ export function aiAgentSaveDraft(data: AiAgentDraftPayload) {
 /** 保存草稿：更新（PUT，必须回传 agentVersionId + draftVersion 参与乐观锁） */
 export function aiAgentUpdateDraft(data: AiAgentDraftPayload) {
   return runtime.http.putWithMsg<AiAgentDraftResult>(Api.draft, data);
+}
+
+/**
+ * 配置→初始编排图投影（只读计算，不落库）。
+ * 返回可编译的初始 DSL 与未映射项；前端写回表单后仍走草稿保存接口。
+ */
+export function aiAgentProjectOrchestration(agentId: ID) {
+  return runtime.http.post<AiWorkflowProjectionResult>(
+    `${Api.root}/${agentId}/orchestration/project`,
+  );
 }
 
 /** 发布体检：返回 blocking/warning 诊断，不写库 */

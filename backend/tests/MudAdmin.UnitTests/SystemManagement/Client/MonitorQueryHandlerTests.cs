@@ -68,7 +68,7 @@ public class MonitorQueryHandlerTests
     }
 
     [Fact]
-    public async Task 同一账号多次登录应聚合为最近一次会话()
+    public async Task 同一账号不同设备或IP登录应各自成行()
     {
         var admin = Substitute.For<ICacheAdmin>();
         admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
@@ -79,7 +79,34 @@ public class MonitorQueryHandlerTests
             ]);
 
         var tokens = Substitute.For<ITokenService>();
-        // t1/t2 为同一账号的两次登录（模拟关闭浏览器未登出留下的历史会话），t3 为另一账号
+        // t1/t2 为同一账号在不同设备/IP 上的登录，必须全部保留；t3 为另一账号
+        tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 10));
+        var second = Session(1, "admin", "10.0.0.2", 20);
+        second.DeviceId = "device-2";
+        tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(second);
+        tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2", 5));
+        var handler = new GetSysOnlineUserPageQueryHandler(admin, tokens, Substitute.For<ICurrentUser>());
+
+        var result = await handler.Handle(new GetSysOnlineUserPageQuery(null, null, null), CancellationToken.None);
+
+        Assert.Equal(3, result.Total);
+        Assert.Equal(["t2", "t1", "t3"], result.Rows.Select(row => row.TokenId));
+        Assert.Equal(2, result.Rows.Count(row => row.UserName == "admin"));
+    }
+
+    [Fact]
+    public async Task 同一设备重复登录应只保留最近一次会话()
+    {
+        var admin = Substitute.For<ICacheAdmin>();
+        admin.ScanKeysAsync(TokenConstants.LoginTokenPrefix + "*", Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns([
+                TokenConstants.LoginTokenPrefix + "t1",
+                TokenConstants.LoginTokenPrefix + "t2",
+                TokenConstants.LoginTokenPrefix + "t3"
+            ]);
+
+        var tokens = Substitute.For<ITokenService>();
+        // t1/t2 为同一账号、同一设备/IP 的两次登录（模拟关闭浏览器未登出留下的历史会话），t3 为另一账号
         tokens.LoadSessionAsync("t1", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 10));
         tokens.LoadSessionAsync("t2", Arg.Any<CancellationToken>()).Returns(Session(1, "admin", "10.0.0.1", 20));
         tokens.LoadSessionAsync("t3", Arg.Any<CancellationToken>()).Returns(Session(2, "zhangsan", "10.0.0.2", 5));
@@ -89,6 +116,7 @@ public class MonitorQueryHandlerTests
 
         Assert.Equal(2, result.Total);
         Assert.Equal(["t2", "t3"], result.Rows.Select(row => row.TokenId));
+        Assert.Single(result.Rows, row => row.UserName == "admin");
     }
 
     [Fact]
@@ -96,7 +124,7 @@ public class MonitorQueryHandlerTests
     {
         var (admin, tokens) = FakeSessions();
         var currentUser = Substitute.For<ICurrentUser>();
-        // 同一设备重复登录：列表保留的是最近一条令牌（t2），它不是当前令牌，只能靠 deviceId 认本机
+        // 当前令牌 t9 不在列表中，但本机是 device-1；被保留的 t1 行需靠 deviceId 认作当前设备
         var login = Session(1, "admin", "10.0.0.1", 99);
         login.Token = "t9";
         currentUser.LoginUser.Returns(login);

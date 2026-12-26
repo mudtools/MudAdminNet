@@ -10,7 +10,17 @@ public sealed record KnowledgeStructureQuery(
     string? Path,
     int Depth);
 
-/// <summary>结构树节点切片项；<see cref="ChunkRefs"/> 为该节点覆盖的分段主键，供 read_chunk 精读。</summary>
+/// <summary>
+/// 结构节点引用分段的定位元数据：由读取端按已就绪分段回表补齐，
+/// 使导航命中的证据与 read_chunk / search_knowledge 的引用同口径（可给出分段号与文件名）；
+/// 未回表到的分段不在列表中，调用方按缺失退化。
+/// </summary>
+public sealed record KnowledgeStructureChunkMeta(long ChunkId, int ChunkNo, string FileName, string? Heading);
+
+/// <summary>
+/// 结构树节点切片项；<see cref="ChunkRefs"/> 为该节点覆盖的分段主键，供 read_chunk 精读；
+/// <see cref="Chunks"/> 为其中已回表到定位元数据的分段，按 <see cref="KnowledgeStructureChunkMeta.ChunkId"/> 匹配。
+/// </summary>
 public sealed record KnowledgeStructureNode(
     long NodeId,
     long? ParentId,
@@ -21,7 +31,8 @@ public sealed record KnowledgeStructureNode(
     string Path,
     int? PageNo,
     IReadOnlyList<long> ChunkRefs,
-    string? Summary);
+    string? Summary,
+    IReadOnlyList<KnowledgeStructureChunkMeta>? Chunks = null);
 
 /// <summary>
 /// 结构树切片结果：<see cref="Compiled"/> 为 false 时表示该库/文档尚未编译，

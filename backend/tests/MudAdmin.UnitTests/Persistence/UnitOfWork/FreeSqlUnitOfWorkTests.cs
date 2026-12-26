@@ -13,6 +13,8 @@ using MudAdmin.Persistence.FreeSql.Persistence.Outbox;
 using MudAdmin.Persistence.FreeSql.Persistence.UnitOfWork;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Transactions;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Persistence.UnitOfWork;
@@ -187,6 +189,110 @@ public sealed class FreeSqlUnitOfWorkTests : IDisposable
     {
         await _uow.CommitAsync();
         Assert.Equal(0, RawCount());
+    }
+
+    /// <summary>
+    /// rollback-only：内层回滚只标记并保留根事务（可继续写入同一事务），
+    /// 根终结提交被拒绝并携带首次业务根因，整库回滚、无发件箱、无派发。
+    /// </summary>
+    [Fact]
+    public async Task 内层回滚应仅标记根事务并由根终结统一回滚()
+    {
+        var rootCause = new InvalidOperationException("首次业务根因");
+        await _uow.BeginAsync();
+        InsertViaOrm(1);
+        var aggregate = new TxAggregate();
+        aggregate.Raise(new TxEvent("aborted"));
+        _uow.Track(aggregate);
+
+        await _uow.BeginAsync(); // 模拟嵌套命令进入
+        InsertViaOrm(2);
+        TransactionFailureContext.Report(rootCause);
+        await _uow.RollbackAsync();
+
+        Assert.True(_uow.IsRollbackOnly);
+        Assert.Equal(1, _uow.Depth);
+        Assert.NotNull(_uowm.Current!.GetOrBeginTransaction(false));
+        // 未物理回滚：同一根事务内可读到此前全部写入（读己之写）
+        Assert.Equal(2, _uowm.Orm.Select<TxRow>().Count());
+
+        var exception = await Assert.ThrowsAsync<TransactionAbortedException>(() => _uow.CommitAsync());
+        Assert.Same(rootCause, exception.InnerException);
+
+        Assert.False(_uow.IsRollbackOnly);
+        Assert.Null(_uowm.Current);
+        Assert.Equal(0, RawCount());
+        Assert.Equal(0, OutboxCount());
+        await _publisher.DidNotReceive().Publish(Arg.Any<IDomainEvent>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>
+    /// rollback-only 时内层提交同样被拒（只让出本层、根事务仍占用）；
+    /// 根终结提交再次拒绝并物理回滚，根因始终为首个异常。
+    /// </summary>
+    [Fact]
+    public async Task 仅回滚后内层提交应拒绝且根因保持不变()
+    {
+        var rootCause = new InvalidOperationException("cause-1");
+        await _uow.BeginAsync();
+        await _uow.BeginAsync();
+        await _uow.BeginAsync();
+        InsertViaOrm(1);
+
+        TransactionFailureContext.Report(rootCause);
+        await _uow.RollbackAsync(); // 深度 3 → 2，标记仅回滚
+
+        var inner = await Assert.ThrowsAsync<TransactionAbortedException>(() => _uow.CommitAsync());
+        Assert.Same(rootCause, inner.InnerException);
+        Assert.True(_uow.IsRollbackOnly);
+        Assert.Equal(1, _uow.Depth);
+        Assert.NotNull(_uowm.Current!.GetOrBeginTransaction(false));
+
+        var root = await Assert.ThrowsAsync<TransactionAbortedException>(() => _uow.CommitAsync());
+        Assert.Same(rootCause, root.InnerException);
+        Assert.Null(_uowm.Current);
+        Assert.Equal(0, RawCount());
+    }
+
+    /// <summary>
+    /// 同一 Scoped UoW 被另一逻辑流占用：并发 Begin 立即拒绝（不产生字段竞态或串事务）；
+    /// 占用释放后同一实例可被顺序续作。
+    /// </summary>
+    [Fact]
+    public async Task 同作用域并发占用应被拒绝且释放后可续作()
+    {
+        using var started = new ManualResetEventSlim(false);
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var holder = Task.Run(async () =>
+        {
+            await _uow.BeginAsync();
+            started.Set();
+            await release.Task;
+            await _uow.CommitAsync();
+        });
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+
+        Exception? conflict = null;
+        try
+        {
+            await Task.Run(async () => await _uow.BeginAsync());
+        }
+        catch (Exception exception)
+        {
+            conflict = exception;
+        }
+
+        Assert.IsType<ConcurrentUowUsageException>(conflict);
+
+        release.TrySetResult(true);
+        await holder;
+
+        // 占用释放后同一实例顺序续作正常
+        await _uow.BeginAsync();
+        InsertViaOrm(9);
+        await _uow.CommitAsync();
+        Assert.Equal(1, RawCount());
     }
 
     /// <summary>Begin 抛异常（连接失败）时深度不得泄漏：后续 Commit/Rollback 仍为安全空操作</summary>

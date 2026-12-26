@@ -82,6 +82,32 @@ public class ExceptionResponseMapperTests
     }
 
     [Fact]
+    public void 事务类异常生产环境统一系统文案开发环境保留根因()
+    {
+        var rootCause = new InvalidOperationException("库存不足");
+        var aborted = new TransactionAbortedException("事务已标记为仅回滚", rootCause);
+        var concurrent = new ConcurrentUowUsageException();
+
+        foreach (var exception in new Exception[] { aborted, concurrent })
+        {
+            var production = ExceptionResponseMapper.Map(exception, Env(Environments.Production));
+            Assert.Equal(HttpStatus.Error, production.Code);
+            Assert.Equal("系统异常，请联系管理员", production.Message);
+            Assert.Null(production.ErrorCode);
+
+            var development = ExceptionResponseMapper.Map(exception, Env(Environments.Development));
+            Assert.Equal(HttpStatus.Error, development.Code);
+            Assert.Contains(exception.Message, development.Message);
+        }
+
+        // 事务中止的开发详情额外拼入首次业务根因；并发占用无根因
+        var abortedDevelopment = ExceptionResponseMapper.Map(aborted, Env(Environments.Development));
+        Assert.Contains("根因：库存不足", abortedDevelopment.Message);
+        var concurrentDevelopment = ExceptionResponseMapper.Map(concurrent, Env(Environments.Development));
+        Assert.DoesNotContain("根因：", concurrentDevelopment.Message);
+    }
+
+    [Fact]
     public void 客户端断开判定只认已取消的请求()
     {
         Assert.True(ExceptionResponseMapper.IsClientAbort(

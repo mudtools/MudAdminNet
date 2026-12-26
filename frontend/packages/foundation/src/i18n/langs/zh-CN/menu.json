@@ -45,6 +45,7 @@
     "prompt": "提示词资产",
     "tool": "工具授权",
     "agent": "AI 智能体",
+    "agentEdit": "编辑智能体",
     "usage": "用量分析",
     "quota": "额度管理",
     "agentRun": "AI 自动任务",

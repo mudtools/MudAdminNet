@@ -235,19 +235,20 @@ internal sealed partial class AiPushTurnRuntime(
     /// <summary>
     /// 消费纠偏信号：在安全边界注入并回写清空；过期信号按未应用降级（记录指标供提示）。
     /// </summary>
-    internal async Task<(bool Applied, string? Message)> ConsumePreemptAsync(long runId,
+    /// <returns>是否应用、可注入的纠偏消息、是否存在「有信号但未被应用」的超时事实（供用户提示）。</returns>
+    internal async Task<(bool Applied, string? Message, bool TimedOut)> ConsumePreemptAsync(long runId,
         CancellationToken ct = default)
     {
         if (!_handles.TryGetValue(runId, out var handle))
         {
-            return (false, null);
+            return (false, null, false);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var applied = handle.ConsumePreempt(now, out var json);
         if (json.Length == 0)
         {
-            return (false, null);
+            return (false, null, false);
         }
 
         var message = ParseMessage(json);
@@ -257,10 +258,10 @@ internal sealed partial class AiPushTurnRuntime(
         {
             AiOrchestrationMetrics.OnPushPreempt(false, AiPushErrorCodes.Timeout);
             Log.LogPreemptNotApplied(logger, runId);
-            return (false, null);
+            return (false, null, true);
         }
 
-        return (true, message);
+        return (true, message, false);
     }
 
     /// <summary>本轮收尾：任意非 idle 状态归 idle 并释放内存句柄。</summary>

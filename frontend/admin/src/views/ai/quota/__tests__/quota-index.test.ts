@@ -16,6 +16,11 @@ const captured = vi.hoisted(() => ({
   query: vi.fn(),
   reload: vi.fn(),
 }));
+const moreMenu = vi.hoisted(() => ({ items: [] as any[] }));
+
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
 
 vi.mock('@/components/vxe-table', () => ({
   resolveQueryFormValues: async () => ({}),
@@ -130,11 +135,16 @@ vi.mock('@/components', async () => {
 
 vi.mock('@antdv-next/icons', () => ({
   AimOutlined: {},
+  ApartmentOutlined: {},
   DeleteOutlined: {},
+  GlobalOutlined: {},
+  MoreOutlined: {},
   PlusOutlined: {},
   ReloadOutlined: {},
   SettingOutlined: {},
   SnippetsOutlined: {},
+  TeamOutlined: {},
+  UserOutlined: {},
 }));
 
 // 字典链路依赖运行时网络；主体维度标签由后端字典下发，这里按种子文案替身
@@ -189,6 +199,14 @@ vi.mock('antdv-next', async () => {
           );
       },
     },
+    Dropdown: {
+      name: 'Dropdown',
+      props: ['menu'],
+      setup(props: any, { slots }: any) {
+        moreMenu.items = props.menu?.items ?? [];
+        return () => h('div', { class: 'dropdown' }, slots.default?.());
+      },
+    },
     Popconfirm: passthrough('Popconfirm'),
     Segmented: {
       name: 'Segmented',
@@ -226,6 +244,7 @@ function mountPage() {
 beforeEach(() => {
   vi.clearAllMocks();
   captured.options = null;
+  moreMenu.items = [];
   api.aiQuotaPage.mockResolvedValue({ rows: [], total: 0 });
 });
 
@@ -238,11 +257,27 @@ describe('AI 额度管理页', () => {
     expect(toolbar.text()).toContain('新增');
     expect(toolbar.text()).toContain('批量绑定');
     expect(toolbar.text()).toContain('额度策略管理');
-    expect(toolbar.text()).toContain('额度试算');
-    expect(toolbar.text()).toContain('清理失效绑定');
+    expect(toolbar.text()).toContain('更多');
+    expect(moreMenu.items.map((item: any) => item.label)).toEqual([
+      '额度试算',
+      '删除',
+      '清理失效绑定',
+      '刷新',
+    ]);
+    expect(
+      moreMenu.items.find((item: any) => item.key === 'delete').disabled,
+    ).toBe(true);
+    expect(
+      moreMenu.items.find((item: any) => item.key === 'cleanup').disabled,
+    ).toBe(false);
     expect(
       toolbar.findAll('.segmented button').map((node) => node.text()),
     ).toEqual(['用户直配', '部门额度', '角色额度', '全局默认']);
+    const segmentedOptions = wrapper
+      .findComponent({ name: 'Segmented' })
+      .props('options') as Array<{ icon?: unknown }>;
+    expect(segmentedOptions).toHaveLength(4);
+    expect(segmentedOptions.every((option) => Boolean(option.icon))).toBe(true);
     expect(wrapper.find('.bg-card .grid-toolbar').exists()).toBe(true);
     expect(wrapper.find('.grid-toolbar').text()).toContain('额度管理');
     expect(captured.options.height).toBe('auto');

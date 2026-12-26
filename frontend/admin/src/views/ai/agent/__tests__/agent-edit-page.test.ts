@@ -1,9 +1,9 @@
-import { mount } from '@vue/test-utils';
-import { isRef } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { h, isRef, reactive } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import AgentDraftModal from '../agent-draft-modal.vue';
+import AgentEditPage from '../edit/index.vue';
 
 const api = vi.hoisted(() => ({
   aiAgentConfigSchema: vi.fn(),
@@ -63,6 +63,34 @@ vi.mock('@/views/ai/prompt/prompt-modal.vue', () => ({
 vi.mock('@/views/ai/agent/agent-preview-dialog.vue', () => ({
   default: { name: 'AgentPreviewDialog' },
 }));
+
+const routeState = vi.hoisted(() => ({
+  route: null as any,
+  push: vi.fn(),
+  replace: vi.fn(),
+  setTabTitle: vi.fn(),
+  closeCurrentTab: vi.fn(),
+}));
+
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    useRoute: () => routeState.route,
+    useRouter: () => ({ push: routeState.push, replace: routeState.replace }),
+    onBeforeRouteLeave: () => {},
+  };
+});
+vi.mock('@/hooks', () => ({
+  useTabs: () => ({
+    setTabTitle: routeState.setTabTitle,
+    closeCurrentTab: routeState.closeCurrentTab,
+  }),
+}));
+
+// 路由替换只做记录，不真正切换视图，避免测试挂载编排工作区
+routeState.replace.mockResolvedValue(undefined);
+routeState.push.mockResolvedValue(undefined);
 
 vi.mock('@/api/ai/agent', () => api);
 // 编排页在 graph 模式才请求组件清单；默认 config，这里只需替身避免真实网络
@@ -135,35 +163,34 @@ vi.mock('@mud/foundation', async (importOriginal) => {
   };
 });
 vi.mock('@/components', () => ({
+  Page: {
+    name: 'Page',
+    props: ['title', 'description', 'autoContentHeight', 'contentClass'],
+    setup(_: unknown, { slots }: any) {
+      return () => h('div', [slots.extra?.(), slots.default?.()]);
+    },
+  },
   useVbenModal: (options: any) => {
-    // 组件内有三次调用：智能体弹窗本体、内联提示词弹窗、草稿试聊抽屉，按顺序区分
+    // 编辑页依次创建：内联提示词弹窗、草稿试聊抽屉、版本历史弹窗
     state.modalCallIndex += 1;
     const index = state.modalCallIndex;
-    if (index === 1) {
-      state.modalOptions = options;
-    } else if (index === 2) {
-      state.promptModalOptions = options;
-    } else {
+    if (index === 2) {
       state.previewModalOptions = options;
     }
     return [
       {
         name:
           index === 1
-            ? 'BasicModal'
+            ? 'PromptModalHost'
             : index === 2
-              ? 'PromptModalHost'
-              : 'PreviewDialogHost',
+              ? 'PreviewDialogHost'
+              : 'AgentVersionModalHost',
         props: ['title', 'width'],
         setup(_: unknown, { slots }: any) {
           return () => slots.default?.();
         },
       },
-      index === 1
-        ? state.modalApi
-        : index === 2
-          ? state.promptModalApi
-          : state.previewModalApi,
+      index === 1 ? state.promptModalApi : state.previewModalApi,
     ];
   },
 }));
@@ -291,13 +318,20 @@ const configJson = JSON.stringify({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.modalOptions = null;
   state.promptModalOptions = null;
   state.previewModalOptions = null;
   state.modalCallIndex = 0;
   state.validate.mockReset();
   state.validate.mockResolvedValue(true);
-  state.modalApi.getData.mockReturnValue({ agentId: 'agent-1' });
+  routeState.route = reactive({
+    params: { agentId: 'agent-1' },
+    path: '/ai/agent-edit/index/agent-1',
+    query: {},
+  });
+  routeState.push.mockClear();
+  routeState.replace.mockClear();
+  routeState.setTabTitle.mockClear();
+  routeState.closeCurrentTab.mockClear();
   api.aiModelList.mockResolvedValue({ rows: [] });
   api.aiPromptList.mockResolvedValue({ rows: [] });
   api.aiKnowledgeList.mockResolvedValue({ rows: [] });
@@ -342,6 +376,17 @@ beforeEach(() => {
   });
 });
 
+function setRoute(agentId: string, query: Record<string, any> = {}) {
+  routeState.route.params.agentId = agentId;
+  routeState.route.query = query;
+  routeState.route.path = `/ai/agent-edit/index/${agentId}`;
+}
+
+async function settle() {
+  await flushPromises();
+  await flushPromises();
+}
+
 /**
  * 拆分后内部状态分散在 draft / options 两个组合式函数中，且以 ref 形式持有。
  * 测试统一经此入口读取：自动解包 ref，保持用例只描述行为、不关心装配位置。
@@ -376,8 +421,8 @@ function harness(vm: any): any {
   );
 }
 
-function mountModal() {
-  return mount(AgentDraftModal, {
+function mountPage() {
+  return mount(AgentEditPage, {
     global: {
       stubs: {
         'a-button': { template: '<button><slot /></button>' },
@@ -388,8 +433,8 @@ function mountModal() {
 
 describe('智能体草稿编辑', () => {
   it('应用快照时保留父资产字段并在保存报文中回传', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     expect(harness(wrapper.vm).form).toMatchObject({
       agentKey: 'knowledge-assistant',
@@ -422,8 +467,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('知识库绑定不再预取全量列表，已保存引用原样交给选择器', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     expect(api.aiKnowledgeList).not.toHaveBeenCalled();
     expect(harness(wrapper.vm).form.knowledgeIds).toEqual(['700']);
@@ -448,8 +493,8 @@ describe('智能体草稿编辑', () => {
       mcpServerIds: ['9001'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     expect(api.aiAgentVersionInfo).toHaveBeenCalledWith('ver-published');
     expect(harness(wrapper.vm).form.promptKey).toBe('system.assistant');
@@ -478,8 +523,8 @@ describe('智能体草稿编辑', () => {
       mcpServerIds: ['9001', '9002', '9002'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     expect(api.aiMcpServerList).toHaveBeenCalledWith({
       pageSize: 200,
@@ -505,8 +550,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('切换提示词后清除旧版本并在保存报文中使用最新版本', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     expect(harness(wrapper.vm).form.promptVersion).toBe(1);
     harness(wrapper.vm).form.promptKey = 'custom.support';
     harness(wrapper.vm).resetPromptVersion();
@@ -523,8 +568,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('清空说明时提交空字符串而不是缺省 null', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     harness(wrapper.vm).form.description = '   ';
 
     await harness(wrapper.vm).confirm();
@@ -544,8 +589,8 @@ describe('智能体草稿编辑', () => {
         mcpServerIds: ['9002'],
         version: 3,
       });
-      const wrapper = mountModal();
-      await state.modalOptions.onOpenChange(true);
+      const wrapper = mountPage();
+      await settle();
 
       expect(harness(wrapper.vm).form).toMatchObject({
         agentKey: 'knowledge-assistant',
@@ -570,7 +615,7 @@ describe('智能体草稿编辑', () => {
   );
 
   it('配置缺失且未传关系参数时保留当前关联，避免误解绑', () => {
-    const wrapper = mountModal();
+    const wrapper = mountPage();
     harness(wrapper.vm).form.knowledgeIds = ['700'];
     harness(wrapper.vm).form.mcpServerIds = ['9001'];
 
@@ -584,8 +629,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('雪花 ID 超过 JS 安全整数时全程保持字符串，保存报文不丢精度', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
     const knowledgeId = '57440807573000192';
 
@@ -606,9 +651,9 @@ describe('智能体草稿编辑', () => {
 
   it('关联资产读取失败时仍保留并打开当前草稿', async () => {
     api.aiModelList.mockRejectedValue(new Error('forbidden'));
-    const wrapper = mountModal();
+    const wrapper = mountPage();
 
-    await expect(state.modalOptions.onOpenChange(true)).resolves.toBeNull();
+    await settle();
 
     expect(state.warning).toHaveBeenCalled();
     expect(harness(wrapper.vm).form).toMatchObject({
@@ -620,14 +665,14 @@ describe('智能体草稿编辑', () => {
   });
 
   it('新增智能体走草稿创建接口并按逗号串回传适用端', async () => {
-    state.modalApi.getData.mockReturnValue({});
+    setRoute('new');
     api.aiAgentSaveDraft.mockResolvedValue({
       agentId: 'agent-2',
       agentVersionId: 'draft-2',
       versionNo: 1,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     Object.assign(harness(wrapper.vm).form, {
       agentKey: 'support-agent',
@@ -652,14 +697,14 @@ describe('智能体草稿编辑', () => {
   });
 
   it('清空图标时提交空串以清除，而不是省略字段', async () => {
-    state.modalApi.getData.mockReturnValue({});
+    setRoute('new');
     api.aiAgentSaveDraft.mockResolvedValue({
       agentId: 'agent-3',
       agentVersionId: 'draft-3',
       versionNo: 1,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
 
     Object.assign(harness(wrapper.vm).form, {
       agentKey: 'no-icon-agent',
@@ -678,8 +723,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('默认表单经 buildConfig/applyConfig 往返后字段不漂移', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
     const expected = JSON.parse(JSON.stringify(vm.form));
 
@@ -701,8 +746,8 @@ describe('智能体草稿编辑', () => {
         { displayName: '重排模型', modelKey: 'rerank', modelType: 'Rerank' },
       ],
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     expect(vm.modelOptions).toEqual([
@@ -717,8 +762,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('提示词缺失时保留不可用占位而不是只显示裸 key', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     expect(vm.promptOptions).toEqual([
@@ -727,8 +772,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('内联新建提示词后刷新下拉并选中新提示词，平台槽位仍然不出现', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     api.aiPromptList.mockResolvedValueOnce({
@@ -753,8 +798,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('校验失败时切到出错字段所在页并阻止提交', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     state.validate.mockRejectedValueOnce({
       errorFields: [{ name: ['modelKey'] }, { name: ['promptKey'] }],
     });
@@ -766,15 +811,15 @@ describe('智能体草稿编辑', () => {
     expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
   });
 
-  it('新增保存后引导发布，确认后抛出发布事件', async () => {
-    state.modalApi.getData.mockReturnValue({});
+  it('新增保存走草稿创建接口，并在确认后关闭返回列表', async () => {
+    setRoute('new');
     api.aiAgentSaveDraft.mockResolvedValue({
       agentId: 'agent-2',
       agentVersionId: 'draft-2',
       versionNo: 1,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     Object.assign(harness(wrapper.vm).form, {
       agentKey: 'support-agent',
       name: '客服助手',
@@ -785,28 +830,26 @@ describe('智能体草稿编辑', () => {
     await harness(wrapper.vm).confirm();
 
     expect(state.confirm).toHaveBeenCalledTimes(1);
-    const [options] = state.confirm.mock.calls[0] as [{ onOk: () => void }];
-    options.onOk();
-    expect(wrapper.emitted('publish')?.[0]).toEqual(['agent-2']);
+    expect(routeState.push).toHaveBeenCalledWith('/ai/agent');
   });
 
   it('详情加载失败时复位表单并关窗，避免把上一实体配置写回', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     expect(harness(wrapper.vm).form.agentKey).toBe('knowledge-assistant');
 
     api.aiAgentInfo.mockRejectedValueOnce(new Error('boom'));
-    state.modalApi.getData.mockReturnValue({ agentId: 'agent-2' });
-    await state.modalOptions.onOpenChange(true);
+    setRoute('agent-2');
+    await settle();
 
     expect(harness(wrapper.vm).form.agentKey).toBe('');
     expect(harness(wrapper.vm).isUpdate).toBe(false);
-    expect(state.modalApi.close).toHaveBeenCalled();
+    expect(routeState.push).toHaveBeenCalledWith('/ai/agent');
   });
 
   it('关闭知识召回时联动清除严格无命中', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
     vm.form.strictNoHit = true;
 
@@ -816,8 +859,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('分层编排下引用深度随往返保持，越界值被前端规则拦截', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     // 默认 8；buildConfig 原样提交，applyConfig 从快照回填
@@ -838,8 +881,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('分层编排未选子智能体时校验失败，选中后通过', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
     vm.form.mode = 'hierarchical';
     vm.form.subAgentIds = [];
@@ -936,8 +979,8 @@ describe('智能体草稿编辑', () => {
       subAgentIds: ['66', '67'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     expect(vm.invalidMcpIds).toEqual(['9002']);
@@ -989,8 +1032,8 @@ describe('智能体草稿编辑', () => {
       skillVersionIds: ['101'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     expect(api.aiSkillList).toHaveBeenCalledWith({
@@ -1060,8 +1103,8 @@ describe('智能体草稿编辑', () => {
       skillVersionIds: ['201', '301'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     const disabled = vm.skillCards.find((card: any) => card.value === '201');
@@ -1114,8 +1157,8 @@ describe('智能体草稿编辑', () => {
       skillVersionIds: ['101'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     vm.skillKeys = ['101', '102'];
@@ -1163,8 +1206,8 @@ describe('智能体草稿编辑', () => {
       ],
     });
 
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
     const cards = vm.skillCards as {
       notGranted?: boolean;
@@ -1244,8 +1287,8 @@ describe('智能体草稿编辑', () => {
       mcpServerIds: ['9001'],
       version: 3,
     });
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     const vm = harness(wrapper.vm);
 
     expect(vm.toolCards).toEqual([
@@ -1287,8 +1330,8 @@ describe('智能体草稿编辑', () => {
   });
 
   it('校验失败时同步切换到技能子页，避免报错藏在未激活页', async () => {
-    const wrapper = mountModal();
-    await state.modalOptions.onOpenChange(true);
+    const wrapper = mountPage();
+    await settle();
     state.validate.mockRejectedValueOnce({
       errorFields: [{ name: ['mcpServerIds'] }],
     });
@@ -1301,7 +1344,7 @@ describe('智能体草稿编辑', () => {
   });
 
   it('从模板创建走套用端点：预填草稿并切到编排页，不触发提示词弹窗', async () => {
-    state.modalApi.getData.mockReturnValue({ templateKey: 'knowledge-qa' });
+    setRoute('new', { templateKey: 'knowledge-qa' });
     api.aiAgentTemplateApply.mockResolvedValue({
       agentKey: 'knowledge-qa-250101120000',
       configJson: JSON.stringify({
@@ -1317,9 +1360,9 @@ describe('智能体草稿编辑', () => {
       knowledgeIds: ['700'],
       name: '知识问答',
     });
-    const wrapper = mountModal();
+    const wrapper = mountPage();
 
-    await state.modalOptions.onOpenChange(true);
+    await settle();
 
     expect(api.aiAgentTemplateApply).toHaveBeenCalledWith('knowledge-qa');
     expect(state.promptModalApi.open).not.toHaveBeenCalled();
@@ -1330,16 +1373,20 @@ describe('智能体草稿编辑', () => {
       orchestrationMode: 'graph',
     });
     expect(harness(wrapper.vm).form.workflow?.nodes).toHaveLength(1);
-    expect(harness(wrapper.vm).activeTab).toBe('orchestration');
+    expect(routeState.replace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({ view: 'graph' }),
+      }),
+    );
     expect(state.success).toHaveBeenCalled();
   });
 
   it('套用端点失败时保留空白表单并提示，不清空已加载草稿', async () => {
-    state.modalApi.getData.mockReturnValue({ templateKey: 'broken-template' });
+    setRoute('new', { templateKey: 'broken-template' });
     api.aiAgentTemplateApply.mockRejectedValue(new Error('boom'));
-    const wrapper = mountModal();
+    const wrapper = mountPage();
 
-    await state.modalOptions.onOpenChange(true);
+    await settle();
 
     expect(harness(wrapper.vm).form.orchestrationMode).toBe('config');
     expect(state.error).toHaveBeenCalled();

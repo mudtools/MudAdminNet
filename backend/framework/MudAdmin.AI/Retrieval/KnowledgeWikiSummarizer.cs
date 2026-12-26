@@ -30,6 +30,9 @@ public sealed partial class KnowledgeWikiSummarizer(
     /// <summary>摘要产出的字符上限。</summary>
     internal const int MaxSummaryChars = 500;
 
+    /// <summary>首轮调用的输出预算；推理型模型可能把全部预算耗在思考上，触发一次重试。</summary>
+    private const int FirstAttemptMaxOutputTokens = 600;
+
     private readonly ILogger _logger = loggerFactory.CreateLogger<KnowledgeWikiSummarizer>();
 
     public async Task<AiKnowledgeWikiResult> SummarizeAsync(AiKnowledgeWikiRequest request,
@@ -46,17 +49,21 @@ public sealed partial class KnowledgeWikiSummarizer(
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(30));
-
             var client = clientProvider.GetClient(model);
-            var response = await client.GetResponseAsync(
-                [new ChatMessage(ChatRole.User, BuildPrompt(request, content))],
-                new ChatOptions { Temperature = 0f, MaxOutputTokens = 600 },
-                timeout.Token).ConfigureAwait(false);
+            var prompt = new ChatMessage(ChatRole.User, BuildPrompt(request, content));
+            // 推理型模型会把首轮预算全部耗在思考上导致正文为空，由统一口径关闭推理并抬升预算重试。
+            var invocation = await AiStructuredInvoker.InvokeAsync(client, prompt, FirstAttemptMaxOutputTokens,
+                text => ParseReply(text).Summary is not null, perCallTimeout: TimeSpan.FromSeconds(30), ct: ct)
+                .ConfigureAwait(false);
 
-            var (summary, keywords) = ParseReply(response.Text);
-            await RecordAsync(request.OwnerUserId, model, startedAt, success: true).ConfigureAwait(false);
+            await RecordAsync(request.OwnerUserId, model, startedAt, invocation.InputTokens,
+                invocation.OutputTokens, success: true).ConfigureAwait(false);
+            if (invocation.Attempts > 1)
+            {
+                Log.RetryForUnusableOutput(_logger, model.ModelKey);
+            }
+
+            var (summary, keywords) = ParseReply(invocation.Text);
             if (summary is null)
             {
                 Log.LogParseFailed(_logger, model.ModelKey);
@@ -71,13 +78,13 @@ public sealed partial class KnowledgeWikiSummarizer(
         }
         catch (OperationCanceledException ex)
         {
-            await RecordAsync(request.OwnerUserId, model, startedAt, success: false).ConfigureAwait(false);
+            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false).ConfigureAwait(false);
             Log.LogSummarizeFailed(_logger, ex, model.ModelKey, "timeout");
             return new AiKnowledgeWikiResult(null, null, "摘要调用超时");
         }
         catch (Exception ex)
         {
-            await RecordAsync(request.OwnerUserId, model, startedAt, success: false).ConfigureAwait(false);
+            await RecordAsync(request.OwnerUserId, model, startedAt, 0, 0, success: false).ConfigureAwait(false);
             Log.LogSummarizeFailed(_logger, ex, model.ModelKey, "error");
             return new AiKnowledgeWikiResult(null, null, "摘要调用失败");
         }
@@ -174,17 +181,20 @@ public sealed partial class KnowledgeWikiSummarizer(
         return chatModels.FirstOrDefault(candidate => candidate.IsDefault) ?? chatModels[0];
     }
 
-    /// <summary>按 Compile 场景记一行；写失败只告警，不影响编译主流程。</summary>
-    private Task RecordAsync(long userId, AiModelDescriptor model, long startedAt, bool success)
+    /// <summary>按 Compile 场景记一行（含重试轮次的累计用量）；写失败只告警，不影响编译主流程。</summary>
+    private Task RecordAsync(long userId, AiModelDescriptor model, long startedAt, int input, int output, bool success)
         => usageRecorder is null
             ? Task.CompletedTask
             : usageRecorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Compile,
-                startedAt, 0, 0, success, CancellationToken.None);
+                startedAt, input, output, success, CancellationToken.None);
 
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Information, Message = "没有可用的聊天模型，Wiki 摘要已跳过")]
         public static partial void ModelMissing(ILogger logger);
+
+        [LoggerMessage(Level = LogLevel.Information, Message = "Wiki 摘要输出不可用（模型 {ModelKey}），已重试一次")]
+        public static partial void RetryForUnusableOutput(ILogger logger, string modelKey);
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "Wiki 摘要输出无法解析（模型 {ModelKey}），本条不产出摘要")]
         public static partial void LogParseFailed(ILogger logger, string modelKey);

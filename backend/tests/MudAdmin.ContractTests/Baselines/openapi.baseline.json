@@ -4200,6 +4200,15 @@
         "200"
       ]
     },
+    "POST /ai/agent/{agentId}/orchestration/project": {
+      "parameters": [
+        "path:agentId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/agent/{agentId}/rollback": {
       "parameters": [
         "path:agentId"
@@ -4535,6 +4544,19 @@
     },
     "POST /ai/orchestration/eval/sets/from-runs": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/eval/sets/{setId}/graph-benefit": {
+      "parameters": [
+        "path:setId"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -7757,6 +7779,11 @@
       "sourceRunId": "any",
       "threshold": "union(number|string)"
     },
+    "AiEvalGraphBenefitRequest": {
+      "baseline": "$ref:AiEvalStrategyRequest",
+      "graph": "$ref:AiEvalStrategyRequest",
+      "multiHopCaseIds": "array<any>"
+    },
     "AiEvalGraphBenefitSummary": {
       "baselineLabel": "string",
       "graphLabel": "string",
@@ -9003,6 +9030,15 @@
       "params": "any",
       "displayName": "string?",
       "parentId": "string?"
+    },
+    "AiWorkflowProjectionResult": {
+      "workflow": "$ref:AiWorkflowDsl",
+      "warnings": "array<$ref:AiWorkflowProjectionWarning>"
+    },
+    "AiWorkflowProjectionWarning": {
+      "field": "string",
+      "message": "string",
+      "suggestion": "string?"
     },
     "AiWorkflowRunSummary": {
       "runId": "any",
@@ -10843,6 +10879,12 @@
       "data": "oneOf($ref:AiContextUsage|null)",
       "errorCode": "string?"
     },
+    "ROfAiEvalGraphBenefitSummary": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiEvalGraphBenefitSummary|null)",
+      "errorCode": "string?"
+    },
     "ROfAiEvalRunView": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -11111,6 +11153,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiUsageOverview|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiWorkflowProjectionResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiWorkflowProjectionResult|null)",
       "errorCode": "string?"
     },
     "ROfBillCodePreviewVo": {
@@ -12714,6 +12762,8 @@
       "status": "string",
       "visibleDomains": "string",
       "isBuiltIn": "boolean",
+      "orchestrationMode": "string",
+      "workflowNodeCount": "union(integer|string)?",
       "draftVersionId": "any",
       "publishedVersionId": "any",
       "publishedVersionNo": "union(integer|string)?",

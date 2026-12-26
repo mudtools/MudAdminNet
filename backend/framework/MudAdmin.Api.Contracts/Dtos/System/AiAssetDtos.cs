@@ -112,6 +112,10 @@ public sealed class SysAiAgentVo
     /// <summary>适用端（逗号分隔：admin/biz/app）</summary>
     public string VisibleDomains { get; set; } = string.Empty;
     public bool IsBuiltIn { get; set; }
+    /// <summary>编排模式摘要（草稿优先、否则取已发布快照；缺省 config），供卡片标签展示</summary>
+    public string OrchestrationMode { get; set; } = "config";
+    /// <summary>编排图节点数摘要（非 graph 或未建图为 0），供卡片/概览展示</summary>
+    public int? WorkflowNodeCount { get; set; }
     public long? DraftVersionId { get; set; }
     public long? PublishedVersionId { get; set; }
     public int? PublishedVersionNo { get; set; }

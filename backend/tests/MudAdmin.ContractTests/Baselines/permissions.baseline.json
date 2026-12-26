@@ -27,6 +27,9 @@
     "AiAgentController.PreviewChatStream": [
       "ai:agent:edit"
     ],
+    "AiAgentController.ProjectOrchestration": [
+      "ai:agent:edit"
+    ],
     "AiAgentController.Publish": [
       "ai:agent:publish"
     ],
@@ -110,6 +113,9 @@
     ],
     "AiEvalController.Diff": [
       "ai:eval:list"
+    ],
+    "AiEvalController.GraphBenefit": [
+      "ai:eval:manage"
     ],
     "AiEvalController.RunDetail": [
       "ai:eval:list"

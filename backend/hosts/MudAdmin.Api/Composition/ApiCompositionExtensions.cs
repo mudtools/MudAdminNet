@@ -39,6 +39,7 @@ using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
+using MudAdmin.Platform;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Composition;
@@ -63,8 +64,23 @@ public static class ApiCompositionExtensions
         services.AddMudAdminApplication();
 
         // Mediator：Handler 生命周期 Scoped，与 FreeSql/用户上下文一致
+        // 注册闭包必须显式列出"实际含 Handler 的生产程序集"：留空等于扫描全部引用程序集（含 Jobs/Api），
+        // 注册面会随引用漂移，漏注册只在运行期以 MissingMessageHandlerException 暴露。
+        // 注意：options.Assemblies 只接受编译期 typeof 字面量，故与 MediatorAssemblyMarkers 各写一份，由门禁断言二者一致。
         services.AddMediator(options =>
         {
+            options.Assemblies =
+            [
+                typeof(ApplicationExtensions),                 // MudAdmin.Application
+                typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator), // ReadModels 查询处理器
+                typeof(PlatformServiceCollectionExtensions),   // MudAdmin.Platform（登录/操作日志/客户端策略通知）
+                typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions), // MudAdmin.Identity（入口票据兑换）
+                typeof(AiKnowledgeModule),                     // MudAdmin.Modules.AiKnowledge.Core
+                typeof(DemoModule),                            // MudAdmin.Modules.Demo.Core
+                typeof(DocumentLibraryModule),                 // MudAdmin.Modules.DocumentLibrary.Core
+                typeof(WorkflowModule),                        // MudAdmin.Modules.Workflow.Core
+                typeof(ApiCompositionExtensions)               // 本宿主自有处理器（AI 工具授权/列表）
+            ];
             options.ServiceLifetime = ServiceLifetime.Scoped;
             options.GenerateTypesAsInternal = false;
             // Inbox 幂等：通知按 message_id + handler 去重
@@ -160,4 +176,23 @@ public static class ApiCompositionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Mediator 注册闭包的标记类型清单（与上面 <c>options.Assemblies</c> 逐项对应，仅用于门禁反射比对）。
+    /// 不能直接作为 <c>options.Assemblies</c> 实参：源生成器只接受编译期 typeof 字面量。
+    /// 语义与 <see cref="moduleAssemblies"/> 不同：后者是持久化/安装聚合用的模块程序集（含无 Handler 的模块），
+    /// 本清单只声明 Mediator 扫描面，新增 Handler 所在程序集必须同步此处与 <c>options.Assemblies</c>。
+    /// </summary>
+    public static readonly Type[] MediatorAssemblyMarkers =
+    [
+        typeof(ApplicationExtensions),
+        typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator),
+        typeof(PlatformServiceCollectionExtensions),
+        typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions),
+        typeof(AiKnowledgeModule),
+        typeof(DemoModule),
+        typeof(DocumentLibraryModule),
+        typeof(WorkflowModule),
+        typeof(ApiCompositionExtensions)
+    ];
 }

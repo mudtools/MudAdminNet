@@ -100,6 +100,8 @@ function backMenuToVbenMenu(
         businessAppId: menu.businessAppId,
         domain: menu.domain,
         mobile: menu.mobile,
+        // 智能体编辑页同一智能体只保留一个标签：视图与步骤写在 query 里，不另开新标签
+        ...(menu.component === 'ai/agent/edit' ? { fullPathKey: false } : {}),
       },
       name: menu.name,
       path: menu.path,

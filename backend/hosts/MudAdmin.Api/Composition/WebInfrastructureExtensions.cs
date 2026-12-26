@@ -21,12 +21,10 @@ namespace MudAdmin.Api.Composition;
 public static partial class WebInfrastructureExtensions
 {
     public static IServiceCollection AddMudAdminInfrastructure(this IServiceCollection services,
-        IConfiguration configuration, Assembly[]? moduleAssemblies = null,
-        bool registerOutboxRelay = true)
+        IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
-        // 执行端共用的基础装配（含 Outbox 中继开关语义）：Web 侧开启中继
-        services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies,
-            registerOutboxRelay: registerOutboxRelay);
+        // 执行端共用的基础装配：Outbox 中继角色由配置 Outbox:Relay:Mode 唯一决定
+        services.AddMudAdminWorkerInfrastructure(configuration, moduleAssemblies);
 
         // Web 宿主行为开关（HTTPS 跳转 / 可信代理链）与种子补种开关：统一经 IOptions 读取
         services.Configure<WebOptions>(configuration.GetSection(WebOptions.SectionName));

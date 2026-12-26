@@ -37,7 +37,7 @@ namespace MudAdmin.Hosting;
 public static class WorkerInfrastructureExtensions
 {
     public static IServiceCollection AddMudAdminWorkerInfrastructure(this IServiceCollection services,
-        IConfiguration configuration, Assembly[]? moduleAssemblies = null, bool registerOutboxRelay = false)
+        IConfiguration configuration, Assembly[]? moduleAssemblies = null)
     {
         // 统一时钟端口：业务代码禁止 DateTime.Now/Today，统一注入 TimeProvider（测试用 FakeTimeProvider）
         services.TryAddSingleton(TimeProvider.System);
@@ -87,8 +87,7 @@ public static class WorkerInfrastructureExtensions
             moduleAssemblies,
             encryption.Enabled
                 ? (fsql, sp) => EncryptFieldAop.Register(fsql, sp.GetRequiredService<EncryptorManager>())
-                : null,
-            registerOutboxRelay: registerOutboxRelay);
+                : null);
         services.AddMudAdminRedis(configuration);
 
         // 请求来源信息（IP/浏览器/OS）：执行端无 HTTP 上下文，空实现即可

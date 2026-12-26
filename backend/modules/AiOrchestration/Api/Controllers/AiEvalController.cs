@@ -127,6 +127,48 @@ public sealed class AiEvalController(
     }
 
     /// <summary>
+    /// 图谱收益评测：同一评测集在基线（无图谱）与图谱策略下各跑一遍，量化多跳问题占比、
+    /// 答案质量增益与图谱侧引用准确率；结论回写运行报告留档，仅三项同时达阈值才推荐默认开启图谱。
+    /// 总闸关闭或评测集不可用时按失败文案返回，不抛 500。
+    /// </summary>
+    [HttpPost("sets/{setId:long}/graph-benefit")]
+    [RequirePermission("ai:eval:manage")]
+    [OperLog("发起图谱收益评测", BusinessType.Insert, Action = "评测", Target = "回归评测")]
+    public async Task<R<AiEvalGraphBenefitSummary>> GraphBenefit(long setId,
+        [FromBody] AiEvalGraphBenefitRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var set = await sets.GetAsync(setId, ct).ConfigureAwait(false);
+        if (set is null)
+        {
+            return R.Fail<AiEvalGraphBenefitSummary>($"评测集 {setId} 不存在");
+        }
+
+        if (!CanAccess(set))
+        {
+            return R.Fail<AiEvalGraphBenefitSummary>("无权操作该评测集");
+        }
+
+        var baseline = new AiEvalStrategy(request.Baseline.Label, request.Baseline.ModelKey,
+            request.Baseline.FreezeTools);
+        var graph = new AiEvalStrategy(request.Graph.Label, request.Graph.ModelKey, request.Graph.FreezeTools);
+        try
+        {
+            var summary = await evalService.RunGraphBenefitAsync(setId, baseline, graph,
+                request.MultiHopCaseIds, ct).ConfigureAwait(false);
+            return R.Ok(summary);
+        }
+        catch (ArgumentException ex)
+        {
+            return R.Fail<AiEvalGraphBenefitSummary>(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return R.Fail<AiEvalGraphBenefitSummary>(ex.Message);
+        }
+    }
+
+    /// <summary>
     /// 评测集的运行记录：归属校验后按创建时间倒序列出，供「运行报告」入口回看历史批跑。
     /// </summary>
     [HttpGet("sets/{setId:long}/runs")]
