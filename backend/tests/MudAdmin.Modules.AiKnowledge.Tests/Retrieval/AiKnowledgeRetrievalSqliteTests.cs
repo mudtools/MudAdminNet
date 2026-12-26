@@ -61,7 +61,9 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
         _vectorStore = new BuiltInVectorStore(_fsql,
-            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            Options.Create(new AiRagOptions()),
+            NullLogger<BuiltInVectorStore>.Instance);
         // 与宿主启动期一致：先建 FTS5 表与触发器，随后插入的分段由触发器同步索引。
         new AiKnowledgeSearchIndexInitializer(_fsql, Options.Create(new AiRagOptions()),
             NullLogger<AiKnowledgeSearchIndexInitializer>.Instance).EnsureAsync().GetAwaiter().GetResult();

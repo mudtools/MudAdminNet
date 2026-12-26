@@ -18,7 +18,8 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 内置向量库全量扫描性能基线：10 万分段、TopK=5 的余弦扫描 P95 不得高于基线。
+/// 内置向量库全量扫描性能基线：10 万分段下，同时守护两个口径的余弦扫描 P95——
+/// 用户侧 <c>TopK=5</c> 与混合检索粗排池 <c>CoarseTopK=512</c>（对齐 <see cref="AiRagOptions.CoarseTopK"/>）。
 /// <para>
 /// 默认跳过：仅当 <c>MUDADMIN_PERF_EVAL=1</c> 时运行（播种 10 万行有秒级开销），Nightly/发布前手工触发。
 /// PgVector 3072 维 exact 扫描需要真实 Postgres，按「不接入 CI 外部服务」原则只留接口位，不在本用例执行。
@@ -33,7 +34,7 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
     private const int DocumentCount = 10;
     private const int ChunksPerDocument = 10_000;
     private const int VectorDimension = 96;
-    private const int TopK = 5;
+    private const int ScanTopK = 5;
     private const int Iterations = 20;
     private const string BaselineFile = "perf-baseline.json";
 
@@ -74,37 +75,28 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
 
         await SeedAsync();
 
+        var rag = new AiRagOptions();
         var options = Options.Create(new AiVectorStoreOptions
         {
             Provider = AiVectorStoreOptions.BuiltIn,
-            MaxSearchResults = 200
+            MaxSearchResults = 2000
         });
-        var store = new BuiltInVectorStore(_fsql, options);
+        var store = new BuiltInVectorStore(_fsql, options, Options.Create(rag),
+            NullLogger<BuiltInVectorStore>.Instance);
         var query = PseudoRandom(VectorDimension, seed: 42);
 
-        // 预热：排除首次 SQL 编译与连接建立造成的离群值。
-        await store.SearchAsync(Collection, query, TopK,
-            new AiVectorFilter([KnowledgeId]), CancellationToken.None);
+        // 两个口径共用一次播种与同一查询：用户可见 TopK 与混合检索粗排池（CoarseTopK）。
+        var scanP95 = await MeasureAsync(store, query, ScanTopK);
+        var coarseP95 = await MeasureAsync(store, query, rag.CoarseTopK);
 
-        var latencies = new double[Iterations];
-        for (var i = 0; i < Iterations; i++)
-        {
-            var watch = Stopwatch.StartNew();
-            var matches = await store.SearchAsync(Collection, query, TopK,
-                new AiVectorFilter([KnowledgeId]), CancellationToken.None);
-            watch.Stop();
-            Assert.Equal(TopK, matches.Count);
-            latencies[i] = watch.Elapsed.TotalMilliseconds;
-        }
-
-        var p95 = Percentile(latencies, 0.95);
         var path = Path.Combine(FixturesDirectory(), BaselineFile);
         if (!File.Exists(path))
         {
-            var fresh = new PerfBaseline(BuiltinScanCase, DocumentCount * ChunksPerDocument, Iterations, TopK,
-                Math.Round(p95, 3));
+            var fresh = new PerfBaseline(BuiltinScanCase, DocumentCount * ChunksPerDocument, Iterations,
+                Math.Round(scanP95, 3), Math.Round(coarseP95, 3));
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(fresh, JsonOptions), Encoding.UTF8);
-            Assert.Fail($"性能基线缺失，已生成 {path}（P95={fresh.P95Ms}ms）；请审查后提交，再重跑本用例。");
+            Assert.Fail($"性能基线缺失，已生成 {path}（扫描 P95={fresh.ScanP95Ms}ms、粗排池 P95={fresh.CoarseP95Ms}ms）；"
+                + "请审查后提交，再重跑本用例。");
         }
 
         var baseline = JsonSerializer.Deserialize<PerfBaseline>(await File.ReadAllTextAsync(path, Encoding.UTF8))
@@ -112,13 +104,35 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
         Assert.True(baseline.Case == BuiltinScanCase && baseline.Chunks == DocumentCount * ChunksPerDocument,
             $"性能基线口径已变化：{baseline.Case}/{baseline.Chunks}，请同步样本与用例常量后重新生成基线。");
         // 单机耗时含系统噪声，允许 25% 环境容差；超过即视为真实劣化，需要人工复核或上调基线。
-        var ceiling = baseline.P95Ms * (1 + NoiseTolerance);
-        Assert.True(p95 <= ceiling,
-            $"内置向量库扫描 P95 劣化：当前 {p95:0.###}ms > 基线 {baseline.P95Ms}ms × {1 + NoiseTolerance:0.##}"
-            + $"（{DocumentCount * ChunksPerDocument} 分段、TopK={TopK}、{Iterations} 次）");
+        Assert.True(scanP95 <= baseline.ScanP95Ms * (1 + NoiseTolerance),
+            $"内置向量库扫描 P95 劣化：当前 {scanP95:0.###}ms > 基线 {baseline.ScanP95Ms}ms × {1 + NoiseTolerance:0.##}"
+            + $"（{DocumentCount * ChunksPerDocument} 分段、TopK={ScanTopK}、{Iterations} 次）");
+        Assert.True(coarseP95 <= baseline.CoarseP95Ms * (1 + NoiseTolerance),
+            $"内置向量库粗排池 P95 劣化：当前 {coarseP95:0.###}ms > 基线 {baseline.CoarseP95Ms}ms × {1 + NoiseTolerance:0.##}"
+            + $"（{DocumentCount * ChunksPerDocument} 分段、CoarseTopK={rag.CoarseTopK}、{Iterations} 次）");
     }
 
     private const string BuiltinScanCase = "builtin-scan-visible-chunks";
+
+    /// <summary>预热后测 N 次取 P95；每次断言返回条数符合该口径的 topK。</summary>
+    private static async Task<double> MeasureAsync(BuiltInVectorStore store, float[] query, int topK)
+    {
+        // 预热：排除首次 SQL 编译与连接建立造成的离群值。
+        await store.SearchAsync(Collection, query, topK,
+            new AiVectorFilter([KnowledgeId]), CancellationToken.None);
+
+        var latencies = new double[Iterations];
+        for (var i = 0; i < Iterations; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            var matches = await store.SearchAsync(Collection, query, topK,
+                new AiVectorFilter([KnowledgeId]), CancellationToken.None);
+            watch.Stop();
+            Assert.Equal(topK, matches.Count);
+            latencies[i] = watch.Elapsed.TotalMilliseconds;
+        }
+        return Percentile(latencies, 0.95);
+    }
 
     private static double Percentile(double[] values, double percentile)
     {
@@ -207,5 +221,6 @@ public sealed class BuiltInVectorStoreScanPerformanceTests : IDisposable
 
     private const long OwnerId = 7;
 
-    private sealed record PerfBaseline(string Case, int Chunks, int Iterations, int TopK, double P95Ms);
+    private sealed record PerfBaseline(string Case, int Chunks, int Iterations,
+        double ScanP95Ms, double CoarseP95Ms);
 }

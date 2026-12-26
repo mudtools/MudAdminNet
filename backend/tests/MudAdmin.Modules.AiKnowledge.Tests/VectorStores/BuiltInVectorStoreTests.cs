@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -43,7 +45,9 @@ public sealed class BuiltInVectorStoreTests : IDisposable
             .UseAutoSyncStructure(false).Build();
         new AiKnowledgeEntityMappings().Apply(_fsql);
         _store = new BuiltInVectorStore(_fsql,
-            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }));
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            Options.Create(new AiRagOptions()),
+            NullLogger<BuiltInVectorStore>.Instance);
     }
 
     public void Dispose()
@@ -127,6 +131,45 @@ public sealed class BuiltInVectorStoreTests : IDisposable
 
     /// <summary>第 index 个分段（0 基）的期望余弦分数：角度 = index·π/(2·RowCount)，与查询向量 (1,0) 求余弦。</summary>
     private static double ExpectedScore(int index) => Math.Cos(index * Math.PI / (2d * RowCount));
+
+    [Fact]
+    public async Task 扫描量超过规模告警阈值时应记录一次告警并暴露扫描行数()
+    {
+        await SeedAsync(6);
+        var logger = new CapturingLogger();
+        var store = new BuiltInVectorStore(_fsql,
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            Options.Create(new AiRagOptions { BuiltInVectorScaleWarningChunks = 5 }),
+            logger);
+
+        await store.SearchAsync("collection", new float[] { 1, 0 }, 2, new AiVectorFilter([KnowledgeId]));
+
+        Assert.Equal(6, store.LastScanChunkCount);
+        var warning = Assert.Single(logger.Warnings);
+        Assert.Contains("建议迁移到 PgVector 或 Qdrant", warning, StringComparison.Ordinal);
+
+        // 同一实例只提醒一次，避免大库每次检索都刷日志。
+        await store.SearchAsync("collection", new float[] { 1, 0 }, 2, new AiVectorFilter([KnowledgeId]));
+        Assert.Single(logger.Warnings);
+    }
+
+    private sealed class CapturingLogger : ILogger<BuiltInVectorStore>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
+    }
 
     private async Task SeedAsync(int count, bool uniformVector = false)
     {

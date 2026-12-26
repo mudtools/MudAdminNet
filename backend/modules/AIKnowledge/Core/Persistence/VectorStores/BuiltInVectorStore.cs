@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 
 using FreeSql;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -11,13 +12,22 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence;
 
-public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOptions> options) : IVectorStore
+public sealed partial class BuiltInVectorStore(
+    IFreeSql fsql,
+    IOptions<AiVectorStoreOptions> options,
+    IOptions<AiRagOptions> ragOptions,
+    ILogger<BuiltInVectorStore> logger) : IVectorStore
 {
     /// SQL 侧游标分页的批大小（内存占用上界 = topK + BatchSize 行）</summary>
     internal const int BatchSize = 2000;
 
     /// <summary>上一次检索实际执行的批次数（测试断言"真的分页了"用）</summary>
     internal int LastScanBatchCount { get; private set; }
+
+    /// <summary>上一次检索实际扫描的分段行数（含被过滤的行），用于规模告警与压测口径对齐。</summary>
+    internal long LastScanChunkCount { get; private set; }
+
+    private bool _scaleWarningRaised;
 
     public string Provider => AiVectorStoreOptions.BuiltIn;
 
@@ -100,6 +110,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         int topK, AiVectorFilter filter, CancellationToken ct = default)
     {
         LastScanBatchCount = 0;
+        LastScanChunkCount = 0;
         if (query.Length == 0 || filter.KnowledgeIds.Count == 0 || filter.DocumentIds?.Count == 0)
         {
             return [];
@@ -118,6 +129,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         var heap = new PriorityQueue<AiVectorMatch, ScanKey>();
         long lastId = 0;
         var batches = 0;
+        long scanned = 0;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -149,6 +161,7 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
                     TargetId = target.Id
                 }, ct);
             batches++;
+            scanned += rows.Count;
             if (rows.Count == 0)
             {
                 break;
@@ -203,6 +216,17 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
         }
 
         LastScanBatchCount = batches;
+        LastScanChunkCount = scanned;
+
+        // 全表扫描的规模告警：每实例只提醒一次，避免大库每次检索都刷日志；
+        // ops/status 另有 VisibleChunks/迁移建议作为常驻诊断，不依赖日志。
+        var warningThreshold = ragOptions.Value.BuiltInVectorScaleWarningChunks;
+        if (warningThreshold > 0 && scanned > warningThreshold && !_scaleWarningRaised)
+        {
+            _scaleWarningRaised = true;
+            Log.LogBuiltInVectorScaleWarning(logger, scanned, warningThreshold);
+        }
+
         return heap.UnorderedItems
             .Select(item => item.Element)
             .OrderByDescending(a => a.Score)
@@ -224,5 +248,14 @@ public sealed class BuiltInVectorStore(IFreeSql fsql, IOptions<AiVectorStoreOpti
             var byScore = Score.CompareTo(other.Score);
             return byScore != 0 ? byScore : other.ChunkId.CompareTo(ChunkId);
         }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "内置向量库单次检索扫描了 {ScannedChunks} 个分段，超过告警阈值 {WarningChunks}；" +
+                      "建议迁移到 PgVector 或 Qdrant 以获得近似索引")]
+        public static partial void LogBuiltInVectorScaleWarning(ILogger logger, long scannedChunks,
+            int warningChunks);
     }
 }

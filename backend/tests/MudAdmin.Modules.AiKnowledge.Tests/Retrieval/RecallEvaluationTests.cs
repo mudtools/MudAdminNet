@@ -503,7 +503,9 @@ public sealed class RecallEvaluationTests : IDisposable
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,
-                Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn })));
+                Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+                Options.Create(new AiRagOptions()),
+                NullLogger<BuiltInVectorStore>.Instance));
         return AiKnowledgeComposition.CreateRetriever(readStore, keywordSearch, catalog, models,
             new HashingEmbeddingClient(),
             rerank ?? Substitute.For<IRerankClient>(),

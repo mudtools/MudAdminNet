@@ -1,7 +1,7 @@
-﻿{
+{
   "Case": "builtin-scan-visible-chunks",
   "Chunks": 100000,
   "Iterations": 20,
-  "TopK": 5,
-  "P95Ms": 736.742
+  "ScanP95Ms": 792.899,
+  "CoarseP95Ms": 779.591
 }
