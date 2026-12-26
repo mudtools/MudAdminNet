@@ -251,6 +251,8 @@
 
 **验收**：html/jsonl 样本可索引并被召回；docx/pdf 使用 qa 预设真正按问答成块（或有明确提示）；音视频拒绝文案精确。
 
+**实施回填（2026-12-26，Phase 3b 已完成）**：新增 `HtmlFormatExtractor`（`.html/.htm`，`<article>/<main>` 优先、title 独立首段、h1~h6 层级、注释剥离、图片 alt 入文）与 `JsonlFormatExtractor`（`.jsonl/.ndjson`，逐行 JSON 对象按 `Ai:Rag:JsonlFieldWhitelist` 顺序拼接，默认白名单 `title,text,content,chunk,body,paragraph,answer,question,summary,document`，坏行跳过、全坏返回「文件未包含可提取的文本」）；`QaChunkParser` 删除扩展名白名单，改为 `IsQaContent` 内容形态判定（TAB/Markdown 两列强信号，ASCII 逗号需左侧像问句），`KnowledgeChunker` 据此门控并在未命中时输出「qa 预设未识别为问答形态，已回落通用分块策略」告警；音视频在扩展名校验前特判返回 `不支持音/视频格式`；`limits` 端点经 `IDocumentTextExtractor.SupportedExtensions` 自动下发 html/jsonl 与 `DocumentMediaFormats.All`。正则字面量已聚合到 `HtmlTagStripPatterns`（Comment/Attribute），消除与 `MimeHtmlPatterns`/`EpubFormatExtractor` 的跨文件重复。
+
 ### FR-KB-07　多模态块落地（MediaRefs）
 
 **需求**：将 `MediaRefsEnabled` 从「默认关」推进到「按库开关、默认开」或「默认关但具备完整可用链路」（二选一由产品定，本方案要求至少链路可验证）：
