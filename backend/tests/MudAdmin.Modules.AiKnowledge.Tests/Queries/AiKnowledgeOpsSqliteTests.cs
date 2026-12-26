@@ -263,6 +263,10 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
         Assert.Equal(AiKnowledgeMetrics.KeywordSearchCountValue, status.KeywordSearchCount);
         Assert.Equal(AiKnowledgeMetrics.KeywordLikeFallbackCountValue, status.KeywordLikeFallbackCount);
         Assert.InRange(status.KeywordFallbackRate, 0d, 1d);
+        // 索引侧降级累计与指标静态值同源，保证运维状态不另造口径。
+        Assert.Equal(AiKnowledgeMetrics.TokenizerFallbackCountValue, status.TokenizerFallbackCount);
+        Assert.Equal(AiKnowledgeMetrics.EmbeddingDegradedBlocksValue, status.EmbeddingDegradedBlocks);
+        Assert.Equal(AiKnowledgeMetrics.ChunkingFallbackCountValue, status.ChunkingFallbackCount);
 
         // 未超阈值（或关闭告警）时不产生迁移建议，避免噪声诊断。
         services.Dispose();

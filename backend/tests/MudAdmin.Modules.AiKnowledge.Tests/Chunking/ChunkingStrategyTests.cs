@@ -1,6 +1,7 @@
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Text;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
@@ -350,6 +351,7 @@ public sealed class ChunkingStrategyTests
         var chunker = new KnowledgeChunker(rag);
         var text = string.Concat(Enumerable.Repeat("切块降级可见性用例。", 20));
         var notes = new List<string>();
+        using var recorder = new AiKnowledgeMetricsRecorder();
 
         chunker.Chunk(new ChunkRequest([], text),
             new ChunkPolicy { Preset = MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeChunkingPresets.Summary },
@@ -357,6 +359,9 @@ public sealed class ChunkingStrategyTests
 
         Assert.Contains(notes, note => note.StartsWith("chunking_fallback=recursive_reason",
             StringComparison.Ordinal));
+        Assert.Contains(recorder.Counters,
+            sample => sample.Instrument == "indexing.chunking.fallback.count"
+                      && sample.Tags == "reason=recursive_reason" && sample.Value == 1);
     }
 
     [Fact]

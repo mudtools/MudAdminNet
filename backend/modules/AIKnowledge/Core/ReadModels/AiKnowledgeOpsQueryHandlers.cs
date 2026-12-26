@@ -360,6 +360,11 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             ? 0d
             : Math.Round(keywordFallbackCount / (double)keywordSearchCount, 4);
 
+        // 索引侧降级累计：与 trace/文档诊断同一事实源，进程内计数（重启清零）。
+        var tokenizerFallbackCount = AiKnowledgeMetrics.TokenizerFallbackCountValue;
+        var embeddingDegradedBlocks = AiKnowledgeMetrics.EmbeddingDegradedBlocksValue;
+        var chunkingFallbackCount = AiKnowledgeMetrics.ChunkingFallbackCountValue;
+
         return new AiKnowledgeOpsStatusVo(
             store.Provider,
             healthy,
@@ -401,7 +406,10 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             scaleAdvice,
             keywordSearchCount,
             keywordFallbackCount,
-            keywordFallbackRate);
+            keywordFallbackRate,
+            tokenizerFallbackCount,
+            embeddingDegradedBlocks,
+            chunkingFallbackCount);
     }
 
     /// <summary>

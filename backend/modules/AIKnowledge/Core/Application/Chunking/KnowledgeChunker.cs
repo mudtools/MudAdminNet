@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -124,6 +125,7 @@ public sealed partial class KnowledgeChunker(
             const string fallback =
                 "chunking_fallback=recursive_reason：语义分块缺少预计算句向量，已退化为递归字符分块";
             notes?.Add(fallback);
+            AiKnowledgeMetrics.OnChunkingFallback("recursive_reason");
             if (logger is not null)
             {
                 Log.ChunkingFallback(logger, policy.Preset);

@@ -160,6 +160,31 @@ public static class AiKnowledgeMetrics
         Meter.CreateCounter<long>("indexing.embedding.window.shrink.count", "{time}",
             "超窗嵌入输入按比例阶梯裁剪重发次数");
 
+    /// <summary>
+    /// 索引期未获得向量而被置空的块数（reason：window_exhausted 逐档裁剪仍失败 / duration_budget 时长预算耗尽 / blocks_budget 块数预算耗尽）
+    /// </summary>
+    public static readonly Counter<long> EmbeddingDegradedBlocksCount =
+        Meter.CreateCounter<long>("indexing.embedding.degraded_blocks.count", "{block}",
+            "索引期被置空向量的块数（按原因打标）");
+
+    /// <summary>切块策略回退次数（reason：recursive_reason 缺句向量回落递归 / pipeline_sentence_reason DSL 内同因回落）</summary>
+    public static readonly Counter<long> ChunkingFallbackCount =
+        Meter.CreateCounter<long>("indexing.chunking.fallback.count", "{time}",
+            "切块策略回退次数（按原因打标）");
+
+    private static long _tokenizerFallbackCount;
+    private static long _embeddingDegradedBlocks;
+    private static long _chunkingFallbackCount;
+
+    /// <summary>进程内累计的 token 计数降级次数（运维诊断用，重启清零）。</summary>
+    public static long TokenizerFallbackCountValue => Volatile.Read(ref _tokenizerFallbackCount);
+
+    /// <summary>进程内累计的被置空嵌入块数（运维诊断用，重启清零）。</summary>
+    public static long EmbeddingDegradedBlocksValue => Volatile.Read(ref _embeddingDegradedBlocks);
+
+    /// <summary>进程内累计的切块策略回退次数（运维诊断用，重启清零）。</summary>
+    public static long ChunkingFallbackCountValue => Volatile.Read(ref _chunkingFallbackCount);
+
     /// <summary>向量同步单条耗时（毫秒，标签 operation / result）</summary>
     public static readonly Histogram<double> VectorSyncDuration =
         Meter.CreateHistogram<double>("vector_sync.duration", "ms", "外部向量同步单条处理耗时");
@@ -190,11 +215,33 @@ public static class AiKnowledgeMetrics
 
     /// <summary>记录一次 token 计数降级（tokenizer_mode：heuristic/asset_missing）</summary>
     public static void OnTokenizerFallback(string tokenizerMode)
-        => TokenizerFallbackCount.Add(1, new KeyValuePair<string, object?>("tokenizer_mode", tokenizerMode));
+    {
+        Interlocked.Increment(ref _tokenizerFallbackCount);
+        TokenizerFallbackCount.Add(1, new KeyValuePair<string, object?>("tokenizer_mode", tokenizerMode));
+    }
 
     /// <summary>记录一次超窗输入按比例裁剪重发</summary>
     public static void OnEmbeddingWindowShrink()
         => EmbeddingWindowShrinkCount.Add(1);
+
+    /// <summary>记录若干块未获得向量而被置空（reason：window_exhausted/duration_budget/blocks_budget）。</summary>
+    public static void OnEmbeddingDegradedBlocks(int blocks, string reason)
+    {
+        if (blocks <= 0)
+        {
+            return;
+        }
+
+        Interlocked.Add(ref _embeddingDegradedBlocks, blocks);
+        EmbeddingDegradedBlocksCount.Add(blocks, new KeyValuePair<string, object?>("reason", reason));
+    }
+
+    /// <summary>记录一次切块策略回退（reason：recursive_reason/pipeline_sentence_reason）。</summary>
+    public static void OnChunkingFallback(string reason)
+    {
+        Interlocked.Increment(ref _chunkingFallbackCount);
+        ChunkingFallbackCount.Add(1, new KeyValuePair<string, object?>("reason", reason));
+    }
 
     /// <summary>
     /// 召回期零长度语义占位块剔除条数（reason：filter_empty 入口剔除 / share_cap 占比护栏）

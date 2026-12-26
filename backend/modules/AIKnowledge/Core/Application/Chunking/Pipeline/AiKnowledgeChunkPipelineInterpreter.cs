@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.SharedKernel.Exceptions;
@@ -71,6 +72,7 @@ public static partial class AiKnowledgeChunkPipelineInterpreter
                     const string fallback =
                         "chunking_fallback=pipeline_sentence_reason：语义分块缺少预计算句向量，已退化为递归字符分块";
                     notes?.Add(fallback);
+                    AiKnowledgeMetrics.OnChunkingFallback("pipeline_sentence_reason");
                     if (logger is not null)
                     {
                         Log.PipelineSentenceFallback(logger);

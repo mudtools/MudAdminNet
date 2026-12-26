@@ -24,6 +24,10 @@ internal sealed class AiKnowledgeMetricsRecorder : IDisposable
         _ = AiKnowledgeMetrics.IndexingDuration;
         _ = AiKnowledgeMetrics.IndexingFailedCount;
         _ = AiKnowledgeMetrics.IndexingRetryCount;
+        _ = AiKnowledgeMetrics.TokenizerFallbackCount;
+        _ = AiKnowledgeMetrics.EmbeddingWindowShrinkCount;
+        _ = AiKnowledgeMetrics.EmbeddingDegradedBlocksCount;
+        _ = AiKnowledgeMetrics.ChunkingFallbackCount;
         _ = AiKnowledgeMetrics.VectorSyncDuration;
         _ = AiKnowledgeMetrics.VectorSyncFailedCount;
         _ = AiKnowledgeMetrics.VectorSyncRetryCount;

@@ -166,7 +166,13 @@ public sealed record AiKnowledgeOpsStatusVo(
     /// <summary>关键词全文索引回退 LIKE 累计次数（进程内计数，重启清零）。</summary>
     long KeywordLikeFallbackCount,
     /// <summary>LIKE 回退触发率（回退次数 / 关键词检索次数，0~1）；无检索记录时为 0。</summary>
-    double KeywordFallbackRate);
+    double KeywordFallbackRate,
+    /// <summary>索引期 token 计数降级累计次数（进程内计数，重启清零）。</summary>
+    long TokenizerFallbackCount,
+    /// <summary>索引期被置空向量的块数累计（逐档裁剪失败或嵌入预算耗尽，进程内计数，重启清零）。</summary>
+    long EmbeddingDegradedBlocks,
+    /// <summary>切块策略回退累计次数（语义分块缺句向量等，进程内计数，重启清零）。</summary>
+    long ChunkingFallbackCount);
 
 /// <summary>召回测试库选择器项：可见性已按 ReadBit 收窄，附就绪数与停用标记。</summary>
 public sealed record AiKnowledgePreviewTargetVo(

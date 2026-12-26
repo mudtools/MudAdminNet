@@ -6,6 +6,7 @@ using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -214,6 +215,39 @@ public sealed class IndexEmbeddingServiceTests
 
         Assert.True(vectors[0].IsEmpty);
         Assert.Contains(notes, note => note.Contains("置空"));
+    }
+
+    [Fact]
+    public async Task 置空块应按原因累计到降级指标()
+    {
+        // 块数预算：3 块只派发前 1 块，其余两块保持空向量。
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 })
+                    .ToArray()));
+        using var recorder = new AiKnowledgeMetricsRecorder();
+        var service = CreateService();
+
+        await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2, null,
+            CancellationToken.None, budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)));
+
+        Assert.Contains(recorder.Counters,
+            sample => sample.Instrument == "indexing.embedding.degraded_blocks.count"
+                      && sample.Tags == "reason=blocks_budget" && sample.Value == 2);
+
+        // 逐档裁剪到地板仍被上游拒绝：该块置空并按 window_exhausted 计数。
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns<Task<AiEmbeddingResult>>(_ => throw new ServiceException("请 reduce the length of the input"));
+        using var exhausted = new AiKnowledgeMetricsRecorder();
+
+        await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
+            CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)));
+
+        Assert.Contains(exhausted.Counters,
+            sample => sample.Instrument == "indexing.embedding.degraded_blocks.count"
+                      && sample.Tags == "reason=window_exhausted" && sample.Value == 1);
     }
 
     [Fact]

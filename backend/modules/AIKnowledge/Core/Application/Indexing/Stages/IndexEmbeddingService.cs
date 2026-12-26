@@ -197,9 +197,11 @@ public sealed partial class IndexEmbeddingService(
         {
             if (IsDurationExhausted(budget, budgetStopwatch))
             {
+                var remaining = pending.Count - offset;
+                AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, "duration_budget");
                 budgetNoteRaised = true;
                 onDegraded?.Invoke(
-                    $"嵌入时长预算耗尽（上限 {budget!.Value.MaxDuration.TotalSeconds:0} 秒），剩余 {pending.Count - offset} 块未向量化");
+                    $"嵌入时长预算耗尽（上限 {budget!.Value.MaxDuration.TotalSeconds:0} 秒），剩余 {remaining} 块未向量化");
                 break;
             }
 
@@ -251,8 +253,10 @@ public sealed partial class IndexEmbeddingService(
         // 块数刚好用尽时循环正常退出，这里补一条注记说明剩余未派发的块
         if (!budgetNoteRaised && budget is not null && offset < pending.Count)
         {
+            var remaining = pending.Count - offset;
+            AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, "blocks_budget");
             onDegraded?.Invoke(
-                $"嵌入块数预算耗尽（上限 {budget.Value.MaxBlocks} 块），剩余 {pending.Count - offset} 块未向量化");
+                $"嵌入块数预算耗尽（上限 {budget.Value.MaxBlocks} 块），剩余 {remaining} 块未向量化");
         }
 
         if (embeddingCache is not null)
@@ -330,6 +334,7 @@ public sealed partial class IndexEmbeddingService(
         }
 
         Log.EmbeddingChunkDegraded(logger, modelKey, window);
+        AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(1, "window_exhausted");
         return (ReadOnlyMemory<float>.Empty,
             $"文本超出模型窗口且逐档裁剪到地板 {floor} token 仍不可嵌入，已置空该块向量");
     }
