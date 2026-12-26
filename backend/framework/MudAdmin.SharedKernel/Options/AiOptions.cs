@@ -384,6 +384,11 @@ public sealed class AiRagOptions
     public bool AttachIndexEnabled { get; set; } = true;
 
     /// <summary>
+    /// JSONL 每行进入正文的字段白名单（按声明顺序拼接）；空数组表示沿用抽取器内置默认。
+    /// </summary>
+    public string[] JsonlFieldWhitelist { get; set; } = [];
+
+    /// <summary>
     /// 多模态块总开关：开启后图片产出媒体引用（UTF-16 偏移锚点 + OSS 缩略图键），
     /// 并经视觉模型生成描述进关键词通道；描述不作为可引用正文。默认关闭（额外视觉调用成本）。
     /// </summary>

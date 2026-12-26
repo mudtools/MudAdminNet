@@ -156,7 +156,7 @@ internal static partial class MimeMessageParser
 
     private static readonly Regex ScriptAndStyleBlock = MimeHtmlPatterns.ScriptAndStyleBlock();
 
-    private static readonly Regex Comment = MimeHtmlPatterns.Comment();
+    private static readonly Regex Comment = HtmlTagStripPatterns.Comment();
 
     private static readonly Regex BreakTag = MimeHtmlPatterns.BreakTag();
 

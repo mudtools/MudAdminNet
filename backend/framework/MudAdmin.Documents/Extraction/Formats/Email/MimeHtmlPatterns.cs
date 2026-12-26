@@ -8,8 +8,7 @@ internal static partial class MimeHtmlPatterns
     [GeneratedRegex(@"(?is)<(script|style|noscript|template)\b[^>]*>.*?</\1\s*>", RegexOptions.Compiled, "zh-CN")]
     public static partial Regex ScriptAndStyleBlock();
 
-    [GeneratedRegex(@"(?s)<!--.*?-->", RegexOptions.Compiled)]
-    public static partial Regex Comment();
+    // 注释剥离与标签属性解析复用 Extraction\HtmlTagStripPatterns，避免同字面量跨文件重复
 
     [GeneratedRegex(@"(?i)<br\s*/?>", RegexOptions.Compiled, "zh-CN")]
     public static partial Regex BreakTag();

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Extraction.Layout;
 
 namespace MudAdmin.Documents.Extraction.Formats;
@@ -279,7 +280,7 @@ internal sealed partial class EpubFormatExtractor : IDocumentFormatExtractor
 
     private static string? AttributeValue(string tag, string name)
     {
-        foreach (Match match in AttributeRegex().Matches(tag))
+        foreach (Match match in HtmlTagStripPatterns.Attribute().Matches(tag))
         {
             if (!match.Groups[1].Value.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
@@ -305,7 +306,4 @@ internal sealed partial class EpubFormatExtractor : IDocumentFormatExtractor
 
     [GeneratedRegex(@"^</")]
     private static partial Regex BlockEndRegex();
-
-    [GeneratedRegex(@"(\w+)\s*=\s*(""([^""]*)""|'([^']*)')")]
-    private static partial Regex AttributeRegex();
 }

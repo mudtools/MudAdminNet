@@ -2,7 +2,6 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Chunking;
@@ -88,7 +87,7 @@ public sealed class QaChunkingTests
     }
 
     [Fact]
-    public void 非支持文件类型应回落递归分块()
+    public void 普通长文不因文件名走问答门控()
     {
         var chunker = CreateChunker();
         var text = string.Concat(Enumerable.Repeat("合同正文。", 30));
@@ -101,15 +100,32 @@ public sealed class QaChunkingTests
     }
 
     [Fact]
-    public void 无可解析问答对应拒绝索引()
+    public void docx或pdf抽取的问答文本应按内容形态成块()
     {
         var chunker = CreateChunker();
+        var text = "如何退款\t联系在线客服\n如何开票\t在订单页申请";
 
-        Assert.Throws<DomainException>(() =>
-            chunker.Chunk(new ChunkRequest([], "全文没有任何分隔符也没有表格", FileName: "faq.txt"),
-                new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa }));
-        Assert.False(QaChunkParser.Supports("faq.docx"));
-        Assert.True(QaChunkParser.Supports("faq.MD"));
+        var chunks = chunker.Chunk(new ChunkRequest([], text, FileName: "faq.docx"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
+
+        Assert.Equal(2, chunks.Count);
+        Assert.All(chunks, chunk => Assert.StartsWith("问题：", chunk.PrefixText, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void 问答门控只看内容形态且无问答形态时明确回落()
+    {
+        Assert.False(QaChunkParser.IsQaContent("全文没有任何分隔符也没有表格"));
+        Assert.False(QaChunkParser.IsQaContent(string.Concat(Enumerable.Repeat("合同正文。", 30))));
+        Assert.True(QaChunkParser.IsQaContent("如何退款,联系在线客服\n如何开票,在订单页申请"));
+
+        var chunker = CreateChunker();
+        var chunks = chunker.Chunk(
+            new ChunkRequest([], "全文没有任何分隔符也没有表格", FileName: "faq.txt"),
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.DoesNotContain("问题：", chunk.Text, StringComparison.Ordinal));
     }
 
     private static KnowledgeChunker CreateChunker()

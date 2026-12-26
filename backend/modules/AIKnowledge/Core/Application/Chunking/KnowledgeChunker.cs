@@ -86,7 +86,8 @@ public sealed partial class KnowledgeChunker(
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Qa))
         {
             // qa：纯规则按问答对成块，必须在“短文档整篇成块”短路之前处理，否则一行 FAQ 会被整篇吞掉。
-            if (QaChunkParser.Supports(request.FileName))
+            // 门控只看内容形态，docx/pdf 等抽取后的问答文本同样可按问答成块。
+            if (QaChunkParser.IsQaContent(text))
             {
                 var qa = QaChunkParser.Chunk(text);
                 if (qa.SkippedPairs > 0)
@@ -101,10 +102,10 @@ public sealed partial class KnowledgeChunker(
                     ragOptions.Value.ChunkCoordinateStrict);
             }
 
-            // 仅对 txt/csv/md 生效；其他类型回落递归分块（沿用全局策略）。
+            // 未识别为问答形态：明确提示并回落通用策略，不把普通长文硬拆成问答。
             if (logger is not null)
             {
-                Log.QaUnsupportedFile(logger, request.FileName ?? string.Empty);
+                Log.QaShapeFallback(logger, request.FileName ?? string.Empty);
             }
         }
         // 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
@@ -246,8 +247,8 @@ public sealed partial class KnowledgeChunker(
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
-            Message = "qa 预设仅支持 txt/csv/md，已回落递归分块：{FileName}")]
-        public static partial void QaUnsupportedFile(ILogger logger, string fileName);
+            Message = "qa 预设未识别为问答形态，已回落通用分块策略：{FileName}")]
+        public static partial void QaShapeFallback(ILogger logger, string fileName);
 
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "问答分块跳过 {Skipped} 行无效内容（空问答对或无法归属的坏行）")]

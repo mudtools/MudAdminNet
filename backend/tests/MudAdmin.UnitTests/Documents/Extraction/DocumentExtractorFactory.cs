@@ -38,6 +38,8 @@ internal static class DocumentExtractorFactory
         IDocumentFormatExtractor[] extractors =
         [
             new PlainTextFormatExtractor(),
+            new HtmlFormatExtractor(),
+            new JsonlFormatExtractor(options),
             new WordFormatExtractor(),
             new ExcelFormatExtractor(),
             new PowerPointFormatExtractor(),

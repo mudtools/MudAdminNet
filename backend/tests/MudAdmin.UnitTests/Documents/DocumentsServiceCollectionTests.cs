@@ -26,15 +26,15 @@ public sealed class DocumentsServiceCollectionTests
     }
 
     [Fact]
-    public void 抽取器注册表应由八个格式抽取器组装()
+    public void 抽取器注册表应由十个格式抽取器组装()
     {
         using var provider = Build();
 
         var registry = provider.GetRequiredService<DocumentFormatExtractorRegistry>();
         var extractors = provider.GetServices<IDocumentFormatExtractor>().ToList();
 
-        Assert.Equal(8, extractors.Count);
-        Assert.Equal(24, registry.SupportedExtensions.Count);
+        Assert.Equal(10, extractors.Count);
+        Assert.Equal(28, registry.SupportedExtensions.Count);
         Assert.True(registry.TryGet(".pdf", out _));
         Assert.True(registry.TryGet(".pptx", out _));
         Assert.True(registry.TryGet(".eml", out _));
@@ -52,7 +52,7 @@ public sealed class DocumentsServiceCollectionTests
         Assert.Equal(
             [
                 ".txt", ".md", ".markdown", ".csv", ".json", ".log", ".xml", ".yaml", ".yml",
-                ".docx", ".xlsx", ".pptx", ".eml", ".msg", ".epub", ".pdf",
+                ".html", ".htm", ".jsonl", ".ndjson", ".docx", ".xlsx", ".pptx", ".eml", ".msg", ".epub", ".pdf",
                 ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff",
             ],
             extensions);

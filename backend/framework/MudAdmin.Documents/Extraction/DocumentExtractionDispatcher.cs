@@ -19,7 +19,7 @@ internal sealed partial class DocumentExtractionDispatcher(
 
     private static readonly HashSet<string> UnreadableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".zip", ".rar", ".7z", ".mp3", ".mp4", ".webm", ".wav",
+        ".zip", ".rar", ".7z",
     };
 
     /// <summary>支持的扩展名清单（由注册表汇总）。</summary>
@@ -43,18 +43,24 @@ internal sealed partial class DocumentExtractionDispatcher(
 
         try
         {
+            // 音视频在受支持扩展名校验前显式特判，给出专用文案而非笼统的「暂不支持」
+            if (DocumentMediaFormats.IsAudioVideo(extension))
+            {
+                return DocumentTextResult.Fail(DocumentMediaFormats.RejectedMessage);
+            }
+
             if (LegacyOfficeExtensions.Contains(extension))
             {
                 return DocumentTextResult.Fail($"暂不支持 {extension} 旧格式，请另存为 {extension}x 后重试");
             }
             if (UnreadableExtensions.Contains(extension))
             {
-                return DocumentTextResult.Fail("该文件类型不属于可读文档（压缩包/音视频），请上传文本类文档");
+                return DocumentTextResult.Fail("该文件类型不属于可读文档（压缩包），请上传文本类文档");
             }
             if (!registry.TryGet(extension, out var extractor))
             {
                 return DocumentTextResult.Fail(
-                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/log/docx/xlsx/pptx/pdf 及常见图片（OCR）");
+                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/jsonl/log/html/docx/xlsx/pptx/pdf 及常见图片（OCR）");
             }
             return await extractor.ExtractAsync(content, fileName ?? string.Empty, limits, ct).ConfigureAwait(false);
         }

@@ -80,6 +80,9 @@ public static class DocumentsServiceCollectionExtensions
         services.AddSingleton<PdfPageProcessor>();
         // 各格式抽取器按扩展名注册，注册表在重复扩展名或空集合时启动期直接失败
         services.AddSingleton<IDocumentFormatExtractor, PlainTextFormatExtractor>();
+        // html/jsonl 属文本族，紧跟纯文本；jsonl 字段口径取 Ai:Rag:JsonlFieldWhitelist
+        services.AddSingleton<IDocumentFormatExtractor, HtmlFormatExtractor>();
+        services.AddSingleton<IDocumentFormatExtractor, JsonlFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, WordFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, ExcelFormatExtractor>();
         services.AddSingleton<IDocumentFormatExtractor, PowerPointFormatExtractor>();
