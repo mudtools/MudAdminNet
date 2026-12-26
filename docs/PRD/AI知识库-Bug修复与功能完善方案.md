@@ -391,7 +391,7 @@
 - 收益闸门评估（多跳样本命中率、Agentic 增益、构建成本），决定默认开关姿态；
 - 交付：验收记录（可参考《PRD-33-Agentic检索实施与验收记录》格式）。
 
-> **实施状态（2026-12-26）**：FR-KB-10 三项机制对齐验收通过（详见 FR-KB-10 回填与《AI知识库-高阶能力对齐验收记录.md》）；多跳对照与收益闸门机制齐备但缺真实模型实测，默认开关维持关闭。定向测试：UnitTests Agentic/Claim 相关 64 通过、AiTurnEngine 25 通过、AIKnowledge 编译/引用/导航 43 通过、AiOrchestration 图谱收益闸门 6 通过；`tools/recall-eval.ps1`（含 `-Perf`）exit 0。交付前 Full 门禁结果见本块后续回填。
+> **实施状态（2026-12-26）**：FR-KB-10 三项机制对齐验收通过（详见 FR-KB-10 回填与《AI知识库-高阶能力对齐验收记录.md》）；多跳对照与收益闸门机制齐备但缺真实模型实测，默认开关维持关闭。定向测试：UnitTests Agentic/Claim 相关 64 通过、AiTurnEngine 25 通过、AIKnowledge 编译/引用/导航 43 通过、AiOrchestration 图谱收益闸门 6 通过；`tools/recall-eval.ps1`（含 `-Perf`）exit 0。交付前 `backend/tools/gate.ps1 -Profile Full` 已全绿：9 个测试工程 0 失败（含 AiKnowledge 975 通过 / 5 跳过），跨套件合并行覆盖 68.2% 达标，GenCompileSmoke 通过。
 
 ### 工作包与影响文件速查
 

@@ -54,7 +54,7 @@ Agentic 增益与构建成本：多轮增益依赖真实模型轨迹（工具调
 
 ## 5. 门禁与自动化证据
 
-本轮定向执行（均为 net10.0、xUnit 串行）：UnitTests Agentic/Claim 相关 64 通过、AiTurnEngineTests 25 通过、AIKnowledge 编译/引用/导航 43 通过、AiOrchestration 图谱收益闸门 6 通过；`tools/recall-eval.ps1`（含 `-Perf`）exit 0；AIKnowledge 全量 975 通过 / 4 跳过 / 0 失败（Phase 4 末口径）。交付前 Full 门禁结果在回填本节时补记。
+本轮定向执行（均为 net10.0、xUnit 串行）：UnitTests Agentic/Claim 相关 64 通过、AiTurnEngineTests 25 通过、AIKnowledge 编译/引用/导航 43 通过、AiOrchestration 图谱收益闸门 6 通过；`tools/recall-eval.ps1`（含 `-Perf`）exit 0。交付前 `backend/tools/gate.ps1 -Profile Full` 已执行并全绿（2026-12-26，合计约 811s）：9 个测试工程 0 失败——UnitTests 3454 通过 / 2 跳过、Workflow 1086 通过、IntegrationTests 696 通过 / 9 跳过、AiKnowledge 975 通过 / 5 跳过、AiOrchestration 222 通过、ContractTests 183 通过、DocumentLibrary 148 通过、Demo 30 通过、ArchTests 315 通过；跨套件合并行覆盖 68.2%，`coverage-thresholds.json` 全部达标；GenCompileSmoke 代码生成物双 TFM 编译 0 警告 0 错误。
 
 ## 6. 遗留与限制
 
