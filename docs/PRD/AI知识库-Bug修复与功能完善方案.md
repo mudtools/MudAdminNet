@@ -4,7 +4,7 @@
 |---|---|
 | 文档版本 | v1.0（首次发布，待评审） |
 | 日期 | 2026-12-26 |
-| 状态 | 已评审（2026-12-26，四视角结论见 §10）；按 Phase 0 → Phase 5 实施 |
+| 状态 | 已评审（2026-12-26，四视角结论见 §10）；Phase 0 → Phase 5 已实施完成，FR-KB-10 验收结论「有条件通过」（机制齐备、收益实测不足，默认开关维持关闭） |
 | 适用代码 | `backend/modules/AIKnowledge/*`、`backend/framework/MudAdmin.Documents/*`、`backend/framework/MudAdmin.AI/*`、`backend/framework/MudAdmin.Api.Contracts/*`、`backend/framework/MudAdmin.SharedKernel/Options/AiOptions.cs`、`backend/appsettings*.json`、`config.manifest.json`、前端知识库相关页面 |
 | 前置依据 | 《AI知识库 vs RAGFlow(Go) 全链路对比分析》（2026-12 代码级）；《AI知识库Core-代码审查报告》；《RAG能力完善方案（PRD-RAG-01）》v1.1；《PRD-35-AI智能体与RAG高阶能力增强方案》；《需求说明-06-AI知识库》 |
 | 约束前提 | **项目未发布**：不做旧数据兼容、不保留双轨读取、不维护过渡方案；允许 digest 升版 + 全量重建；允许移植 RAGFlow（Apache-2.0）算法并转写为 C#（须标注出处） |
@@ -306,6 +306,8 @@
 
 **验收**：以评测集中多跳样本的命中率与引用准确率作为收益闸门；未达标保持默认关闭。
 
+**实施回填（2026-12-26，Phase 5 已完成）**：三项机制对齐验收通过，收益实测不足，默认开关维持关闭；结论「有条件通过」，详见《AI知识库-高阶能力对齐验收记录.md》。① **命名勘误**：条目中 `search_bm25_chunks` / `search_semantic_chunks` / `list_chunks` / `navigate_structure` 在代码中不存在，实际工具契约为 `search_knowledge` / `read_chunk` / `list_documents` / `grep_chunks` / `search_metadata` / `navigate_tree` / `graph_explore` / `traverse_ontology`（BM25 关键词通道并入 `search_knowledge`/`grep_chunks`，语义检索即向量通道，结构导航由 `navigate_tree` 承担），已按能力等价逐条核对。② **Agentic 预算与权限不变式**：轮次 = min(`AgenticMaxRounds`, `MaxCallsPerTurn`)，叠加墙钟与字符上限，每次工具调用入口校验；每轮仍经 `RetrievalTargetPreparer.ApplyVisibilityAsync(ReadBit)` 重新取交集、绑定外 `knowledgeId` 被拒——不存在跨轮扩大权限面路径；定向用例 64 + 25 通过。③ **Compile 产物可见性与引用回库**：结构树/图谱读取均先 ReadBit 校验，图谱证据经可见性谓词过滤并计 `ScopeViolationCount`；`AiCitationBinder` 三表 join 校验 chunk + 库可见 + Ready + Enabled，越界 marker 删除；用例 43 通过。④ **Claim Filter 护栏与计量**：总开关 false、Warning 档，阈值 0.5 / 回落 0.8 / 下限 0.2 / 删除比例护栏 30% / 超时 30s，超限整答案回退 `removal_guard`；判定按 `Scene=ClaimReview` 记 `sys_ai_usage`（当前无专用 meter）；用例 13 通过。⑤ **收益闸门**：多跳对照（未开启图谱/Agentic、代理向量）10 条可答样本 Recall@1 0.9 / @3 1.0 / @5 1.0、MRR 0.95、引用准确率 0.28、误挂率 0（`backend/artifacts/recall/current-multihop.json`）；图谱收益双闸与三阈值（0.2 / 0.1 / 0.6）机制经 `AiGraphBenefitEvalTests` 6 例验证，但 PRD-35 留档无真实运行数字，Agentic 增益与构建成本同样缺真实模型实测。故 `AgenticRetrievalEnabled` / `ClaimFilterEnabled` / `Compile:GraphEnabled` / `Compile:OntologyEnabled` 保持默认关闭，`Compile:Enabled` / `WikiSummaryEnabled` 维持现状。
+
 ---
 
 ## 5. 架构约束与设计决策
@@ -388,6 +390,8 @@
 - FR-KB-10：Agentic 多轮检索预算与权限不变式、Compile 产物、Claim Filter 护栏；
 - 收益闸门评估（多跳样本命中率、Agentic 增益、构建成本），决定默认开关姿态；
 - 交付：验收记录（可参考《PRD-33-Agentic检索实施与验收记录》格式）。
+
+> **实施状态（2026-12-26）**：FR-KB-10 三项机制对齐验收通过（详见 FR-KB-10 回填与《AI知识库-高阶能力对齐验收记录.md》）；多跳对照与收益闸门机制齐备但缺真实模型实测，默认开关维持关闭。定向测试：UnitTests Agentic/Claim 相关 64 通过、AiTurnEngine 25 通过、AIKnowledge 编译/引用/导航 43 通过、AiOrchestration 图谱收益闸门 6 通过；`tools/recall-eval.ps1`（含 `-Perf`）exit 0。交付前 Full 门禁结果见本块后续回填。
 
 ### 工作包与影响文件速查
 
