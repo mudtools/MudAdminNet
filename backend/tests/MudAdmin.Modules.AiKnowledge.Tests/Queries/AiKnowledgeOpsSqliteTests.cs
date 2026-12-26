@@ -1,5 +1,7 @@
 using Mediator;
 
+using System.Runtime.InteropServices;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -58,6 +60,7 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
             fsql.CodeFirst.SyncStructure<AiKnowledgeOcrPublishTask>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorTarget>();
             fsql.CodeFirst.SyncStructure<AiKnowledgeVectorOutbox>();
+            fsql.CodeFirst.SyncStructure<AiKnowledgeChunk>();
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
@@ -218,6 +221,61 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
         Assert.Equal("模型文件缺失", status.EngineUnavailableReason);
         Assert.True(status.RestartRequired);
         services.Dispose();
+    }
+
+    [Fact]
+    public async Task 内置库规模超阈值时应给出迁移建议并暴露关键词回退率()
+    {
+        await SeedKnowledgeAsync(VisibleKnowledgeId, "可见库");
+        await SeedKnowledgeAsync(HiddenKnowledgeId, "隐藏库");
+        // 规模口径只统计「已发布且文档就绪」的分段：未就绪文档的分段不计入。
+        await SeedPublishedDocumentAsync(VisibleKnowledgeId, 201);
+        for (var index = 1; index <= 3; index++)
+        {
+            await SeedChunkAsync(index, VisibleKnowledgeId, 201);
+        }
+        await SeedDocumentAsync(VisibleKnowledgeId, 209, "排队中文档.txt", "C-209",
+            AiKnowledgeDocumentStatus.Pending, AiKnowledgeVectorSyncStatus.Pending, BaseTime);
+        await SeedChunkAsync(4, VisibleKnowledgeId, 209);
+        // 隐藏库的分段不得计入规模口径（可见性下推）。
+        await SeedPublishedDocumentAsync(HiddenKnowledgeId, 202);
+        await SeedChunkAsync(5, HiddenKnowledgeId, 202);
+
+        var vectorOptions = new AiVectorStoreOptions
+        {
+            Provider = AiVectorStoreOptions.BuiltIn,
+            CollectionPrefix = "mud"
+        };
+        var rag = new AiRagOptions { BuiltInVectorScaleWarningChunks = 2 };
+        var services = Services(rag, vectorOptions,
+            new BuiltInVectorStore(_fsql, Options.Create(vectorOptions), Options.Create(rag),
+                NullLogger<BuiltInVectorStore>.Instance));
+
+        var handler = new GetAiKnowledgeOpsStatusQueryHandler(services, _fsql,
+            Guard([VisibleKnowledgeId]), Substitute.For<IDocumentOcrEngine>(),
+            services.GetRequiredService<IOptions<AiRagOptions>>(),
+            services.GetRequiredService<IOptions<AiVectorStoreOptions>>());
+        var status = await handler.Handle(new GetAiKnowledgeOpsStatusQuery(), CancellationToken.None);
+
+        Assert.Equal(3, status.VisibleChunks);
+        Assert.Equal(2, status.BuiltInScaleWarningChunks);
+        Assert.Contains("建议迁移 PgVector/Qdrant", status.VectorScaleAdvice);
+        Assert.Equal(AiKnowledgeMetrics.KeywordSearchCountValue, status.KeywordSearchCount);
+        Assert.Equal(AiKnowledgeMetrics.KeywordLikeFallbackCountValue, status.KeywordLikeFallbackCount);
+        Assert.InRange(status.KeywordFallbackRate, 0d, 1d);
+
+        // 未超阈值（或关闭告警）时不产生迁移建议，避免噪声诊断。
+        services.Dispose();
+        var quietServices = Services(new AiRagOptions(), vectorOptions,
+            new BuiltInVectorStore(_fsql, Options.Create(vectorOptions), Options.Create(new AiRagOptions()),
+                NullLogger<BuiltInVectorStore>.Instance));
+        var quietHandler = new GetAiKnowledgeOpsStatusQueryHandler(quietServices, _fsql,
+            Guard([VisibleKnowledgeId]), Substitute.For<IDocumentOcrEngine>(),
+            quietServices.GetRequiredService<IOptions<AiRagOptions>>(),
+            quietServices.GetRequiredService<IOptions<AiVectorStoreOptions>>());
+        var quiet = await quietHandler.Handle(new GetAiKnowledgeOpsStatusQuery(), CancellationToken.None);
+        Assert.Null(quiet.VectorScaleAdvice);
+        quietServices.Dispose();
     }
 
     [Fact]
@@ -532,14 +590,59 @@ public sealed class AiKnowledgeOpsSqliteTests : IDisposable
         await _fsql.Insert(delete).ExecuteAffrowsAsync();
     }
 
-    private static ServiceProvider Services(AiRagOptions rag, AiVectorStoreOptions vector)
+    private static ServiceProvider Services(AiRagOptions rag, AiVectorStoreOptions vector,
+        IVectorStore? builtInStore = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(Options.Create(rag));
         services.AddSingleton(Options.Create(vector));
         services.AddKeyedSingleton<IVectorStore>(OpsVectorStore.ProviderName, new OpsVectorStore());
+        if (builtInStore is not null)
+        {
+            services.AddKeyedSingleton<IVectorStore>(AiVectorStoreOptions.BuiltIn, builtInStore);
+        }
         return services.BuildServiceProvider();
     }
+
+    /// <summary>已就绪且已发布向量目标的文档（规模口径只统计这类文档的分段）。</summary>
+    private async Task SeedPublishedDocumentAsync(long knowledgeId, long documentId)
+    {
+        var document = AiKnowledgeDocument.Create(knowledgeId, documentId + 1_000, $"文档{documentId}.txt",
+            "text/plain", 128, 7, $"C-{documentId}");
+        document.Id = documentId;
+        document.Status = AiKnowledgeDocumentStatus.Ready;
+        document.VectorSyncStatus = AiKnowledgeVectorSyncStatus.Synced;
+        document.IndexStage = AiKnowledgeIndexProgress.StageCompleted;
+        document.IndexProgress = 100;
+        document.PublishedTargetId = TargetIdOf(documentId);
+        await _fsql.Insert(document).ExecuteAffrowsAsync();
+        await _fsql.Insert(new AiKnowledgeVectorTarget
+        {
+            Id = TargetIdOf(documentId),
+            KnowledgeId = knowledgeId,
+            DocumentId = documentId,
+            IndexGeneration = 1,
+            Attempts = 1,
+            Provider = AiVectorStoreOptions.BuiltIn,
+            CollectionName = "collection",
+            Dimension = 2,
+            EmbeddingModelKey = "embedding"
+        }).ExecuteAffrowsAsync();
+    }
+
+    private async Task SeedChunkAsync(int chunkNo, long knowledgeId, long documentId)
+    {
+        var chunk = AiKnowledgeChunk.Create(documentId, knowledgeId, chunkNo, $"分段{chunkNo}", 3,
+            VectorBytes(), 1, TargetIdOf(documentId), startPosition: 0, endPosition: 3);
+        chunk.Id = 900 + chunkNo;
+        await _fsql.Insert(chunk).ExecuteAffrowsAsync();
+    }
+
+    /// <summary>测试数据里向量目标主键按文档 id 派生，保证同库多文档不撞主键。</summary>
+    private static long TargetIdOf(long documentId) => documentId * 10;
+
+    private static byte[] VectorBytes()
+        => MemoryMarshal.AsBytes(new float[] { 1, 0 }.AsSpan()).ToArray();
 
     private sealed class OpsVectorStore : IVectorStore
     {

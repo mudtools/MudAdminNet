@@ -332,6 +332,34 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             .MaxAsync(knowledge => knowledge.LastFullRebuildAt, cancellationToken);
         var indexInfo = await ResolveVectorIndexInfoAsync(store, accessGuard, cancellationToken);
 
+        // 内置向量库规模：取可见范围内「已发布且文档就绪」的分段总数，过滤条件与 BuiltInVectorStore
+        // 单次扫描一致（代次相符 + Ready），避免把排队中/失败文档的分段计入规模口径。
+        // 多表join沿用仓库既有写法（Select 声明全部实体 + 逐个 InnerJoin），不手写表达式树。
+        var visibleKnowledgeIds = (await (await accessGuard.ApplyVisibilityAsync(
+                AiKnowledgeResourceAccess.ReadBit, cancellationToken))
+            .ToListAsync(a => a.Id, cancellationToken)).ToHashSet();
+        var visibleChunks = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
+            .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
+            .InnerJoin<AiKnowledgeVectorTarget>((chunk, target) => chunk.VectorTargetId == target.Id)
+            .Where((chunk, document, target) => visibleKnowledgeIds.Contains(chunk.KnowledgeId)
+                && target.Id == document.PublishedTargetId
+                && chunk.IndexGeneration == target.IndexGeneration
+                && document.Status == AiKnowledgeDocumentStatus.Ready)
+            .CountAsync(cancellationToken);
+        var scaleWarningChunks = rag.BuiltInVectorScaleWarningChunks;
+        var scaleAdvice = string.Equals(store.Provider, AiVectorStoreOptions.BuiltIn,
+                              StringComparison.OrdinalIgnoreCase)
+                          && scaleWarningChunks > 0 && visibleChunks > scaleWarningChunks
+            ? $"可见分段 {visibleChunks} 超过告警阈值 {scaleWarningChunks}，建议迁移 PgVector/Qdrant"
+            : null;
+
+        // 关键词通道回退触发率：进程内累计（重启清零），与 trace keyword_channel_fallback=like 同一事实源。
+        var keywordSearchCount = AiKnowledgeMetrics.KeywordSearchCountValue;
+        var keywordFallbackCount = AiKnowledgeMetrics.KeywordLikeFallbackCountValue;
+        var keywordFallbackRate = keywordSearchCount == 0
+            ? 0d
+            : Math.Round(keywordFallbackCount / (double)keywordSearchCount, 4);
+
         return new AiKnowledgeOpsStatusVo(
             store.Provider,
             healthy,
@@ -367,7 +395,13 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             RestartRequired: true,
             indexInfo.Dimension,
             string.IsNullOrWhiteSpace(indexInfo.IndexType) ? "n/a" : indexInfo.IndexType,
-            indexInfo.SkippedReason);
+            indexInfo.SkippedReason,
+            visibleChunks,
+            scaleWarningChunks,
+            scaleAdvice,
+            keywordSearchCount,
+            keywordFallbackCount,
+            keywordFallbackRate);
     }
 
     /// <summary>

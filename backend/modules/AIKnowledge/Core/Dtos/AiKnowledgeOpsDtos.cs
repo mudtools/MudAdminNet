@@ -154,7 +154,19 @@ public sealed record AiKnowledgeOpsStatusVo(
     /// <summary>实际索引类型：hnsw / exact / scan / n/a（适配器未实现诊断端口）。</summary>
     string VectorIndexType,
     /// <summary>未使用近似索引的原因；已用近似索引时为 <c>null</c>。</summary>
-    string? HnswSkippedReason);
+    string? HnswSkippedReason,
+    /// <summary>可见范围内「已发布且文档就绪」的分段总数（代次相符），内置向量库全表扫描的规模口径。</summary>
+    long VisibleChunks,
+    /// <summary>内置向量库规模告警阈值（0 表示关闭）。</summary>
+    int BuiltInScaleWarningChunks,
+    /// <summary>规模超阈值时的迁移建议（建议迁移 PgVector/Qdrant）；未超阈值或未启用告警时为 <c>null</c>。</summary>
+    string? VectorScaleAdvice,
+    /// <summary>关键词通道累计检索次数（进程内计数，重启清零）。</summary>
+    long KeywordSearchCount,
+    /// <summary>关键词全文索引回退 LIKE 累计次数（进程内计数，重启清零）。</summary>
+    long KeywordLikeFallbackCount,
+    /// <summary>LIKE 回退触发率（回退次数 / 关键词检索次数，0~1）；无检索记录时为 0。</summary>
+    double KeywordFallbackRate);
 
 /// <summary>召回测试库选择器项：可见性已按 ReadBit 收窄，附就绪数与停用标记。</summary>
 public sealed record AiKnowledgePreviewTargetVo(
