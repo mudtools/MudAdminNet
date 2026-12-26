@@ -15,6 +15,14 @@ public interface IAiKnowledgeKeywordSearch
     Task<IReadOnlyList<AiKnowledgeKeywordChunk>> ListKeywordChunksAsync(
         IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> keywords, int maxRows,
         string query, IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// 词项文档频率统计：N 为可见已发布块总数，df 为包含该词项的块数（按块去重）。
+    /// 规模超过配置阈值时 df 返回空字典（各词项 IDF 退化为同值），不阻断检索。
+    /// </summary>
+    Task<AiKeywordTermStatistics> GetTermStatisticsAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> terms,
+        IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default);
 }
 
 public sealed record AiKnowledgeKeywordChunk(
@@ -24,3 +32,8 @@ public sealed record AiKnowledgeKeywordChunk(
     string Content,
     string? Keywords = null,
     string? Questions = null);
+
+/// <summary>关键词通道 IDF 统计快照（N 与逐词项 df）。</summary>
+public sealed record AiKeywordTermStatistics(
+    long TotalChunks,
+    IReadOnlyDictionary<string, int> DocumentFrequency);

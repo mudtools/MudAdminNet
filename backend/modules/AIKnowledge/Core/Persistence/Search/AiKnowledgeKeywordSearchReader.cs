@@ -1,10 +1,12 @@
-using FreeSql;
+using System.Linq.Expressions;
 
+using FreeSql;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence.Search;
@@ -16,6 +18,7 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
     IFreeSql fsql,
     IEnumerable<IAiKnowledgeKeywordSearchDialect> dialects,
     IOptions<AiRagOptions> ragOptions,
+    AiKeywordQueryNormalizer normalizer,
     ILogger<AiKnowledgeKeywordSearchReader> logger) : IAiKnowledgeKeywordSearch
 {
     private readonly IAiKnowledgeKeywordSearchDialect[] _dialects = dialects.ToArray();
@@ -45,7 +48,7 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
 
         // 与 SQLite 路径统一术语来源：pg_trgm 的 gin_trgm_ops 只对三字及以上片段有效，
         // 过短时直接回退 LIKE，既走不了索引又污染候选。
-        var terms = AiKnowledgeKeywordSearch.FullTextTerms(query);
+        var terms = AiKnowledgeKeywordSearch.FullTextTerms(query, normalizer);
         if (terms.Count == 0)
         {
             return await SearchWithLikeAsync(ids, tokens, limit, documentFilter, ct);
@@ -82,6 +85,71 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
         int limit, long[]? documentIds, CancellationToken ct)
         => _dialects.First(item => item.Mode == AiRagOptions.HybridSearchModeLike)
             .SearchAsync(fsql, ids, tokens, limit, documentIds, ct);
+
+    /// <summary>
+    /// 统计可见已发布块的词项文档频率。规模超过 <c>KeywordScoring:MaxStatisticsChunks</c> 时跳过逐词项统计，
+    /// df 返回空字典（各词项 IDF 同值），既保留可用性也避免全库逐词扫描拖垮检索。
+    /// </summary>
+    public async Task<AiKeywordTermStatistics> GetTermStatisticsAsync(
+        IReadOnlyCollection<long> knowledgeIds, IReadOnlyCollection<string> terms,
+        IReadOnlyCollection<long>? documentIds = null, CancellationToken ct = default)
+    {
+        var empty = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var ids = knowledgeIds.Distinct().ToArray();
+        var words = terms.Where(a => !string.IsNullOrWhiteSpace(a))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(AiKnowledgeKeywordSearch.MaxTokens)
+            .ToArray();
+        if (ids.Length == 0 || words.Length == 0)
+        {
+            return new AiKeywordTermStatistics(0, empty);
+        }
+
+        var documentFilter = documentIds?.Distinct().ToArray();
+        var total = await CountPublishedChunksAsync(ids, documentFilter, null, ct);
+        if (total == 0 || total > ragOptions.Value.KeywordScoring.MaxStatisticsChunks)
+        {
+            return new AiKeywordTermStatistics(total, empty);
+        }
+
+        var frequency = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var term in words)
+        {
+            frequency[term] = (int)await CountPublishedChunksAsync(ids, documentFilter,
+                (chunk, document, knowledge, target) =>
+                    chunk.Content.ToLower().Contains(term)
+                    || (chunk.Keywords != null && chunk.Keywords.ToLower().Contains(term))
+                    || (chunk.Questions != null && chunk.Questions.ToLower().Contains(term)), ct);
+        }
+        return new AiKeywordTermStatistics(total, frequency);
+    }
+
+    /// <summary>
+    /// 统计可见已发布块：每次调用重建查询，避免 FreeSql 选择器复用导致的后续过滤失效；
+    /// 词项过滤与关键词通道内存打分同口径（大小写不敏感）。
+    /// </summary>
+    private Task<long> CountPublishedChunksAsync(
+        long[] knowledgeIds, long[]? documentIds,
+        Expression<Func<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget, bool>>? termFilter,
+        CancellationToken ct)
+    {
+        var query = fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase, AiKnowledgeVectorTarget>()
+            .InnerJoin((chunk, document, knowledge, target) => chunk.DocumentId == document.Id)
+            .InnerJoin((chunk, document, knowledge, target) => chunk.KnowledgeId == knowledge.Id)
+            .InnerJoin((chunk, document, knowledge, target) =>
+                chunk.VectorTargetId == target.Id && target.Id == document.PublishedTargetId)
+            .Where((chunk, document, knowledge, target) => knowledgeIds.Contains(knowledge.Id)
+                && chunk.IsVisible
+                && chunk.IndexGeneration == target.IndexGeneration
+                && document.Status == AiKnowledgeDocumentStatus.Ready
+                && knowledge.Status == AiKnowledgeStatus.Enabled);
+        if (documentIds is { Length: > 0 })
+        {
+            query = query.Where((chunk, document, knowledge, target) =>
+                documentIds.Contains(chunk.DocumentId));
+        }
+        return termFilter is null ? query.CountAsync(ct) : query.Where(termFilter).CountAsync(ct);
+    }
 
     private static partial class Log
     {

@@ -498,7 +498,8 @@ public sealed class RecallEvaluationTests : IDisposable
         var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
         var keywordSearch = new AiKnowledgeKeywordSearchReader(_fsql,
             [new SqliteFtsKeywordSearchDialect(), new LikeKeywordSearchDialect()],
-            Options.Create(options), NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
+            Options.Create(options), new AiKeywordQueryNormalizer(Options.Create(options)),
+            NullLogger<AiKnowledgeKeywordSearchReader>.Instance);
         var resolver = Substitute.For<IAiVectorStoreResolver>();
         resolver.ResolveAsync(Arg.Any<AiVectorTargetSnapshot>(), Arg.Any<CancellationToken>())
             .Returns(new BuiltInVectorStore(_fsql,

@@ -139,6 +139,8 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeProofreadOutboxSynchronizer>();
         services.AddScoped<IAiKnowledgeRetrievalReadStore, AiKnowledgeRetrievalReadStore>();
         services.AddScoped<IAiKnowledgeKeywordSearch, AiKnowledgeKeywordSearchReader>();
+        services.AddSingleton<AiKeywordQueryNormalizer>();
+        services.AddSingleton<IAiKeywordScorer, AiKeywordScorer>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, SqliteFtsKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, PostgresTrigramKeywordSearchDialect>();
         services.AddScoped<IAiKnowledgeKeywordSearchDialect, LikeKeywordSearchDialect>();

@@ -117,4 +117,44 @@ public sealed class RankFeatureTests
 
         Assert.Equal(5.5, boosted[0].Score, 6);
     }
+
+    [Fact]
+    public void 关键词tsim应按配置权重加性提权()
+    {
+        var options = new AiRagRankFeatureOptions { TsimWeight = 0.5 };
+        var candidates = new (AiKnowledgeCitationRow Row, double Score)[]
+        {
+            (Row(1), 0.4),
+            (Row(2), 0.4)
+        };
+        var tsim = new Dictionary<long, double> { [2L] = 0.8 };
+
+        var boosted = RankFeature.Boost(candidates, new Dictionary<long, double>(), options, tsim);
+
+        Assert.Equal(2L, boosted[0].Row.ChunkId);
+        Assert.Equal(1L, boosted[1].Row.ChunkId);
+        Assert.Equal(0.8, boosted[0].Score, 6);
+        Assert.Equal(0.4, boosted[1].Score, 6);
+    }
+
+    [Fact]
+    public void tsim权重为零或缺省不应改变融合顺序()
+    {
+        var candidates = new (AiKnowledgeCitationRow Row, double Score)[]
+        {
+            (Row(1), 0.6),
+            (Row(2), 0.6)
+        };
+        var tsim = new Dictionary<long, double> { [1L] = 0.9, [2L] = 0.1 };
+
+        var zero = RankFeature.Boost(candidates, new Dictionary<long, double>(),
+            new AiRagRankFeatureOptions { TsimWeight = 0 }, tsim);
+        var missing = RankFeature.Boost(candidates, new Dictionary<long, double>(),
+            new AiRagRankFeatureOptions(), null);
+
+        Assert.Equal(1L, zero[0].Row.ChunkId);
+        Assert.Equal(2L, zero[1].Row.ChunkId);
+        Assert.Equal(1L, missing[0].Row.ChunkId);
+        Assert.Equal(2L, missing[1].Row.ChunkId);
+    }
 }

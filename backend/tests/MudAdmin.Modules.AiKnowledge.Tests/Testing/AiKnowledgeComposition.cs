@@ -109,6 +109,7 @@ internal static class AiKnowledgeComposition
             queryExpander is null ? [] : [queryExpander],
             embeddingCache is null ? [] : [embeddingCache], NullLogger<QueryEmbeddingService>.Instance);
         var recallService = new AiKnowledgeRecallService(keywordSearch, vectorStoreResolver, ragOptions,
+            new AiKeywordScorer(ragOptions), new AiKeywordQueryNormalizer(ragOptions),
             NullLogger<AiKnowledgeRecallService>.Instance);
         var recallOrchestrator = new AiKnowledgeRecallOrchestrator(recallService, ragOptions);
         var postRetrievalPipeline = new AiKnowledgePostRetrievalPipeline(readStore, rerankClient, ragOptions,

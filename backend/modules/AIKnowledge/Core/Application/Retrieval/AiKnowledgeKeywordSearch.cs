@@ -30,13 +30,15 @@ public static class AiKnowledgeKeywordSearch
     private const int MaxTokenLength = 32;
 
     /// <summary>从问题中提取检索词；无有效词（纯标点/空白）时返回空。</summary>
-    public static IReadOnlyList<string> Tokenize(string? question)
+    /// <param name="normalizer">可选查询期归一/同义扩展器；传入后简繁字形先归一，命中的同义词随词项一起进入检索。</param>
+    public static IReadOnlyList<string> Tokenize(string? question, AiKeywordQueryNormalizer? normalizer = null)
     {
         if (string.IsNullOrWhiteSpace(question))
         {
             return [];
         }
-        var text = question.Trim();
+        var text = normalizer?.Normalize(question) ?? question;
+        text = text.Trim();
         if (text.Length > 500)
         {
             text = text[..500];
@@ -46,11 +48,27 @@ public static class AiKnowledgeKeywordSearch
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string value)
         {
-            if (tokens.Count >= MaxTokens || value.Length is 0 or > MaxTokenLength || !seen.Add(value))
+            if (value.Length is 0 or > MaxTokenLength || !seen.Add(value))
+            {
+                return;
+            }
+            if (tokens.Count >= MaxTokens)
             {
                 return;
             }
             tokens.Add(value);
+            if (normalizer is null)
+            {
+                return;
+            }
+            foreach (var synonym in normalizer.Expand(value))
+            {
+                if (tokens.Count >= MaxTokens || synonym.Length is 0 or > MaxTokenLength || !seen.Add(synonym))
+                {
+                    continue;
+                }
+                tokens.Add(synonym);
+            }
         }
 
         if (text.Length is >= 2 and <= 64)
@@ -88,13 +106,14 @@ public static class AiKnowledgeKeywordSearch
     /// 短于三字的查询返回空，由调用方回退 LIKE；SQLite FTS5 的 trigram 分词器与
     /// PostgreSQL 的 pg_trgm 都只对三字及以上片段有效。
     /// </summary>
-    public static IReadOnlyList<string> FullTextTerms(string? question)
+    public static IReadOnlyList<string> FullTextTerms(string? question, AiKeywordQueryNormalizer? normalizer = null)
     {
         if (string.IsNullOrWhiteSpace(question))
         {
             return [];
         }
-        var text = question.Trim();
+        var text = normalizer?.Normalize(question) ?? question;
+        text = text.Trim();
         if (text.Length > 500)
         {
             text = text[..500];
@@ -104,11 +123,27 @@ public static class AiKnowledgeKeywordSearch
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string value)
         {
-            if (terms.Count >= MaxFullTextTerms || value.Length is < 3 or > MaxTokenLength || !seen.Add(value))
+            if (value.Length is < 3 or > MaxTokenLength || !seen.Add(value))
+            {
+                return;
+            }
+            if (terms.Count >= MaxFullTextTerms)
             {
                 return;
             }
             terms.Add(value);
+            if (normalizer is null)
+            {
+                return;
+            }
+            foreach (var synonym in normalizer.Expand(value))
+            {
+                if (terms.Count >= MaxFullTextTerms || synonym.Length is < 3 or > MaxTokenLength || !seen.Add(synonym))
+                {
+                    continue;
+                }
+                terms.Add(synonym);
+            }
         }
 
         var latin = new StringBuilder();
