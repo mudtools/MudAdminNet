@@ -148,6 +148,7 @@
 - **影响**：百万级 chunk 时 P95 退化；当前无阈值告警与迁移建议。
 - **修复方案**：①规模阈值告警（可配 `Ai:Rag:BuiltInVectorScaleWarningChunks`，默认 200000）；②超阈值时 ops/status 输出「建议迁移 PgVector/Qdrant」；③性能用例守护 CoarseTopK=512 下的 P95。
 - **验收**：压测报告给出 10万/100万 chunk 的召回 P95；超阈值告警可触发。
+- **实施回填（2026-12-26，Phase 3）**：`AiRagOptions.BuiltInVectorScaleWarningChunks`（默认 200000，0 关闭）已落配置并纳入启动期校验（不得为负）。`BuiltInVectorStore` 单次扫描统计可见已发布分段数（`LastScanChunkCount`/`LastScanBatchCount`），超阈值时记录一次性 Warning（含「建议迁移到 PgVector 或 Qdrant」）；`GET ai/knowledge/ops/status` 新增 `visibleChunks`（可见性下推计数，隐藏库不计入）、`builtInScaleWarningChunks`、`vectorScaleAdvice`，仅在 Provider=BuiltIn 且超阈值时给出迁移建议。性能基线用例升级为双口径守护：10 万分段下同时守住用户侧 TopK=5 与粗排池 CoarseTopK=512 的 P95，`Retrieval/Fixtures/perf-baseline.json` 字段同步升级。本机实测（同一 sqlite 语料、20 次取 P95）：**10 万 chunk：扫描 P95 = 792.899ms、粗排池 P95 = 779.591ms**（两个口径同量级，最小堆使 topK 规模不改变扫描成本）；**100 万 chunk：扫描 P95 = 7823.652ms、粗排池 P95 = 7648.885ms**，相对 10 万约 9.9×，与 O(N) 全表扫描一致——这正是默认 20 万告警阈值存在的依据，也是超阈值必须给出迁移建议的量化理由。
 
 ### BUG-09（P2）词法通道的 term 截断与慢查询回退
 
@@ -156,6 +157,7 @@
 - **影响**：长查询召回不全；LIKE 回退可能慢查询且无度量。
 - **修复方案**：①term 上限可配（默认 8），超出分批 OR 并合并去重；②回退路径加超时与计数指标（trace 暴露 `keyword_channel_fallback=like`）；③回退触发率纳入诊断。
 - **验收**：长查询召回率提升且 P95 可控；fallback 计数可见。
+- **实施回填（2026-12-26，Phase 3）**：新增 `AiRagOptions.HybridSearchTermLimit`（默认 8，启动期校验 1~32）在 Reader 层统一截断术语：pg_trgm 方言按 4 词/批 OR 检索并按 ChunkId 合并去重，SQLite FTS 单条 MATCH 同受该上限约束（不再写死 4 词）。LIKE 回退新增超时 `HybridSearchLikeFallbackTimeoutSeconds`（默认 5 秒，0 关闭，超时按零命中处理并记 `reason=timeout`）、指标 `retrieval.keyword.search.count`（channel=fulltext/like/zero_term）与 `retrieval.keyword.like_fallback.count`（reason=zero_hit/exception/timeout），trace 记 `keyword_channel_fallback=like`；其中「无可用全文词」的查询同样计入通道尝试，保证触发率分母完整、比率不越过 1。ops/status 新增 `keywordSearchCount`/`keywordLikeFallbackCount`/`keywordFallbackRate`（进程内累计、重启清零）。用例覆盖长同义查询回退召回、term 上限截断、LIKE 超时归零与计数、以及 ops/status 回退率。
 
 ---
 
@@ -366,6 +368,8 @@
 - FR-KB-05（IDF/rank_feature/同义词）、FR-KB-06（HTML/JSONL/QA 门控/音视频文案）、FR-KB-07（多模态）；
 - BUG-08、BUG-09；
 - 交付：评测 diff 显示召回/引用指标不劣于 baseline；媒体块用例通过。
+
+> **实施状态（2026-12-26）**：FR-KB-05（词法 IDF 加性项、`RankFeature.Boost` 单一口径、`sys_ai_synonym` 中文同义扩展）、FR-KB-06（html/jsonl 抽取、docx/pdf 的 QA 预设按内容生效与明确提示、音视频拒绝文案精确化）、FR-KB-07（MediaRefs 媒体引用 + OSS 缩略图键 + AI 描述仅进关键词通道）均已交付并附用例。BUG-08/BUG-09 修复完成（详见各自回填）：规模阈值告警与 ops/status 迁移建议、双口径扫描 P95 守护、term 上限可配与 pg_trgm 分批 OR 合并去重、LIKE 回退超时/计数/trace、回退触发率诊断。AIKnowledge 测试工程 net10.0：973 通过 / 4 跳过 / 0 失败；性能基线 `perf-baseline.json` 已升级双口径并通过。
 
 ### Phase 4　可观测性与验收闭环
 
