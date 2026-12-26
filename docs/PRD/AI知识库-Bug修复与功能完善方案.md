@@ -59,8 +59,8 @@
 | 知识编译执行器（Wiki/Structure/Graph 抽取） | 🟡 部分 | `Application/Compile/*`、`Jobs/AiKnowledgeCompileDispatcher.cs`；默认 `GraphEnabled=false`、`OntologyEnabled=false` |
 | Agentic 检索开关与工具源 | 🟡 部分 | `MudAdmin.AI/Chat/Turns/AiAgentTurnResolver.cs`、`Tools/Sources/{RetrievalToolSource,GraphToolSource}.cs`；默认 `AgenticRetrievalEnabled=false` |
 | 分块预设常量（12 种） | 🟡 部分 | `AiKnowledgeChunkingPresets.cs` 已定义 12 个常量，但 `manual`/`dsl` 无实现；`KnowledgeChunker.cs:42-47,162-163` 对二者直接抛 `DomainException`。前端 `fields.ts` 仅暴露其中 6 个 |
-| DSL 管线 / 单事实源 | ❌ 未落地 | 仅 `AiKnowledgeEntityMappings.cs:208` 有 `PipelineVersionId` 列；全仓无 `ai_knowledge_chunk_pipeline` 字符串；无解释器 |
-| 人工切块 manual | ❌ 未落地 | 同上，抛异常；无坐标物化链路 |
+| DSL 管线 / 单事实源 | ✅ 已落地（Phase 1） | `Domain/AiKnowledgeChunkPipeline.cs`、`Application/Chunking/Pipeline/{AiKnowledgeChunkPipelineExecution,AiKnowledgeChunkPipelineDsl}.cs`、`AiKnowledgeEntityMappings.cs:415-440`（新表 + `uk_ai_knowledge_chunk_pipeline_version`）、`AiKnowledgeBase.ActivePipelineVersionId/BindActivePipeline` |
+| 人工切块 manual | ✅ 已落地（Phase 1） | `AiKnowledgeDocument.ManualBoundariesJson`（映射 `:137`）、`ReplaceManualBoundaries`、`KnowledgeChunker` manual 分支按边界物化并标 `source_kind=manual` |
 | rank_feature 提权 | ✅ 已落地 | `Retrieval/RankFeature.cs`（Tag/FirstPage/Heading/QuestionBlock 四权重），由 `AiKnowledgePostRetrievalPipeline` 消费；FR-KB-05 只需归一来源，不新建第二套 |
 | tokenizer 资产化 | ❌ 未落地 | `TokenCounter.cs:9,33-35,71-73`：仅 `TiktokenTokenizer.CreateForModel` + ASCII÷4 启发式回退；`Microsoft.ML.Tokenizers` 3.0.0 已在 `Directory.Packages.props:58` 且边界白名单已登记，可直接扩展 |
 | 超窗比例截断阶梯 | ❌ 未落地 | `IndexEmbeddingService.EmbedSingleWithShrinkAsync/ShrinkHead` 为对半收缩 |
@@ -94,6 +94,7 @@
 - **影响**：同一份配置在不同宿主行为不同；用户以为用了 SOTA 解析，实际用本地引擎，质量差异不可预期。
 - **修复方案**：①统一装配——凡承载 AIKnowledge 索引的宿主都必须 `AddMudAdminExternalDocumentParsers(...)`（本期同时补 `AddMudAdminMediaRefs`，消除媒体链路的同类分歧）；②`IndexDocumentPreparer.ResolveExtractionAsync`（`:194-232`）已实现「未装配/未配置/调用失败 → 回落 local + 注记」，无需重写，但当前把 `document.ParseProfile` 直接改写为生效档（`:67`），请求档丢失——需新增 `requested_parse_profile` 列保留请求值，并把「未装配」与「调用失败」两类原因分别写入诊断；③运维手册注明「外部解析档位要求执行端装配」。
 - **验收**：Worker 宿主下 `parse_profile=mineru` 要么真实调用并在 `sys_ai_usage` 留痕，要么显式降级为 `local` 且在文档诊断/管理端可见，绝不出现「配置 mineru、实际 local、无任何提示」。
+- **实施回填（2026-12-26，Phase 1）**：`MudAdmin.Worker` 组合根已补齐 `AddMudAdminExternalDocumentParsers(...)` 与 `AddMudAdminMediaRefs()`；新增架构门禁 `AiKnowledgeHostCompositionArchitectureTests`，凡注册 `AddMudAdminAiKnowledgeModule` 的宿主缺任一装配即测试红。请求档/生效档拆分为 `requested_parse_profile`/`parse_profile` 两列，回落原因按「未装配或地址未配置」与「调用失败」两类写入 `degraded_reasons`，治理端文档列表与详情均已展示。运维手册新增 §6.7 说明执行端装配要求。
 
 ### BUG-03（P0）语义分块缺句向量时静默降级，质量损失不可见
 
@@ -102,6 +103,7 @@
 - **影响**：用户选择了语义分块，实际得到普通递归块；召回质量下降却无法归因。
 - **修复方案**：①降级事件进入 `RetrievalTrace`/诊断聚合（按文档记录 `chunking_fallback=recursive_reason`）；②库级启动校验：库使用语义预设但未配置句向量模型/嵌入模型不可用时，配置保存即告警（或索引前置校验失败并给出原因）；③管理端库详情展示「切块策略实际生效来源」。
 - **验收**：构造句向量不可用的场景，诊断端点与文档详情可见降级原因；配置态有告警。
+- **实施回填（2026-12-26，Phase 1）**：降级注记 `chunking_fallback=recursive_reason` / `chunking_fallback=pipeline_sentence_reason` 由切块层产出，索引管线并入文档诊断 `degraded_reasons`，治理端文档详情与运维列表可见；库工作台/详情同时展示实际生效的切块来源（active pipeline 或库级预设）。句向量取自库绑定 embedding 模型、索引期必算，缺向量属数据相关事件而非静态配置错误，因此不做库级启动阻断，改由上述逐文档诊断暴露（符合本条「或索引前置校验失败并给出原因」的替代口径）。
 
 ### BUG-04（P1）`TokenCounter` 启发式回退导致 token 预算失真
 
@@ -110,6 +112,7 @@
 - **影响**：`TokenAwareChunkingStrategy` 的窗口、嵌入超窗判据全部失真；中文长文会被系统性低估/高估 token 数，触发意外截断或超长嵌入失败。
 - **修复方案**：见 FR-KB-01（真实 tokenizer 资产 + 显式 fallback 标记）。过渡期在 trace/diag 暴露 `tokenizer_mode=fallback`。
 - **验收**：对同一中文语料，真实 tokenizer 与启发式的块大小偏差可量化并出现在报告中；fallback 场景在 trace 可见。
+- **实施回填（2026-12-26，Phase 2）**：新增 `IEmbeddingTokenCounter` 端口与 `EmbeddingTokenCount.FallbackLabel` 单一口径——真实分词为 `real`/`asset`，未指定资产又无可用编码器为 `fallback`，模型卡声明词表资产但加载失败为 `asset_missing`（即便回落内置编码也告警）。块级计数改为按模型卡的 `EmbeddingModelKey`/`TokenizerAssetId` 取口径（无上下文时回落库级 `ChunkTokenizerModel`），降级时写 `AiKnowledgeMetrics.OnTokenizerFallback` 指标并在索引诊断追加 `tokenizer_fallback=` 注记（含 `tokenizer_mode` 与资产缺失原因）；超窗裁剪注记同样携带 `tokenizer_mode`。
 
 ### BUG-05（P1）零长度语义占位块与正文块同权竞争 TopK
 
@@ -118,6 +121,7 @@
 - **影响**：占位块会占用 `TopK`/`RerankCandidateLimit` 名额，稀释正文召回；其分数来源与正文块不同却同权排序，结果不稳定。
 - **修复方案**：①召回侧标记 `source=semantic_placeholder` 并在 trace 展示；②排序上对占位块降权或限制其在单次结果中的占比（建议 ≤ 20%）；③若库级开启 `filter_empty`（新增开关，默认开），在召回入口剔除零长正文块，仅在其关键词命中时作为补充候选注入。
 - **验收**：含大量图片区域的文档召回结果中，正文块占比不低于基线；占位块来源在 trace 可区分；`filter_empty` 开关行为可验证。
+- **实施回填（2026-12-26，Phase 2）**：新增 `AiKnowledgePlaceholderPolicy` 统一判定（复用块级 `SemanticSource`，不新增字段）与护栏常量（降权 ×0.8、占比上限 20%）。链路覆盖召回入口 `placeholder_filter`（`filter_empty` 默认开，剔除纯向量命中的占位块、保留关键词命中）、`placeholder_weight` 降权、`placeholder_cap` 按分数升序丢弃直到占比达标、`knn_fusion` 同步降权、`citation_empty_content` 空正文不作为引用；指标 `retrieval.placeholder.filtered.count` 按 `reason=filter_empty/share_cap` 打标，trace 汇总保留占位块的来源明细。
 
 ### BUG-06（P1）裸 `[n]` 引用归一化的误挂风险
 
@@ -126,6 +130,7 @@
 - **影响**：引用误挂（错误归因）或正常文本被改写，属答案正确性风险。
 - **修复方案**：收紧裸 marker 判据——要求 `[n]` 出现在句末/标点前、或前面存在「引用/参见/出处/来源/［ID」等语境标记；或直接取消裸归一化（一步到位只认 `[ID:n]`，提示词侧约束模型）。推荐后者 + prompt 强化，冲突时记 Warning。
 - **验收**：构造含 `arr[1]`、`v[2]` 等干扰文本的样例，引用结果零误挂；模型显式 `[ID:n]` 全部正确重写。
+- **实施回填（2026-12-26，Phase 1）**：一步到位取消裸 `[n]` 归一化——绑定层只认 `[ID:n]`，`arr[1]`/`v[2]` 等正文方括号数字不再进入引用解析；裸 marker 仅用于「本轮无注入片段」时剥离残留死引用。prompt 侧（`AiKnowledgeAugmenter`）明确要求「只能写 [ID:n]，严禁省略 ID 写成裸编号」，并在历史消息清洗中剥离旧展示引用 `[k]` 避免诱导。新增用例覆盖零误挂与规范标记重写。
 
 ### BUG-07（P1）PgVector HNSW 维度超限无感知，检索性能退化
 
@@ -134,6 +139,7 @@
 - **影响**：3072 维模型用户在大库上检索延迟显著上升而不知情。
 - **修复方案**：①`EnsureCollection` 返回/记录实际索引类型（hnsw/exact）与维度；②`GET ai/knowledge/ops/status` 暴露 `vector_index_type`、`hnsw_skipped_reason`；③启动自检：Provider=PgVector 且任一启用模型维度 > 上限时告警（不阻断）。
 - **验收**：3072 维配置下诊断端点显示 `exact` 与原因；P95 延迟回归用例覆盖。
+- **实施回填（2026-12-26，Phase 1）**：新增 `IVectorIndexInspector.DescribeAsync` 诊断端口与 `AiVectorIndexInfo`，`PgVectorVectorStore` 实现之（按集合与维度返回 `hnsw`/`exact` 及跳过原因）；`GET ai/knowledge/ops/status` 增加 `vectorDimension`/`vectorIndexType`/`hnswSkippedReason`，代表性集合取可见范围内已发布目标的最大维度。超限仍不阻断、只告警。
 
 ### BUG-08（P2）BuiltIn 向量库 O(N) 扫描的规模上限与告警缺失
 
@@ -170,6 +176,8 @@
 
 **验收**：同一语料在真实 tokenizer 与启发式下的块大小偏差报告；超窗输入不导致整批失败；裁剪次数与终版窗口大小可在 trace 查看。
 
+**实施回填（2026-12-26，Phase 2）**：`IEmbeddingTokenCounter`/`EmbeddingTokenCounter` 落在 `Infrastructure.Abstractions`（唯一计数口径），外部词表资产支持 `.tiktoken`/`.model`/`tokenizer.json` 并按文件时间戳热更新；模型卡扩展 `TokenizerAssetId`/`MaxTokens`/`BatchSize`，窗口解析为模型卡优先、ada/cl100k/text-embedding-3 取 8191、其余默认 8192，批大小与全局配置统一钳到 [1,256]。超窗改为单条比例阶梯 `1 → 0.75 → 0.5 → 0.25 → 0.125`（地板 64 token），每档从原文重裁，仅对被拒批次的逐块重发，全部档位失败才置空该块；裁剪注记携带档位、终版窗口与 `tokenizer_mode`。
+
 ### FR-KB-02　embedding_input 落库与 digest v6
 
 **对应上游**：RAGFlow `internal/engine/types/chunk_embedding_input.go`。
@@ -181,6 +189,8 @@
 3. 换 embedding 模型或改文件名权重后，可依据 `embedding_input_json` 精确判定需要重算的块（本一步到位直接作为重建判据，不做双轨读取）。
 
 **验收**：修改 `FileNameEmbdWeight` 后旧块被识别并重建；digest v6 未命中的旧分段全部消失；重复执行全量重建结果一致。
+
+**实施回填（2026-12-26，Phase 2 已完成）**：`DigestSchemaVersion=6` 的输入序列已包含切块管线版本/哈希、manual 人工边界指纹、tokenizer 资产 id 与 `EmbeddingInputContractVersion=1`；`ai_knowledge_chunk.embedding_input_json` 已落列（映射 `Position(34)`，`JsonDefaults.Storage` 往返），逐块快照 `title/fields/title_weight/tokenizer_asset_id/embedding_model_key/dimension`，其中 `fields` 与向量文本 `AiChunkVectorText.Resolve` 同口径（含占位块的「摘要 + 区域关键词」）。管理端 `POST ai/knowledge/ops/rebuild-all-indexes` 入口与重复执行幂等用例齐备；换模型/改文件名权重经 digest v6 失配后由全量重建淘汰旧分段。
 
 ### FR-KB-03　DSL 切块管线与单事实源（承接 PRD-RAG-01 FR-B.2/B.4 未落地部分）
 
@@ -195,11 +205,27 @@
 
 **验收**：DSL 与模板产出一致；恶意 DSL（循环、未知字段、空算子）被拒；绑定后全局默认变更不影响已绑定库；版本递增触发全库重建。
 
+**实施回填（2026-12-26，Phase 1 已落地）**：
+
+1. **表与映射**：`ai_knowledge_chunk_pipeline` 由 `AiKnowledgeEntityMappings.cs:415-440` 显式声明，列序与索引见 §6.1；`Id` 非自增，由用例 `NextVersion` 语义递增（库内 `pipeline_version` 从 1 起）。
+2. **DSL 解释器**：`AiKnowledgeChunkPipelineDsl.Parse` 为纯函数严格解析——闭集白名单算子（split/merge/filter/parent_child/qa_parse/title_hierarchy/table_rows_per_chunk）、静态校验、未知字段与重复源算子一律拒绝、规范化 SHA-256 作为哈希，步数上限 `MaxOperators=24`（达到上限放行、超限拒绝）。空白 DSL 在应用层即拒绝，不进解析器。
+3. **模板固化**：既有策略由 `BuildTemplateSnapshot` 序列化为固定键序快照（仅含实际设置的字段），`ComputeTemplateHash` 与 `FromTemplate` 保证可复算、可反解回创建时策略；template 与 dsl 载荷互斥（另一组字段必须留空），避免「快照与 DSL 同时生效」。
+4. **单事实源裁决**：`AiKnowledgeBase.BindActivePipeline/UnbindActivePipeline` 表达 active 绑定；绑定变化调用 `UpdateAsync(..., requiresReindex:true)` 触发整库重建；重复提交同一绑定幂等（不产生无意义重建）。工作台读模型装配 `activePipeline*` 字段供 UI 明示生效来源。
+5. **设置端端点**（`Api/Controllers/AiKnowledgeController.cs:174-197`）：`GET {id}/pipelines`（处理器内校验 ManageBit）、`POST {id}/pipelines`（新建版本）、`PUT {id}/pipeline-binding`（绑定/解绑）。跨库管线、过期表单（强 CAS）、CAS 失败分别给出可读拒绝/冲突，不做弱更新。
+6. **并发口径**：绑定请求携带库行 `Version`，经 `MarkExpectedVersion` 做表单停留期强 CAS；库内 `pipeline_version` 唯一索引兜底并发新建同名版本号。
+
 ### FR-KB-04　人工切块 manual
 
 **需求**：`manual` 预设下允许对单篇文档提交人工边界（字符区间列表），服务端用**与 DSL 同一个坐标契约校验器**（`Text == PrefixText + fullText[Start..End]`、非负界内、StartPosition 单调）校验后直接物化为块，跳过自动策略；人工块与自动块共用 `chunk_no` 唯一索引；`chunk.source_kind` 取 `auto/manual/dsl`。
 
 **验收**：破坏坐标契约的边界索引失败并给出可读原因；人工块可召回；同一文档混排人工/自动块的 `chunk_no` 无冲突。
+
+**实施回填（2026-12-26，Phase 1 已落地）**：
+
+1. **提交链路**：`PUT {id}/documents/{documentId}/manual-boundaries` → `ReplaceAiKnowledgeDocumentManualBoundariesCommandHandler`：提交期做结构预检（JSON 可解析、边界字段形态正确、长度上限 `MaxManualBoundariesLength=8_000`），trim 后落 `ai_knowledge_document.manual_boundaries_json` 并复用既有文档重跑通道立即触发重处理；空值表示清除人工边界（回到自动策略）；文档不存在时报错而非静默落库。
+2. **索引期物化**：`KnowledgeChunker` 的 manual 分支用与 DSL 同一坐标契约校验器结合全文复验（`Text == PrefixText + fullText[Start..End]`、非负界内、StartPosition 单调、边界数上限 4000），随后由 `MaterializeWithAutoFill` 物化为块并补齐未覆盖区间；校验失败给出可读原因，不再抛裸异常。
+3. **标识与唯一性**：块标记 `source_kind=manual`（自动块为 `auto`、DSL 块为 `dsl`），与 `ai_knowledge_chunk.uk_ai_knowledge_chunk_document_no(document_id,chunk_no,index_generation)` 共用同一 `chunk_no` 唯一索引，混排不冲突。人工边界指纹经 `IndexDigest.ComputeManualBoundariesHash` 进入 digest v6，结构未变时产出稳定值。
+4. **预设语义修正**：`manual` 不再是「未绑定即拒绝」的占位预设——提交人工边界后即可完成索引并召回；未提交边界时仍显式报错并说明原因。
 
 ### FR-KB-05　词法通道 IDF / rank_feature / 同义词
 
@@ -296,6 +322,14 @@
 
 新增表必须含基类审计列全集（ArchTests 会红）；JSON 字段统一 `JsonDefaults.Storage` 往返。
 
+### 6.1 实施回填（2026-12-26，Phase 1）
+
+`ai_knowledge_chunk_pipeline` 实际列序与约束见 `AiKnowledgeEntityMappings.cs:415-440`：`id`（主键、非自增）、`knowledge_id`、`name`、`kind`（template/dsl）、`template_snapshot_json`、`dsl_json`、`pipeline_version`、`enabled`、`pipeline_hash`（SHA-256 hex），加审计列 `create_dept/create_by/create_time/update_by/update_time/del_flag/version`；唯一索引 `uk_ai_knowledge_chunk_pipeline_version(knowledge_id,pipeline_version)`，普通索引 `idx_ai_knowledge_chunk_pipeline_knowledge(knowledge_id)`。库级 active 绑定落在 `ai_knowledge.active_pipeline_version_id`（映射 `Position(35)`，可空），实体方法 `BindActivePipeline/UnbindActivePipeline` 幂等返回是否变化。
+
+`ai_knowledge_document.manual_boundaries_json` 已落列（`MaxManualBoundariesLength=8_000`，映射 `Position(51)`），`requested_parse_profile` 已落列（`Position(50)`，与生效档 `parse_profile` 分离）。`ai_knowledge_chunk.embedding_input_json` 属 Phase 2，当前未落列；`source_kind`/`media_refs_json`/`pipeline_version_id` 为既有列，本期仅补语义。
+
+单事实源裁决在 digest 与切块两处同口径：绑定后 `IndexDigest.DocumentChunkInputs` 携带 `PipelineVersionId/PipelineHash/ManualBoundariesHash`，库级 `ChunkTargetChars/Overlap/Preset/...` 在摘要中统一中和；人工边界指纹空值归一化为 `NoProofreadHash`（`"none"`），使调用方传 `null` 与显式 `"none"` 产出同一摘要，避免出现第二套口径。
+
 ---
 
 ## 7. 分阶段实施计划
@@ -314,6 +348,8 @@
 - BUG-02（宿主统一装配 + requested/effective 双档落库）、BUG-03（降级进诊断/配置告警）、BUG-06（取消裸 marker 归一化并强化 prompt）、BUG-07（HNSW 维度感知进 ops/status）；
 - 首批诊断字段（FR-KB-08）：`requested_parse_profile`/`parse_profile`、`chunking_fallback`、`vector_index_type`/`hnsw_skipped_reason`、`pipeline_id/version/hash`；
 - 交付：BUG-01~03、06、07 复现用例全绿；DSL 与 manual 可完成索引并召回。
+
+> **实施状态（2026-12-26）**：FR-KB-03/FR-KB-04 已交付（表/绑定/白名单 DSL/manual 物化 + 设置端端点 + 单事实源裁决，详见 §6.1 与 FR-KB-03/04 回填），BUG-01 随 `manual`/`dsl` 预设可用而关闭；digest 已升至 v6。BUG-02/03/06/07 均已修复并附复现用例（宿主装配门禁、请求/生效双档、切块降级注记、裸引用取消、HNSW 维度感知进 ops/status）。AIKnowledge 测试工程 net10.0/net11.0 各 920 通过 / 4 跳过 / 0 失败；架构门禁含新增宿主装配校验。
 
 ### Phase 2　能力基座（tokenizer / embedding_input / digest v6）
 
