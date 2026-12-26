@@ -46,4 +46,19 @@ public static class AiKnowledgeChunkingPresets
     public static bool IsKnown(string? name)
         => name is Paper or Laws or Table or Presentation or One or Qa or Outline or Summary or Enriched
             or Picture or Email or Manual or Dsl;
+
+    /// <summary>
+    /// 库详情展示用「切块策略实际生效来源」：库级预设优先，未设置时回落全局策略；
+    /// 语义类预设显式标注句向量依赖与降级路径，避免用户把递归块误认为语义块。
+    /// </summary>
+    public static string DescribeEffectiveSource(string? preset, string globalStrategy)
+    {
+        var effective = string.IsNullOrWhiteSpace(preset) ? globalStrategy : preset;
+        return effective.ToLowerInvariant() switch
+        {
+            Summary or Enriched => $"{effective}（语义分块：需句向量，缺失时降级为递归字符分块）",
+            Qa => $"{effective}（问答对成块：仅 txt/csv/md 生效，其他类型回落递归分块）",
+            _ => effective
+        };
+    }
 }

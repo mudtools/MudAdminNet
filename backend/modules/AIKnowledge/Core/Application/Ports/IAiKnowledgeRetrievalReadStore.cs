@@ -84,7 +84,12 @@ public sealed record AiKnowledgeCitationRow(
     /// <summary>页内纵坐标（pt，左上原点 y 向下）；缺失时为 null，供 PDF 定位查看器画框。</summary>
     double? Top = null,
     /// <summary>页内横坐标（pt）；缺失时为 null。</summary>
-    double? Left = null);
+    double? Left = null,
+    /// <summary>
+    /// 机器语义来源标记（如区域视觉描述占位块 <c>region_description</c>）；普通正文块为空。
+    /// 召回侧据此识别零长度占位块，不新增 source 字段。
+    /// </summary>
+    string? SemanticSource = null);
 
 /// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象，缺失时为 null。</summary>
 public sealed record AiKnowledgeDocumentMetaRow(

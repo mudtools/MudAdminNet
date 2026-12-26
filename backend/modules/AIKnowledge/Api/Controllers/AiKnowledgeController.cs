@@ -170,6 +170,38 @@ public sealed class AiKnowledgeController(
     public async Task<R<AiKnowledgeWorkspaceVo?>> Workspace(long id, CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiKnowledgeWorkspaceQuery(id), ct));
 
+    /// <summary>库内切块管线版本列表：绑定选择器与版本历史共用；处理器内要求 ManageBit。</summary>
+    [HttpGet("{id:long}/pipelines")]
+    [RequirePermission("ai:knowledge:query")]
+    [OperLog("查询切块管线", BusinessType.Query, Action = "查询", Target = "切块管线")]
+    public async Task<R<IReadOnlyList<AiKnowledgeChunkPipelineVo>>> Pipelines(long id, CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiKnowledgeChunkPipelinesQuery(id), ct));
+
+    /// <summary>新建切块管线版本：模板固化或 DSL 白名单定义，版本号在库内递增。</summary>
+    [HttpPost("{id:long}/pipelines")]
+    [RequirePermission("ai:knowledge:edit")]
+    [OperLog("新增切块管线", BusinessType.Insert, Action = "新增", Target = "切块管线")]
+    public async Task<R<AiKnowledgeChunkPipelineVo>> AddPipeline(long id,
+        [FromBody] AiKnowledgeChunkPipelineBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CreateAiKnowledgeChunkPipelineCommand(id, body), ct));
+
+    /// <summary>绑定/解绑库级生效管线：绑定变化触发整库重建；重复提交同一绑定为幂等。</summary>
+    [HttpPut("{id:long}/pipeline-binding")]
+    [RequirePermission("ai:knowledge:edit")]
+    [OperLog("绑定切块管线", BusinessType.Update, Action = "绑定", Target = "切块管线")]
+    public async Task<R<bool>> BindPipeline(long id, [FromBody] AiKnowledgePipelineBindingBo body,
+        CancellationToken ct)
+        => R.Ok(await mediator.Send(new BindAiKnowledgeChunkPipelineCommand(id, body), ct));
+
+    /// <summary>提交/清除单篇文档的人工切块边界（manual 预设），并即刻触发重跑。</summary>
+    [HttpPut("{id:long}/documents/{documentId:long}/manual-boundaries")]
+    [RequirePermission("ai:knowledge:document:reprocess")]
+    [OperLog("提交人工切块边界", BusinessType.Update, Action = "提交边界", Target = "知识文档")]
+    public async Task<R<bool>> ReplaceManualBoundaries(long id, long documentId,
+        [FromBody] AiKnowledgeManualBoundariesBo body, CancellationToken ct)
+        => R.Ok(await mediator.Send(
+            new ReplaceAiKnowledgeDocumentManualBoundariesCommand(id, documentId, body), ct));
+
     [HttpGet("{id:long}/documents")]
     [RequirePermission("ai:knowledge:document:list")]
     [OperLog("查询知识文档", BusinessType.Query, Action = "查询", Target = "知识文档")]

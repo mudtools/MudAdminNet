@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Utils;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
@@ -28,8 +27,6 @@ public sealed partial class AiCitationBinder(
 
     /// <summary>答案中的注入片段标记；与 prompt 规范中的 <c>[ID:n]</c> 一一对应。</summary>
     private static readonly Regex MarkerRegex = GetMarkerRegex();
-
-    private static readonly Regex BareMarkerRegex = ValidationPatterns.BareCitationMarker();
 
     /// <summary>抽取答案中出现的全部片段序号：按首次出现去重、保持出现顺序（含越界值，重写时删除）。</summary>
     public static IReadOnlyList<int> ExtractCitedIds(string answer)
@@ -73,12 +70,10 @@ public sealed partial class AiCitationBinder(
     }
 
     /// <summary>
-    /// 模型偶尔把规范要求的 [ID:n] 简写成裸 [n]，统一归一化为 [ID:n] 后进入绑定；
-    /// 越界编号与 [ID:n] 一样在重写阶段剔除，避免残留不可点击的死编号。
+    /// 只接受规范标记 <c>[ID:n]</c>：不做裸 <c>[n]</c> 归一化。正文里的 <c>arr[1]</c>、<c>v[2]</c> 等
+    /// 普通方括号数字若被当成引用序号，会在恰好命中合法片段编号时造成误挂；因此由 prompt 侧
+    /// 约束模型输出完整标记，绑定层不再猜测（历史会话复核同样按此口径）。
     /// </summary>
-    public static string NormalizeBareMarkers(string answer)
-        => BareMarkerRegex.Replace(answer, "[ID:$1]");
-
     public async Task<AiCitationBindResult> BindAsync(AiCitationBindRequest request, CancellationToken ct = default)
     {
         var injected = request.Injected;
@@ -86,7 +81,7 @@ public sealed partial class AiCitationBinder(
         {
             return new AiCitationBindResult(request.Answer, []);
         }
-        var normalized = NormalizeBareMarkers(request.Answer);
+        var normalized = request.Answer;
         var citedIds = ExtractCitedIds(normalized);
         if (citedIds.Count == 0)
         {

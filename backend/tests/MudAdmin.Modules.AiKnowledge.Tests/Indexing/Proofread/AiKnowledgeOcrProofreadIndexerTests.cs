@@ -10,6 +10,7 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
@@ -101,7 +102,7 @@ public sealed class AiKnowledgeOcrProofreadIndexerTests
         await _fileReader.DidNotReceive().ReadAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
         var expectedDigest = IndexDigest.ComputeIndexDigestFromSha256(SourceSha256, _knowledge,
             _document.OcrMode, RagOptions(), new IndexDigest.DocumentParseInputs(_snapshot.ParseProfile,
-                _document.AttachIndexEnabled), _correction.PublishedHash!);
+                _document.AttachIndexEnabled), effectiveProofreadHash: _correction.PublishedHash!);
         Assert.Equal(expectedDigest, completed.IndexDigest);
         Assert.Equal(TaskId, completed.Context.TaskId);
         Assert.Equal(SourceSha256, completed.Context.SourceSha256);
@@ -181,13 +182,14 @@ public sealed class AiKnowledgeOcrProofreadIndexerTests
         var chunker = new KnowledgeChunker(ragOptions);
         var vectorOptions = Options.Create(new AiVectorStoreOptions { Provider = provider });
         var chunkBuilder = new IndexChunkBuilder(chunker, ragOptions, vectorOptions,
-            NullLogger<IndexChunkBuilder>.Instance);
+            new EmbeddingTokenCounter(), NullLogger<IndexChunkBuilder>.Instance);
         var enrichmentPipeline = new IndexEnrichmentPipeline([], [],
             NullLogger<IndexEnrichmentPipeline>.Instance);
-        var embeddingService = new IndexEmbeddingService(_embeddingClient, _modelCatalog, [], ragOptions,
-            NullLogger<IndexEmbeddingService>.Instance);
+        var embeddingService = new IndexEmbeddingService(_embeddingClient, _modelCatalog, [],
+            new EmbeddingTokenCounter(), ragOptions, NullLogger<IndexEmbeddingService>.Instance);
         return new AiKnowledgeOcrProofreadIndexer(_documentStore, _store, _snapshotStore, _correctionStore,
-            _publishTaskStore, chunkBuilder, enrichmentPipeline, embeddingService, _idGenerator, _mediator,
+            _publishTaskStore, Substitute.For<IAiKnowledgeChunkPipelineStore>(), chunkBuilder, enrichmentPipeline,
+            embeddingService, _idGenerator, _mediator,
             ragOptions, vectorOptions, _time, NullLogger<AiKnowledgeOcrProofreadIndexer>.Instance);
     }
 

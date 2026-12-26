@@ -155,6 +155,13 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// </summary>
     public string? MediaRefsJson { get; set; }
 
+    /// <summary>
+    /// embedding 输入快照 JSON（FR-KB-02）：记录产生本块向量时的
+    /// title / fields / title_weight / tokenizer_asset_id / embedding_model_key / dimension；
+    /// 用于换模型或改权重后精确判定需要重算的块。无向量（隐藏父行）时为 <c>null</c>。
+    /// </summary>
+    public string? EmbeddingInputJson { get; set; }
+
     /// <summary>并发版本号。</summary>
     public int? Version { get; set; } = 1;
 
@@ -167,7 +174,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
         string? questions = null, string? semanticSource = null, string? semanticDescription = null,
         string? summary = null, string? sourceKind = null, long? pipelineVersionId = null,
-        string? mediaRefsJson = null)
+        string? mediaRefsJson = null, string? embeddingInputJson = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -229,6 +236,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             SourceKind = NormalizeSourceKind(sourceKind),
             PipelineVersionId = pipelineVersionId,
             MediaRefsJson = Truncate(mediaRefsJson, MaxMediaRefsLength),
+            // JSON 载荷不截断：切断会产出无法解析的半截 JSON，重建判据反而失真。
+            EmbeddingInputJson = string.IsNullOrWhiteSpace(embeddingInputJson) ? null : embeddingInputJson.Trim(),
             Version = 1
         };
     }

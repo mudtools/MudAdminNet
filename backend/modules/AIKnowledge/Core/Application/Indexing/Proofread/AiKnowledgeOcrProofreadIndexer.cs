@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
@@ -26,6 +27,7 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
     IAiKnowledgeOcrSnapshotStore snapshotStore,
     IAiKnowledgeOcrCorrectionStore correctionStore,
     IAiKnowledgeOcrPublishTaskStore publishTaskStore,
+    IAiKnowledgeChunkPipelineStore pipelineStore,
     IndexChunkBuilder chunkBuilder,
     IndexEnrichmentPipeline enrichmentPipeline,
     IndexEmbeddingService embeddingService,
@@ -123,16 +125,20 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
             ? IndexDigest.NoProofreadHash
             : correction.PublishedHash ?? ProofreadJson.ComputePayloadHash(
                 ProofreadJson.DecodePayload(correction.PublishedJson));
-        var batchSize = Math.Clamp(limits.EmbeddingBatchSize, 1, 100);
+        var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
+        var batchSize = IndexEmbeddingService.ResolveBatchSize(model, limits.EmbeddingBatchSize);
         var embeddingBudget = new EmbeddingBudget(
             Math.Clamp(limits.EmbedBudgetBlocksPerDocument, 0, int.MaxValue),
             TimeSpan.FromSeconds(Math.Max(0, limits.EmbedBudgetTotalSeconds)));
-        var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
         var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
+        // 单事实源：与主索引链路同一口径加载库级 active 管线，摘要/分块身份保持一致。
+        var pipeline = AiKnowledgeChunkPipelineExecution.FromEntity(
+            await pipelineStore.GetActiveAsync(knowledge.Id, ct));
+        var policy = chunkBuilder.CreatePolicy(knowledge, document, pipeline, sizing);
         IReadOnlyList<SentenceVector>? sentenceVectors = null;
-        if (chunkBuilder.RequiresSentenceEmbeddings(knowledge.ChunkingPreset))
+        if (chunkBuilder.RequiresSentenceEmbeddings(policy))
         {
-            var sentences = chunkBuilder.SplitSentences(assembled.Result.Text, sizing);
+            var sentences = chunkBuilder.SplitSentences(assembled.Result.Text, policy);
             var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
                 sentences.Select(sentence => sentence.Text).ToArray(), batchSize, null, ct,
                 new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
@@ -141,8 +147,8 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
 
         var chunkNotes = new List<string>();
         var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
-        var textChunks = chunkBuilder.ChunkForIndex(knowledge, document.Id, document.FileName, assembled.Result,
-            sizing, sentenceVectors, chunkNotes);
+        var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, pipeline, document.FileName,
+            assembled.Result, sizing, sentenceVectors, chunkNotes);
         textChunks = AiKnowledgeMediaRefBinder.Apply(assembled.MediaRefs, textChunks);
         var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
         var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
@@ -155,11 +161,17 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
             await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
                 null, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index), embeddingBudget),
             batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-        var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors);
+        var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors,
+            new AiKnowledgeEmbeddingInputContext(document.FileName,
+                Math.Clamp(limits.FileNameEmbdWeight, 0d, 0.5d), model.TokenizerAssetId,
+                knowledge.EmbeddingModelKey, model.Dimension!.Value));
 
         var publishDigest = IndexDigest.ComputeIndexDigestFromSha256(snapshot.SourceSha256, knowledge,
             document.OcrMode, limits,
-            new IndexDigest.DocumentParseInputs(snapshot.ParseProfile, document.AttachIndexEnabled), effectiveHash);
+            new IndexDigest.DocumentParseInputs(snapshot.ParseProfile, document.AttachIndexEnabled),
+            new IndexDigest.DocumentChunkInputs(pipeline?.PipelineVersionId, pipeline?.Hash,
+                IndexDigest.ComputeManualBoundariesHash(document.ManualBoundariesJson)),
+            effectiveHash, tokenizerAssetId: model.TokenizerAssetId);
         var targetGeneration = Math.Max(task.TargetGeneration, document.IndexGeneration + 1);
         task.PublishDigest = publishDigest;
         task.BaseTargetId = document.PublishedTargetId;

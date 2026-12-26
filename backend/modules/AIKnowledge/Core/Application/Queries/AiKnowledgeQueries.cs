@@ -34,6 +34,10 @@ public sealed record GetAiKnowledgeDocumentExportQuery(
 /// <summary>文档工作台首屏与轮询摘要；库不存在或不可查询时返回 <c>null</c>。</summary>
 public sealed record GetAiKnowledgeWorkspaceQuery(long KnowledgeId) : IQuery<AiKnowledgeWorkspaceVo?>;
 
+/// <summary>库内切块管线版本列表（管理端绑定选择器）；要求 ManageBit，避免普通查看者读取配置。</summary>
+public sealed record GetAiKnowledgeChunkPipelinesQuery(long KnowledgeId)
+    : IQuery<IReadOnlyList<AiKnowledgeChunkPipelineVo>>;
+
 /// <summary>
 /// 分段查看：按文档分页/关键词/页码列出分段，<paramref name="ChunkId"/> 非空时精确定位单条
 /// （引用回跳场景：只取该分段，不返回整篇）。排障场景，响应不含向量本体。

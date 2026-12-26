@@ -47,7 +47,9 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
                 chunk.Keywords, chunk.Questions,
                 // 术语加权的两个强信号位：标题与增强关键词都回表到引用行，避免送排时再查一次库。
                 Title: chunk.Heading, ImportantKeyword: chunk.Keywords,
-                Top: chunk.Top, Left: chunk.Left), ct);
+                Top: chunk.Top, Left: chunk.Left,
+                // 占位块识别复用块级语义来源标记，避免召回侧另立 source 字段。
+                SemanticSource: chunk.SemanticSource), ct);
     }
 
     public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(

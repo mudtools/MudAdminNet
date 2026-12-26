@@ -60,6 +60,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 库级图谱/本体抽取开关；变更必须整库重编，编译期产物随分段一起替换。
             a.Property(p => p.GraphEnabled).Name("graph_enabled").IsNullable(true).Position(33);
             a.Property(p => p.OntologyEnabled).Name("ontology_enabled").IsNullable(true).Position(34);
+            // 库级生效切块管线版本；NULL = 未绑定，沿用库级切块字段。
+            a.Property(p => p.ActivePipelineVersionId).Name("active_pipeline_version_id").IsNullable(true).Position(35);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
             a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);
@@ -128,6 +130,12 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 外部解析档实际生效值（local/mineru/docling）；外部失败回落写 local。
             a.Property(p => p.ParseProfile).Name("parse_profile").IsNullable(false)
                 .StringLength(AiKnowledgeDocument.MaxParseProfileLength).Position(43);
+            // 用户请求的解析档：索引期不被生效值覆盖，用于「请求 mineru、实际 local」这类降级的治理展示。
+            a.Property(p => p.RequestedParseProfile).Name("requested_parse_profile").IsNullable(false)
+                .StringLength(AiKnowledgeDocument.MaxParseProfileLength).Position(50);
+            // 人工切块边界 JSON（manual 预设）；提交时结构校验，索引期与全文做坐标契约复验。
+            a.Property(p => p.ManualBoundariesJson).Name("manual_boundaries_json").IsNullable(true)
+                .StringLength(AiKnowledgeDocument.MaxManualBoundariesLength).Position(51);
             // 邮件/Epub 附件是否参与索引；默认参与，关闭时只登记引用。
             a.Property(p => p.AttachIndexEnabled).Name("attach_index_enabled").IsNullable(false).Position(44);
             // 媒体元数据 JSON（附件 OSS 键/SHA256）；无附件或未启用时为 NULL。
@@ -209,6 +217,10 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 NULL。
             a.Property(p => p.MediaRefsJson).Name("media_refs_json").IsNullable(true)
                 .StringLength(-1).Position(32);
+            // embedding 输入快照（title/fields/title_weight/tokenizer_asset_id/embedding_model_key/dimension）：
+            // 换模型或改权重后据此精确判定需要重算的块。
+            a.Property(p => p.EmbeddingInputJson).Name("embedding_input_json").IsNullable(true)
+                .StringLength(-1).Position(34);
             // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。
             a.Property(p => p.IsVisible).Name("is_visible").IsNullable(false).Position(24);
             a.Property(p => p.ParentKey).Name("parent_key").IsNullable(true)
@@ -402,6 +414,34 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(23);
             a.Index("idx_ai_ocr_publish_task_document", "document_id");
             a.Index("idx_ai_ocr_publish_task_scan", "status,update_time");
+        });
+
+        mappings.Map<AiKnowledgeChunkPipeline>("ai_knowledge_chunk_pipeline", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.Name).Name("name").IsNullable(false)
+                .StringLength(AiKnowledgeChunkPipeline.MaxNameLength).Position(3);
+            // 种类：template（既有预设固化）/ dsl（白名单算子序列）。
+            a.Property(p => p.Kind).Name("kind").IsNullable(false).StringLength(16).Position(4);
+            a.Property(p => p.TemplateSnapshotJson).Name("template_snapshot_json").IsNullable(true)
+                .StringLength(-1).Position(5);
+            a.Property(p => p.DslJson).Name("dsl_json").IsNullable(true)
+                .StringLength(-1).Position(6);
+            a.Property(p => p.PipelineVersion).Name("pipeline_version").IsNullable(false).Position(7);
+            a.Property(p => p.Enabled).Name("enabled").IsNullable(false).Position(8);
+            a.Property(p => p.PipelineHash).Name("pipeline_hash").IsNullable(false)
+                .StringLength(AiKnowledgeChunkPipeline.MaxHashLength).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(15);
+            a.Property(p => p.Version).Name("version").IsNullable(false).Position(16);
+            // 同一库内版本号唯一；库级 active 绑定由 ai_knowledge.active_pipeline_version_id 表达。
+            a.Index("uk_ai_knowledge_chunk_pipeline_version", "knowledge_id,pipeline_version", true);
+            a.Index("idx_ai_knowledge_chunk_pipeline_knowledge", "knowledge_id");
         });
     }
 }

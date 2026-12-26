@@ -171,6 +171,8 @@ public sealed class AiKnowledgeIndexPublicationStore(
             IndexDigest = document.IndexDigest,
             // 外部档回落本地后实际生效档位随之改写，必须与摘要代次一同落库
             ParseProfile = document.ParseProfile,
+            // 请求档是用户选择，索引期不变；随同一语句落库避免漏更新的解释歧义
+            RequestedParseProfile = document.RequestedParseProfile,
             OcrApplied = document.OcrApplied,
             OcrPages = document.OcrPages,
             UnreadablePages = document.UnreadablePages,

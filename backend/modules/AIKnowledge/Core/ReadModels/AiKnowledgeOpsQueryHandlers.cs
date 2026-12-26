@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+
 using FreeSql;
 using Mediator;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,6 +109,8 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
                 UnreadablePages = row.UnreadablePages,
                 OcrFailureKind = row.OcrFailureKind,
                 OcrMode = row.OcrMode,
+                RequestedParseProfile = row.RequestedParseProfile,
+                ParseProfile = row.ParseProfile,
                 OcrAverageConfidence = row.OcrAverageConfidence,
                 LowConfidenceLines = row.LowConfidenceLines,
                 DegradedReasons = row.DegradedReasons,
@@ -326,6 +330,7 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             .Where(AiKnowledgeVisibilityPushdown.Exists<AiKnowledgeBase>(fsql, visibility,
                 knowledge => knowledge.Id))
             .MaxAsync(knowledge => knowledge.LastFullRebuildAt, cancellationToken);
+        var indexInfo = await ResolveVectorIndexInfoAsync(store, accessGuard, cancellationToken);
 
         return new AiKnowledgeOpsStatusVo(
             store.Provider,
@@ -359,6 +364,37 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             rag.AgenticMaxRounds,
             rag.ClaimFilterEnabled,
             lastFullRebuildAt,
-            RestartRequired: true);
+            RestartRequired: true,
+            indexInfo.Dimension,
+            string.IsNullOrWhiteSpace(indexInfo.IndexType) ? "n/a" : indexInfo.IndexType,
+            indexInfo.SkippedReason);
+    }
+
+    /// <summary>
+    /// 代表性向量索引形态：取可见范围内已发布目标的最大维度集合（大模型维度决定检索性能），
+    /// 由适配器自报实际索引类型；未实现诊断端口的适配器返回 n/a，不虚构运行期状态。
+    /// </summary>
+    private async Task<AiVectorIndexInfo> ResolveVectorIndexInfoAsync(IVectorStore store,
+        IAiKnowledgeAccessGuard accessGuard, CancellationToken cancellationToken)
+    {
+        if (store is not IVectorIndexInspector inspector)
+        {
+            return new AiVectorIndexInfo(string.Empty, 0, "n/a", null);
+        }
+        // 可见库 id 集合：与文档队列同口径，避免把隐藏库的向量规模计入诊断。
+        var knowledgeIds = (await (await accessGuard.ApplyVisibilityAsync(
+                AiKnowledgeResourceAccess.ReadBit, cancellationToken))
+            .ToListAsync(a => a.Id, cancellationToken)).ToHashSet();
+        if (knowledgeIds.Count == 0)
+        {
+            return new AiVectorIndexInfo(string.Empty, 0, "n/a", "当前可见范围内没有已发布的向量目标");
+        }
+        var representative = await fsql.Select<AiKnowledgeVectorTarget>()
+            .Where(target => knowledgeIds.Contains(target.KnowledgeId))
+            .ToListAsync(target => new { target.CollectionName, target.Dimension }, cancellationToken);
+        var max = representative.OrderByDescending(item => item.Dimension).FirstOrDefault();
+        return max is null
+            ? new AiVectorIndexInfo(string.Empty, 0, "n/a", "当前可见范围内没有已发布的向量目标")
+            : await inspector.DescribeAsync(max.CollectionName, max.Dimension, cancellationToken);
     }
 }

@@ -219,8 +219,7 @@ public sealed class IndexDocumentPreparerTests
     public async Task 请求外部档且解析成功应使用外部结果并保留生效档位()
     {
         SetupReadableFile();
-        var context = CreateContext();
-        context.Document.ParseProfile = AiKnowledgeParseProfile.MinerU;
+        var context = CreateContext(profile: AiKnowledgeParseProfile.MinerU);
         var parser = Substitute.For<IExternalDocumentParser>();
         parser.IsConfigured(AiKnowledgeParseProfile.MinerU).Returns(true);
         parser.ParseAsync(Arg.Any<ExternalDocumentParseRequest>(), Arg.Any<CancellationToken>())
@@ -230,6 +229,8 @@ public sealed class IndexDocumentPreparerTests
 
         Assert.Equal("外部正文", prepared.Extracted!.Text);
         Assert.Equal(AiKnowledgeParseProfile.MinerU, context.Document.ParseProfile);
+        Assert.Equal(AiKnowledgeParseProfile.MinerU, context.Document.RequestedParseProfile);
+        Assert.Null(context.Document.DegradedReasons);
         Assert.Contains("MinerU外部档解析成功", prepared.Extracted.Note);
         Assert.Equal(IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge, context.Document.OcrMode,
                 new AiRagOptions(), new IndexDigest.DocumentParseInputs(AiKnowledgeParseProfile.MinerU,
@@ -243,8 +244,7 @@ public sealed class IndexDocumentPreparerTests
     public async Task 外部档调用失败应回落本地并把生效档位改写为本地()
     {
         SetupReadableFile();
-        var context = CreateContext();
-        context.Document.ParseProfile = AiKnowledgeParseProfile.MinerU;
+        var context = CreateContext(profile: AiKnowledgeParseProfile.MinerU);
         var parser = Substitute.For<IExternalDocumentParser>();
         parser.IsConfigured(AiKnowledgeParseProfile.MinerU).Returns(true);
         parser.ParseAsync(Arg.Any<ExternalDocumentParseRequest>(), Arg.Any<CancellationToken>())
@@ -254,6 +254,10 @@ public sealed class IndexDocumentPreparerTests
 
         Assert.Equal("正文", prepared.Extracted!.Text);
         Assert.Equal(AiKnowledgeParseProfile.Local, context.Document.ParseProfile);
+        // 请求档不得被生效值覆盖，否则治理端无法发现「配了外部档却跑了本地」。
+        Assert.Equal(AiKnowledgeParseProfile.MinerU, context.Document.RequestedParseProfile);
+        Assert.Contains("解析档位降级：请求 MinerU，实际 本地", context.Document.DegradedReasons);
+        Assert.Contains("调用失败", context.Document.DegradedReasons);
         Assert.Contains("已回落本地引擎", prepared.Extracted.Note);
         Assert.Contains("HTTP 500", prepared.Extracted.Note);
         Assert.Equal(IndexDigest.ComputeIndexDigest(new byte[10], context.Knowledge, context.Document.OcrMode,
@@ -266,19 +270,25 @@ public sealed class IndexDocumentPreparerTests
     public async Task 未装配或未配置外部解析器应按本地档降级()
     {
         SetupReadableFile();
-        var context = CreateContext();
-        context.Document.ParseProfile = AiKnowledgeParseProfile.Docling;
+        var context = CreateContext(profile: AiKnowledgeParseProfile.Docling);
 
         var prepared = await CreatePreparer().PrepareAsync(context, CancellationToken.None);
         Assert.Equal(AiKnowledgeParseProfile.Local, context.Document.ParseProfile);
+        // 未装配与调用失败是两类原因，诊断文案必须可区分。
+        Assert.Equal(AiKnowledgeParseProfile.Docling, context.Document.RequestedParseProfile);
+        Assert.Contains("未装配或地址未配置", context.Document.DegradedReasons);
+        Assert.DoesNotContain("调用失败", context.Document.DegradedReasons);
         Assert.Contains("未装配或地址未配置", prepared.Extracted!.Note);
 
         var unconfigured = Substitute.For<IExternalDocumentParser>();
         unconfigured.IsConfigured(AiKnowledgeParseProfile.Docling).Returns(false);
+        var degradedContext = CreateContext(profile: AiKnowledgeParseProfile.Docling);
         var degraded = await CreatePreparer(externalParser: unconfigured).PrepareAsync(
-            CreateContext(profile: AiKnowledgeParseProfile.Docling), CancellationToken.None);
+            degradedContext, CancellationToken.None);
 
         Assert.Contains("Docling外部解析器未装配或地址未配置", degraded.Extracted!.Note);
+        Assert.Equal(AiKnowledgeParseProfile.Docling, degradedContext.Document.RequestedParseProfile);
+        Assert.Contains("未装配或地址未配置", degradedContext.Document.DegradedReasons);
     }
 
     [Fact]
@@ -335,6 +345,8 @@ public sealed class IndexDocumentPreparerTests
             $"T{Guid.NewGuid():N}", ocrMode: ocrMode);
         if (profile is not null)
         {
+            // 请求档与生效档同源：索引期回落只改 ParseProfile，请求值必须保留。
+            document.RequestedParseProfile = profile;
             document.ParseProfile = profile;
         }
         document.Id = DocumentId;

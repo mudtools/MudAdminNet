@@ -23,6 +23,7 @@ public sealed class AiKnowledgeVoAssembler(
     IAiModelCatalog modelCatalog,
     IAiAgentKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
+    IAiKnowledgeChunkPipelineStore pipelineStore,
     ISystemDirectory directory,
     IOptions<AiRagOptions> ragOptions)
 {
@@ -62,6 +63,10 @@ public sealed class AiKnowledgeVoAssembler(
         var deptNames = ownerDeptIds.Count == 0
             ? new Dictionary<long, string>()
             : await directory.GetDeptNamesAsync(ownerDeptIds.Values.Distinct().ToArray(), cancellationToken);
+        // 生效管线按库聚合：未绑定的库不在结果中，避免逐行查询。
+        var activePipelines = (await pipelineStore.ListActiveAsync(ids, cancellationToken))
+            .GroupBy(a => a.KnowledgeId)
+            .ToDictionary(g => g.Key, g => g.First());
         return rows.Select(row =>
         {
             modelMap.TryGetValue(row.EmbeddingModelKey, out var model);
@@ -73,6 +78,7 @@ public sealed class AiKnowledgeVoAssembler(
             capabilities.TryGetValue(row.Id, out var capability);
             ownerNames.TryGetValue(row.OwnerId, out var ownerName);
             deptNames.TryGetValue(ownerDeptIds.GetValueOrDefault(row.OwnerId), out var deptName);
+            activePipelines.TryGetValue(row.Id, out var activePipeline);
             return new AiKnowledgeVo
             {
                 Id = row.Id,
@@ -105,6 +111,8 @@ public sealed class AiKnowledgeVoAssembler(
                 ChunkOverlapChars = row.ChunkOverlapChars,
                 MetadataSchemaJson = row.MetadataSchemaJson,
                 ChunkingPreset = row.ChunkingPreset,
+                ChunkingEffectiveSource = AiKnowledgeChunkingPresets.DescribeEffectiveSource(
+                    row.ChunkingPreset, ragOptions.Value.ChunkingStrategy),
                 ChunkOverlapPercent = row.ChunkOverlapPercent,
                 AutoQuestions = row.AutoQuestions,
                 DefaultOcrMode = row.DefaultOcrMode,
@@ -119,6 +127,10 @@ public sealed class AiKnowledgeVoAssembler(
                 ClaimFilterEnabled = row.ClaimFilterEnabled,
                 GraphEnabled = EffectiveGraphEnabled(row),
                 OntologyEnabled = EffectiveOntologyEnabled(row),
+                ActivePipelineVersionId = activePipeline?.Id,
+                ActivePipelineName = activePipeline?.Name,
+                ActivePipelineKind = activePipeline?.Kind ?? "",
+                ActivePipelineHash = activePipeline?.PipelineHash ?? "",
                 Version = row.Version,
                 CreateTime = row.CreateTime,
                 UpdateTime = row.UpdateTime

@@ -107,7 +107,8 @@ public sealed class IndexVectorPublisherTests
             Provider = provider,
             CollectionPrefix = "prefix_"
         });
-        var coordinator = new IndexLeaseCoordinator(_documentStore, _store, _mediator,
+        var coordinator = new IndexLeaseCoordinator(_documentStore, _store,
+            Substitute.For<IAiKnowledgeChunkPipelineStore>(), _mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
         return new IndexVectorPublisher(coordinator, _idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);

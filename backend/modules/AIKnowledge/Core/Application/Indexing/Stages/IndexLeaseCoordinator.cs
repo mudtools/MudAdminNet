@@ -2,6 +2,7 @@ using Mediator;
 using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -14,6 +15,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 public sealed partial class IndexLeaseCoordinator(
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeStore store,
+    IAiKnowledgeChunkPipelineStore pipelineStore,
     IMediator mediator,
     ILogger<IndexLeaseCoordinator> logger)
 {
@@ -39,7 +41,10 @@ public sealed partial class IndexLeaseCoordinator(
                 : null;
             return new IndexClaimOutcome(document, knowledge, null, notice);
         }
-        return new IndexClaimOutcome(document, knowledge, lease, null);
+        // 库级 active 管线随抢占一并解析：绑定后快照是唯一切块事实源，由运行上下文携带给准备与摘要阶段。
+        var activePipeline = AiKnowledgeChunkPipelineExecution.FromEntity(
+            await pipelineStore.GetActiveAsync(knowledge.Id, ct));
+        return new IndexClaimOutcome(document, knowledge, lease, null, activePipeline);
     }
 
     public async Task<bool> CompleteAsync(AiKnowledgeIndexLease lease, IReadOnlyList<AiKnowledgeIndexChunk> chunks,

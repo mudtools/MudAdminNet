@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -39,21 +40,48 @@ public sealed partial class KnowledgeChunker(
             throw new DomainException("文档未包含可索引文本");
         }
 
-        // manual/dsl 依赖切块管线快照，本期仅留枚举位：显式拒绝，避免静默按全局策略误切。
-        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Manual)
-            || IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Dsl))
-        {
-            throw new DomainException($"预设「{policy.Preset}」需绑定切块管线后启用");
-        }
-
-        var options = BuildOptions(policy.Sizing, policy.OverlapPercent) with
+        var options = KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value, policy.Sizing,
+            policy.OverlapPercent) with
         {
             SentenceVectors = request.SentenceVectors
         };
+
+        // 单事实源裁决：库绑定管线后只按管线快照切块；manual 按人工边界物化（未覆盖区间由自动策略补齐）。
+        if (policy.Pipeline is { } execution)
+        {
+            return ExecutePipeline(request, policy, execution, options, notes);
+        }
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Manual))
+        {
+            if (policy.ManualBoundaries is not { Count: > 0 })
+            {
+                throw new DomainException("manual 预设必须提交人工切块边界");
+            }
+
+            var manualChunks = AiKnowledgeManualChunkBoundaries.MaterializeWithAutoFill(
+                request.Text, policy.ManualBoundaries, options);
+            return KnowledgeChunkPostProcessor.Finalize(request, manualChunks,
+                ragOptions.Value.ChunkCoordinateStrict);
+        }
+        if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Dsl))
+        {
+            throw new DomainException("dsl 预设需绑定切块管线后启用");
+        }
+        return ChunkByPreset(request, policy, options, notes);
+    }
+
+    /// <summary>
+    /// 按既有预设路径切块：one/qa/table/presentation/父子/策略；模板类管线折算成同一入口执行，避免行为分叉。
+    /// </summary>
+    private IReadOnlyList<TextChunk> ChunkByPreset(ChunkRequest request, ChunkPolicy policy,
+        ChunkingOptions options, ICollection<string>? notes)
+    {
+        var text = request.Text;
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.One))
         {
             // one：整文件一块（预发布阶段按预设语义直出，不再二次切分）。
-            return Finalize(request, [WholeDocumentChunk(text)]);
+            return KnowledgeChunkPostProcessor.Finalize(request,
+                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)], ragOptions.Value.ChunkCoordinateStrict);
         }
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Qa))
         {
@@ -69,7 +97,8 @@ public sealed partial class KnowledgeChunker(
                     }
                     notes?.Add($"问答分块跳过 {qa.SkippedPairs} 行无效内容");
                 }
-                return Finalize(request, qa.Chunks);
+                return KnowledgeChunkPostProcessor.Finalize(request, qa.Chunks,
+                    ragOptions.Value.ChunkCoordinateStrict);
             }
 
             // 仅对 txt/csv/md 生效；其他类型回落递归分块（沿用全局策略）。
@@ -81,11 +110,24 @@ public sealed partial class KnowledgeChunker(
         // 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
         if (text.Length <= options.TargetChars)
         {
-            return Finalize(request, [WholeDocumentChunk(text)]);
+            return KnowledgeChunkPostProcessor.Finalize(request,
+                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)], ragOptions.Value.ChunkCoordinateStrict);
         }
 
         var parentChildEnabled = policy.ParentChild ?? ragOptions.Value.ParentChildEnabled;
-        var strategy = Resolve(policy.Preset);
+        var strategy = KnowledgeChunkingStrategies.ResolvePreset(policy.Preset, ragOptions.Value, logger);
+        // 语义预设缺句向量会静默变成递归块：把降级事件写进注记，由索引管线并入文档诊断（治理端可见）。
+        if (strategy.RequiresSentenceEmbeddings
+            && (request.SentenceVectors is null || request.SentenceVectors.Count == 0))
+        {
+            const string fallback =
+                "chunking_fallback=recursive_reason：语义分块缺少预计算句向量，已退化为递归字符分块";
+            notes?.Add(fallback);
+            if (logger is not null)
+            {
+                Log.ChunkingFallback(logger, policy.Preset);
+            }
+        }
         // table 预设 + 库级行粒度：表格区域前置按数据行切片，表头进 PrefixText。
         // 仅在非父子模式下启用——父子会在区域内部再切一次，与行粒度叠加会破坏“一片 N 行”的语义。
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Table)
@@ -96,7 +138,8 @@ public sealed partial class KnowledgeChunker(
                 policy.TableRowsPerChunk.Value, options, strategy);
             if (tableChunks is not null)
             {
-                return Finalize(request, tableChunks);
+                return KnowledgeChunkPostProcessor.Finalize(request, tableChunks,
+                    ragOptions.Value.ChunkCoordinateStrict);
             }
         }
 
@@ -108,104 +151,97 @@ public sealed partial class KnowledgeChunker(
                 ? ParentChildChunker.Chunk(request.Sections, text, strategy, options,
                     request.KnowledgeId, request.DocumentId, ragOptions.Value.ParentChunkTargetChars)
                 : strategy.ChunkSections(request.Sections, text, options);
-        return Finalize(request, chunks);
+        return KnowledgeChunkPostProcessor.Finalize(request, chunks,
+            ragOptions.Value.ChunkCoordinateStrict);
     }
 
-    /// <summary>整篇成块（one 预设与全文短路共用）：不再额外物化父行，避免父子模型下父块与子块重合重复正文。</summary>
-    private static TextChunk WholeDocumentChunk(string text)
+    /// <summary>
+    /// 执行绑定的切块管线：template 把快照折算成库级策略覆盖后走既有预设路径（保证两套行为不分叉），
+    /// dsl 交给白名单解释器按算子序列产出；产出统一标记来源与管线版本。
+    /// </summary>
+    private IReadOnlyList<TextChunk> ExecutePipeline(ChunkRequest request, ChunkPolicy policy,
+        AiKnowledgeChunkPipelineExecution execution, ChunkingOptions options, ICollection<string>? notes)
     {
-        var trimmed = TextSpans.Trim(text, 0, text.Length);
-        var body = text[trimmed.Start..trimmed.End];
-        return new TextChunk
+        if (execution.Dsl is { } dsl)
         {
-            Text = body,
-            PrefixText = string.Empty,
-            ChunkIndex = 0,
-            StartPosition = trimmed.Start,
-            EndPosition = trimmed.End
+            // DSL 的调参只来自算子与全局默认，库级覆盖不再参与（单事实源）。
+            var dslOptions = KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value,
+                sizing: null, overlapPercent: null) with
+            {
+                SentenceVectors = request.SentenceVectors
+            };
+            var chunks = AiKnowledgeChunkPipelineInterpreter.Execute(dsl,
+                new ChunkPipelineContext(request.Text, request.Sections, dslOptions, request.SentenceVectors,
+                    request.KnowledgeId, request.DocumentId, ragOptions.Value.ParentChunkTargetChars),
+                logger, notes);
+            return KnowledgeChunkPostProcessor.Finalize(request,
+                KnowledgeChunkPostProcessor.Stamp(chunks, AiKnowledgeChunk.SourceKindDsl,
+                    execution.PipelineVersionId),
+                ragOptions.Value.ChunkCoordinateStrict);
+        }
+
+        // template：快照即生效策略；覆盖同名库级字段后复用预设路径，避免第二套切块实现。
+        var template = execution.TemplatePolicy
+            ?? throw new DomainException("模板类切块管线缺少可执行的模板快照");
+        var effective = policy with
+        {
+            Preset = template.Preset ?? policy.Preset,
+            Sizing = template.Sizing ?? policy.Sizing,
+            OverlapPercent = template.OverlapPercent ?? policy.OverlapPercent,
+            ParentChild = template.ParentChild ?? policy.ParentChild,
+            TableRowsPerChunk = template.TableRowsPerChunk ?? policy.TableRowsPerChunk,
+            Pipeline = null
         };
+        var effectiveOptions = KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value,
+            effective.Sizing, effective.OverlapPercent) with
+        {
+            SentenceVectors = request.SentenceVectors
+        };
+        var templateChunks = ChunkByPreset(request, effective, effectiveOptions, notes);
+        return KnowledgeChunkPostProcessor.Stamp(templateChunks, AiKnowledgeChunk.SourceKindAuto,
+            execution.PipelineVersionId);
     }
 
     /// <summary>指定预设/策略是否需要调用方预计算句向量（父子模式下语义策略同样需要）。</summary>
-    public bool RequiresSentenceEmbeddings(string? preset) => Resolve(preset).RequiresSentenceEmbeddings;
+    public bool RequiresSentenceEmbeddings(string? preset)
+    {
+        // manual 完全由边界决定；dsl 是否依赖句向量取决于源算子（见策略重载）。
+        if (IsPreset(preset, AiKnowledgeChunkingPresets.Manual) || IsPreset(preset, AiKnowledgeChunkingPresets.Dsl))
+        {
+            return false;
+        }
+
+        return KnowledgeChunkingStrategies.ResolvePreset(preset, ragOptions.Value, logger)
+            .RequiresSentenceEmbeddings;
+    }
+
+    /// <summary>按生效策略判定是否需要句向量：DSL 源算子为 split(sentence) 时需要。</summary>
+    public bool RequiresSentenceEmbeddings(ChunkPolicy policy)
+    {
+        if (policy.Pipeline?.Dsl is { } dsl)
+        {
+            return dsl.Operators[0] is SplitOperator { Mode: "sentence" };
+        }
+
+        return RequiresSentenceEmbeddings(policy.Preset);
+    }
 
     /// <summary>
     /// 语义分块的句子拆分：超长无标点段落按目标字符上限硬切，避免单块超 embedding 上限。
     /// 句拆分上限必须与分块目标取同一生效值，否则会切出超限块。
     /// </summary>
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride? sizing = null)
-        => SemanticChunker.SplitSentences(text, BuildOptions(sizing).TargetChars);
+        => SemanticChunker.SplitSentences(text,
+            KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value, sizing).TargetChars);
 
-    private IReadOnlyList<TextChunk> Finalize(ChunkRequest request, IReadOnlyList<TextChunk> source)
-        => EnsureContract(request.Text,
-            ChunkCoordinateFiller.Fill(request.Sections, request.Text,
-                RegionSemanticApplier.Apply(request.Sections, request.Text, source)));
+    /// <summary>按生效策略的调参拆分句子（模板管线带快照覆盖时与切块目标一致）。</summary>
+    public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkPolicy policy)
+        => SemanticChunker.SplitSentences(text,
+            KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value, policy.Sizing,
+                policy.OverlapPercent).TargetChars);
 
     private static bool IsPreset(string? preset, string expected)
         => string.Equals(preset, expected, StringComparison.OrdinalIgnoreCase);
-
-    private IChunkingStrategy Resolve(string? preset)
-    {
-        return preset?.Trim().ToLowerInvariant() switch
-        {
-            AiKnowledgeChunkingPresets.Paper => new HierarchicalMergerChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Laws => new HierarchicalMergerChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Outline => new HierarchicalMergerChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Summary => new SemanticChunkingStrategy(logger),
-            AiKnowledgeChunkingPresets.Enriched => new SemanticChunkingStrategy(logger),
-            AiKnowledgeChunkingPresets.Table => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Presentation => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Picture => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Email => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.One => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Qa => new RecursiveChunkingStrategy(),
-            AiKnowledgeChunkingPresets.Manual or AiKnowledgeChunkingPresets.Dsl => throw new DomainException(
-                $"预设「{preset}」需绑定切块管线后启用"),
-            _ => KnowledgeChunkingStrategies.Resolve(ragOptions.Value.ChunkingStrategy, logger),
-        };
-    }
-
-    /// <summary>坐标契约自检开关：关闭后跳过逐块校验（仅排障用）。</summary>
-    private IReadOnlyList<TextChunk> EnsureContract(string fullText, IReadOnlyList<TextChunk> chunks)
-    {
-        if (ragOptions.Value.ChunkCoordinateStrict)
-        {
-            ChunkCoordinateContract.Verify(fullText, chunks);
-        }
-
-        return chunks;
-    }
-
-    private ChunkingOptions BuildOptions(ChunkSizingOverride? sizing = null, int? overlapPercent = null)
-    {
-        var rag = ragOptions.Value;
-        // 与写入侧共用同一套取值域/配对规则，避免"接口放行、索引期才炸"。
-        var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(sizing?.TargetChars, sizing?.OverlapChars,
-            rag.ChunkTargetChars, rag.ChunkOverlapChars);
-        var overlapTokens = rag.ChunkOverlapTokens;
-        // 库级百分比优先于全局默认，再优先于固定重叠值；限定 0–50，落到这里必然 ≤ 目标一半。
-        var effectivePercent = overlapPercent ?? rag.ChunkOverlappedPercent;
-        if (effectivePercent is >= 0 and <= 50)
-        {
-            overlapChars = Math.Max(0, (int)Math.Round(targetChars * effectivePercent.Value / 100d));
-            overlapTokens = Math.Max(0, (int)Math.Round(rag.ChunkTargetTokens * effectivePercent.Value / 100d));
-        }
-        return new ChunkingOptions
-        {
-            TargetChars = targetChars,
-            OverlapChars = overlapChars,
-            TargetTokens = rag.ChunkTargetTokens,
-            OverlapTokens = overlapTokens,
-            Delimiters = rag.ChunkDelimiters,
-            OverlappedPercent = effectivePercent,
-            ChildrenDelimiters = rag.ChunkChildrenDelimiters,
-            TableContextSize = rag.TableContextSize,
-            ImageContextSize = rag.ImageContextSize,
-            TokenizerModel = rag.ChunkTokenizerModel,
-            BreakpointPercentile = rag.SemanticBreakpointPercentile,
-            CrossSectionBreak = rag.SemanticCrossSectionBreak
-        };
-    }
 
     private static partial class Log
     {
@@ -216,49 +252,10 @@ public sealed partial class KnowledgeChunker(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "问答分块跳过 {Skipped} 行无效内容（空问答对或无法归属的坏行）")]
         public static partial void QaSkippedPairs(ILogger logger, int skipped);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "预设 {Preset} 需要句向量但本次未产出，已退化为递归字符分块（结果不等价于语义切分）")]
+        public static partial void ChunkingFallback(ILogger logger, string? preset);
     }
 }
 
-/// <summary>策略解析与已知取值判定，供门面与配置校验共用同一事实源。</summary>
-public static class KnowledgeChunkingStrategies
-{
-    public const string Recursive = AiRagOptions.ChunkingStrategyRecursive;
-    public const string TokenAware = AiRagOptions.ChunkingStrategyTokenAware;
-    public const string Hierarchical = AiRagOptions.ChunkingStrategyHierarchical;
-    public const string Semantic = AiRagOptions.ChunkingStrategySemantic;
-
-    /// <summary>
-    /// 按名称解析策略；未知或空值直接抛 DomainException——静默回退会让调试结果与实际索引不一致，比崩溃更坏。
-    /// </summary>
-    public static IChunkingStrategy Resolve(string? name, ILogger? logger = null)
-    {
-        if (string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase))
-        {
-            return new TokenAwareChunkingStrategy();
-        }
-
-        if (string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase))
-        {
-            return new HierarchicalMergerChunkingStrategy();
-        }
-
-        if (string.Equals(name, Semantic, StringComparison.OrdinalIgnoreCase))
-        {
-            return new SemanticChunkingStrategy(logger);
-        }
-
-        if (string.Equals(name, Recursive, StringComparison.OrdinalIgnoreCase))
-        {
-            return new RecursiveChunkingStrategy();
-        }
-
-        throw new DomainException($"未知的分块策略：{name}");
-    }
-
-    /// <summary>是否为受支持的策略名。</summary>
-    public static bool IsKnown(string? name)
-        => string.Equals(name, Recursive, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(name, TokenAware, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(name, Hierarchical, StringComparison.OrdinalIgnoreCase)
-           || string.Equals(name, Semantic, StringComparison.OrdinalIgnoreCase);
-}

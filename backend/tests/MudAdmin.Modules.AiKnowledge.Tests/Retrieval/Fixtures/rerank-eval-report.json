@@ -1,0 +1,26 @@
+﻿{
+  "Queries": 44,
+  "WithoutRerank": {
+    "Queries": 44,
+    "Answerable": 38,
+    "ExcludedNoHit": 6,
+    "RecallAt1": 0.8947,
+    "RecallAt3": 0.9737,
+    "RecallAt5": 0.9737,
+    "Mrr": 0.9254,
+    "CitationAccuracy": 0.2421,
+    "FalseAttachmentRate": 0.0263
+  },
+  "WithProxyRerank": {
+    "Queries": 44,
+    "Answerable": 38,
+    "ExcludedNoHit": 6,
+    "RecallAt1": 0.9211,
+    "RecallAt3": 0.9737,
+    "RecallAt5": 0.9737,
+    "Mrr": 0.943,
+    "CitationAccuracy": 0.2579,
+    "FalseAttachmentRate": 0.0263
+  },
+  "Note": "proxy rerank = \u67E5\u8BE2/\u5019\u9009\u4E8C\u5143\u7EC4\u91CD\u53E0\u8BA1\u6570 \u002B \u4F4D\u7F6E\u60E9\u7F5A\uFF1B\u4EC5\u8861\u91CF\u76F8\u5BF9\u589E\u76CA\uFF0C\u4E0D\u4EE3\u8868\u7EBF\u4E0A\u7EDD\u5BF9\u6536\u76CA"
+}

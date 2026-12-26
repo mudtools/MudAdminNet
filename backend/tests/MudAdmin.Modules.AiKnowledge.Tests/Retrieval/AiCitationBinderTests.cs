@@ -178,31 +178,32 @@ public sealed class AiCitationBinderTests : IDisposable
     }
 
     [Fact]
-    public async Task 模型简写裸编号时仍按注入序号绑定并重写()
+    public async Task 裸编号不再被归一化应保持原文不产生引用()
     {
         await SeedAsync();
+        // 裸 [n] 不再是合法引用：绑定层不做猜测，避免正文里的下标/版本号被误挂。
         var result = await _binder.BindAsync(new AiCitationBindRequest(
             "评估依据[3][1]，越界裸编号[9]保留。",
             7,
             [Citation(ChunkA, "第一段", 0.8), Citation(ChunkB, "第二段", 0.9)]));
 
-        // [1] 指向注入第 1 条 ChunkA → 重写为 [1]；[3] 与 [9] 越界，与越界 [ID:n] 一样剔除
-        Assert.Equal("评估依据[1]，越界裸编号保留。", result.Answer);
-        var kept = Assert.Single(result.Citations);
-        Assert.Equal(ChunkA, kept.ChunkId);
+        Assert.Equal("评估依据[3][1]，越界裸编号[9]保留。", result.Answer);
+        Assert.Empty(result.Citations);
     }
 
     [Fact]
-    public async Task 裸编号与标准ID标记混用时应统一去重编号()
+    public async Task 正文中的方括号数字不应被误判为引用()
     {
         await SeedAsync();
         var result = await _binder.BindAsync(new AiCitationBindRequest(
-            "流程见[2]，依据见[ID:1][1]。",
+            "数组下标 arr[1]、版本 v[2] 与规范引用[ID:1]并存。",
             7,
             [Citation(ChunkA, "第一段", 0.8), Citation(ChunkB, "第二段", 0.9)]));
 
-        Assert.Equal("流程见[1]，依据见[2][2]。", result.Answer);
-        Assert.Equal([ChunkB, ChunkA], result.Citations.Select(citation => citation.ChunkId));
+        // 只重写显式 [ID:n]；普通方括号数字原样保留，不参与引用列表。
+        Assert.Equal("数组下标 arr[1]、版本 v[2] 与规范引用[1]并存。", result.Answer);
+        var kept = Assert.Single(result.Citations);
+        Assert.Equal(ChunkA, kept.ChunkId);
     }
 
     [Fact]

@@ -37,6 +37,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
         context.Document = claim.Document!;
         context.Knowledge = claim.Knowledge!;
         context.Lease = claim.Lease!;
+        context.ActivePipeline = claim.ActivePipeline;
         var lease = context.Lease;
         var document = context.Document;
         var knowledge = context.Knowledge;
@@ -55,10 +56,12 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageParsing, 0, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
             var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
+            // 词表资产标识随运行上下文传给准备阶段：digest v6 与逐块 token 计数都按模型卡口径取值。
+            context.TokenizerAssetId = model.TokenizerAssetId;
             var prepared = await documentPreparer.PrepareAsync(context, ct);
             stage = "chunking";
             var limits = prepared.Rag;
-            var batchSize = Math.Clamp(limits.EmbeddingBatchSize, 1, 100);
+            var batchSize = IndexEmbeddingService.ResolveBatchSize(model, limits.EmbeddingBatchSize);
             var embeddingBudget = new EmbeddingBudget(
                 Math.Clamp(limits.EmbedBudgetBlocksPerDocument, 0, int.MaxValue),
                 TimeSpan.FromSeconds(Math.Max(0, limits.EmbedBudgetTotalSeconds)));
@@ -89,11 +92,13 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 context.Plan.ParseEnd, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
             var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
+            // 单事实源：库绑定管线后策略完全由管线快照决定（含是否需要句向量），库级预设不再参与。
+            var policy = chunkBuilder.CreatePolicy(knowledge, document, prepared.Pipeline, sizing);
             IReadOnlyList<SentenceVector>? sentenceVectors = null;
             stage = "embedding";
-            if (chunkBuilder.RequiresSentenceEmbeddings(knowledge.ChunkingPreset))
+            if (chunkBuilder.RequiresSentenceEmbeddings(policy))
             {
-                var sentences = chunkBuilder.SplitSentences(extracted.Text, sizing);
+                var sentences = chunkBuilder.SplitSentences(extracted.Text, policy);
                 var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
                     sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
                     (_, _, token) => progressReporter.CheckCancelAsync(lease, token), ct,
@@ -101,9 +106,10 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences, sentenceEmbeddings);
             }
             var chunkNotes = new List<string>();
+            var tokenFallbackNotes = new List<string>();
             var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
-            var textChunks = chunkBuilder.ChunkForIndex(knowledge, lease.DocumentId, lease.FileName, extracted,
-                sizing, sentenceVectors, chunkNotes);
+            var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, prepared.Pipeline,
+                lease.FileName, extracted, sizing, sentenceVectors, chunkNotes);
             // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）
             textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
@@ -127,7 +133,10 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                         total, token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
                     embeddingBudget, CollectEmbeddingNote),
                 batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-            var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors);
+            var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors,
+                new AiKnowledgeEmbeddingInputContext(lease.FileName,
+                    Math.Clamp(prepared.Rag.FileNameEmbdWeight, 0d, 0.5d), model.TokenizerAssetId,
+                    knowledge.EmbeddingModelKey, model.Dimension!.Value), tokenFallbackNotes);
             var enhanceNote = IndexingText.CombineNotes(extracted.Note,
                 IndexingText.CombineNotes(oversizeNote, IndexingText.CombineNotes(
                     chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
@@ -136,6 +145,30 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                             embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes))))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
+            // 切块降级注记（如语义预设缺句向量）并入文档诊断，保证「实际生效来源」在治理端可见。
+            var chunkingFallbacks = chunkNotes
+                .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal))
+                .ToArray();
+            if (chunkingFallbacks.Length > 0)
+            {
+                diagnostics = diagnostics with
+                {
+                    DegradedReasons = IndexingText.CombineNotes(diagnostics.DegradedReasons,
+                        string.Join("；", chunkingFallbacks))
+                };
+            }
+            // tokenizer fallback 同属索引输入降级：并入文档诊断，保证治理端可见且可触发排查。
+            var tokenizerFallbacks = tokenFallbackNotes
+                .Where(note => note.StartsWith("tokenizer_fallback=", StringComparison.Ordinal))
+                .ToArray();
+            if (tokenizerFallbacks.Length > 0)
+            {
+                diagnostics = diagnostics with
+                {
+                    DegradedReasons = IndexingText.CombineNotes(diagnostics.DegradedReasons,
+                        string.Join("；", tokenizerFallbacks))
+                };
+            }
             await progressReporter.CheckCancelAsync(lease, ct);
             stage = "vector";
             var published = await vectorPublisher.PublishAsync(context, chunks, model.Dimension!.Value, enhanceNote,
@@ -255,7 +288,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, chunk.SourceKind,
-                chunk.PipelineVersionId, chunk.MediaRefsJson);
+                chunk.PipelineVersionId, chunk.MediaRefsJson, chunk.EmbeddingInputJson);
         }
         await progressReporter.CheckCancelAsync(lease, ct);
         var degradedNote = embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes);

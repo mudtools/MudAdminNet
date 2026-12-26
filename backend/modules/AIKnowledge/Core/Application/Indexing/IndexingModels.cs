@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -40,6 +41,17 @@ public sealed class AiKnowledgeIndexRunContext(long documentId, CancellationToke
 
     /// <summary>本轮重跑生效载荷指纹，参与 <c>IndexDigest</c> 计算并与校对稿发布载荷哈希保持一致。</summary>
     public string? EffectiveProofreadHash { get; set; }
+
+    /// <summary>
+    /// 库级生效切块管线快照：随租约抢占阶段一并解析（绑定后快照是唯一切块事实源），未绑定为 null。
+    /// </summary>
+    public AiKnowledgeChunkPipelineExecution? ActivePipeline { get; set; }
+
+    /// <summary>
+    /// 本轮生效 embedding 模型卡解析出的词表资产标识：由主流水线在解析模型后写入，
+    /// digest v6 与逐块 token 计数共用同一取值来源，避免准备阶段再查一次模型目录。
+    /// </summary>
+    public string? TokenizerAssetId { get; set; }
 }
 
 /// <summary>租约协调结果：抢占成功带文档/知识库/租约，抢占失败带可选的终态失败通知。</summary>
@@ -47,7 +59,8 @@ public sealed record IndexClaimOutcome(
     AiKnowledgeDocument? Document,
     AiKnowledgeBase? Knowledge,
     AiKnowledgeIndexLease? Lease,
-    IndexFailureNotice? FailureNotice)
+    IndexFailureNotice? FailureNotice,
+    AiKnowledgeChunkPipelineExecution? ActivePipeline = null)
 {
     public bool Claimed => Lease is not null && Document is not null && Knowledge is not null;
 }
@@ -63,7 +76,8 @@ public sealed record PreparedDocument(
     IReadOnlyList<AiKnowledgeReusableChunk>? ReusableChunks,
     string? MediaMetaJson = null,
     IReadOnlyList<DocumentMediaRef>? MediaRefs = null,
-    AiKnowledgeOcrSnapshot? Baseline = null);
+    AiKnowledgeOcrSnapshot? Baseline = null,
+    AiKnowledgeChunkPipelineExecution? Pipeline = null);
 
 /// <summary>索引期文本注记合并：空串视为缺省，非空以分号连接。</summary>
 public static class IndexingText

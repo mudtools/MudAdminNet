@@ -217,6 +217,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
     IFreeSql fsql,
     IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
+    IAiKnowledgeChunkPipelineStore pipelineStore,
     IAiModelCatalog modelCatalog)
     : IQueryHandler<GetAiKnowledgeWorkspaceQuery, AiKnowledgeWorkspaceVo?>
 {
@@ -259,6 +260,8 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
 
         var models = await modelCatalog.ListAsync([entity.EmbeddingModelKey], cancellationToken);
         var model = models.FirstOrDefault(a => a.ModelKey == entity.EmbeddingModelKey);
+        var activePipelines = await pipelineStore.ListActiveAsync([entity.Id], cancellationToken);
+        var activePipeline = activePipelines.Count > 0 ? activePipelines[0] : null;
         return new AiKnowledgeWorkspaceVo
         {
             Id = entity.Id,
@@ -284,8 +287,28 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             CanRead = capability.CanRead,
             CanEditDocuments = capability.CanEditDocuments,
             CanManage = capability.CanManage,
+            ActivePipelineVersionId = activePipeline?.Id,
+            ActivePipelineName = activePipeline?.Name,
+            ActivePipelineKind = activePipeline?.Kind ?? "",
+            ActivePipelineHash = activePipeline?.PipelineHash ?? "",
             Version = entity.Version
         };
+    }
+}
+
+/// <summary>库内切块管线版本列表：仅管理位可见，供绑定选择器与版本历史展示。</summary>
+public sealed class GetAiKnowledgeChunkPipelinesQueryHandler(
+    IAiKnowledgeChunkPipelineStore pipelineStore,
+    IAiKnowledgeAccessGuard accessGuard)
+    : IQueryHandler<GetAiKnowledgeChunkPipelinesQuery, IReadOnlyList<AiKnowledgeChunkPipelineVo>>
+{
+    public async ValueTask<IReadOnlyList<AiKnowledgeChunkPipelineVo>> Handle(
+        GetAiKnowledgeChunkPipelinesQuery query, CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
+        return (await pipelineStore.ListAsync(query.KnowledgeId, cancellationToken))
+            .Select(AiKnowledgeMapping.ToPipelineVo)
+            .ToList();
     }
 }
 
@@ -363,7 +386,9 @@ public sealed class GetAiKnowledgeDocumentChunksQueryHandler(
         chunk.Vector is { Length: > 0 },
         chunk.VectorTargetId,
         chunk.SemanticSource,
-        chunk.SemanticDescription);
+        chunk.SemanticDescription,
+        chunk.SourceKind,
+        chunk.PipelineVersionId);
 }
 
 /// <summary>

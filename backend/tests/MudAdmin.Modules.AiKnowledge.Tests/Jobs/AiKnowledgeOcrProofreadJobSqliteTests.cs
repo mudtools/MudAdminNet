@@ -19,6 +19,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
@@ -251,13 +252,14 @@ public sealed class AiKnowledgeOcrProofreadJobSqliteTests : IDisposable
         knowledgeStore.GetAsync(KnowledgeId, Arg.Any<CancellationToken>()).Returns(knowledge);
 
         var chunkBuilder = new IndexChunkBuilder(new KnowledgeChunker(ragOptions), ragOptions, vectorOptions,
-            NullLogger<IndexChunkBuilder>.Instance);
+            new EmbeddingTokenCounter(), NullLogger<IndexChunkBuilder>.Instance);
         var enrichmentPipeline = new IndexEnrichmentPipeline([], [],
             NullLogger<IndexEnrichmentPipeline>.Instance);
-        var embeddingService = new IndexEmbeddingService(embeddingClient, modelCatalog, [], ragOptions,
-            NullLogger<IndexEmbeddingService>.Instance);
+        var embeddingService = new IndexEmbeddingService(embeddingClient, modelCatalog, [],
+            new EmbeddingTokenCounter(), ragOptions, NullLogger<IndexEmbeddingService>.Instance);
         var indexer = new AiKnowledgeOcrProofreadIndexer(_documentStore, knowledgeStore, _snapshotStore,
-            _correctionStore, _publishTaskStore, chunkBuilder, enrichmentPipeline, embeddingService,
+            _correctionStore, _publishTaskStore, Substitute.For<IAiKnowledgeChunkPipelineStore>(),
+            chunkBuilder, enrichmentPipeline, embeddingService,
             new SequentialIdGenerator(9000), _mediator, ragOptions, vectorOptions, _time,
             NullLogger<AiKnowledgeOcrProofreadIndexer>.Instance);
 

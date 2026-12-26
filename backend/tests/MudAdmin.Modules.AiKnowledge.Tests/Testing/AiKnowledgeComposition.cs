@@ -17,6 +17,7 @@ using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Events;
+using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Testing;
@@ -49,7 +50,8 @@ internal static class AiKnowledgeComposition
         IAiKnowledgeOcrSnapshotStore? snapshotStore = null,
         IAiKnowledgeOcrCorrectionStore? correctionStore = null)
     {
-        var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, mediator,
+        var pipelineStore = Substitute.For<IAiKnowledgeChunkPipelineStore>();
+        var leaseCoordinator = new IndexLeaseCoordinator(documentStore, store, pipelineStore, mediator,
             NullLogger<IndexLeaseCoordinator>.Instance);
         var progressReporter = new IndexProgressReporter(leaseStore,
             messages is null ? [] : [messages], ragOptions, NullLogger<IndexProgressReporter>.Instance);
@@ -70,12 +72,13 @@ internal static class AiKnowledgeComposition
                 ocrSnapshotStore,
                 correctionStore ?? Substitute.For<IAiKnowledgeOcrCorrectionStore>()));
         var chunkBuilder = new IndexChunkBuilder(chunker, ragOptions, vectorOptions,
-            NullLogger<IndexChunkBuilder>.Instance);
+            new EmbeddingTokenCounter(), NullLogger<IndexChunkBuilder>.Instance);
         var enrichmentPipeline = new IndexEnrichmentPipeline(
             chunkEnhancer is null ? [] : [chunkEnhancer],
             metadataExtractor is null ? [] : [metadataExtractor], NullLogger<IndexEnrichmentPipeline>.Instance);
         var embeddingService = new IndexEmbeddingService(embeddingClient, modelCatalog,
-            embeddingCache is null ? [] : [embeddingCache], ragOptions, NullLogger<IndexEmbeddingService>.Instance);
+            embeddingCache is null ? [] : [embeddingCache], new EmbeddingTokenCounter(), ragOptions,
+            NullLogger<IndexEmbeddingService>.Instance);
         var vectorPublisher = new IndexVectorPublisher(leaseCoordinator, idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);
         var compileStage = new IndexCompileStage(new AiKnowledgeCompileRequestChannel(),

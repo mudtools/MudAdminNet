@@ -309,7 +309,8 @@ public sealed class CompleteAiKnowledgeDocumentCommandHandler(
                 chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
-                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray(),
+                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson,
+                embeddingInputJson: chunk.EmbeddingInputJson)).ToArray(),
             command.Target, command.Lease.RunId, now, command.EnhanceNote,
             command.MetaFieldsJson, command.MediaMetaJson, command.IndexDigest, command.Diagnostics,
             command.Baseline, cancellationToken);
@@ -346,7 +347,8 @@ public sealed class PrepareExternalAiKnowledgeDocumentCommandHandler(
                 chunk.Top, chunk.Left,
                 chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
-                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson)).ToArray();
+                pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson,
+                embeddingInputJson: chunk.EmbeddingInputJson)).ToArray();
         var targetId = await publicationStore.PrepareExternalAsync(command.Lease, chunks, command.Target,
             timeProvider.GetUtcNow().UtcDateTime, command.EnhanceNote, command.MetaFieldsJson,
             command.MediaMetaJson, command.IndexDigest, command.Diagnostics, command.Baseline, cancellationToken);
