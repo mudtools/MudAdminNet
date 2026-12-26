@@ -89,7 +89,9 @@ public sealed record AiKnowledgeCitationRow(
     /// 机器语义来源标记（如区域视觉描述占位块 <c>region_description</c>）；普通正文块为空。
     /// 召回侧据此识别零长度占位块，不新增 source 字段。
     /// </summary>
-    string? SemanticSource = null);
+    string? SemanticSource = null,
+    /// <summary>块级多模态引用 JSON（UTF-16 锚点 + 原图/缩略图对象主键）；无引用时为 null。</summary>
+    string? MediaRefsJson = null);
 
 /// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象，缺失时为 null。</summary>
 public sealed record AiKnowledgeDocumentMetaRow(

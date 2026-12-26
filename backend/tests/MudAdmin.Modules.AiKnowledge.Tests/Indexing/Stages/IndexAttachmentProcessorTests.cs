@@ -173,6 +173,37 @@ public sealed class IndexAttachmentProcessorTests
     }
 
     [Fact]
+    public async Task 图片型附件应在多模态开启时并入图形片段并指向附件对象()
+    {
+        var document = CreateDocument();
+        var extracted = ExtractedWith(new DocumentAttachment("架构图.png", 3, "image/png", new byte[] { 1, 2, 3 }));
+        _writer.WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(), Arg.Any<Stream>(),
+               Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(new AiStoredFileRef(901, "架构图.png", "image/png", 3));
+        var mediaRefExtractor = Substitute.For<IMediaRefExtractor>();
+        DocumentMediaRefRequest? captured = null;
+        mediaRefExtractor.ExtractAsync(Arg.Any<DocumentMediaRefRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                captured = call.Args()[0] as DocumentMediaRefRequest;
+                return new DocumentMediaRefResult([], null);
+            });
+
+        var result = await CreateProcessor(mediaRefExtractor).ProcessAsync(document, extracted,
+            Limits with { MediaRefsEnabled = true }, CancellationToken.None);
+
+        var section = Assert.Single(result.Extracted.Sections, item => item.Text == "附件：架构图.png");
+        Assert.Equal(DocumentSectionKind.Figure, section.Kind);
+        Assert.Equal(901, section.MediaSourceOssId);
+        Assert.NotNull(section.Media);
+        // 附件自身即原图：抽取请求里的片段必须带上附件对象主键，避免引用回主文档
+        Assert.NotNull(captured);
+        Assert.Contains(captured!.Extracted.Sections, item => item.MediaSourceOssId == 901);
+        await _extractor.DidNotReceive().ExtractAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<string>(),
+            Arg.Any<DocumentExtractionLimits>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 关闭多模态引用时不应调用端口且结果为空()
     {
         var document = CreateDocument();

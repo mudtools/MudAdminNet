@@ -49,7 +49,9 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
                 Title: chunk.Heading, ImportantKeyword: chunk.Keywords,
                 Top: chunk.Top, Left: chunk.Left,
                 // 占位块识别复用块级语义来源标记，避免召回侧另立 source 字段。
-                SemanticSource: chunk.SemanticSource), ct);
+                SemanticSource: chunk.SemanticSource,
+                // 多模态引用随引用行回表，供预览端渲染区域缩略图定位。
+                MediaRefsJson: chunk.MediaRefsJson), ct);
     }
 
     public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(

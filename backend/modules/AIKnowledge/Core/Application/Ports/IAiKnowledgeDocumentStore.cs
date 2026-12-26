@@ -44,6 +44,13 @@ public interface IAiKnowledgeDocumentStore
     Task<IReadOnlyList<long>> ListDirectDocumentOssIdsAsync(long knowledgeId, CancellationToken ct = default);
 
     /// <summary>
+    /// 知识库下全部文档的媒体对象主键（附件 + 多模态缩略图，含逻辑删除的历史文档）；
+    /// 元数据无法解析的文档随附在 <see cref="AiKnowledgeMediaOssIds.UnparsedDocumentIds"/>，
+    /// 供删除端注记，避免静默漏清。
+    /// </summary>
+    Task<AiKnowledgeMediaOssIds> ListKnowledgeMediaOssIdsAsync(long knowledgeId, CancellationToken ct = default);
+
+    /// <summary>
     /// 扫描待索引文档；<paramref name="minPendingAgeSeconds"/> 非空时只返回停留超过该秒数的，
     /// 供事件驱动即时派发之外的兜底任务过滤刚入队的文档。
     /// </summary>
@@ -54,6 +61,11 @@ public interface IAiKnowledgeDocumentStore
     Task<IReadOnlyList<AiKnowledgeReusableChunk>> ListReusableChunksAsync(long documentId, int generation,
         CancellationToken ct = default);
 }
+
+/// <summary>
+/// 知识库级媒体清理清单：可解析文档的附件/缩略图对象主键（去重）+ 元数据非法无法解析的文档号。
+/// </summary>
+public sealed record AiKnowledgeMediaOssIds(IReadOnlyList<long> OssIds, IReadOnlyList<long> UnparsedDocumentIds);
 
 /// <summary>可复用分段（上一代成功索引产物）；只含重建目标所需字段，向量重新计算。</summary>
 /// <remarks>

@@ -70,9 +70,20 @@ public sealed partial class IndexAttachmentProcessor(
                 continue;
             }
             var sha256 = Convert.ToHexString(SHA256.HashData(attachment.Content)).ToLowerInvariant();
+            var attachmentOssId = long.Parse(fileName, System.Globalization.CultureInfo.InvariantCulture);
             var isIndexed = false;
             var textLike = document.AttachIndexEnabled && IsTextLike(attachment.FileName);
-            if (textLike && indexedCount < MaxIndexedAttachments)
+            // 图片型附件自身即原图：并入一条图形片段，让多模态引用能锚定并生成缩略图，
+            // MediaSourceOssId 指向附件对象（而非主文档），删除级联按该键清理。
+            if (limits.MediaRefsEnabled && IsImageLike(attachment.FileName, attachment.ContentType))
+            {
+                var caption = $"附件：{attachment.FileName}";
+                extraSections.Add(new DocumentSection(caption, caption, 2, Kind: DocumentSectionKind.Figure,
+                    RegionLabel: "attachment-image", Media: new DocumentSectionMedia(0, 0, attachment.Content),
+                    MediaSourceOssId: attachmentOssId));
+                extraTexts.Add(caption);
+            }
+            else if (textLike && indexedCount < MaxIndexedAttachments)
             {
                 var sub = await TryExtractAttachmentAsync(attachment, limits, ct);
                 if (sub is { Success: true, Truncated: false, Text.Length: > 0 and <= MaxAttachmentChars })
@@ -94,8 +105,7 @@ public sealed partial class IndexAttachmentProcessor(
                 budgetSkipped++;
             }
             meta.Add(new AiKnowledgeAttachmentMeta(attachment.FileName, attachment.Size, sha256,
-                long.Parse(fileName, System.Globalization.CultureInfo.InvariantCulture),
-                attachment.ContentType, isIndexed));
+                attachmentOssId, attachment.ContentType, isIndexed));
         }
 
         var merged = MergeExtracted(extracted, extraSections, extraTexts, limits);
@@ -177,6 +187,22 @@ public sealed partial class IndexAttachmentProcessor(
         return extension.Length > 0
                && textExtractorExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>图片型附件判定：扩展名或 MIME 任一命中即视为原图对象。</summary>
+    private static bool IsImageLike(string fileName, string? contentType)
+    {
+        if (contentType is { Length: > 0 } && contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        var extension = Path.GetExtension(fileName);
+        return extension.Length > 0 && ImageExtensions.Contains(extension);
+    }
+
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".tif", ".tiff",
+    };
 
     private static string? BuildNote(int uploadFailed, int parseSkipped, int budgetSkipped, int skippedCount)
     {

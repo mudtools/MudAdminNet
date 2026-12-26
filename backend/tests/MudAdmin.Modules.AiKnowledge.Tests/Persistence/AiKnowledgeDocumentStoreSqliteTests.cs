@@ -199,6 +199,36 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 媒体对象清单应含逻辑删除文档并对非法元数据留痕()
+    {
+        var knowledge = await AddKnowledgeAsync();
+        var direct = AiKnowledgeDocument.Create(knowledge.Id, 7005, "邮件.eml", "message/rfc822", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        direct.Id = 9005;
+        direct.MediaMetaJson = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion,
+            [new AiKnowledgeAttachmentMeta("架构图.png", 3, "sha256", 8100, "image/png")], [8200, 8200]).ToJson();
+        await _documentStore.AddDocumentAsync(direct);
+        var deleted = AiKnowledgeDocument.Create(knowledge.Id, 7006, "旧.eml", "message/rfc822", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        deleted.Id = 9006;
+        deleted.MediaMetaJson = new AiKnowledgeMediaMeta(AiKnowledgeMediaMeta.CurrentSchemaVersion,
+            [], [8300]).ToJson();
+        await _documentStore.AddDocumentAsync(deleted);
+        await _fsql.Update<AiKnowledgeDocument>().Set(a => a.DelFlag, "1")
+            .Where(a => a.Id == deleted.Id).ExecuteAffrowsAsync();
+        var broken = AiKnowledgeDocument.Create(knowledge.Id, 7007, "坏.json", "application/json", 10, 1,
+            $"T{Guid.NewGuid():N}");
+        broken.Id = 9007;
+        broken.MediaMetaJson = "{截断的非法 JSON";
+        await _documentStore.AddDocumentAsync(broken);
+
+        var media = await _documentStore.ListKnowledgeMediaOssIdsAsync(knowledge.Id);
+
+        Assert.Equal([8100L, 8200L, 8300L], media.OssIds);
+        Assert.Equal([9007L], media.UnparsedDocumentIds);
+    }
+
+    [Fact]
     public async Task 导入状态与引用查询不应把直传文档当成文档中心文件()
     {
         var knowledge = await AddKnowledgeAsync();

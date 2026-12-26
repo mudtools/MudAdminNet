@@ -115,6 +115,34 @@ public sealed class AiKnowledgeDocumentStore(
             .Where(a => a.KnowledgeId == knowledgeId && a.SourceDocumentId == null)
             .ToListAsync(a => a.OssId, ct);
 
+    public async Task<AiKnowledgeMediaOssIds> ListKnowledgeMediaOssIdsAsync(long knowledgeId,
+        CancellationToken ct = default)
+    {
+        // 含逻辑删除的历史文档：其附件/缩略图对象同样随库释放，不能因 DelFlag 过滤而漏清。
+        var rows = await fsql.Select<AiKnowledgeDocument>()
+            .DisableGlobalFilter()
+            .Where(a => a.KnowledgeId == knowledgeId && !string.IsNullOrEmpty(a.MediaMetaJson))
+            .ToListAsync(a => new { a.Id, a.MediaMetaJson }, ct);
+        var ossIds = new List<long>();
+        var unparsed = new List<long>();
+        foreach (var row in rows)
+        {
+            var media = AiKnowledgeMediaMeta.FromJson(row.MediaMetaJson);
+            if (media is null)
+            {
+                // 非法 JSON 无法可靠还原主键：不静默丢弃，交删除端注记待人工核对。
+                unparsed.Add(row.Id);
+                continue;
+            }
+            ossIds.AddRange(media.Attachments.Select(attachment => attachment.OssId));
+            if (media.Thumbnails is not null)
+            {
+                ossIds.AddRange(media.Thumbnails);
+            }
+        }
+        return new AiKnowledgeMediaOssIds([.. ossIds.Distinct()], [.. unparsed]);
+    }
+
     public async Task<bool> ReprocessAsync(long knowledgeId, long documentId, string ocrMode, DateTime nowUtc,
         string? parseProfile = null, bool keepProofread = true, CancellationToken ct = default)
     {

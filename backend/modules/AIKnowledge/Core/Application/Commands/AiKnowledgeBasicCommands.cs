@@ -187,13 +187,19 @@ public sealed partial class DeleteAiKnowledgeCommandHandler(
         }
         // 仅清理直传文档的 OSS；文档中心导入的文件由文档中心持有，归档引用原样保留。
         var directOssIds = await documentStore.ListDirectDocumentOssIdsAsync(command.Id, cancellationToken);
+        // 媒体对象（附件/多模态缩略图）按文档级元数据清单级联清理，含逻辑删除的历史文档。
+        var media = await documentStore.ListKnowledgeMediaOssIdsAsync(command.Id, cancellationToken);
+        if (media.UnparsedDocumentIds.Count > 0)
+        {
+            Log.LogMediaMetadataUnparsed(logger, command.Id, media.UnparsedDocumentIds.Count);
+        }
         var deleted = await store.DeleteAsync(entity, cancellationToken);
         if (!deleted)
         {
             return false;
         }
         await grants.DeleteAsync(AiKnowledgeResourceAccess.ResourceType, [command.Id], cancellationToken);
-        foreach (var ossId in directOssIds)
+        foreach (var ossId in directOssIds.Concat(media.OssIds))
         {
             try
             {
@@ -211,6 +217,10 @@ public sealed partial class DeleteAiKnowledgeCommandHandler(
     {
         [LoggerMessage(Level = LogLevel.Warning, Message = "删除知识库 {KnowledgeId} 的直传文档 OSS {OssId} 失败，已保留待人工清理")]
         public static partial void LogOssCleanupFailed(ILogger logger, Exception exception, long knowledgeId, long ossId);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "删除知识库 {KnowledgeId} 时有 {Count} 个文档的媒体元数据无法解析，其附件/缩略图对象未级联清理，需人工核对")]
+        public static partial void LogMediaMetadataUnparsed(ILogger logger, long knowledgeId, int count);
     }
 }
 

@@ -261,6 +261,8 @@ public sealed class AiKnowledgeCommandTests
         store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
         store.DeleteAsync(Arg.Any<AiKnowledgeBase>(), Arg.Any<CancellationToken>()).Returns(true);
         documentStore.ListDirectDocumentOssIdsAsync(100, Arg.Any<CancellationToken>()).Returns([55L]);
+        documentStore.ListKnowledgeMediaOssIdsAsync(100, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeMediaOssIds([66L, 67L], []));
         var references = Substitute.For<IAiAgentKnowledgeStore>();
         references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>
@@ -276,6 +278,35 @@ public sealed class AiKnowledgeCommandTests
         Assert.True(await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
         await store.Received(1).DeleteAsync(Arg.Any<AiKnowledgeBase>(), Arg.Any<CancellationToken>());
         await fileStore.Received(1).DeleteAsync(55, Arg.Any<CancellationToken>());
+        // 附件与多模态缩略图对象随库级联清理，避免孤儿对象
+        await fileStore.Received(1).DeleteAsync(66, Arg.Any<CancellationToken>());
+        await fileStore.Received(1).DeleteAsync(67, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 删除知识库应在删除前读取媒体清单避免物理删除后取不到()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        var store = Substitute.For<IAiKnowledgeStore>();
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.DeleteAsync(Arg.Any<AiKnowledgeBase>(), Arg.Any<CancellationToken>()).Returns(false);
+        documentStore.ListKnowledgeMediaOssIdsAsync(100, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeMediaOssIds([66L], []));
+        var references = Substitute.For<IAiAgentKnowledgeStore>();
+        references.GetReferenceSummariesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<long, AiKnowledgeReferenceSummary>
+            {
+                [100] = new(100, 0, 0, 0, [], [], [])
+            });
+        var handler = new DeleteAiKnowledgeCommandHandler(store, documentStore, references,
+            Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
+            Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>(),
+            NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
+
+        Assert.False(await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
+        await documentStore.Received(1).ListKnowledgeMediaOssIdsAsync(100, Arg.Any<CancellationToken>());
     }
 
     [Fact]

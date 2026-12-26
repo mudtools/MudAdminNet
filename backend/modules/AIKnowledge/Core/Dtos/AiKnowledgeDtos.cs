@@ -151,12 +151,20 @@ public sealed record AiKnowledgePreviewBo
 /// <summary>三路相似度分解：仅召回测试（IncludeTrace=true）返回，用于定位召回原因；生产对话链路不产生。</summary>
 public sealed record AiKnowledgeSimilarityBreakdown(double Term, double Vector, double Hybrid);
 
+/// <summary>
+/// 预览级多模态引用：区域裁剪图的源对象与定位（页码 + UTF-16 锚点）及缩略图对象主键。
+/// 仅用于前端渲染引用来源与缩略图，不参与召回打分、不进引用正文。
+/// </summary>
+public sealed record AiKnowledgePreviewMedia(long SourceOssId, int Page, int StartPosition, int EndPosition,
+    long? ThumbnailOssId = null);
+
 public sealed record AiKnowledgePreviewItem(long KnowledgeId, string KnowledgeName, long DocumentId,
     string DocumentCode, string FileName, long ChunkId, int ChunkNo, string Snippet, double Score,
     int StartPosition = 0, int EndPosition = 0, string? Heading = null, int? Page = null,
     double? Top = null, double? Left = null,
     IReadOnlyList<AiHighlightRange>? HighlightRanges = null,
-    AiKnowledgeSimilarityBreakdown? SimilarityBreakdown = null);
+    AiKnowledgeSimilarityBreakdown? SimilarityBreakdown = null,
+    IReadOnlyList<AiKnowledgePreviewMedia>? Media = null);
 
 public sealed record AiKnowledgePreviewVo(IReadOnlyList<AiKnowledgePreviewItem> Items, long ElapsedMilliseconds,
     AiKnowledgePreviewTrace? Trace = null);

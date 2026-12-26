@@ -528,6 +528,21 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task 引用行应带出块级多模态引用JSON()
+    {
+        await SeedReadyDocumentAsync();
+        var mediaJson =
+            """[{"sourceOssId":700,"page":1,"startPosition":0,"endPosition":4,"anchorText":"图形说明","thumbnailOssId":900}]""";
+        await _fsql.Update<AiKnowledgeChunk>().Set(a => a.MediaRefsJson, mediaJson)
+            .Where(a => a.Id == 300).ExecuteAffrowsAsync();
+        var readStore = new AiKnowledgeRetrievalReadStore(_fsql);
+
+        var rows = await readStore.ListReadyCitationRowsAsync([300L]);
+
+        Assert.Equal(mediaJson, Assert.Single(rows).MediaRefsJson);
+    }
+
+    [Fact]
     public async Task 隐藏父行不应进入向量检索候选()
     {
         await SeedReadyDocumentAsync();
