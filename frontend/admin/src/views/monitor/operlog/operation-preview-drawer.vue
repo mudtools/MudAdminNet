@@ -88,12 +88,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.monitor.operlog.sourceTerminal'),
-      content: (
-        <div class="flex flex-col gap-1">
-          <span>{platformContent}</span>
-          <span class="text-xs opacity-60">{data.clientKey || '-'}</span>
-        </div>
-      ),
+      content: <span>{platformContent}</span>,
     },
     {
       label: t('pages.monitor.operlog.deviceType'),

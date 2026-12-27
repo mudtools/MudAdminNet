@@ -140,6 +140,7 @@ describe('操作日志详情抽屉', () => {
     expect(text).toContain('用户管理 · 重置密码');
     expect(text).toContain('用户:9');
     expect(text).toContain('移动端（mud-app-2026）');
+    expect(text.match(/mud-app-2026/g)).toHaveLength(1);
     expect(text).toContain('dict:sys_device_type:app');
     expect(text).toContain('dict:sys_oper_type:2');
     expect(text).toContain('Chrome 120');
@@ -160,6 +161,7 @@ describe('操作日志详情抽屉', () => {
 
     expect(source).toContain('custom-client');
     expect(source).not.toContain('custom-client（');
+    expect(source.match(/custom-client/g)).toHaveLength(1);
   });
 
   it('失败记录展示具体异常信息并应用滚动与换行样式', async () => {

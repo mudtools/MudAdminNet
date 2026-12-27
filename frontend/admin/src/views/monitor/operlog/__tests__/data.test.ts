@@ -1,7 +1,7 @@
 import type { OperationLog } from '@/api/monitor/operlog/model';
 
 import { CLIENT_IDS } from '@mud/foundation';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   columns,
@@ -14,6 +14,17 @@ vi.mock('@/utils/render', () => ({
   renderDict: (value: string, dictName: string) => `dict:${dictName}:${value}`,
 }));
 
+vi.mock('@vueuse/core', () => ({
+  useClipboard: () => ({ copy: vi.fn() }),
+}));
+
+beforeEach(() => {
+  Object.defineProperty(window, 'message', {
+    configurable: true,
+    value: { success: vi.fn() },
+  });
+});
+
 function log(partial: Partial<OperationLog>): OperationLog {
   return {
     businessType: 0,
@@ -23,6 +34,42 @@ function log(partial: Partial<OperationLog>): OperationLog {
     title: '',
     ...partial,
   } as OperationLog;
+}
+
+function findVNode(node: any, predicate: (item: any) => boolean): any {
+  if (node == null || typeof node === 'boolean') {
+    return null;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = findVNode(item, predicate);
+      if (hit) {
+        return hit;
+      }
+    }
+    return null;
+  }
+  if (typeof node === 'object') {
+    if (predicate(node)) {
+      return node;
+    }
+    const children = node.children;
+    if (typeof children === 'function') {
+      return findVNode(children(), predicate);
+    }
+    if (
+      children &&
+      typeof children === 'object' &&
+      typeof children.default === 'function'
+    ) {
+      const hit = findVNode(children.default(), predicate);
+      if (hit) {
+        return hit;
+      }
+    }
+    return findVNode(children, predicate);
+  }
+  return null;
 }
 
 function columnByField(field: string) {
@@ -160,6 +207,19 @@ describe('操作日志列定义', () => {
 
     const empty = traceColumn.slots.default({ row: log({}) });
     expect(empty).toBe('-');
+  });
+
+  it('复制追踪 ID 的点击阻止冒泡，避免误触发行勾选', () => {
+    const vnode = columnByField('traceId').slots.default({
+      row: log({ traceId: 'abcdef1234567890' }),
+    });
+    const link = findVNode(vnode, (node) => node.type === 'a');
+    expect(link).toBeTruthy();
+
+    const stopPropagation = vi.fn();
+    link.props.onClick({ stopPropagation });
+
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
   });
 
   it('所有列对齐一致、长文本溢出提示、最右操作列固定宽度', () => {
