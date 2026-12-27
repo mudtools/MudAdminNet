@@ -72,8 +72,8 @@
         {
           "section": "Observability",
           "level": "decision",
-          "consumer": "ObservabilityOptions → OTel 装配（只采集不导出为默认；OTLP 端点只由 OTEL_EXPORTER_OTLP_ENDPOINT 注入，不落文件）",
-          "keys": ["Enabled"]
+          "consumer": "ObservabilityOptions → OTel 装配（只采集不导出为默认；OTLP 端点只由 OTEL_EXPORTER_OTLP_ENDPOINT 注入，不落文件；LogsToOtlp 控制 Serilog 日志经 OTLP 导出并复用同一端点，LogsMinimumLevel 控制该出口最低级别）",
+          "keys": ["Enabled", "LogsToOtlp", "LogsMinimumLevel"]
         },
         {
           "section": "Logs",

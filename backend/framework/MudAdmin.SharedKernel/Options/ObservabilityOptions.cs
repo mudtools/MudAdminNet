@@ -28,6 +28,18 @@ public sealed class ObservabilityOptions
     /// </summary>
     public string? OtlpEndpoint { get; set; }
 
+    /// <summary>
+    /// 是否把 Serilog 日志经 OTLP 导出（复用同一 OTLP 端点）。默认关闭，避免日志量洪泛；
+    /// 访问日志接入集中日志平台时置为 true。
+    /// </summary>
+    public bool LogsToOtlp { get; set; }
+
+    /// <summary>
+    /// OTLP 日志导出的最低级别（Serilog LogEventLevel 名称，如 Information/Warning），缺省 Information；
+    /// 仅约束 OTLP 出口，不影响文件与控制台 sink。
+    /// </summary>
+    public string? LogsMinimumLevel { get; set; }
+
     /// <summary>解析生效的 OTLP 端点：显式配置 &gt; 环境变量 &gt; 空</summary>
     public string? ResolveOtlpEndpoint()
         => !string.IsNullOrWhiteSpace(OtlpEndpoint)

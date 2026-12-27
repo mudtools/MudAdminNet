@@ -349,6 +349,62 @@ public sealed class ObservabilityTests
         Assert.Contains(events, e => e.Level == LogEventLevel.Error);
     }
 
+    [Theory]
+    [InlineData(true, false, "http://localhost:4317", false)]
+    [InlineData(false, true, "http://localhost:4317", false)]
+    [InlineData(true, true, null, false)]
+    [InlineData(true, true, "  ", false)]
+    [InlineData(true, true, "http://localhost:4317", true)]
+    public void 日志OTLP出口仅在启用且端点有效时追加(bool enabled, bool logsToOtlp, string? endpoint, bool expect)
+    {
+        using var env = EnvScope.Clear(ObservabilityOptions.OtlpEndpointEnvironmentVariable);
+        var options = new ObservabilityOptions { Enabled = enabled, LogsToOtlp = logsToOtlp, OtlpEndpoint = endpoint };
+
+        var actual = SerilogHostingExtensions.TryResolveOtlpLogSink(options, out var uri, out var level);
+
+        Assert.Equal(expect, actual);
+        if (expect)
+        {
+            Assert.Equal(new Uri(endpoint!), uri);
+            Assert.Equal(LogEventLevel.Information, level);
+        }
+    }
+
+    [Theory]
+    [InlineData("Warning", LogEventLevel.Warning)]
+    [InlineData(null, LogEventLevel.Information)]
+    [InlineData("不是级别", LogEventLevel.Information)]
+    public void 日志OTLP出口级别缺失或非法时回落Information(string? configured, LogEventLevel expected)
+    {
+        var options = new ObservabilityOptions
+        {
+            Enabled = true,
+            LogsToOtlp = true,
+            OtlpEndpoint = "http://localhost:4317",
+            LogsMinimumLevel = configured
+        };
+
+        Assert.True(SerilogHostingExtensions.TryResolveOtlpLogSink(options, out _, out var level));
+        Assert.Equal(expected, level);
+    }
+
+    private sealed class EnvScope : IDisposable
+    {
+        private readonly string _name;
+        private readonly string? _original;
+
+        private EnvScope(string name)
+        {
+            _name = name;
+            _original = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, null);
+        }
+
+        public static EnvScope Clear(string name) => new(name);
+
+        public void Dispose() => Environment.SetEnvironmentVariable(_name, _original);
+    }
+
     private sealed class DelegateSink(Action<LogEvent> write) : ILogEventSink
     {
         public void Emit(LogEvent logEvent) => write(logEvent);
