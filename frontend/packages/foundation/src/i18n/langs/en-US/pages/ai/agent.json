@@ -416,6 +416,7 @@
   "orchPaletteSearchPlaceholder": "Search name or type",
   "orchParentNode": "Parent subgraph macro",
   "orchParentNodeHint": "When set, this node runs inside the selected Loop / Parallel macro",
+  "orchQuickInsertSearchPlaceholder": "Search name, type or description",
   "orchQuickInsertTitle": "Choose downstream node type",
   "orchRedo": "Redo",
   "orchRetry": "Retry",

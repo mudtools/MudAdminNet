@@ -416,6 +416,7 @@
   "orchPaletteSearchPlaceholder": "搜索组件名称或类型",
   "orchParentNode": "所属子图宏",
   "orchParentNodeHint": "非空时该节点作为所选 Loop / Parallel 宏的子图成员执行",
+  "orchQuickInsertSearchPlaceholder": "搜索组件名称、类型或说明",
   "orchQuickInsertTitle": "选择下游节点类型",
   "orchRedo": "重做",
   "orchRetry": "重试",

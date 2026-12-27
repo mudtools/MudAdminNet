@@ -6,8 +6,13 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { DeleteOutlined, PartitionOutlined } from '@antdv-next/icons';
-import { Tooltip } from 'antdv-next';
+import {
+  DeleteOutlined,
+  DownOutlined,
+  PartitionOutlined,
+  SearchOutlined,
+} from '@antdv-next/icons';
+import { Input, Tooltip } from 'antdv-next';
 
 import OrchestrationNodeCard from './orchestration-node-card.vue';
 import OrchestrationToolbar from './orchestration-toolbar.vue';
@@ -17,7 +22,13 @@ import {
   duplicateWorkflowNode,
 } from './workflow-canvas-ops';
 import { getEdgePath } from './workflow-graph-model';
-import { edgeVisual, NODE_HEIGHT, NODE_WIDTH } from './workflow-node-style';
+import {
+  edgeVisual,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  nodeAccentColor,
+  nodeTypeIcon,
+} from './workflow-node-style';
 
 defineOptions({ name: 'OrchestrationCanvas' });
 
@@ -39,6 +50,8 @@ const { t } = useI18n();
 const uid = `orch-canvas-${Math.random().toString(36).slice(2, 8)}`;
 const containerRef = ref<HTMLDivElement>();
 const insertMenu = ref<null | { nodeId: string; x: number; y: number }>(null);
+const insertKeyword = ref('');
+const insertCollapsedCategories = ref<string[]>([]);
 
 const view = useCanvasViewport(containerRef, props.editor, t);
 
@@ -105,6 +118,23 @@ const tempConnectPath = computed(() => {
   return getEdgePath(start.x, start.y, active.x, active.y);
 });
 
+const insertGroups = computed(() => {
+  const query = insertKeyword.value.trim().toLowerCase();
+  return props.editor.categories.value
+    .map((group) => ({
+      category: group.category,
+      items: query
+        ? group.items.filter(
+            (item) =>
+              item.displayName.toLowerCase().includes(query) ||
+              item.type.toLowerCase().includes(query) ||
+              item.description.toLowerCase().includes(query),
+          )
+        : group.items,
+    }))
+    .filter((group) => group.items.length > 0);
+});
+
 function openInsertMenu(node: AiWorkflowNode) {
   const pos = view.positions.value[node.nodeId];
   if (!pos) {
@@ -114,7 +144,34 @@ function openInsertMenu(node: AiWorkflowNode) {
     { x: pos.x + NODE_WIDTH / 2, y: pos.y },
     NODE_HEIGHT + 14,
   );
+  insertKeyword.value = '';
+  insertCollapsedCategories.value = [];
   insertMenu.value = { nodeId: node.nodeId, x: screen.x, y: screen.y };
+}
+
+function closeInsertMenu() {
+  insertMenu.value = null;
+}
+
+function toggleInsertCategory(category: string) {
+  insertCollapsedCategories.value = insertCollapsedCategories.value.includes(
+    category,
+  )
+    ? insertCollapsedCategories.value.filter((item) => item !== category)
+    : [...insertCollapsedCategories.value, category];
+}
+
+function isInsertCategoryCollapsed(category: string) {
+  return (
+    !insertKeyword.value.trim() &&
+    insertCollapsedCategories.value.includes(category)
+  );
+}
+
+function onGlobalKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && insertMenu.value) {
+    closeInsertMenu();
+  }
 }
 
 function insertChild(type: string) {
@@ -139,6 +196,7 @@ function duplicateNode(node: AiWorkflowNode) {
 let observer: ResizeObserver | undefined;
 
 onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown);
   view.syncViewportSize();
   requestAnimationFrame(view.fitView);
   const element = containerRef.value;
@@ -154,6 +212,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown);
   view.dispose();
   observer?.disconnect();
 });
@@ -422,40 +481,90 @@ defineExpose({
     <template v-if="insertMenu">
       <div
         class="fixed inset-0 z-20"
-        @click="insertMenu = null"
-        @pointerdown="insertMenu = null"
+        @click="closeInsertMenu"
+        @pointerdown="closeInsertMenu"
       ></div>
       <div
-        class="bg-card absolute z-30 max-h-72 w-56 overflow-y-auto rounded-lg border p-2 shadow-xl"
+        class="bg-card absolute z-30 flex max-h-80 w-64 flex-col overflow-hidden rounded-lg border p-2 shadow-xl"
         :style="{
-          left: `${Math.min(Math.max(8, insertMenu.x - 112), view.viewport.width - 232)}px`,
-          top: `${Math.min(insertMenu.y, view.viewport.height - 300)}px`,
+          left: `${Math.min(Math.max(8, insertMenu.x - 128), Math.max(8, view.viewport.width - 264))}px`,
+          top: `${Math.min(Math.max(8, insertMenu.y), Math.max(8, view.viewport.height - 328))}px`,
         }"
         @pointerdown.stop
       >
         <div class="text-muted-foreground px-1.5 pb-1.5 text-xs font-medium">
           {{ t('pages.ai.agent.orchQuickInsertTitle') }}
         </div>
-        <div
-          v-for="group in editor.categories.value"
-          :key="group.category"
-          class="mb-1"
-        >
-          <div class="text-muted-foreground px-1.5 py-1 text-[11px]">
-            {{ group.category }}
-          </div>
-          <button
-            v-for="item in group.items"
-            :key="item.type"
-            type="button"
-            class="hover:bg-muted flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
-            @click.stop="insertChild(item.type)"
+        <div class="px-1.5 pb-1.5">
+          <Input
+            v-model:value="insertKeyword"
+            allow-clear
+            size="small"
+            :placeholder="t('pages.ai.agent.orchQuickInsertSearchPlaceholder')"
           >
-            {{ item.displayName }}
-            <span class="text-muted-foreground ml-auto font-mono text-[10px]">{{
-              item.type
-            }}</span>
-          </button>
+            <template #prefix>
+              <SearchOutlined class="text-muted-foreground" />
+            </template>
+          </Input>
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <div
+            v-if="insertGroups.length === 0"
+            class="text-muted-foreground py-6 text-center text-xs"
+          >
+            {{ t('pages.ai.agent.orchPaletteEmpty') }}
+          </div>
+          <div v-for="group in insertGroups" :key="group.category" class="mb-1">
+            <button
+              type="button"
+              class="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded px-1 py-1 text-left text-[11px]"
+              @click="toggleInsertCategory(group.category)"
+            >
+              <DownOutlined
+                class="text-[9px] transition-transform"
+                :class="
+                  isInsertCategoryCollapsed(group.category) ? '-rotate-90' : ''
+                "
+              />
+              {{ group.category }}
+              <span class="ml-auto text-[10px]">{{ group.items.length }}</span>
+            </button>
+            <div
+              v-show="!isInsertCategoryCollapsed(group.category)"
+              class="space-y-0.5"
+            >
+              <button
+                v-for="item in group.items"
+                :key="item.type"
+                type="button"
+                class="hover:bg-muted flex w-full items-center gap-2 rounded px-2 py-1.5 text-left"
+                :title="
+                  item.description
+                    ? `${item.type} · ${item.description}`
+                    : item.type
+                "
+                @click.stop="insertChild(item.type)"
+              >
+                <span
+                  class="flex size-6 shrink-0 items-center justify-center rounded-md text-white"
+                  :style="{ backgroundColor: nodeAccentColor(item.type) }"
+                >
+                  <component :is="nodeTypeIcon(item.type)" class="text-xs" />
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-xs font-medium">{{
+                    item.displayName
+                  }}</span>
+                  <span
+                    v-if="item.description"
+                    class="text-muted-foreground block truncate text-[10px]"
+                  >
+                    {{ item.description }}
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </template>
