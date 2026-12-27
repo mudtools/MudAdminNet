@@ -220,6 +220,52 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ClaimThreshold 必须在 0~1 之间（句子无证据支持的判定线）"));
         }
+        var claimThresholdFloor = rag.GetValue("ClaimThresholdFloor", ragDefaults.ClaimThresholdFloor);
+        if (!double.IsFinite(claimThresholdFloor) || claimThresholdFloor is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimThresholdFloor 必须在 0~1 之间（阈值回落下限）"));
+        }
+        else if (claimThresholdFloor > claimThreshold)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimThresholdFloor 不得大于 ClaimThreshold（否则删除比例护栏永远触发回退）"));
+        }
+        var claimMaxRemovalRatio = rag.GetValue("ClaimMaxRemovalRatio", ragDefaults.ClaimMaxRemovalRatio);
+        if (!double.IsFinite(claimMaxRemovalRatio) || claimMaxRemovalRatio is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimMaxRemovalRatio 必须在 0~1 之间（超过该删除比例即整答案回退）"));
+        }
+        var claimRelaxFactor = rag.GetValue("ClaimThresholdRelaxFactor", ragDefaults.ClaimThresholdRelaxFactor);
+        if (!double.IsFinite(claimRelaxFactor) || claimRelaxFactor is <= 0 or >= 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimThresholdRelaxFactor 必须在 (0,1) 之间（越界会被视为不回落）"));
+        }
+        if (rag.GetValue("ClaimTimeoutSeconds", ragDefaults.ClaimTimeoutSeconds) is < 1 or > 120)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimTimeoutSeconds 必须在 1~120 之间（单轮判定超时）"));
+        }
+        var claimFilterMode = rag.GetValue("ClaimFilterMode", ragDefaults.ClaimFilterMode);
+        if (!string.Equals(claimFilterMode, AiRagOptions.ClaimFilterModeWarning, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(claimFilterMode, AiRagOptions.ClaimFilterModeStrict, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:ClaimFilterMode 仅支持 Warning、Strict（未知取值会被静默降级为 Warning）"));
+        }
+        var navigate = rag.GetSection("Navigate");
+        if (navigate.GetValue("MaxDepth", ragDefaults.Navigate.MaxDepth) is < 1 or > 3)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Navigate:MaxDepth 必须在 1~3 之间（导航工具硬上限 3 层）"));
+        }
+        if (navigate.GetValue("MaxNodesPerCall", ragDefaults.Navigate.MaxNodesPerCall) is < 1 or > 500)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Rag:Navigate:MaxNodesPerCall 必须在 1~500 之间（单次导航返回节点数护栏）"));
+        }
 
         return issues;
     }

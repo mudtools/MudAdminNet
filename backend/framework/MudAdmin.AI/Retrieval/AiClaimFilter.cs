@@ -112,7 +112,10 @@ public sealed partial class AiClaimFilter(
                 return new AiClaimFilterResult(answer, eligible.Length, 0, false, "parse_failed");
             }
 
-            await RecordAsync(request.UserId, model, startedAt, 0, 0, success: true).ConfigureAwait(false);
+            // 成功路径必须带真实用量：结构化调用已累计首轮与重试的输入/输出 token，
+            // 记 0 会让 ClaimReview 场景的成本归因失真。
+            await RecordAsync(request.UserId, model, startedAt, invocation.InputTokens,
+                invocation.OutputTokens, success: true).ConfigureAwait(false);
             var mode = AiRagOptions.NormalizeClaimFilterMode(rag.ClaimFilterMode);
             if (mode == AiRagOptions.ClaimFilterModeStrict)
             {

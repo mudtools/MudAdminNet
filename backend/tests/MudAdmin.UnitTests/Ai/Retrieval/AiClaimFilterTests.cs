@@ -222,6 +222,25 @@ public sealed class AiClaimFilterTests
     }
 
     [Fact]
+    public async Task 成功判定应按结构化调用真实用量记账()
+    {
+        var chat = new ScriptedChatClient(Json(new[] { (0, 0.9), (1, 0.1) }))
+        {
+            Usage = new UsageDetails { InputTokenCount = 123, OutputTokenCount = 45 }
+        };
+        var usage = Substitute.For<IAiUsageRecorder>();
+        var filter = Create(chat, new AiRagOptions { ClaimFilterEnabled = true }, usageRecorder: usage,
+            enabledScope: true);
+
+        await filter.FilterAsync(Request("甲公司从事软件开发。乙公司主营餐饮业务。", userId: 7));
+
+        // 记 0 会让 ClaimReview 场景成本归因失真：必须带首轮与重试累计的真实 token。
+        await usage.Received(1).RecordAsync(Arg.Is<long>(id => id == 7),
+            Arg.Is<string>(key => key == "chat"), Arg.Any<string?>(), "claim_review",
+            Arg.Any<long>(), 123, 45, true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 判定应按ClaimReview场景记账()
     {
         var chat = new ScriptedChatClient(Json(new[] { (0, 0.9), (1, 0.1) }));
@@ -305,6 +324,8 @@ public sealed class AiClaimFilterTests
 
         public Queue<string>? Replies { get; init; }
 
+        public UsageDetails? Usage { get; init; }
+
         public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages,
             ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
@@ -322,7 +343,7 @@ public sealed class AiClaimFilterTests
             }
 
             var text = Replies is { Count: > 0 } ? Replies.Dequeue() : reply;
-            return new ChatResponse(new ChatMessage(ChatRole.Assistant, text));
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, text)) { Usage = Usage };
         }
 
         public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

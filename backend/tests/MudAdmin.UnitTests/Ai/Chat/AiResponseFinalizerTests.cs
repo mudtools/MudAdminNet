@@ -198,6 +198,35 @@ public sealed class AiResponseFinalizerTests
     }
 
     [Fact]
+    public async Task Warning提示应在句级归因与引用绑定之后追加()
+    {
+        var claimFilter = Substitute.For<IAiClaimFilter>();
+        claimFilter.FilterAsync(Arg.Any<AiClaimFilterRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiClaimFilterResult("过滤后", 1, 0, false, "warning", ["未证实说法"]));
+        var annotator = Substitute.For<IAiSentenceCitationAnnotator>();
+        annotator.AnnotateAsync(Arg.Any<AiSentenceCitationRequest>(), Arg.Any<CancellationToken>())
+            .Returns("过滤后[ID:1]");
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => new AiCitationBindResult(
+                callInfo.Arg<AiCitationBindRequest>().Answer, []));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], sentenceAnnotators: [annotator],
+            claimFilters: [claimFilter]);
+
+        var (answer, _) = await finalizer.FinalizeAnswerAsync(Preparation(citations: true), "原文", default);
+
+        // 提示文案不得先于句级归因进入正文，否则提示本身可能被自动挂上引用。
+        Assert.StartsWith("过滤后[ID:1]", answer, StringComparison.Ordinal);
+        Assert.Contains("未证实说法", answer, StringComparison.Ordinal);
+        await annotator.Received(1).AnnotateAsync(
+            Arg.Is<AiSentenceCitationRequest>(request => request.Answer == "过滤后"),
+            Arg.Any<CancellationToken>());
+        await binder.Received(1).BindAsync(
+            Arg.Is<AiCitationBindRequest>(request => request.Answer == "过滤后[ID:1]"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task agentic模式_用检索账本按编号重建injected交绑定层()
     {
         var binder = Substitute.For<IAiCitationBinder>();

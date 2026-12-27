@@ -41,7 +41,9 @@ internal sealed partial class AiResponseFinalizer(
         // 后续统一走既有 BindAsync（作用域/可见性/Ready/Enabled 由绑定层回库复核），不复制第二套编号逻辑。
         var citations = ResolveCitations(preparation, retrieval);
         // Claim Filter 先于句级归因：低相关句在此被改写/删除，避免无证据句子再拿到自动引用。
+        // Warning 提示在归因与引用绑定之后再追加，避免提示文案本身被句级归因挂上引用。
         var filtered = masked;
+        IReadOnlyList<string> claimWarnings = [];
         var claimFilter = claimFilters.FirstOrDefault();
         if (claimFilter is not null && citations.Count > 0)
         {
@@ -49,10 +51,11 @@ internal sealed partial class AiResponseFinalizer(
             {
                 var result = await claimFilter.FilterAsync(
                     new AiClaimFilterRequest(currentUser.UserId ?? 0, masked, citations), ct);
-                // Warning 档不改写原文，仅追加无证据断言提示；Strict 档结果即最终答案。
-                filtered = result.WarningList.Count == 0
-                    ? result.Answer
-                    : AppendWarningNotice(result.Answer, result.WarningList);
+                filtered = result.Answer;
+                if (result.WarningList.Count > 0)
+                {
+                    claimWarnings = [.. result.WarningList];
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -91,14 +94,14 @@ internal sealed partial class AiResponseFinalizer(
             var cleaned = citations.Count == 0
                 ? BareCitationRegex.Replace(annotated, string.Empty)
                 : annotated;
-            return (cleaned, citations);
+            return (ApplyClaimWarnings(cleaned, claimWarnings), citations);
         }
 
         try
         {
             var bound = await binder.BindAsync(new AiCitationBindRequest(annotated, currentUser.UserId ?? 0, citations),
                 ct);
-            return (bound.Answer, bound.Citations);
+            return (ApplyClaimWarnings(bound.Answer, claimWarnings), bound.Citations);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -107,9 +110,13 @@ internal sealed partial class AiResponseFinalizer(
         catch (Exception ex)
         {
             Log.LogCitationBindFailed(logger, ex, preparation.SessionId);
-            return (annotated, citations);
+            return (ApplyClaimWarnings(annotated, claimWarnings), citations);
         }
     }
+
+    /// <summary>把无证据断言提示追加到定稿答案末尾；无提示时原样返回。</summary>
+    private static string ApplyClaimWarnings(string answer, IReadOnlyList<string> warnings)
+        => warnings.Count == 0 ? answer : AppendWarningNotice(answer, warnings);
 
     /// <summary>
     /// 把无证据断言提示追加到答案末尾（Warning 档专用）：只增提示、不改写正文，
