@@ -36,6 +36,9 @@
     <ProjectReference Include="..\..\modules\Workflow\Api\MudAdmin.Modules.Workflow.Api.csproj" />
     <ProjectReference Include="..\..\modules\Workflow\Core\MudAdmin.Modules.Workflow.Core.csproj" />
     <ProjectReference Include="..\..\modules\DocumentLibrary\Api\MudAdmin.Modules.DocumentLibrary.Api.csproj" />
+    <!-- AI 知识库端到端（Agentic 检索/知识编译/声明过滤）：脚本化模型客户端与模块领域种子 -->
+    <ProjectReference Include="..\..\framework\MudAdmin.Ai\MudAdmin.AI.csproj" />
+    <ProjectReference Include="..\..\modules\AIKnowledge\Core\MudAdmin.Modules.AiKnowledge.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

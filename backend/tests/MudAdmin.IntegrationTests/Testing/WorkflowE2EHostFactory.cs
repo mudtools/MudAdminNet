@@ -30,7 +30,7 @@ namespace MudAdmin.IntegrationTests.Testing;
 /// （会话/防重/锁走真实 Redis 端口，不替身）。仅摘除后台轮询类 HostedService，
 /// 避免测试依赖 MySQL/RabbitMQ/Quartz 存储。
 /// </summary>
-public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
+public class WorkflowE2EHostFactory : WebApplicationFactory<Program>
 {
     /// <summary>客户端标识（仅做请求头与 token claim 的一致性校验，不要求已登记）</summary>
     public const string ClientId = "e5cd7e4891bf95d1d19206ce24a7b32e";
@@ -137,9 +137,14 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
         builder.UseSetting("Mqtt:Enabled", "false");
         builder.UseSetting("Message:Enabled", "false");
         builder.UseSetting("Seeds:AutoSync", "false");
+        // 派生宿主（如 AI 知识库端到端）可在此叠加模块专属配置，无需复制基础设置
+        ConfigureExtraSettings(builder);
 
         builder.ConfigureTestServices(services =>
         {
+            // 派生宿主的服务替换（如脚本化模型客户端）在基础摘除之前完成
+            ConfigureExtraTestServices(services);
+
             services.RemoveAll<IPubSubBus>();
             services.AddSingleton<IPubSubBus, NoopPubSubBus>();
 
@@ -165,6 +170,16 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
         });
+    }
+
+    /// <summary>叠加模块专属应用配置；基类不实现，派生宿主重写。</summary>
+    protected virtual void ConfigureExtraSettings(IWebHostBuilder builder)
+    {
+    }
+
+    /// <summary>叠加模块专属服务替换；基类不实现，派生宿主重写。</summary>
+    protected virtual void ConfigureExtraTestServices(IServiceCollection services)
+    {
     }
 
     /// <summary>为指定登录用户签发 access token 并写入真实 Redis 会话（与登录端点同链路）</summary>
@@ -306,6 +321,7 @@ public sealed class WorkflowE2EHostFactory : WebApplicationFactory<Program>
 
     public override async ValueTask DisposeAsync()
     {
+        GC.SuppressFinalize(this);
         await base.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
