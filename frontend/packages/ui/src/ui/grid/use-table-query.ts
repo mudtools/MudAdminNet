@@ -94,10 +94,20 @@ export function useTableQuery(
     if (!grid) {
       return;
     }
-    const currentPage = grid.getCurrentPage();
-    const rows = grid.getTableData().fullData ?? [];
+    let currentPage = grid.getCurrentPage();
+    let rows = grid.getTableData().fullData ?? [];
+    if (currentPage <= 1 || rows.length > 0) {
+      return;
+    }
+    // 代理响应会把越界页纠正为最后一页，但表格仍是上一次的空数据；
+    // setCurrentPage 只改页码不触发查询，故先按纠正后的页码重新拉取。
+    await query();
+    currentPage = grid.getCurrentPage();
+    rows = grid.getTableData().fullData ?? [];
     if (currentPage > 1 && rows.length === 0) {
+      // 代理未纠正或纠正后的页仍为空：显式退回上一页并重新拉取。
       await grid.setCurrentPage(currentPage - 1);
+      await query();
     }
   }
 

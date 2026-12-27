@@ -96,22 +96,38 @@ describe('useTableSelection', () => {
   });
 });
 
-function createGrid(initialPage: number, rowsOf: (page: number) => Row[]) {
+function createGrid(
+  initialPage: number,
+  options: {
+    pageSize?: number;
+    rowsOf: (page: number) => Row[];
+    /** 服务端总记录数，用于模拟代理响应把越界页纠正为最后一页 */
+    total?: () => number;
+  },
+) {
+  const pageSize = options.pageSize ?? 10;
   let page = initialPage;
-  let rows = rowsOf(page);
+  let rows = options.rowsOf(page);
   const setCurrentPage = vi.fn(async (next: number) => {
+    // vxe 的 setCurrentPage 只设置页码，不触发查询
     page = next;
-    rows = rowsOf(page);
+  });
+  const commitProxy = vi.fn(async (code: string) => {
+    rows = options.rowsOf(page);
+    if (options.total && code === 'query') {
+      const pageCount = Math.max(Math.ceil(options.total() / pageSize), 1);
+      if (page > pageCount) {
+        page = pageCount;
+      }
+    }
   });
   const grid = {
-    commitProxy: vi.fn(async () => {
-      rows = rowsOf(page);
-    }),
+    commitProxy,
     getCurrentPage: () => page,
     getTableData: () => ({ fullData: rows }),
     setCurrentPage,
   };
-  return { grid, setCurrentPage };
+  return { grid, commitProxy, setCurrentPage };
 }
 
 describe('useTableQuery.refreshAfterRemove', () => {
@@ -120,10 +136,14 @@ describe('useTableQuery.refreshAfterRemove', () => {
     resetFields: vi.fn(),
   });
 
-  it('当前页非第一页且查询结果为空时回退上一页', async () => {
-    const { grid, setCurrentPage } = createGrid(3, (page) =>
-      page === 3 ? [] : [row(String(page))],
-    );
+  it('代理响应把越界页纠正为最后一页后重新拉取该页数据', async () => {
+    // 删除前在第 3 页，删除后服务端仅剩两页：代理把页码纠正为 2，
+    // 但表格仍是上一次的空数据，必须按纠正后的页码再查询一次。
+    const { grid, commitProxy, setCurrentPage } = createGrid(3, {
+      pageSize: 10,
+      total: () => 15,
+      rowsOf: (page) => (page === 2 ? [row('2')] : []),
+    });
     const { refreshAfterRemove } = useTableQuery(
       searchFormRef,
       ref(grid) as any,
@@ -131,13 +151,36 @@ describe('useTableQuery.refreshAfterRemove', () => {
 
     await refreshAfterRemove();
 
-    expect(grid.commitProxy).toHaveBeenCalledWith('query', { keyword: 'ab' });
-    expect(setCurrentPage).toHaveBeenCalledWith(2);
+    expect(commitProxy).toHaveBeenCalledWith('query', { keyword: 'ab' });
+    expect(commitProxy).toHaveBeenCalledTimes(2);
+    expect(setCurrentPage).not.toHaveBeenCalled();
     expect(grid.getCurrentPage()).toBe(2);
+    expect(grid.getTableData().fullData).toHaveLength(1);
+  });
+
+  it('代理未纠正且目标页仍为空时显式回退上一页并重新查询', async () => {
+    const { grid, commitProxy, setCurrentPage } = createGrid(2, {
+      pageSize: 10,
+      total: () => 1000,
+      rowsOf: () => [],
+    });
+    const { refreshAfterRemove } = useTableQuery(
+      searchFormRef,
+      ref(grid) as any,
+    );
+
+    await refreshAfterRemove();
+
+    expect(commitProxy).toHaveBeenCalledTimes(3);
+    expect(setCurrentPage).toHaveBeenCalledWith(1);
+    expect(grid.getCurrentPage()).toBe(1);
   });
 
   it('第一页为空时不回退', async () => {
-    const { grid, setCurrentPage } = createGrid(1, () => []);
+    const { grid, commitProxy, setCurrentPage } = createGrid(1, {
+      total: () => 0,
+      rowsOf: () => [],
+    });
     const { refreshAfterRemove } = useTableQuery(
       searchFormRef,
       ref(grid) as any,
@@ -145,11 +188,14 @@ describe('useTableQuery.refreshAfterRemove', () => {
 
     await refreshAfterRemove();
 
+    expect(commitProxy).toHaveBeenCalledTimes(1);
     expect(setCurrentPage).not.toHaveBeenCalled();
   });
 
   it('当前页仍有数据时不回退', async () => {
-    const { grid, setCurrentPage } = createGrid(2, () => [row('2')]);
+    const { grid, commitProxy, setCurrentPage } = createGrid(2, {
+      rowsOf: () => [row('2')],
+    });
     const { refreshAfterRemove } = useTableQuery(
       searchFormRef,
       ref(grid) as any,
@@ -157,6 +203,7 @@ describe('useTableQuery.refreshAfterRemove', () => {
 
     await refreshAfterRemove();
 
+    expect(commitProxy).toHaveBeenCalledTimes(1);
     expect(setCurrentPage).not.toHaveBeenCalled();
   });
 });
