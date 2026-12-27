@@ -46,58 +46,26 @@ vi.mock('@/components', async () => {
   };
 });
 
-vi.mock('@/components/vxe-table', async () => ({
-  addSortParams: (params: Record<string, any>, sorts?: any[]) => {
-    if (sorts?.length) {
-      params.orderByColumn = sorts.map((s) => s.field).join(',');
-      params.isAsc = sorts.map((s) => s.order).join(',');
-    }
-  },
-  resolveQueryFormValues: async (_ref: unknown, raw?: unknown) => {
-    if (raw && typeof raw === 'object' && !(raw instanceof Event)) {
-      return { ...(raw as Record<string, any>) };
-    }
-    return { ...search.values };
-  },
-  useTableQuery: (
-    searchFormRef: any,
-    tableRef: any,
-    onCompleted?: () => void,
-  ) => ({
-    query: async (params: Record<string, any> = {}) => {
-      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
-      await tableRef.value?.commitProxy('query', {
-        ...formValues,
-        ...params,
-      });
-      onCompleted?.();
-    },
-    refreshAfterRemove: async () => {
-      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
-      await tableRef.value?.commitProxy('query', { ...formValues });
-      onCompleted?.();
-      const grid = tableRef.value;
-      if (!grid) {
-        return;
-      }
-      const currentPage = grid.getCurrentPage();
-      const rows = grid.getTableData().fullData ?? [];
-      if (currentPage > 1 && rows.length === 0) {
-        await grid.setCurrentPage(currentPage - 1);
+vi.mock('@/components/vxe-table', async () => {
+  // 复用真实查询钩子，避免页面测试与共享实现漂移
+  const { useTableQuery } = await import('@mud/ui/grid/use-table-query');
+  return {
+    addSortParams: (params: Record<string, any>, sorts?: any[]) => {
+      if (sorts?.length) {
+        params.orderByColumn = sorts.map((s) => s.field).join(',');
+        params.isAsc = sorts.map((s) => s.order).join(',');
       }
     },
-    reload: async (params: Record<string, any> = {}) => {
-      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
-      await tableRef.value?.commitProxy('reload', {
-        ...formValues,
-        ...params,
-      });
-      onCompleted?.();
+    resolveQueryFormValues: async (_ref: unknown, raw?: unknown) => {
+      if (raw && typeof raw === 'object' && !(raw instanceof Event)) {
+        return { ...(raw as Record<string, any>) };
+      }
+      return { ...search.values };
     },
-    reset: vi.fn(),
-  }),
-  withDefaultVxeGridOptions: (options: unknown) => options,
-}));
+    useTableQuery,
+    withDefaultVxeGridOptions: (options: unknown) => options,
+  };
+});
 
 vi.mock('vxe-table', async () => {
   const { defineComponent, h, onMounted, ref } = await import('vue');
@@ -121,16 +89,18 @@ vi.mock('vxe-table', async () => {
         rows.value = result?.rows ?? [];
       }
 
-      function commitProxy(code: string, params: Record<string, any> = {}) {
-        if (code === 'reload') {
-          page.currentPage = 1;
-        }
-        return load(params);
-      }
+      const commitProxy = vi.fn(
+        (code: string, params: Record<string, any> = {}) => {
+          if (code === 'reload') {
+            page.currentPage = 1;
+          }
+          return load(params);
+        },
+      );
 
       const setCurrentPage = vi.fn(async (next: number) => {
+        // vxe 的 setCurrentPage 只设置页码，不触发查询
         page.currentPage = next;
-        await load({});
       });
 
       expose({
@@ -427,6 +397,8 @@ describe('登录日志页面交互', () => {
     expect((grid.vm as any).getCheckboxRecords()).toEqual([]);
     expect((grid.vm as any).setCurrentPage).toHaveBeenCalledWith(1);
     expect((grid.vm as any).getCurrentPage()).toBe(1);
+    // 空页回退依赖重新查询：确认页 -> 重查仍空 -> 回退后再查一次
+    expect((grid.vm as any).commitProxy).toHaveBeenCalledTimes(3);
   });
 
   it('清空全部日志时传出范围警示并清理选中', async () => {

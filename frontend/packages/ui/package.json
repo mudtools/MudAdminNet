@@ -88,6 +88,10 @@
       "types": "./src/ui/grid/use-table-selection.ts",
       "default": "./src/ui/grid/use-table-selection.ts"
     },
+    "./grid/use-table-query": {
+      "types": "./src/ui/grid/use-table-query.ts",
+      "default": "./src/ui/grid/use-table-query.ts"
+    },
     "./grid/bootstrap": {
       "types": "./src/ui/grid/bootstrap.d.ts",
       "default": "./src/ui/grid/bootstrap.ts"
