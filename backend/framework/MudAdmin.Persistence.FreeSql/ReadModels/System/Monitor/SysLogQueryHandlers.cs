@@ -107,11 +107,12 @@ public sealed class GetSysLoginInfoPageQueryHandler(ReadOnlyDatabase db)
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
 
-        select = select.OrderByDescending(a => a.InfoId);
+        // 用户排序优先，默认 info_id 降序仅作末位 tiebreaker（FreeSql 首个 OrderBy 为主排序）
         foreach (var order in OrderByMapper.Map<SysLoginInfo>(pageRequest))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
+        select = select.OrderByDescending(a => a.InfoId);
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(a => new SysLoginInfoVo

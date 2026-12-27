@@ -81,13 +81,13 @@ public sealed class SysLoginInfoController(IMediator mediator, IExcelExporter ex
         return R.Ok();
     }
 
-    /// <summary>清除指定账号的登录失败锁定（GET /monitor/loginInfo/unlock/{userName}）</summary>
-    [OperLog("登录日志", BusinessType.Force, Action = "解锁账户", Target = "登录账号", TargetRouteKey = "userName")]
-    [HttpGet("unlock/{userName}")]
+    /// <summary>清除指定账号的登录失败锁定（POST /monitor/loginInfo/unlock）</summary>
+    [OperLog("登录日志", BusinessType.Force, Action = "解锁账户", Target = "登录账号")]
+    [HttpPost("unlock")]
     [RequirePermission("monitor:logininfo:unlock")]
-    public async Task<R<object?>> Unlock([FromRoute] string userName, CancellationToken ct)
+    public async Task<R<object?>> Unlock([FromBody] UnlockLoginAccountBody body, CancellationToken ct)
     {
-        await mediator.Send(new UnlockLoginAccountCommand(userName), ct);
+        await mediator.Send(new UnlockLoginAccountCommand(body.UserName ?? string.Empty), ct);
         return R.Ok();
     }
 }

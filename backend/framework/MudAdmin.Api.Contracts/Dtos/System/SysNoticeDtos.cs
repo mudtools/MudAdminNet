@@ -276,3 +276,10 @@ public class SysLoginInfoBo
     /// <summary>登录状态</summary>
     public string? Status { get; set; }
 }
+
+/// <summary>账号解锁请求体</summary>
+public class UnlockLoginAccountBody
+{
+    /// <summary>解锁账号</summary>
+    public string? UserName { get; set; }
+}

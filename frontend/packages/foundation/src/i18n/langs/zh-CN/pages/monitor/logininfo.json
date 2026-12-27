@@ -5,6 +5,10 @@
   "status": "登录状态",
   "account": "用户账号",
   "platform": "登录平台",
+  "platformAdmin": "管理端",
+  "platformBiz": "业务工作台",
+  "platformApp": "移动端",
+  "deviceType": "设备类型",
   "ipaddr": "IP地址",
   "ipLocation": "IP地点",
   "browser": "浏览器",
@@ -14,8 +18,9 @@
   "date": "日期",
   "loginTime": "登录时间",
   "loginDate": "登录日期",
-  "accountInfo": "账号信息",
-  "accountDetail": "账号: {detail}",
   "loginMessage": "登录信息",
-  "device": "登录设备"
+  "device": "登录设备",
+  "unlockConfirm": "确认解除账号「{userName}」的密码错误锁定吗？",
+  "unlockHint": "请勾选一条登录失败的记录",
+  "clearWarning": "清空全部登录日志（不受筛选影响）后将无法恢复，请谨慎操作！"
 }

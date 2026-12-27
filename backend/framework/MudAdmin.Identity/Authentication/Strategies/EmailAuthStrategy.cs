@@ -35,18 +35,20 @@ public sealed partial class EmailAuthStrategy(
 
         try
         {
-            var loginVo = await AuthenticateAsync(body, clientId, email, emailCode, ct);
-            await TryPublishLoginEventAsync(email, clientId, body.DeviceType, "0", "登录成功");
+            var (loginVo, userName) = await AuthenticateAsync(body, clientId, email, emailCode, ct);
+            // 成功日志用户名取装配结果（邮箱只是登录标识，不是账号）
+            await TryPublishLoginEventAsync(userName, clientId, body.DeviceType, "0", "登录成功");
             return loginVo;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // 失败时账号尚不可知：保留提交标识作为定位线索
             await TryPublishLoginEventAsync(email, clientId, body.DeviceType, "1", ex.Message);
             throw;
         }
     }
 
-    private async Task<LoginVo> AuthenticateAsync(LoginBody body, string clientId, string? email, string? emailCode, CancellationToken ct)
+    private async Task<(LoginVo Vo, string? UserName)> AuthenticateAsync(LoginBody body, string clientId, string? email, string? emailCode, CancellationToken ct)
     {
         // 1) 参数校验（源 @NotBlank + 邮箱格式）
         if (string.IsNullOrWhiteSpace(email) || !ValidationPatterns.Email().IsMatch(email))
@@ -76,7 +78,7 @@ public sealed partial class EmailAuthStrategy(
         var loginUser = await loginUserBuilder.BuildAsync(user, clientId, body.DeviceType ?? options.Value.DefaultDeviceType, ct)
                         ?? throw new UserException("用户信息装配失败");
         await LoginRecordWriter.RecordAsync(loginUsers, user, clientInfo.Ip, logger, ct);
-        return await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct);
+        return (await tokenIssuer.IssueAsync(loginUser, clientId, body.DeviceId, body.ClientVersion, ct), loginUser.Username);
     }
 
     private async Task ValidateEmailCodeAsync(string email, string emailCode, CancellationToken ct)

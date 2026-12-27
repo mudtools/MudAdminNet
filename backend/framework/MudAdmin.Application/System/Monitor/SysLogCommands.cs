@@ -2,6 +2,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.System;
 
@@ -70,13 +71,21 @@ public sealed class CleanSysLoginInfoCommandHandler(ISysLogRepository repository
     }
 }
 
-/// <summary>账号解锁 Handler（清空 pwd_err_cnt:{userName}）</summary>
+/// <summary>账号解锁 Handler（同时清理锁定键与失败计数键）</summary>
 public sealed class UnlockLoginAccountCommandHandler(ICacheStore cache)
     : ICommandHandler<UnlockLoginAccountCommand, object?>
 {
     public async ValueTask<object?> Handle(UnlockLoginAccountCommand command, CancellationToken cancellationToken)
     {
-        await cache.RemoveAsync(CacheConstants.PwdErrCntKey + command.UserName, cancellationToken);
+        var userName = command.UserName?.Trim();
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            throw new ServiceException("账号不能为空");
+        }
+
+        // 登录拦截以锁定键为准，先清锁定键再清计数键，保证解锁后立即可登录
+        await cache.RemoveAsync(CacheConstants.PwdErrLockKey + userName, cancellationToken);
+        await cache.RemoveAsync(CacheConstants.PwdErrCntKey + userName, cancellationToken);
         return null;
     }
 }

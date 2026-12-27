@@ -11,6 +11,8 @@ import { isFunction } from 'lodash-es';
 export interface ConfirmModalProps extends Omit<ModalFuncProps, 'visible'> {
   confirmText?: string;
   placeholder?: string;
+  /** 确认弹窗内的警示文案，缺省沿用通用删除提示 */
+  warningText?: string;
   onValidated?: () => Promise<void>;
 }
 
@@ -50,7 +52,9 @@ export function confirmDeleteModal(props: ConfirmModalProps) {
             return () => (
               <div class="flex flex-col gap-[8px]">
                 <Alert
-                  title={'确认删除后将无法恢复，请谨慎操作！'}
+                  title={
+                    props.warningText || '确认删除后将无法恢复，请谨慎操作！'
+                  }
                   type="error"
                 />
                 <Form layout="vertical" model={formValue} ref={formInstance}>

@@ -5,6 +5,10 @@
   "status": "Login Status",
   "account": "User Account",
   "platform": "Login Platform",
+  "platformAdmin": "Admin",
+  "platformBiz": "Business Workbench",
+  "platformApp": "Mobile App",
+  "deviceType": "Device Type",
   "ipaddr": "IP Address",
   "ipLocation": "IP Location",
   "browser": "Browser",
@@ -14,8 +18,9 @@
   "date": "Date",
   "loginTime": "Login Time",
   "loginDate": "Login Date",
-  "accountInfo": "Account Info",
-  "accountDetail": "Account: {detail}",
   "loginMessage": "Login Message",
-  "device": "Login Device"
+  "device": "Login Device",
+  "unlockConfirm": "Unlock the password error lock for account \"{userName}\"?",
+  "unlockHint": "Select a failed login record",
+  "clearWarning": "Clearing all login logs (regardless of filters) cannot be undone. Proceed with caution!"
 }

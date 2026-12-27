@@ -9,4 +9,5 @@ export interface LoginLog {
   msg: string;
   loginTime: string;
   clientKey: string;
+  deviceType: string;
 }

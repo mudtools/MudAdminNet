@@ -46,9 +46,7 @@ export function loginInfoRemove(infoIds: IDS) {
  * @returns void
  */
 export function userUnlock(username: string) {
-  return runtime.http.get<void>(`${Api.userUnlock}/${username}`, {
-    successMessageMode: 'message',
-  });
+  return runtime.http.postWithMsg<void>(Api.userUnlock, { userName: username });
 }
 
 /**

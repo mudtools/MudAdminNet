@@ -26,7 +26,7 @@ namespace MudAdmin.UnitTests.Identity.Authentication;
 /// <summary>
 /// 登录策略日志事件测试（docs/需求说明-01-系统基础设施.md Sqlite 临时库 + 内存缓存 + 真实 TokenService）：
 /// 五策略成功/失败各恰好发布一条 LoginInfoEvent（验证码失败只在外层 catch 发布一次，标识用提交值），
-/// Social/Xcx 成功日志用户名取装配结果、失败 Msg 携带平台名，事件时间取注入时钟，
+/// 成功日志用户名统一取装配结果（短信/邮箱/社交/小程序均记真实账号，失败保留提交标识），事件时间取注入时钟，
 /// 日志发布异常不影响登录结果。
 /// </summary>
 [Collection(SnowflakeIdTestSuite.Name)]
@@ -149,13 +149,14 @@ public sealed class AuthStrategyLoginInfoTests
     }
 
     [Fact]
-    public async Task 邮箱登录成功应只发布一条成功日志()
+    public async Task 邮箱登录成功应只发布一条成功日志且记真实用户名()
     {
         await _cache.SetAsync(CacheConstants.CaptchaCodeKey + "t@example.com", "1234", TimeSpan.FromMinutes(5));
 
         await Email().LoginAsync(new LoginBody { Email = "t@example.com", EmailCode = "1234" });
 
-        await AssertSingleEventAsync("t@example.com", "0", "登录成功");
+        // 提交标识与账号不同时仍记真实用户名（FR-5.9）
+        await AssertSingleEventAsync("tester", "0", "登录成功");
     }
 
     [Fact]
@@ -170,13 +171,14 @@ public sealed class AuthStrategyLoginInfoTests
     }
 
     [Fact]
-    public async Task 短信登录成功应只发布一条成功日志()
+    public async Task 短信登录成功应只发布一条成功日志且记真实用户名()
     {
         await _cache.SetAsync(CacheConstants.CaptchaCodeKey + "13800138000", "1234", TimeSpan.FromMinutes(5));
 
         await Sms().LoginAsync(new LoginBody { PhoneNumber = "13800138000", SmsCode = "1234" });
 
-        await AssertSingleEventAsync("13800138000", "0", "登录成功");
+        // 提交标识与账号不同时仍记真实用户名（FR-5.9）
+        await AssertSingleEventAsync("tester", "0", "登录成功");
     }
 
     [Fact]

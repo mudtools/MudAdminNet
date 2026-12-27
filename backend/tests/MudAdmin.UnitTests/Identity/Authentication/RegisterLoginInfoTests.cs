@@ -33,13 +33,14 @@ public class RegisterLoginInfoTests
     private readonly MemoryCacheStore _cache = new();
     private readonly IClientInfo _clientInfo = Substitute.For<IClientInfo>();
 
-    private RegisterCommandHandler Handler(bool captchaEnabled = false, ClientPolicy? policy = null)
+    private RegisterCommandHandler Handler(bool captchaEnabled = false, ClientPolicy? policy = null, string? clientId = null)
     {
         _verifier.Hash(Arg.Any<string>()).Returns("hash");
-        _clientInfo.ClientId.Returns("mud-admin-2026");
+        var resolvedClientId = clientId ?? "mud-admin-2026";
+        _clientInfo.ClientId.Returns(resolvedClientId);
         var policies = Substitute.For<IClientPolicyReader>();
-        policies.GetAsync("mud-admin-2026", Arg.Any<CancellationToken>())
-            .Returns(policy ?? new ClientPolicy("mud-admin-2026", true, ["/**"], []));
+        policies.GetAsync(resolvedClientId, Arg.Any<CancellationToken>())
+            .Returns(policy ?? new ClientPolicy(resolvedClientId, true, ["/**"], []));
         return new RegisterCommandHandler(_users, _configs, _verifier, _cache, _mediator, _clientInfo, policies,
             Options.Create(new AuthOptions { CaptchaEnabled = captchaEnabled }),
             NullLogger<RegisterCommandHandler>.Instance, TimeProvider.System);
@@ -88,23 +89,43 @@ public class RegisterLoginInfoTests
         => new() { Username = "newuser", Password = "p@ss123", UserType = "sys_user", Code = code, Uuid = uuid };
 
     [Fact]
-    public async Task 注册成功应只发布一条注册日志()
+    public async Task 注册成功应只发布一条成功日志()
     {
         await Handler().Handle(new RegisterCommand(Body()), CancellationToken.None);
 
         await _mediator.Received(1).Publish(
-            Arg.Is<LoginInfoEvent>(e => e.UserName == "newuser" && e.Status == "3" && e.Msg == "注册成功"),
+            Arg.Is<LoginInfoEvent>(e => e.UserName == "newuser" && e.Status == "0" && e.Msg == "注册成功"
+                                        && e.ClientKey == "mud-admin-2026" && e.DeviceType == "pc"),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 注册验证码失败应只发布一条失败日志()
+    public async Task 注册日志来源应取已校验客户端策略而非默认配置()
     {
-        await Assert.ThrowsAsync<CaptchaException>(async () =>
-            await Handler(captchaEnabled: true).Handle(new RegisterCommand(Body("1", "u")), CancellationToken.None));
+        var policy = new ClientPolicy("mud-biz-2026", true, ["/**"], []) { DeviceType = "app" };
+
+        await Handler(policy: policy, clientId: "mud-biz-2026")
+            .Handle(new RegisterCommand(Body()), CancellationToken.None);
 
         await _mediator.Received(1).Publish(
-            Arg.Is<LoginInfoEvent>(e => e.UserName == "newuser" && e.Status == "1" && e.Msg == "验证码已失效"),
+            Arg.Is<LoginInfoEvent>(e => e.Status == "0" && e.ClientKey == "mud-biz-2026"
+                                        && e.DeviceType == "app"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 注册验证码失败应只发布一条失败日志且来源取策略()
+    {
+        var policy = new ClientPolicy("mud-app-2026", true, ["/**"], []) { DeviceType = "app" };
+
+        await Assert.ThrowsAsync<CaptchaException>(async () =>
+            await Handler(captchaEnabled: true, policy: policy, clientId: "mud-app-2026")
+                .Handle(new RegisterCommand(Body("1", "u")), CancellationToken.None));
+
+        await _mediator.Received(1).Publish(
+            Arg.Is<LoginInfoEvent>(e => e.UserName == "newuser" && e.Status == "1"
+                                        && e.Msg == "验证码已失效" && e.ClientKey == "mud-app-2026"
+                                        && e.DeviceType == "app"),
             Arg.Any<CancellationToken>());
         await _users.DidNotReceive().AddAsync(Arg.Any<SysUser>(), Arg.Any<CancellationToken>());
     }

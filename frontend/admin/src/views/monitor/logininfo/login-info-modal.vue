@@ -10,6 +10,8 @@ import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
 
+import { resolveLoginPlatformLabel } from './data';
+
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
@@ -33,16 +35,11 @@ const items = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   const data = loginInfo.value;
-  /**
-   *  Windows 10 or Windows Server 2016 太长了 分割一下 详情依旧能看到详细的
-   */
-  let os = data.os;
-  if (os) {
-    const split = os.split(' or ');
-    if (split.length === 2) {
-      os = split[0]!;
-    }
-  }
+  const platformLabel = resolveLoginPlatformLabel(data.clientKey, t);
+  const platformContent =
+    data.clientKey && platformLabel !== data.clientKey
+      ? `${platformLabel}（${data.clientKey}）`
+      : platformLabel;
   return [
     {
       label: t('pages.monitor.logininfo.status'),
@@ -50,13 +47,25 @@ const items = computed<DescriptionsProps['items']>(() => {
     },
     {
       label: t('pages.monitor.logininfo.platform'),
-      content: data.clientKey?.toLowerCase(),
+      content: platformContent,
     },
     {
-      label: t('pages.monitor.logininfo.accountInfo'),
-      content: t('pages.monitor.logininfo.accountDetail', {
-        detail: `${data.userName} / ${data.ipaddr} / ${data.loginLocation}`,
-      }),
+      label: t('pages.monitor.logininfo.deviceType'),
+      content: data.deviceType
+        ? renderDict(data.deviceType, DictEnum.SYS_DEVICE_TYPE)
+        : '-',
+    },
+    {
+      label: t('pages.monitor.logininfo.account'),
+      content: data.userName || '-',
+    },
+    {
+      label: t('pages.monitor.logininfo.ipaddr'),
+      content: data.ipaddr || '-',
+    },
+    {
+      label: t('pages.monitor.logininfo.ipLocation'),
+      content: data.loginLocation || '-',
     },
     {
       label: t('pages.monitor.logininfo.loginTime'),
@@ -68,6 +77,7 @@ const items = computed<DescriptionsProps['items']>(() => {
         <span
           class={{
             'font-semibold': true,
+            // 注册成功日志已归一为 0，非 0 统一按失败标红
             'text-red-500': data.status !== '0',
           }}
         >
@@ -80,7 +90,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: (
         <div class="flex items-center gap-[6px]">
           {renderOsIcon(data.os, 'shrink-0')}
-          {os}
+          {data.os || '-'}
         </div>
       ),
     },
@@ -89,7 +99,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       content: (
         <div class="flex items-center gap-[6px]">
           {renderBrowserIcon(data.browser, 'shrink-0')}
-          {data.browser}
+          {data.browser || '-'}
         </div>
       ),
     },

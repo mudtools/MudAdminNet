@@ -1064,6 +1064,15 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/pipelines": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/references": {
       "parameters": [
         "path:id"
@@ -2125,15 +2134,6 @@
         "query:keyword",
         "query:params[beginTime]",
         "query:params[endTime]"
-      ],
-      "requestBodies": [],
-      "responses": [
-        "200"
-      ]
-    },
-    "GET /monitor/loginInfo/unlock/{userName}": {
-      "parameters": [
-        "path:userName"
       ],
       "requestBodies": [],
       "responses": [
@@ -4443,6 +4443,19 @@
         "200"
       ]
     },
+    "POST /ai/knowledge/{id}/pipelines": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/knowledge/{id}/preview/export": {
       "parameters": [
         "path:id"
@@ -5277,6 +5290,17 @@
         "query:params[endTime]"
       ],
       "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /monitor/loginInfo/unlock": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
       "responses": [
         "200"
       ]
@@ -6574,6 +6598,20 @@
         "200"
       ]
     },
+    "PUT /ai/knowledge/{id}/documents/{documentId}/manual-boundaries": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/knowledge/{id}/documents/{documentId}/proofread/pages/{page}": {
       "parameters": [
         "path:documentId",
@@ -6605,6 +6643,19 @@
       ]
     },
     "PUT /ai/knowledge/{id}/grants": {
+      "parameters": [
+        "path:id"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "PUT /ai/knowledge/{id}/pipeline-binding": {
       "parameters": [
         "path:id"
       ],
@@ -7977,6 +8028,30 @@
       "updateTime": "any",
       "agents": "array<$ref:AiKnowledgeCatalogAgentVo>"
     },
+    "AiKnowledgeChunkPipelineBo": {
+      "name": "string",
+      "kind": "string",
+      "chunkingPreset": "string?",
+      "chunkTargetChars": "union(integer|string)?",
+      "chunkOverlapChars": "union(integer|string)?",
+      "chunkOverlapPercent": "union(integer|string)?",
+      "parentChild": "boolean?",
+      "tableRowsPerChunk": "union(integer|string)?",
+      "dslJson": "string?"
+    },
+    "AiKnowledgeChunkPipelineVo": {
+      "id": "any",
+      "knowledgeId": "any",
+      "name": "string",
+      "kind": "string",
+      "pipelineVersion": "union(integer|string)",
+      "pipelineHash": "string",
+      "enabled": "boolean",
+      "templateSnapshotJson": "string?",
+      "dslJson": "string?",
+      "createTime": "any",
+      "updateTime": "any"
+    },
     "AiKnowledgeChunkVo": {
       "id": "any",
       "documentId": "any",
@@ -7993,7 +8068,9 @@
       "hasVector": "boolean",
       "vectorTargetId": "any",
       "semanticSource": "string?",
-      "semanticDescription": "string?"
+      "semanticDescription": "string?",
+      "sourceKind": "string",
+      "pipelineVersionId": "any"
     },
     "AiKnowledgeCompileArtifactCounts": {
       "structureNodes": "union(integer|string)",
@@ -8074,6 +8151,8 @@
       "ocrFailureKind": "string?",
       "ocrMode": "string",
       "parseProfile": "string",
+      "requestedParseProfile": "string",
+      "degradedReasons": "string?",
       "attachIndexEnabled": "boolean",
       "indexStage": "union(integer|string)",
       "indexProgress": "union(integer|string)",
@@ -8119,6 +8198,9 @@
       "defaultTopK": "union(integer|string)",
       "defaultThreshold": "union(number|string)",
       "maxPreviewTargets": "union(integer|string)"
+    },
+    "AiKnowledgeManualBoundariesBo": {
+      "boundariesJson": "string?"
     },
     "AiKnowledgeOcrProofreadItemVo": {
       "itemType": "string",
@@ -8202,6 +8284,8 @@
       "unreadablePages": "string?",
       "ocrFailureKind": "string?",
       "ocrMode": "string",
+      "requestedParseProfile": "string",
+      "parseProfile": "string",
       "ocrAverageConfidence": "union(number|string)?",
       "lowConfidenceLines": "union(integer|string)",
       "degradedReasons": "string?",
@@ -8244,7 +8328,19 @@
       "agenticMaxRounds": "union(integer|string)",
       "claimFilterEnabled": "boolean",
       "lastFullRebuildAt": "any",
-      "restartRequired": "boolean"
+      "restartRequired": "boolean",
+      "vectorDimension": "union(integer|string)",
+      "vectorIndexType": "string",
+      "hnswSkippedReason": "string?",
+      "visibleChunks": "any",
+      "builtInScaleWarningChunks": "union(integer|string)",
+      "vectorScaleAdvice": "string?",
+      "keywordSearchCount": "any",
+      "keywordLikeFallbackCount": "any",
+      "keywordFallbackRate": "union(number|string)",
+      "tokenizerFallbackCount": "any",
+      "embeddingDegradedBlocks": "any",
+      "chunkingFallbackCount": "any"
     },
     "AiKnowledgeOpsSummaryVo": {
       "total": "union(integer|string)",
@@ -8258,6 +8354,10 @@
       "vectorSynced": "union(integer|string)",
       "vectorFailed": "union(integer|string)",
       "deadLettered": "union(integer|string)"
+    },
+    "AiKnowledgePipelineBindingBo": {
+      "version": "union(integer|string)",
+      "pipelineVersionId": "any"
     },
     "AiKnowledgePreviewBo": {
       "knowledgeIds": "array<any>",
@@ -8292,7 +8392,15 @@
       "top": "union(number|string)?",
       "left": "union(number|string)?",
       "highlightRanges": "array<$ref:AiHighlightRange>?",
-      "similarityBreakdown": "oneOf($ref:AiKnowledgeSimilarityBreakdown|null)"
+      "similarityBreakdown": "oneOf($ref:AiKnowledgeSimilarityBreakdown|null)",
+      "media": "array<$ref:AiKnowledgePreviewMedia>?"
+    },
+    "AiKnowledgePreviewMedia": {
+      "sourceOssId": "any",
+      "page": "union(integer|string)",
+      "startPosition": "union(integer|string)",
+      "endPosition": "union(integer|string)",
+      "thumbnailOssId": "any"
     },
     "AiKnowledgePreviewStage": {
       "stage": "string",
@@ -8316,7 +8424,10 @@
       "stages": "array<$ref:AiKnowledgePreviewStage>",
       "coarseTopK": "union(integer|string)?",
       "knnSecondPassIds": "union(integer|string)?",
-      "termSimilarities": "object?"
+      "termSimilarities": "object?",
+      "vectorProvider": "string?",
+      "vectorIndexType": "string?",
+      "hnswSkippedReason": "string?"
     },
     "AiKnowledgePreviewVo": {
       "items": "array<$ref:AiKnowledgePreviewItem>",
@@ -8422,6 +8533,7 @@
       "chunkOverlapChars": "union(integer|string)?",
       "metadataSchemaJson": "string?",
       "chunkingPreset": "string?",
+      "chunkingEffectiveSource": "string",
       "chunkOverlapPercent": "union(integer|string)?",
       "autoQuestions": "boolean?",
       "defaultOcrMode": "string",
@@ -8436,6 +8548,10 @@
       "claimFilterEnabled": "boolean?",
       "graphEnabled": "boolean?",
       "ontologyEnabled": "boolean?",
+      "activePipelineVersionId": "any",
+      "activePipelineName": "string?",
+      "activePipelineKind": "string",
+      "activePipelineHash": "string",
       "version": "union(integer|string)?",
       "createTime": "any",
       "updateTime": "any"
@@ -8461,6 +8577,10 @@
       "canRead": "boolean",
       "canEditDocuments": "boolean",
       "canManage": "boolean",
+      "activePipelineVersionId": "any",
+      "activePipelineName": "string?",
+      "activePipelineKind": "string",
+      "activePipelineHash": "string",
       "version": "union(integer|string)?"
     },
     "AiMemoryBatchDeleteRequest": {
@@ -10915,6 +11035,12 @@
       "data": "oneOf($ref:AiKnowledgeCatalogDetailVo|null)",
       "errorCode": "string?"
     },
+    "ROfAiKnowledgeChunkPipelineVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeChunkPipelineVo|null)",
+      "errorCode": "string?"
+    },
     "ROfAiKnowledgeCompileEnqueueResult": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -11471,6 +11597,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiExecutionEventRow>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiKnowledgeChunkPipelineVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiKnowledgeChunkPipelineVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiKnowledgeEmbeddingModelOption": {
@@ -12845,6 +12977,9 @@
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",
       "dimension": "union(integer|string)?",
+      "tokenizerAssetId": "string?",
+      "maxTokens": "union(integer|string)?",
+      "batchSize": "union(integer|string)?",
       "reasoningEffort": "string?",
       "reasoningOutput": "string?",
       "status": "string?",
@@ -12876,6 +13011,9 @@
       "topP": "union(number|string)?",
       "maxOutputTokens": "union(integer|string)?",
       "dimension": "union(integer|string)?",
+      "tokenizerAssetId": "string?",
+      "maxTokens": "union(integer|string)?",
+      "batchSize": "union(integer|string)?",
       "reasoningEffort": "string?",
       "reasoningOutput": "string?",
       "status": "string?",
@@ -13702,6 +13840,9 @@
     },
     "UnPublishFlowDefinitionBo": {
       "expectedRevision": "string?"
+    },
+    "UnlockLoginAccountBody": {
+      "userName": "string?"
     },
     "UserInfoVo": {
       "user": "any",

@@ -104,12 +104,12 @@ public sealed partial class RegisterCommandHandler(
 
             await userRepository.AddAsync(user, cancellationToken);
 
-            await TryPublishLoginEventAsync(username, "3", "注册成功");
+            await TryPublishLoginEventAsync(username, policy.ClientId, policy.DeviceType, "0", "注册成功");
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await TryPublishLoginEventAsync(username, "1", ex.Message);
+            await TryPublishLoginEventAsync(username, policy.ClientId, policy.DeviceType, "1", ex.Message);
             throw;
         }
     }
@@ -145,15 +145,16 @@ public sealed partial class RegisterCommandHandler(
         }
     }
 
-    /// <summary>发布登录日志事件（失败不影响主流程）</summary>
-    private async Task TryPublishLoginEventAsync(string username, string status, string message)
+    /// <summary>发布登录日志事件（失败不影响主流程；来源取已校验的客户端策略）</summary>
+    private async Task TryPublishLoginEventAsync(string username, string clientId, string deviceType, string status,
+        string message)
     {
         try
         {
             await mediator.Publish(new LoginInfoEvent(
                 username,
-                options.Value.DefaultClientId,
-                options.Value.DefaultDeviceType,
+                clientId,
+                deviceType,
                 clientInfo.Ip,
                 null,
                 clientInfo.Browser,
