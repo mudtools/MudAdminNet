@@ -18,7 +18,10 @@ import type { AiApi } from './client.js';
 
 import { computed, reactive, ref } from 'vue';
 
-import { AI_RETRIEVAL_TOOL_DISPLAY_NAMES } from '@mud/contracts/ai';
+import {
+  AI_RETRIEVAL_TOOL_DISPLAY_NAMES,
+  AI_RETRIEVAL_TOOL_PHASE_TEXTS,
+} from '@mud/contracts/ai';
 import { UNAUTHORIZED_CODE } from '@mud/foundation';
 
 import { postSseStream, SseStreamError } from '../sse/index.js';
@@ -114,10 +117,14 @@ function resolvePushErrorCode(code?: null | string): string {
   }
 }
 
-/** 检索工具展示名集合：阶段帧只带展示名（不带工具名），据此识别 Agentic 检索轮次。 */
+/**
+ * 检索工具展示名集合：多数阶段帧只带展示名（不带工具名），据此识别 Agentic 检索轮次。
+ * 导航类工具按 FR-13.1 直接下发固定阶段文案（无「」包裹），需并入第二阶段文案集合。
+ */
 const retrievalToolDisplayNames = new Set<string>(
   AI_RETRIEVAL_TOOL_DISPLAY_NAMES,
 );
+const retrievalToolPhaseTexts = new Set<string>(AI_RETRIEVAL_TOOL_PHASE_TEXTS);
 
 /** 从 tool_call 阶段文案中取「」内的工具展示名；无包裹时回退原文。 */
 function resolveToolDisplayName(phaseText: string) {
@@ -125,7 +132,10 @@ function resolveToolDisplayName(phaseText: string) {
 }
 
 function isRetrievalToolCall(text: string) {
-  return retrievalToolDisplayNames.has(resolveToolDisplayName(text));
+  return (
+    retrievalToolDisplayNames.has(resolveToolDisplayName(text)) ||
+    retrievalToolPhaseTexts.has(text)
+  );
 }
 
 /**

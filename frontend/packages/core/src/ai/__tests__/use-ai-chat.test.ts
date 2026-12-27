@@ -596,6 +596,68 @@ describe('useAiChat', () => {
     expect(chat.notice.value).toBe('检索中（第 2 轮）');
   });
 
+  it('导航类固定阶段文案应计入检索轮次', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在浏览文档目录',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_result',
+        phaseText: '结构导航完成（90ms）',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在遍历知识图谱',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_result',
+        phaseText: '图谱遍历完成（110ms）',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'tool_call',
+        phaseText: '正在检索知识本体',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('多跳问题');
+
+    // FR-13.1 规定的导航阶段文案不带「展示名」，同样必须被识别为检索轮次
+    expect(chat.phases.value).toEqual([
+      '正在浏览文档目录',
+      '检索中（第 1 轮）',
+      '结构导航完成（90ms）',
+      '正在遍历知识图谱',
+      '检索中（第 2 轮）',
+      '图谱遍历完成（110ms）',
+      '正在检索知识本体',
+      '检索中（第 3 轮）',
+    ]);
+    expect(chat.notice.value).toBe('检索中（第 3 轮）');
+  });
+
   it('非检索工具调用不计入检索轮次', async () => {
     mocks.stream.mockImplementation(async (options: unknown) => {
       emit(options, {

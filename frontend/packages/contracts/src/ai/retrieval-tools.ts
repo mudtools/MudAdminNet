@@ -43,7 +43,7 @@ export const AI_RETRIEVAL_TOOL_NAMES: readonly AiRetrievalToolName[] = [
 /**
  * 检索工具展示名（与后端 `AiToolDisplayNames` 登记一致）。
  *
- * 阶段帧只带 `phaseText`（形如「正在调用「知识检索」」）而不带工具名，
+ * 多数检索工具的阶段帧只带 `phaseText`（形如「正在调用「知识检索」」）而不带工具名，
  * 因此 `chat.ts` 用该集合识别检索轮次并生成「检索中（第 N 轮）」；
  * 后端若调整展示名，这里需同步。
  */
@@ -56,4 +56,18 @@ export const AI_RETRIEVAL_TOOL_DISPLAY_NAMES: readonly string[] = [
   '知识本体检索',
   '知识全文定位',
   '知识元数据筛选',
+];
+
+/**
+ * 导航类工具的固定阶段文案（与需求 FR-13.1、后端 `AiTurnEngine.ResolveToolPhaseText` 对齐）。
+ *
+ * 这五个工具按需求不下发「正在调用「展示名」」，而是直接给出可辨识的检索阶段；
+ * 识别检索轮次时必须同时命中该集合，否则导航调用不会计入「检索中（第 N 轮）」。
+ */
+export const AI_RETRIEVAL_TOOL_PHASE_TEXTS: readonly string[] = [
+  '正在浏览文档目录',
+  '正在遍历知识图谱',
+  '正在检索知识本体',
+  '正在定位关键词',
+  '正在筛选元数据',
 ];
