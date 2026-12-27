@@ -40,8 +40,12 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
         var ontologyChanged = entity.ChangeOntologyEnabled(command.OntologyEnabled);
         if (graphChanged || ontologyChanged)
         {
-            await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
-                cancellationToken);
+            // 乐观并发失败必须显式冲突：静默继续会拿旧版本实体触发重编，用户看到的版本号与实际落库不一致。
+            if (!await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
+                    cancellationToken))
+            {
+                throw new ConcurrencyConflictException();
+            }
             // 抽取开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
             await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
         }

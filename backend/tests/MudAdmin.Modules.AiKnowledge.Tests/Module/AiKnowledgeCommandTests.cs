@@ -332,6 +332,112 @@ public sealed class AiKnowledgeCommandTests
         await store.DidNotReceive().DeleteAsync(Arg.Any<AiKnowledgeBase>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 通用更新应拒绝夹带图谱本体开关且不落库()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        var references = Substitute.For<IAiAgentKnowledgeStore>();
+        var handler = new UpdateAiKnowledgeCommandHandler(store, models, references,
+            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System, Options.Create(new AiRagOptions()));
+
+        await Assert.ThrowsAsync<ServiceException>(async () => await handler.Handle(
+            new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+            {
+                Id = 100,
+                Version = 1,
+                Name = "测试知识库",
+                EmbeddingModelKey = "embedding",
+                GraphEnabled = true,
+                OntologyEnabled = false
+            }), default));
+
+        await store.DidNotReceive().UpdateAsync(Arg.Any<AiKnowledgeBase>(), Arg.Any<bool>(),
+            Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 通用更新不得静默清除既有图谱本体覆盖()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        knowledge.ChangeGraphEnabled(true);
+        knowledge.ChangeOntologyEnabled(false);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        AiKnowledgeBase? saved = null;
+        store.UpdateAsync(Arg.Do<AiKnowledgeBase>(row => saved = row), Arg.Any<bool>(),
+                Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        var models = Substitute.For<IAiModelCatalog>();
+        models.FindAsync("embedding", Arg.Any<CancellationToken>())
+            .Returns(new AiModelCatalogItem(1, "embedding", "向量模型", AiModelTypes.Embedding, false, true, 60, 2));
+        var references = Substitute.For<IAiAgentKnowledgeStore>();
+        var handler = new UpdateAiKnowledgeCommandHandler(store, models, references,
+            Substitute.For<IAiKnowledgeAccessGuard>(), TimeProvider.System, Options.Create(new AiRagOptions()));
+
+        Assert.Equal(100, await handler.Handle(new UpdateAiKnowledgeCommand(new AiKnowledgeUpdateBo
+        {
+            Id = 100,
+            Version = 1,
+            Name = "测试知识库",
+            EmbeddingModelKey = "embedding"
+        }), default));
+
+        Assert.NotNull(saved);
+        Assert.True(saved!.GraphEnabled);
+        Assert.False(saved.OntologyEnabled);
+    }
+
+    [Fact]
+    public async Task 编译设置开关变化应保存后整库强制重编()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        var compiler = Substitute.For<IAiKnowledgeCompiler>();
+        compiler.RecompileAsync(Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeCompileEnqueueResult(true, "accepted", "已入队"));
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
+            Substitute.For<IAiKnowledgeAccessGuard>(), Options.Create(new AiRagOptions()), TimeProvider.System);
+
+        var vo = await handler.Handle(
+            new UpdateAiKnowledgeCompileSettingsCommand(100, 1, GraphEnabled: true, OntologyEnabled: null), default);
+
+        Assert.True(vo.GraphEnabled);
+        await store.Received(1).UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(),
+            Arg.Any<CancellationToken>());
+        await compiler.Received(1).RecompileAsync(100, null, true, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 编译设置并发冲突应拒绝且不触发重编()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+        var compiler = Substitute.For<IAiKnowledgeCompiler>();
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
+            Substitute.For<IAiKnowledgeAccessGuard>(), Options.Create(new AiRagOptions()), TimeProvider.System);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await handler.Handle(
+            new UpdateAiKnowledgeCompileSettingsCommand(100, 1, GraphEnabled: true, OntologyEnabled: null),
+            default));
+
+        await compiler.DidNotReceiveWithAnyArgs().RecompileAsync(default, default, default);
+    }
+
     private static IBillCodeGenerator CreateCodeGenerator()
     {
         var generator = Substitute.For<IBillCodeGenerator>();

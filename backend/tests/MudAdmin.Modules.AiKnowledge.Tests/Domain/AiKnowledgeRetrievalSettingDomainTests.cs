@@ -54,6 +54,39 @@ public sealed class AiKnowledgeRetrievalSettingDomainTests
         Assert.False(entity.ApplySettings(new TestSettings { ClaimFilterEnabled = true }));
     }
 
+    [Fact]
+    public void 通用更新不得变更图谱本体开关()
+    {
+        var entity = Create();
+        Assert.Null(entity.GraphEnabled);
+        Assert.Null(entity.OntologyEnabled);
+
+        // 请求夹带编译输入开关也不得静默写入或清除库级覆盖。
+        Assert.False(entity.ApplySettings(new TestSettings { GraphEnabled = false, OntologyEnabled = true }));
+        Assert.Null(entity.GraphEnabled);
+        Assert.Null(entity.OntologyEnabled);
+
+        entity.ChangeGraphEnabled(true);
+        entity.ChangeOntologyEnabled(true);
+        Assert.False(entity.ApplySettings(new TestSettings { GraphEnabled = false, OntologyEnabled = false }));
+        Assert.True(entity.GraphEnabled);
+        Assert.True(entity.OntologyEnabled);
+    }
+
+    [Fact]
+    public void 编译设置入口应变更图谱本体开关()
+    {
+        var entity = Create();
+
+        entity.ApplyCompileSettings(new TestSettings { GraphEnabled = true, OntologyEnabled = false });
+        Assert.True(entity.GraphEnabled);
+        Assert.False(entity.OntologyEnabled);
+
+        entity.ApplyCompileSettings(new TestSettings { GraphEnabled = null, OntologyEnabled = null });
+        Assert.Null(entity.GraphEnabled);
+        Assert.Null(entity.OntologyEnabled);
+    }
+
     private sealed class TestSettings : IAiKnowledgeSettings
     {
         public int? ChunkTargetChars { get; set; }

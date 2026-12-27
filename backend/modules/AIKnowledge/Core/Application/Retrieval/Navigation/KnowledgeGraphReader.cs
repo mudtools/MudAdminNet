@@ -51,7 +51,13 @@ public sealed partial class KnowledgeGraphReader(
         await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
         var knowledge = await knowledgeStore.GetAsync(query.KnowledgeId, ct);
         var options = ragOptions.Value;
-        if (!(knowledge?.GraphEnabled ?? options.Compile.GraphEnabled))
+        // 与结构导航、原文读取同口径：库停用后不得再透出图谱产物。
+        if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            return NotCompiled(StatusNotCompiled, "知识库不可用");
+        }
+
+        if (!(knowledge.GraphEnabled ?? options.Compile.GraphEnabled))
         {
             return NotCompiled(StatusNotEnabled, "该知识库未开启图谱抽取");
         }
@@ -138,7 +144,13 @@ public sealed partial class KnowledgeGraphReader(
         await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.ReadBit, ct);
         var knowledge = await knowledgeStore.GetAsync(query.KnowledgeId, ct);
         var options = ragOptions.Value;
-        if (!(knowledge?.OntologyEnabled ?? options.Compile.OntologyEnabled))
+        // 与结构导航、原文读取同口径：库停用后不得再透出本体产物。
+        if (knowledge is null || knowledge.Status != AiKnowledgeStatus.Enabled)
+        {
+            return NotCompiledOntology(StatusNotCompiled, "知识库不可用");
+        }
+
+        if (!(knowledge.OntologyEnabled ?? options.Compile.OntologyEnabled))
         {
             return NotCompiledOntology(StatusNotEnabled, "该知识库未开启本体抽取");
         }

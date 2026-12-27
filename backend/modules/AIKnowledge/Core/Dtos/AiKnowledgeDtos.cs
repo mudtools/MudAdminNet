@@ -451,10 +451,10 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
     /// <summary>库级 Claim Filter 开关；留空表示沿用全局默认（创建）/清除（更新）。</summary>
     public bool? ClaimFilterEnabled { get; set; }
 
-    /// <summary>库级图谱抽取开关；留空表示清除覆盖、运行时沿用全局。</summary>
+    /// <summary>通用更新不接受图谱抽取开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
     public bool? GraphEnabled { get; set; }
 
-    /// <summary>库级本体断言抽取开关；留空表示清除覆盖、运行时沿用全局。</summary>
+    /// <summary>通用更新不接受本体抽取开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
     public bool? OntologyEnabled { get; set; }
 }
 

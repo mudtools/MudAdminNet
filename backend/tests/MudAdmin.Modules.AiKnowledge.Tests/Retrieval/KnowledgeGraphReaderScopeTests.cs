@@ -93,6 +93,27 @@ public sealed class KnowledgeGraphReaderScopeTests : IDisposable
     }
 
     [Fact]
+    public async Task 停用库的图谱与本体产物不得透出()
+    {
+        var knowledge = await AddKnowledgeAsync(1008, "停用库", ownerId: 1,
+            status: AiKnowledgeStatus.Disabled);
+        knowledge.ChangeGraphEnabled(true);
+        knowledge.ChangeOntologyEnabled(true);
+        var reader = CreateReader(knowledge, new FixedAiUser(1, 100));
+
+        var explore = await reader.ExploreAsync(new KnowledgeGraphQuery(1, knowledge.Id, "甲", null, 1));
+        Assert.False(explore.Compiled);
+        Assert.Equal("not_compiled", explore.Status);
+        Assert.Equal("知识库不可用", explore.Message);
+
+        var ontology = await reader.TraverseAsync(
+            new KnowledgeOntologyQuery(1, knowledge.Id, "甲", null, null));
+        Assert.False(ontology.Compiled);
+        Assert.Equal("not_compiled", ontology.Status);
+        Assert.Equal("知识库不可用", ontology.Message);
+    }
+
+    [Fact]
     public async Task 邻接遍历应聚合跨文档实体边且仅返回可见证据并计入越权剔除()
     {
         using var metrics = new AiKnowledgeMetricsRecorder();
@@ -184,10 +205,12 @@ public sealed class KnowledgeGraphReaderScopeTests : IDisposable
             Options.Create(new AiRagOptions()), NullLogger<KnowledgeGraphReader>.Instance);
     }
 
-    private async Task<AiKnowledgeBase> AddKnowledgeAsync(long id, string name, long ownerId)
+    private async Task<AiKnowledgeBase> AddKnowledgeAsync(long id, string name, long ownerId,
+        string status = AiKnowledgeStatus.Enabled)
     {
         var row = AiKnowledgeBase.Create(name, null, "embedding", ownerId, $"G{id}");
         row.Id = id;
+        row.Status = status;
         row.CreateDept = 100;
         await _fsql.Insert(row).ExecuteAffrowsAsync();
         return row;
