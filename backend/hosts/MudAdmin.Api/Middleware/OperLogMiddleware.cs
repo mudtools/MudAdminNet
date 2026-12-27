@@ -90,11 +90,16 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         catch (Exception ex)
         {
             status = 1;
-            errorMsg = ex is OperationCanceledException && context.RequestAborted.IsCancellationRequested
-                ? OperLogOutcome.ClientAbortMessage
-                : string.IsNullOrWhiteSpace(ex.Message)
-                    ? OperLogOutcome.FallbackMessage(HttpStatus.Error)
-                    : ex.Message;
+            // 下游标记（如客户端中断）已写入 Items 时优先采用，避免异常兜底覆盖具体原因
+            errorMsg = context.Items.TryGetValue(OperLogConstants.ErrorItemKey, out var item)
+                && item is string message
+                && !string.IsNullOrWhiteSpace(message)
+                    ? message
+                    : ex is OperationCanceledException && context.RequestAborted.IsCancellationRequested
+                        ? OperLogOutcome.ClientAbortMessage
+                        : string.IsNullOrWhiteSpace(ex.Message)
+                            ? OperLogOutcome.FallbackMessage(HttpStatus.Error)
+                            : ex.Message;
             throw;
         }
         finally

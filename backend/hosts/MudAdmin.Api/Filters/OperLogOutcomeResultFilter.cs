@@ -61,7 +61,7 @@ public sealed class OperLogOutcomeResultFilter : IAlwaysRunResultFilter
             : OperLogOutcome.FallbackMessage(HttpStatus.BadRequest);
     }
 
-    private static string SummarizeSerializableError(IDictionary<string, object?> errors)
+    private static string SummarizeSerializableError(IDictionary<string, object> errors)
     {
         var messages = new List<string>();
         foreach (var value in errors.Values)

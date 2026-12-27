@@ -239,7 +239,7 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = ossOptions.PublicBase
 });
 
-// 操作日志必须包裹整数认证/客户端校验/授权/限流/防重链路才能采集这些失败，
+// 操作日志必须包裹整个认证/客户端校验/授权/限流/防重链路才能采集这些失败，
 // 且位于 ApiCrypto/XSS 之后以采集明文与清洗后的参数、位于静态文件之后避免资源噪声；
 // 顺序由 OperLogPipelineOrderArchitectureTests 锁定，调整前先看门禁。
 app.UseMiddleware<OperLogMiddleware>();
