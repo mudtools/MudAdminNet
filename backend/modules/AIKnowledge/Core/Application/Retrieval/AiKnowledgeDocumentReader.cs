@@ -39,12 +39,16 @@ public sealed class AiKnowledgeDocumentReader(IFreeSql fsql, IAiKnowledgeAccessG
     }
 
     public async Task<AiDocumentChunkReadResult?> ReadChunkAsync(long userId, long documentId, long chunkId,
-        CancellationToken ct = default)
+        IReadOnlyCollection<long>? allowedKnowledgeIds, CancellationToken ct = default)
     {
-        if (userId <= 0 || documentId <= 0 || chunkId <= 0)
+        // 绑定集合为空表示本轮没有任何可检索目标（总闸关闭/未绑定），一律拒绝，不得回退到「仅按用户权限」口径。
+        if (userId <= 0 || documentId <= 0 || chunkId <= 0
+            || allowedKnowledgeIds is not { Count: > 0 })
         {
             return null;
         }
+
+        var boundIds = allowedKnowledgeIds.Where(id => id > 0).ToHashSet();
         var row = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeBase>()
             .InnerJoin((chunk, document, knowledge) => chunk.DocumentId == document.Id)
             .InnerJoin((chunk, document, knowledge) => chunk.KnowledgeId == knowledge.Id)
@@ -68,8 +72,9 @@ public sealed class AiKnowledgeDocumentReader(IFreeSql fsql, IAiKnowledgeAccessG
                 chunk.StartPosition,
                 chunk.EndPosition
             }, ct);
-        // 与引用过滤同口径：先按可见性裁决库，再确认分段确属该文档，避免越权读取其它库的同号分段
-        if (row is null || !await CanReadKnowledgeAsync(row.KnowledgeId, ct))
+        // 与引用过滤、结构导航同口径：先按当轮绑定集合与可见性裁决库，再确认分段确属该文档，
+        // 避免越权读取绑定外库或同号分段。
+        if (row is null || !boundIds.Contains(row.KnowledgeId) || !await CanReadKnowledgeAsync(row.KnowledgeId, ct))
         {
             return null;
         }

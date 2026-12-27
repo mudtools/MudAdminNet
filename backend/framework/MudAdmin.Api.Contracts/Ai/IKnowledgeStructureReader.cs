@@ -2,13 +2,16 @@ namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
 /// 结构树读取查询：<c>path</c> 为空表示从根开始；<c>depth</c> 为本次下钻层数（调用方需自行限制上限）。
+/// <para><see cref="AllowedKnowledgeIds"/> 为智能体发布快照绑定的库集合；非空时解析出的目标库必须落在集合内，
+/// 避免仅凭 documentId 定位到绑定外库。</para>
 /// </summary>
 public sealed record KnowledgeStructureQuery(
     long UserId,
     long? KnowledgeId,
     long? DocumentId,
     string? Path,
-    int Depth);
+    int Depth,
+    IReadOnlyList<long>? AllowedKnowledgeIds = null);
 
 /// <summary>
 /// 结构节点引用分段的定位元数据：由读取端按已就绪分段回表补齐，

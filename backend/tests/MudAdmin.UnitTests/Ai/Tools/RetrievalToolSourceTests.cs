@@ -195,7 +195,8 @@ public sealed class RetrievalToolSourceTests
     public async Task 精读累计字符达上限_后续检索被预算拦截()
     {
         var reader = Substitute.For<IAiKnowledgeDocumentReader>();
-        reader.ReadChunkAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>())
+        reader.ReadChunkAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<long>(),
+                Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<AiDocumentChunkReadResult?>(new AiDocumentChunkReadResult(
                 101, 11, 1, "库A", 5, "甲.md", "CODE-A", new string('字', 8_000), "第5节", 8, 1, 8_000)));
         var source = Create(reader: reader);
@@ -210,6 +211,61 @@ public sealed class RetrievalToolSourceTests
         Assert.Contains("\"status\":\"ok\"", second?.ToString(), StringComparison.Ordinal);
         // low 档 16k 字符预算：两次精读各入账 8k 后耗尽
         Assert.Contains("retrieval_budget_exhausted", third?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 精读应把当轮绑定库集合透传给读取端口()
+    {
+        var reader = Substitute.For<IAiKnowledgeDocumentReader>();
+        reader.ReadChunkAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<long>(),
+                Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiDocumentChunkReadResult?>(
+                new AiDocumentChunkReadResult(101, 11, 1, "库A", 5, "甲.md", "CODE-A", "正文", null, null, 0, 2)));
+        var source = Create(reader: reader);
+        var functions = await source.GetFunctionsAsync(Context(knowledgeIds: [1, 2]), CancellationToken.None);
+        var read = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ReadChunkToolName);
+
+        await read.Function.InvokeAsync(new AIFunctionArguments { ["documentId"] = 11L, ["chunkId"] = 101L });
+
+        // 读取端 fail-closed 依赖该集合：工具源必须原样透传，不得丢弃或替换为其它范围。
+        await reader.Received(1).ReadChunkAsync(7, 11, 101,
+            Arg.Is<IReadOnlyCollection<long>>(ids => ids.SequenceEqual(new long[] { 1, 2 })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 字符预算耗尽_列举文档被拦截且不触达读取端口()
+    {
+        var reader = Substitute.For<IAiKnowledgeDocumentReader>();
+        reader.ReadChunkAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<long>(),
+                Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<AiDocumentChunkReadResult?>(
+                new AiDocumentChunkReadResult(101, 11, 1, "库A", 5, "甲.md", "CODE-A",
+                    new string('字', 8_000), null, null, 0, 8_000)));
+        var source = Create(reader: reader);
+        var functions = await source.GetFunctionsAsync(Context(depth: AiAgenticDepths.Low), CancellationToken.None);
+        var read = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ReadChunkToolName);
+        var list = functions.Single(item => item.Descriptor.Name == AiToolCatalog.ListDocumentsToolName);
+
+        // 与精读同口径：先耗满 low 档 16k 字符预算（两次各 8k）
+        Assert.Contains("\"status\":\"ok\"",
+            (await read.Function.InvokeAsync(new AIFunctionArguments
+            {
+                ["documentId"] = 11L,
+                ["chunkId"] = 101L
+            }))?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"",
+            (await read.Function.InvokeAsync(new AIFunctionArguments
+            {
+                ["documentId"] = 11L,
+                ["chunkId"] = 102L
+            }))?.ToString(), StringComparison.Ordinal);
+
+        var result = await list.Function.InvokeAsync(new AIFunctionArguments());
+
+        Assert.Contains("retrieval_budget_exhausted", result?.ToString(), StringComparison.Ordinal);
+        await reader.DidNotReceive().ListVisibleDocumentsAsync(Arg.Any<long>(), Arg.Any<IReadOnlyCollection<long>>(),
+            Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -328,10 +384,11 @@ public sealed class RetrievalToolSourceTests
 
     private static AiToolSourceContext Context(AiTurnToolScope? scope = null,
         string? retrievalMode = AiRetrievalModes.Agentic,
-        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium) =>
+        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium,
+        IReadOnlyList<long>? knowledgeIds = null) =>
         new(false, [], skills, false, null, [], null, null, scope ?? Scope(),
             Knowledge: new AiAgentKnowledgeConfig { RecallEnabled = true },
-            KnowledgeIds: [1],
+            KnowledgeIds: knowledgeIds ?? [1],
             RetrievalMode: retrievalMode,
             AgenticDepth: depth,
             AgentId: 1,

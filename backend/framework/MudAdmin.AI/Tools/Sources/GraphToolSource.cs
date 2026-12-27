@@ -131,7 +131,7 @@ internal sealed partial class GraphToolSource(
         }
 
         var query = new KnowledgeStructureQuery(scope.UserId, effectiveKnowledgeId, effectiveDocumentId,
-            normalizedPath, Math.Clamp(depth ?? 1, 1, RetrievalToolSupport.MaxNavigateDepth));
+            normalizedPath, Math.Clamp(depth ?? 1, 1, RetrievalToolSupport.MaxNavigateDepth), knowledgeIds);
         var slice = await _structureReader.ReadAsync(query, ct);
         if (!slice.Compiled)
         {

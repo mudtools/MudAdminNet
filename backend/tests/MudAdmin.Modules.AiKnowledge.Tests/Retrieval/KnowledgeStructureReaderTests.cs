@@ -72,6 +72,45 @@ public sealed class KnowledgeStructureReaderTests
     }
 
     [Fact]
+    public async Task 文档归属库不在当轮绑定集合_返回forbidden且不读结构树()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+
+        // 仅给 documentId 时读取端会按文档归属解析出库，仍须确认该库在智能体绑定范围内。
+        var slice = await reader.ReadAsync(
+            new KnowledgeStructureQuery(7, null, 11, null, 1, AllowedKnowledgeIds: [9]));
+
+        Assert.False(slice.Compiled);
+        Assert.Equal(KnowledgeStructureReader.StatusForbidden, slice.Status);
+        Assert.Empty(slice.Nodes);
+        await knowledgeStore.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 文档归属库在绑定集合内_正常读取结构树()
+    {
+        var reader = Builder();
+        documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeDocument { Id = 11, KnowledgeId = 1, Status = AiKnowledgeDocumentStatus.Ready });
+        knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
+        accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        [
+            Node(1, null, "root", "根", 0, 1, "1")
+        ]);
+
+        var slice = await reader.ReadAsync(
+            new KnowledgeStructureQuery(7, null, 11, null, 1, AllowedKnowledgeIds: [1]));
+
+        Assert.True(slice.Compiled);
+        Assert.Equal([1L], slice.Nodes.Select(node => node.NodeId));
+    }
+
+    [Fact]
     public async Task 有权访问_返回本层与限定深度子树()
     {
         var reader = Builder();

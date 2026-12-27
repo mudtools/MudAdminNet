@@ -12,7 +12,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
 /// 结构树导航读取：把编译产物切成「本层 + 限定深度的子树」，并给出继续下钻的 <c>nextPath</c>。
 /// 未编译（无状态行或无产物）统一返回 <c>not_compiled</c>，工具侧据此回退向量检索。
 /// <para>
-/// 可见性口径与原文读取、图谱工具一致：先按 ReadBit 裁决库，再确认文档归属且已就绪；
+/// 可见性口径与原文读取、图谱工具一致：先按当轮绑定集合与 ReadBit 裁决库，再确认文档归属且已就绪；
 /// 越权与不存在同文案返回，避免把库/文档存在性变成探测信号。
 /// </para>
 /// </summary>
@@ -38,6 +38,14 @@ public sealed class KnowledgeStructureReader(
         if (knowledgeId is null || documentId is null)
         {
             return NotCompiled("缺少知识库或文档定位");
+        }
+
+        // 结构导航同样受当轮绑定集合约束：仅给 documentId 时读取端会按文档归属解析出库，
+        // 必须再确认该库在智能体绑定范围内，否则等于绕过绑定范围按文档直读。
+        if (query.AllowedKnowledgeIds is { Count: > 0 }
+            && !query.AllowedKnowledgeIds.Contains(knowledgeId.Value))
+        {
+            return Forbidden();
         }
 
         var knowledge = await knowledgeStore.GetAsync(knowledgeId.Value, ct);

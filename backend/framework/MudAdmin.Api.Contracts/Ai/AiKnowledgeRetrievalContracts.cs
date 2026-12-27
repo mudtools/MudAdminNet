@@ -108,7 +108,8 @@ public sealed record AiDocumentChunkReadResult(
 /// <summary>
 /// 知识文档只读端口（Agentic 检索工具用）：列文档、读分段。
 /// <para>
-/// 只读、不引入新解析；权限裁决与原文读取同口径（ReadBit ∩ 库启用 ∩ 文档 Ready），
+/// 只读、不引入新解析；权限裁决与原文读取、结构导航同口径
+/// （当轮绑定集合 ∩ ReadBit ∩ 库启用 ∩ 文档 Ready），
 /// 实现位于 AIKnowledge 模块，对话框架只依赖本契约。结构树导航走
 /// <see cref="IKnowledgeStructureReader"/>，不复用本端口。
 /// </para>
@@ -119,7 +120,11 @@ public interface IAiKnowledgeDocumentReader
     Task<IReadOnlyList<AiDocumentMeta>> ListVisibleDocumentsAsync(long userId,
         IReadOnlyCollection<long> knowledgeIds, int limit, CancellationToken ct = default);
 
-    /// <summary>按文档与分段主键读取正文；不存在、未就绪、库停用或无权限统一返回 <c>null</c>（两者同文案，避免探测存在性）。</summary>
+    /// <summary>
+    /// 按文档与分段主键读取正文；不存在、未就绪、库停用、不在当轮绑定集合内或无权限统一返回 <c>null</c>
+    /// （同文案返回，避免探测存在性）。<paramref name="allowedKnowledgeIds"/> 为智能体发布快照绑定的库集合，
+    /// 为空表示无可用目标，一律拒绝。
+    /// </summary>
     Task<AiDocumentChunkReadResult?> ReadChunkAsync(long userId, long documentId, long chunkId,
-        CancellationToken ct = default);
+        IReadOnlyCollection<long>? allowedKnowledgeIds, CancellationToken ct = default);
 }

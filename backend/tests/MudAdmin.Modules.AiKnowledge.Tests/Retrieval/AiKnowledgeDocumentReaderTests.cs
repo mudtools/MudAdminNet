@@ -17,10 +17,10 @@ using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>
-/// 知识文档只读读取器：列文档、读分段与大纲三条工具链路的过滤口径、排序与权限裁决。
+/// 知识文档只读读取器：列文档与读分段两条工具链路的过滤口径、排序与权限裁决。
 /// <para>
-/// 覆盖 Agentic 检索中 read_chunk/list_documents/get_document_outline 的核心语义：
-/// ReadBit ∩ 库启用 ∩ 文档 Ready、空正文不返回、上限钳制、稳定排序与越权隔离。
+/// 覆盖 Agentic 检索中 read_chunk/list_documents 的核心语义：ReadBit ∩ 库启用 ∩ 文档 Ready、
+/// 当轮绑定集合外不分段、空绑定一律拒绝、空正文不返回、上限钳制、稳定排序与越权隔离。
 /// </para>
 /// </summary>
 public sealed class AiKnowledgeDocumentReaderTests : IDisposable
@@ -130,7 +130,7 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         await AddChunkAsync(1004, hiddenDocument.Id, OtherKnowledgeId, 1, "越权正文", 0);
 
         var reader = Reader();
-        var hit = await reader.ReadChunkAsync(UserId, document.Id, 1001);
+        var hit = await reader.ReadChunkAsync(UserId, document.Id, 1001, [KnowledgeId]);
         Assert.NotNull(hit);
         Assert.Equal("第一章 总则正文", hit!.Content);
         Assert.Equal("第一章 总则", hit.Heading);
@@ -140,10 +140,32 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         Assert.Equal("制度.txt", hit.FileName);
         Assert.Equal($"D{document.Id}", hit.DocumentCode);
 
-        // 空正文占位块不是可引用资料；未就绪文档与无授权库（即使分段同号）一律读不到。
-        Assert.Null(await reader.ReadChunkAsync(UserId, document.Id, 1002));
-        Assert.Null(await reader.ReadChunkAsync(UserId, pendingDocument.Id, 1003));
-        Assert.Null(await reader.ReadChunkAsync(UserId, hiddenDocument.Id, 1004));
+        // 空正文占位块不是可引用资料；未就绪文档与绑定外/无授权库（即使分段同号）一律读不到。
+        Assert.Null(await reader.ReadChunkAsync(UserId, document.Id, 1002, [KnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(UserId, pendingDocument.Id, 1003, [KnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(UserId, hiddenDocument.Id, 1004, [KnowledgeId]));
+    }
+
+    [Fact]
+    public async Task 读分段应按当轮绑定集合过滤且空绑定一律拒绝()
+    {
+        await AddKnowledgeAsync(KnowledgeId);
+        await GrantReadAsync(KnowledgeId);
+        await AddKnowledgeAsync(OtherKnowledgeId);
+        await GrantReadAsync(OtherKnowledgeId);
+        var ownDocument = await AddDocumentAsync(101, KnowledgeId, "自有.txt");
+        await AddChunkAsync(1001, ownDocument.Id, KnowledgeId, 1, "自有正文", 0);
+        var otherDocument = await AddDocumentAsync(201, OtherKnowledgeId, "他库.txt");
+        await AddChunkAsync(1002, otherDocument.Id, OtherKnowledgeId, 1, "他库正文", 0);
+
+        var reader = Reader();
+        Assert.NotNull(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, [KnowledgeId]));
+        // 绑定集合为空表示本轮无可用目标：不得回退到「仅按用户权限」口径。
+        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, null));
+        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, []));
+        // 用户可读但未绑定的库不可读，即使该库已授权。
+        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, [OtherKnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(UserId, otherDocument.Id, 1002, [KnowledgeId]));
     }
 
     [Fact]
@@ -156,10 +178,10 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
 
         Assert.Empty(await reader.ListVisibleDocumentsAsync(UserId, [], 20));
         Assert.Empty(await reader.ListVisibleDocumentsAsync(UserId, [0, -1], 20));
-        Assert.Null(await reader.ReadChunkAsync(0, 101, 1001));
-        Assert.Null(await reader.ReadChunkAsync(UserId, 0, 1001));
-        Assert.Null(await reader.ReadChunkAsync(UserId, 101, 0));
-        Assert.Null(await reader.ReadChunkAsync(-1, 101, 1001));
+        Assert.Null(await reader.ReadChunkAsync(0, 101, 1001, [KnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(UserId, 0, 1001, [KnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(UserId, 101, 0, [KnowledgeId]));
+        Assert.Null(await reader.ReadChunkAsync(-1, 101, 1001, [KnowledgeId]));
     }
 
     private AiKnowledgeDocumentReader Reader()

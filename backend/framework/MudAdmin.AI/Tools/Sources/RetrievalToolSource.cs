@@ -96,7 +96,7 @@ internal sealed partial class RetrievalToolSource(
                 AiToolCatalog.SearchKnowledgeToolName, descriptions.search)),
             new(readDescriptor, AIFunctionFactory.Create(
                 (Func<long, long, CancellationToken, Task<string>>)(async (documentId, chunkId, callCt) =>
-                    await ReadChunkAsync(context.TurnScope, budget, documentId, chunkId, callCt)),
+                    await ReadChunkAsync(context.TurnScope, budget, knowledgeIds, documentId, chunkId, callCt)),
                 AiToolCatalog.ReadChunkToolName, descriptions.readChunk)),
             new(listDescriptor, AIFunctionFactory.Create(
                 (Func<CancellationToken, Task<string>>)(async callCt =>
@@ -226,7 +226,7 @@ internal sealed partial class RetrievalToolSource(
     }
 
     private async Task<string> ReadChunkAsync(AiTurnToolScope scope, AiAgenticBudget budget,
-        long documentId, long chunkId, CancellationToken ct)
+        IReadOnlyList<long> knowledgeIds, long documentId, long chunkId, CancellationToken ct)
     {
         if (documentId <= 0 || chunkId <= 0)
         {
@@ -247,7 +247,7 @@ internal sealed partial class RetrievalToolSource(
                 "本轮检索字符预算已用完；请基于已读内容回答。");
         }
 
-        var chunk = await _documentReader.ReadChunkAsync(scope.UserId, documentId, chunkId, ct);
+        var chunk = await _documentReader.ReadChunkAsync(scope.UserId, documentId, chunkId, knowledgeIds, ct);
         if (chunk is null)
         {
             return Error("not_found", "分段不存在、未就绪或当前用户无权读取");
@@ -288,6 +288,13 @@ internal sealed partial class RetrievalToolSource(
         {
             return BlockedEnvelope("retrieval_repeat_blocked", "文档清单每轮只需读取一次。");
         }
+        // 与精读/全文定位/元数据筛选同口径：字符预算耗尽后不再发起任何检索类工具调用。
+        if (scope.Retrieval.TotalChars >= budget.MaxRetrievedChars)
+        {
+            return BlockedEnvelope("retrieval_budget_exhausted",
+                "本轮检索字符预算已用完；请基于已读内容回答。");
+        }
+
         var documents = await _documentReader.ListVisibleDocumentsAsync(scope.UserId, knowledgeIds, MaxListLimit, ct);
         var items = new List<object>(documents.Count);
         foreach (var document in documents)

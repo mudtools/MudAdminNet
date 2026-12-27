@@ -133,6 +133,37 @@ public sealed class GraphToolSourceTests
     }
 
     [Fact]
+    public async Task 结构导航查询应携带当轮绑定库集合()
+    {
+        KnowledgeStructureQuery? captured = null;
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                captured = callInfo.ArgAt<KnowledgeStructureQuery>(0);
+                return new KnowledgeStructureSlice(true, "ok", null,
+                [
+                    new KnowledgeStructureNode(1, null, "toc", "根", 0, 1, "1", null, [101], null)
+                ], null);
+            });
+        var source = Create(structureReader: structureReader);
+
+        var functions = await source.GetFunctionsAsync(Context(knowledgeIds: [1, 2]), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = 1L,
+            ["documentId"] = 11L,
+            ["path"] = null,
+            ["depth"] = 1
+        });
+
+        Assert.NotNull(captured);
+        Assert.Equal([1L, 2L], captured!.AllowedKnowledgeIds);
+    }
+
+    [Fact]
     public async Task 相同导航参数重复调用_第二次被LoopGuard拦截且不执行()
     {
         var structureReader = Substitute.For<IKnowledgeStructureReader>();
@@ -340,10 +371,11 @@ public sealed class GraphToolSourceTests
 
     private static AiToolSourceContext Context(AiTurnToolScope? scope = null,
         string? retrievalMode = AiRetrievalModes.Agentic,
-        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium) =>
+        AiAgentSkillsConfig? skills = null, string? depth = AiAgenticDepths.Medium,
+        IReadOnlyList<long>? knowledgeIds = null) =>
         new(false, [], skills, false, null, [], null, null, scope ?? Scope(),
             Knowledge: new AiAgentKnowledgeConfig { RecallEnabled = true },
-            KnowledgeIds: [1],
+            KnowledgeIds: knowledgeIds ?? [1],
             RetrievalMode: retrievalMode,
             AgenticDepth: depth,
             AgentId: 1,
