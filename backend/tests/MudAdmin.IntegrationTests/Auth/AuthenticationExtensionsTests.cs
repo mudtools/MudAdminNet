@@ -16,6 +16,7 @@ using MudAdmin.Api.Authentication;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.IntegrationTests.Auth;
@@ -275,6 +276,27 @@ public class AuthenticationExtensionsTests
         await options.Events.OnChallenge((dynamic)challenge);
 
         Assert.Equal(0, http.Response.Body.Length);
+        Assert.Equal(OperLogOutcome.ClientAbortMessage, http.Items[OperLogConstants.ErrorItemKey]);
+    }
+
+    [Fact]
+    public async Task OnForbidden应写入没有访问权限标记()
+    {
+        var (options, _, http) = CreatePipeline();
+        var ctxType = options.Events.OnForbidden.Method.GetParameters()[0].ParameterType;
+        var ctor = ctxType.GetConstructors()[0];
+        var args = ctor.GetParameters().Select(p => p.ParameterType switch
+        {
+            var t when t == typeof(HttpContext) => (object)http,
+            var t when t == typeof(AuthenticationScheme) => Scheme,
+            var t when t == typeof(JwtBearerOptions) => options,
+            _ => null!
+        }).ToArray();
+        var context = ctor.Invoke(args);
+
+        await options.Events.OnForbidden((dynamic)context);
+
+        Assert.Equal("没有访问权限", http.Items[OperLogConstants.ErrorItemKey]);
     }
 
     [Fact]
@@ -370,6 +392,7 @@ public class AuthenticationExtensionsTests
         var body = await InvokeChallengeAsync(options, http, null);
 
         Assert.Equal(200, http.Response.StatusCode);
+        Assert.Equal("登录状态无效，请重新登录", http.Items[OperLogConstants.ErrorItemKey]);
         using var document = JsonDocument.Parse(body);
         Assert.Equal(401, document.RootElement.GetProperty("code").GetInt32());
         Assert.Equal("登录状态无效，请重新登录", document.RootElement.GetProperty("msg").GetString());
@@ -384,6 +407,7 @@ public class AuthenticationExtensionsTests
         var body = await InvokeChallengeAsync(options, http, failure, failure.Message);
 
         Assert.Equal(200, http.Response.StatusCode);
+        Assert.Equal("登录已过期，请重新登录", http.Items[OperLogConstants.ErrorItemKey]);
         using var document = JsonDocument.Parse(body);
         Assert.Equal(401, document.RootElement.GetProperty("code").GetInt32());
         Assert.Equal("登录已过期，请重新登录", document.RootElement.GetProperty("msg").GetString());

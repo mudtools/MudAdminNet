@@ -7,7 +7,7 @@ namespace MudAdmin.SharedKernel.Domain;
 /// 序列化字段：code:int / msg:string / data:T（成功码 200）。
 /// 泛型类型只承载实例字段；静态工厂统一放在非泛型 <see cref="R"/> 上（泛型类型不声明静态成员，CA1000）。
 /// </summary>
-public class R<T>
+public class R<T> : IResultEnvelope
 {
     /// <summary>响应状态码</summary>
     public int Code { get; set; }

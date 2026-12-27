@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Middleware;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
@@ -80,23 +81,25 @@ public class OperLogMiddlewareTests
         return context;
     }
 
+    private static readonly LoginUser DefaultUser = new()
+    {
+        UserId = 1,
+        Username = "admin",
+        DeptId = 100,
+        DeptName = "研发部",
+        ClientKey = "mud-admin-2026",
+        DeviceType = "pc"
+    };
+
     private static async Task<(HttpContext Context, FakePublisher Publisher)> RunAsync(DefaultHttpContext context,
-        RequestDelegate? next = null, OperLogOptions? options = null)
+        RequestDelegate? next = null, OperLogOptions? options = null, LoginUser? user = null, bool anonymous = false)
     {
         var publisher = new FakePublisher();
-        var user = new LoginUser
-        {
-            UserId = 1,
-            Username = "admin",
-            DeptId = 100,
-            DeptName = "研发部",
-            ClientKey = "pc",
-            DeviceType = "pc"
-        };
+        var effectiveUser = anonymous ? null : user ?? DefaultUser;
 
         var middleware = new OperLogMiddleware(next ?? (_ => Task.CompletedTask),
             NullLogger<OperLogMiddleware>.Instance);
-        await middleware.InvokeAsync(context, new FakeCurrentUser(user), new FakeClientInfo("10.0.0.1", "Edge", "Windows"),
+        await middleware.InvokeAsync(context, new FakeCurrentUser(effectiveUser), new FakeClientInfo("10.0.0.1", "Edge", "Windows"),
             new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(options ?? new OperLogOptions()));
         return (context, publisher);
     }
@@ -523,6 +526,120 @@ public class OperLogMiddlewareTests
         Assert.Equal("重置密码", evt.Action);
         Assert.Equal("用户", evt.TargetType);
         Assert.Equal("9", evt.TargetId);
+    }
+
+    [Fact]
+    public async Task 客户端取消异常应归一为失败并写明中断原因()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        context.RequestAborted = cts.Token;
+        var publisher = new FakePublisher();
+        var middleware = new OperLogMiddleware(c =>
+        {
+            c.RequestAborted.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }, NullLogger<OperLogMiddleware>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            await middleware.InvokeAsync(context, new FakeCurrentUser(DefaultUser), new FakeClientInfo(null, null, null),
+                new TestOperLogDispatcher(publisher), TimeProvider.System, Options.Create(new OperLogOptions())));
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal(OperLogOutcome.ClientAbortMessage, evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 响应信封非200应兜底判失败()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/json";
+            await c.Response.WriteAsync("{\"code\":500,\"msg\":\"业务校验失败\",\"data\":null}");
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("业务校验失败", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 响应信封缺少msg或成功体data内code字段不应误判()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+
+        var (_, publisher) = await RunAsync(context, async c =>
+        {
+            c.Response.ContentType = "application/json";
+            await c.Response.WriteAsync("{\"code\":200,\"msg\":\"操作成功\",\"data\":{\"code\":500,\"msg\":\"嵌套数据\"}}");
+        });
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(0, evt.Status);
+        Assert.Null(evt.ErrorMsg);
+
+        var context2 = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+        var publisher2 = new FakePublisher();
+        var middleware2 = new OperLogMiddleware(async c =>
+        {
+            c.Response.ContentType = "application/json";
+            await c.Response.WriteAsync("{\"code\":500}");
+        }, NullLogger<OperLogMiddleware>.Instance);
+        await middleware2.InvokeAsync(context2, new FakeCurrentUser(DefaultUser), new FakeClientInfo(null, null, null),
+            new TestOperLogDispatcher(publisher2), TimeProvider.System, Options.Create(new OperLogOptions()));
+        var evt2 = Assert.IsType<OperLogEvent>(Assert.Single(publisher2.Events));
+        Assert.Equal(0, evt2.Status);
+    }
+
+    [Theory]
+    [InlineData(0, null, null)]
+    [InlineData(1, "pc", "mud-admin-2026")]
+    [InlineData(2, "app", "mud-biz-2026")]
+    [InlineData(2, "xcx", "mud-app-2026")]
+    public async Task OperatorType应按登录状态与设备类型取值(int expected, string? deviceType, string? clientKey)
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+        if (deviceType is null)
+        {
+            var (_, publisher) = await RunAsync(context, anonymous: true);
+            var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+            Assert.Equal(expected, evt.OperatorType);
+            Assert.Null(evt.OperName);
+            return;
+        }
+
+        var user = new LoginUser { UserId = 2, Username = "u2", ClientKey = clientKey, DeviceType = deviceType };
+        var (_, publisher2) = await RunAsync(context, user: user);
+        var event2 = Assert.IsType<OperLogEvent>(Assert.Single(publisher2.Events));
+        Assert.Equal(expected, event2.OperatorType);
+        Assert.Equal(clientKey, event2.ClientKey);
+        Assert.Equal(deviceType, event2.DeviceType);
+    }
+
+    [Fact]
+    public async Task Items中的登录用户应优先于ICurrentUser回落()
+    {
+        var context = BuildContext("POST", "/system/user", "{}", new OperLogAttribute("用户管理"));
+        context.Items[TokenConstants.LoginUserKey] = new LoginUser
+        {
+            UserId = 99,
+            Username = "from-items",
+            DeptName = "移动部",
+            ClientKey = "mud-app-2026",
+            DeviceType = "app"
+        };
+
+        var (_, publisher) = await RunAsync(context);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal("from-items", evt.OperName);
+        Assert.Equal("mud-app-2026", evt.ClientKey);
+        Assert.Equal("app", evt.DeviceType);
+        Assert.Equal(2, evt.OperatorType);
     }
 
     [Fact]

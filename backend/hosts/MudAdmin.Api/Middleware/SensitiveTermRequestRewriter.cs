@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 
+using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -224,7 +225,7 @@ public sealed partial class SensitiveTermRequestRewriter(ILogger<SensitiveTermRe
     private static async Task RejectAsync(HttpContext context, string message, CancellationToken ct)
     {
         context.Items[Middleware.SensitiveTermMiddleware.RequestRejectedItemKey] = true;
-        context.Items[OperLogConstants.ErrorItemKey] = message;
+        OperLogOutcome.MarkFailure(context, message);
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.BadRequest, message), ct);

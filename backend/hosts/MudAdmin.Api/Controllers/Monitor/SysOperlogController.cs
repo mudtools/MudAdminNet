@@ -40,7 +40,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
         => R.Ok(await mediator.Send(new GetSysOperLogPageQuery(page, operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword,
-            operLog.Action, operLog.TraceId), ct));
+            operLog.Action, operLog.TraceId, operLog.ClientKey, operLog.DeviceType), ct));
 
     /// <summary>导出操作日志（POST /monitor/operlog/export）</summary>
     [HttpPost("export")]
@@ -55,7 +55,7 @@ public sealed class SysOperlogController(IMediator mediator, IExcelExporter exce
         var rows = await mediator.Send(new GetSysOperLogExportQuery(operLog.Title, operLog.BusinessType,
             operLog.BusinessTypes, operLog.OperName, operLog.OperIp, operLog.Status,
             QueryDateRange.Begin(beginTime), QueryDateRange.EndExclusive(endTime), keyword,
-            operLog.Action, operLog.TraceId), ct);
+            operLog.Action, operLog.TraceId, operLog.ClientKey, operLog.DeviceType), ct);
         var content = await excelExporter.ExportAsync(rows, "操作日志", ct);
         var file = new ExcelFile(content, exportNaming.Timestamped("操作日志"));
         return File(file.Content, ExcelFile.ContentType, file.FileName);

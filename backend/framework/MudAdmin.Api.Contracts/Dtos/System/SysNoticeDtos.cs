@@ -109,15 +109,19 @@ public class SysOperLogVo
     public string? DeptName { get; set; }
 
     /// <summary>客户端</summary>
+    [ExcelColumn("来源终端", Order = 19)]
     public string? ClientKey { get; set; }
 
     /// <summary>设备类型</summary>
+    [ExcelColumn("设备类型", Order = 20, DictType = "sys_device_type")]
     public string? DeviceType { get; set; }
 
     /// <summary>浏览器类型</summary>
+    [ExcelColumn("浏览器", Order = 21)]
     public string? Browser { get; set; }
 
     /// <summary>操作系统</summary>
+    [ExcelColumn("操作系统", Order = 22)]
     public string? Os { get; set; }
 
     /// <summary>请求URL</summary>
@@ -199,6 +203,12 @@ public class SysOperLogBo
 
     /// <summary>操作状态</summary>
     public int? Status { get; set; }
+
+    /// <summary>来源终端（客户端标识）</summary>
+    public string? ClientKey { get; set; }
+
+    /// <summary>设备类型</summary>
+    public string? DeviceType { get; set; }
 
     /// <summary>操作动作（模糊筛选）</summary>
     public string? Action { get; set; }

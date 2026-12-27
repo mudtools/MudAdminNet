@@ -16,7 +16,8 @@ public sealed class GetSysOperLogExportQueryHandler(GetSysOperLogPageQueryHandle
     {
         var page = await inner.Handle(new GetSysOperLogPageQuery(new PageQuery(), query.Title,
             query.BusinessType, query.BusinessTypes, query.OperName, query.OperIp, query.Status,
-            query.BeginTime, query.EndTime, query.Keyword, query.Action, query.TraceId), cancellationToken);
+            query.BeginTime, query.EndTime, query.Keyword, query.Action, query.TraceId,
+            query.ClientKey, query.DeviceType), cancellationToken);
         return page.Rows.ToList();
     }
 }

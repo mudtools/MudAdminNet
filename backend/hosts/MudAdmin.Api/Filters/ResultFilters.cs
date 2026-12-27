@@ -3,6 +3,7 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 
@@ -24,6 +25,7 @@ public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter>
         // 响应也无法送达，按正常断开处理，避免把 TaskCanceledException 记成请求处理异常。
         if (ExceptionResponseMapper.IsClientAbort(exception, context.HttpContext))
         {
+            OperLogOutcome.MarkClientAbort(context.HttpContext);
             Log.LogClientAborted(logger, context.HttpContext.Request.Path);
             context.ExceptionHandled = true;
             return;
@@ -40,7 +42,7 @@ public sealed partial class GlobalExceptionFilter(ILogger<GlobalExceptionFilter>
         }
 
         // 操作日志成败标记：HTTP 200 包装的业务异常经此交接给 OperLogMiddleware（异常标记优先判定）
-        context.HttpContext.Items[OperLogConstants.ErrorItemKey] = response.Message;
+        OperLogOutcome.MarkFailure(context.HttpContext, response.Message);
         context.Result = new ObjectResult(R.Fail(response.Code, response.Message, response.ErrorCode))
         {
             StatusCode = (int)HttpStatusCode.OK

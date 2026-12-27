@@ -44,6 +44,7 @@ public sealed class SystemAuditEntityMappings : FreeSqlEntityMappingsContributor
             a.Index("idx_sys_oper_log_type_time", "business_type,oper_time");
             a.Index("idx_sys_oper_log_status_time", "status,oper_time");
             a.Index("idx_sys_oper_log_name_time", "oper_name,oper_time");
+            a.Index("idx_sys_oper_log_client_time", "client_key,oper_time");
             a.Index("idx_sys_oper_log_trace", "trace_id");
         });
 

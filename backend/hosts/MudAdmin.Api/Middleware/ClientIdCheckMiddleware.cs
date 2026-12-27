@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Web;
 
@@ -138,6 +139,7 @@ public sealed partial class ClientIdCheckMiddleware(
 
     private static async Task RejectAsync(HttpContext context, string message)
     {
+        OperLogOutcome.MarkFailure(context, message);
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
         await context.Response.WriteAsJsonAsync(R.Fail(HttpStatus.Forbidden, message),

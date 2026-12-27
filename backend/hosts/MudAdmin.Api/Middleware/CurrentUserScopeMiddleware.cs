@@ -9,7 +9,7 @@ namespace MudAdmin.Api.Middleware;
 /// 认证事件（OnTokenValidated）把 LoginUser 交接在 HttpContext.Items，本中间件在请求作用域起点
 /// 写入 CurrentUserAmbient（AsyncLocal 向下流动，下游过滤器/AOP/持久化回调可读），请求结束清理。
 /// 不在认证事件内直接写 AsyncLocal：异步方法内的写入不会上溯到调用方，下游管道读不到。
-/// 必须位于认证/授权之后、防重复提交与操作日志之前。
+/// 必须位于认证/授权之后、防重复提交之前；操作日志位于认证之前且从 Items 读取登录用户，不受本中间件清理影响。
 /// </summary>
 public sealed class CurrentUserScopeMiddleware(RequestDelegate next)
 {

@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Diagnostics;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 
@@ -20,6 +21,7 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
         // 客户端断开导致请求取消：不是服务端故障，响应也无法送达，按正常断开处理。
         if (ExceptionResponseMapper.IsClientAbort(exception, httpContext))
         {
+            OperLogOutcome.MarkClientAbort(httpContext);
             Log.LogClientAborted(logger, httpContext.Request.Path);
             return true;
         }
@@ -35,7 +37,7 @@ public sealed partial class GlobalExceptionHandler(IHostEnvironment env, ILogger
         }
 
         // 操作日志成败标记：与 GlobalExceptionFilter 同规则（中间件/授权阶段异常同样如实记失败）
-        httpContext.Items[OperLogConstants.ErrorItemKey] = response.Message;
+        OperLogOutcome.MarkFailure(httpContext, response.Message);
         httpContext.Response.StatusCode = response.Code == HttpStatus.Unauthorized
             ? (int)HttpStatusCode.Unauthorized
             : (int)HttpStatusCode.OK;

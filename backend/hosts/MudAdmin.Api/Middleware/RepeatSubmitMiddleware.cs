@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Domain;
 
 using MudAdmin.Api.Helpers;
@@ -42,6 +43,7 @@ public sealed class RepeatSubmitMiddleware(RequestDelegate next)
         var acquired = await cache.SetIfNotExistsAsync(key, "1", TimeSpan.FromSeconds(attribute.IntervalSeconds));
         if (!acquired)
         {
+            OperLogOutcome.MarkFailure(context, attribute.Message);
             context.Response.StatusCode = 200; // 与源端一致：HTTP 200 + 业务码
             context.Response.ContentType = "application/json; charset=utf-8";
             await context.Response.WriteAsJsonAsync(

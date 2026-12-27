@@ -27,6 +27,8 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
             .WhereIf(!string.IsNullOrEmpty(query.OperName), a => a.OperName!.Contains(query.OperName!))
             .WhereIf(!string.IsNullOrEmpty(query.OperIp), a => a.OperIp!.Contains(query.OperIp!))
             .WhereIf(query.Status.HasValue, a => a.Status == query.Status)
+            .WhereIf(!string.IsNullOrEmpty(query.ClientKey), a => a.ClientKey == query.ClientKey)
+            .WhereIf(!string.IsNullOrEmpty(query.DeviceType), a => a.DeviceType == query.DeviceType)
             .WhereIf(!string.IsNullOrEmpty(query.Action), a => a.Action!.Contains(query.Action!))
             .WhereIf(!string.IsNullOrEmpty(query.TraceId), a => a.TraceId == query.TraceId)
             .WhereIf(!string.IsNullOrWhiteSpace(keyword), a =>
@@ -40,11 +42,12 @@ public sealed class GetSysOperLogPageQueryHandler(ReadOnlyDatabase db)
         var pageRequest = PageRequest.Of(query.Page);
         var total = await select.CountAsync(cancellationToken);
 
-        select = select.OrderByDescending(a => a.OperId);
+        // 用户排序优先（FreeSql 首个 OrderBy 为主排序），默认 oper_id 降序仅作末位 tiebreaker
         foreach (var order in OrderByMapper.Map<SysOperLog>(pageRequest))
         {
             select = select.OrderByPropertyName(order.Column, order.Ascending);
         }
+        select = select.OrderByDescending(a => a.OperId);
 
         var rows = await select.Page(pageRequest.PageNum, pageRequest.PageSize)
             .ToListAsync(a => new SysOperLogVo

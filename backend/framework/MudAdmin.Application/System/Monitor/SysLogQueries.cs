@@ -23,7 +23,9 @@ public sealed record GetSysOperLogPageQuery(
     DateTime? EndTime,
     string? Keyword,
     string? Action = null,
-    string? TraceId = null) : IQuery<PageResult<SysOperLogVo>>;
+    string? TraceId = null,
+    string? ClientKey = null,
+    string? DeviceType = null) : IQuery<PageResult<SysOperLogVo>>;
 
 /// <summary>
 /// 登录日志分页

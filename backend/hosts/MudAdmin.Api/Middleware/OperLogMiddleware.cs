@@ -11,8 +11,10 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Events;
+using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
 
@@ -81,21 +83,18 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
         try
         {
             await next(context);
-            // 异常标记优先：业务异常被过滤器转 HTTP 200 + R 错误体后，状态码不再可信
-            if (context.Items.TryGetValue(OperLogConstants.ErrorItemKey, out var marked) && marked is string mark)
-            {
-                status = 1;
-                errorMsg = mark;
-            }
-            else
-            {
-                status = context.Response.StatusCode >= 400 ? 1 : 0;
-            }
+            // 成败判定统一走 OperLogOutcome：显式标记 → 响应信封 → HTTP 状态码 → 成功
+            var capturedForOutcome = capture.Overflowed ? null : capture.GetCapturedText();
+            (status, errorMsg) = OperLogOutcome.Resolve(context, context.Response.StatusCode, capturedForOutcome);
         }
         catch (Exception ex)
         {
             status = 1;
-            errorMsg = ex.Message;
+            errorMsg = ex is OperationCanceledException && context.RequestAborted.IsCancellationRequested
+                ? OperLogOutcome.ClientAbortMessage
+                : string.IsNullOrWhiteSpace(ex.Message)
+                    ? OperLogOutcome.FallbackMessage(HttpStatus.Error)
+                    : ex.Message;
             throw;
         }
         finally
@@ -114,8 +113,14 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
     {
         try
         {
-            var loginUser = currentUser.LoginUser;
+            // 认证事件（OnTokenValidated）已把 LoginUser 交接在 Items；中间件位于认证之前，Items 是主来源。
+            // 直接 new 中间件的单测/特殊端点无 Items 时回退注入的 ICurrentUser。
+            var loginUser = context.Items[TokenConstants.LoginUserKey] as LoginUser ?? currentUser.LoginUser;
             var responseBody = CaptureResponse(context, attribute, capture, options);
+            if (status == 1 && string.IsNullOrWhiteSpace(errorMsg))
+            {
+                errorMsg = OperLogOutcome.FallbackMessage(HttpStatus.Error);
+            }
 
             var endpoint = context.GetEndpoint();
             var action = (endpoint as RouteEndpoint)?.Metadata.GetMetadata<ControllerActionDescriptor>();
@@ -142,7 +147,7 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
                 (int)businessType,
                 LogFieldTruncator.Truncate(method, 200),
                 context.Request.Method,
-                loginUser is null ? 0 : 1,
+                ResolveOperatorType(loginUser),
                 loginUser?.Username,
                 loginUser?.UserId,
                 loginUser?.DeptId,
@@ -177,6 +182,17 @@ public sealed partial class OperLogMiddleware(RequestDelegate next, ILogger<Oper
             OperLogMetrics.OnPublishedFailed();
             Log.LogWarning1(logger, ex, context.Request.Path);
         }
+    }
+
+    /// <summary>操作类别：未登录 0，后台（pc/未知设备）1，手机端（app/xcx）2</summary>
+    private static int ResolveOperatorType(LoginUser? loginUser)
+    {
+        if (loginUser is null)
+        {
+            return 0;
+        }
+
+        return loginUser.DeviceType is "app" or "xcx" ? 2 : 1;
     }
 
     /// <summary>

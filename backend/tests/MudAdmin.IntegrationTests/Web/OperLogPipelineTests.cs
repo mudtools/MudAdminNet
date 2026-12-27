@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Text;
@@ -19,6 +20,7 @@ using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.OperLog;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Options;
@@ -81,6 +83,7 @@ public class OperLogPipelineTests
             {
                 options.Filters.Add<GlobalExceptionFilter>();
                 options.Filters.Add<PermissionAuthorizationFilter>();
+                options.Filters.Add<OperLogOutcomeResultFilter>();
             })
             .AddApplicationPart(typeof(OperLogPipelineTests).Assembly);
 
@@ -161,6 +164,58 @@ public class OperLogPipelineTests
         var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
         Assert.Equal(1, evt.Status);
         Assert.Equal("没有访问权限", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 控制器直返RFail应记失败并带原消息()
+    {
+        var (response, publisher) = await PostAsync("/operlog-pipeline/direct-fail");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(500, doc.RootElement.GetProperty("code").GetInt32());
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("调度任务缺少必填参数", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 控制器直返RWarn应记失败()
+    {
+        var (response, publisher) = await PostAsync("/operlog-pipeline/warn");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("数据已过期，请刷新后重试", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 模型校验失败应记失败并带校验摘要()
+    {
+        var (response, publisher) = await PostAsync("/operlog-pipeline/validation-fail");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Contains("标题不能为空", evt.ErrorMsg);
+    }
+
+    [Fact]
+    public async Task 不保存响应体时直返失败仍记失败()
+    {
+        var (response, publisher) = await PostAsync("/operlog-pipeline/direct-fail-no-body");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var evt = Assert.IsType<OperLogEvent>(Assert.Single(publisher.Events));
+        Assert.Equal(1, evt.Status);
+        Assert.Equal("状态已变更，请刷新后重试", evt.ErrorMsg);
+        Assert.Null(evt.JsonResult);
     }
 
     [Fact]
@@ -299,6 +354,29 @@ public sealed class OperLogPipelineController : ControllerBase, IOperLogFailureA
     [OperLog("管道测试", BusinessType.Insert, Action = "无权限")]
     [RequirePermission("test:perm")]
     public IActionResult PermFail() => Content("{\"code\":200}", "application/json");
+
+    [HttpPost("direct-fail")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "直返失败")]
+    public IActionResult DirectFail() => new ObjectResult(R.Fail("调度任务缺少必填参数")) { StatusCode = 200 };
+
+    [HttpPost("direct-fail-no-body")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "不保存响应失败", IsSaveResponseData = false)]
+    public IActionResult DirectFailNoBody() => new ObjectResult(R.Fail("状态已变更，请刷新后重试")) { StatusCode = 200 };
+
+    [HttpPost("warn")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "警告")]
+    public IActionResult Warn() => new ObjectResult(R.Warn<object?>("数据已过期，请刷新后重试")) { StatusCode = 200 };
+
+    [HttpPost("validation-fail")]
+    [OperLog("管道测试", BusinessType.Insert, Action = "校验失败")]
+    public IActionResult ValidationFail([FromBody] OperLogValidationBody body) => Ok(body);
+}
+
+/// <summary>模型校验测试请求体</summary>
+public sealed class OperLogValidationBody
+{
+    [Required(ErrorMessage = "标题不能为空")]
+    public string? Title { get; set; }
 }
 
 /// <summary>类级标注控制器：验证 GET 不被记录、写操作回落推断、动作级覆盖类级。</summary>

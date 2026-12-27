@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
+using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Serialization.Json;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -143,6 +144,7 @@ public static partial class AuthenticationExtensions
                         // 客户端已断开：不再向关闭的连接写响应，避免 Challenge 阶段抛二次异常
                         if (context.HttpContext.RequestAborted.IsCancellationRequested)
                         {
+                            OperLogOutcome.MarkClientAbort(context.HttpContext);
                             return;
                         }
 
@@ -152,11 +154,18 @@ public static partial class AuthenticationExtensions
                         var message = IsTokenExpired(context.AuthenticateFailure)
                             ? "登录已过期，请重新登录"
                             : "登录状态无效，请重新登录";
+                        OperLogOutcome.MarkFailure(context.HttpContext, message);
                         var body = JsonSerializer.Serialize(
                            R.Fail(
                                 HttpStatus.Unauthorized, message),
                             ChallengeJsonOptions);
                         await context.Response.WriteAsync(body);
+                    },
+
+                    OnForbidden = context =>
+                    {
+                        OperLogOutcome.MarkFailure(context.HttpContext, "没有访问权限");
+                        return Task.CompletedTask;
                     }
                 };
             });

@@ -1,5 +1,6 @@
 using Microsoft.Net.Http.Headers;
 
+using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -70,7 +71,7 @@ public sealed partial class SensitiveTermResponseRewriter(ILogger<SensitiveTermR
 
     private static async Task RejectResponseAsync(HttpContext context, CancellationToken ct)
     {
-        context.Items[OperLogConstants.ErrorItemKey] = ResponseTooLargeMessage;
+        OperLogOutcome.MarkFailure(context, ResponseTooLargeMessage);
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = "application/json; charset=utf-8";
         context.Response.ContentLength = null;

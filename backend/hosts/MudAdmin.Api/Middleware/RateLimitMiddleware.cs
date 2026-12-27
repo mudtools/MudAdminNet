@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.RateLimiting;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
@@ -55,6 +56,7 @@ public sealed partial class RateLimitMiddleware(RequestDelegate next, ILogger<Ra
 
             Log.LogWarning1(logger, context.Request.Path, partition, limit, window.TotalSeconds);
 
+            OperLogOutcome.MarkFailure(context, attribute.Message);
             context.Response.StatusCode = StatusCodes.Status200OK;
             context.Response.ContentType = "application/json; charset=utf-8";
             await context.Response.WriteAsJsonAsync(

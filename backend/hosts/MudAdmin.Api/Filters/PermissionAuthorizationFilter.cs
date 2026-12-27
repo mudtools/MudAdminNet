@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Security;
@@ -40,7 +41,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
                 : PermissionChecker.HasAnyPermission(loginUser.MenuPermission, attr.Permissions);
             if (!allowed)
             {
-                context.HttpContext.Items[OperLogConstants.ErrorItemKey] = "没有访问权限";
+                OperLogOutcome.MarkFailure(context.HttpContext, "没有访问权限");
                 context.Result = Forbidden(string.Join("|", attr.Permissions));
                 return;
             }
@@ -54,7 +55,7 @@ public sealed class PermissionAuthorizationFilter(ICurrentUser currentUser) : IA
                 : PermissionChecker.HasAnyRole(roles, attr.Roles);
             if (!allowed)
             {
-                context.HttpContext.Items[OperLogConstants.ErrorItemKey] = "没有访问权限";
+                OperLogOutcome.MarkFailure(context.HttpContext, "没有访问权限");
                 context.Result = Forbidden(string.Join("|", attr.Roles));
                 return;
             }

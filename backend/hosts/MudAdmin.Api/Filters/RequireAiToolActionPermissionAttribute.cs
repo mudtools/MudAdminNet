@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Api.OperLog;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -71,7 +72,7 @@ public sealed class RequireAiToolActionPermissionAttribute : Attribute, IAsyncAu
 
     private static void Forbidden(AuthorizationFilterContext context, string message)
     {
-        context.HttpContext.Items[OperLogConstants.ErrorItemKey] = message;
+        OperLogOutcome.MarkFailure(context.HttpContext, message);
         context.Result = new ObjectResult(R.Fail(HttpStatus.Forbidden, message))
         {
             StatusCode = 200, // 与源端一致：HTTP 200 + 业务码
