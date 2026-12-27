@@ -38,14 +38,16 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
         entity.MarkExpectedVersion(command.Version);
         var graphChanged = entity.ChangeGraphEnabled(command.GraphEnabled);
         var ontologyChanged = entity.ChangeOntologyEnabled(command.OntologyEnabled);
+        // 强 CAS 与其他编辑主链一致：即使开关无变化也按客户端提交版本落库校验，
+        // 否则陈旧表单在「内容恰好相同」时会静默成功，绕开乐观锁语义。
+        if (!await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
+                cancellationToken))
+        {
+            throw new ConcurrencyConflictException();
+        }
+
         if (graphChanged || ontologyChanged)
         {
-            // 乐观并发失败必须显式冲突：静默继续会拿旧版本实体触发重编，用户看到的版本号与实际落库不一致。
-            if (!await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
-                    cancellationToken))
-            {
-                throw new ConcurrencyConflictException();
-            }
             // 抽取开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
             await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
         }
