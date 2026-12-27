@@ -98,7 +98,7 @@ const gridOptions = withDefaultVxeGridOptions<LoginLog>({
 const { checkedRows, canUnlock, syncCheckedRows, clearSelection } =
   useLoginInfoSelection(() => tableRef.value);
 
-const { query, reload } = useTableQuery(
+const { query, reload, refreshAfterRemove } = useTableQuery(
   searchFormRef,
   tableRef,
   syncCheckedRows,
@@ -135,20 +135,6 @@ function isRemoving(row: LoginLog) {
 function handlePreview(record: LoginLog) {
   modalApi.setData(record);
   modalApi.open();
-}
-
-/** 删除后当前页为空且非第一页时回退上一页 */
-async function refreshAfterRemove() {
-  await query();
-  const grid = tableRef.value;
-  if (!grid) {
-    return;
-  }
-  const currentPage = grid.getCurrentPage();
-  const rows = grid.getTableData().fullData ?? [];
-  if (currentPage > 1 && rows.length === 0) {
-    await grid.setCurrentPage(currentPage - 1);
-  }
 }
 
 function handleClear() {

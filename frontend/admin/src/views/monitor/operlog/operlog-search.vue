@@ -4,6 +4,7 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
+import { CLIENT_PLATFORM_OPTIONS } from '@/utils/client-platform';
 import { DictEnum } from '@mud/foundation';
 
 const emit = defineEmits<{
@@ -12,7 +13,7 @@ const emit = defineEmits<{
 }>();
 
 const fields: SearchField[] = [
-  // 模块/操作人员/操作IP 已由关键词覆盖
+  // 模块/操作人员/操作 IP/URL 已由关键词覆盖
   {
     label: 'pages.monitor.operlog.action',
     name: 'action',
@@ -30,14 +31,26 @@ const fields: SearchField[] = [
     dict: DictEnum.SYS_OPER_TYPE,
   },
   {
-    label: 'pages.common.status',
+    label: 'pages.monitor.operlog.status',
     name: 'status',
     type: 'select',
     dict: DictEnum.SYS_COMMON_STATUS,
   },
   {
+    label: 'pages.monitor.operlog.sourceTerminal',
+    name: 'clientKey',
+    type: 'select',
+    options: CLIENT_PLATFORM_OPTIONS,
+  },
+  {
+    label: 'pages.monitor.operlog.deviceType',
+    name: 'deviceType',
+    type: 'select',
+    dict: DictEnum.SYS_DEVICE_TYPE,
+  },
+  {
     label: 'pages.monitor.operlog.operTime',
-    name: 'createTime',
+    name: 'operTime',
     type: 'dateRange',
     transform: 'dayRange',
   },
@@ -60,6 +73,7 @@ defineExpose({ getValues, resetFields });
   <SearchForm
     ref="formRef"
     :fields="fields"
+    :keyword="{ placeholder: 'pages.monitor.operlog.keywordPlaceholder' }"
     @reset="emit('reset')"
     @submit="emit('submit', $event)"
   >

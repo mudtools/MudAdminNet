@@ -5,6 +5,7 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, shallowRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
+import { resolveClientPlatformLabel } from '@/utils/client-platform';
 import {
   renderDict,
   renderHttpMethodTag,
@@ -14,6 +15,8 @@ import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { useClipboard } from '@vueuse/core';
 import { Descriptions, Tag } from 'antdv-next';
+
+import { renderOperation, renderTarget } from './data';
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
   onOpenChange: handleOpenChange,
@@ -41,25 +44,18 @@ async function handleCopyTraceId(traceId: string) {
   window.message.success(t('pages.monitor.operlog.traceCopied'));
 }
 
-const actionInfo = computed(() => {
-  if (!currentLog.value) {
-    return '-';
-  }
-  const data = currentLog.value;
-  return t('pages.monitor.operlog.account', {
-    deptName: data.deptName ?? '',
-    operIp: data.operIp ?? '',
-    operLocation: data.operLocation ?? '',
-    operName: data.operName ?? '',
-  });
-});
-
 const items = computed<DescriptionsProps['items']>(() => {
   if (!currentLog.value) {
     return [];
   }
   const data = currentLog.value;
   const traceId = data.traceId;
+  const isFailed = Number(data.status) === 1;
+  const platformLabel = resolveClientPlatformLabel(data.clientKey, t);
+  const platformContent =
+    data.clientKey && platformLabel !== data.clientKey
+      ? `${platformLabel}（${data.clientKey}）`
+      : platformLabel;
   return [
     {
       label: t('pages.monitor.operlog.logId'),
@@ -72,31 +68,61 @@ const items = computed<DescriptionsProps['items']>(() => {
     {
       label: t('pages.monitor.operlog.module'),
       content: (
-        <div class="flex items-center gap-2">
-          <Tag>{data.title}</Tag>
-          {data.action ? <Tag color="blue">{data.action}</Tag> : null}
+        <div class="flex flex-wrap items-center gap-2">
+          <Tag>{renderOperation(data)}</Tag>
           {renderDict(data.businessType, DictEnum.SYS_OPER_TYPE)}
         </div>
       ),
     },
     {
       label: t('pages.monitor.operlog.target'),
-      content: data.targetType
-        ? data.targetId
-          ? `${data.targetType}:${data.targetId}`
-          : data.targetType
-        : (data.targetId ?? '-'),
+      content: renderTarget(data),
     },
     {
-      label: t('pages.monitor.operlog.info'),
-      content: actionInfo.value,
+      label: t('pages.monitor.operlog.operator'),
+      content: data.operName || '-',
+    },
+    {
+      label: t('pages.monitor.operlog.deptName'),
+      content: data.deptName || '-',
+    },
+    {
+      label: t('pages.monitor.operlog.sourceTerminal'),
+      content: (
+        <div class="flex flex-col gap-1">
+          <span>{platformContent}</span>
+          <span class="text-xs opacity-60">{data.clientKey || '-'}</span>
+        </div>
+      ),
+    },
+    {
+      label: t('pages.monitor.operlog.deviceType'),
+      content: data.deviceType
+        ? renderDict(data.deviceType, DictEnum.SYS_DEVICE_TYPE)
+        : '-',
+    },
+    {
+      label: t('pages.monitor.operlog.browser'),
+      content: data.browser || '-',
+    },
+    {
+      label: t('pages.monitor.operlog.os'),
+      content: data.os || '-',
+    },
+    {
+      label: t('pages.monitor.operlog.ipAddress'),
+      content: data.operIp || '-',
+    },
+    {
+      label: t('pages.monitor.operlog.ipLocation'),
+      content: data.operLocation || '-',
     },
     {
       label: t('pages.monitor.operlog.request'),
       content: (
-        <div class="flex items-center gap-2">
-          {renderHttpMethodTag(data.requestMethod)}
-          {data.operUrl}
+        <div class="flex items-start gap-2 break-all">
+          {renderHttpMethodTag(data.requestMethod || '')}
+          <span class="break-all">{data.operUrl || '-'}</span>
         </div>
       ),
     },
@@ -104,7 +130,7 @@ const items = computed<DescriptionsProps['items']>(() => {
       label: t('pages.monitor.operlog.traceId'),
       content: traceId ? (
         <div class="flex items-center gap-2">
-          <span class="font-mono text-xs">{traceId}</span>
+          <span class="font-mono text-xs break-all">{traceId}</span>
           <a class="text-xs" onClick={() => handleCopyTraceId(traceId)}>
             {t('pages.monitor.operlog.copy')}
           </a>
@@ -113,24 +139,24 @@ const items = computed<DescriptionsProps['items']>(() => {
         '-'
       ),
     },
-    data.errorMsg
+    isFailed
       ? {
           label: t('pages.monitor.operlog.errorMsg'),
           content: (
-            <div class="max-h-[300px] overflow-auto font-semibold text-red-600">
-              {data.errorMsg}
+            <div class="max-h-[300px] overflow-auto font-semibold break-all whitespace-pre-wrap text-red-600">
+              {data.errorMsg || t('pages.monitor.operlog.failReasonFallback')}
             </div>
           ),
         }
       : undefined,
     {
       label: t('pages.monitor.operlog.method'),
-      content: data.method,
+      content: <span class="break-all">{data.method || '-'}</span>,
     },
     {
       label: t('pages.monitor.operlog.requestParam'),
       content: (
-        <div class="max-h-[300px] overflow-y-auto">
+        <div class="max-h-[300px] overflow-auto">
           {renderJsonPreview(data.operParam)}
         </div>
       ),
@@ -139,15 +165,15 @@ const items = computed<DescriptionsProps['items']>(() => {
       ? {
           label: t('pages.monitor.operlog.responseParam'),
           content: (
-            <div class="max-h-[300px] overflow-y-auto">
+            <div class="max-h-[300px] overflow-auto">
               {renderJsonPreview(data.jsonResult)}
             </div>
           ),
         }
       : undefined,
     {
-      label: t('pages.monitor.operlog.requestCost'),
-      content: `${data.costTime} ms`,
+      label: t('pages.monitor.operlog.cost'),
+      content: data.costTime == null ? '-' : `${data.costTime} ms`,
     },
     {
       label: t('pages.monitor.operlog.operTime'),

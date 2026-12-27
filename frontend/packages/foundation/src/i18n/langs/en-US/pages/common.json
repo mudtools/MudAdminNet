@@ -43,6 +43,9 @@
   "deleteSelected": "Delete the {count} selected records?",
   "adminDomain": "Admin",
   "bizDomain": "Business / APP",
+  "platformAdmin": "Admin",
+  "platformBiz": "Business Workbench",
+  "platformApp": "Mobile App",
   "treeImport": {
     "title": "Batch import",
     "excelTab": "Import from Excel",

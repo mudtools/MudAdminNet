@@ -43,6 +43,9 @@
   "deleteSelected": "确认删除选中的 {count} 条记录吗？",
   "adminDomain": "管理端",
   "bizDomain": "业务端 / APP",
+  "platformAdmin": "管理端",
+  "platformBiz": "业务工作台",
+  "platformApp": "移动端",
   "treeImport": {
     "title": "批量导入",
     "excelTab": "Excel 导入",

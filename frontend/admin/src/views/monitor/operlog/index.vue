@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { PageQuery } from '@/api/common';
-import type { OperationLog } from '@/api/monitor/operlog/model';
+import type {
+  OperationLog,
+  OperationLogQuery,
+} from '@/api/monitor/operlog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   operLogClean,
@@ -16,13 +18,14 @@ import {
   addSortParams,
   resolveQueryFormValues,
   useTableQuery,
+  useTableSelection,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
 import { confirmDeleteModal } from '@/utils/modal';
 import { ClearOutlined, DeleteOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Space, Spin } from 'antdv-next';
+import { Button, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { columns } from './data';
@@ -36,6 +39,8 @@ const { t } = useI18n() as unknown as {
 const searchFormRef = ref<InstanceType<typeof OperlogSearchForm>>();
 
 const tableLoading = ref(false);
+const clearing = ref(false);
+const batchDeleting = ref(false);
 
 const gridOptions = withDefaultVxeGridOptions<OperationLog>({
   checkboxConfig: {
@@ -57,7 +62,7 @@ const gridOptions = withDefaultVxeGridOptions<OperationLog>({
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          const params: PageQuery = {
+          const params: OperationLogQuery = {
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
@@ -89,12 +94,19 @@ const gridOptions = withDefaultVxeGridOptions<OperationLog>({
 });
 
 const tableRef = useTemplateRef<VxeGridInstance<OperationLog>>('tableRef');
-const { query, reload } = useTableQuery(
+
+const { checkedRows, syncCheckedRows, clearSelection } = useTableSelection(
+  () => tableRef.value,
+  (row) => row.operId,
+);
+
+const { query, reload, refreshAfterRemove } = useTableQuery(
   searchFormRef,
   tableRef,
   syncCheckedRows,
 );
-const checkedRows = ref<OperationLog[]>([]);
+
+const busy = computed(() => clearing.value || batchDeleting.value);
 
 const gridEvents: VxeGridListeners = {
   checkboxAll: syncCheckedRows,
@@ -117,61 +129,89 @@ function handlePreview(record: OperationLog) {
 }
 
 /**
+ * 单字符关键词后端会忽略，提示并按「未输入」处理以保持一致
+ */
+function normalizeKeyword(values: Record<string, any>, notify = false) {
+  const result = { ...values };
+  if (typeof result.keyword === 'string' && result.keyword.length === 1) {
+    if (notify) {
+      window.message.warning(t('pages.monitor.operlog.keywordMinLength'));
+    }
+    result.keyword = undefined;
+  }
+  return result;
+}
+
+/**
  * 清空全部日志
  */
 function handleClear() {
+  if (busy.value) {
+    return;
+  }
   confirmDeleteModal({
+    confirmText: t('pages.common.clear'),
+    warningText: t('pages.monitor.operlog.clearWarning'),
     onValidated: async () => {
-      await operLogClean();
-      await reload();
+      if (clearing.value) {
+        return;
+      }
+      clearing.value = true;
+      try {
+        await operLogClean();
+        clearSelection();
+        await reload();
+      } finally {
+        clearing.value = false;
+      }
     },
   });
 }
+
 /**
  * 删除日志
  */
-async function handleDelete() {
-  const rows = getCheckedRows();
-  const ids = rows.map((row: OperationLog) => row.operId);
+function handleDelete() {
+  if (busy.value || checkedRows.value.length === 0) {
+    return;
+  }
+  const ids = checkedRows.value.map((row) => row.operId);
+  if (ids.length === 0) {
+    return;
+  }
   window.modal.confirm({
     title: t('pages.common.tip'),
     okType: 'danger',
     content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
-      await operLogDelete(ids);
-      // 清除所有选中状态，避免 reserve 记录残留
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      await query();
+      if (batchDeleting.value) {
+        return;
+      }
+      batchDeleting.value = true;
+      try {
+        await operLogDelete(ids);
+        clearSelection();
+        await refreshAfterRemove();
+      } finally {
+        batchDeleting.value = false;
+      }
     },
   });
 }
 
 async function buildExportParams() {
-  return (await searchFormRef.value?.getValues()) ?? {};
+  const values = await resolveQueryFormValues(searchFormRef);
+  return normalizeKeyword(values);
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+  clearSelection();
+  reload(normalizeKeyword(data, true));
 }
 
 function handleSearchReset() {
+  clearSelection();
   reload();
-}
-
-function getCheckedRows() {
-  const table = tableRef.value;
-  if (!table) {
-    return [];
-  }
-  return [
-    ...table.getCheckboxRecords(),
-    ...table.getCheckboxReserveRecords(),
-  ] as OperationLog[];
-}
-
-function syncCheckedRows() {
-  checkedRows.value = getCheckedRows();
 }
 </script>
 
@@ -191,29 +231,32 @@ function syncCheckedRows() {
         >
           <template #toolbar>
             <Space>
-              <a-button
+              <Button
                 v-access:code="['monitor:operlog:remove']"
+                :disabled="busy"
                 :icon="h(ClearOutlined)"
+                :loading="clearing"
+                danger
                 @click="handleClear"
               >
                 {{ $t('pages.common.clear') }}
-              </a-button>
+              </Button>
               <ExportButton
                 :api="operLogExport"
                 :file-name="$t('pages.monitor.operlog.exportName')"
                 :permission="['monitor:operlog:export']"
                 :params="buildExportParams"
               />
-              <a-button
-                :disabled="checkedRows.length === 0"
-                danger
-                type="primary"
-                v-access:code="['monitor:operlog:remove']"
+              <Button
+                :disabled="checkedRows.length === 0 || busy"
                 :icon="h(DeleteOutlined)"
+                :loading="batchDeleting"
+                danger
+                v-access:code="['monitor:operlog:remove']"
                 @click="handleDelete"
               >
                 {{ $t('pages.common.delete') }}
-              </a-button>
+              </Button>
             </Space>
           </template>
         </OperlogSearchForm>

@@ -5,12 +5,11 @@ import type { DescriptionsProps } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import { useVbenModal } from '@/components';
+import { resolveClientPlatformLabel } from '@/utils/client-platform';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
 import { DictEnum, formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Descriptions } from 'antdv-next';
-
-import { resolveLoginPlatformLabel } from './data';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -35,7 +34,7 @@ const items = computed<DescriptionsProps['items']>(() => {
     return [];
   }
   const data = loginInfo.value;
-  const platformLabel = resolveLoginPlatformLabel(data.clientKey, t);
+  const platformLabel = resolveClientPlatformLabel(data.clientKey, t);
   const platformContent =
     data.clientKey && platformLabel !== data.clientKey
       ? `${platformLabel}（${data.clientKey}）`

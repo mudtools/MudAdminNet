@@ -4,9 +4,8 @@ import type { SearchField, SearchFormInstance } from '@/components/table';
 import { useTemplateRef } from 'vue';
 
 import { SearchForm } from '@/components/table';
+import { CLIENT_PLATFORM_OPTIONS } from '@/utils/client-platform';
 import { DictEnum } from '@mud/foundation';
-
-import { LOGIN_PLATFORM_OPTIONS } from './data';
 
 const emit = defineEmits<{
   reset: [];
@@ -18,7 +17,7 @@ const fields: SearchField[] = [
     label: 'pages.monitor.logininfo.platform',
     name: 'clientKey',
     type: 'select',
-    options: LOGIN_PLATFORM_OPTIONS,
+    options: CLIENT_PLATFORM_OPTIONS,
   },
   {
     label: 'pages.monitor.logininfo.deviceType',

@@ -1,6 +1,6 @@
-import type { IDS, PageQuery, PageResult } from '@/api/common';
+import type { IDS, PageResult } from '@/api/common';
 
-import type { OperationLog } from './model';
+import type { OperationLog, OperationLogQuery } from './model';
 
 import { commonExport } from '@/api/helper';
 import { runtime } from '@/runtime';
@@ -17,7 +17,7 @@ enum Api {
  * @param params 查询参数
  * @returns 分页结果
  */
-export function operLogList(params?: PageQuery) {
+export function operLogList(params?: OperationLogQuery) {
   return runtime.http.get<PageResult<OperationLog>>(Api.operLogList, {
     params,
   });
@@ -42,6 +42,6 @@ export function operLogClean() {
  * 导出操作日志
  * @param data 查询参数
  */
-export function operLogExport(data: Partial<OperationLog>) {
+export function operLogExport(data: OperationLogQuery) {
   return commonExport(Api.operLogExport, data);
 }

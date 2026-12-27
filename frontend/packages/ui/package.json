@@ -84,6 +84,10 @@
       "types": "./src/ui/grid/use-dual-view-list.ts",
       "default": "./src/ui/grid/use-dual-view-list.ts"
     },
+    "./grid/use-table-selection": {
+      "types": "./src/ui/grid/use-table-selection.ts",
+      "default": "./src/ui/grid/use-table-selection.ts"
+    },
     "./grid/bootstrap": {
       "types": "./src/ui/grid/bootstrap.d.ts",
       "default": "./src/ui/grid/bootstrap.ts"

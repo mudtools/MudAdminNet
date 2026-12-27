@@ -1,12 +1,11 @@
+import {
+  CLIENT_PLATFORM_OPTIONS,
+  resolveClientPlatformLabel,
+} from '@/utils/client-platform';
 import { CLIENT_IDS } from '@mud/foundation';
 import { describe, expect, it } from 'vitest';
 
-import {
-  columns,
-  LOGIN_PLATFORM_OPTIONS,
-  resolveLoginPlatformLabel,
-  resolveOsListLabel,
-} from '../data';
+import { columns, resolveOsListLabel } from '../data';
 
 const t = (key: string) => `t:${key}`;
 
@@ -16,21 +15,23 @@ function columnByField(field: string) {
 
 describe('登录日志列定义与展示映射', () => {
   it('平台映射覆盖内置三端且未知客户端回退原始标识', () => {
-    expect(resolveLoginPlatformLabel(CLIENT_IDS.admin, t)).toBe(
-      't:pages.monitor.logininfo.platformAdmin',
+    expect(resolveClientPlatformLabel(CLIENT_IDS.admin, t)).toBe(
+      't:pages.common.platformAdmin',
     );
-    expect(resolveLoginPlatformLabel(CLIENT_IDS.biz, t)).toBe(
-      't:pages.monitor.logininfo.platformBiz',
+    expect(resolveClientPlatformLabel(CLIENT_IDS.biz, t)).toBe(
+      't:pages.common.platformBiz',
     );
-    expect(resolveLoginPlatformLabel(CLIENT_IDS.app, t)).toBe(
-      't:pages.monitor.logininfo.platformApp',
+    expect(resolveClientPlatformLabel(CLIENT_IDS.app, t)).toBe(
+      't:pages.common.platformApp',
     );
-    expect(resolveLoginPlatformLabel('custom-client', t)).toBe('custom-client');
-    expect(resolveLoginPlatformLabel(undefined, t)).toBe('-');
+    expect(resolveClientPlatformLabel('custom-client', t)).toBe(
+      'custom-client',
+    );
+    expect(resolveClientPlatformLabel(undefined, t)).toBe('-');
   });
 
   it('平台筛选选项值唯一来源于 CLIENT_IDS', () => {
-    expect(LOGIN_PLATFORM_OPTIONS.map((option) => option.value)).toEqual([
+    expect(CLIENT_PLATFORM_OPTIONS.map((option) => option.value)).toEqual([
       CLIENT_IDS.admin,
       CLIENT_IDS.biz,
       CLIENT_IDS.app,

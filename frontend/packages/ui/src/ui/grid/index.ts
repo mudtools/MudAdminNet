@@ -108,6 +108,8 @@ export type {
 export { resolveQueryFormValues, useTableQuery } from './use-table-query';
 export type { VxeTableSearchFormInstance } from './use-table-query';
 
+export { dedupeByRowKey, useTableSelection } from './use-table-selection';
+
 export { tableSeachClass };
 
 /**

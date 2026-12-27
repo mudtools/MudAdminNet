@@ -72,6 +72,20 @@ vi.mock('@/components/vxe-table', async () => ({
       });
       onCompleted?.();
     },
+    refreshAfterRemove: async () => {
+      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
+      await tableRef.value?.commitProxy('query', { ...formValues });
+      onCompleted?.();
+      const grid = tableRef.value;
+      if (!grid) {
+        return;
+      }
+      const currentPage = grid.getCurrentPage();
+      const rows = grid.getTableData().fullData ?? [];
+      if (currentPage > 1 && rows.length === 0) {
+        await grid.setCurrentPage(currentPage - 1);
+      }
+    },
     reload: async (params: Record<string, any> = {}) => {
       const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
       await tableRef.value?.commitProxy('reload', {

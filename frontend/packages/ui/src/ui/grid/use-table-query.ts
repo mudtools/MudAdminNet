@@ -87,5 +87,19 @@ export function useTableQuery(
     await reload();
   }
 
-  return { query, reload, reset, getFormValues };
+  /** 删除后刷新：当前页为空且非第一页时回退上一页，避免停留在空页 */
+  async function refreshAfterRemove() {
+    await query();
+    const grid = tableRef.value;
+    if (!grid) {
+      return;
+    }
+    const currentPage = grid.getCurrentPage();
+    const rows = grid.getTableData().fullData ?? [];
+    if (currentPage > 1 && rows.length === 0) {
+      await grid.setCurrentPage(currentPage - 1);
+    }
+  }
+
+  return { query, reload, reset, getFormValues, refreshAfterRemove };
 }

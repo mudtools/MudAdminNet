@@ -1,37 +1,9 @@
 import type { VxeGridProps } from 'vxe-table';
 
-import { $t } from '@/locales';
+import { resolveClientPlatformLabel } from '@/utils/client-platform';
 import { renderBrowserIcon, renderDict, renderOsIcon } from '@/utils/render';
-import { CLIENT_IDS, dateCell, DictEnum } from '@mud/foundation';
+import { dateCell, DictEnum } from '@mud/foundation';
 import { Tooltip } from 'antdv-next';
-
-/** 内置三端客户端标识 → 平台名称 i18n 键（唯一映射，列表/筛选/详情共用） */
-export const LOGIN_PLATFORM_LABEL_KEYS: Record<string, string> = {
-  [CLIENT_IDS.admin]: 'pages.monitor.logininfo.platformAdmin',
-  [CLIENT_IDS.biz]: 'pages.monitor.logininfo.platformBiz',
-  [CLIENT_IDS.app]: 'pages.monitor.logininfo.platformApp',
-};
-
-/** 平台筛选选项（label 使用 i18n 键，由 SearchForm 统一翻译） */
-export const LOGIN_PLATFORM_OPTIONS = [
-  { label: 'pages.monitor.logininfo.platformAdmin', value: CLIENT_IDS.admin },
-  { label: 'pages.monitor.logininfo.platformBiz', value: CLIENT_IDS.biz },
-  { label: 'pages.monitor.logininfo.platformApp', value: CLIENT_IDS.app },
-];
-
-/**
- * 解析登录平台可读名称：内置三端映射为 i18n 名称，未知客户端回退原始标识。
- */
-export function resolveLoginPlatformLabel(
-  clientKey: null | string | undefined,
-  t: (key: string) => string = $t,
-): string {
-  if (!clientKey) {
-    return '-';
-  }
-  const key = LOGIN_PLATFORM_LABEL_KEYS[clientKey];
-  return key ? t(key) : clientKey;
-}
 
 /** 列表系统列展示：形如 "Windows 10 or Windows Server 2016" 只取首项，详情展示完整值 */
 export function resolveOsListLabel(os?: null | string): string {
@@ -70,7 +42,7 @@ export const columns: VxeGridProps['columns'] = [
       default: ({ row }) => {
         return (
           <Tooltip title={row.clientKey}>
-            <span>{resolveLoginPlatformLabel(row.clientKey)}</span>
+            <span>{resolveClientPlatformLabel(row.clientKey)}</span>
           </Tooltip>
         );
       },
