@@ -1,6 +1,7 @@
 using MudAdmin.Application.System.Ports;
 
-namespace MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 未装配 AI 资产持久化宿主（JobWorker、模块 DI 冒烟）的技能关系空实现：

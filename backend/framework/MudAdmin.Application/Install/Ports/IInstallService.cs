@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Dtos.Install;
 
-namespace MudAdmin.Application.Install;
+namespace MudAdmin.Application.Install.Ports;
 
 /// <summary>
 /// 首次安装向导应用端口。实现由基础设施层提供（安装过程需要动态构建数据库连接，

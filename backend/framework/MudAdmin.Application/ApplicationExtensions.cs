@@ -31,19 +31,19 @@ public static class ApplicationExtensions
         if (registerValidators)
         {
             services.AddValidatorsFromAssembly(typeof(ApplicationExtensions).Assembly);
-            services.AddScoped<System.AiAgentPublish.AiAgentPublishContextLoader>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.PromptPublishRule>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.ModelPublishRule>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.KnowledgePublishRule>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.McpPublishRule>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SubAgentPublishRule>();
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule, System.AiAgentPublish.SkillPublishRule>();
+            services.AddScoped<AiAgentPublishContextLoader>();
+            services.AddScoped<IAiAgentPublishRule, PromptPublishRule>();
+            services.AddScoped<IAiAgentPublishRule, ModelPublishRule>();
+            services.AddScoped<IAiAgentPublishRule, KnowledgePublishRule>();
+            services.AddScoped<IAiAgentPublishRule, McpPublishRule>();
+            services.AddScoped<IAiAgentPublishRule, SubAgentPublishRule>();
+            services.AddScoped<IAiAgentPublishRule, SkillPublishRule>();
             // graph 模式发布体检：经契约端口复用编排模块唯一编译器（缺实现即阻断，不降级放行）
-            services.AddScoped<System.AiAgentPublish.IAiAgentPublishRule,
-                System.AiAgentPublish.OrchestrationPublishRule>();
-            services.AddScoped(static provider => new System.AiAsset.AiAgentPublishValidator(
-                provider.GetRequiredService<System.AiAgentPublish.AiAgentPublishContextLoader>(),
-                provider.GetRequiredService<IEnumerable<System.AiAgentPublish.IAiAgentPublishRule>>()));
+            services.AddScoped<IAiAgentPublishRule,
+                OrchestrationPublishRule>();
+            services.AddScoped(static provider => new AiAgentPublishValidator(
+                provider.GetRequiredService<AiAgentPublishContextLoader>(),
+                provider.GetRequiredService<IEnumerable<IAiAgentPublishRule>>()));
         }
 
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
@@ -77,10 +77,10 @@ public static class ApplicationExtensions
 
         // AI 资产关系端口的空实现：未装配持久化的宿主（DI 冒烟）同样要能解析命令/查询 Handler；
         // 真实实现由 AddMudAdminAiAssets 以 RemoveAll 覆盖，保证单一有效描述符且不依赖注册顺序。
-        services.TryAddScoped<System.Ports.IAiAgentSubAgentStore, System.AiAsset.NullAiAgentSubAgentStore>();
-        services.TryAddScoped<System.Ports.IAiAgentSkillStore, System.AiAsset.NullAiAgentSkillStore>();
+        services.TryAddScoped<IAiAgentSubAgentStore, NullAiAgentSubAgentStore>();
+        services.TryAddScoped<IAiAgentSkillStore, NullAiAgentSkillStore>();
         services.TryAddScoped<MudAdmin.Api.Contracts.Ai.IAiKnowledgeBindingAuthorizer,
-            System.AiAsset.NullAiKnowledgeBindingAuthorizer>();
+            NullAiKnowledgeBindingAuthorizer>();
 
         // 自动运行结果投递：引擎终态路径与人工重投命令共用；各宿主经通用装配即可解析，避免漏注导致容器校验失败
         services.TryAddScoped<Ai.Automation.AiAgentRunDeliverer>();

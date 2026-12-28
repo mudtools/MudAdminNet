@@ -1,5 +1,5 @@
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.Application.System;
 
 namespace MudAdmin.UnitTests.Ai.Agent;
 

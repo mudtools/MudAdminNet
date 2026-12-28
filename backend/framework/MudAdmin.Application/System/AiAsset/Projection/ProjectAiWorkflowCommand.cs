@@ -4,7 +4,8 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset.Projection;
+using MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Application.System;
 
 /// <summary>配置→初始编排图投影（只读计算，不落库）：仅当前草稿/发布配置可用，已有编排图时拒绝覆盖。</summary>
 public sealed record ProjectAiWorkflowCommand(long AgentId) : ICommand<AiWorkflowProjectionResult>;

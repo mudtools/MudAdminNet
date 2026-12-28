@@ -1,4 +1,4 @@
-namespace MudAdmin.Application.System.AiAsset.Normalize;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 引用来源：草稿入参的引用由配置段声明；快照回填的引用来自关系表（快照 JSON 已剥离）。

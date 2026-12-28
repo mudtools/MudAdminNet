@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset.Normalize;
+namespace MudAdmin.Application.System;
 
 /// <summary>编排配置与治理配置的归一。</summary>
 internal static class AiAgentOrchestrationNormalizer

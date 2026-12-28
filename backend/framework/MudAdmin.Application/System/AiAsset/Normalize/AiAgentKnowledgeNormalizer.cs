@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset.Normalize;
+namespace MudAdmin.Application.System;
 
 /// <summary>知识召回配置的归一。</summary>
 internal static class AiAgentKnowledgeNormalizer

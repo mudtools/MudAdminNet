@@ -5,6 +5,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>

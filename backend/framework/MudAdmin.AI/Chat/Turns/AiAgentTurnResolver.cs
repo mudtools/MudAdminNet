@@ -4,7 +4,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;

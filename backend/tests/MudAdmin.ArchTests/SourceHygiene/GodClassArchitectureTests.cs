@@ -7,7 +7,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Print;
 using MudAdmin.Hosting.Configuration;
@@ -1875,7 +1874,7 @@ public sealed class GodClassArchitectureTests
                 $"ApplicationExtensions 未注册 {name}");
             Assert.Equal("Scoped", lifetime);
         }
-        Assert.Contains("new System.AiAsset.AiAgentPublishValidator(", applicationSource, StringComparison.Ordinal);
+        Assert.Contains("new AiAgentPublishValidator(", applicationSource, StringComparison.Ordinal);
 
         foreach (var name in SliceSensitiveTypeNames.Where(name => name != "SensitiveTermMiddleware"))
         {

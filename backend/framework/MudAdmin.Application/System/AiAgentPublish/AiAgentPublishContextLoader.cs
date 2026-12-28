@@ -1,10 +1,14 @@
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Application.System;
 
 /// <summary>读取关系表引用并解析版本配置；MCP 关系由 McpPublishRule 在规则阶段读取。</summary>
 internal sealed class AiAgentPublishContextLoader(

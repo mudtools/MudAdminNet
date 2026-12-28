@@ -2,14 +2,13 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAgentPublish;
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
 using NSubstitute;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 /// <summary>

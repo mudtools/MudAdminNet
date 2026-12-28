@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 一个智能体版本行的关系引用集合：知识库 / MCP / 子智能体 / 技能版本。

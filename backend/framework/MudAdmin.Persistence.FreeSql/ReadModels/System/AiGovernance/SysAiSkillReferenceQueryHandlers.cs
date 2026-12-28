@@ -4,6 +4,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>引用影响面读模型：返回技能全部版本的全部引用（含归档）。</summary>

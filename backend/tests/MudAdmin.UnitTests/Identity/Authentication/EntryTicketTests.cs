@@ -16,6 +16,7 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Application.Auth.Ports;
 namespace MudAdmin.UnitTests.Identity.Authentication;
 
 public class EntryTicketTests

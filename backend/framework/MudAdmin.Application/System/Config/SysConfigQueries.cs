@@ -18,3 +18,7 @@ public sealed record GetSysConfigPageQuery(
 public sealed record GetSysConfigQuery(long ConfigId) : IQuery<SysConfigVo?>;
 
 public sealed record GetConfigByKeyQuery(string ConfigKey) : IQuery<string?>;
+
+/// <summary>参数配置导出</summary>
+public sealed record GetSysConfigExportQuery(string? ConfigName, string? ConfigType, string? ConfigKey,
+    DateTime? BeginTime, DateTime? EndTime, string? Keyword) : IQuery<IReadOnlyList<SysConfigVo>>;

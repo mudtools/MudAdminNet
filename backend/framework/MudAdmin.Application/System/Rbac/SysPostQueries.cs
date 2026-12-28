@@ -32,3 +32,8 @@ public sealed record GetSysPostQuery(long PostId) : IQuery<SysPostVo?>;
 /// </summary>
 public sealed record GetSysPostOptionsQuery(long[]? PostIds, long? DeptId)
     : IQuery<IReadOnlyList<SysPostVo>>;
+
+/// <summary>岗位导出</summary>
+public sealed record GetSysPostExportQuery(string? PostCode, string? PostCategory, string? PostName,
+    string? Status, long? DeptId, long? BelongDeptId, DateTime? BeginTime, DateTime? EndTime, string? Keyword)
+    : IQuery<IReadOnlyList<SysPostVo>>;

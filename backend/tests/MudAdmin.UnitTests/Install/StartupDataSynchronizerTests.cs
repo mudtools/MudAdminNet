@@ -20,6 +20,7 @@ using NSubstitute;
 
 using MudAdmin.UnitTests.Testing;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Install;
 
 public sealed class StartupDataSynchronizerTests : IDisposable

@@ -5,7 +5,7 @@ using FreeSql;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.Application.Install;
+using MudAdmin.Application.Install.Ports;
 using MudAdmin.Domain.System;
 
 namespace MudAdmin.Seeding;

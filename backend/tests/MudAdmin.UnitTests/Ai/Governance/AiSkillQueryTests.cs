@@ -9,6 +9,7 @@ using MudAdmin.SharedKernel.Exceptions;
 
 using NSubstitute;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>技能读模型：已绑定版本解析状态矩阵、引用影响面映射与版本历史标记。</summary>

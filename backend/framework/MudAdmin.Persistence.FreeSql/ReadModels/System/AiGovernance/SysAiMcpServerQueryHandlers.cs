@@ -7,6 +7,7 @@ using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>MCP 服务分页与详情；仅返回 Header 名称，不返回 Header 明文字段。</summary>

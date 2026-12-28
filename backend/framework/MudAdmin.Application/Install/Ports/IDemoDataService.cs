@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Dtos.System;
 
-namespace MudAdmin.Application.Install;
+namespace MudAdmin.Application.Install.Ports;
 
 /// <summary>安装演示数据（管理端补装入口）。</summary>
 public interface IDemoDataService

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.Dtos.Install;
 using MudAdmin.Api.Serialization;
-using MudAdmin.Application.Install;
+using MudAdmin.Application.Install.Ports;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Api.Controllers.Install;

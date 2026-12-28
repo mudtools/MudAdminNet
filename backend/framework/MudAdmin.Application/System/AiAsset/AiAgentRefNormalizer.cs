@@ -2,7 +2,7 @@ using System.Globalization;
 
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 智能体关系引用的唯一归一口径：知识库 / 子智能体 / 技能版本以 long 承载，MCP 服务以字符串承载。

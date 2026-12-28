@@ -1,8 +1,10 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Application.System;
 
 /// <summary>MCP 服务引用校验：模块目录缺失或引用了不存在/未启用的服务时阻断。</summary>
 internal sealed class McpPublishRule(

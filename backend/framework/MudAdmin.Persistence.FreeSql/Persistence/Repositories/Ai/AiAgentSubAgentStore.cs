@@ -5,6 +5,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>子智能体引用存储；复合主键即唯一约束，写操作复用调用方事务。</summary>

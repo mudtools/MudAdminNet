@@ -1,9 +1,11 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.System;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 发布校验的唯一事实源：发布命令与发布体检端点共用，避免两套规则漂移。

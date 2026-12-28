@@ -1,8 +1,9 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+namespace MudAdmin.Application.System;
 
 /// <summary>提示词解析：发布快照里的冻结提示词优先；草稿按引用读取并校验版本锁定。</summary>
 internal sealed class PromptPublishRule(ISysAiPromptRepository promptRepository) : IAiAgentPublishRule

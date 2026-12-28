@@ -1,12 +1,16 @@
 using System.Globalization;
+using MudAdmin.Application.System;
 using System.Text.Json;
+using MudAdmin.Application.System;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 编排发布体检：<c>graph</c> 模式的发布快照必须经唯一编译器校验，并把编译问题映射为发布阻断项。

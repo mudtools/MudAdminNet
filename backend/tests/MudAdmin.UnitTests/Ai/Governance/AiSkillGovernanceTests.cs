@@ -16,6 +16,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 
 using NSubstitute;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>

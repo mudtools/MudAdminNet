@@ -1,7 +1,5 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAsset;
-using MudAdmin.Application.System.AiAsset.Normalize;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.UnitTests.Ai.Agent;

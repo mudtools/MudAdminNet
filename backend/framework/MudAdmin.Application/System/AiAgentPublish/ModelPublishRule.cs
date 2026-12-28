@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+namespace MudAdmin.Application.System;
 
 /// <summary>模型解析：必须存在、已启用且为 Chat 类型。</summary>
 internal sealed class ModelPublishRule(IAiModelCatalog modelCatalog) : IAiAgentPublishRule

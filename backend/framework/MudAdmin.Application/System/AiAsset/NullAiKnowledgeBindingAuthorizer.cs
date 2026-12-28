@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 未装配知识库模块宿主的授权空实现：绑定知识库必须失败，避免"能保存却无权读取"的引用进入版本历史。

@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset.Normalize;
+namespace MudAdmin.Application.System;
 
 /// <summary>工具名、MCP 服务与技能版本引用的归一。</summary>
 internal static class AiAgentSkillsNormalizer

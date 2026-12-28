@@ -1,4 +1,4 @@
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 模块能力端口的唯一解析口径：零个实现视为"模块未启用"（返回 null，由各用例给出业务诊断），

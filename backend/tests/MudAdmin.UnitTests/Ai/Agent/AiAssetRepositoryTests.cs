@@ -10,8 +10,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAgentPublish;
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Install;
@@ -28,6 +26,7 @@ using NSubstitute;
 using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.UnitTests.Testing;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 /// <summary>AI 资产 SQLite 实库测试：唯一索引、墓碑、CAS、发布冻结与运行时读取。</summary>

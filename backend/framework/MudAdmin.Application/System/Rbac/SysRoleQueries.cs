@@ -36,3 +36,7 @@ public sealed record GetSysRoleOptionsQuery(long[]? RoleIds) : IQuery<IReadOnlyL
 /// checkedKeys = 角色自定义数据权限部门（deptCheckStrictly 时剔除中间父节点），depts = 部门下拉树。
 /// </summary>
 public sealed record GetSysRoleDeptTreeQuery(long RoleId) : IQuery<SysRoleDeptTreeVo>;
+
+/// <summary>角色导出（GET 筛选条件同列表）</summary>
+public sealed record GetSysRoleExportQuery(long? RoleId, string? RoleName, string? RoleKey, string? Status,
+    DateTime? BeginTime, DateTime? EndTime, string? Keyword) : IQuery<IReadOnlyList<SysRoleVo>>;

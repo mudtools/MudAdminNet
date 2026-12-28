@@ -3,7 +3,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System.AiAsset.Normalize;
+namespace MudAdmin.Application.System;
 
 /// <summary>草稿配置顶层归一编排，并集中采样参数与名称列表两条公共校验口径。</summary>
 internal static class AiAgentConfigNormalizer

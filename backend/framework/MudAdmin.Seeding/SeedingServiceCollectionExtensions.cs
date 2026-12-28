@@ -2,7 +2,7 @@ using System.Reflection;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using MudAdmin.Application.Install;
+using MudAdmin.Application.Install.Ports;
 
 namespace MudAdmin.Seeding;
 

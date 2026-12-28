@@ -17,6 +17,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Seeding;
 
 /// <summary>

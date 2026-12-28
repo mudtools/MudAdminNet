@@ -1,12 +1,16 @@
 using System.Globalization;
+using MudAdmin.Application.System;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.System;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.Application.System;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 技能引用校验：绑定版本或所属技能不存在 / 已删除 / 已停用直接阻断；

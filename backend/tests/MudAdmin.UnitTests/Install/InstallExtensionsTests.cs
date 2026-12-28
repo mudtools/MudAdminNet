@@ -13,7 +13,7 @@ using MudAdmin.Persistence.FreeSql.Persistence;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Security;
-using MudAdmin.Application.Install;
+using MudAdmin.Application.Install.Ports;
 using MudAdmin.Http.Outbound;
 using MudAdmin.Install;
 

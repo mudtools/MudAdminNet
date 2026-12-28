@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Dtos.System;
 
-namespace MudAdmin.Application.Install;
+namespace MudAdmin.Application.Install.Ports;
 
 /// <summary>模块种子管理（运行期缺补与登记查询）。</summary>
 public interface IModuleSeedService

@@ -41,3 +41,11 @@ public sealed record GetDictDataByTypeQuery(string DictType) : IQuery<IReadOnlyL
 /// </summary>
 public sealed record GetDictDataByTypesQuery(string[] DictTypes)
     : IQuery<IReadOnlyDictionary<string, IReadOnlyList<SysDictDataVo>>>;
+
+/// <summary>字典类型导出</summary>
+public sealed record GetSysDictTypeExportQuery(string? DictName, string? DictType, string? Keyword)
+    : IQuery<IReadOnlyList<SysDictTypeVo>>;
+
+/// <summary>字典数据导出</summary>
+public sealed record GetSysDictDataExportQuery(int? DictSort, string? DictLabel, string? DictType, string? Keyword)
+    : IQuery<IReadOnlyList<SysDictDataVo>>;

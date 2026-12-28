@@ -12,6 +12,7 @@ using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.Api.Contracts.Commands;
 
+using MudAdmin.Application.Auth.Ports;
 namespace MudAdmin.Application.Auth;
 
 /// <summary>签发入口票据（登录）：60 秒一次性，绑定用户、目标客户端、域与设备。</summary>

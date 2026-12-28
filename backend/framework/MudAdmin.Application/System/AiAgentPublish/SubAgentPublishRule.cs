@@ -2,7 +2,8 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+using MudAdmin.Application.Ai.Ports;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 子智能体引用校验：禁止自绑定；禁止未发布 / 已停用 / 可见端不含当前端的子智能体；

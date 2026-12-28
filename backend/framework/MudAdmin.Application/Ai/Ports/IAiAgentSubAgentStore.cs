@@ -1,4 +1,4 @@
-namespace MudAdmin.Application.System.Ports;
+namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>
 /// 智能体版本与子智能体关系的唯一写入端口（<c>ai_agent_sub_agent_ref</c>）；

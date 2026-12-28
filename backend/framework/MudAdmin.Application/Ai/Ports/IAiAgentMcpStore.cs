@@ -1,4 +1,4 @@
-namespace MudAdmin.Application.System.Ports;
+namespace MudAdmin.Application.Ai.Ports;
 
 /// <summary>智能体版本与 MCP 服务关系的唯一写入端口；替换与复制共享调用方事务。</summary>
 public interface IAiAgentMcpStore

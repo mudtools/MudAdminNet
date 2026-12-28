@@ -9,8 +9,6 @@ using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAgentPublish;
-using MudAdmin.Application.System.AiAsset;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
@@ -24,6 +22,7 @@ using NSubstitute;
 
 using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.Domain.AI;
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Agent;
 
 public sealed class AiAgentVersionOperationTests : IAsyncLifetime

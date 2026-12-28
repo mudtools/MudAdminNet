@@ -10,7 +10,6 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Push;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.System;
-using MudAdmin.Application.System.AiAsset.Projection;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;

@@ -4,7 +4,7 @@ using System.Text.Json;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Application.System.AiAsset.Projection;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 配置 → 初始编排图投影：纯转换，不读写存储、不触发运行。

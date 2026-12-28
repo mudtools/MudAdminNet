@@ -123,7 +123,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IMonitorLogStore, MonitorLogStore>();
         // 当前请求的客户端域（admin/biz/app）：AI 智能体适用端过滤与执行校验的唯一来源
         services.AddScoped<ICurrentClientDomain, CurrentClientDomainAccessor>();
-        services.AddScoped<MudAdmin.Application.Auth.IEntryAccessReader, EntryAccessReader>();
+        services.AddScoped<MudAdmin.Application.Auth.Ports.IEntryAccessReader, EntryAccessReader>();
 
         // 代码生成数据访问
         services.AddScoped<IGenTableRepository, GenTableRepository>();

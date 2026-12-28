@@ -7,6 +7,7 @@ using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 
 /// <summary>智能体版本与 MCP 服务的引用存储；写操作复用调用方事务，不另开事务。</summary>

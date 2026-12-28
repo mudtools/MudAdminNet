@@ -18,6 +18,7 @@ using MudAdmin.UnitTests.Testing.TestDoubles;
 using MudAdmin.SharedKernel.Domain;
 using NSubstitute;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.UnitTests.Ai.Governance;
 
 /// <summary>技能启停 / 删除 / 历史版本删除 / 上传功能开关用例（资产状态口径、活动引用保护、逻辑删除）。</summary>

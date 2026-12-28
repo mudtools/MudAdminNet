@@ -13,6 +13,7 @@ using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
 using MudAdmin.Platform.Storage;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.IntegrationTests.Workers;
 
 /// <summary>
@@ -105,7 +106,7 @@ public class DiSmokeTests
             sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiModelRegistry>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiModelProbe>());
         Assert.IsType<McpServerProbe>(
-            sp.GetRequiredService<MudAdmin.Application.System.Ports.IMcpServerProbe>());
+            sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IMcpServerProbe>());
         // 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUsageStore>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUserPreferenceStore>());

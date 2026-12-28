@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 草稿配置 JSON 的解析与"关系引用剥离"口径件（仅本程序集使用）。

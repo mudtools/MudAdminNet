@@ -21,3 +21,7 @@ public sealed record GetSysNoticePageQuery(
 
 /// <summary>公告详情</summary>
 public sealed record GetSysNoticeQuery(long NoticeId) : IQuery<SysNoticeVo?>;
+
+/// <summary>公告导出</summary>
+public sealed record GetSysNoticeExportQuery(string? NoticeTitle, string? NoticeType, string? Status,
+    long? CreateBy, string? Keyword) : IQuery<IReadOnlyList<SysNoticeVo>>;

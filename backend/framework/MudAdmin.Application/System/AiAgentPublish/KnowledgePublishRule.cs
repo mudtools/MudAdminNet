@@ -1,8 +1,9 @@
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.System.AiAsset;
+using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.Application.System;
 
-namespace MudAdmin.Application.System.AiAgentPublish;
+namespace MudAdmin.Application.System;
 
 /// <summary>绑定知识库时的发布校验：模块能力、授权、重排提示与各库健康告警。</summary>
 internal sealed class KnowledgePublishRule(

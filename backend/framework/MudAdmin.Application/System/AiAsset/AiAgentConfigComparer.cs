@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Application.System.AiAsset;
+namespace MudAdmin.Application.System;
 
 /// <summary>按稳定 JSON Path 比较智能体配置；对象属性无序，数组作为整体值。</summary>
 public static partial class AiAgentConfigComparer

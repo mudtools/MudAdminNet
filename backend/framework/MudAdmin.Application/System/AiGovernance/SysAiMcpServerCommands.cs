@@ -7,6 +7,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.Application.Ai.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>新增 MCP 服务；名称在事务内校验唯一。</summary>

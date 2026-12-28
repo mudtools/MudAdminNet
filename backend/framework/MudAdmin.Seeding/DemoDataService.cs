@@ -1,7 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Dtos.System;
-using MudAdmin.Application.Install;
+using MudAdmin.Application.Install.Ports;
 
 using MudAdmin.Api.Contracts.Persistence;
 
