@@ -1,5 +1,3 @@
-using System.Net.Http;
-
 using MudAdmin.Infrastructure.Abstractions.Http;
 
 namespace MudAdmin.Http.Outbound;
