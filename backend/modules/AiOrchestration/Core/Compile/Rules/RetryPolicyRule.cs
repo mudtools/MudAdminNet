@@ -18,16 +18,17 @@ internal sealed class RetryPolicyRule : IAiCompileRule
     {
         foreach (var node in context.Nodes.Values)
         {
-            if (node.Params is not { ValueKind: JsonValueKind.Object } parameters
-                || !parameters.TryGetProperty("retryPolicy", out var policy)
-                || policy.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            var policyJson = AiNodeParams.ObjectJsonParam(node, "retryPolicy");
+            if (policyJson is null)
             {
                 continue;
             }
 
+            using var policyDocument = JsonDocument.Parse(policyJson);
+            var policy = policyDocument.RootElement;
+
             var allowWriteTools = node.Type == AiNodeTypes.Agent
-                && parameters.TryGetProperty("allowWriteTools", out var flag)
-                && flag.ValueKind == JsonValueKind.True;
+                && AiNodeParams.BoolParam(node, "allowWriteTools") == true;
             if (!RetryPolicy.IsNodeTypeAllowed(node.Type) || allowWriteTools)
             {
                 context.Issues.Add(context.Issue(node.NodeId, "params.retryPolicy", NodeRetryNotAllowed,

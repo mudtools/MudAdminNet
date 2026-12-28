@@ -53,14 +53,16 @@ internal static class AiCompileRuleSupport
     public static HashSet<string> InputMapAliases(AiCompiledNode node)
     {
         var aliases = new HashSet<string>(StringComparer.Ordinal);
-        if (node.Params is { ValueKind: JsonValueKind.Object } parameters
-            && parameters.TryGetProperty("inputMap", out var map)
-            && map.ValueKind == JsonValueKind.Object)
+        var mapJson = AiNodeParams.ObjectJsonParam(node, "inputMap");
+        if (string.IsNullOrEmpty(mapJson))
         {
-            foreach (var entry in map.EnumerateObject())
-            {
-                aliases.Add(entry.Name);
-            }
+            return aliases;
+        }
+
+        using var document = JsonDocument.Parse(mapJson);
+        foreach (var entry in document.RootElement.EnumerateObject())
+        {
+            aliases.Add(entry.Name);
         }
 
         return aliases;
@@ -69,16 +71,18 @@ internal static class AiCompileRuleSupport
     /// <summary>读取 <c>inputMap</c> 的「别名 → 上游 nodeId」条目（值非字符串的条目被忽略）。</summary>
     public static IEnumerable<(string Alias, string Upstream)> InputMapEntries(AiCompiledNode node)
     {
-        if (node.Params is { ValueKind: JsonValueKind.Object } parameters
-            && parameters.TryGetProperty("inputMap", out var map)
-            && map.ValueKind == JsonValueKind.Object)
+        var mapJson = AiNodeParams.ObjectJsonParam(node, "inputMap");
+        if (string.IsNullOrEmpty(mapJson))
         {
-            foreach (var entry in map.EnumerateObject())
+            yield break;
+        }
+
+        using var document = JsonDocument.Parse(mapJson);
+        foreach (var entry in document.RootElement.Clone().EnumerateObject())
+        {
+            if (entry.Value.ValueKind == JsonValueKind.String)
             {
-                if (entry.Value.ValueKind == JsonValueKind.String)
-                {
-                    yield return (entry.Name, entry.Value.GetString() ?? string.Empty);
-                }
+                yield return (entry.Name, entry.Value.GetString() ?? string.Empty);
             }
         }
     }

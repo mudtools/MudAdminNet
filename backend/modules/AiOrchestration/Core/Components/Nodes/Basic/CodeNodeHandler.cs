@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.SharedKernel.Serialization;
 

@@ -142,12 +142,11 @@ public sealed class AiNodeExecutionContext(
     private static IReadOnlyDictionary<string, AiNodeOutput> BuildAliasOutputs(AiCompiledNode node,
         AiCanvasState canvas)
     {
-        if (node.Params is not { ValueKind: JsonValueKind.Object } parameters
-            || !parameters.TryGetProperty("inputMap", out var map)
-            || map.ValueKind != JsonValueKind.Object)
-        {
-            return EmptyAliases;
-        }
+        var mapJson = AiNodeParams.ObjectJsonParam(node, "inputMap");
+        if (string.IsNullOrEmpty(mapJson)) return EmptyAliases;
+
+        using var document = JsonDocument.Parse(mapJson);
+        var map = document.RootElement;
 
         var aliases = new Dictionary<string, AiNodeOutput>(StringComparer.Ordinal);
         foreach (var entry in map.EnumerateObject())

@@ -47,16 +47,16 @@ public sealed record RetryPolicy(
     public static RetryPolicy FromNode(AiCompiledNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (node.Params is not { ValueKind: JsonValueKind.Object } parameters
-            || !parameters.TryGetProperty("retryPolicy", out var policy)
-            || policy.ValueKind != JsonValueKind.Object)
+        var policyJson = AiNodeParams.ObjectJsonParam(node, "retryPolicy");
+        if (string.IsNullOrEmpty(policyJson))
         {
             return new RetryPolicy();
         }
 
-        if (node.Type == AiNodeTypes.Agent
-            && node.Params.Value.TryGetProperty("allowWriteTools", out var allowWrite)
-            && allowWrite.ValueKind == JsonValueKind.True)
+        using var policyDocument = JsonDocument.Parse(policyJson);
+        var policy = policyDocument.RootElement;
+
+        if (node.Type == AiNodeTypes.Agent && AiNodeParams.BoolParam(node, "allowWriteTools") == true)
         {
             return new RetryPolicy();
         }

@@ -13,19 +13,11 @@ public sealed record AiCompiledNode(
     AiNodeComponentDescriptor Descriptor,
     string? ParentId = null)
 {
-    /// <summary>读取字符串参数；缺失返回 null。</summary>
-    public string? StringParam(string name)
-        => Params is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out var property)
-            && property.ValueKind == JsonValueKind.String
-                ? property.GetString()
-                : null;
+    /// <summary>读取字符串参数；缺失返回 null（统一走 AiNodeParams）。</summary>
+    public string? StringParam(string name) => AiNodeParams.StringParam(this, name);
 
-    /// <summary>读取整型参数；缺失或非法返回 null。</summary>
-    public int? IntParam(string name)
-        => Params is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out var property)
-            && property.ValueKind is JsonValueKind.Number && property.TryGetInt32(out var parsed)
-                ? parsed
-                : null;
+    /// <summary>读取整型参数；缺失或非法返回 null（统一走 AiNodeParams）。</summary>
+    public int? IntParam(string name) => AiNodeParams.IntParam(this, name);
 }
 
 /// <summary>编译后边：语义已归一化（kind 小写、端点存在）。</summary>

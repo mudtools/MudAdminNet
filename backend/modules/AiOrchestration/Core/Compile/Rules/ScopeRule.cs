@@ -83,9 +83,7 @@ internal sealed class ScopeRule(IOptionsMonitor<AiOrchestrationOptions> orchestr
 
         foreach (var child in children)
         {
-            if (child.Params is { ValueKind: JsonValueKind.Object } parameters
-                && parameters.TryGetProperty("terminal", out var flag)
-                && flag.ValueKind == JsonValueKind.True)
+            if (AiNodeParams.BoolParam(child, "terminal") == true)
             {
                 context.Issues.Add(context.Issue(child.NodeId, "params.terminal", AiWorkflowCompileCodes.MacroScopeInvalid,
                     "子图内节点不得声明 terminal=true（终态语义只属于顶层图）"));
@@ -130,20 +128,16 @@ internal sealed class ScopeRule(IOptionsMonitor<AiOrchestrationOptions> orchestr
 
     private void ValidateLoopTermination(CompileContext context, AiCompiledNode macro)
     {
-        var parameters = macro.Params is { ValueKind: JsonValueKind.Object } value ? value : (JsonElement?)null;
-        var hasIterations = parameters?.TryGetProperty("iterations", out _) == true;
-        var hasWhile = parameters?.TryGetProperty("while", out _) == true;
-        var hasItems = parameters?.TryGetProperty("itemsTemplate", out _) == true;
+        var hasIterations = AiNodeParams.HasParam(macro, "iterations");
+        var hasWhile = AiNodeParams.HasParam(macro, "while");
+        var hasItems = AiNodeParams.HasParam(macro, "itemsTemplate");
         if (!hasIterations && !hasWhile && !hasItems)
         {
             context.Issues.Add(context.Issue(macro.NodeId, "params", AiWorkflowCompileCodes.MacroTerminationMissing,
                 "Loop 缺少终止条件：iterations / while / itemsTemplate 至少声明其一"));
         }
 
-        if (parameters?.TryGetProperty("maxIterations", out var max) == true
-            && max.ValueKind == JsonValueKind.Number
-            && max.TryGetInt32(out var limit)
-            && limit > orchestrationOptions.CurrentValue.MaxLoopIterations)
+        if (macro.IntParam("maxIterations") is int limit && limit > orchestrationOptions.CurrentValue.MaxLoopIterations)
         {
             context.Issues.Add(context.Issue(macro.NodeId, "params.maxIterations", AiWorkflowCompileCodes.NodeParamRange,
                 $"maxIterations 不得超过部署上限 {orchestrationOptions.CurrentValue.MaxLoopIterations}"));

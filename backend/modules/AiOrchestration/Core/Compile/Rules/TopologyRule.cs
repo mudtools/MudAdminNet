@@ -125,9 +125,7 @@ internal sealed class TopologyRule : IAiCompileRule
 
         foreach (var node in nodes.Values)
         {
-            var declaresTerminal = node.Params is { ValueKind: System.Text.Json.JsonValueKind.Object } parameters
-                                   && parameters.TryGetProperty("terminal", out var flag)
-                                   && flag.ValueKind is System.Text.Json.JsonValueKind.True;
+            var declaresTerminal = AiNodeParams.BoolParam(node, "terminal") == true;
             if (!declaresTerminal)
             {
                 continue;

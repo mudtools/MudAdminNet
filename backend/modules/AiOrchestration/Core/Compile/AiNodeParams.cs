@@ -1,15 +1,28 @@
 using System.Text.Json;
 
-using MudAdmin.Modules.AiOrchestration.Compile;
-using MudAdmin.Modules.AiOrchestration.Runtime;
-using MudAdmin.SharedKernel.Serialization;
+namespace MudAdmin.Modules.AiOrchestration.Compile;
 
-namespace MudAdmin.Modules.AiOrchestration.Components.Nodes;
-
-/// <summary>节点参数读取工具：所有读取均为空安全，缺失返回 null/空。</summary>
+/// <summary>
+/// 节点参数读取唯一入口：所有读取均为空安全，缺失返回 null/空。
+/// <para>
+/// 编译期规则、运行期节点处理器、宏执行器与重试策略都经此读取 <see cref="AiCompiledNode.Params"/>，
+/// 任何类型判断/缺省口径只在此处定义，避免同一语义散落多处手工 <c>TryGetProperty</c>。
+/// </para>
+/// </summary>
 internal static class AiNodeParams
 {
-    /// <summary>读取 double 参数。</summary>
+    /// <summary>判断参数是否存在（含显式 null 值）。</summary>
+    public static bool HasParam(AiCompiledNode node, string name)
+        => node.Params is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out _);
+
+    /// <summary>读取字符串参数；缺失返回 null。</summary>
+    public static string? StringParam(AiCompiledNode node, string name)
+        => node.Params is { ValueKind: JsonValueKind.Object } value
+            && value.TryGetProperty(name, out var property)
+            && property.ValueKind == JsonValueKind.String
+                ? property.GetString()
+                : null;
+
     public static double? DoubleParam(AiCompiledNode node, string name)
         => node.Params is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty(name, out var property)
@@ -35,7 +48,7 @@ internal static class AiNodeParams
                 ? parsed
                 : null;
 
-    /// <summary>读取整型数组参数。</summary>
+    /// <summary>读取长整型数组参数。</summary>
     public static IReadOnlyList<long>? IntArrayParam(AiCompiledNode node, string name)
         => node.Params is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty(name, out var property)
@@ -124,42 +137,3 @@ internal static class AiNodeParams
 
 /// <summary>Variable 节点单条赋值声明。</summary>
 internal sealed record AiVariableAssignmentSpec(string Name, string ValueTemplate, string Type);
-
-/// <summary>JSON 值构造/解析工具（变量赋值归一化用）。</summary>
-internal static class AiJsonValue
-{
-    /// <summary>按声明类型把渲染结果归一化为 JSON 元素。</summary>
-    public static JsonElement FromTyped(string type, string rendered)
-    {
-        switch (type.ToLowerInvariant())
-        {
-            case "number":
-                if (long.TryParse(rendered, out var integer))
-                {
-                    return JsonSerializer.SerializeToElement(integer, JsonDefaults.Web);
-                }
-
-                return JsonSerializer.SerializeToElement(double.Parse(rendered,
-                    System.Globalization.CultureInfo.InvariantCulture), JsonDefaults.Web);
-
-            case "boolean":
-                return JsonSerializer.SerializeToElement(
-                    bool.TryParse(rendered, out var flag) && flag, JsonDefaults.Web);
-
-            case "json":
-                return AiCanvasState.JsonElementParse(rendered);
-
-            default:
-                return JsonSerializer.SerializeToElement(rendered, JsonDefaults.Web);
-        }
-    }
-
-    /// <summary>CLR 标量转 JSON 元素（sys 上下文注入用）。</summary>
-    public static JsonElement FromScalar(object? value)
-        => value switch
-        {
-            null => JsonSerializer.SerializeToElement((string?)null, JsonDefaults.Web),
-            JsonElement element => element,
-            _ => JsonSerializer.SerializeToElement(value, JsonDefaults.Web),
-        };
-}
