@@ -850,9 +850,10 @@ public class AiTests
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, finalizer, usageWriter, recorder, pipeline,
             TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
         var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator,
-            new IncrementingIdGenerator(), TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, pipeline);
+        var pump = new AiTurnStreamPump(planner, fallback, sequencer, ledger,
+            TimeProvider.System, NullLogger<AiTurnStreamPump>.Instance);
+        var engine = new AiTurnEngine(planner, fallback, ledger, sequencer, pushCoordinator, pump,
+            new IncrementingIdGenerator(), TimeProvider.System, NullLogger<AiTurnEngine>.Instance);
         // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变
         return new AiChatTurnService(engine, Substitute.For<IAiOrchestrationRunContextProvider>(),
             Substitute.For<IAiOrchestrationRunner>());

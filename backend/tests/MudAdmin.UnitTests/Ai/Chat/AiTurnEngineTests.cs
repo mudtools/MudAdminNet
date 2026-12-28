@@ -534,9 +534,10 @@ public sealed class AiTurnEngineTests
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, new FakeFinalizer(), new FakeUsageWriter(),
             recorder, pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
         var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator,
-            Substitute.For<IIdGenerator>(), TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, pipeline);
+        var pump = new AiTurnStreamPump(planner, fallback, sequencer, ledger,
+            TimeProvider.System, NullLogger<AiTurnStreamPump>.Instance);
+        var engine = new AiTurnEngine(planner, fallback, ledger, sequencer, pushCoordinator, pump,
+            Substitute.For<IIdGenerator>(), TimeProvider.System, NullLogger<AiTurnEngine>.Instance);
 
         var rootA = engine.RunAsync(new AiChatRequest("s-a", [new AiChatMessage("user", "你好")]),
             new FakeSink());
@@ -650,8 +651,10 @@ public sealed class AiTurnEngineTests
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, resolvedFinalizer, usage, recorder,
             pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
         var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator, ids,
-            TimeProvider.System, NullLogger<AiTurnEngine>.Instance, pipeline);
+        var pump = new AiTurnStreamPump(planner, fallback, sequencer, ledger,
+            TimeProvider.System, NullLogger<AiTurnStreamPump>.Instance);
+        var engine = new AiTurnEngine(planner, fallback, ledger, sequencer, pushCoordinator, pump, ids,
+            TimeProvider.System, NullLogger<AiTurnEngine>.Instance);
         return (engine, planner);
     }
 

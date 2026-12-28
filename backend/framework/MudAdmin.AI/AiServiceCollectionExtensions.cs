@@ -170,6 +170,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiTurnAnswerSequencer>();
         // Push 边界协调：句柄绑定、纠偏消费、immediate 取消链接与收尾归位
         services.AddScoped<AiTurnPushCoordinator>();
+        // 流式轮次泵：事件循环、分级停止、尾帧合成与落库收口
+        services.AddScoped<AiTurnStreamPump>();
         services.AddScoped<AiTurnEngine>();
         // Push 运行态运行时：对话准备链按门控登记，引擎在安全边界消费信号，收尾归 idle。
         // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。

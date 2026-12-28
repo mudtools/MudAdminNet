@@ -32,11 +32,7 @@ public sealed class AiChatArchitectureTests
     /// 引擎主方法存量超行白名单（只减不增）：键为方法名，值为登记时的有效行数。
     /// 方法降到上限内必须移除登记。
     /// </summary>
-    private static readonly Dictionary<string, int> EngineMainMethodWhitelist = new(StringComparer.Ordinal)
-    {
-        ["ExecuteNonStreamAsync"] = 267,
-        ["ExecuteStreamAsync"] = 502,
-    };
+    private static readonly Dictionary<string, int> EngineMainMethodWhitelist = new(StringComparer.Ordinal);
 
     [Fact]
     public void G_AI_1_编排类构造必须显式且参数受限()

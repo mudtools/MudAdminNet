@@ -13,6 +13,10 @@ namespace MudAdmin.AI.Chat.Turns;
 /// <summary>终答合成兜底结果：合成正文与实际合成模型、合成调用用量。</summary>
 internal sealed record AiSynthesisOutcome(string Answer, AiModelDescriptor Model, int InputTokens, int OutputTokens);
 
+/// <summary>无命中/直返短路结果：回复、零用量、本轮助手 seq 与用量已写标记。</summary>
+internal sealed record AiChatShortcutResult(AiChatReply Reply, TokenUsage Tokens,
+    AiChatTurnWriteResult? Appended, bool UsageRecorded);
+
 /// <summary>
 /// 轮次终答编排：掩码与引用定稿、推荐问题、终答合成、轮次落库、用量写入、
 /// 聚合回复构造与 AfterAgent 回调。引擎只负责流程编排，收口口径全部集中本类。
@@ -46,6 +50,44 @@ internal sealed partial class AiTurnAnswerSequencer(
     internal async Task<AiCompiledProbeResult?> TryRunCompiledProbeAsync(AiTurnPreparation preparation,
         AiTurnAttemptPlan plan, CancellationToken ct)
         => await _compiledProbe.TryRunAsync(runner, preparation, plan, ct);
+
+    /// <summary>非流式模型调用：中间件包装与降级解析口径集中此处，引擎主循环不直连管道。</summary>
+    internal Task<AiModelRunResult> InvokeModelAsync(AiTurnAttemptScope scope, AiTurnAttemptPlan plan,
+        CancellationToken ct)
+        => middlewarePipeline.WrapModelAsync(scope, plan,
+            (innerPlan, innerCt) => new ValueTask<AiModelRunResult>(runner.InvokeAsync(innerPlan, innerCt)), ct)
+            .AsTask();
+
+    /// <summary>流式会话开启：与非流式共用同一中间件包装入口。</summary>
+    internal Task<AiModelStreamSession> OpenStreamAsync(AiTurnAttemptScope scope, AiTurnAttemptPlan plan,
+        CancellationToken ct)
+        => middlewarePipeline.WrapModelAsync(scope, plan,
+            (innerPlan, innerCt) => new ValueTask<AiModelStreamSession>(runner.OpenStreamAsync(innerPlan, innerCt)), ct)
+            .AsTask();
+
+    /// <summary>流式事件归一化（中间件输出重写，默认恒等）。</summary>
+    internal Task<AiModelStreamEvent> RewriteEventAsync(AiTurnAttemptScope scope, AiModelStreamEvent modelEvent,
+        CancellationToken ct)
+        => middlewarePipeline.AfterModelRewriteAsync(scope, modelEvent, ct).AsTask();
+
+    /// <summary>成功终帧 AfterAgent 回调：掩码/落库/推荐之外的统一收口口径。</summary>
+    internal Task<AiTurnAgentOutcome> AfterSuccessAsync(AiTurnAttemptScope scope, string answer,
+        string? reasoning, TokenUsage tokens, CancellationToken ct)
+        => middlewarePipeline.AfterAgentAsync(scope,
+            new AiTurnAgentOutcome(true, answer, reasoning, tokens.Input, tokens.Output, Error: null), ct).AsTask();
+
+    /// <summary>
+    /// Agentic 严格无命中判定：agentic 模式 + StrictNoHit=true + 检索账本零条。
+    /// 必须在终帧执行——准备阶段不检索，无法预知是否会命中。
+    /// </summary>
+    internal static bool IsAgenticStrictNoHit(AiTurnAttemptPlan plan)
+        => string.Equals(plan.Preparation.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.Ordinal)
+           && plan.Scope.Config.StrictNoHit
+           && plan.AttemptScope.Retrieval.Snapshot().Count == 0;
+
+    /// <summary>严格无命中话术：自定义优先，其次按作用域选择知识库/通用文案（与 prefetch 同口径）。</summary>
+    internal static string ResolveStrictNoHitReply(AiTurnAttemptPlan plan)
+        => AiKnowledgeAugmenter.ResolveNoHitReply(plan.Scope.Config, plan.Scope);
 
     /// <summary>
     /// 判断是否允许终答合成：未交付任何可见正文、非 Push 停止、非取消。
@@ -158,6 +200,150 @@ internal sealed partial class AiTurnAnswerSequencer(
         return builder.Length <= MaxSynthesisContextChars ? builder.ToString() : builder.ToString(0, MaxSynthesisContextChars);
     }
 
+    /// <summary>
+    /// 无命中/直返短路收口：掩码滑窗、落库与用量写入、终帧回调、done 帧一次性完成；
+    /// 未命中返回 null，由调用方继续模型主循环。两条短路均无模型调用，用量恒为零。
+    /// </summary>
+    internal async Task<AiChatShortcutResult?> TryShortcutAsync(AiTurnPreparation preparation,
+        AiTurnAttemptPlan plan, IAiTurnEventSink sink, long startedAt, CancellationToken ct)
+    {
+        var shortcutText = preparation.NoHitReply ?? plan.DirectReply;
+        if (shortcutText is null)
+        {
+            return null;
+        }
+
+        var tokens = new TokenUsage(0, 0);
+        var visible = await MaskAsync(shortcutText, ct);
+        AiChatTurnWriteResult? appended = null;
+        if (!preparation.Preview)
+        {
+            appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
+            await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                plan.DegradedFrom);
+        }
+
+        await AfterSuccessAsync(plan.AttemptScope, visible, reasoning: null, tokens, ct);
+        if (preparation.NoHitReply is not null)
+        {
+            await sink.OnNoHitAsync(plan, visible, ct);
+        }
+
+        var completedAt = timeProvider.GetUtcNow().UtcDateTime;
+        var reply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+            assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
+            durationMs: DurationMs(startedAt));
+        await sink.OnCompletedAsync(plan, reply, ct);
+        return new AiChatShortcutResult(reply, tokens, appended, UsageRecorded: true);
+    }
+
+    /// <summary>编译探测命中短路：引用绑定、掩码落库、推荐、AfterAgent 与 done 帧一次收口；未命中返回 null。</summary>
+    internal async Task<(AiChatReply Reply, TokenUsage Tokens)?> TryProbeShortcutAsync(
+        AiTurnPreparation preparation, AiTurnAttemptPlan plan, IAiTurnEventSink sink, long startedAt,
+        CancellationToken ct)
+    {
+        if (await TryRunCompiledProbeAsync(preparation, plan, ct).ConfigureAwait(false) is not { } probe)
+        {
+            return null;
+        }
+
+        var tokens = new TokenUsage(probe.InputTokens, probe.OutputTokens);
+        (plan, var answer) = await BindCitationsAsync(plan, probe.Answer, ct).ConfigureAwait(false);
+        var (reasoning, appended) = await MaskAndAppendAsync(plan, answer, rawReasoning: null, tokens,
+            startedAt, ct).ConfigureAwait(false);
+        var recommendations = await RecommendAsync(plan, answer, sink, ct).ConfigureAwait(false);
+        // 探测合成已按检索场景记录用量，此处只结算对话输出配额、不重复写对话用量行
+        var reply = await AfterAgentAndBuildAsync(plan, answer, reasoning, tokens, recommendations,
+            traces: null, appended?.AssistantSeq, startedAt, ct).ConfigureAwait(false);
+        await sink.OnCompletedAsync(plan, reply, ct).ConfigureAwait(false);
+        return (reply, tokens);
+    }
+
+    /// <summary>Agentic 严格无命中短路：预设话术掩码后落库、AfterAgent 与 done 帧一次收口；非严格无命中返回 null。</summary>
+    internal async Task<AiChatShortcutResult?> TryStrictNoHitAsync(AiTurnAttemptPlan plan, TokenUsage tokens,
+        IAiTurnEventSink sink, long startedAt, CancellationToken ct)
+    {
+        if (!IsAgenticStrictNoHit(plan))
+        {
+            return null;
+        }
+
+        var visible = await MaskAsync(ResolveStrictNoHitReply(plan), ct).ConfigureAwait(false);
+        AiChatTurnWriteResult? appended = null;
+        var usageRecorded = false;
+        if (!plan.Preparation.Preview)
+        {
+            appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt)
+                .ConfigureAwait(false);
+            await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens, plan.DegradedFrom)
+                .ConfigureAwait(false);
+            usageRecorded = true;
+        }
+
+        await AfterSuccessAsync(plan.AttemptScope, visible, reasoning: null, tokens, ct).ConfigureAwait(false);
+        await sink.OnNoHitAsync(plan, visible, ct).ConfigureAwait(false);
+        var completedAt = timeProvider.GetUtcNow().UtcDateTime;
+        var reply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+            assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
+            durationMs: DurationMs(startedAt));
+        await sink.OnCompletedAsync(plan, reply, ct).ConfigureAwait(false);
+        return new AiChatShortcutResult(reply, tokens, appended, usageRecorded);
+    }
+
+    /// <summary>空正文终答合成：启用且无可交付正文时尝试独立合成，失败回落可读兜底文案并累计合成用量。</summary>
+    internal async Task<(AiModelRunResult Result, AiTurnAttemptPlan Plan, TokenUsage Tokens)>
+        ApplySynthesisFallbackAsync(AiModelRunResult result, AiTurnAttemptPlan plan, TokenUsage tokens,
+            CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(result.Answer)
+            || plan.AttemptScope.Synthesis is not { Enabled: true }
+            || !ShouldAttemptSynthesis(hasDeliveredVisibleText: false, pushStopped: false, ct))
+        {
+            return (result, plan, tokens);
+        }
+
+        if (await TrySynthesizeAnswerAsync(plan, ct).ConfigureAwait(false) is { } synthesis)
+        {
+            AiChatMetrics.OnFinalizeSynth("success");
+            return (result with { Answer = synthesis.Answer }, plan with { Model = synthesis.Model },
+                new TokenUsage(tokens.Input + synthesis.InputTokens, tokens.Output + synthesis.OutputTokens));
+        }
+
+        AiChatMetrics.OnFinalizeSynth("failed");
+        return (result with { Answer = SynthesisFailedFallbackReply }, plan, tokens);
+    }
+
+    /// <summary>Push 分级停止收口：停止话术掩码落库、阶段帧、AfterAgent 与 done 帧一次完成。</summary>
+    internal async Task<(AiChatReply Reply, TokenUsage Tokens, AiChatTurnWriteResult? Appended, bool UsageRecorded)>
+        CompletePushStoppedAsync(AiTurnAttemptPlan plan, TokenUsage tokens, IAiTurnEventSink sink, long startedAt,
+            CancellationToken ct)
+    {
+        var visible = await MaskAsync(AiTurnPushCoordinator.PushStoppedReply, ct).ConfigureAwait(false);
+        AiChatTurnWriteResult? appended = null;
+        var usageRecorded = false;
+        if (!plan.Preparation.Preview)
+        {
+            appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt)
+                .ConfigureAwait(false);
+            await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens, plan.DegradedFrom)
+                .ConfigureAwait(false);
+            usageRecorded = true;
+        }
+
+        await AfterSuccessAsync(plan.AttemptScope, visible, reasoning: null, tokens, ct).ConfigureAwait(false);
+        if (plan.AttemptScope.Sink is { } stoppedSink)
+        {
+            await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, AiTurnPushCoordinator.PushStoppedReply,
+                null, ct).ConfigureAwait(false);
+        }
+
+        var reply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+            assistantSeq: appended?.AssistantSeq, completedAt: timeProvider.GetUtcNow().UtcDateTime,
+            durationMs: DurationMs(startedAt));
+        await sink.OnCompletedAsync(plan, reply, ct).ConfigureAwait(false);
+        return (reply, tokens, appended, usageRecorded);
+    }
+
     /// <summary>引用绑定：按本轮检索账本构造注入片段，返回更新后的计划与绑定正文。</summary>
     internal async Task<(AiTurnAttemptPlan Plan, string Answer)> BindCitationsAsync(AiTurnAttemptPlan plan,
         string rawAnswer, CancellationToken ct)
@@ -198,8 +384,7 @@ internal sealed partial class AiTurnAnswerSequencer(
         string? persistedReasoning, TokenUsage tokens, IReadOnlyList<string> recommendations,
         IReadOnlyList<AiToolCallTrace>? traces, int? assistantSeq, long startedAt, CancellationToken ct)
     {
-        var outcome = await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
-            new AiTurnAgentOutcome(true, answer, persistedReasoning, tokens.Input, tokens.Output, Error: null), ct);
+        var outcome = await AfterSuccessAsync(plan.AttemptScope, answer, persistedReasoning, tokens, ct);
         var completedAt = timeProvider.GetUtcNow().UtcDateTime;
         return BuildReply(plan, outcome.Success ? outcome.Answer : answer, persistedReasoning,
             recommendations, tokens, traces, assistantSeq: assistantSeq, completedAt: completedAt,

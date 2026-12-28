@@ -60,16 +60,19 @@ public sealed class AiSubAgentRuntimeTests
             Substitute.For<IAiTurnRecorder>(), pipeline, TimeProvider.System,
             NullLogger<AiTurnAnswerSequencer>.Instance);
         var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
+        var ledger = Substitute.For<IAiQuotaLedger>();
+        var pump = new AiTurnStreamPump(planner, fallback, sequencer, ledger,
+            TimeProvider.System, NullLogger<AiTurnStreamPump>.Instance);
         return new(
             planner,
-            Substitute.For<IAiModelTurnRunner>(),
             fallback,
-            Substitute.For<IAiQuotaLedger>(),
+            ledger,
             sequencer,
             pushCoordinator,
+            pump,
             Substitute.For<IIdGenerator>(),
             TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, pipeline);
+            NullLogger<AiTurnEngine>.Instance);
     }
 
     private static AiPublishedAgent BuildSubAgent(long agentId) => new(

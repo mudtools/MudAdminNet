@@ -2320,7 +2320,6 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> AiTypeLineWhitelist = new(StringComparer.Ordinal)
     {
-        ["AiTurnEngine"] = 996,
         ["RetrievalToolSource"] = 741,
     };
 

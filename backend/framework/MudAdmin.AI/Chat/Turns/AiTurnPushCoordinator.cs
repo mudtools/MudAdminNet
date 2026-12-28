@@ -44,8 +44,8 @@ internal sealed partial class AiTurnPushCoordinator(ILogger<AiTurnPushCoordinato
     /// 安全边界消费：心跳续租、按有效期应用纠偏、判定是否达到停止条件。
     /// <paramref name="pushStepCompleted"/> 为本轮已完成的模型/工具步骤数（graceful 需至少一步）。
     /// </summary>
-    internal async Task<(AiTurnAttemptPlan Plan, bool StopRequested)> ConsumeBoundaryAsync(AiTurnAttemptPlan plan,
-        bool pushStepCompleted, CancellationToken ct)
+    internal static async Task<(AiTurnAttemptPlan Plan, bool StopRequested)> ConsumeBoundaryAsync(
+        AiTurnAttemptPlan plan, bool pushStepCompleted, CancellationToken ct)
     {
         var handle = plan.AttemptScope.Push;
         if (handle is null)
