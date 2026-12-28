@@ -4,6 +4,7 @@ using NSubstitute;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Ai;
@@ -13,7 +14,9 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Middleware;
+using MudAdmin.AI.Runtime;
 using MudAdmin.AI.Tools;
+using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Ai.Chat;
@@ -139,7 +142,8 @@ public sealed class AiTurnEngineTests
     internal static AiTurnAttemptPlan Plan(string modelKey = "m1", bool preview = false,
         AiTurnPreparation? preparation = null, IReadOnlyList<string>? fallbackChain = null,
         AiTurnCallContext? call = null, AiSubAgentCallContext? subContext = null,
-        IReadOnlyDictionary<long, string>? subAgentNames = null)
+        IReadOnlyDictionary<long, string>? subAgentNames = null, AiPushTurnHandle? push = null,
+        AiModelSynthesisOptions? synthesis = null)
     {
         var prep = preparation ?? Preparation(preview);
         var model = new AiModelDescriptor(1, modelKey, $"模型{modelKey}", null, "https://example.com",
@@ -167,7 +171,8 @@ public sealed class AiTurnEngineTests
                 SubContext = subContext,
                 SubAgentNames = subAgentNames ?? new Dictionary<long, string>(),
                 Retrieval = new AiRetrievalLedger(),
-                Synthesis = new AiModelSynthesisOptions { Enabled = false }
+                Push = push,
+                Synthesis = synthesis ?? new AiModelSynthesisOptions { Enabled = false }
             });
     }
 
@@ -588,6 +593,150 @@ public sealed class AiTurnEngineTests
     }
 
     [Fact]
+    public async Task 非流式直返表命中_跳过模型调用仍落库并写用量()
+    {
+        var runner = new FakeRunner();
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var sink = new FakeSink();
+        var plan = Plan() with { DirectReply = "直返答案" };
+        var (engine, _) = Create(runner, ledger, recorder, usage, planFactory: _ => plan);
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal("直返答案", reply.Content);
+        Assert.Equal(0, runner.InvokeCount);
+        Assert.Empty(sink.NoHits);
+        Assert.Equal("直返答案", Assert.Single(recorder.Appends).AssistantContent);
+        Assert.True(usage.Writes.Single().Success);
+    }
+
+    [Fact]
+    public async Task 流式直返表命中_掩码滑窗后下发增量帧与完成帧()
+    {
+        var runner = new FakeRunner();
+        var sink = new FakeSink();
+        var plan = Plan() with { DirectReply = "直返答案" };
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), new FakeRecorder(), new FakeUsageWriter(),
+            planFactory: _ => plan);
+
+        var reply = await engine.RunStreamAsync(Request(), sink, CancellationToken.None);
+
+        Assert.Equal("直返答案", reply.Content);
+        Assert.Equal(["delta:直返答案", "done"], sink.Events);
+    }
+
+    [Fact]
+    public async Task 非流式空正文启用终答合成_成功时累计用量并落库合成答案()
+    {
+        var runner = new FakeRunner();
+        runner.Invoke["m1"] = () => new AiModelRunResult(string.Empty, null, 5, 0);
+        runner.WithoutToolsInvoke = (_, _) => new AiModelRunResult("合成答案", null, 2, 3);
+        var plan = Plan(synthesis: new AiModelSynthesisOptions { Enabled = true });
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var (engine, _) = Create(runner, ledger, recorder, usage, planFactory: _ => plan);
+
+        var reply = await engine.RunAsync(Request(), new FakeSink());
+
+        Assert.Equal("合成答案", reply.Content);
+        Assert.Equal(7, reply.InputTokens);
+        Assert.Equal(3, reply.OutputTokens);
+        Assert.Equal(3, ledger.Commits.Single().Output);
+        Assert.Equal("合成答案", Assert.Single(recorder.Appends).AssistantContent);
+    }
+
+    [Fact]
+    public async Task 非流式空正文终答合成失败_回落可读兜底文案()
+    {
+        var runner = new FakeRunner();
+        runner.Invoke["m1"] = () => new AiModelRunResult("   ", null, 5, 0);
+        runner.WithoutToolsInvoke = (_, _) => new AiModelRunResult("   ", null, 2, 3);
+        var plan = Plan(synthesis: new AiModelSynthesisOptions { Enabled = true });
+        var recorder = new FakeRecorder();
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), recorder, new FakeUsageWriter(),
+            planFactory: _ => plan);
+
+        var reply = await engine.RunAsync(Request(), new FakeSink());
+
+        Assert.Equal(AiTurnAnswerSequencer.SynthesisFailedFallbackReply, reply.Content);
+        Assert.Equal(AiTurnAnswerSequencer.SynthesisFailedFallbackReply,
+            Assert.Single(recorder.Appends).AssistantContent);
+    }
+
+    [Fact]
+    public async Task 非流式Push优雅停止_步骤完成后在安全边界收口为停止话术()
+    {
+        var runner = new FakeRunner();
+        var handle = await CreatePushHandleAsync();
+        runner.Invoke["m1"] = () =>
+        {
+            handle.RequestStop(AiPushStopModes.Graceful);
+            throw new InvalidOperationException("boom");
+        };
+        runner.Invoke["m2"] = () => new AiModelRunResult("降级回答", null, 3, 4);
+        var ledger = new FakeQuotaLedger();
+        var recorder = new FakeRecorder();
+        var usage = new FakeUsageWriter();
+        var sink = new FakeSink();
+        var plan = Plan(fallbackChain: ["m2"], push: handle);
+        var (engine, planner) = Create(runner, ledger, recorder, usage, fallbackKeys: ["m2"],
+            planFactory: _ => plan);
+        planner.FallbackTemplate = plan;
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, reply.Content);
+        Assert.Equal(1, runner.InvokeCount);
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, Assert.Single(recorder.Appends).AssistantContent);
+        Assert.True(usage.Writes.Single().Success);
+    }
+
+    [Fact]
+    public async Task 非流式Push立即停止_中断在途调用并按停止话术收口()
+    {
+        var runner = new FakeRunner();
+        var handle = await CreatePushHandleAsync();
+        runner.Invoke["m1"] = () =>
+        {
+            handle.RequestStop(AiPushStopModes.Immediate);
+            throw new OperationCanceledException(handle.ImmediateStopToken);
+        };
+        var recorder = new FakeRecorder();
+        var sink = new FakeSink();
+        var plan = Plan(push: handle);
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), recorder, new FakeUsageWriter(),
+            planFactory: _ => plan);
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, reply.Content);
+        Assert.Equal(1, runner.InvokeCount);
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, Assert.Single(recorder.Appends).AssistantContent);
+    }
+
+    /// <summary>创建已登记的真实 Push 句柄（内存信号可驱动，存储侧用最小替代实现）。</summary>
+    private static async Task<AiPushTurnHandle> CreatePushHandleAsync()
+    {
+        SysAiPushTurn? row = null;
+        var store = Substitute.For<IAiPushTurnStore>();
+        store.FindByRunIdAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(row));
+        store.TryStartAsync(Arg.Any<SysAiPushTurn>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                row = call.Arg<SysAiPushTurn>();
+                return Task.FromResult(true);
+            });
+        var runtime = new AiPushTurnRuntime(store, Substitute.For<IIdGenerator>(),
+            Substitute.For<IAiChatSessionStore>(), Substitute.For<ICurrentUser>(), TimeProvider.System,
+            Options.Create(new AiOptions()), NullLogger<AiPushTurnRuntime>.Instance);
+        return await runtime.AttachAsync(1001, "session-1", 1, CancellationToken.None);
+    }
+
+    [Fact]
     public async Task 子智能体深度超限_抛业务错误码()
     {
         var (engine, _) = Create(new FakeRunner(), new FakeQuotaLedger(), new FakeRecorder(),
@@ -692,6 +841,9 @@ public sealed class AiTurnEngineTests
 
     internal sealed class FakePlanner(Func<AiChatRequest, AiTurnAttemptPlan> planFactory) : IAiTurnPlanner
     {
+        /// <summary>降级重投复用的计划模板（保留 Push、合成等尝试作用域设置，与真实规划口径一致）。</summary>
+        public AiTurnAttemptPlan? FallbackTemplate { get; set; }
+
         public AiChatRequest? LastRequest { get; private set; }
 
         public Task<(AiTurnPreparation Preparation, AiTurnAttemptPlan Plan)> PrepareAsync(AiChatRequest request,
@@ -712,7 +864,9 @@ public sealed class AiTurnEngineTests
             AiModelDescriptor fallbackModel, AiTurnCallContext call, IAiSubAgentInvoker? subAgentInvoker,
             CancellationToken ct)
         {
-            var plan = Plan(fallbackModel.ModelKey, preparation.Preview, preparation);
+            var plan = FallbackTemplate is not null
+                ? FallbackTemplate with { Model = fallbackModel }
+                : Plan(fallbackModel.ModelKey, preparation.Preview, preparation);
             return Task.FromResult(plan);
         }
     }
