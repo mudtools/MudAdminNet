@@ -676,3 +676,11 @@ pnpm test:unit
 ### 11.3 手工验收待办（需真实运行环境）
 
 §7.2 列出的端到端人工验收（真实模型对话触发子智能体/MCP 工具、发布体检与试运行闭环、画布点击问题跳转等）依赖本地启动 Api + 模型/MCP/知识库环境，代码与自动化测试已就绪，建议部署联调环境时按 §7.2 清单逐项走查。
+
+### 11.4 复核修复记录（2026-12-28）
+
+- 发布体检 `OrchestrationPublishRule` 的推理能力位校验原先仅覆盖 LLM，Agent 节点已声明 `reasoningEffort`/`reasoningOutput` 并在运行期消费，现统一按 `ReasoningField` 校验模型 `SupportsReasoning`。
+- `AiNodeComponentRegistry` 为 `Agent.toolMode` 补齐中文 `x-ui.enumLabels`；前端单选枚举未落库时回显 Schema `default`（`toolMode` 缺省显示 `whitelist` / 指定工具），不再出现空白单选。
+- 重试策略编辑器清空 `retryOn` 时移除键而不是写入空数组，避免与编译期「非空数组」校验冲突；`type`/`retryOn` 下拉补齐 `show-search`。
+- 变量插入下拉改为受控空值并在插入后复位，连续插入同一变量不再丢失；工具多选在候选加载完成后提供「一键清理失效引用」，仅清理确认不在候选集的已选工具，保留有效项。
+- 「需求说明-05-AI」FR-15.8 补充 `all` 受 `allowWriteTools` 约束的表述；上述行为均有后端与前端单测覆盖。
