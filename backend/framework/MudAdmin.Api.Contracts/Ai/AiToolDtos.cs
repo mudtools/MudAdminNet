@@ -26,3 +26,16 @@ public sealed record AiToolListResult(
 public sealed record AiToolGrantRequest(
     [property: JsonPropertyName("toolKey")] string ToolKey,
     [property: JsonPropertyName("roleIds")] IReadOnlyList<long>? RoleIds);
+
+/// <summary>编排可选普通工具项（GET /ai/tool/options；仅含普通工具描述符字段）</summary>
+public sealed record AiToolOptionItem(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("displayName")] string DisplayName,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("source")] string Source,
+    [property: JsonPropertyName("requiresGrant")] bool RequiresGrant,
+    [property: JsonPropertyName("writesData")] bool WritesData);
+
+/// <summary>编排可选普通工具候选列表（GET /ai/tool/options）</summary>
+public sealed record AiToolOptionListResult(
+    [property: JsonPropertyName("items")] IReadOnlyList<AiToolOptionItem> Items);

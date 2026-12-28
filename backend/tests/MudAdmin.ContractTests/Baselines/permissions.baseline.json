@@ -551,6 +551,9 @@
     "AiToolController.List": [
       "ai:tool:list"
     ],
+    "AiToolController.Options": [
+      "ai:agent:query"
+    ],
     "AiUsageController.FeedbackList": [
       "ai:usage:list"
     ],
