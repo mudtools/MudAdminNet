@@ -2,6 +2,8 @@ import type { DictColorPreset } from '@mud/stores';
 
 import type { VNode } from 'vue';
 
+import { h } from 'vue';
+
 import { Tag } from 'antdv-next';
 
 interface TagType {
@@ -33,12 +35,12 @@ const presetColors: Record<DictColorPreset, { color: string; label: string }> =
 // Record<DictColorPreset, ...> 强制覆盖共享色板的全部取值：新增预设色时这里编译即报错
 export const tagTypes: TagType = presetColors;
 
-// 字典选择使用 { label: string; value: string }[]
 interface Options {
   label: string | VNode;
   value: string;
 }
 
+// 用 h 而非 JSX：共享包 tsconfig 的 jsx=preserve 会让 Vite 依赖预构建输出含 JSX 的 .js 文件
 export function tagSelectOptions() {
   const selectArray: Options[] = [];
   Object.keys(tagTypes).forEach((key) => {
@@ -46,7 +48,7 @@ export function tagSelectOptions() {
     const label = tagTypes[key].label;
     const color = tagTypes[key].color;
     selectArray.push({
-      label: <Tag color={color}>{label}</Tag>,
+      label: h(Tag, { color }, () => label),
       value: key,
     });
   });

@@ -2,18 +2,9 @@ import type { DictData } from '@mud/contracts';
 
 import { mount } from '@vue/test-utils';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { DictTag } from '..';
-
-// data.tsx 含 JSX，本包 vitest 未启用 tsx 转换；DictTag 只需颜色映射，这里打桩避免加载
-vi.mock('../data', () => ({
-  tagTypes: {
-    danger: { color: 'error', label: 'danger' },
-    default: { color: 'default', label: 'default' },
-    primary: { color: 'processing', label: 'primary' },
-  },
-}));
+import { DictTag, tagSelectOptions, tagTypes } from '..';
 
 const dicts = [
   { dictLabel: '启用', dictValue: '1', listClass: 'primary' },
@@ -65,5 +56,16 @@ describe('DictTag', () => {
     });
 
     expect(wrapper.text()).toContain('原值 raw');
+  });
+
+  it('tagSelectOptions 返回带预设颜色的 Tag VNode', () => {
+    const options = tagSelectOptions();
+    expect(options.length).toBe(Object.keys(tagTypes).length);
+
+    const primary = options.find((item) => item.value === 'primary');
+    expect(primary).toBeDefined();
+    const wrapper = mount(primary?.label as never);
+    expect(wrapper.find('.ant-tag').exists()).toBe(true);
+    expect(wrapper.text()).toContain(tagTypes.primary?.label);
   });
 });
