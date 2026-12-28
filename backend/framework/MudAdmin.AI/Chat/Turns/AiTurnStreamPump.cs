@@ -73,6 +73,20 @@ internal sealed partial class AiTurnStreamPump(
     TimeProvider timeProvider,
     ILogger<AiTurnStreamPump> logger)
 {
+    /// <summary>
+    /// 导航类工具的阶段文案：新增工具只加表项，不再改分支；
+    /// 与 <c>AiToolDisplayNames</c> 展示名映射分离，避免改展示名顺带改阶段文案。
+    /// </summary>
+    private static readonly Dictionary<string, string> ToolPhaseTexts =
+        new(StringComparer.Ordinal)
+        {
+            [AiRetrievalToolNames.NavigateTree] = "正在浏览文档目录",
+            [AiRetrievalToolNames.GraphExplore] = "正在遍历知识图谱",
+            [AiRetrievalToolNames.TraverseOntology] = "正在检索知识本体",
+            [AiRetrievalToolNames.GrepChunks] = "正在定位关键词",
+            [AiRetrievalToolNames.SearchMetadata] = "正在筛选元数据"
+        };
+
     internal async Task<(AiChatReply Reply, TokenUsage Tokens)> RunAsync(AiTurnStreamState state,
         AiTurnCallContext call, IAiSubAgentInvoker invoker, CancellationToken ct)
     {
@@ -536,32 +550,9 @@ internal sealed partial class AiTurnStreamPump(
             return $"正在调用子智能体「{display}」";
         }
 
-        if (string.Equals(toolName, AiRetrievalToolNames.NavigateTree, StringComparison.Ordinal))
-        {
-            return "正在浏览文档目录";
-        }
-
-        if (string.Equals(toolName, AiRetrievalToolNames.GraphExplore, StringComparison.Ordinal))
-        {
-            return "正在遍历知识图谱";
-        }
-
-        if (string.Equals(toolName, AiRetrievalToolNames.TraverseOntology, StringComparison.Ordinal))
-        {
-            return "正在检索知识本体";
-        }
-
-        if (string.Equals(toolName, AiRetrievalToolNames.GrepChunks, StringComparison.Ordinal))
-        {
-            return "正在定位关键词";
-        }
-
-        if (string.Equals(toolName, AiRetrievalToolNames.SearchMetadata, StringComparison.Ordinal))
-        {
-            return "正在筛选元数据";
-        }
-
-        return $"正在调用「{display}」";
+        return ToolPhaseTexts.TryGetValue(toolName, out var phaseText)
+            ? phaseText
+            : $"正在调用「{display}」";
     }
 
     private async ValueTask ReleaseQuietlyAsync(IReadOnlyList<AiQuotaReservation> reservations,

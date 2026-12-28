@@ -403,6 +403,6 @@ pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11
 | 3 | 阶段 1 拆引擎（含删 `.Closure.cs`） | 引擎用例 + ArchTests 定向绿 |
 | 4 | 阶段 2 检索工具对象化（已完成；Grep 双 switch 随本轮重写提前合并，原属阶段 3 的该项不再单列） | 工具用例 + ArchTests 定向绿（已通过） |
 | 5 | 阶段 3 工具服务信封收敛（已完成；中间件侧旧信封并入 Tools 公共实现） | 工具用例 + ArchTests 定向绿（已通过） |
-| 6 | 阶段 4 节点适配器去重 | 模块测试 + ArchTests 定向绿 |
+| 6 | 阶段 4 节点适配器去重（已完成：单文件拆为 10 个类型文件，新增 `AiNodeStreamAccumulator` 收口两段流循环，`ResolveToolPhaseText` 改字典表） | 模块测试 + ArchTests 定向绿（已通过） |
 | 7 | 阶段 5 服务定位收口 | ArchTests 定向绿 |
 | 8 | 全量 `gate.ps1` + `contract-gate.ps1` 复核后推送 | 全绿 |
