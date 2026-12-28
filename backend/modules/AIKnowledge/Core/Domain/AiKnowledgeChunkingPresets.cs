@@ -36,7 +36,7 @@ public static class AiKnowledgeChunkingPresets
     /// <summary>邮件分块预设：按会话串成块。</summary>
     public const string Email = "email";
 
-    /// <summary>人工切块预设占位：需绑定切块管线后启用。</summary>
+    /// <summary>人工切块预设：按文档提交的人工边界物化，未提交边界时显式报错。</summary>
     public const string Manual = "manual";
 
     /// <summary>DSL 流水线切块预设占位：需绑定切块管线后启用。</summary>
@@ -57,7 +57,9 @@ public static class AiKnowledgeChunkingPresets
         return effective.ToLowerInvariant() switch
         {
             Summary or Enriched => $"{effective}（语义分块：需句向量，缺失时降级为递归字符分块）",
-            Qa => $"{effective}（问答对成块：仅 txt/csv/md 生效，其他类型回落递归分块）",
+            Qa => $"{effective}（问答对成块：按内容形态判定，docx/pdf 等抽取文本同样生效；无问答结构时回落通用策略）",
+            Manual => $"{effective}（人工边界切块：需在文档上提交人工边界，未覆盖区间由自动策略补齐）",
+            Dsl => $"{effective}（DSL 流水线切块：需绑定切块管线后生效）",
             _ => effective
         };
     }

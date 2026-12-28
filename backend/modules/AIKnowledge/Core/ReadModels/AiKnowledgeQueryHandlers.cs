@@ -287,6 +287,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             CanRead = capability.CanRead,
             CanEditDocuments = capability.CanEditDocuments,
             CanManage = capability.CanManage,
+            ChunkingPreset = entity.ChunkingPreset,
             ActivePipelineVersionId = activePipeline?.Id,
             ActivePipelineName = activePipeline?.Name,
             ActivePipelineKind = activePipeline?.Kind ?? "",

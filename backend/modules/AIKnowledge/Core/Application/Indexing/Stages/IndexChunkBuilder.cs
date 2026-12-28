@@ -37,8 +37,25 @@ public sealed partial class IndexChunkBuilder(
             .Select((sentence, index) => new SentenceVector(sentence, embeddings[index]))
             .ToArray();
 
-    public static bool IsQaPreset(AiKnowledgeBase knowledge)
-        => string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// 生效预设是否为问答形态：库绑定管线后以快照/DSL 算子为准（单事实源），
+    /// 未绑定时沿用库级预设。用于抑制重复的自动生成问题。
+    /// </summary>
+    public static bool IsQaPreset(AiKnowledgeBase knowledge, AiKnowledgeChunkPipelineExecution? pipeline)
+    {
+        if (pipeline?.TemplatePolicy?.Preset is { } templatePreset)
+        {
+            return string.Equals(templatePreset, AiKnowledgeChunkingPresets.Qa,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        if (pipeline?.Dsl is { } dsl)
+        {
+            return dsl.Operators.Any(op => op is QaParseOperator);
+        }
+
+        return string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa,
+            StringComparison.OrdinalIgnoreCase);
+    }
 
     public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, AiKnowledgeDocument document,
         AiKnowledgeChunkPipelineExecution? pipeline, string fileName, DocumentTextResult extracted,
@@ -165,6 +182,12 @@ public sealed partial class IndexChunkBuilder(
         /// </summary>
         int CountTokens(string text)
         {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                // 空文本没有可分词内容：直接返回 0，不应触发启发式降级计数与诊断注记。
+                return 0;
+            }
+
             var modelKey = embedding is { } context && !string.IsNullOrWhiteSpace(context.EmbeddingModelKey)
                 ? context.EmbeddingModelKey
                 : ragOptions.Value.ChunkTokenizerModel;

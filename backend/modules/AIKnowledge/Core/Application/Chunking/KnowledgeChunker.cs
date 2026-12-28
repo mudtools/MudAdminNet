@@ -104,10 +104,7 @@ public sealed partial class KnowledgeChunker(
             }
 
             // 未识别为问答形态：明确提示并回落通用策略，不把普通长文硬拆成问答。
-            if (logger is not null)
-            {
-                Log.QaShapeFallback(logger, request.FileName ?? string.Empty);
-            }
+            if (logger is not null) Log.QaShapeFallback(logger, request.FileName ?? string.Empty);
         }
         // 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
         if (text.Length <= options.TargetChars)
@@ -126,10 +123,7 @@ public sealed partial class KnowledgeChunker(
                 "chunking_fallback=recursive_reason：语义分块缺少预计算句向量，已退化为递归字符分块";
             notes?.Add(fallback);
             AiKnowledgeMetrics.OnChunkingFallback("recursive_reason");
-            if (logger is not null)
-            {
-                Log.ChunkingFallback(logger, policy.Preset);
-            }
+            if (logger is not null) Log.ChunkingFallback(logger, policy.Preset);
         }
         // table 预设 + 库级行粒度：表格区域前置按数据行切片，表头进 PrefixText。
         // 仅在非父子模式下启用——父子会在区域内部再切一次，与行粒度叠加会破坏“一片 N 行”的语义。
@@ -183,16 +177,22 @@ public sealed partial class KnowledgeChunker(
                 ragOptions.Value.ChunkCoordinateStrict);
         }
 
-        // template：快照即生效策略；覆盖同名库级字段后复用预设路径，避免第二套切块实现。
+        // template：快照即生效策略；绑定后库级字段一律不参与（单事实源），未声明字段回落全局默认。
         var template = execution.TemplatePolicy
             ?? throw new DomainException("模板类切块管线缺少可执行的模板快照");
+        if (IsPreset(template.Preset, AiKnowledgeChunkingPresets.Manual)
+            || IsPreset(template.Preset, AiKnowledgeChunkingPresets.Dsl))
+        {
+            throw new DomainException("模板类切块管线不能固化 manual/dsl 预设，请改用对应管线种类");
+        }
+
         var effective = policy with
         {
-            Preset = template.Preset ?? policy.Preset,
-            Sizing = template.Sizing ?? policy.Sizing,
-            OverlapPercent = template.OverlapPercent ?? policy.OverlapPercent,
-            ParentChild = template.ParentChild ?? policy.ParentChild,
-            TableRowsPerChunk = template.TableRowsPerChunk ?? policy.TableRowsPerChunk,
+            Preset = template.Preset,
+            Sizing = template.Sizing,
+            OverlapPercent = template.OverlapPercent,
+            ParentChild = template.ParentChild,
+            TableRowsPerChunk = template.TableRowsPerChunk,
             Pipeline = null
         };
         var effectiveOptions = KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value,
@@ -226,7 +226,9 @@ public sealed partial class KnowledgeChunker(
             return dsl.Operators[0] is SplitOperator { Mode: "sentence" };
         }
 
-        return RequiresSentenceEmbeddings(policy.Preset);
+        // 模板管线绑定后预设以快照为准，库级预设不再参与句向量门控。
+        var preset = policy.Pipeline?.TemplatePolicy?.Preset ?? policy.Preset;
+        return RequiresSentenceEmbeddings(preset);
     }
 
     /// <summary>
@@ -239,9 +241,13 @@ public sealed partial class KnowledgeChunker(
 
     /// <summary>按生效策略的调参拆分句子（模板管线带快照覆盖时与切块目标一致）。</summary>
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkPolicy policy)
-        => SemanticChunker.SplitSentences(text,
-            KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value, policy.Sizing,
-                policy.OverlapPercent).TargetChars);
+    {
+        var template = policy.Pipeline?.TemplatePolicy;
+        return SemanticChunker.SplitSentences(text,
+            KnowledgeChunkingStrategies.BuildOptions(ragOptions.Value,
+                template?.Sizing ?? policy.Sizing,
+                template?.OverlapPercent ?? policy.OverlapPercent).TargetChars);
+    }
 
     private static bool IsPreset(string? preset, string expected)
         => string.Equals(preset, expected, StringComparison.OrdinalIgnoreCase);

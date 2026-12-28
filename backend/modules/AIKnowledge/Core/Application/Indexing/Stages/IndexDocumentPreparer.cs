@@ -40,7 +40,8 @@ public sealed partial class IndexDocumentPreparer(
             throw new ServiceException("知识文档为空或超过索引大小上限");
         }
         var extractionLimits = IndexDigest.BuildExtractionLimits(limits, document.OcrMode);
-        var requested = AiKnowledgeParseProfile.Normalize(document.ParseProfile);
+        // 请求档与生效档分离：这里只读用户请求值，索引期回落只改 ParseProfile，保证重跑可再次尝试外部档。
+        var requested = AiKnowledgeParseProfile.Normalize(document.RequestedParseProfile);
         var contentSha256 = Convert.ToHexString(SHA256.HashData(stored.Content.ToArray())).ToLowerInvariant();
         // 库级 active 管线：绑定后快照为唯一切块事实源（未绑定返回 null，沿用库级切块字段）。
         var activePipeline = context.ActivePipeline;
@@ -212,7 +213,7 @@ public sealed partial class IndexDocumentPreparer(
         AiKnowledgeDocument document, AiKnowledgeIndexLease lease, StoredFileContent stored,
         DocumentExtractionLimits limits, CancellationToken ct)
     {
-        var requested = AiKnowledgeParseProfile.Normalize(document.ParseProfile);
+        var requested = AiKnowledgeParseProfile.Normalize(document.RequestedParseProfile);
         if (requested == AiKnowledgeParseProfile.Local)
         {
             return (await textExtractor.ExtractAsync(stored.Content, lease.FileName, limits, ct), requested);

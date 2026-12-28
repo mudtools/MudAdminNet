@@ -225,6 +225,23 @@ public sealed class IndexChunkBuilderTests
         Assert.Equal(TokenCounter.Count("gpt-4", "中文正文"), assetChunk[0].TokenCount);
     }
 
+    [Fact]
+    public void 空文本块不应产生tokenizer降级注记()
+    {
+        var rag = new AiRagOptions { ChunkTokenizerModel = "unknown-embedding-model" };
+        var builder = new IndexChunkBuilder(new KnowledgeChunker(Options.Create(rag)), Options.Create(rag),
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            new EmbeddingTokenCounter(), NullLogger<IndexChunkBuilder>.Instance);
+        var chunks = new[] { new TextChunk { Text = "", ChunkIndex = 0 } };
+        var notes = new List<string>();
+
+        var indexed = builder.BuildIndexChunks(chunks, null,
+            [new ReadOnlyMemory<float>(Array.Empty<float>())], null, notes);
+
+        Assert.Empty(notes);
+        Assert.Equal(0, indexed[0].TokenCount);
+    }
+
     private static IndexChunkBuilder CreateBuilder(string provider, int builtInMaxChunks = 0,
         int oneChunkSoftLimit = 0, string tokenizerModel = "o200k_base")
     {

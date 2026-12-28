@@ -107,7 +107,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             }
             var chunkNotes = new List<string>();
             var tokenFallbackNotes = new List<string>();
-            var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
+            var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge, prepared.Pipeline);
             var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, prepared.Pipeline,
                 lease.FileName, extracted, sizing, sentenceVectors, chunkNotes);
             // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）

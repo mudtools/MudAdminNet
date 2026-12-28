@@ -116,7 +116,7 @@ public sealed class ReprocessAiKnowledgeDocumentCommandHandler(
         await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.EditBit, cancellationToken);
         var knowledge = await store.GetAsync(command.KnowledgeId, cancellationToken)
                         ?? throw new ServiceException("知识库不存在");
-        // 重跑未指定档位即保持文档当前档（含外部档回落后的实际值），避免静默改回库级默认。
+        // 重跑未指定档位即保持文档请求档（RequestedParseProfile），索引期可再次尝试外部档并在成功后改写生效档。
         // KeepProofread 缺省视为保留；显式 false 才在重跑入口清空校对生效状态。
         return await documentStore.ReprocessAsync(command.KnowledgeId, command.DocumentId,
             command.OcrMode ?? knowledge.DefaultOcrMode, timeProvider.GetUtcNow().UtcDateTime,

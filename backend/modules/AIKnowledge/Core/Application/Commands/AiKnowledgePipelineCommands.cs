@@ -100,6 +100,12 @@ public sealed class CreateAiKnowledgeChunkPipelineCommandHandler(
             throw new ServiceException($"未知的分块预设：{body.ChunkingPreset}");
         }
 
+        // manual/dsl 是管线种类而非可固化模板；放行会在绑定后命中策略解析异常。
+        if (preset is AiKnowledgeChunkingPresets.Manual or AiKnowledgeChunkingPresets.Dsl)
+        {
+            throw new ServiceException("manual/dsl 不能固化为模板管线，请直接创建对应种类的切块管线");
+        }
+
         AiKnowledgeChunkSizing.EnsureValid(body.ChunkTargetChars, body.ChunkOverlapChars,
             ragOptions.ChunkTargetChars, ragOptions.ChunkOverlapChars);
         return new ChunkPolicy(preset, new ChunkSizingOverride(body.ChunkTargetChars, body.ChunkOverlapChars),

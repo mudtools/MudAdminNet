@@ -255,6 +255,9 @@ public sealed class AiKnowledgeWorkspaceVo
     public bool CanEditDocuments { get; set; }
     public bool CanManage { get; set; }
 
+    /// <summary>库级分块预设；未绑定管线时参与切块（manual 需逐文档提交人工边界）。</summary>
+    public string? ChunkingPreset { get; set; }
+
     /// <summary>生效切块管线版本主键；未绑定为 <c>null</c>。与库详情同口径，供工作台直接展示生效来源。</summary>
     public long? ActivePipelineVersionId { get; set; }
 
@@ -549,8 +552,14 @@ public sealed class AiKnowledgeDocumentVo
     /// <summary>索引期降级原因汇总（分号分隔，如解析档位回落、切块策略降级）；无则 <c>null</c>。</summary>
     public string? DegradedReasons { get; set; }
 
+    /// <summary>最近一次索引租约标识；用于把列表行与执行端日志/队列记录关联。</summary>
+    public string? LastRunId { get; set; }
+
     /// <summary>邮件/Epub 附件是否参与索引。</summary>
     public bool AttachIndexEnabled { get; set; } = true;
+
+    /// <summary>人工切块边界 JSON（严格 {version:1,boundaries:[{start,end}]}）；<c>null</c> 表示未配置。</summary>
+    public string? ManualBoundariesJson { get; set; }
 
     /// <summary>索引进度阶段；与 <see cref="IndexProgress"/> 配合展示（0 空闲 / 1 解析 / 2 分段 / 3 向量化 / 4 同步 / 5 完成 / -1 失败）。</summary>
     public int IndexStage { get; set; }
