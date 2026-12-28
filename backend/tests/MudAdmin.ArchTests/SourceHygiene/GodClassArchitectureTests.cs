@@ -2298,6 +2298,157 @@ public sealed class GodClassArchitectureTests
 
     private static bool IsBuildOutput(string path) => ArchScan.IsBuildOutput(path);
 
+    // AI 切片规则（framework/MudAdmin.AI）
+
+    private const string AiProjectDir = @"framework\MudAdmin.AI";
+
+    private static readonly string[] AiBudgetTargetDirs =
+    [
+        @"framework\MudAdmin.AI\Chat\Turns",
+        @"framework\MudAdmin.AI\Tools\Sources",
+    ];
+
+    /// <summary>AI 切片单类型有效代码行上限（与文档/知识库同口径）。</summary>
+    private const int AiMaxTypeLines = 600;
+
+    /// <summary>AI 切片单方法有效代码行上限。</summary>
+    private const int AiMaxMethodLines = 100;
+
+    /// <summary>
+    /// 存量超限类型白名单（只减不增）：键为类型短名，值为登记时的有效行数。
+    /// 类型降到上限内必须移除登记，防止白名单永久化。
+    /// </summary>
+    private static readonly Dictionary<string, int> AiTypeLineWhitelist = new(StringComparer.Ordinal)
+    {
+        ["AiTurnEngine"] = 1220,
+        ["RetrievalToolSource"] = 741,
+    };
+
+    /// <summary>
+    /// 存量超限方法白名单（只减不增）：键为「相对 AI 根目录路径#方法名」，值为登记时的有效行数。
+    /// 方法降到上限内必须移除登记，防止白名单永久化。
+    /// </summary>
+    private static readonly Dictionary<string, int> AiMethodLengthWhitelist = new(StringComparer.Ordinal)
+    {
+        [@"Chat/Turns/AiCompiledProbeRunner.cs#TryRunAsync"] = 123,
+        [@"Chat/Turns/AiKnowledgeAugmenter.cs#AugmentAsync"] = 125,
+        [@"Chat/Turns/AiTurnToolsetBuilder.cs#BuildAsync"] = 153,
+        [@"Tools/Sources/GraphToolSource.cs#NavigateTreeAsync"] = 125,
+        [@"Tools/Sources/GraphToolSource.cs#GraphExploreAsync"] = 109,
+        [@"Tools/Sources/RetrievalToolSource.cs#SearchAsync"] = 127,
+        [@"Tools/Sources/RetrievalToolSource.cs#ReadChunkAsync"] = 227,
+        [@"Tools/Sources/RetrievalToolSource.cs#GrepChunksAsync"] = 104,
+        [@"Tools/Sources/SchedulingToolSource.cs#GetFunctionsAsync"] = 198,
+    };
+
+    private static List<string> AiBudgetSourceFiles()
+        => AiBudgetTargetDirs.SelectMany(SourceFilesOf).ToList();
+
+    /// <summary>AI 切片单类型有效行不超过预算；超限类型必须登记白名单且只减不增。</summary>
+    [Fact]
+    public void AI切片单类型有效代码行不超过预算且白名单只减不增()
+    {
+        var files = AiBudgetSourceFiles();
+        var typeNames = files
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Select(name => name.Split('.')[0])
+            .Where(name => name != "GlobalUsings")
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var offenders = new List<string>();
+        foreach (var typeName in typeNames)
+        {
+            var lines = EffectiveCodeLines(typeName, files);
+            if (lines <= AiMaxTypeLines)
+            {
+                if (AiTypeLineWhitelist.ContainsKey(typeName))
+                {
+                    offenders.Add($"{typeName}: 已降到 {lines} 行（上限 {AiMaxTypeLines}），请从类型白名单移除");
+                }
+
+                continue;
+            }
+
+            if (AiTypeLineWhitelist.TryGetValue(typeName, out var registered) && lines <= registered)
+            {
+                continue;
+            }
+
+            offenders.Add($"{typeName}: {lines} 行，超过上限 {AiMaxTypeLines}，请拆分类型或登记白名单");
+        }
+
+        foreach (var stale in AiTypeLineWhitelist.Keys
+                     .Where(name => !typeNames.Contains(name, StringComparer.Ordinal)))
+        {
+            offenders.Add($"{stale}: 类型白名单项已不存在（类型被删除或重命名），请清理白名单");
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AI 切片类型行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>金丝雀：AI 切片类型行数判据可自证并可识别未登记项。</summary>
+    [Fact]
+    public void AI切片类型行数判据应可自证()
+    {
+        Assert.True(AiMaxTypeLines < 1000);
+        Assert.DoesNotContain(AiTypeLineWhitelist, pair => pair.Value <= AiMaxTypeLines);
+        Assert.False(AiTypeLineWhitelist.ContainsKey("AiCanaryNotRegistered"));
+    }
+
+    /// <summary>AI 切片单方法有效行不超过上限；超限方法必须登记白名单且只减不增。</summary>
+    [Fact]
+    public void AI切片单方法有效行不超过上限且白名单只减不增()
+    {
+        var root = Path.Combine(LocateBackendRoot(), AiProjectDir);
+        var offenders = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in AiBudgetSourceFiles())
+        {
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            foreach (var method in MethodLengthScan.OversizedInFile(file, AiMaxMethodLines))
+            {
+                var key = $"{relative}#{method.Name}";
+                if (AiMethodLengthWhitelist.TryGetValue(key, out var registered))
+                {
+                    seen.Add(key);
+                    if (method.EffectiveLines > registered)
+                    {
+                        offenders.Add($"{key}: {method.EffectiveLines} 行，超过白名单登记值 {registered}");
+                    }
+
+                    if (method.EffectiveLines <= AiMaxMethodLines)
+                    {
+                        offenders.Add($"{key}: 已降到 {method.EffectiveLines} 行（上限 {AiMaxMethodLines}），请从白名单移除");
+                    }
+
+                    continue;
+                }
+
+                offenders.Add($"{key}: {method.EffectiveLines} 行，超过上限 {AiMaxMethodLines}，请拆分方法或登记白名单");
+            }
+        }
+
+        foreach (var stale in AiMethodLengthWhitelist.Keys.Where(key => !seen.Contains(key)))
+        {
+            offenders.Add($"{stale}: 方法白名单项已不存在（方法被删除或重命名），请清理白名单");
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AI 切片方法行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>金丝雀：AI 切片方法行数判据能命中超长方法样本。</summary>
+    [Fact]
+    public void AI切片方法行数判据应命中超限样本()
+    {
+        var body = string.Join('\n', Enumerable.Repeat("    var x = 1;", AiMaxMethodLines));
+        var sample = $"public sealed class S\n{{\n    public void Big()\n    {{\n{body}\n    }}\n}}\n";
+        var hit = Assert.Single(MethodLengthScan.OversizedInSource(sample, AiMaxMethodLines));
+        Assert.Equal("Big", hit.Name);
+    }
+
     /// <summary>统一以 ArchScan 的 slnx 锚点定位 backend/，目录深度变化不影响。</summary>
     private static string LocateBackendRoot() => ArchScan.BackendRoot;
 
