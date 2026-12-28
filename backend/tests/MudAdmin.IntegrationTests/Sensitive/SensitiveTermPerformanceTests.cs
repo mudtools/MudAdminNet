@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System.Ports;

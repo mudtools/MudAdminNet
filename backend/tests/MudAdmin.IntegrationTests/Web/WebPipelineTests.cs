@@ -16,7 +16,6 @@ using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Pipeline;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.RateLimiting;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;

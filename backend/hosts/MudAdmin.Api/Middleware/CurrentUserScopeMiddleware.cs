@@ -1,5 +1,4 @@
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.SharedKernel.Constants;
 
 namespace MudAdmin.Api.Middleware;

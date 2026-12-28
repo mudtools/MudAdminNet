@@ -1,4 +1,4 @@
-namespace MudAdmin.Api.Contracts.Models;
+namespace MudAdmin.Api.Contracts.Dtos.Auth;
 
 /// <summary>
 /// 用户注册请求对象。

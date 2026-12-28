@@ -8,7 +8,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Domain.System;
 using MudAdmin.Testing;
 using MudAdmin.Platform.Storage;

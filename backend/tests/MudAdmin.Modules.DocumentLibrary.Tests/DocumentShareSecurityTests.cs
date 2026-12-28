@@ -11,7 +11,6 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Identity.Security;
 using MudAdmin.Modules.DocumentLibrary.Application;

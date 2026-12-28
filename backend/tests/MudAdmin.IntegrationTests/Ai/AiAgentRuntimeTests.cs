@@ -25,7 +25,7 @@ using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.Domain.AI;
 
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Runtime;

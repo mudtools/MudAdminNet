@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MudAdmin.Api.Contracts.Documents;
 
 /// <summary>
@@ -19,3 +21,14 @@ public sealed record DocumentTableStructure(
 
 /// <summary>单元格包围盒：表格裁剪图像素坐标（左上原点、y 向下）。</summary>
 public sealed record DocumentTableCellBox(double Left, double Top, double Right, double Bottom);
+
+/// <summary>版面/表格执行档位：版面分析器的唯一配置来源，同时进入缓存键与索引摘要。</summary>
+public sealed record DocumentLayoutProfile(
+    double ScoreThreshold = 0.5,
+    int Concurrency = 1,
+    int MaxTablesPerPage = 12)
+{
+    /// <summary>稳定序列化串；实时计算以避免 record <c>with</c> 克隆沿用旧摘要。</summary>
+    public string DigestKey =>
+        $"{ScoreThreshold.ToString("F2", CultureInfo.InvariantCulture)}|{Concurrency}|{MaxTablesPerPage}";
+}

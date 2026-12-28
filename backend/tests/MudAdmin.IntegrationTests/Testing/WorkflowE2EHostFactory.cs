@@ -12,7 +12,7 @@ using Microsoft.Extensions.Hosting;
 
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;

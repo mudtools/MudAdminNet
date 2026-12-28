@@ -1,7 +1,6 @@
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System.Ports;
-using MudAdmin.Api.Contracts.Models;
 
 namespace MudAdmin.IntegrationTests.Sensitive;
 

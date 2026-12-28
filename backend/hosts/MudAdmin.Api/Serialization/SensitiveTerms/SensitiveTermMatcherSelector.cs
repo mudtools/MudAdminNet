@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 
 namespace MudAdmin.Api.Serialization.SensitiveTerms;
 

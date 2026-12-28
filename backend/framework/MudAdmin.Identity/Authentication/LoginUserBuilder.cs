@@ -1,7 +1,6 @@
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Api.Contracts.Models;
 
 using MudAdmin.Api.Contracts.Integration;
 using MudAdmin.SharedKernel.Constants;

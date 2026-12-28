@@ -8,7 +8,6 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dictionaries;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;

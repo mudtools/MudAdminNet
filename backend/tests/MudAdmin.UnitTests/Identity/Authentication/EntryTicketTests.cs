@@ -10,7 +10,6 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Dtos.Auth;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Constants;

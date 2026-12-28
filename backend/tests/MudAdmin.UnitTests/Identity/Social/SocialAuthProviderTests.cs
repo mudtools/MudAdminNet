@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Identity.Social;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Identity.Social;

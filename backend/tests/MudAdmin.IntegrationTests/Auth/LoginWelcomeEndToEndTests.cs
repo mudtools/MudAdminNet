@@ -12,7 +12,6 @@ using NSubstitute;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Controllers.Push;
 using MudAdmin.Api.Push;

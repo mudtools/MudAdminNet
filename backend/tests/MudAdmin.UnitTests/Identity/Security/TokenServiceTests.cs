@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Options;
 

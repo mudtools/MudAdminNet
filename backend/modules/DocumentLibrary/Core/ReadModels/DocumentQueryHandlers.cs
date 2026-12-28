@@ -551,7 +551,7 @@ public sealed class GetDocumentAccessLogPageQueryHandler(
 
 internal static class DocumentReadGuard
 {
-    public static MudAdmin.Api.Contracts.Models.LoginUser RequireUser(ICurrentUser currentUser)
+    public static MudAdmin.Api.Contracts.Context.LoginUser RequireUser(ICurrentUser currentUser)
         => currentUser.LoginUser ?? throw new ServiceException("请先登录");
 }
 

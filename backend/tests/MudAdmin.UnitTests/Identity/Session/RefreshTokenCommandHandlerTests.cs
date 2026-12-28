@@ -4,7 +4,6 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Auth;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Exceptions;

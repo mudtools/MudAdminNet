@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Middleware;
 using MudAdmin.SharedKernel.Constants;
 

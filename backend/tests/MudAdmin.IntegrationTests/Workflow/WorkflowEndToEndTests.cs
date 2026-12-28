@@ -5,7 +5,6 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Modules.Workflow.Domain;
 
 using MudAdmin.IntegrationTests.Testing;

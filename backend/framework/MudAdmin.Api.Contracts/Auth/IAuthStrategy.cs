@@ -1,5 +1,4 @@
 using MudAdmin.Api.Contracts.Dtos.Auth;
-using MudAdmin.Api.Contracts.Models;
 
 namespace MudAdmin.Api.Contracts.Auth;
 

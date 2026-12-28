@@ -15,7 +15,6 @@ using Microsoft.IdentityModel.Tokens;
 using MudAdmin.Api.Authentication;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Constants;
 

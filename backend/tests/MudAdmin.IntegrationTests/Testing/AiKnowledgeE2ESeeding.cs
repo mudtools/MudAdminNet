@@ -1,7 +1,7 @@
 using FreeSql;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;

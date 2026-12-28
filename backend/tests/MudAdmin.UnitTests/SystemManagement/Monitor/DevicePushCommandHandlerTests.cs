@@ -2,7 +2,6 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;

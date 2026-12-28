@@ -1,7 +1,6 @@
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Serialization;
 using MudAdmin.Api.Serialization.Json;
 using MudAdmin.SharedKernel.Attributes;

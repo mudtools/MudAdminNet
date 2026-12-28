@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 
 namespace MudAdmin.Identity;
 

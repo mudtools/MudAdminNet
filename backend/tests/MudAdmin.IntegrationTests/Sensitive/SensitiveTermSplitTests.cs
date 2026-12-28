@@ -14,7 +14,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Pipeline;

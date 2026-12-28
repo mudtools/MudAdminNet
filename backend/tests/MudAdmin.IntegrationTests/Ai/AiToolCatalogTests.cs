@@ -9,7 +9,6 @@ using MudAdmin.Api.Ai;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;

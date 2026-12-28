@@ -4,7 +4,6 @@ using Mediator;
 
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Modules.DocumentLibrary.Application;
 using MudAdmin.Modules.DocumentLibrary.Application.Ports;
 using MudAdmin.Modules.DocumentLibrary.Domain;

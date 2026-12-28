@@ -1,5 +1,5 @@
 using MudAdmin.Api.Contracts.Dtos.Monitor;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.Monitor;

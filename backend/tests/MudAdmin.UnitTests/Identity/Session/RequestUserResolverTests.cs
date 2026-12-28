@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Identity;
 
 namespace MudAdmin.UnitTests.Identity.Session;

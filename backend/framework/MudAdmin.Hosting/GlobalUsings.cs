@@ -9,7 +9,7 @@ global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 
 global using MudAdmin.Api.Contracts.Auth;
-global using MudAdmin.Api.Contracts.Models;
+global using MudAdmin.Api.Contracts.Context;
 global using MudAdmin.Api.Contracts.Integration;
 global using MudAdmin.Api.Contracts.Scheduling;
 global using MudAdmin.Infrastructure.Abstractions.Scheduling;

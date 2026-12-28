@@ -30,7 +30,7 @@ public class SingleImplementationArchitectureTests
         const string needle = "public bool IsSuperAdmin =>";
         string[] allowed =
         [
-            "framework/MudAdmin.Api.Contracts/Models/LoginUser.cs",
+            "framework/MudAdmin.Api.Contracts/Context/LoginUser.cs",
             "framework/MudAdmin.Domain/System/SysRole.cs"
         ];
 

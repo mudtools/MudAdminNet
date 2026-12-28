@@ -1,4 +1,4 @@
-namespace MudAdmin.Api.Contracts.Auth;
+namespace MudAdmin.SharedKernel.Options;
 
 /// <summary>
 /// 第三方平台登录配置（justauth.type.{source}）。

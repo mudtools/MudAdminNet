@@ -999,7 +999,7 @@ public sealed class CleanupDocumentAccessLogsCommandHandler(
 
 internal static class DocumentCommandGuard
 {
-    public static MudAdmin.Api.Contracts.Models.LoginUser RequireUser(ICurrentUser currentUser)
+    public static MudAdmin.Api.Contracts.Context.LoginUser RequireUser(ICurrentUser currentUser)
         => currentUser.LoginUser ?? throw new ServiceException("请先登录");
 
     public static async Task EnsureCategoryAsync(IDocumentCategoryRepository repository, long categoryId,

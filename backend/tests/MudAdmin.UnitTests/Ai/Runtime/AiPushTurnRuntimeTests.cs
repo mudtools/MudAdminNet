@@ -5,7 +5,6 @@ using Microsoft.Extensions.Time.Testing;
 using MudAdmin.AI.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;

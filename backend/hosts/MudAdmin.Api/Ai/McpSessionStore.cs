@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using ModelContextProtocol.Server;
 
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 
 namespace MudAdmin.Api.Ai;
 

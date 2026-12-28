@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Auth;
-using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Domain.AI;
 
 using MudAdmin.IntegrationTests.Testing;

@@ -14,7 +14,6 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Monitoring;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Constants;

@@ -2,7 +2,6 @@ using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Application.Monitor;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;

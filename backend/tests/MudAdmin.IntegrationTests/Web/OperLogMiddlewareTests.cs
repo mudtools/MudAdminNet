@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Api.Contracts.Models;
 using MudAdmin.Api.Filters;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.OperLog;

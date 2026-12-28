@@ -449,6 +449,6 @@ public sealed class AiKnowledgeCommandTests
 
     private sealed class StubUser(long userId) : MudAdmin.Api.Contracts.Context.ICurrentUser
     {
-        public MudAdmin.Api.Contracts.Models.LoginUser? LoginUser { get; } = new() { UserId = userId };
+        public MudAdmin.Api.Contracts.Context.LoginUser? LoginUser { get; } = new() { UserId = userId };
     }
 }
