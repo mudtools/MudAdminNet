@@ -41,9 +41,9 @@ public class AiAgentTemplateApplierTests : IDisposable
         => workflow.Nodes.Where(static node => node.Type == AiNodeTypes.Retrieval)
             .ToDictionary(static node => node.NodeId);
 
-    private static long[] KnowledgeIdsOf(AiWorkflowNode node)
+    private static string[] KnowledgeIdsOf(AiWorkflowNode node)
         => node.Params!.Value.GetProperty("knowledgeIds")
-            .EnumerateArray().Select(element => element.GetInt64()).ToArray();
+            .EnumerateArray().Select(element => element.GetString()).ToArray()!;
 
     [Fact]
     public async Task 套用应生成草稿载荷并把占位知识库替换为请求引用()
@@ -61,7 +61,7 @@ public class AiAgentTemplateApplierTests : IDisposable
         var config = AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(draft.ConfigJson!);
         Assert.Equal(AiOrchestrationModes.Graph, config.OrchestrationMode);
         var nodes = RetrievalNodes(config.Workflow!);
-        Assert.All(nodes.Values, node => Assert.Equal([11, 12], KnowledgeIdsOf(node)));
+        Assert.All(nodes.Values, node => Assert.Equal(["11", "12"], KnowledgeIdsOf(node)));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class AiAgentTemplateApplierTests : IDisposable
         var config = AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(draft.ConfigJson!);
         var nodes = RetrievalNodes(config.Workflow!);
         Assert.All(nodes.Values,
-            node => Assert.Equal([AiAgentTemplateSeeds.PlaceholderKnowledgeId], KnowledgeIdsOf(node)));
+            node => Assert.Equal([AiAgentTemplateSeeds.PlaceholderKnowledgeIdText], KnowledgeIdsOf(node)));
     }
 
     [Fact]

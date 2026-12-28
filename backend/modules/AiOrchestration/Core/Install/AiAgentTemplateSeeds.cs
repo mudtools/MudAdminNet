@@ -15,9 +15,10 @@ public static class AiAgentTemplateSeeds
     public const long TemplateIdSeed = 1762600000000000001L;
 
     /// <summary>
-    /// 知识库占位 ID：本模块不内置知识库，套用为草稿时由 <c>AiAgentTemplateApplier</c> 替换为真实知识库 ID。
+    /// 知识库占位字符串：本模块不内置知识库，套用为草稿时由 <c>AiAgentTemplateApplier</c> 替换为真实知识库 ID 字符串；
+    /// 未替换时草稿可通过结构编译，发布体检按知识库不存在阻断发布。
     /// </summary>
-    public const int PlaceholderKnowledgeId = 0;
+    public const string PlaceholderKnowledgeIdText = "0";
 
     /// <summary>全部内置模板，顺序即管理端列表展示顺序。</summary>
     public static IReadOnlyList<AiAgentTemplateSeed> All =>
@@ -36,14 +37,14 @@ public static class AiAgentTemplateSeeds
             Node("begin", AiNodeTypes.Begin, "开始"),
             Node("retrieve_a", AiNodeTypes.Retrieval, "检索·主知识库", new
             {
-                knowledgeIds = new[] { PlaceholderKnowledgeId },
+                knowledgeIds = new[] { PlaceholderKnowledgeIdText },
                 queryTemplate = "{{sys.query}}",
                 topK = 8,
                 threshold = 0.2
             }),
             Node("retrieve_b", AiNodeTypes.Retrieval, "检索·扩展知识库", new
             {
-                knowledgeIds = new[] { PlaceholderKnowledgeId },
+                knowledgeIds = new[] { PlaceholderKnowledgeIdText },
                 queryTemplate = "{{sys.query}}",
                 topK = 12,
                 threshold = 0.35
@@ -175,7 +176,7 @@ public static class AiAgentTemplateSeeds
             Node("route", AiNodeTypes.Condition, "意图判定", new { defaultDisplayName = "常规咨询" }),
             Node("faq", AiNodeTypes.Retrieval, "FAQ 检索", new
             {
-                knowledgeIds = new[] { PlaceholderKnowledgeId },
+                knowledgeIds = new[] { PlaceholderKnowledgeIdText },
                 queryTemplate = "{{sys.query}}",
                 topK = 5,
                 threshold = 0.3

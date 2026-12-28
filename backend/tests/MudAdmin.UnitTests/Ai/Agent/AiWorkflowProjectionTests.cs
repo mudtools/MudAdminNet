@@ -37,18 +37,19 @@ public sealed class AiWorkflowProjectionTests
         Assert.Equal(4, retrievalParams.GetProperty("topK").GetInt32());
         Assert.Equal(0.5, retrievalParams.GetProperty("threshold").GetDouble());
         Assert.Equal("rerank-1", retrievalParams.GetProperty("rerankModelKey").GetString());
-        Assert.Equal(new long[] { 700 },
-            retrievalParams.GetProperty("knowledgeIds").EnumerateArray().Select(static v => v.GetInt64()).ToArray());
+        Assert.Equal(new[] { "700" },
+            retrievalParams.GetProperty("knowledgeIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
 
         var agentParams = Assert.IsType<JsonElement>(result.Workflow.Nodes[2].Params);
         Assert.Equal("chat-main", agentParams.GetProperty("modelKey").GetString());
         Assert.Equal(Prompt.Content, agentParams.GetProperty("systemInstruction").GetString());
+        Assert.Equal("whitelist", agentParams.GetProperty("toolMode").GetString());
         Assert.Equal(new[] { "search" },
             agentParams.GetProperty("toolNames").EnumerateArray().Select(static v => v.GetString()).ToArray());
-        Assert.Equal(new long[] { 9001 },
-            agentParams.GetProperty("mcpServerIds").EnumerateArray().Select(static v => v.GetInt64()).ToArray());
-        Assert.Equal(new long[] { 88 },
-            agentParams.GetProperty("subAgentIds").EnumerateArray().Select(static v => v.GetInt64()).ToArray());
+        Assert.Equal(new[] { "9001" },
+            agentParams.GetProperty("mcpServerIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
+        Assert.Equal(new[] { "88" },
+            agentParams.GetProperty("subAgentIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
         Assert.Equal(0.3, agentParams.GetProperty("temperature").GetDouble());
         Assert.Equal(2048, agentParams.GetProperty("maxOutputTokens").GetInt32());
         Assert.Equal("medium", agentParams.GetProperty("reasoningEffort").GetString());

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -52,7 +53,7 @@ internal static class AiWorkflowProjector
         {
             var retrievalParams = new Dictionary<string, object?>
             {
-                ["knowledgeIds"] = knowledgeIds.ToArray(),
+                ["knowledgeIds"] = knowledgeIds.Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray(),
                 ["queryTemplate"] = "{{sys.query}}",
                 ["topK"] = knowledge!.TopK,
                 ["threshold"] = knowledge.Threshold,
@@ -110,9 +111,15 @@ internal static class AiWorkflowProjector
         {
             ["modelKey"] = config.ModelKey,
             ["systemInstruction"] = prompt.Content,
-            ["toolNames"] = toolNames is { Length: > 0 } ? toolNames : null,
-            ["mcpServerIds"] = mcpServerIds is { Length: > 0 } ? mcpServerIds : null,
-            ["subAgentIds"] = subAgentIds.Count > 0 ? subAgentIds.ToArray() : null,
+            ["toolMode"] = AiNodeToolModes.Whitelist,
+            ["toolNames"] = toolNames ?? [],
+            ["mcpServerIds"] = mcpServerIds.Length > 0
+                ? mcpServerIds.Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray()
+                : null,
+            ["subAgentIds"] = subAgentIds.Count > 0
+                ? subAgentIds.Where(static id => id > 0)
+                    .Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray()
+                : null,
             ["temperature"] = parameters.Temperature,
             ["topP"] = parameters.TopP,
             ["maxOutputTokens"] = parameters.MaxOutputTokens,
@@ -186,7 +193,7 @@ internal static class AiWorkflowProjector
         var result = new List<long>(values.Count);
         foreach (var value in values)
         {
-            if (long.TryParse(value, out var id))
+            if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0)
             {
                 result.Add(id);
             }

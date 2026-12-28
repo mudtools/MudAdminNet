@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace MudAdmin.Modules.AiOrchestration.Components;
@@ -21,8 +22,8 @@ public static class AiNodeParamIssueCodes
 /// <summary>
 /// 节点参数 JSON Schema 子集校验器：只支持组件描述符实际用到的关键字，
 /// 未知关键字按「宽松」处理（不拒绝），避免把扩展中的 schema 误判为非法。
-/// 支持 type / required / properties / additionalProperties=false / enum / minimum / maximum /
-/// minLength / maxLength / minItems / maxItems / items。
+/// 支持 type / required / properties / additionalProperties（false 或对象 schema）/ enum / minimum / maximum /
+/// minLength / maxLength / minItems / maxItems / items / format=longId（非负整数字符串，0 为模板未绑定占位）。
 /// </summary>
 public static partial class AiNodeParamSchema
 {
@@ -80,32 +81,36 @@ public static partial class AiNodeParamSchema
         {
             if (!actual.TryGetProperty(name, out var child) || child.ValueKind == JsonValueKind.Null)
             {
-                issues.Add(new AiNodeParamIssue(path, name, AiNodeParamIssueCodes.Required, $"缺少必填参数 {name}"));
+                var childPath = $"{path}.{name}";
+                issues.Add(new AiNodeParamIssue(childPath, childPath, AiNodeParamIssueCodes.Required, $"缺少必填参数 {name}"));
             }
         }
 
-        if (!schema.TryGetProperty("properties", out var properties)
-            || properties.ValueKind != JsonValueKind.Object)
-        {
-            return;
-        }
-
-        var rejectUnknown = schema.TryGetProperty("additionalProperties", out var additional)
-                           && additional.ValueKind == JsonValueKind.False;
+        var hasProperties = schema.TryGetProperty("properties", out var properties)
+                            && properties.ValueKind == JsonValueKind.Object;
+        var hasAdditionalSchema = schema.TryGetProperty("additionalProperties", out var additional)
+                                  && additional.ValueKind == JsonValueKind.Object;
+        var rejectUnknown = schema.TryGetProperty("additionalProperties", out var rejectFlag)
+                            && rejectFlag.ValueKind == JsonValueKind.False;
 
         foreach (var property in actual.EnumerateObject())
         {
-            if (!properties.TryGetProperty(property.Name, out var childSchema)
-                || childSchema.ValueKind != JsonValueKind.Object)
+            var childPath = $"{path}.{property.Name}";
+            if (hasProperties && properties.TryGetProperty(property.Name, out var childSchema)
+                && childSchema.ValueKind == JsonValueKind.Object)
             {
-                if (rejectUnknown)
-                {
-                    issues.Add(new AiNodeParamIssue(path, property.Name, AiNodeParamIssueCodes.Unknown, $"存在未声明参数 {property.Name}"));
-                }
+                ValidateValue(childSchema, property.Value, childPath, issues);
                 continue;
             }
 
-            ValidateValue(childSchema, property.Value, $"{path}.{property.Name}".TrimStart('.'), issues);
+            if (rejectUnknown)
+            {
+                issues.Add(new AiNodeParamIssue(childPath, childPath, AiNodeParamIssueCodes.Unknown, $"存在未声明参数 {property.Name}"));
+            }
+            else if (hasAdditionalSchema)
+            {
+                ValidateValue(additional, property.Value, childPath, issues);
+            }
         }
     }
 
@@ -156,6 +161,13 @@ public static partial class AiNodeParamSchema
                 break;
             case JsonValueKind.String:
                 var text = value.GetString() ?? string.Empty;
+                if (schema.TryGetProperty("format", out var format) && format.ValueKind == JsonValueKind.String
+                    && string.Equals(format.GetString(), "longId", StringComparison.Ordinal)
+                    && (!long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedId) || parsedId < 0))
+                {
+                    issues.Add(new AiNodeParamIssue(path, path, AiNodeParamIssueCodes.Range,
+                        $"参数 {path} 必须是非负整数字符串（如 \"123\"）"));
+                }
                 if (schema.TryGetProperty("minLength", out var minLength) && minLength.TryGetInt32(out var min)
                     && text.Length < min)
                 {
@@ -168,8 +180,6 @@ public static partial class AiNodeParamSchema
                 }
                 break;
             case JsonValueKind.Array:
-                // 数组条数上限/下限此前只声明未校验（组件描述符普遍带 minItems/maxItems），
-                // 超长参数会被静默接受，这里补齐 RANGE 判定，让声明真正生效。
                 if (schema.TryGetProperty("minItems", out var minItems) && minItems.TryGetInt32(out var minCount)
                     && value.GetArrayLength() < minCount)
                 {
@@ -243,5 +253,5 @@ public static partial class AiNodeParamSchema
     }
 }
 
-/// <summary>单条参数校验问题：<paramref name="Path"/> 为节点内路径（如 <c>modelKey</c>、<c>inputMap.x</c>）。</summary>
+/// <summary>单条参数校验问题：<paramref name="Path"/> 与 <paramref name="Field"/> 均为以 $ 开头的完整子路径（如 <c>$.modelKey</c>）。</summary>
 public sealed record AiNodeParamIssue(string Path, string Field, string Code, string Message);
