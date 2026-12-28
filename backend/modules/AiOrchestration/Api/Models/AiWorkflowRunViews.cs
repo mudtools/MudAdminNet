@@ -24,5 +24,6 @@ internal static class AiWorkflowRunViews
         run.BudgetTokens,
         run.StartedAt ?? default,
         run.FinishedAt,
-        run.ErrorCode);
+        run.ErrorCode,
+        run.ForkedFromCheckpointId);
 }

@@ -74,7 +74,8 @@ public sealed partial class AiWorkflowRunner
             request.Attachments, request.History, request.KnowledgeConfig, ports, _clock)
         {
             // 展示型观察者同时承担 SSE 增量转发；离线/自动运行 observer 为 null，不产生任何流式开销
-            Observer = observer
+            Observer = observer,
+            StartedAt = startedAt
         };
 
         // 延迟流式候选：顶层 Agent/LLM 节点，唯一直接下游均为 terminal Message。
@@ -244,7 +245,7 @@ public sealed partial class AiWorkflowRunner
             canvas.AddFailedNode(new AiFailedNode(outcome.Node.NodeId, code, message));
             canvas.MarkSkipped(outcome.Node.NodeId);
             skipped.Add(outcome.Node.NodeId);
-            if (observer is not null)
+            if (observer is not null && !outcome.FailureNotified)
             {
                 await observer.NodeFailedAsync(outcome.Node, code, message, failFast, ct).ConfigureAwait(false);
             }
@@ -289,7 +290,7 @@ public sealed partial class AiWorkflowRunner
                 if (request.BudgetWallClockSeconds > 0
                     && _clock.GetUtcNow() - startedAt >= TimeSpan.FromSeconds(request.BudgetWallClockSeconds))
                 {
-                    // 尽力而为：只在批次收敛后越限，不强制中断在途模型调用（部分用量按已观测结算）
+                    // 批次启动前硬闸；在途节点与退避由剩余墙钟约束的 CTS 同步收口
                     budgetStopCode = AiOrchestrationRunCodes.WallClockExceeded;
                     break;
                 }
@@ -346,6 +347,13 @@ public sealed partial class AiWorkflowRunner
                         await ApplyFailureAsync(outcome, outcome.FailureCode, outcome.FailureMessage!, failFast: false);
                         completed.Add(outcome.Node.NodeId);
                         continue;
+                    }
+
+                    if (outcome.FailureCode == AiOrchestrationRunCodes.WallClockExceeded)
+                    {
+                        budgetStopCode = AiOrchestrationRunCodes.WallClockExceeded;
+                        terminated = true;
+                        break;
                     }
 
                     if (outcome.FailureCode is not null)
@@ -502,12 +510,16 @@ public sealed partial class AiWorkflowRunner
         CancellationToken ct,
         bool? suppressFailFast = null)
     {
+        var branch = main.Clone();
+        if (RemainingWallClockSeconds(request, run) is <= 0)
+        {
+            return WallClockOutcome(node, branch, cursor, request);
+        }
+
         if (observer is not null)
         {
             await observer.NodeStartedAsync(node, ct).ConfigureAwait(false);
         }
-
-        var branch = main.Clone();
 
         // 宏不进处理器表：由调度器直接执行子图（Loop/Parallel 提供迭代与并发语义）。
         if (AiMacroSupport.IsMacro(node.Type))
@@ -526,88 +538,21 @@ public sealed partial class AiWorkflowRunner
             }
 
             return new InFlightOutcome(node, branch, cursor, null,
-                AiOrchestrationRunCodes.NodeHandlerMissing, message, FailFast: true, null);
+                AiOrchestrationRunCodes.NodeHandlerMissing, message, FailFast: true, null, FailureNotified: true);
         }
 
-        var incoming = workflow.Incoming.TryGetValue(node.NodeId, out var inc) ? inc : [];
-        var outgoing = workflow.Outgoing.TryGetValue(node.NodeId, out var outg) ? outg : [];
-
-        // 续跑载荷只注入被挂起节点本身；其余节点即使同批调度也不得读到该载荷。
+        // 续跑载荷只注入被挂起节点本身；Agent 确认恢复路径绝不重试，避免提案重复确认。
         JsonElement? resumePayload = resume is not null && resume.NodeId == node.NodeId ? resume.Payload : null;
-        var context = new AiNodeExecutionContext(node, branch, run, incoming, outgoing, resumePayload,
-            allowStreaming: lazyStreamNodes is not null && lazyStreamNodes.Contains(node.NodeId), workflow);
-
-        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (_options.NodeTimeoutSeconds > 0)
+        var policy = RetryPolicy.FromNode(node);
+        var allowStreaming = lazyStreamNodes is not null && lazyStreamNodes.Contains(node.NodeId);
+        if (policy.MaxAttempts <= 1 || resumePayload is not null)
         {
-            timeoutSource.CancelAfter(TimeSpan.FromSeconds(_options.NodeTimeoutSeconds));
+            return await ExecuteSingleAttemptAsync(node, handler, branch, cursor, request, run, workflow,
+                resumePayload, allowStreaming, suppressFailFast, observer, ct).ConfigureAwait(false);
         }
 
-        try
-        {
-            var data = await handler.ExecuteAsync(context, timeoutSource.Token).ConfigureAwait(false);
-            if (data.BudgetExceeded)
-            {
-                const string message = "模型预算已越限";
-                if (observer is not null)
-                {
-                    await observer.NodeFailedAsync(node, AiChatErrorCodes.QuotaExceeded, message, true, ct)
-                        .ConfigureAwait(false);
-                }
-
-                return new InFlightOutcome(node, branch, cursor, data,
-                    AiChatErrorCodes.QuotaExceeded, message, FailFast: true, null);
-            }
-
-            if (observer is not null)
-            {
-                await observer.NodeFinishedAsync(node, data, cursor, ct).ConfigureAwait(false);
-            }
-
-            return new InFlightOutcome(node, branch, cursor, data, null, null,
-                FailFast: true, data.Suspend);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            var message = $"节点执行超时（{_options.NodeTimeoutSeconds} 秒）";
-            if (observer is not null)
-            {
-                await observer.NodeFailedAsync(node, AiOrchestrationRunCodes.NodeTimeout, message, FailFastOf(node), ct)
-                    .ConfigureAwait(false);
-            }
-
-            return new InFlightOutcome(node, branch, cursor, null,
-                AiOrchestrationRunCodes.NodeTimeout, message, FailFastOf(node) && suppressFailFast != true, null);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // 外部取消（消费端断开）：原样上抛，由编排层按「取消不写终态」收口，不得转成节点失败
-            throw;
-        }
-        catch (AiWorkflowExecutionException exception)
-        {
-            var failFast = (IsAttention(exception.Code) || FailFastOf(node)) && suppressFailFast != true;
-            if (observer is not null)
-            {
-                await observer.NodeFailedAsync(node, exception.Code, exception.Message, failFast, ct)
-                    .ConfigureAwait(false);
-            }
-
-            return new InFlightOutcome(node, branch, cursor, null,
-                exception.Code, exception.Message, failFast, null);
-        }
-        catch (Exception exception)
-        {
-            if (observer is not null)
-            {
-                await observer.NodeFailedAsync(node, AiOrchestrationRunCodes.NodeFailed, exception.Message,
-                    FailFastOf(node) && suppressFailFast != true, ct).ConfigureAwait(false);
-            }
-
-            return new InFlightOutcome(node, branch, cursor, null,
-                AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node) && suppressFailFast != true,
-                null);
-        }
+        return await ExecuteRetryLoopAsync(node, handler, main, cursor, request, run, workflow,
+            allowStreaming, suppressFailFast, policy, observer, ct).ConfigureAwait(false);
     }
 
     private async Task<List<InFlightOutcome>> RunBranchesAsync(
@@ -823,5 +768,6 @@ public sealed partial class AiWorkflowRunner
         string? FailureCode,
         string? FailureMessage,
         bool FailFast,
-        AiNodeSuspend? Suspend);
+        AiNodeSuspend? Suspend,
+        bool FailureNotified = false);
 }

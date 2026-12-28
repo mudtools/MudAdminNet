@@ -110,6 +110,7 @@ public sealed partial class AiEvalService(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(strategies);
+        ValidateReplayModes(strategies);
         if (!_replayOptions.Enabled)
         {
             throw new InvalidOperationException($"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，批跑拒绝发起");
@@ -174,6 +175,7 @@ public sealed partial class AiEvalService(
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(multiHopCaseIds);
+        ValidateReplayModes(new[] { baseline, graph });
 
         if (!_replayOptions.Enabled)
         {
@@ -300,7 +302,8 @@ public sealed partial class AiEvalService(
             catch (Exception ex)
             {
                 return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, 0, false,
-                    $"执行失败：{Truncate(ex.Message, 200)}", "Failed", 0, 0);
+                    $"执行失败：{Truncate(ex.Message, 200)}", "Failed", 0, 0,
+                    ReplayMode: strategy.ReplayMode);
             }
 
             if (string.IsNullOrWhiteSpace(executed.Content))
@@ -308,7 +311,7 @@ public sealed partial class AiEvalService(
                 var detail = string.IsNullOrEmpty(executed.ErrorCode) ? string.Empty : $"，{executed.ErrorCode}";
                 return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, 0, false,
                     $"无终态输出（状态 {executed.Status}{detail}）", executed.Status,
-                    executed.InputTokens, executed.OutputTokens);
+                    executed.InputTokens, executed.OutputTokens, ReplayMode: strategy.ReplayMode);
             }
 
             return await JudgeAsync(set, evalCase, strategy, executed, ct).ConfigureAwait(false);
@@ -358,7 +361,8 @@ public sealed partial class AiEvalService(
         return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, judged.Score,
             judged.Score >= evalCase.Threshold, judged.Reason, executed.Status,
             executed.InputTokens, executed.OutputTokens,
-            CitationAccuracy: strategy.CitationFocused ? judged.CitationAccuracy : null);
+            CitationAccuracy: strategy.CitationFocused ? judged.CitationAccuracy : null,
+            ReplayMode: strategy.ReplayMode);
     }
 
     private static (double Score, string Reason, double? CitationAccuracy) ParseJudgeResult(string? content,
@@ -600,7 +604,8 @@ public sealed partial class AiEvalService(
                     items.Count == 0 ? 0 : items.Average(static item => item.Score),
                     items.Sum(static item => item.InputTokens),
                     items.Sum(static item => item.OutputTokens),
-                    citations.Count == 0 ? null : citations.Average());
+                    citations.Count == 0 ? null : citations.Average(),
+                    items[0].ReplayMode);
             })
             .ToList();
 
@@ -685,6 +690,19 @@ public sealed partial class AiEvalService(
 
     private static string Truncate(string value, int maxLength)
         => value.Length <= maxLength ? value : value[..maxLength];
+
+    private static void ValidateReplayModes(IEnumerable<AiEvalStrategy> strategies)
+    {
+        foreach (var strategy in strategies)
+        {
+            if (!AiEvalReplayModes.IsValid(strategy.ReplayMode))
+            {
+                throw new ArgumentException(
+                    $"评测策略 ReplayMode 非法（{strategy.ReplayMode ?? "null"}），仅支持 live / recorded",
+                    nameof(strategies));
+            }
+        }
+    }
 
     private static partial class Log
     {

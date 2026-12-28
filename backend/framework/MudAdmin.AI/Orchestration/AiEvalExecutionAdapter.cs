@@ -12,8 +12,9 @@ namespace MudAdmin.AI.Orchestration;
 /// 评测执行适配器：AI 层实现 <see cref="IAiEvalExecutionPort"/>，按评测集绑定的历史发布版本
 /// 复现被测快照——解析发布快照、装配节点端口、以策略模型键覆写模型，并驱动模块调度器完成一次离线执行。
 /// <para>
-/// 冻结语义：<see cref="AiEvalStrategy.FreezeTools"/> 为 true 时，工具结果按来源轨迹的
-/// <c>node_finished</c> 正文注入；未命中的工具调用一律返回占位内容（跳过真实执行），绝不产生对外副作用。
+/// live 模式透传真实端口并覆写模型键；recorded 模式只按来源运行的 replay 事件载荷构造内存索引，
+/// 经 <see cref="AiReplayPorts.WrapRecorded"/> 回放 Model/Agent/Tool 端口，真实端口传抛异常哨兵确保 0 触达，
+/// 缺记录或记录已截断一律收敛为 REPLAY_RECORD_MISSING，绝不回落 live。
 /// </para>
 /// <para>本类型不引用任何模块程序集：图 DSL、端口与运行入口全部经 Api.Contracts 契约交互。</para>
 /// </summary>
@@ -29,17 +30,31 @@ internal sealed partial class AiEvalExecutionAdapter(
     IExecutionEventStore events,
     IAiOrchestrationRunner runner,
     ICurrentUser currentUser,
-    ILogger<AiEvalExecutionAdapter> logger) : IAiEvalExecutionPort
+    ILogger<AiEvalExecutionAdapter> logger,
+    IAiCitationBinder? citationBinder = null) : IAiEvalExecutionPort
 {
+    private const string ReplayMissingCode = AiReplayRecordMissingException.ErrorCodeValue;
+
     /// <inheritdoc />
     public async Task<AiEvalExecutionResult> ExecuteAsync(long agentId, long agentVersionId,
         AiEvalCaseInput input, AiEvalStrategy strategy, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(strategy);
+        if (!AiEvalReplayModes.IsValid(strategy.ReplayMode))
+        {
+            return new AiEvalExecutionResult("Failed", null, "INVALID_REPLAY_MODE", 0, 0);
+        }
+
         if (string.IsNullOrWhiteSpace(strategy.ModelKey))
         {
             throw new ArgumentException("评测策略必须指定模型键", nameof(strategy));
+        }
+
+        var recorded = string.Equals(strategy.ReplayMode, AiEvalReplayModes.Recorded, StringComparison.Ordinal);
+        if (recorded && input.SourceRunId is not > 0)
+        {
+            return new AiEvalExecutionResult("Failed", null, ReplayMissingCode, 0, 0);
         }
 
         var agent = await agentRuntimeReader.GetPublishedVersionAsync(agentVersionId, ct).ConfigureAwait(false)
@@ -59,18 +74,22 @@ internal sealed partial class AiEvalExecutionAdapter(
         // 策略模型必须先可用（未启用/已删除直接失败，不留到节点内降级）
         var model = await modelRegistry.ResolveAsync(strategy.ModelKey, ct).ConfigureAwait(false);
 
-        IReadOnlyDictionary<string, string>? frozenTools = null;
-        if (strategy.FreezeTools && input.SourceRunId is > 0)
+        var basePorts = AiNodePortsFactory.Build(workflow, modelInvoker, agentRunner, toolInvoker,
+            retrievers, quota, mask, citationBinder);
+        AiNodePorts ports;
+        if (recorded)
         {
-            frozenTools = await BuildFrozenToolResultsAsync(workflow, input.SourceRunId.Value, ct)
-                .ConfigureAwait(false);
+            var records = await BuildRecordedCallsAsync(input.SourceRunId!.Value, ct).ConfigureAwait(false);
+            var replayBase = new AiNodePorts(new UnreachableModelInvoker(), new UnreachableAgentRunner(),
+                new UnreachableToolInvoker(), basePorts.Retrieval, new NoopReplayQuotaPort(),
+                basePorts.Mask, basePorts.CitationBinder);
+            ports = AiReplayPorts.WrapRecorded(replayBase, records);
+        }
+        else
+        {
+            ports = AiReplayPorts.WrapLive(basePorts, model.ModelKey);
         }
 
-        var ports = AiReplayPorts.Wrap(
-            AiNodePortsFactory.Build(workflow, modelInvoker, agentRunner, toolInvoker, retrievers, quota, mask),
-            model.ModelKey,
-            frozenTools,
-            offlineTools: strategy.FreezeTools);
         var prepared = new AiOrchestrationPreparedRun(
             agent.AgentId,
             agent.AgentVersionId,
@@ -100,38 +119,36 @@ internal sealed partial class AiEvalExecutionAdapter(
             return new AiEvalExecutionResult("Succeeded", reply.Content, null,
                 reply.InputTokens, reply.OutputTokens);
         }
+        catch (AiReplayRecordMissingException exception)
+        {
+            Log.LogReplayRecordMissing(logger, agentId, exception.Message);
+            return new AiEvalExecutionResult("Failed", null, ReplayMissingCode, 0, 0);
+        }
+        catch (AiChatException exception) when (exception.ErrorCode == ReplayMissingCode)
+        {
+            Log.LogReplayRecordMissing(logger, agentId, exception.Message);
+            return new AiEvalExecutionResult("Failed", null, ReplayMissingCode, 0, 0);
+        }
         catch (AiChatException exception) when (exception.ErrorCode == AiChatErrorCodes.WaitingUser)
         {
-            // 离线评测不弹人工确认：HITL 挂起按执行失败收敛（写动作已被冻结/模拟，正常不应触发）
+            // 离线评测不弹人工确认：HITL 挂起按执行失败收敛
             Log.LogWaitingUserNotTerminal(logger, agentId);
             return new AiEvalExecutionResult("Failed", null, AiChatErrorCodes.WaitingUser, 0, 0);
         }
     }
 
     /// <summary>
-    /// 由来源轨迹重建「工具节点 id → 输出正文」冻结表：只取 Tool 节点的 <c>node_finished</c>，
-    /// 事件表不收录工具调用正文，禁止用摘要拼接。
+    /// 从源运行事件时间线解析 model_call 与 tool_result 的 replay 载荷；
+    /// 每组 (NodeId, Kind) 按事件 Seq 顺序赋递增 CallIndex（从 0 开始），缺 replay 载荷的事件不进入索引。
     /// </summary>
-    private async Task<IReadOnlyDictionary<string, string>> BuildFrozenToolResultsAsync(AiWorkflowDsl workflow,
-        long sourceRunId, CancellationToken ct)
+    private async Task<IReadOnlyList<AiReplayRecordedCall>> BuildRecordedCallsAsync(long sourceRunId,
+        CancellationToken ct)
     {
-        var toolNodeIds = workflow.Nodes
-            .Where(static node => string.Equals(node.Type, AiNodeTypes.Tool, StringComparison.Ordinal))
-            .Select(static node => node.NodeId)
-            .ToHashSet(StringComparer.Ordinal);
-        if (toolNodeIds.Count == 0)
-        {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-
         var timeline = await events.ListByRunAsync(sourceRunId, ct).ConfigureAwait(false);
-        var results = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var row in timeline
-                     .Where(static row => row.EventType == AiExecutionEventTypes.NodeFinished
-                                          && !string.IsNullOrEmpty(row.NodeId))
-                     .OrderBy(static row => row.Seq))
+        var raw = new List<RecordedDraft>();
+        foreach (var row in timeline.OrderBy(static item => item.Seq))
         {
-            if (!toolNodeIds.Contains(row.NodeId!))
+            if (string.IsNullOrEmpty(row.NodeId) || string.IsNullOrWhiteSpace(row.PayloadJson))
             {
                 continue;
             }
@@ -139,20 +156,65 @@ internal sealed partial class AiEvalExecutionAdapter(
             try
             {
                 using var document = JsonDocument.Parse(row.PayloadJson);
-                if (document.RootElement.TryGetProperty("content", out var contentElement)
-                    && contentElement.ValueKind == JsonValueKind.String)
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object
+                    || !root.TryGetProperty("replay", out var replay)
+                    || replay.ValueKind != JsonValueKind.Object)
                 {
-                    results[row.NodeId!] = contentElement.GetString() ?? string.Empty;
+                    continue;
+                }
+
+                if (row.EventType == AiExecutionEventTypes.ModelCall)
+                {
+                    var source = ReadString(replay, "source") ?? ReadString(root, "nodeType");
+                    var kind = string.Equals(source, AiReplayCallKinds.Agent, StringComparison.Ordinal)
+                        || string.Equals(source, AiNodeTypes.Agent, StringComparison.Ordinal)
+                        ? AiReplayCallKinds.Agent
+                        : AiReplayCallKinds.Model;
+                    var hasContent = replay.TryGetProperty("responseContent", out var contentElement)
+                        && contentElement.ValueKind == JsonValueKind.String;
+                    var content = hasContent ? contentElement.GetString() ?? string.Empty : string.Empty;
+                    raw.Add(new RecordedDraft(row.NodeId, kind, null, ReadString(replay, "modelKey"),
+                        content, null, ReadBool(replay, "truncated") || !hasContent));
+                }
+                else if (row.EventType == AiExecutionEventTypes.ToolResult)
+                {
+                    var toolName = ReadString(replay, "toolName") ?? ReadString(root, "toolName");
+                    var hasContent = replay.TryGetProperty("content", out var contentElement)
+                        && contentElement.ValueKind == JsonValueKind.String;
+                    var content = hasContent ? contentElement.GetString() ?? string.Empty : string.Empty;
+                    raw.Add(new RecordedDraft(row.NodeId, AiReplayCallKinds.Tool, toolName, null,
+                        content, ReadString(replay, "errorCode"), ReadBool(replay, "truncated") || !hasContent));
                 }
             }
             catch (JsonException)
             {
-                // 单条脏载荷不影响其余冻结项；缺失的工具由 offlineTools 占位跳过
+                // 单条脏载荷跳过，缺失组在回放消费时按 REPLAY_RECORD_MISSING 失败
             }
         }
 
-        return results;
+        var counters = new Dictionary<(string NodeId, string Kind), int>();
+        var records = new List<AiReplayRecordedCall>(raw.Count);
+        foreach (var draft in raw)
+        {
+            var key = (draft.NodeId, draft.Kind);
+            counters.TryGetValue(key, out var index);
+            counters[key] = index + 1;
+            records.Add(new AiReplayRecordedCall(draft.NodeId, draft.Kind, index, draft.ToolName,
+                draft.ModelKey, draft.Content, draft.ErrorCode, draft.Truncated));
+        }
+
+        return records;
     }
+
+    private static string? ReadString(JsonElement element, string property)
+        => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static bool ReadBool(JsonElement element, string property)
+        => element.TryGetProperty(property, out var value)
+            && value.ValueKind == JsonValueKind.True;
 
     /// <summary>评测输入变量 → 画布种子：空对象返回 null（交由 DSL 默认值注入）。</summary>
     private static Dictionary<string, JsonElement>? ToVariables(JsonElement variables)
@@ -177,11 +239,64 @@ internal sealed partial class AiEvalExecutionAdapter(
         return result;
     }
 
-    /// <summary>本类型日志定义（[LoggerMessage] 源生成，零分配、编译期校验模板与参数）。</summary>
+    private sealed record RecordedDraft(string NodeId, string Kind, string? ToolName, string? ModelKey,
+        string Content, string? ErrorCode, bool Truncated);
+
+    private sealed class UnreachableModelInvoker : IAiNodeModelInvoker
+    {
+        public Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实模型端口");
+
+        public IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
+            CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实模型端口");
+    }
+
+    private sealed class UnreachableAgentRunner : IAiNodeAgentRunner
+    {
+        public Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实智能体端口");
+
+        public IAsyncEnumerable<AiNodeStreamFrame> RunStreamAsync(AiNodeAgentRequest request,
+            CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实智能体端口");
+    }
+
+    private sealed class UnreachableToolInvoker : IAiToolInvoker
+    {
+        public Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实工具端口");
+
+        public Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
+            CancellationToken ct = default)
+            => throw new InvalidOperationException("recorded 回放禁止调用真实工具确认端口");
+    }
+
+    private sealed class NoopReplayQuotaPort : IAiNodeQuotaPort
+    {
+        public Task<AiNodeQuotaLease?> ReserveAsync(AiNodeQuotaRequest request, CancellationToken ct = default)
+            => Task.FromResult<AiNodeQuotaLease?>(new AiNodeQuotaLease("replay-noop", request.ModelKey,
+                request.EstimatedInputTokens));
+
+        public Task ReleaseAsync(AiNodeQuotaLease lease, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task CommitAsync(AiNodeQuotaLease lease, int outputTokens, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task<AiNodeQuotaSnapshot> SnapshotAsync(AiNodeCallContext context, CancellationToken ct = default)
+            => Task.FromResult(new AiNodeQuotaSnapshot(0, 0, 0));
+    }
+
+    /// <summary>本类型日志定义（[LoggerMessage] 源生成）。</summary>
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "评测用例触发挂起等待人工处理：runId 未产出终态 agentId={AgentId}")]
         public static partial void LogWaitingUserNotTerminal(ILogger logger, long agentId);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "录制回放缺少匹配记录或记录已截断：agentId={AgentId}, detail={Detail}")]
+        public static partial void LogReplayRecordMissing(ILogger logger, long agentId, string detail);
     }
 }

@@ -216,7 +216,7 @@ public sealed class AiEvalStoreSqliteTests : IAsyncLifetime
             Id = id,
             EvalSetId = setId,
             StrategyLabel = "基线 model-a",
-            StrategyJson = "[{\"label\":\"基线\",\"modelKey\":\"model-a\",\"freezeTools\":true}]",
+            StrategyJson = "[{\"label\":\"基线\",\"modelKey\":\"model-a\",\"replayMode\":\"recorded\"}]",
             Status = AiEvalRunStatuses.Pending,
         });
     }

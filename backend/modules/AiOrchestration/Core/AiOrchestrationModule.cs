@@ -83,6 +83,7 @@ public static class AiOrchestrationModule
         // 回放/差异对比：事件时间线 → 冻结画布；纯读取，重放执行由编排层以种子画布驱动
         services.AddScoped<IAiReplayStateBuilder, AiReplayStateBuilder>();
         services.AddScoped<AiReplayService>();
+        services.AddScoped<AiCheckpointForkService>();
 
         // DAG 调度器 + graph 分流入口：显式覆盖 AI 框架的 Unavailable 兜底，防装配顺序漂移
         services.AddScoped<AiWorkflowRunner>();

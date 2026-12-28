@@ -30,7 +30,7 @@ public class SysAiEvalRun : AuditableEntity, IAggregateRoot
     /// <summary>策略组合标签（如「基线 model-a / 对照 model-b」）</summary>
     public string StrategyLabel { get; set; } = string.Empty;
 
-    /// <summary>策略明细 JSON：[{label,modelKey,freezeTools}]（camelCase）</summary>
+    /// <summary>策略明细 JSON：[{label,modelKey,replayMode}]（camelCase）</summary>
     public string StrategyJson { get; set; } = string.Empty;
 
     /// <summary>状态（见 AiEvalRunStatuses；终态不可逆）</summary>

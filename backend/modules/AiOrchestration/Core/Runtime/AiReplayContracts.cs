@@ -30,7 +30,10 @@ public sealed record AiReplayNodeDiff(
     string? LeftNextNodeId,
     string? RightNextNodeId,
     bool ContentChanged,
-    bool RouteChanged);
+    bool RouteChanged,
+    bool? ToolSequenceDiff = null,
+    string? ErrorCodeLeft = null,
+    string? ErrorCodeRight = null);
 
 /// <summary>两次运行的 diff 汇总：一致节点数 + 逐节点差异。</summary>
 public sealed record AiReplayDiffReport(

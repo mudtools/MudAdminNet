@@ -1,55 +1,130 @@
 namespace MudAdmin.Api.Contracts.Ai;
 
+/// <summary>录制回放端口类别（与事件类型 model_call / tool_result 对应，Agent 归入 model 或单列）。</summary>
+public static class AiReplayCallKinds
+{
+    public const string Model = "model";
+    public const string Agent = "agent";
+    public const string Tool = "tool";
+}
+
 /// <summary>
-/// 回放端口包装（①②）：为确定性重放/离线评测提供模型替换与工具结果注入，不改变节点语义。
-/// <para>
-/// 冻结的工具结果按「节点 id → 生产轨迹输出正文」注入，命中即不触达真实工具；
-/// <paramref name="offlineTools"/> 为 true 时未命中的工具调用一律返回
-/// <see cref="FrozenToolSkipContent"/>（写动作在回放中跳过/模拟），绝不透传真实执行。
-/// </para>
+/// 由来源运行事件载荷解析出的单条录制调用记录。
+/// 回放按 (NodeId, Kind) 分组、组内按 CallIndex 升序顺序消费；Truncated=true 或序号缺失即抛
+/// <see cref="AiReplayRecordMissingException"/>，绝不回落真实端口。
+/// </summary>
+public sealed record AiReplayRecordedCall(
+    string NodeId,
+    string Kind,
+    int CallIndex,
+    string? ToolName,
+    string? ModelKey,
+    string Content,
+    string? ErrorCode = null,
+    bool Truncated = false);
+
+/// <summary>录制载荷缺失或已截断异常；由编排运行器与评测适配器捕获并收敛为 REPLAY_RECORD_MISSING 错误码。</summary>
+public sealed class AiReplayRecordMissingException(string message) : Exception(message)
+{
+    public const string ErrorCodeValue = "REPLAY_RECORD_MISSING";
+}
+
+/// <summary>
+/// 回放端口包装：live 模式替换模型键并透传全部真实端口（含 CitationBinder）；
+/// recorded 模式只查内存录制索引返回记录正文，绝不触达真实模型/智能体/工具（含写动作与 ConfirmAsync）。
 /// </summary>
 public static class AiReplayPorts
 {
-    /// <summary>
-    /// 离线回放未注入工具结果时的稳定占位内容：标识该次工具调用被跳过，
-    /// 保证同一输入的回放产出可逐字对比，同时避免任何对外副作用。
-    /// </summary>
-    public const string FrozenToolSkipContent = "[offline] 工具结果未注入，已跳过真实执行";
-
-    /// <summary>
-    /// 包装端口（默认透传未注入工具）：<paramref name="modelKeyOverride"/> 非空时替换全部模型/智能体请求的模型键；
-    /// <paramref name="toolResultsByNodeId"/> 命中节点 id 时直接返回合成工具结果（不触达真实工具）。
-    /// </summary>
-    public static AiNodePorts Wrap(AiNodePorts ports, string? modelKeyOverride,
-        IReadOnlyDictionary<string, string>? toolResultsByNodeId)
-        => Wrap(ports, modelKeyOverride, toolResultsByNodeId, offlineTools: false);
-
-    /// <summary>
-    /// 包装端口：<paramref name="offlineTools"/> 为 true 时未命中冻结表的工具调用返回
-    /// <see cref="FrozenToolSkipContent"/>，不再透传真实工具（离线只读）。
-    /// </summary>
-    public static AiNodePorts Wrap(AiNodePorts ports, string? modelKeyOverride,
-        IReadOnlyDictionary<string, string>? toolResultsByNodeId, bool offlineTools)
+    public static AiNodePorts WrapLive(AiNodePorts ports, string? modelKeyOverride)
     {
         ArgumentNullException.ThrowIfNull(ports);
 
         return new AiNodePorts(
             new AiReplayModelInvoker(ports.Model, modelKeyOverride),
             new AiReplayAgentRunner(ports.Agent, modelKeyOverride),
-            new AiReplayToolInvoker(ports.Tool, toolResultsByNodeId, offlineTools),
+            ports.Tool,
             ports.Retrieval,
             ports.Quota,
-            ports.Mask);
+            ports.Mask,
+            ports.CitationBinder);
+    }
+
+    public static AiNodePorts WrapRecorded(AiNodePorts ports, IReadOnlyList<AiReplayRecordedCall> records)
+    {
+        ArgumentNullException.ThrowIfNull(ports);
+        ArgumentNullException.ThrowIfNull(records);
+
+        var index = new AiReplayRecordCursor(records);
+        return new AiNodePorts(
+            new AiRecordedModelInvoker(index, AiReplayCallKinds.Model),
+            new AiRecordedAgentRunner(index),
+            new AiRecordedToolInvoker(index),
+            ports.Retrieval,
+            ports.Quota,
+            ports.Mask,
+            ports.CitationBinder);
+    }
+
+    private sealed class AiReplayRecordCursor
+    {
+        private readonly Dictionary<(string NodeId, string Kind), AiReplayRecordedCall[]> _groups;
+        private readonly Dictionary<(string NodeId, string Kind), int> _positions = new();
+        private readonly Lock _gate = new();
+
+        public AiReplayRecordCursor(IReadOnlyList<AiReplayRecordedCall> records)
+        {
+            _groups = records
+                .GroupBy(static item => (item.NodeId, item.Kind))
+                .ToDictionary(static group => group.Key, static group =>
+                    group.OrderBy(static item => item.CallIndex).ToArray());
+        }
+
+        public AiReplayRecordedCall Next(string nodeId, string kind, string? toolName)
+        {
+            var key = (nodeId, kind);
+            int position;
+            AiReplayRecordedCall[] items;
+            lock (_gate)
+            {
+                _positions.TryGetValue(key, out position);
+                if (!_groups.TryGetValue(key, out items!) || position >= items.Length)
+                {
+                    AiOrchestrationMetrics.OnReplayRecordedCall(kind, "miss");
+                    throw new AiReplayRecordMissingException(
+                        $"回放缺少录制记录：nodeId={nodeId}, kind={kind}, index={position}");
+                }
+                _positions[key] = position + 1;
+            }
+
+            var item = items[position];
+            if (item.Truncated)
+            {
+                AiOrchestrationMetrics.OnReplayRecordedCall(kind, "truncated");
+                throw new AiReplayRecordMissingException(
+                    $"回放录制记录已截断不可精确回放：nodeId={nodeId}, kind={kind}, index={item.CallIndex}");
+            }
+
+            if (kind == AiReplayCallKinds.Tool
+                && toolName is not null
+                && !string.IsNullOrEmpty(item.ToolName)
+                && !string.Equals(item.ToolName, toolName, StringComparison.Ordinal))
+            {
+                AiOrchestrationMetrics.OnReplayRecordedCall(kind, "miss");
+                throw new AiReplayRecordMissingException(
+                    $"回放工具序列不一致：nodeId={nodeId}, 期望={item.ToolName}, 实际={toolName}");
+            }
+
+            AiOrchestrationMetrics.OnReplayRecordedCall(kind, "hit");
+            return item;
+        }
     }
 
     private sealed class AiReplayModelInvoker(IAiNodeModelInvoker inner, string? modelKeyOverride)
         : IAiNodeModelInvoker
     {
-        /// <inheritdoc />
         public Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
             => inner.InvokeAsync(WithModel(request), ct);
 
-        /// <inheritdoc />
         public IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
             CancellationToken ct = default)
             => inner.OpenStreamAsync(WithModel(request), ct);
@@ -61,11 +136,9 @@ public static class AiReplayPorts
     private sealed class AiReplayAgentRunner(IAiNodeAgentRunner inner, string? modelKeyOverride)
         : IAiNodeAgentRunner
     {
-        /// <inheritdoc />
         public Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
             => inner.RunAsync(WithModel(request), ct);
 
-        /// <inheritdoc />
         public IAsyncEnumerable<AiNodeStreamFrame> RunStreamAsync(AiNodeAgentRequest request,
             CancellationToken ct = default)
             => inner.RunStreamAsync(WithModel(request), ct);
@@ -74,32 +147,55 @@ public static class AiReplayPorts
             => string.IsNullOrEmpty(modelKeyOverride) ? request : request with { ModelKey = modelKeyOverride };
     }
 
-    private sealed class AiReplayToolInvoker(IAiToolInvoker inner,
-        IReadOnlyDictionary<string, string>? toolResultsByNodeId, bool offlineTools) : IAiToolInvoker
+    private sealed class AiRecordedModelInvoker(AiReplayRecordCursor cursor, string kind) : IAiNodeModelInvoker
     {
-        /// <inheritdoc />
-        public Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default)
+        public Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
         {
-            if (toolResultsByNodeId is not null
-                && toolResultsByNodeId.TryGetValue(request.Call.NodeId, out var injected))
-            {
-                return Task.FromResult(new AiToolInvokeResult(injected));
-            }
-
-            // 离线模式：未注入即视为被跳过的写/对外动作，返回稳定占位而不触达真实工具
-            return offlineTools
-                ? Task.FromResult(new AiToolInvokeResult(FrozenToolSkipContent))
-                : inner.InvokeAsync(request, ct);
+            var record = cursor.Next(request.Call.NodeId, kind, null);
+            return Task.FromResult(new AiNodeModelResult(record.Content, null, 0, 0,
+                record.ModelKey ?? request.ModelKey, null, false));
         }
 
-        /// <inheritdoc />
+        public async IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            var record = cursor.Next(request.Call.NodeId, kind, null);
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield return new AiNodeStreamFrame(record.Content, null, true, new AiNodeUsage(0, 0));
+        }
+    }
+
+    private sealed class AiRecordedAgentRunner(AiReplayRecordCursor cursor) : IAiNodeAgentRunner
+    {
+        public Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
+        {
+            var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Agent, null);
+            return Task.FromResult(new AiNodeAgentResult(record.Content, null, 0, 0, 0,
+                record.ModelKey ?? request.ModelKey, null, null, false));
+        }
+
+        public async IAsyncEnumerable<AiNodeStreamFrame> RunStreamAsync(AiNodeAgentRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+        {
+            var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Agent, null);
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield return new AiNodeStreamFrame(record.Content, null, true, new AiNodeUsage(0, 0));
+        }
+    }
+
+    private sealed class AiRecordedToolInvoker(AiReplayRecordCursor cursor) : IAiToolInvoker
+    {
+        public Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default)
+        {
+            var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Tool, request.Name);
+            return Task.FromResult(new AiToolInvokeResult(record.Content));
+        }
+
         public Task<AiToolInvokeResult> ConfirmAsync(long proposalId, AiNodeCallContext nodeCall,
             CancellationToken ct = default)
         {
-            // 回放不触发任何对外/写副作用：提案一律按已确认的冻结口径跳过
-            return offlineTools
-                ? Task.FromResult(new AiToolInvokeResult(FrozenToolSkipContent))
-                : inner.ConfirmAsync(proposalId, nodeCall, ct);
+            var record = cursor.Next(nodeCall.NodeId, AiReplayCallKinds.Tool, null);
+            return Task.FromResult(new AiToolInvokeResult(record.Content));
         }
     }
 }

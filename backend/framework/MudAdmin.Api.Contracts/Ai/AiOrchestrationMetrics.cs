@@ -112,4 +112,20 @@ public static class AiOrchestrationMetrics
                     ? modeOrError!
                     : "unknown"),
             new KeyValuePair<string, object?>("result", applied ? "stopped" : "rejected"));
+
+    private static readonly Counter<long> NodeRetryCounter =
+        Meter.CreateCounter<long>("ai.workflow.node_retry", "{time}", "编排节点重试次数");
+
+    private static readonly Counter<long> ReplayRecordedCallCounter =
+        Meter.CreateCounter<long>("ai.replay.recorded_call", "{call}", "录制回放端口命中结果计数");
+
+    public static void OnNodeRetry(string? nodeType, string outcome)
+        => NodeRetryCounter.Add(1,
+            new KeyValuePair<string, object?>("nodeType", string.IsNullOrWhiteSpace(nodeType) ? "unknown" : nodeType),
+            new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void OnReplayRecordedCall(string kind, string result)
+        => ReplayRecordedCallCounter.Add(1,
+            new KeyValuePair<string, object?>("kind", kind),
+            new KeyValuePair<string, object?>("result", result));
 }

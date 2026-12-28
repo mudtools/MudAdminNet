@@ -39,7 +39,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "reasoningOutput":{"type":"string","enum":["none","summary","full"]},
                   "structuredOutput":{"type":"object","additionalProperties":true},
                   "inputMap":{"type":"object","additionalProperties":{"type":"string"}},
-                  "visualAttachments":{"type":"boolean"}
+                  "visualAttachments":{"type":"boolean"},
+                  "retryPolicy":{"type":"object","additionalProperties":false,"required":["maxAttempts"],"properties":{"maxAttempts":{"type":"integer","minimum":1,"maximum":5},"initialDelayMs":{"type":"integer","minimum":0,"maximum":5000},"backoffFactor":{"type":"number","minimum":1,"maximum":4},"retryOn":{"type":"array","items":{"type":"string","enum":["NODE_TIMEOUT","NODE_FAILED"]}}}}
                 }}
                 """, ["text"], true, "text"),
 
@@ -60,7 +61,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "maxOutputTokens":{"type":"integer","minimum":1,"maximum":100000},
                   "reasoningEffort":{"type":"string","enum":["none","low","medium","high","extra_high"]},
                   "reasoningOutput":{"type":"string","enum":["none","summary","full"]},
-                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}},
+                  "retryPolicy":{"type":"object","additionalProperties":false,"required":["maxAttempts"],"properties":{"maxAttempts":{"type":"integer","minimum":1,"maximum":5},"initialDelayMs":{"type":"integer","minimum":0,"maximum":5000},"backoffFactor":{"type":"number","minimum":1,"maximum":4},"retryOn":{"type":"array","items":{"type":"string","enum":["NODE_TIMEOUT","NODE_FAILED"]}}}}
                 }}
                 """, ["agent"], true, "text"),
 
@@ -73,7 +75,8 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                   "threshold":{"type":"number","minimum":0,"maximum":1},
                   "rerankModelKey":{"type":"string","maxLength":100},
                   "citationTokenBudget":{"type":"integer","minimum":0,"maximum":1000000},
-                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}}
+                  "inputMap":{"type":"object","additionalProperties":{"type":"string"}},
+                  "retryPolicy":{"type":"object","additionalProperties":false,"required":["maxAttempts"],"properties":{"maxAttempts":{"type":"integer","minimum":1,"maximum":5},"initialDelayMs":{"type":"integer","minimum":0,"maximum":5000},"backoffFactor":{"type":"number","minimum":1,"maximum":4},"retryOn":{"type":"array","items":{"type":"string","enum":["NODE_TIMEOUT","NODE_FAILED"]}}}}
                 }}
                 """, [], false, "citations"),
 

@@ -1,24 +1,37 @@
+using System.Diagnostics;
+using System.Text.Json;
+
 using Microsoft.Data.Sqlite;
 
 using FreeSql;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
+using MudAdmin.AI.Orchestration;
 using MudAdmin.Api.Composition;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Models;
+using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Modules.AiOrchestration;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
+using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Controllers;
 using MudAdmin.Modules.AiOrchestration.Domain;
+using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Models;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Web;
+
+using NSubstitute;
 
 namespace MudAdmin.IntegrationTests.Ai;
 
@@ -59,6 +72,10 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         // 模块内 TryAdd 兜底之后追加替身：解析单服务时后者覆盖（与宿主 AI 层适配器同口径）
         services.AddScoped<IAiEvalExecutionPort, FakeEvalExecutor>();
         services.AddScoped<IAiNodeModelInvoker, FakeJudgeInvoker>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ICurrentUser>(_ => new FakeCurrentUser(new LoginUser { UserId = 9 }));
+        services.AddSingleton<ContextProviderHolder>();
+        services.AddSingleton<IAiOrchestrationRunContextProvider, StubContextProvider>();
 
         _provider = services.BuildServiceProvider();
         _fsql = _provider.GetRequiredKeyedService<IFreeSql>(FreeSqlConfigurator.FreeSqlRawKey);
@@ -66,6 +83,8 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         _fsql.CodeFirst.SyncStructure<SysAiEvalCase>();
         _fsql.CodeFirst.SyncStructure<SysAiEvalRun>();
         _fsql.CodeFirst.SyncStructure<SysAiExecutionEvent>();
+        _fsql.CodeFirst.SyncStructure<SysAiWorkflowRun>();
+        _fsql.CodeFirst.SyncStructure<SysAiWorkflowCheckpoint>();
         _sets = _provider.GetRequiredService<IAiEvalSetStore>();
         _cases = _provider.GetRequiredService<IAiEvalCaseStore>();
         _runs = _provider.GetRequiredService<IAiEvalRunStore>();
@@ -168,7 +187,7 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             new AiEvalBatchRunRequest(
             [
                 new AiEvalStrategyRequest("基线", "model-a"),
-                new AiEvalStrategyRequest("对照", "model-b", FreezeTools: false)
+                new AiEvalStrategyRequest("对照", "model-b", ReplayMode: "live")
             ]),
             CancellationToken.None);
 
@@ -255,6 +274,280 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         Assert.Single(all.Data!);
     }
 
+    [Fact]
+    public async Task 批跑端点对非法ReplayMode应返回专属错误码且不创建运行()
+    {
+        var set = await CreateSetAsync(IdSeed(), "非法模式", ownerUserId: 9, DateTime.UtcNow);
+        await CreateCaseAsync(IdSeed(), set.Id);
+
+        var result = await CreateController(user: 9).BatchRun(set.Id,
+            new AiEvalBatchRunRequest([new AiEvalStrategyRequest("坏策略", "model-a", ReplayMode: "freeze")]),
+            CancellationToken.None);
+
+        Assert.True(R.IsError(result));
+        Assert.Equal("INVALID_REPLAY_MODE", result.ErrorCode);
+        Assert.Null(result.Data);
+        Assert.Empty(await _runs.ListBySetAsync(set.Id, limit: 10));
+    }
+
+    [Fact]
+    public async Task 检查点列表与分叉端点应校验归属并后台推进新运行()
+    {
+        var provider = _provider!;
+        var runStore = provider.GetRequiredService<IAiWorkflowRunStore>();
+        var checkpointStore = provider.GetRequiredService<IAiWorkflowCheckpointStore>();
+        var compiler = provider.GetRequiredService<AiWorkflowCompiler>();
+        var dsl = ForkDsl();
+        var compiled = compiler.BuildExecutable(dsl);
+
+        var runId = IdSeed();
+        var checkpointId = IdSeed() + 1;
+        var runKey = $"orig-{runId}";
+        await runStore.CreateAsync(new SysAiWorkflowRun
+        {
+            Id = runId,
+            RunKey = runKey,
+            Source = AiWorkflowRunSources.Chat,
+            AgentId = 1,
+            AgentVersionId = 2,
+            OrchestrationMode = AiOrchestrationModes.Graph,
+            WorkflowDslHash = compiled.SemanticHash,
+            WorkflowSchemaVersion = AiWorkflowDsl.SupportedSchemaVersion,
+            CompilerVersion = AiWorkflowDslCodec.CompilerVersion,
+            Status = AiWorkflowRunStatuses.Running,
+            BudgetNodes = 50,
+            BudgetTokens = 10000,
+            UsedNodes = 2,
+            StartedAt = DateTime.UtcNow
+        });
+        var canvas = new AiCanvasState
+        {
+            RunId = runId,
+            RunKey = runKey,
+            Source = AiWorkflowRunSources.Chat,
+            AgentId = 1,
+            AgentVersionId = 2,
+            UserId = 9,
+            UserName = "owner",
+            Query = "原始问题"
+        };
+        canvas.SetVariable("who", JsonElement.Parse("\"原值\""));
+        canvas.MarkCompleted("b");
+        canvas.SetOutput("v", new AiNodeOutput("secret-canvas-output"));
+        canvas.MarkCompleted("v");
+        await checkpointStore.AppendAsync(new SysAiWorkflowCheckpoint
+        {
+            Id = checkpointId,
+            RunId = runId,
+            NodeId = "v",
+            Cursor = 2,
+            StateJson = canvas.ToJson(),
+            DslHash = compiled.SemanticHash,
+            WorkflowSchemaVersion = AiWorkflowDsl.SupportedSchemaVersion,
+            CompilerVersion = AiWorkflowDslCodec.CompilerVersion,
+            Version = 1,
+            CreateTime = DateTime.UtcNow
+        });
+
+        var holder = provider.GetRequiredService<ContextProviderHolder>();
+        holder.Factory = binding => new AiOrchestrationPreparedRun(binding.AgentId, binding.AgentVersionId,
+            binding.SessionId ?? "fork-session", dsl, "model-a", [], null, new AiAgentKnowledgeConfig(),
+            CreateInertPorts(), binding.Query, binding.UserId, binding.UserName, binding.Source);
+
+        var owner = CreateController(user: 9);
+        var list = await owner.Checkpoints(runId, CancellationToken.None);
+        Assert.True(R.IsSuccess(list));
+        var item = Assert.Single(list.Data!);
+        Assert.Equal(checkpointId, item.CheckpointId);
+        Assert.Equal("completed", item.Status);
+        Assert.DoesNotContain("secret-canvas-output", JsonSerializer.Serialize(list), StringComparison.Ordinal);
+
+        var strangerList = await CreateController(user: 10).Checkpoints(runId, CancellationToken.None);
+        Assert.True(R.IsError(strangerList));
+        Assert.Equal(AiCheckpointForkException.Forbidden, strangerList.ErrorCode);
+
+        var strangerFork = await CreateController(user: 10).Fork(
+            new AiReplayForkRequest(runId, checkpointId), CancellationToken.None);
+        Assert.True(R.IsError(strangerFork));
+        Assert.Equal(AiCheckpointForkException.Forbidden, strangerFork.ErrorCode);
+
+        var missingCheckpoint = await owner.Fork(
+            new AiReplayForkRequest(runId, checkpointId + 999), CancellationToken.None);
+        Assert.True(R.IsError(missingCheckpoint));
+        Assert.Equal(AiCheckpointForkException.CheckpointNotFound, missingCheckpoint.ErrorCode);
+
+        var forked = await owner.Fork(new AiReplayForkRequest(runId, checkpointId), CancellationToken.None);
+        Assert.True(R.IsSuccess(forked));
+        Assert.NotEqual(runId, forked.Data!.NewRunId);
+        Assert.False(string.IsNullOrWhiteSpace(forked.Data.NewRunKey));
+
+        var runStoreForPoll = runStore;
+        var stopwatch = Stopwatch.StartNew();
+        SysAiWorkflowRun? polled = null;
+        while (stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            polled = await runStoreForPoll.GetAsync(forked.Data.NewRunId);
+            if (polled is { Status: AiWorkflowRunStatuses.Succeeded or AiWorkflowRunStatuses.Failed })
+            {
+                break;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.NotNull(polled);
+        Assert.True(polled.Status == AiWorkflowRunStatuses.Succeeded,
+            $"分叉终态={polled.Status}, error={polled.ErrorCode}");
+        Assert.Equal(checkpointId, polled.ForkedFromCheckpointId);
+        Assert.Equal(runId, polled.ResumeFromRunId);
+        Assert.Equal(AiWorkflowRunStatuses.Running, (await runStore.GetAsync(runId))!.Status);
+        Assert.Single(await checkpointStore.ListByRunAsync(runId));
+    }
+
+    [Fact]
+    public async Task 评测适配器非法ReplayMode与缺源运行应提前失败不触达运行时()
+    {
+        var harness = new AdapterHarness();
+        var adapter = harness.CreateAdapter();
+
+        var invalid = await adapter.ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}")),
+            new AiEvalStrategy("s", "model-live", "freeze"));
+        Assert.Equal("Failed", invalid.Status);
+        Assert.Equal("INVALID_REPLAY_MODE", invalid.ErrorCode);
+
+        var missingSource = await adapter.ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}")),
+            new AiEvalStrategy("s", "model-live", AiEvalReplayModes.Recorded));
+        Assert.Equal("Failed", missingSource.Status);
+        Assert.Equal("REPLAY_RECORD_MISSING", missingSource.ErrorCode);
+
+        await harness.AgentReader.DidNotReceive().GetPublishedVersionAsync(
+            Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await harness.Runner.DidNotReceiveWithAnyArgs().TryDispatchAsync(default!, default, default);
+    }
+
+    [Fact]
+    public async Task 评测适配器recorded模式应消费模型智能体与工具录制且零真实调用并透传引用绑定()
+    {
+        var harness = new AdapterHarness();
+        const long sourceRunId = 7788;
+        var rows = new[]
+        {
+            Row(1, sourceRunId, AiExecutionEventTypes.ModelCall, "m",
+                """{"replay":{"source":"model","modelKey":"model-old","responseContent":"模型录制1","truncated":false}}"""),
+            Row(2, sourceRunId, AiExecutionEventTypes.ModelCall, "m",
+                """{"replay":{"source":"model","modelKey":"model-old","responseContent":"模型录制2","truncated":false}}"""),
+            Row(3, sourceRunId, AiExecutionEventTypes.ModelCall, "ag",
+                """{"replay":{"source":"agent","responseContent":"智能体录制","truncated":false}}"""),
+            Row(4, sourceRunId, AiExecutionEventTypes.ToolResult, "t",
+                """{"replay":{"toolName":"weather","content":"工具录制","truncated":false}}""")
+        };
+        harness.Events.ListByRunAsync(sourceRunId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiExecutionEventRow>>(rows));
+        harness.Runner.TryDispatchAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiOrchestrationPreparedRun>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var prepared = call.Arg<AiOrchestrationPreparedRun>()!;
+                Assert.Same(harness.Binder, prepared.Ports.CitationBinder);
+                var first = await prepared.Ports.Model.InvokeAsync(ModelReq("m", "m0"));
+                var second = await prepared.Ports.Model.InvokeAsync(ModelReq("m", "m1"));
+                var agent = await prepared.Ports.Agent.RunAsync(new AiNodeAgentRequest(
+                    CallCtx("ag", AiNodeTypes.Agent), "orig", "sys", [], [], null, 1, false));
+                var tool = await prepared.Ports.Tool.InvokeAsync(new AiToolInvokeRequest(
+                    CallCtx("t", AiNodeTypes.Tool), "weather", "{}"));
+                var combined = $"{first.Content}|{second.Content}|{agent.Content}|{tool.Content}";
+                return (AiChatReply?)new AiChatReply("s", combined, "model-live", InputTokens: 4, OutputTokens: 6);
+            });
+        var adapter = harness.CreateAdapter();
+
+        var result = await adapter.ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}"), sourceRunId),
+            new AiEvalStrategy("录制", "model-live", AiEvalReplayModes.Recorded));
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal("模型录制1|模型录制2|智能体录制|工具录制", result.Content);
+        Assert.Equal(4, result.InputTokens);
+        await harness.Model.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+        await harness.Agent.DidNotReceiveWithAnyArgs().RunAsync(default!, default);
+        await harness.Tool.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task 评测适配器recorded截断或缺记录或工具名漂移应收敛REPLAY_RECORD_MISSING而不回落live()
+    {
+        var harness = new AdapterHarness();
+        const long sourceRunId = 8899;
+        harness.Events.ListByRunAsync(sourceRunId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiExecutionEventRow>>([
+                Row(1, sourceRunId, AiExecutionEventTypes.ModelCall, "m",
+                    """{"replay":{"source":"model","responseContent":"截断正文","truncated":true}}""")
+            ]));
+        harness.Runner.TryDispatchAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiOrchestrationPreparedRun>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var ports = call.Arg<AiOrchestrationPreparedRun>()!.Ports;
+                var consumed = await ports.Model.InvokeAsync(ModelReq("m", "m0"));
+                return (AiChatReply?)new AiChatReply("s", consumed.Content, "m");
+            });
+        var adapter = harness.CreateAdapter();
+
+        var result = await adapter.ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}"), sourceRunId),
+            new AiEvalStrategy("录制", "model-live", AiEvalReplayModes.Recorded));
+
+        Assert.Equal("Failed", result.Status);
+        Assert.Equal("REPLAY_RECORD_MISSING", result.ErrorCode);
+        Assert.Null(result.Content);
+        await harness.Model.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+
+        var emptyHarness = new AdapterHarness();
+        emptyHarness.Events.ListByRunAsync(sourceRunId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiExecutionEventRow>>([]));
+        emptyHarness.Runner.TryDispatchAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiOrchestrationPreparedRun>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var consumed = await call.Arg<AiOrchestrationPreparedRun>()!.Ports.Model
+                    .InvokeAsync(ModelReq("m", "m0"));
+                return (AiChatReply?)new AiChatReply("s", consumed.Content, "m");
+            });
+        var missingResult = await emptyHarness.CreateAdapter().ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}"), sourceRunId),
+            new AiEvalStrategy("录制", "model-live", AiEvalReplayModes.Recorded));
+        Assert.Equal("REPLAY_RECORD_MISSING", missingResult.ErrorCode);
+        await emptyHarness.Model.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task 评测适配器live模式应替换模型键并透传真实模型端口()
+    {
+        var harness = new AdapterHarness();
+        harness.Model.InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new AiNodeModelResult("真实模型输出", null, 2, 3,
+                call.Arg<AiNodeModelRequest>().ModelKey, null, false)));
+        harness.Runner.TryDispatchAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiOrchestrationPreparedRun>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var ports = call.Arg<AiOrchestrationPreparedRun>()!.Ports;
+                Assert.Same(harness.Binder, ports.CitationBinder);
+                var output = await ports.Model.InvokeAsync(ModelReq("m", "原模型键"));
+                return (AiChatReply?)new AiChatReply("s", output.Content, output.ModelKey ?? "", InputTokens: 2, OutputTokens: 3);
+            });
+
+        var result = await harness.CreateAdapter().ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}")),
+            new AiEvalStrategy("在线", "model-live", AiEvalReplayModes.Live));
+
+        Assert.Equal("Succeeded", result.Status);
+        Assert.Equal("真实模型输出", result.Content);
+        await harness.Model.Received(1).InvokeAsync(
+            Arg.Is<AiNodeModelRequest>(request => request.ModelKey == "model-live"), Arg.Any<CancellationToken>());
+    }
+
     private AiEvalController CreateController(long user = 0, bool admin = false)
     {
         var loginUser = new LoginUser { UserId = user };
@@ -264,6 +557,20 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         }
 
         var provider = _provider ?? throw new InvalidOperationException("宿主未初始化");
+        var currentUser = new FakeCurrentUser(loginUser);
+        var forkService = new AiCheckpointForkService(
+            provider.GetRequiredService<IAiWorkflowRunStore>(),
+            provider.GetRequiredService<IAiWorkflowCheckpointStore>(),
+            _events,
+            provider.GetRequiredService<AiWorkflowCompiler>(),
+            provider.GetRequiredService<AiWorkflowRunner>(),
+            provider.GetRequiredService<IIdGenerator>(),
+            TimeProvider.System,
+            Microsoft.Extensions.Options.Options.Create(new AiOrchestrationOptions()),
+            Microsoft.Extensions.Options.Options.Create(new AiReplayOptions()),
+            currentUser,
+            provider.GetRequiredService<ILoggerFactory>(),
+            provider.GetRequiredService<IAiOrchestrationRunContextProvider>());
         return new AiEvalController(
             _sets,
             _cases,
@@ -272,7 +579,9 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             provider.GetRequiredService<AiReplayService>(),
             _events,
             provider.GetRequiredService<IAiWorkflowRunStore>(),
-            new FakeCurrentUser(loginUser));
+            currentUser,
+            forkService,
+            provider.GetRequiredService<IServiceScopeFactory>());
     }
 
     private async Task<SysAiEvalSet> CreateSetAsync(long id, string name, long? ownerUserId, DateTime createTime)
@@ -309,6 +618,89 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
     }
 
     private static int _idCounter;
+
+    private static AiExecutionEventRow Row(long seq, long runId, string eventType, string nodeId, string payload)
+        => new(seq, seq, null, eventType, nodeId, payload, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc));
+
+    private static AiNodeCallContext CallCtx(string nodeId, string nodeType)
+        => new(1, "rk", 1, 2, null, nodeId, nodeType, AiWorkflowRunSources.Automation);
+
+    private static AiNodeModelRequest ModelReq(string nodeId, string modelKey)
+        => new(CallCtx(nodeId, AiNodeTypes.Llm), modelKey, "sys",
+            [new AiNodeChatMessage("user", "hi")], null, null, 256);
+
+    private static AiWorkflowDsl ForkDsl() => new(AiWorkflowDsl.SupportedSchemaVersion,
+        [
+            new AiWorkflowNode("b", AiNodeTypes.Begin, "b"),
+            new AiWorkflowNode("v", AiNodeTypes.Variable, "v",
+                JsonElement.Parse("{\"assignments\":[{\"name\":\"who\",\"valueTemplate\":\"已更新\",\"type\":\"string\"}]}")),
+            new AiWorkflowNode("end", AiNodeTypes.Message, "end",
+                JsonElement.Parse("{\"template\":\"{{who}}\",\"terminal\":true}"))
+        ],
+        [
+            new AiWorkflowEdge("b", "v", AiEdgeKinds.Sequential),
+            new AiWorkflowEdge("v", "end", AiEdgeKinds.Sequential)
+        ],
+        new Dictionary<string, AiWorkflowVariable> { ["who"] = new("string", JsonElement.Parse("\"默认\"")) });
+
+    private static AiNodePorts CreateInertPorts()
+    {
+        var mask = Substitute.For<IAiNodeContentMaskPort>();
+        mask.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(call.Arg<string>()));
+        return new AiNodePorts(Substitute.For<IAiNodeModelInvoker>(), Substitute.For<IAiNodeAgentRunner>(),
+            Substitute.For<IAiToolInvoker>(), null, Substitute.For<IAiNodeQuotaPort>(), mask);
+    }
+
+    private sealed class ContextProviderHolder
+    {
+        public Func<AiOrchestrationRunBinding, AiOrchestrationPreparedRun>? Factory { get; set; }
+    }
+
+    private sealed class StubContextProvider(ContextProviderHolder holder) : IAiOrchestrationRunContextProvider
+    {
+        public Task<AiOrchestrationPreparedRun?> PrepareAsync(AiChatRequest request, CancellationToken ct = default)
+            => Task.FromResult<AiOrchestrationPreparedRun?>(null);
+
+        public Task<AiOrchestrationPreparedRun> PrepareResumeAsync(AiOrchestrationRunBinding binding,
+            CancellationToken ct = default)
+            => Task.FromResult(holder.Factory!(binding));
+    }
+
+    private sealed class AdapterHarness
+    {
+        public IAiAgentRuntimeReader AgentReader { get; } = Substitute.For<IAiAgentRuntimeReader>();
+        public IAiModelRegistry ModelRegistry { get; } = Substitute.For<IAiModelRegistry>();
+        public IAiNodeModelInvoker Model { get; } = Substitute.For<IAiNodeModelInvoker>();
+        public IAiNodeAgentRunner Agent { get; } = Substitute.For<IAiNodeAgentRunner>();
+        public IAiToolInvoker Tool { get; } = Substitute.For<IAiToolInvoker>();
+        public IAiNodeQuotaPort Quota { get; } = Substitute.For<IAiNodeQuotaPort>();
+        public IAiNodeContentMaskPort Mask { get; } = Substitute.For<IAiNodeContentMaskPort>();
+        public IExecutionEventStore Events { get; } = Substitute.For<IExecutionEventStore>();
+        public IAiOrchestrationRunner Runner { get; } = Substitute.For<IAiOrchestrationRunner>();
+        public IAiCitationBinder Binder { get; } = Substitute.For<IAiCitationBinder>();
+
+        public AdapterHarness()
+        {
+            var snapshot = new AiAgentSnapshot("single", "base-model",
+                new AiAgentPromptSnapshot("p", 1, "sys"), new AiAgentModelParameters(),
+                new AiAgentKnowledgeConfig(), new AiAgentSkillsConfig(), new AiAgentOrchestrationConfig(),
+                new AiAgentBasicConfig(), OrchestrationMode: AiOrchestrationModes.Graph, Workflow: ForkDsl());
+            AgentReader.GetPublishedVersionAsync(2, Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult<AiPublishedAgent?>(new AiPublishedAgent(1, 2, "agent", "名称", null,
+                    1, "hash", snapshot, [])));
+            ModelRegistry.ResolveAsync(Arg.Any<string?>(), Arg.Any<CancellationToken>())
+                .Returns(call => Task.FromResult(new AiModelDescriptor(1, call.Arg<string?>() ?? "model-live",
+                    "模型", null, "http://localhost:1", "m", null, 30, 10, null, true, true)));
+            Mask.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(call => Task.FromResult(call.Arg<string>()));
+        }
+
+        public AiEvalExecutionAdapter CreateAdapter()
+            => new(AgentReader, ModelRegistry, Model, Agent, Tool, [], Quota, Mask, Events, Runner,
+                new FakeCurrentUser(new LoginUser { UserId = 9 }),
+                NullLogger<AiEvalExecutionAdapter>.Instance, Binder);
+    }
 
     private sealed class FakeCurrentUser(LoginUser? user) : ICurrentUser
     {

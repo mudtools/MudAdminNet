@@ -68,6 +68,9 @@ public static class AiOrchestrationRunCodes
     /// <summary>运行租约过期被后台回收（执行端失联）。</summary>
     public const string LeaseExpired = "LEASE_EXPIRED";
 
+    /// <summary>录制回放缺失或记录已截断（不回落真实调用）。</summary>
+    public const string ReplayRecordMissing = AiReplayRecordMissingException.ErrorCodeValue;
+
     /// <summary>预算越限类错误码：这些错误保留已完成节点输出并收敛为 NeedsAttention。</summary>
     public static readonly IReadOnlyList<string> AttentionCodes =
     [
@@ -161,7 +164,19 @@ public sealed record AiWorkflowRunContext(
     /// 供被挂起节点在恢复执行时读取提案主键等明细（画布上的 PendingSuspend 已清空）。
     /// </summary>
     public AiNodeSuspend? ResumeSuspend { get; set; }
+
+    /// <summary>本场运行启动时刻（与调度器 _clock 同源）：用于节点/退避剩余墙钟计算。</summary>
+    public DateTimeOffset StartedAt { get; init; }
 }
+
+/// <summary>节点重试通知：由调度器在退避前发出，供持久化观察者写 node_retry 事件。</summary>
+public sealed record AiNodeRetryNotice(
+    long RunId,
+    string NodeId,
+    string NodeType,
+    int Attempt,
+    string ErrorCode,
+    int DelayMs);
 
 /// <summary>
 /// 图运行结果：状态取 <see cref="AiWorkflowRunStatuses"/>；<paramref name="Canvas"/> 即最近检查点内容，
@@ -232,6 +247,10 @@ public interface IAiRunObserver
     /// <summary>节点失败：<paramref name="failFast"/> 为 true 表示本次运行随即终止。</summary>
     ValueTask NodeFailedAsync(AiCompiledNode node, string code, string message, bool failFast,
         CancellationToken ct = default);
+
+    /// <summary>节点失败后即将重试：默认空实现，既有 fake/展示型观察者无需实现。</summary>
+    ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default)
+        => ValueTask.CompletedTask;
 
     /// <summary>分支门命中或未命中某条出边（<paramref name="nextNodeId"/> 为命中的后继）。</summary>
     ValueTask BranchMatchedAsync(AiCompiledNode node, string? nextNodeId, string? condition,

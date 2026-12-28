@@ -41,13 +41,26 @@ public static class AiEvalRunStatuses
     }
 }
 
+/// <summary>评测执行模式（live 真实模型执行 / recorded 按来源轨迹录制载荷确定性回放）。</summary>
+public static class AiEvalReplayModes
+{
+    public const string Live = "live";
+    public const string Recorded = "recorded";
+
+    public static readonly IReadOnlyList<string> All = [Live, Recorded];
+
+    public static bool IsValid(string? mode)
+        => string.Equals(mode, Live, StringComparison.Ordinal)
+            || string.Equals(mode, Recorded, StringComparison.Ordinal);
+}
+
 /// <summary>
 /// 评测策略：一批用例可在多个策略间横向对比。
-/// <paramref name="FreezeTools"/> 为 true 时工具结果按生产轨迹冻结注入（离线只读），
-/// 禁止真实写动作与对外副作用；<paramref name="CitationFocused"/> 为 true 时裁判额外给出引用准确率，
-/// 供图谱收益评测量化「关键论断是否有引用支撑」。
+/// <paramref name="ReplayMode"/> 取 <see cref="AiEvalReplayModes.Live"/> 或 <see cref="AiEvalReplayModes.Recorded"/>：
+/// recorded 模式只读来源运行的事件回放载荷，绝不触达真实模型与工具（含写动作）。
+/// <paramref name="CitationFocused"/> 为 true 时裁判额外给出引用准确率。
 /// </summary>
-public sealed record AiEvalStrategy(string Label, string ModelKey, bool FreezeTools = true,
+public sealed record AiEvalStrategy(string Label, string ModelKey, string ReplayMode = AiEvalReplayModes.Live,
     bool CitationFocused = false);
 
 /// <summary>

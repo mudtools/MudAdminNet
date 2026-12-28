@@ -140,6 +140,8 @@ public static class AiExecutionEventTypes
     public const string Approval = "approval";
     public const string BranchMatched = "branch_matched";
     public const string VariableAssigned = "variable_assigned";
+    public const string NodeRetry = "node_retry";
+    public const string NodeForked = "node_forked";
     public const string Error = "error";
 }
 
@@ -230,7 +232,8 @@ public sealed record AiWorkflowRunSummary(
     int BudgetTokens,
     DateTime StartedAt,
     DateTime? FinishedAt,
-    string? ErrorCode);
+    string? ErrorCode,
+    long? ForkedFromCheckpointId = null);
 
 /// <summary>挂起快照：断线重连按 runId 拉取后重渲染待办卡片，禁止依赖本地内存态。</summary>
 public sealed record AiOrchestrationPendingSnapshot(

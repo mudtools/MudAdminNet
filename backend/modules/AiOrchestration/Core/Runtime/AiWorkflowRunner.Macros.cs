@@ -119,7 +119,7 @@ public sealed partial class AiWorkflowRunner
             }
 
             return new InFlightOutcome(node, branch, cursor, null,
-                exception.Code, exception.Message, failFast, null);
+                exception.Code, exception.Message, failFast, null, FailureNotified: true);
         }
         catch (Exception exception)
         {
@@ -130,7 +130,7 @@ public sealed partial class AiWorkflowRunner
             }
 
             return new InFlightOutcome(node, branch, cursor, null,
-                AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node), null);
+                AiOrchestrationRunCodes.NodeFailed, exception.Message, FailFastOf(node), null, FailureNotified: true);
         }
     }
 
@@ -427,9 +427,9 @@ public sealed partial class AiWorkflowRunner
 
         while (ready.Count > 0)
         {
-            if (BudgetExceeded(passCanvas, request))
+            if (BudgetExceeded(passCanvas, request, run.Clock, run.StartedAt))
             {
-                throw new AiWorkflowExecutionException(BudgetCode(passCanvas, request),
+                throw new AiWorkflowExecutionException(BudgetCode(passCanvas, request, run.Clock, run.StartedAt),
                     "宏内运行预算越限");
             }
 
@@ -456,6 +456,19 @@ public sealed partial class AiWorkflowRunner
 
             if (outcome.FailureCode is not null)
             {
+                if (observer is not null && !outcome.FailureNotified
+                    && outcome.FailureCode != AiOrchestrationRunCodes.WallClockExceeded)
+                {
+                    await observer.NodeFailedAsync(child, outcome.FailureCode,
+                        outcome.FailureMessage ?? string.Empty, outcome.FailFast, ct).ConfigureAwait(false);
+                }
+
+                if (outcome.FailureCode == AiOrchestrationRunCodes.WallClockExceeded)
+                {
+                    return new PassOutcome(false, outcome.FailureCode, outcome.FailureMessage, childId, null,
+                        string.Empty, FailFast: true, [.. roundCompleted]);
+                }
+
                 MergeBranch(passCanvas, outcome.Canvas, includeVariables: false);
                 passCanvas.AddFailedNode(new AiFailedNode(childId!, outcome.FailureCode,
                     outcome.FailureMessage ?? string.Empty));
@@ -652,14 +665,28 @@ public sealed partial class AiWorkflowRunner
         }
     }
 
-    private static bool BudgetExceeded(AiCanvasState canvas, AiWorkflowRunRequest request)
+    private static bool BudgetExceeded(AiCanvasState canvas, AiWorkflowRunRequest request,
+        TimeProvider clock, DateTimeOffset startedAt)
         => canvas.UsedNodes >= Math.Max(1, request.BudgetNodes)
-           || (request.BudgetTokens > 0 && canvas.InputTokens + canvas.OutputTokens >= request.BudgetTokens);
+           || (request.BudgetTokens > 0 && canvas.InputTokens + canvas.OutputTokens >= request.BudgetTokens)
+           || (request.BudgetWallClockSeconds > 0
+               && clock.GetUtcNow() - startedAt >= TimeSpan.FromSeconds(request.BudgetWallClockSeconds));
 
-    private static string BudgetCode(AiCanvasState canvas, AiWorkflowRunRequest request)
-        => canvas.UsedNodes >= Math.Max(1, request.BudgetNodes)
-            ? AiOrchestrationRunCodes.MaxNodesExceeded
-            : AiOrchestrationRunCodes.TokenBudgetExceeded;
+    private static string BudgetCode(AiCanvasState canvas, AiWorkflowRunRequest request,
+        TimeProvider clock, DateTimeOffset startedAt)
+    {
+        if (canvas.UsedNodes >= Math.Max(1, request.BudgetNodes))
+        {
+            return AiOrchestrationRunCodes.MaxNodesExceeded;
+        }
+
+        if (request.BudgetTokens > 0 && canvas.InputTokens + canvas.OutputTokens >= request.BudgetTokens)
+        {
+            return AiOrchestrationRunCodes.TokenBudgetExceeded;
+        }
+
+        return AiOrchestrationRunCodes.WallClockExceeded;
+    }
 
     private static string ExitResult(AiCanvasState passCanvas, IReadOnlyList<AiCompiledNode> exits)
     {
