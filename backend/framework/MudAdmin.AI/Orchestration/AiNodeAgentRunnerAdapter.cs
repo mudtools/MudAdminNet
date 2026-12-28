@@ -28,7 +28,9 @@ internal sealed class AiNodeAgentRunnerAdapter(
         var messages = await AiNodeChatMessages.ConvertAsync(request.Messages, currentUser.UserId ?? 0,
             attachmentLoader, ct).ConfigureAwait(false);
         var runBudget = BeginRunBudget(request.Call, request.MaxTurns);
-        var toolset = await toolsetBuilder.BuildAsync(request.Call, request.Tools, request.AllowWriteTools,
+        var toolset = await toolsetBuilder.BuildForAgentAsync(request.Call,
+            new AiNodeAgentToolsetSpec(request.ToolMode, request.Tools.Select(static tool => tool.Name).ToArray(),
+                request.McpServerIds, request.SubAgentIds, request.AllowWriteTools),
             runBudget, ct).ConfigureAwait(false);
         var result = await turnRunner.InvokeAsync(model, toolset.Tools, request.SystemInstruction, messages,
             request.Parameters, AiNodeStructuredOutputs.ToResponseFormat(request.StructuredOutput),
@@ -47,7 +49,9 @@ internal sealed class AiNodeAgentRunnerAdapter(
         var messages = await AiNodeChatMessages.ConvertAsync(request.Messages, currentUser.UserId ?? 0,
             attachmentLoader, ct).ConfigureAwait(false);
         var runBudget = BeginRunBudget(request.Call, request.MaxTurns);
-        var toolset = await toolsetBuilder.BuildAsync(request.Call, request.Tools, request.AllowWriteTools,
+        var toolset = await toolsetBuilder.BuildForAgentAsync(request.Call,
+            new AiNodeAgentToolsetSpec(request.ToolMode, request.Tools.Select(static tool => tool.Name).ToArray(),
+                request.McpServerIds, request.SubAgentIds, request.AllowWriteTools),
             runBudget, ct).ConfigureAwait(false);
         var session = await turnRunner.OpenStreamAsync(model, toolset.Tools, request.SystemInstruction, messages,
             request.Parameters, AiNodeStructuredOutputs.ToResponseFormat(request.StructuredOutput), ct)

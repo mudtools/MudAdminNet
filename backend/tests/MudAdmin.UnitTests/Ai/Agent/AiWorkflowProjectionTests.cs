@@ -10,6 +10,10 @@ namespace MudAdmin.UnitTests.Ai.Agent;
 public sealed class AiWorkflowProjectionTests
 {
     private static readonly AiAgentPromptSnapshot Prompt = new("system.assistant", 2, "你是知识助手");
+    private static readonly string[] ExpectedRetrieveNodeIds = ["begin", "retrieve", "agent", "message"];
+    private static readonly string[] ExpectedBasicNodeIds = ["begin", "agent", "message"];
+    private static readonly string[] ExpectedRetrieveNodeTypes =
+        [AiNodeTypes.Begin, AiNodeTypes.Retrieval, AiNodeTypes.Agent, AiNodeTypes.Message];
 
     [Fact]
     public void 含知识召回应生成开始_检索_智能体_消息四节点顺序链()
@@ -25,10 +29,9 @@ public sealed class AiWorkflowProjectionTests
 
         var result = AiWorkflowProjector.Project(Prompt, config, [700], [88], [66], promptVersionStale: true);
 
-        Assert.Equal(new[] { "begin", "retrieve", "agent", "message" },
+        Assert.Equal(ExpectedRetrieveNodeIds,
             result.Workflow.Nodes.Select(static node => node.NodeId).ToArray());
-        Assert.Equal(
-            new[] { AiNodeTypes.Begin, AiNodeTypes.Retrieval, AiNodeTypes.Agent, AiNodeTypes.Message },
+        Assert.Equal(ExpectedRetrieveNodeTypes,
             result.Workflow.Nodes.Select(static node => node.Type).ToArray());
         Assert.Equal(3, result.Workflow.Edges.Count);
         Assert.All(result.Workflow.Edges, static edge => Assert.Equal(AiEdgeKinds.Sequential, edge.Kind));
@@ -37,19 +40,19 @@ public sealed class AiWorkflowProjectionTests
         Assert.Equal(4, retrievalParams.GetProperty("topK").GetInt32());
         Assert.Equal(0.5, retrievalParams.GetProperty("threshold").GetDouble());
         Assert.Equal("rerank-1", retrievalParams.GetProperty("rerankModelKey").GetString());
-        Assert.Equal(new[] { "700" },
-            retrievalParams.GetProperty("knowledgeIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
+        Assert.Equal("700",
+            retrievalParams.GetProperty("knowledgeIds").EnumerateArray().Single().GetString());
 
         var agentParams = Assert.IsType<JsonElement>(result.Workflow.Nodes[2].Params);
         Assert.Equal("chat-main", agentParams.GetProperty("modelKey").GetString());
         Assert.Equal(Prompt.Content, agentParams.GetProperty("systemInstruction").GetString());
         Assert.Equal("whitelist", agentParams.GetProperty("toolMode").GetString());
-        Assert.Equal(new[] { "search" },
-            agentParams.GetProperty("toolNames").EnumerateArray().Select(static v => v.GetString()).ToArray());
-        Assert.Equal(new[] { "9001" },
-            agentParams.GetProperty("mcpServerIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
-        Assert.Equal(new[] { "88" },
-            agentParams.GetProperty("subAgentIds").EnumerateArray().Select(static v => v.GetString()).ToArray());
+        Assert.Equal("search",
+            agentParams.GetProperty("toolNames").EnumerateArray().Single().GetString());
+        Assert.Equal("9001",
+            agentParams.GetProperty("mcpServerIds").EnumerateArray().Single().GetString());
+        Assert.Equal("88",
+            agentParams.GetProperty("subAgentIds").EnumerateArray().Single().GetString());
         Assert.Equal(0.3, agentParams.GetProperty("temperature").GetDouble());
         Assert.Equal(2048, agentParams.GetProperty("maxOutputTokens").GetInt32());
         Assert.Equal("medium", agentParams.GetProperty("reasoningEffort").GetString());
@@ -77,7 +80,7 @@ public sealed class AiWorkflowProjectionTests
 
         var result = AiWorkflowProjector.Project(Prompt, config, [700], [], [], promptVersionStale: false);
 
-        Assert.Equal(new[] { "begin", "agent", "message" },
+        Assert.Equal(ExpectedBasicNodeIds,
             result.Workflow.Nodes.Select(static node => node.NodeId).ToArray());
         Assert.Equal(2, result.Workflow.Edges.Count);
         Assert.DoesNotContain(result.Warnings, static item => item.Field.StartsWith("knowledge.", StringComparison.Ordinal));
