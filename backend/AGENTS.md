@@ -223,7 +223,7 @@ Kestrel 上传上限取 `Oss.MaxFileSize`、`DocumentLibrary.MaxUploadBytes`、`
 ### 10.4 AI 与知识库
 
 - AI 用例层不得把可选端口声明为可空或保留缺失分支；Null 实现就位且必须失败的场景抛业务异常（`AiAssetOptionalPortNullArchitectureTests`）。
-- 编排类显式构造依赖受限（`Turns` 依赖 ≤ 10、`Chat` ≤ 4、无默认值/可空）；Chat/Tools 生产代码禁服务定位；写命令与关键调用单一实现点；MAF 类型只在执行器与工厂；旧入口类名清除；技能工具描述符显式要求授权；技能资源读取不落盘（`AiChatArchitectureTests`）。
+- 编排类显式构造依赖受限（`Turns` 依赖 ≤ 11、`Chat` ≤ 4、无默认值/可空）；Chat/Tools 生产代码禁服务定位；写命令与关键调用单一实现点；MAF 类型只在执行器与工厂；旧入口类名清除；技能工具描述符显式要求授权；技能资源读取不落盘（`AiChatArchitectureTests`）。
 - 旧多智能体与专家路由符号不得回流（`AiOrchestrationArchitectureTests`）。
 - 知识库聚合实体为 `AiKnowledgeBase`（表名 `ai_knowledge` 不变）；索引/向量任务只在执行端（JobWorker/AiWorker/Worker）运行；Web 宿主在 `ManageOnly=false` 时才注册 IndexDispatcher，并镜像 AI 调度器。
 - 文档处理与解析适配在 `MudAdmin.Documents`；JobWorker 只经 `AddMudAdminAiKnowledgeDocumentReaders()` 读取知识库文档引用，不引入完整 Documents 适配器。

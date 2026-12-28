@@ -103,7 +103,7 @@ public static class TelemetryNames
 
 **理由**：
 
-- `MudAdmin.AI` 的 `AiTurnEngine` / `AiMemoryAugmenter` 受 `AiChatArchitectureTests` 构造依赖预算限制（Turns ≤ 10、Chat ≤ 4），新增指标不能通过构造函数注入，静态门面无此风险，也与 `AiToolMetrics` 现有模式一致。
+- `MudAdmin.AI` 的 `AiTurnEngine` / `AiMemoryAugmenter` 受 `AiChatArchitectureTests` 构造依赖预算限制（Turns ≤ 11、Chat ≤ 4），新增指标不能通过构造函数注入，静态门面无此风险，也与 `AiToolMetrics` 现有模式一致。
 - 契约层已被 `MudAdmin.AI`、模块与测试引用，指标定义与调用方解耦且零外部依赖，不违反模块边界。
 
 **指标命名与标签纪律**：

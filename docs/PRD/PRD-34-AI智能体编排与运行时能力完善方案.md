@@ -748,7 +748,7 @@ S3b 在 S1 执行器之上落地 Loop/Parallel 子图宏与 Switch/Categorize/Sc
 
 **S4-1 事件收录判据**：新增 `sys_ai_execution_event` 与 `IExecutionEventStore`，事件类型闭合为 run_started/node_started/node_finished/run_finished/tool_called/approval_pending/checkpoint_restored/error，正文按事件类型选择是否脱敏（工具入参/出参与模型输出进事件前过 `IAiContentMaskPort`），runId+seq 唯一且 append 幂等，运行恢复时按检查点已消费 seq 去重。收录判据用例由 `AiExecutionEventRecordingTests` 承载（含乱序/重复 append、超长截断、敏感字段掩码、终态后不再收录）。
 
-**S4-2 Replay/fork/diff**：冻结与注入在节点端口边界实现——`AiReplayPorts` 包装模型/Agent/工具三端口，DSL 中 Tool 节点以 NodeId 匹配 `node_finished` 正文作为冻结结果；`offlineTools=true` 未命中时返回稳定占位 `AiReplayPorts.FrozenToolSkipContent`，使「只冻结模型、真实执行工具」可回归。fork 复用同一执行器并以新 runKey 起新运行，历史事件不被改写；diff 输出逐节点 ContentChanged/RouteChanged 报告，不判定通过与否（通过率由评测批跑的 judge 给出）。
+**S4-2 Replay/fork/diff**：冻结与注入在节点端口边界实现——`AiReplayPorts` 包装模型/Agent/工具三端口，DSL 中 Tool 节点以 NodeId 匹配 `node_finished` 正文作为冻结结果；`offlineTools=true` 未命中时返回稳定占位 `AiReplayPorts.FrozenToolSkipContent`，使「只冻结模型、真实执行工具」可回归。fork 复用同一执行器并以新 runKey 起新运行，历史事件不被改写；diff 输出逐节点 ContentChanged/RouteChanged 报告，不判定通过与否（通过率由评测批跑的 judge 给出）。*勘误（PRD-37 后）：`offlineTools` 与 `AiReplayPorts.FrozenToolSkipContent` 已随冻结工具路径一并删除（05-AI FR-15.6），本小节描述的是重构前机制，现行为 `live`/`recorded` 两种策略的录制回放。*
 
 **S4-3 评测集与 LLM-as-judge**：三表 `sys_ai_eval_set`/`sys_ai_eval_case`/`sys_ai_eval_run`（运行状态 Pending/Running/Succeeded/Failed，开跑 CAS 只成功一次、终态不可逆）；`AiEvalService` 提供轨迹转用例（query + 初始变量 + 终端输出作期望，`sourceRunId` 溯源）、按策略批跑（judge 模型仅读、单条失败记 0 分收敛、基础设施异常收口 Failed）、报告持久化与解析。批跑并发与总闸受 `Ai:Replay`（Enabled、MaxEvalParallel 1~16，启动期 ValidateOnStart）约束。
 
