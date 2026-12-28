@@ -1076,7 +1076,18 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> AiOrchestrationTypeBudgets = new(StringComparer.Ordinal)
     {
-        ["AiWorkflowRunner"] = 1483,
+        ["AiWorkflowRunSession"] = 389,
+        ["AiMacroSubgraph"] = 213,
+        ["AiNodeAttemptExecutor"] = 192,
+        ["AiWorkflowRunSupport"] = 190,
+        ["AiMacroRuntime"] = 136,
+        ["ParallelMacroExecutor"] = 121,
+        ["AiWorkflowRunner"] = 102,
+        ["LoopMacroExecutor"] = 80,
+        ["AiMacroExecutorBase"] = 60,
+        ["BranchExecution"] = 47,
+        ["AiBranchRouter"] = 31,
+        ["IAiMacroExecutor"] = 30,
         ["AiWorkflowCompiler"] = 156,
         ["TopologyRule"] = 158,
         ["ScopeRule"] = 126,
@@ -1173,8 +1184,6 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> AiOrchestrationMethodLengthWhitelist = new(StringComparer.Ordinal)
     {
-        ["Runtime/AiWorkflowRunner.cs#ExecuteAsync"] = 371,
-        ["Runtime/AiWorkflowRunner.Macros.cs#RunSubgraphPassAsync"] = 136,
         ["Persistence/AiOrchestrationEntityMappings.cs#Configure"] = 172,
     };
 
