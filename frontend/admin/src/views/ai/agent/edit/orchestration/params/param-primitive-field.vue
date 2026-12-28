@@ -37,11 +37,15 @@ const stringValue = computed(() =>
 const numericValue = computed(() =>
   typeof value.value === 'number' ? value.value : undefined,
 );
-const selectValue = computed(() =>
-  typeof value.value === 'string' || typeof value.value === 'number'
-    ? value.value
-    : undefined,
-);
+const enumValue = computed(() => {
+  if (typeof value.value === 'string' || typeof value.value === 'number') {
+    return value.value;
+  }
+  const fallback = props.meta.defaultValue;
+  return typeof fallback === 'string' || typeof fallback === 'number'
+    ? fallback
+    : undefined;
+});
 
 const isCode = computed(() => props.meta.widget === 'code-textarea');
 const isRadio = computed(
@@ -136,13 +140,13 @@ function commitArrayJson() {
   <div>
     <RadioGroup
       v-if="isRadio"
-      :value="value"
+      :value="enumValue"
       :options="meta.enumOptions"
       @update:value="emit('update:modelValue', $event)"
     />
     <FormSelect
       v-else-if="meta.kind === 'string' && meta.enumOptions.length > 0"
-      :value="selectValue"
+      :value="enumValue"
       allow-clear
       show-search
       option-filter-prop="label"

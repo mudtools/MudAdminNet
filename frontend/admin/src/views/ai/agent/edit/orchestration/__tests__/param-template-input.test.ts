@@ -49,6 +49,7 @@ describe('param-template-input 光标插入', () => {
       .vm.$emit('update:value', '{{sys.query}}');
     const emitted = wrapper.emitted('update:modelValue');
     expect(emitted?.at(-1)).toEqual(['hello {{sys.query}}']);
+    expect(wrapper.findComponent(Select).props('value')).toBeNull();
     await wrapper.setProps({ params: { template: 'hello {{sys.query}}' } });
     await nextTick();
     expect(textarea.selectionStart).toBe('hello {{sys.query}}'.length);

@@ -7,7 +7,7 @@ import type {
 
 import type { WorkflowParamMeta } from '../../../composables/workflow-param-schema';
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { Input, Select } from 'antdv-next';
@@ -34,6 +34,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const picked = ref<null | string>(null);
 
 interface AssignmentItem {
   name: string;
@@ -127,6 +128,15 @@ function addRow() {
   }
   commit([...rows.value, { name: '', type: 'string', valueTemplate: '' }]);
 }
+
+function insertVariable(index: number, value: unknown) {
+  if (typeof value !== 'string' || !value) {
+    return;
+  }
+  const current = rows.value[index]?.valueTemplate ?? '';
+  patchRow(index, { valueTemplate: `${current}${value}` });
+  picked.value = null;
+}
 </script>
 
 <template>
@@ -147,6 +157,8 @@ function addRow() {
           :value="row.type"
           size="small"
           style="width: 110px"
+          show-search
+          option-filter-prop="label"
           :options="typeOptions"
           @update:value="patchRow(index, { type: String($event) })"
         />
@@ -161,16 +173,14 @@ function addRow() {
           @update:value="patchRow(index, { valueTemplate: String($event) })"
         />
         <Select
+          :value="picked"
           size="small"
           style="width: 110px"
+          show-search
+          option-filter-prop="label"
           :options="variableOptions"
           :placeholder="t('pages.ai.agent.paramInsertShort')"
-          @update:value="
-            (v: unknown) =>
-              patchRow(index, {
-                valueTemplate: `${row.valueTemplate}${String(v ?? '')}`,
-              })
-          "
+          @update:value="insertVariable(index, $event)"
         />
       </div>
     </div>

@@ -20,7 +20,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useAgentDraftContext();
-const { tools, loading, loadFailed, reload } = useToolOptions();
+const { tools, loading, loadFailed, optionsReady, reload } = useToolOptions();
 
 const multiple = computed(() => props.meta.kind === 'array');
 
@@ -32,6 +32,14 @@ const currentList = computed<string[]>(() => {
   return typeof raw === 'string' && raw ? [raw] : [];
 });
 
+const invalidValues = computed(() => {
+  if (!optionsReady.value || loadFailed.value) {
+    return [];
+  }
+  const known = new Set(tools.value.map((tool) => tool.name));
+  return currentList.value.filter((name) => !known.has(name));
+});
+
 const selectOptions = computed(() => {
   const items = tools.value.map((tool) => ({
     label:
@@ -39,14 +47,11 @@ const selectOptions = computed(() => {
       (tool.writesData ? ` · ${t('pages.ai.agent.paramToolWriteTag')}` : ''),
     value: tool.name,
   }));
-  const known = new Set(items.map((item) => item.value));
-  for (const name of currentList.value) {
-    if (!known.has(name)) {
-      items.push({
-        label: t('pages.ai.agent.paramToolUnavailable', { name }),
-        value: name,
-      });
-    }
+  for (const name of invalidValues.value) {
+    items.push({
+      label: t('pages.ai.agent.paramToolUnavailable', { name }),
+      value: name,
+    });
   }
   return items;
 });
@@ -57,6 +62,15 @@ function onUpdate(value: unknown) {
     return;
   }
   emit('update:modelValue', value ? String(value) : undefined);
+}
+
+function clearInvalid() {
+  const invalid = new Set(invalidValues.value);
+  const remaining = currentList.value.filter((name) => !invalid.has(name));
+  emit(
+    'update:modelValue',
+    multiple.value ? remaining : (remaining[0] ?? undefined),
+  );
 }
 </script>
 
@@ -84,14 +98,24 @@ function onUpdate(value: unknown) {
         {{ t('pages.ai.agent.paramRetry') }}
       </a-button>
     </div>
-    <div v-else class="text-muted-foreground mt-1 text-xs">
-      {{
-        t(
-          meta.widget === 'tool-select' && !multiple
-            ? 'pages.ai.agent.paramToolSingleHint'
-            : 'pages.ai.agent.toolWhitelistHint',
-        )
-      }}
+    <div v-else class="mt-1 flex items-center justify-between gap-2 text-xs">
+      <span class="text-muted-foreground">
+        {{
+          t(
+            meta.widget === 'tool-select' && !multiple
+              ? 'pages.ai.agent.paramToolSingleHint'
+              : 'pages.ai.agent.toolWhitelistHint',
+          )
+        }}
+      </span>
+      <a-button
+        v-if="invalidValues.length > 0"
+        size="small"
+        type="link"
+        @click="clearInvalid"
+      >
+        {{ t('pages.ai.agent.paramClearInvalid') }}
+      </a-button>
     </div>
   </div>
 </template>

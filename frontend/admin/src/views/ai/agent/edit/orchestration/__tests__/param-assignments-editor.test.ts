@@ -105,4 +105,33 @@ describe('param-assignments-editor', () => {
       addedPayload.every((item) => typeof item === 'object' && item !== null),
     ).toBe(true);
   });
+
+  it('变量插入后清空下拉选中态，可连续插入同一变量', async () => {
+    const wrapper = mount(ParamAssignmentsEditor, {
+      props: {
+        meta,
+        params: {
+          assignments: [
+            { name: 'result', type: 'string', valueTemplate: 'a:' },
+          ],
+        },
+      },
+      global: { stubs: { Input: true, Select: true } },
+    });
+    const insertSelect = wrapper.findAllComponents(Select)[1];
+    expect(insertSelect?.props('value')).toBeNull();
+    await insertSelect?.vm.$emit('update:value', '{{item}}');
+    let payload = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as Array<
+      Record<string, unknown>
+    >;
+    expect(payload[0]?.valueTemplate).toBe('a:{{item}}');
+    await wrapper.setProps({ params: { assignments: payload } });
+    await wrapper
+      .findAllComponents(Select)[1]
+      ?.vm.$emit('update:value', '{{item}}');
+    payload = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as Array<
+      Record<string, unknown>
+    >;
+    expect(payload[0]?.valueTemplate).toBe('a:{{item}}{{item}}');
+  });
 });

@@ -37,7 +37,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const textareaRef = ref<HTMLTextAreaElement>();
-const picked = ref<string>();
+const picked = ref<null | string>(null);
 
 const text = computed(() => {
   const raw = props.params[props.meta.key];
@@ -77,7 +77,7 @@ function insertVariable(insert: string) {
     el?.selectionEnd,
   );
   emit('update:modelValue', result.value);
-  picked.value = undefined;
+  picked.value = null;
   void nextTick(() => {
     if (el) {
       el.focus();

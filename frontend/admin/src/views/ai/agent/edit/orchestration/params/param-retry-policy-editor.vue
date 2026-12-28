@@ -88,6 +88,11 @@ function updateField(field: string, value: unknown) {
   }
   emit('update:modelValue', next);
 }
+
+function updateRetryOn(value: unknown) {
+  const list = Array.isArray(value) ? value : [];
+  updateField('retryOn', list.length > 0 ? list : undefined);
+}
 </script>
 
 <template>
@@ -124,10 +129,12 @@ function updateField(field: string, value: unknown) {
         <FormSelect
           style="width: 100%"
           mode="multiple"
+          show-search
+          option-filter-prop="label"
           :options="retryOnOptions"
           :value="Array.isArray(current.retryOn) ? current.retryOn : []"
           allow-clear
-          @update:value="updateField('retryOn', $event ?? [])"
+          @update:value="updateRetryOn"
         />
       </div>
     </template>

@@ -3,7 +3,7 @@ import type { WorkflowParamMeta } from '../../../composables/workflow-param-sche
 
 import { mount } from '@vue/test-utils';
 
-import { Collapse, Select, Switch } from 'antdv-next';
+import { Collapse, RadioGroup, Select, Switch } from 'antdv-next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AGENT_DRAFT_CONTEXT_KEY } from '../../../composables/agent-draft-context';
@@ -196,6 +196,77 @@ describe('ParamFieldRenderer 与 WorkflowParamForm', () => {
     expect(await api.focusParam('notExistent')).toBe(false);
     wrapper.unmount();
     scrollSpy.mockRestore();
+  });
+
+  it('单选枚举未写入参数时展示 Schema 默认值，避免 toolMode 等缺省项显示空白', () => {
+    const meta = readWorkflowParamMetas({
+      properties: {
+        toolMode: {
+          type: 'string',
+          enum: ['whitelist', 'all'],
+          default: 'whitelist',
+          'x-ui': {
+            widget: 'radio-group',
+            group: 'basic',
+            enumLabels: { whitelist: '指定工具', all: '自动挂载全部可用工具' },
+          },
+        },
+      },
+    })[0];
+    expect(meta).toBeTruthy();
+    const wrapper = mount(ParamPrimitiveField, {
+      props: { meta: meta as WorkflowParamMeta, params: {} },
+      global: {
+        provide: { [AGENT_DRAFT_CONTEXT_KEY as symbol]: context },
+      },
+    });
+    const radio = wrapper.findComponent(RadioGroup);
+    expect(radio.props('value')).toBe('whitelist');
+    expect(radio.props('options')).toEqual([
+      { label: '指定工具', value: 'whitelist' },
+      { label: '自动挂载全部可用工具', value: 'all' },
+    ]);
+  });
+
+  it('清空 retryOn 时移除该键并回退默认重试范围', async () => {
+    const retryMeta = readWorkflowParamMetas({
+      properties: {
+        retryPolicy: {
+          type: 'object',
+          'x-ui': { widget: 'retry-policy', group: 'retry' },
+          properties: {
+            maxAttempts: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 5,
+              title: '最大尝试次数',
+            },
+            retryOn: {
+              type: 'array',
+              title: '重试触发错误码',
+              items: { type: 'string', enum: ['NODE_TIMEOUT', 'NODE_FAILED'] },
+            },
+          },
+        },
+      },
+    })[0];
+    const wrapper = mount(ParamRetryPolicyEditor, {
+      props: {
+        meta: retryMeta as WorkflowParamMeta,
+        params: { retryPolicy: { maxAttempts: 2, retryOn: ['NODE_FAILED'] } },
+      },
+      global: {
+        provide: { [AGENT_DRAFT_CONTEXT_KEY as symbol]: context },
+      },
+    });
+    const retrySelect = wrapper
+      .findAllComponents(Select)
+      .find((item) => item.props('mode') === 'multiple');
+    expect(retrySelect).toBeTruthy();
+    await retrySelect?.vm.$emit('update:value', []);
+
+    const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+    expect(emitted).toEqual({ maxAttempts: 2 });
   });
 });
 
