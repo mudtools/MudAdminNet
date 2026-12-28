@@ -1541,6 +1541,13 @@
         "200"
       ]
     },
+    "GET /ai/tool/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/usage/overview": {
       "parameters": [
         "query:days",
@@ -8193,7 +8200,9 @@
       "parseProfile": "string",
       "requestedParseProfile": "string",
       "degradedReasons": "string?",
+      "lastRunId": "string?",
       "attachIndexEnabled": "boolean",
+      "manualBoundariesJson": "string?",
       "indexStage": "union(integer|string)",
       "indexProgress": "union(integer|string)",
       "cancelRequested": "boolean",
@@ -8329,6 +8338,7 @@
       "ocrAverageConfidence": "union(number|string)?",
       "lowConfidenceLines": "union(integer|string)",
       "degradedReasons": "string?",
+      "lastRunId": "string?",
       "lastError": "string?",
       "chunkCount": "union(integer|string)",
       "indexedAt": "any",
@@ -8617,6 +8627,7 @@
       "canRead": "boolean",
       "canEditDocuments": "boolean",
       "canManage": "boolean",
+      "chunkingPreset": "string?",
       "activePipelineVersionId": "any",
       "activePipelineName": "string?",
       "activePipelineKind": "string",
@@ -9127,6 +9138,17 @@
     "AiToolListResult": {
       "items": "array<$ref:AiToolItem>",
       "roles": "array<$ref:AiToolRoleOption>"
+    },
+    "AiToolOptionItem": {
+      "name": "string",
+      "displayName": "string",
+      "description": "string",
+      "source": "string",
+      "requiresGrant": "boolean",
+      "writesData": "boolean"
+    },
+    "AiToolOptionListResult": {
+      "items": "array<$ref:AiToolOptionItem>"
     },
     "AiToolRoleOption": {
       "id": "any",
@@ -11331,6 +11353,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiToolListResult|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiToolOptionListResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiToolOptionListResult|null)",
       "errorCode": "string?"
     },
     "ROfAiTurnFeedback": {

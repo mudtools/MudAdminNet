@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -73,6 +74,21 @@ internal static class RetrievalToolSupport
     public static AIFunction CreateFunction(FunctionMethods methods, string methodName, string toolName,
         string description)
         => AIFunctionFactory.Create(typeof(FunctionMethods).GetMethod(methodName)!, methods, toolName, description);
+
+    /// <summary>
+    /// 按载体实例的公开方法创建工具函数：<c>AIFunctionFactory.Create(Delegate)</c> 读取 lambda 生成签名
+    /// （不携带委托声明的默认值），入参名与默认值以载体方法的 MethodInfo 为准。
+    /// </summary>
+    public static AIFunction CreateFromCarrier<TCarrier>(TCarrier carrier, string methodName, string toolName,
+        string description)
+        where TCarrier : class
+        => AIFunctionFactory.Create(
+            typeof(TCarrier).GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance)!, carrier, toolName,
+            description);
+
+    /// <summary>占位工具函数：只承载描述符，调用返回空串，不产生副作用。</summary>
+    public static AIFunction Placeholder(string toolName, string description)
+        => AIFunctionFactory.Create((Func<Task<string>>)(() => Task.FromResult(string.Empty)), toolName, description);
 
     internal sealed class FunctionMethods(
         SearchKnowledgeToolDelegate searchKnowledge,

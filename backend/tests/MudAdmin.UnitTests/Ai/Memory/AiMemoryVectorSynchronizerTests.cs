@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Memory;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
@@ -26,6 +27,7 @@ public sealed class AiMemoryVectorSynchronizerTests
         backend.EnsureCollectionAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         services.AddScoped(_ => backend);
+        services.AddSingleton<IScopedPortResolver, ServiceScopePortResolver>();
         services.AddSingleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>();
         var provider = services.BuildServiceProvider();
         return (provider, backend);

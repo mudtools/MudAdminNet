@@ -338,7 +338,7 @@ public class AiCheckpointForkServiceTests
                 NullLogger<AiWorkflowRunLifecycle>.Instance);
             return new AiCheckpointForkService(RunStore, CheckpointStore, EventStore, _compiler,
                 new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
-                    AiNodeHandlerSet.CreateDefault(), TimeProvider.System),
+                    AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance),
                 CurrentUser, Contexts, options,
                 Options.Create(new AiReplayOptions { PayloadMaxBytes = 65536 }),
                 NullLogger<AiCheckpointForkService>.Instance, lifecycle);

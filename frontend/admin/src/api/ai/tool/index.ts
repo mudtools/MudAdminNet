@@ -1,12 +1,18 @@
 import type { ID } from '@/api/common';
 
-import type { AiToolListResult } from './model';
+import type { AiToolListResult, AiToolOptionListResult } from './model';
 
 import { runtime } from '@/runtime';
 
 enum Api {
   grant = '/ai/tool/grant',
   list = '/ai/tool/list',
+  options = '/ai/tool/options',
+}
+
+/** 编排可选普通工具候选（按当前用户可见性与角色授权过滤） */
+export function getAiToolOptions() {
+  return runtime.http.get<AiToolOptionListResult>(Api.options);
 }
 
 /** 工具清单 + 可授权角色 */

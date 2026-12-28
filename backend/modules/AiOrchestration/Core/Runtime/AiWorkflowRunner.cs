@@ -1,3 +1,6 @@
+using System.Text.Json;
+
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -39,20 +42,23 @@ public sealed class AiWorkflowRunner : IAiBranchRunner
     private readonly Dictionary<string, IAiNodeHandler> _handlers;
     private readonly AiNodeAttemptExecutor _attempts;
     private readonly Dictionary<string, IAiMacroExecutor> _macros;
+    private readonly ILogger<AiNodeExecutionContext> _logger;
 
     /// <summary>创建调度器：处理器按节点类型建立索引，重复注册直接失败。</summary>
     public AiWorkflowRunner(IOptions<AiOrchestrationOptions> options, IEnumerable<IAiNodeHandler> handlers,
-        TimeProvider clock)
+        TimeProvider clock, ILogger<AiNodeExecutionContext> logger)
     {
         _options = (options ?? throw new ArgumentNullException(nameof(options))).Value;
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _handlers = BuildHandlerMap(handlers);
-        _attempts = new AiNodeAttemptExecutor(_options, _clock);
+        _logger = logger;
+        _attempts = new AiNodeAttemptExecutor(_options, _clock, logger);
         _macros = new IAiMacroExecutor[]
         {
             new LoopMacroExecutor(_options),
             new ParallelMacroExecutor(_options),
         }.ToDictionary(static executor => executor.NodeType, StringComparer.Ordinal);
+        _logger = logger;
     }
 
     /// <summary>

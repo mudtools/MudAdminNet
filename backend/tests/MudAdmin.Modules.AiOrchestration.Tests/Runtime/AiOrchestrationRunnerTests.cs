@@ -470,7 +470,7 @@ public class AiOrchestrationRunnerTests
             LeaseSeconds = 30,
         };
         var inner = new AiWorkflowRunner(Options.Create(options), AiNodeHandlerSet.CreateDefault(),
-            clock);
+            clock, NullLogger<AiNodeExecutionContext>.Instance);
         var lifecycle = new AiWorkflowRunLifecycle(runs, ids, clock, Options.Create(options),
             new AiWorkflowRunRecorderFactory(checkpoints, runs, events, clock, NullLoggerFactory.Instance,
                 Options.Create(options)),

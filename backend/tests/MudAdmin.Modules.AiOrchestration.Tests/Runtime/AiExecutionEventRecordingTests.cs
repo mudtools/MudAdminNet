@@ -126,7 +126,7 @@ public class AiExecutionEventRecordingTests
         var runner = new AiWorkflowRunner(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
             AiNodeHandlerSet.CreateDefault(),
-            TimeProvider.System);
+            TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
 
         var request = new AiWorkflowRunRequest(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",
             "hi", null, [], new AiAgentKnowledgeConfig(), 100, BudgetTokens: 0);

@@ -22,7 +22,7 @@ if ([string]::IsNullOrWhiteSpace($frontendRoot)) {
     $frontendRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
 }
 if ([string]::IsNullOrWhiteSpace($OutputZip)) {
-    $OutputZip = Join-Path $frontendRoot 'demo-site.zip'
+    $OutputZip = Join-Path $frontendRoot 'site-archive.zip'
 }
 $viteCli = @(
     (Join-Path $frontendRoot 'node_modules/vite/bin/vite.js')

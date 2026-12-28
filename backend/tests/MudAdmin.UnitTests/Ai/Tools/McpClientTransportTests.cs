@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Domain.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;
@@ -27,7 +28,7 @@ public sealed class McpClientTransportTests
         {
             Mcp = new AiMcpOptions { Stdio = stdio ?? new AiMcpStdioOptions() }
         });
-        return new McpClientToolSource(Substitute.For<IServiceScopeFactory>(),
+        return new McpClientToolSource(Substitute.For<IScopedPortResolver>(),
             Substitute.For<IOutboundHttpClient>(), NullLoggerFactory.Instance, monitor);
     }
 

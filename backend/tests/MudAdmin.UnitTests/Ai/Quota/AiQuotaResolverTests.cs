@@ -4,8 +4,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
-using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
+using MudAdmin.AI.Runtime;
+using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.System;
 
 using NSubstitute;
@@ -279,16 +280,13 @@ public sealed class AiQuotaResolverTests
     private static AiQuotaResolver BuildResolver(IAiQuotaStore store, AiModelDescriptor? model = null,
         IReadOnlyList<long>? deptChain = null, ISystemDirectory? directory = null)
     {
-        var provider = Substitute.For<IServiceProvider>();
-        provider.GetService(typeof(IAiQuotaStore)).Returns(store);
         var resolvedDirectory = directory ?? Substitute.For<ISystemDirectory>();
         resolvedDirectory.GetDeptChainAsync(Arg.Any<long>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(deptChain ?? (IReadOnlyList<long>)[]));
-        provider.GetService(typeof(ISystemDirectory)).Returns(resolvedDirectory);
-        var scope = Substitute.For<IServiceScope>();
-        scope.ServiceProvider.Returns(provider);
-        var scopeFactory = Substitute.For<IServiceScopeFactory>();
-        scopeFactory.CreateScope().Returns(scope);
+        var services = new ServiceCollection();
+        services.AddSingleton(store);
+        services.AddSingleton(resolvedDirectory);
+        var root = services.BuildServiceProvider();
 
         var registry = Substitute.For<IAiModelRegistry>();
         registry.FindAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -296,6 +294,8 @@ public sealed class AiQuotaResolverTests
 
         var bus = Substitute.For<IPubSubBus>();
 
-        return new AiQuotaResolver(scopeFactory, registry, bus, NullLogger<AiQuotaResolver>.Instance);
+        return new AiQuotaResolver(
+            new ServiceScopePortResolver(root.GetRequiredService<IServiceScopeFactory>()),
+            registry, bus, NullLogger<AiQuotaResolver>.Instance);
     }
 }

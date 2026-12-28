@@ -69,7 +69,10 @@ public sealed class AgentNodeHandler : IAiNodeHandler
         }
 
         var agentRequest = new AiNodeAgentRequest(context.Call, modelKey,
-            systemInstruction, chat, tools, AiNodeModelParameters.Read(node), maxTurns, allowWriteTools);
+            systemInstruction, chat, tools, AiNodeModelParameters.Read(node), maxTurns, allowWriteTools,
+            ToolMode: AiNodeToolModes.Normalize(node.StringParam("toolMode")),
+            SubAgentIds: AiNodeParams.LongArrayParam(node, "subAgentIds"),
+            McpServerIds: AiNodeParams.LongArrayParam(node, "mcpServerIds"));
 
         try
         {

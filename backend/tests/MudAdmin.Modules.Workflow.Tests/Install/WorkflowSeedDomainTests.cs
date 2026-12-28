@@ -6,8 +6,8 @@ namespace MudAdmin.Modules.Workflow.Tests;
 /// <summary>工作流种子域归属：个人作业树归业务域，未适配页面不发布到移动端。</summary>
 public sealed class WorkflowSeedDomainTests
 {
-    private const long WorkflowDirId = 1761400000000011616L;
-    private const long TaskDirId = 1761400000000011618L;
+    private const long WorkflowDirId = 1761400000000022116L;
+    private const long TaskDirId = 1761400000000022118L;
 
     private static ModuleSeedData Seeds() => new WorkflowInstallSeedContributor().GetSeedData();
 
@@ -22,7 +22,7 @@ public sealed class WorkflowSeedDomainTests
 
         var myDocument = Assert.Single(
             menus,
-            menu => menu.Id == 1761400000000011629L
+            menu => menu.Id == 1761400000000022129L
         );
         Assert.False(myDocument.Mobile);
 

@@ -22,7 +22,7 @@ internal static class AiCompileRuleSupport
 
     /// <summary>表达式/模板保留根（系统内置上下文，无需声明）。</summary>
     public static readonly HashSet<string> ReservedRoots =
-        new(StringComparer.Ordinal) { "sys", "env", "item", "index", "now" };
+        new(StringComparer.Ordinal) { "sys", "item", "index", "now" };
 
     /// <summary>子图宏类型：自身是普通拓扑节点，子节点经 parentId 折叠到宏作用域。</summary>
     public static readonly HashSet<string> MacroTypes =

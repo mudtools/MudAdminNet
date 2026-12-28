@@ -47,27 +47,30 @@ internal static partial class WorkflowDemoSeed
     /// <summary>演示数据统一归属部门（与示例流程一致）。</summary>
     private const long SeedCreateDept = 1761000000000000103L;
 
-    // 流程分类（SeedAsync 中的常驻分类）
+    /// <summary>演示数据主键基线：模块自有演示行统一落在演示专用段内，偏移沿用旧演示编码的相对值。</summary>
+    private const long DemoSeedIdBase = 1761900000000001000L;
 
-    /// <summary>假勤管理（请假流程分类，与源端手工导入的 demo_leave 一致）</summary>
-    internal const string LeaveCategoryId = "1762300000000000101";
+    // 流程分类（常驻安装种子中的分类行）
 
-    /// <summary>财务管理/报销</summary>
-    private const string ExpenseCategoryId = "1762300000000000111";
+    /// <summary>假勤管理（请假流程分类，对应常驻分类 17623…1001）</summary>
+    internal const string LeaveCategoryId = "1762300000000001001";
 
-    /// <summary>财务管理/采购</summary>
-    private const string PurchaseCategoryId = "1762300000000000112";
+    /// <summary>财务管理/报销（对应常驻分类 17623…1011）</summary>
+    private const string ExpenseCategoryId = "1762300000000001011";
+
+    /// <summary>财务管理/采购（对应常驻分类 17623…1012）</summary>
+    private const string PurchaseCategoryId = "1762300000000001012";
 
     // 演示流程定义
 
     /// <summary>请假示例流程</summary>
-    internal const long LeaveDefinitionId = 900001L;
+    internal const long LeaveDefinitionId = DemoSeedIdBase + 1L;
 
     /// <summary>费用报销示例流程</summary>
-    internal const long ExpenseDefinitionId = 900002L;
+    internal const long ExpenseDefinitionId = DemoSeedIdBase + 2L;
 
     /// <summary>采购申请示例流程</summary>
-    internal const long PurchaseDefinitionId = 900003L;
+    internal const long PurchaseDefinitionId = DemoSeedIdBase + 3L;
 
     internal const string LeaveFlowCode = "demo_leave";
     internal const string ExpenseFlowCode = "demo_expense";
@@ -76,22 +79,22 @@ internal static partial class WorkflowDemoSeed
     // 演示内置表单
 
     /// <summary>报销申请单（表头）</summary>
-    internal const long ExpenseFormId = 900801L;
+    internal const long ExpenseFormId = DemoSeedIdBase + 801L;
 
     /// <summary>报销申请单发布版本</summary>
-    internal const long ExpenseFormVersionId = 900811L;
+    internal const long ExpenseFormVersionId = DemoSeedIdBase + 811L;
 
     /// <summary>采购申请单（表头）</summary>
-    internal const long PurchaseFormId = 900802L;
+    internal const long PurchaseFormId = DemoSeedIdBase + 802L;
 
     /// <summary>采购申请单发布版本</summary>
-    internal const long PurchaseFormVersionId = 900812L;
+    internal const long PurchaseFormVersionId = DemoSeedIdBase + 812L;
 
-    /// <summary>表单分类：费用报销</summary>
-    internal const long ExpenseFormCategoryId = 1762300000000000200L;
+    /// <summary>表单分类：费用报销（演示行，随演示数据写入）</summary>
+    internal const long ExpenseFormCategoryId = DemoSeedIdBase + 200L;
 
-    /// <summary>表单分类：采购申请</summary>
-    internal const long PurchaseFormCategoryId = 1762300000000000201L;
+    /// <summary>表单分类：采购申请（演示行，随演示数据写入）</summary>
+    internal const long PurchaseFormCategoryId = DemoSeedIdBase + 201L;
 
     /// <summary>请假流程的业务表单路由（业务端隐藏静态路由，与前端 flowComponentsMap 同一字符串）。</summary>
     internal const string LeaveFormRoute = "/workflow/leave/start";
@@ -173,7 +176,7 @@ internal static partial class WorkflowDemoSeed
         await seed.InsertAsync([
             new ResourceGrant
             {
-                // 授权表主键非自增，必须显式取不冲突的演示段（900900 起，与流程/表单主键错开）
+                // 授权表主键非自增，必须显式取不冲突的演示段（基线 +900 起，与流程/表单主键错开）
                 Id = GrantId(definitionId),
                 ResourceType = WorkflowResourceAccess.DefinitionType,
                 ResourceId = definitionId,
@@ -188,8 +191,8 @@ internal static partial class WorkflowDemoSeed
         return new WorkflowDemoTouch(1, 0);
     }
 
-    /// <summary>演示授权行的固定主键：900900 起，按示例流程定义顺序递增。</summary>
-    private static long GrantId(long definitionId) => 900900L + definitionId - LeaveDefinitionId + 1;
+    /// <summary>演示授权行的固定主键：演示段基线 +900 起，按示例流程定义顺序递增。</summary>
+    private static long GrantId(long definitionId) => DemoSeedIdBase + 900L + definitionId - LeaveDefinitionId + 1;
 
     /// <summary>序列化演示 JSON（表单结构/数据、流程变量统一走同一入口，走统一 camelCase 口径）。</summary>
     private static string SerializeJson(object value) => JsonSerializer.Serialize(value, JsonDefaults.Web);

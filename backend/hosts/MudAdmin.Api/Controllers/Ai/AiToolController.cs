@@ -29,6 +29,14 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
     public async Task<R<AiToolListResult>> List(CancellationToken ct)
         => R.Ok(await mediator.Send(new GetAiToolListQuery(), ct));
 
+    /// <summary>编排节点可选普通工具候选（GET /ai/tool/options；复用 ai:agent:query 权限）</summary>
+    [HttpGet("options")]
+    [OperLog("AI 工具", BusinessType.Query, Action = "查询编排可选工具", Target = "AI 工具",
+        IsSaveResponseData = false)]
+    [RequirePermission("ai:agent:query")]
+    public async Task<R<AiToolOptionListResult>> Options(CancellationToken ct)
+        => R.Ok(await mediator.Send(new GetAiToolOptionsQuery(), ct));
+
     /// <summary>保存工具授权（PUT /ai/tool/grant；覆盖式，空角色 = 仅超管可见）</summary>
     [HttpPut("grant")]
     [OperLog("AI 工具", BusinessType.Update, Action = "保存工具授权", Target = "AI 工具")]

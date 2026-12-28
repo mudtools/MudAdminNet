@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -207,7 +208,7 @@ public class AiNodeRetryRunnerTests
         var observer = new RecordingObserver();
         var runner = new AiWorkflowRunner(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1, NodeTimeoutSeconds = 60 }),
-            AiNodeHandlerSet.CreateDefault(), clock);
+            AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance);
 
         var result = await runner.ExecuteAsync(workflow, Request(budgetWallClockSeconds: 10),
             CreatePorts(model: model), observer: observer);
@@ -259,7 +260,7 @@ public class AiNodeRetryRunnerTests
         {
             MaxConcurrentNodes = 1,
             NodeTimeoutSeconds = nodeTimeoutSeconds
-        }), AiNodeHandlerSet.CreateDefault(), clock);
+        }), AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance);
 
     private static Task<AiWorkflowRunResult> RunAsync(AiCompiledWorkflow workflow, AiNodePorts ports,
         IAiRunObserver? observer = null, CancellationToken ct = default)

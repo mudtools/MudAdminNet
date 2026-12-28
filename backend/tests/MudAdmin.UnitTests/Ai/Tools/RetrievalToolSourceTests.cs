@@ -609,13 +609,20 @@ public sealed class RetrievalToolSourceTests
         var masker = Substitute.For<IAiContentMasker>();
         masker.MaskAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(callInfo => Task.FromResult(callInfo.ArgAt<string>(0)));
+        IEnumerable<IKnowledgeRetriever> retrievers = retriever is null ? [] : [retriever];
+        IEnumerable<IAiKnowledgeDocumentReader> readers = reader is null ? [] : [reader];
+        IEnumerable<IAiKnowledgeGrepReader> grepReaders = grepReader is null ? [] : [grepReader];
+        IEnumerable<IAiKnowledgeClaimReader> claimReaders = claimReader is null ? [] : [claimReader];
         return new RetrievalToolSource(
-            retriever is null ? [] : [retriever],
-            reader is null ? [] : [reader],
-            grepReader is null ? [] : [grepReader],
-            [],
-            claimReader is null ? [] : [claimReader],
-            masker,
+        [
+            new SearchKnowledgeRetrievalTool(retrievers, claimReaders, masker, options,
+                NullLogger<SearchKnowledgeRetrievalTool>.Instance),
+            new ReadChunkRetrievalTool(readers, claimReaders, masker,
+                NullLogger<ReadChunkRetrievalTool>.Instance),
+            new ListDocumentsRetrievalTool(readers, masker),
+            new GrepChunksRetrievalTool(grepReaders, masker, options),
+            new SearchMetadataRetrievalTool([], masker)
+        ],
             options,
             NullLogger<RetrievalToolSource>.Instance);
     }

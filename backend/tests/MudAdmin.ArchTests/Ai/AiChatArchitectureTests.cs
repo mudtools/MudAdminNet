@@ -13,6 +13,27 @@ public sealed class AiChatArchitectureTests
 {
     private const string TurnsNamespace = "MudAdmin.AI.Chat.Turns";
 
+    /// <summary>Turns 编排类构造依赖红线（存量超限项登记在只减不增白名单，重构后必须移除）。</summary>
+    private const int TurnsMaxDependencies = 10;
+
+    /// <summary>引擎主流程方法有效行上限。</summary>
+    private const int EngineMainMethodMaxLines = 150;
+
+    /// <summary>
+    /// Turns 存量超依赖白名单（只减不增）：键为类型短名，值为登记时的构造参数数。
+    /// 类型降到红线内必须移除登记。
+    /// </summary>
+    private static readonly Dictionary<string, int> TurnsDependencyWhitelist = new(StringComparer.Ordinal)
+    {
+        ["AiTurnToolsetBuilder"] = 11,
+    };
+
+    /// <summary>
+    /// 引擎主方法存量超行白名单（只减不增）：键为方法名，值为登记时的有效行数。
+    /// 方法降到上限内必须移除登记。
+    /// </summary>
+    private static readonly Dictionary<string, int> EngineMainMethodWhitelist = new(StringComparer.Ordinal);
+
     [Fact]
     public void G_AI_1_编排类构造必须显式且参数受限()
     {
@@ -22,10 +43,12 @@ public sealed class AiChatArchitectureTests
         Assert.Contains("AiResponseFinalizer", registered.Keys);
         Assert.Contains("AiChatUsageWriter", registered.Keys);
 
+        // Turns 编排类的红线由只减不增白名单统一裁决，这里不再重复按固定上限直判
         var offenders = registered
+            .Where(pair => pair.Value.Namespace != TurnsNamespace)
             .SelectMany(pair => InspectConstructor(pair.Key, pair.Value,
-                // 结束帧需要可测时钟，引擎已注入 TimeProvider，依赖上限 10 → 11
-                pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11))
+                pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : TurnsMaxDependencies))
+            .Concat(TurnsDependencyWhitelistOffenses(registered))
             .ToList();
 
         Assert.True(offenders.Count == 0,
@@ -43,15 +66,172 @@ public sealed class AiChatArchitectureTests
 
         var engine = typeof(AiServiceCollectionExtensions).Assembly.GetTypes()
             .First(type => type.Name == "AiTurnEngine");
-        Assert.Empty(InspectConstructor("AiTurnEngine", engine, 11));
-        Assert.Empty(InspectConstructor(nameof(CanaryCompliantCtor), typeof(CanaryCompliantCtor), 10));
+        // 真实引擎已收敛到红线内；判据仍能命中合成超限样本，证明上限未回抬
+        Assert.Empty(InspectConstructor("AiTurnEngine", engine, TurnsMaxDependencies));
+        Assert.Empty(InspectConstructor(nameof(CanaryCompliantCtor), typeof(CanaryCompliantCtor),
+            TurnsMaxDependencies));
+        Assert.All(TurnsDependencyWhitelist, pair => Assert.True(pair.Value > TurnsMaxDependencies));
+    }
+
+    /// <summary>
+    /// Turns 存量超依赖白名单单条裁决：登记值内存量放行；已降到红线、超登记值、类型消失均报错。
+    /// </summary>
+    private static IEnumerable<string> TurnsDependencyWhitelistEntryOffense(string name, int? parameters)
+    {
+        if (!TurnsDependencyWhitelist.TryGetValue(name, out var limit))
+        {
+            yield break;
+        }
+
+        if (parameters is null)
+        {
+            yield return $"{name}: 白名单项已不存在（类型被删除或重命名），请清理白名单";
+            yield break;
+        }
+
+        if (parameters.Value <= TurnsMaxDependencies)
+        {
+            yield return $"{name}: 已降到 {parameters.Value} 个依赖（红线 {TurnsMaxDependencies}），请从白名单移除";
+        }
+        else if (parameters.Value > limit)
+        {
+            yield return $"{name}: 依赖 {parameters.Value} 超过白名单登记值 {limit}";
+        }
+    }
+
+    /// <summary>Turns 依赖门禁：逐条走白名单，再拦截未登记的存量超限项。</summary>
+    private static IEnumerable<string> TurnsDependencyWhitelistOffenses(Dictionary<string, Type> registered)
+    {
+        foreach (var name in TurnsDependencyWhitelist.Keys)
+        {
+            registered.TryGetValue(name, out var type);
+            var parameters = type?.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+                .Select(constructor => constructor.GetParameters().Length)
+                .Max();
+            foreach (var offense in TurnsDependencyWhitelistEntryOffense(name, parameters))
+            {
+                yield return offense;
+            }
+        }
+
+        var registeredOffenders = registered
+            .Where(pair => pair.Value.Namespace == TurnsNamespace)
+            .Where(pair => !TurnsDependencyWhitelist.ContainsKey(pair.Key))
+            .Select(pair => pair.Key)
+            .ToList();
+        foreach (var name in registeredOffenders)
+        {
+            var parameters = registered[name].GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+                .Select(constructor => constructor.GetParameters().Length)
+                .Max();
+            if (parameters > TurnsMaxDependencies)
+            {
+                yield return $"{name}: 依赖 {parameters} 超过红线 {TurnsMaxDependencies}，请拆分或登记白名单";
+            }
+        }
+    }
+
+    /// <summary>G_AI_1 金丝雀：单条裁决应区分登记值内存量、已达标题与已消失条目。</summary>
+    [Fact]
+    public void G_AI_1_白名单单条裁决应区分三种状态()
+    {
+        Assert.Empty(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", 11));
+        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", 10),
+            item => item.Contains("已降到", StringComparison.Ordinal));
+        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", null),
+            item => item.Contains("已不存在", StringComparison.Ordinal));
+        Assert.Empty(TurnsDependencyWhitelistEntryOffense("未登记项", 99));
+    }
+
+    /// <summary>引擎主流程方法有效行不超过上限；超限方法登记白名单且只减不增。</summary>
+    [Fact]
+    public void G_AI_8_引擎主流程方法有效行不超过上限且白名单只减不增()
+    {
+        var file = Path.Combine(AiRoot(), "Chat", "Turns", "AiTurnEngine.cs");
+        Assert.True(File.Exists(file), "找不到 AiTurnEngine.cs");
+        var names = new[] { "ExecuteNonStreamAsync", "ExecuteStreamAsync" };
+        var offenders = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var lines = EngineMethodEffectiveLines(file, name);
+            if (lines <= EngineMainMethodMaxLines)
+            {
+                if (EngineMainMethodWhitelist.ContainsKey(name))
+                {
+                    offenders.Add($"{name}: 已降到 {lines} 行（上限 {EngineMainMethodMaxLines}），请从白名单移除");
+                }
+
+                continue;
+            }
+
+            if (EngineMainMethodWhitelist.TryGetValue(name, out var registered) && lines <= registered)
+            {
+                seen.Add(name);
+                continue;
+            }
+
+            offenders.Add($"{name}: {lines} 行，超过上限 {EngineMainMethodMaxLines}，请拆分子方法或登记白名单");
+        }
+
+        foreach (var stale in EngineMainMethodWhitelist.Keys.Where(name => !seen.Contains(name)))
+        {
+            offenders.Add($"{stale}: 白名单项已不存在（方法被删除或重命名），请清理白名单");
+        }
+
+        Assert.True(offenders.Count == 0,
+            "引擎主方法行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>按方法名定位签名并统计其花括号块的有效代码行（字符串/注释内的括号已由空白化消除）。</summary>
+    private static int EngineMethodEffectiveLines(string file, string methodName)
+    {
+        var source = File.ReadAllText(file);
+        var lines = source.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        var blanked = new string(MethodLengthScan.BlankCommentsAndStrings(source)).Split('\n')
+            .Select(line => line.TrimEnd('\r')).ToArray();
+        // 只认声明行：调用点以 await 起始，不含访问修饰符
+        var signature = Array.FindIndex(lines, line =>
+            line.Contains(methodName + "(", StringComparison.Ordinal)
+            && (line.Contains("private ", StringComparison.Ordinal)
+                || line.Contains("public ", StringComparison.Ordinal)
+                || line.Contains("internal ", StringComparison.Ordinal)));
+        Assert.True(signature >= 0, $"找不到方法签名：{methodName}");
+
+        var start = signature;
+        var depth = 0;
+        var opened = false;
+        for (var index = signature; index < blanked.Length; index++)
+        {
+            foreach (var ch in blanked[index])
+            {
+                if (ch == '{')
+                {
+                    depth++;
+                    opened = true;
+                }
+                else if (ch == '}')
+                {
+                    depth--;
+                }
+            }
+
+            if (opened && depth == 0)
+            {
+                return GodClassArchitectureTests.CountEffectiveLines(lines.Skip(start).Take(index - start + 1).ToArray());
+            }
+        }
+
+        throw new InvalidOperationException($"方法块未闭合：{methodName}");
     }
 
     [Fact]
-    public void G_AI_2_Chat与Tools生产代码不得服务定位()
+    public void G_AI_2_AI生产代码不得服务定位()
     {
-        var files = SourceFiles(Path.Combine(AiRoot(), "Chat"))
-            .Concat(SourceFiles(Path.Combine(AiRoot(), "Tools")))
+        // 唯一允许的容器边界：组合根注册与按次作用域解析器；其余位置必须注入依赖
+        var files = SourceFiles(AiRoot())
+            .Where(file => !IsNamed(file, "AiServiceCollectionExtensions.cs"))
+            .Where(file => !IsNamed(file, "IScopedPortResolver.cs"))
             .ToList();
         Assert.NotEmpty(files);
 
@@ -66,7 +246,7 @@ public sealed class AiChatArchitectureTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            "Chat/Tools 生产代码必须注入依赖，不得退回服务定位：\n  " +
+            "AI 生产代码必须注入依赖，禁止自行开作用域或直取容器：\n  " +
             string.Join("\n  ", offenders));
     }
 

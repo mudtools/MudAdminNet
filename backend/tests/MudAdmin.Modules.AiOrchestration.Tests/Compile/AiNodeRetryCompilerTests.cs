@@ -39,7 +39,7 @@ public class AiNodeRetryCompilerTests
     [Theory]
     [InlineData(AiNodeTypes.Llm, "{\"modelKey\":\"k\",\"systemInstruction\":\"s\",", "")]
     [InlineData(AiNodeTypes.Agent, "{\"modelKey\":\"k\",\"systemInstruction\":\"s\",\"allowWriteTools\":false,", "")]
-    [InlineData(AiNodeTypes.Retrieval, "{\"knowledgeIds\":[1],", "")]
+    [InlineData(AiNodeTypes.Retrieval, "{\"knowledgeIds\":[\"1\"],", "")]
     public void 白名单节点声明合法重试策略应编译通过(string type, string prefix, string _)
     {
         var nodeParams = $"{prefix}\"retryPolicy\":{{\"maxAttempts\":3,\"initialDelayMs\":0,\"backoffFactor\":1.5,\"retryOn\":[\"NODE_TIMEOUT\"]}}}}";

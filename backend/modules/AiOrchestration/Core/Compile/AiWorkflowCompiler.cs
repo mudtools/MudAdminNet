@@ -117,6 +117,7 @@ public sealed partial class AiWorkflowCompiler : IAiWorkflowCompilePort
         new ScopeRule(_orchestrationOptions),
         new TopologyRule(),
         new BranchRule(),
+        new InputMapRule(),
         new InputBindingRule(),
         new TemplateReferenceRule(),
         new RetryPolicyRule(),

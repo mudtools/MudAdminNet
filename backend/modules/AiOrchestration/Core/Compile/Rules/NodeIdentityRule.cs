@@ -72,8 +72,8 @@ internal sealed class NodeIdentityRule(
             {
                 foreach (var problem in AiNodeParamSchema.Validate(descriptor.ParamSchema, node.Params))
                 {
-                    context.Issues.Add(context.Issue(node.NodeId, problem.Field, AiCompileRuleSupport.MapParamCode(problem.Code),
-                        problem.Message));
+                    context.Issues.Add(context.Issue(node.NodeId, ToParamField(problem.Path),
+                        AiCompileRuleSupport.MapParamCode(problem.Code), problem.Message));
                 }
             }
 
@@ -83,4 +83,12 @@ internal sealed class NodeIdentityRule(
 
         context.Nodes = nodes;
     }
+
+    /// <summary>把 JSON Schema 路径（如 <c>$.knowledgeIds[0]</c>）映射为编译问题字段（params 前缀）。</summary>
+    private static string ToParamField(string path) => path switch
+    {
+        "$" => "params",
+        _ when path.StartsWith("$.", StringComparison.Ordinal) => "params." + path[2..],
+        _ => "params." + path.TrimStart('$')
+    };
 }

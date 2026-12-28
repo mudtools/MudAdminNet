@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
@@ -93,7 +94,8 @@ public sealed class McpClientToolSourceTests(McpApiHostFactory factory) : IClass
             services.AddSingleton<IAiMcpServerDirectory>(directory);
             _provider = services.BuildServiceProvider();
             Factory = new StubFactory(client);
-            Source = new McpClientToolSource(_provider.GetRequiredService<IServiceScopeFactory>(),
+            Source = new McpClientToolSource(
+                new ServiceScopePortResolver(_provider.GetRequiredService<IServiceScopeFactory>()),
                 Factory, NullLoggerFactory.Instance, new StubOptions());
         }
 

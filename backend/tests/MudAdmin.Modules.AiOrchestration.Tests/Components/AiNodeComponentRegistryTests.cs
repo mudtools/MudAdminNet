@@ -136,8 +136,112 @@ public sealed class AiNodeComponentRegistryTests
         var descriptor = _registry.Find(AiNodeTypes.Retrieval)!;
         using var schema = JsonDocument.Parse(JsonSerializer.Serialize(descriptor.ParamSchema));
         var oversized = AiNodeParamSchema.Validate(schema.RootElement.Clone(),
-            Element($$"""{"knowledgeIds":[{{string.Join(",", Enumerable.Repeat("1", 17))}}]}"""));
+            Element($$"""{"knowledgeIds":[{{string.Join(",", Enumerable.Repeat("\"1\"", 17))}}]}"""));
         Assert.Contains(oversized, issue => issue.Code == AiNodeParamIssueCodes.Range);
+    }
+
+    [Fact]
+    public void 全量描述符字段元数据与x_ui闭集约束应符合规范()
+    {
+        foreach (var descriptor in _registry.List())
+        {
+            var root = descriptor.ParamSchema;
+            var properties = root.GetProperty("properties");
+            foreach (var property in properties.EnumerateObject())
+            {
+                Assert.False(string.IsNullOrWhiteSpace(property.Value.GetProperty("title").GetString()),
+                    $"{descriptor.Type}.{property.Name} 缺少 title");
+                Assert.False(string.IsNullOrWhiteSpace(property.Value.GetProperty("description").GetString()),
+                    $"{descriptor.Type}.{property.Name} 缺少 description");
+                AssertFieldUi(property.Value, properties);
+            }
+        }
+    }
+
+    [Fact]
+    public void longId格式应接受非负整数字符串并拒绝数字负数与小数与非数字()
+    {
+        var descriptor = _registry.Find(AiNodeTypes.Agent)!;
+        var schema = descriptor.ParamSchema.Clone();
+
+        var valid = AiNodeParamSchema.Validate(schema,
+            Element("""{"modelKey":"m","systemInstruction":"s","subAgentIds":["123","0"],"mcpServerIds":["456"]}"""));
+        Assert.Empty(valid);
+
+        var numbers = AiNodeParamSchema.Validate(schema,
+            Element("""{"modelKey":"m","systemInstruction":"s","subAgentIds":[123]}"""));
+        Assert.Contains(numbers, issue => issue.Code == AiNodeParamIssueCodes.Type && issue.Path == issue.Field);
+
+        var invalid = AiNodeParamSchema.Validate(schema,
+            Element("""{"modelKey":"m","systemInstruction":"s","subAgentIds":["-1","1.5","abc"]}"""));
+        Assert.Equal(3, invalid.Count(item => item.Code == AiNodeParamIssueCodes.Range));
+    }
+
+    [Fact]
+    public void additionalProperties对象schema应校验未声明键值且问题路径完整()
+    {
+        using var schema = JsonDocument.Parse("""{"type":"object","additionalProperties":{"type":"string"}}""");
+        var issues = AiNodeParamSchema.Validate(schema.RootElement.Clone(), Element("""{"left":"a","right":12}"""));
+
+        var issue = Assert.Single(issues);
+        Assert.Equal(AiNodeParamIssueCodes.Type, issue.Code);
+        Assert.Equal("$.right", issue.Path);
+        Assert.Equal(issue.Path, issue.Field);
+
+        using var requiredSchema = JsonDocument.Parse("""{"type":"object","required":["modelKey"],"properties":{}}""");
+        var missing = Assert.Single(AiNodeParamSchema.Validate(requiredSchema.RootElement.Clone(), Element("{}")));
+        Assert.Equal("$.modelKey", missing.Path);
+        Assert.Equal(missing.Path, missing.Field);
+    }
+
+    [Fact]
+    public void inputMap值非字符串应按additionalProperties对象schema报TYPE()
+    {
+        var schema = AiNodeComponentRegistry.ParseSchema("""{"inputMap":{"type":"object","additionalProperties":{"type":"string"}}}""");
+        var inputMapSchema = schema.GetProperty("inputMap").Clone();
+        var issues = AiNodeParamSchema.Validate(inputMapSchema, Element("""{"left":"a","right":123}"""));
+
+        var issue = Assert.Single(issues);
+        Assert.Equal(AiNodeParamIssueCodes.Type, issue.Code);
+        Assert.Equal("$.right", issue.Path);
+        Assert.Equal(issue.Path, issue.Field);
+    }
+
+    private static void AssertFieldUi(JsonElement field, JsonElement properties)
+    {
+        if (!field.TryGetProperty("x-ui", out var ui))
+        {
+            return;
+        }
+
+        Assert.Equal(JsonValueKind.Object, ui.ValueKind);
+        if (ui.TryGetProperty("widget", out var widget))
+        {
+            Assert.Contains(widget.GetString()!, AiNodeUiWidgets.All);
+        }
+        if (ui.TryGetProperty("group", out var group))
+        {
+            Assert.Contains(group.GetString()!, AiNodeUiWidgets.Groups);
+        }
+        if (ui.TryGetProperty("rows", out var rows))
+        {
+            Assert.True(rows.GetInt32() > 0);
+        }
+        if (ui.TryGetProperty("enumLabels", out var labels))
+        {
+            var allowed = field.GetProperty("enum").EnumerateArray().Select(static item => item.GetString()).ToHashSet(StringComparer.Ordinal);
+            Assert.All(labels.EnumerateObject(), item => Assert.Contains(item.Name, allowed));
+        }
+        if (ui.TryGetProperty("visibleWhen", out var visibleWhen))
+        {
+            var target = visibleWhen.GetProperty("param").GetString();
+            Assert.NotNull(target);
+            Assert.True(properties.TryGetProperty(target, out var targetField));
+            Assert.True(visibleWhen.TryGetProperty("in", out var inValues) && inValues.ValueKind == JsonValueKind.Array);
+            Assert.True(targetField.TryGetProperty("enum", out var targetEnum));
+            var allowedValues = targetEnum.EnumerateArray().Select(static item => item.GetString()).ToHashSet(StringComparer.Ordinal);
+            Assert.All(inValues.EnumerateArray(), item => Assert.Contains(item.GetString(), allowedValues));
+        }
     }
 
     private static JsonElement Element(string json)

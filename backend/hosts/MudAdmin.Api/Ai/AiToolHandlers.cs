@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.AI.Tools;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 
@@ -77,5 +78,32 @@ public sealed class GetAiToolListQueryHandler(
             .ToList();
 
         return new AiToolListResult(items, roleOptions);
+    }
+}
+
+/// <summary>
+/// 编排可选工具候选（GET /ai/tool/options）：按当前用户运行期可见性（含角色授权）解析后，
+/// 剔除 mcp/agent/skill 前缀与单轮工具数预算截断，只返回普通工具描述符。
+/// </summary>
+public sealed class GetAiToolOptionsQueryHandler(
+    AiToolCatalog catalog,
+    ICurrentUser currentUser) : IQueryHandler<GetAiToolOptionsQuery, AiToolOptionListResult>
+{
+    public async ValueTask<AiToolOptionListResult> Handle(GetAiToolOptionsQuery query, CancellationToken cancellationToken)
+    {
+        var roleIds = currentUser.LoginUser?.Roles.Select(role => role.RoleId).Distinct().ToArray() ?? [];
+        var request = new AiTurnToolsetRequest(currentUser.IsAdmin, roleIds, Skills: null,
+            ExcludeWriteTools: false, SkillRefs: null, SubAgents: [], SubContext: null, SubAgentInvoker: null,
+            TurnScope: null);
+        var descriptors = await catalog.ListVisibleAsync(request, applyBudget: false, cancellationToken);
+
+        var items = descriptors
+            .Where(descriptor => AiToolKeys.IsNormalToolKey(descriptor.ToolKey))
+            .GroupBy(descriptor => descriptor.Name, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .Select(tool => new AiToolOptionItem(tool.Name, tool.DisplayName, tool.Description,
+                tool.Source, tool.RequiresGrant, tool.WritesData))
+            .ToList();
+        return new AiToolOptionListResult(items);
     }
 }

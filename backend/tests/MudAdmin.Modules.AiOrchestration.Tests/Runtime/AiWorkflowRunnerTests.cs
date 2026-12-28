@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -446,7 +447,7 @@ public class AiWorkflowRunnerTests
             });
 
         var workflow = Build(
-            N(Begin("b"), Retrieval("r", """{"knowledgeIds":[101]}"""),
+            N(Begin("b"), Retrieval("r", """{"knowledgeIds":["101"]}"""),
                 Message("m", """{"template":"{{r.content}}","grounding":true,"terminal":true}""")),
             E(Seq("b", "r"), Seq("r", "m")));
 
@@ -466,7 +467,7 @@ public class AiWorkflowRunnerTests
                 [new AiChatHistoryMessage("system", "参见[ID:1]")], [Citation(1001)])));
 
         var workflow = Build(
-            N(Begin("b"), Retrieval("r", """{"knowledgeIds":[101]}"""),
+            N(Begin("b"), Retrieval("r", """{"knowledgeIds":["101"]}"""),
                 Message("m", """{"template":"{{r.content}}","grounding":true,"terminal":true}""")),
             E(Seq("b", "r"), Seq("r", "m")));
 
@@ -491,7 +492,7 @@ public class AiWorkflowRunnerTests
             });
 
         var workflow = Build(
-            N(Begin("b"), Retrieval("r", """{"knowledgeIds":[101]}"""),
+            N(Begin("b"), Retrieval("r", """{"knowledgeIds":["101"]}"""),
                 Message("m", """{"template":"{{r.content}}","terminal":true}""")),
             E(Seq("b", "r"), Seq("r", "m")));
 
@@ -520,7 +521,7 @@ public class AiWorkflowRunnerTests
             });
 
         var workflow = Build(
-            N(Begin("b"), Retrieval("r", $$"""{"knowledgeIds":[101],"citationTokenBudget":{{budget}}}"""),
+            N(Begin("b"), Retrieval("r", $$"""{"knowledgeIds":["101"],"citationTokenBudget":{{budget}}}"""),
                 Message("m", """{"template":"{{r.content}}","terminal":true}""")),
             E(Seq("b", "r"), Seq("r", "m")));
 
@@ -851,7 +852,7 @@ public class AiWorkflowRunnerTests
         => new(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = concurrency }),
             AiNodeHandlerSet.CreateDefault(),
-            clock ?? TimeProvider.System);
+            clock ?? TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
 
     private static AiWorkflowRunRequest CreateRequest(int budgetNodes = 100)
         => new(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",

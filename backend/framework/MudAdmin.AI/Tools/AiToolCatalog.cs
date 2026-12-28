@@ -229,9 +229,9 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
 
     /// <summary>按同一请求列出可见工具描述符（运行时信息页等只需名称/元数据的场景复用授权与预算口径）。</summary>
     public async Task<IReadOnlyList<AiToolDescriptor>> ListVisibleAsync(AiTurnToolsetRequest request,
-        CancellationToken ct = default)
+        bool applyBudget = true, CancellationToken ct = default)
     {
-        var entries = await ResolveEntriesAsync(request, applyBudget: true, ct);
+        var entries = await ResolveEntriesAsync(request, applyBudget, ct);
         return entries.Select(entry => entry.Descriptor).ToList();
     }
 
@@ -305,7 +305,7 @@ public sealed partial class AiToolCatalog : IAiToolCatalog
     }
 
     /// <summary>按固定优先级裁剪到 <c>Ai:Tools:MaxToolsPerTurn</c>；超出仅记 Warning，不影响其余工具。</summary>
-    private IReadOnlyList<AiToolEntry> ApplyToolBudget(IReadOnlyList<AiToolEntry> entries)
+    internal IReadOnlyList<AiToolEntry> ApplyToolBudget(IReadOnlyList<AiToolEntry> entries)
     {
         var limit = _aiOptions.CurrentValue.Tools.MaxToolsPerTurn;
         if (limit <= 0 || entries.Count <= limit)

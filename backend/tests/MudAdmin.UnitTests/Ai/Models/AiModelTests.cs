@@ -14,6 +14,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.AI;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
@@ -266,7 +267,8 @@ public class AiModelTests
         services.AddSingleton<ISysAiModelRepository>(repository);
         var root = services.BuildServiceProvider();
 
-        return new AiModelRegistry(root.GetRequiredService<IServiceScopeFactory>(), provider,
+        return new AiModelRegistry(
+            new ServiceScopePortResolver(root.GetRequiredService<IServiceScopeFactory>()), provider,
             bus ?? new FakePubSubBus(), NullLogger<AiModelRegistry>.Instance);
     }
 

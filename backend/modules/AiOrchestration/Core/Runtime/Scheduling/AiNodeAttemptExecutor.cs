@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
@@ -11,7 +13,8 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime.Scheduling;
 /// 中间失败尝试不写画布输出、不计 UsedNodes、不回调 NodeFailedAsync；
 /// 仅最终成功回调一次 NodeFinishedAsync，最终失败回调一次 NodeFailedAsync。
 /// </summary>
-internal sealed class AiNodeAttemptExecutor(AiOrchestrationOptions options, TimeProvider clock)
+internal sealed class AiNodeAttemptExecutor(AiOrchestrationOptions options, TimeProvider clock,
+    ILogger<AiNodeExecutionContext> logger)
 {
     private readonly AiOrchestrationOptions _options = options ?? throw new ArgumentNullException(nameof(options));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -108,7 +111,7 @@ internal sealed class AiNodeAttemptExecutor(AiOrchestrationOptions options, Time
         var incoming = execution.Workflow.Incoming.TryGetValue(node.NodeId, out var inc) ? inc : [];
         var outgoing = execution.Workflow.Outgoing.TryGetValue(node.NodeId, out var outg) ? outg : [];
         var context = new AiNodeExecutionContext(node, branch, execution.Run, incoming, outgoing, resumePayload,
-            execution.AllowStreaming, execution.Workflow);
+            execution.AllowStreaming, execution.Workflow, logger);
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(execution.Ct);
         var timeoutSeconds = EffectiveNodeTimeoutSeconds(

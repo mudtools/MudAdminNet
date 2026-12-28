@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Ai;
 namespace MudAdmin.Modules.AiOrchestration.Compile;
 
 /// <summary>
-/// 输入绑定规则：多入边节点的 dataFrom/inputMap 声明完整性、来源一致性与别名合法性。
+/// 输入绑定规则：多入边节点 dataFrom/inputMap 声明完整性、来源一致性与取值冲突。
 /// </summary>
 internal sealed class InputBindingRule : IAiCompileRule
 {
@@ -33,8 +33,7 @@ internal sealed class InputBindingRule : IAiCompileRule
                 }
             }
 
-            var aliases = AiCompileRuleSupport.InputMapAliases(node);
-            var hasInputMap = aliases.Count > 0;
+            var hasInputMap = AiCompileRuleSupport.InputMapAliases(node).Count > 0;
 
             if (declaredSources.Length > 1)
             {
@@ -52,22 +51,6 @@ internal sealed class InputBindingRule : IAiCompileRule
 
             if (declaredSources.Length == 0 && hasInputMap)
             {
-                foreach (var (alias, upstream) in AiCompileRuleSupport.InputMapEntries(node))
-                {
-                    if (!AiCompileRuleSupport.NodeIdPattern.IsMatch(alias) || AiCompileRuleSupport.ReservedRoots.Contains(alias))
-                    {
-                        context.Issues.Add(context.Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromConflict,
-                            $"inputMap 别名非法或与保留根冲突：{alias}"));
-                        continue;
-                    }
-
-                    if (!incoming.Any(candidate => string.Equals(candidate.From, upstream, StringComparison.Ordinal)))
-                    {
-                        context.Issues.Add(context.Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromUnknown,
-                            $"inputMap 指向的上游不在该节点入边集合中：{upstream}"));
-                    }
-                }
-
                 continue;
             }
 

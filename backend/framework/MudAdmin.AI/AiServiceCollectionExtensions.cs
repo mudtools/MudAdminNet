@@ -21,6 +21,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.AI.Middleware;
 
 namespace MudAdmin.AI;
 
@@ -45,7 +46,13 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiToolSource, DocumentToolSource>();
         services.AddScoped<IAiToolSource, WorkflowToolSource>();
         services.AddScoped<IAiToolSource, SchedulingToolSource>();
-        // Agentic 知识检索工具（retrieval:*）：只读、需授权；仅 agentic 模式且部署总闸开启时产出，位于业务源之后
+        // Agentic 知识检索工具（retrieval:*）：只读、需授权；仅 agentic 模式且部署总闸开启时产出，位于业务源之后。
+        // 五个工具各自持有依赖，来源只做门控与分发；注册顺序即产出顺序。
+        services.AddScoped<IAiRetrievalTool, SearchKnowledgeRetrievalTool>();
+        services.AddScoped<IAiRetrievalTool, ReadChunkRetrievalTool>();
+        services.AddScoped<IAiRetrievalTool, ListDocumentsRetrievalTool>();
+        services.AddScoped<IAiRetrievalTool, GrepChunksRetrievalTool>();
+        services.AddScoped<IAiRetrievalTool, SearchMetadataRetrievalTool>();
         services.AddScoped<IAiToolSource, RetrievalToolSource>();
         // Agentic 结构/图谱导航工具（navigate_tree/graph_explore/traverse_ontology）：与检索源同口径，独立成源便于授权归类
         services.AddScoped<IAiToolSource, GraphToolSource>();
@@ -101,7 +108,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiAgentMemoryRetriever, AiAgentMemoryRetriever>();
         services.AddScoped<AiMemoryToolService>();
         // 记忆向量双通道（Ai:Memory:VectorEnabled）：写库后异步同步外部集合，未装配 IAiMemoryVectorStore 时静默跳过。
-        // Scoped 占位改为 Singleton 实现：同步器经 IServiceScopeFactory 取作用域服务，加构造期作用域依赖会运行期才失败
+        // Scoped 占位改为 Singleton 实现：同步器经 IScopedPortResolver 按次取作用域服务，避免运行期才暴露作用域依赖
         services.Replace(ServiceDescriptor.Singleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>());
         // 上下文用量：复用会话裁剪口径与 tokenizer
         services.RemoveAll<IAiContextUsageProvider>();
@@ -140,17 +147,21 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiHistoryAssembler>();
         // 对话中间件与工具贡献者：顺序由各自 Order 决定（注册顺序只影响同序号稳定性），
         // 管道本身无状态，轮级可变字段全部留在每次尝试新建的 AiTurnAttemptScope。
-        services.AddScoped<MudAdmin.AI.Middleware.AiMiddlewarePipeline>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.TelemetryMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ToolGuardMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ApprovalMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ReductionMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SkillMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SubAgentMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IToolContributor,
-            MudAdmin.AI.Middleware.DynamicToolSearchMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware,
-            MudAdmin.AI.Middleware.SummarizationMiddleware>();
+        services.AddScoped<AiMiddlewarePipeline>();
+        services.AddScoped<IAiTurnMiddleware, TelemetryMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ToolGuardMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ApprovalMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ReductionMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, SkillMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, SubAgentMiddleware>();
+        services.AddScoped<IToolContributor,
+            DynamicToolSearchMiddleware>();
+        services.AddScoped<IAiTurnMiddleware,
+            SummarizationMiddleware>();
+        // 编译证据探测数据源：取首个可用实现，避免构建器直接依赖两类实现集合（与构建器同为作用域）
+        services.AddScoped<AiTurnProbeSources>(sp => new AiTurnProbeSources(
+            sp.GetServices<IKnowledgeRetriever>().FirstOrDefault(),
+            sp.GetServices<IAiKnowledgeClaimReader>().FirstOrDefault()));
         services.AddScoped<AiTurnToolsetBuilder>();
         services.AddScoped<AiTurnPlanner>();
         services.AddScoped<IAiTurnPlanner>(provider => provider.GetRequiredService<AiTurnPlanner>());
@@ -166,6 +177,12 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiChatUsageWriter>(provider => provider.GetRequiredService<AiChatUsageWriter>());
         services.AddScoped<AiResponseFinalizer>();
         services.AddScoped<IAiResponseFinalizer>(provider => provider.GetRequiredService<AiResponseFinalizer>());
+        // 终答编排器：掩码/引用/推荐/合成/落库/用量/回复构造的单一收口，引擎只做流程编排
+        services.AddScoped<AiTurnAnswerSequencer>();
+        // Push 边界协调：句柄绑定、纠偏消费、immediate 取消链接与收尾归位
+        services.AddScoped<AiTurnPushCoordinator>();
+        // 流式轮次泵：事件循环、分级停止、尾帧合成与落库收口
+        services.AddScoped<AiTurnStreamPump>();
         services.AddScoped<AiTurnEngine>();
         // Push 运行态运行时：对话准备链按门控登记，引擎在安全边界消费信号，收尾归 idle。
         // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。
@@ -205,6 +222,8 @@ public static class AiServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
     {
+        // 作用域端口解析：模型清单/额度解析等单例按次取 Scoped 端口，仅装配嵌入的执行端也经此入口
+        services.AddSingleton<IScopedPortResolver, ServiceScopePortResolver>();
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         // 模型级客户端工厂：索引期分块增强与 Embedding 共用，执行端也必须可解析
         services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();
