@@ -45,7 +45,8 @@ internal sealed class RetrievalToolSource(
         // 生效（经全局硬上限钳制）的轮次预算：占位与真实挂载共用同一口径，
         // 避免描述文案仍写中等档名义轮次而与实际可用轮次漂移。
         var eligible = IsAgenticEligible(mode, config, knowledgeIds);
-        var budget = eligible
+        // eligible 已隐含 config 非空，复合条件仅为编译器流分析保留可空收窄
+        var budget = eligible && config is not null
             ? AiAgenticBudget.Create(context.AgenticDepth ?? config.AgenticDepth, options.CurrentValue, logger)
             : null;
 

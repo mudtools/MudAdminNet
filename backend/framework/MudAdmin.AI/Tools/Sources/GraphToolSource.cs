@@ -38,7 +38,8 @@ internal sealed partial class GraphToolSource(
         var knowledgeIds = context.KnowledgeIds;
         // 生效（经全局硬上限钳制）的轮次预算：占位与真实挂载共用同一口径，
         // 避免描述文案仍写中等档名义轮次而与实际可用轮次漂移。
-        var budget = IsAgenticEligible(mode, config, knowledgeIds)
+        // 预算判定已隐含 config 非空，复合条件仅为编译器流分析保留可空收窄
+        var budget = IsAgenticEligible(mode, config, knowledgeIds) && config is not null
             ? AiAgenticBudget.Create(context.AgenticDepth ?? config.AgenticDepth, options.CurrentValue, logger)
             : null;
 
@@ -50,7 +51,7 @@ internal sealed partial class GraphToolSource(
                 .ToList());
         }
 
-        if (budget is null)
+        if (budget is null || knowledgeIds is not { Count: > 0 })
         {
             return Task.FromResult<IReadOnlyList<AiToolFunction>>([]);
         }
@@ -548,7 +549,7 @@ internal sealed partial class GraphToolSource(
            && config.RecallEnabled
            && knowledgeIds is { Count: > 0 };
 
-    private IReadOnlyList<AiToolFunction> Placeholders(int maxRounds)
+    private static IReadOnlyList<AiToolFunction> Placeholders(int maxRounds)
     {
         var descriptions = Descriptions(maxRounds);
         return

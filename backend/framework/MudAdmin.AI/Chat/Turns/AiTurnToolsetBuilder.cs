@@ -30,12 +30,12 @@ internal sealed partial class AiTurnToolsetBuilder(
     IAiSkillEventRecorder skillEventRecorder,
     AiMiddlewarePipeline middlewarePipeline,
     TimeProvider timeProvider,
-    IEnumerable<IKnowledgeRetriever> knowledgeRetrievers,
-    IEnumerable<IAiKnowledgeClaimReader> claimReaders)
+    AiTurnProbeSources probeSources,
+    ILogger<AiTurnToolsetBuilder> logger)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
-        AiAgentTurnResolution resolution, AiTurnCallContext call, ILogger logger,
+        AiAgentTurnResolution resolution, AiTurnCallContext call,
         IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
         var model = resolution.Model;
@@ -58,8 +58,8 @@ internal sealed partial class AiTurnToolsetBuilder(
         // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例；
         // 注入 TimeProvider 与停滞阈值以支持预算判定（可测、不使用本地时钟）
         var retrievalLedger = new AiRetrievalLedger(timeProvider, settings.Rag.Agentic.StallThreshold);
-        var probeRetriever = knowledgeRetrievers.FirstOrDefault();
-        var probeClaimReader = claimReaders.FirstOrDefault();
+        var probeRetriever = probeSources.Retriever;
+        var probeClaimReader = probeSources.ClaimReader;
         var tools = new List<AITool>();
         var toolKeys = new List<string>();
 

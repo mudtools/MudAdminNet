@@ -21,6 +21,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
+using MudAdmin.AI.Middleware;
 
 namespace MudAdmin.AI;
 
@@ -146,17 +147,21 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<AiHistoryAssembler>();
         // 对话中间件与工具贡献者：顺序由各自 Order 决定（注册顺序只影响同序号稳定性），
         // 管道本身无状态，轮级可变字段全部留在每次尝试新建的 AiTurnAttemptScope。
-        services.AddScoped<MudAdmin.AI.Middleware.AiMiddlewarePipeline>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.TelemetryMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ToolGuardMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ApprovalMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.ReductionMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SkillMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware, MudAdmin.AI.Middleware.SubAgentMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IToolContributor,
-            MudAdmin.AI.Middleware.DynamicToolSearchMiddleware>();
-        services.AddScoped<MudAdmin.AI.Middleware.IAiTurnMiddleware,
-            MudAdmin.AI.Middleware.SummarizationMiddleware>();
+        services.AddScoped<AiMiddlewarePipeline>();
+        services.AddScoped<IAiTurnMiddleware, TelemetryMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ToolGuardMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ApprovalMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, ReductionMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, SkillMiddleware>();
+        services.AddScoped<IAiTurnMiddleware, SubAgentMiddleware>();
+        services.AddScoped<IToolContributor,
+            DynamicToolSearchMiddleware>();
+        services.AddScoped<IAiTurnMiddleware,
+            SummarizationMiddleware>();
+        // 编译证据探测数据源：取首个可用实现，避免构建器直接依赖两类实现集合（与构建器同为作用域）
+        services.AddScoped<AiTurnProbeSources>(sp => new AiTurnProbeSources(
+            sp.GetServices<IKnowledgeRetriever>().FirstOrDefault(),
+            sp.GetServices<IAiKnowledgeClaimReader>().FirstOrDefault()));
         services.AddScoped<AiTurnToolsetBuilder>();
         services.AddScoped<AiTurnPlanner>();
         services.AddScoped<IAiTurnPlanner>(provider => provider.GetRequiredService<AiTurnPlanner>());

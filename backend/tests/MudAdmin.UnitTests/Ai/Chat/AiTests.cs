@@ -829,13 +829,13 @@ public class AiTests
             historyAssembler,
             new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor,
                 new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), pipeline,
-                TimeProvider.System, [], []),
+                TimeProvider.System, new AiTurnProbeSources(null, null),
+                NullLogger<AiTurnToolsetBuilder>.Instance),
             pipeline,
             new AiPushTurnRuntime(Substitute.For<IAiPushTurnStore>(), new IncrementingIdGenerator(),
                 sessionStore, user, TimeProvider.System, Options.Create(options),
                 NullLogger<AiPushTurnRuntime>.Instance),
-            counter,
-            NullLogger<AiTurnPlanner>.Instance);
+            counter);
         var runner = new AiModelTurnRunner(
             new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance, TimeProvider.System),
             Substitute.For<IAiUsageRecorder>(), NullLogger<AiModelTurnRunner>.Instance);
