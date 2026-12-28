@@ -18,7 +18,8 @@ public sealed class AiWorkflowExecutionException(string code, string message) : 
 /// <summary>
 /// DAG 调度器门面：以编译产物为唯一输入，按入边计数推进就绪队列；
 /// fan_in 屏障等待全部上游、Condition 互斥选边、失败按 failFast 终止或负向剪枝；
-/// 支持单节点快路径与多分支 Clone+受控合并；全程通过 <see cref="IAiRunObserver"/> 异步暴露事件。
+/// 支持单节点快路径与多分支 Clone+受控合并，全程经 <see cref="IAiRunObserver"/> 异步暴露事件。
+
 /// <para>
 /// 检查点语义：每个节点「完整成功」（含副作用提交）后立即写检查点，快照携带
 /// dsl_hash/schema/compiler 三元组；人工挂起前先落检查点再回调 <see cref="IAiRunObserver.SuspendedAsync"/>，
