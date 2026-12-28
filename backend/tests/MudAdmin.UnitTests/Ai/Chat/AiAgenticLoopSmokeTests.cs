@@ -23,7 +23,7 @@ public sealed class AiAgenticLoopSmokeTests
     {
         var chat = new TwoRoundChatClient();
         var factory = new AiAgentFactory(new StubProvider(chat),
-            new FakeOptionsMonitor<AiOptions>(new AiOptions()), NullLoggerFactory.Instance);
+            new FakeOptionsMonitor<AiOptions>(new AiOptions()), NullLoggerFactory.Instance, TimeProvider.System);
         var model = new AiModelDescriptor(1, "loop-model", "循环模型", "openai",
             "https://api.example.com/v1", "loop-model", "sk-test", 60, 20, null,
             SupportsTools: true, IsDefault: true);

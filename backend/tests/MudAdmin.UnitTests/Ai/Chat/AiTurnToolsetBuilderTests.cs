@@ -30,7 +30,7 @@ public sealed class AiTurnToolsetBuilderTests
         return (new AiTurnToolsetBuilder(null!, Substitute.For<IAiAgentRuntimeReader>(),
             Substitute.For<ICurrentClientDomain>(), user, monitor, new AiAutoRunBudget(),
             Substitute.For<IAiSkillEventRecorder>(), new AiMiddlewarePipeline([], []),
-            TimeProvider.System), user);
+            TimeProvider.System, [], []), user);
     }
 
     private static AiTurnPreparation Preparation(IReadOnlyList<long>? subAgentIds = null)

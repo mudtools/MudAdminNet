@@ -6,8 +6,9 @@ namespace MudAdmin.AI;
 /// 单轮工具预算：由执行引擎在每次模型尝试时随尝试作用域新建，<b>不是</b> Scoped 单例——
 /// 首字节前失败降级重投会拿到一份全新的预算，不会出现“降级模型一上来就预算耗尽”。
 /// </summary>
-public sealed class AiToolTurnBudget(AiToolRuntimeOptions options)
+public sealed class AiToolTurnBudget(AiToolRuntimeOptions options, int? maxCallsPerTurnOverride = null)
 {
+    private readonly int _maxCalls = Math.Max(1, maxCallsPerTurnOverride ?? options.MaxCallsPerTurn);
     private int _calls;
     private long _chars;
 
@@ -24,7 +25,7 @@ public sealed class AiToolTurnBudget(AiToolRuntimeOptions options)
     /// <summary>尝试开始一次工具调用；次数或总字符预算耗尽时返回 false 并给出可读原因。</summary>
     public bool TryBeginCall(out string? error)
     {
-        if (Volatile.Read(ref _calls) >= Math.Max(1, options.MaxCallsPerTurn))
+        if (Volatile.Read(ref _calls) >= _maxCalls)
         {
             error = "本轮工具调用次数已用完，请基于已有信息回答";
             return false;

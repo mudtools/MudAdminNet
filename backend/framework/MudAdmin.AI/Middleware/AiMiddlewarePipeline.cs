@@ -17,11 +17,13 @@ internal sealed class AiMiddlewarePipeline
     private readonly List<IAiTurnMiddleware> _middlewares;
     private readonly List<IToolContributor> _contributors;
     private readonly Dictionary<string, int> _orderOverrides;
+    private readonly int _maxParallelReadOnly;
 
     public AiMiddlewarePipeline(IEnumerable<IAiTurnMiddleware> middlewares,
         IEnumerable<IToolContributor> contributors,
         IOptionsMonitor<AiOptions>? options = null)
     {
+        _maxParallelReadOnly = options?.CurrentValue.Tools.MaxParallelReadOnly ?? 4;
         _orderOverrides = options?.CurrentValue.Middleware.Order
             .Where(pair => pair.Value > 0)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase)
@@ -166,9 +168,19 @@ internal sealed class AiMiddlewarePipeline
 
         return (invocation, ct) => chain(invocation, ct);
 
-        static async ValueTask<AiToolExecution> InnerInvokeAsync(AiToolInvocation invocation, CancellationToken ct)
+        async ValueTask<AiToolExecution> InnerInvokeAsync(AiToolInvocation invocation, CancellationToken ct)
         {
-            var result = await invocation.Function.InvokeAsync(invocation.Arguments, ct).ConfigureAwait(false);
+            AiToolConcurrencyGate? gate;
+            lock (scope)
+            {
+                gate = scope.ConcurrencyGate ??= new AiToolConcurrencyGate(
+                    scope.MaxParallelReadOnly > 0 ? scope.MaxParallelReadOnly : _maxParallelReadOnly);
+            }
+
+            var result = await gate.InvokeAsync(invocation.Descriptor.GetEffectiveCapability(),
+                async innerCt => await invocation.Function.InvokeAsync(invocation.Arguments, innerCt)
+                    .ConfigureAwait(false),
+                ct).ConfigureAwait(false);
             return new AiToolExecution(result, AiToolExecution.Success, null, 0,
                 AiToolErrorEnvelope.CharsOf(result));
         }

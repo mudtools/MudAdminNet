@@ -66,6 +66,84 @@ public sealed class AiOptions
 
     /// <summary>对话中间件管道（Ai:Middleware；顺序覆盖为内部调优，默认不配即收敛）</summary>
     public AiMiddlewareOptions Middleware { get; set; } = new();
+
+    /// <summary>模型循环运行时护栏（Ai:Model：瞬态重试、模型步数上限与终答合成兜底）</summary>
+    public AiModelRuntimeOptions Model { get; set; } = new();
+}
+
+/// <summary>模型循环运行时护栏（Ai:Model）。</summary>
+public sealed class AiModelRuntimeOptions
+{
+    public AiModelRetryOptions Retry { get; set; } = new();
+
+    public AiModelStepOptions Steps { get; set; } = new();
+
+    public AiModelSynthesisOptions Synthesis { get; set; } = new();
+
+    public string? GetValidationError()
+        => Retry.GetValidationError() ?? Steps.GetValidationError() ?? Synthesis.GetValidationError();
+}
+
+/// <summary>模型瞬态错误重试护栏（Ai:Model:Retry）。</summary>
+public sealed class AiModelRetryOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>额外重试次数（不含首次调用）；总尝试次数 = 1 + MaxAttempts</summary>
+    public int MaxAttempts { get; set; } = 2;
+
+    public int BaseDelayMs { get; set; } = 400;
+
+    public int MaxDelayMs { get; set; } = 4000;
+
+    public string? GetValidationError()
+    {
+        if (MaxAttempts is < 1 or > 5)
+        {
+            return "Ai:Model:Retry:MaxAttempts 必须在 1~5 之间（额外重试次数）";
+        }
+        if (BaseDelayMs is < 0 or > 60_000 || MaxDelayMs < BaseDelayMs || MaxDelayMs > 60_000)
+        {
+            return "Ai:Model:Retry:BaseDelayMs 必须在 0~60000 之间且 MaxDelayMs 不小于 BaseDelayMs、不超过 60000";
+        }
+        return null;
+    }
+}
+
+/// <summary>模型步数护栏（Ai:Model:Steps）。</summary>
+public sealed class AiModelStepOptions
+{
+    /// <summary>单轮对话最大模型请求步数（非 Agentic 模式生效；Agentic 模式取档位预算）</summary>
+    public int MaxStepsPerTurn { get; set; } = 20;
+
+    public string? GetValidationError()
+        => MaxStepsPerTurn is < 1 or > 200 ? "Ai:Model:Steps:MaxStepsPerTurn 必须在 1~200 之间" : null;
+}
+
+/// <summary>终答合成兜底护栏（Ai:Model:Synthesis）。</summary>
+public sealed class AiModelSynthesisOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>独立合成模型键；为空取本轮模型/降级模型</summary>
+    public string? ModelKey { get; set; }
+
+    public int TimeoutSeconds { get; set; } = 30;
+
+    public int MaxOutputTokens { get; set; } = 2048;
+
+    public string? GetValidationError()
+    {
+        if (TimeoutSeconds is < 5 or > 120)
+        {
+            return "Ai:Model:Synthesis:TimeoutSeconds 必须在 5~120 之间";
+        }
+        if (MaxOutputTokens is < 256 or > 8192)
+        {
+            return "Ai:Model:Synthesis:MaxOutputTokens 必须在 256~8192 之间";
+        }
+        return null;
+    }
 }
 
 /// <summary>
@@ -161,6 +239,9 @@ public sealed class AiToolRuntimeOptions
     /// 未超过时全量挂载（默认 40，部署可调）。
     /// </summary>
     public int DynamicSearchThreshold { get; set; } = 40;
+
+    /// <summary>只读工具并发上限（1~16）；写/执行/网络类工具共用单飞串行门</summary>
+    public int MaxParallelReadOnly { get; set; } = 4;
 }
 
 /// <summary>
@@ -635,8 +716,8 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// </summary>
     public bool AgenticRetrievalEnabled { get; set; }
 
-    /// <summary>Agentic 检索最大轮数（1~10）；每轮都额外消耗检索与模型调用预算</summary>
-    public int AgenticMaxRounds { get; set; } = 3;
+    /// <summary>Agentic 检索预算与证据治理（Ai:Rag:Agentic；总开关见 AgenticRetrievalEnabled）</summary>
+    public AiRagAgenticOptions Agentic { get; set; } = new();
 
     /// <summary>单文档最多增强块数；超出部分留空并注记</summary>
     public int MaxEnhanceBlocksPerDocument { get; set; } = 400;
@@ -812,6 +893,175 @@ public sealed class AiRagCompileOptions
 
     /// <summary>单文档关系抽取上限（防爆）。</summary>
     public int MaxRelationsPerDoc { get; set; } = 1_000;
+
+    public AiRagCompileClaimOptions Claims { get; set; } = new();
+
+    public AiRagCompileGraphMergeOptions GraphMerge { get; set; } = new();
+
+    public AiRagCompileCacheOptions Cache { get; set; } = new();
+}
+
+/// <summary>Claim 编译与证据门护栏（Ai:Rag:Compile:Claims）。</summary>
+public sealed class AiRagCompileClaimOptions
+{
+    public const string EvidenceGateSoft = "soft";
+    public const string EvidenceGateHard = "hard";
+
+    public bool Enabled { get; set; } = true;
+
+    public int MaxClaimsPerDoc { get; set; } = 300;
+
+    public int PerChunk { get; set; } = 12;
+
+    public int BatchSize { get; set; } = 4;
+
+    public string EvidenceGate { get; set; } = EvidenceGateSoft;
+
+    public int MaxQuoteChars { get; set; } = 512;
+
+    public string? GetValidationError()
+    {
+        if (MaxClaimsPerDoc is < 1 or > 2000 || PerChunk is < 1 or > 32 || BatchSize is < 1 or > 16)
+        {
+            return "Ai:Rag:Compile:Claims 的 MaxClaimsPerDoc(1~2000)、PerChunk(1~32)、BatchSize(1~16) 越界";
+        }
+        if (!string.Equals(EvidenceGate, EvidenceGateSoft, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(EvidenceGate, EvidenceGateHard, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:Rag:Compile:Claims:EvidenceGate 仅支持 soft 或 hard";
+        }
+        return MaxQuoteChars is < 64 or > 1024
+            ? "Ai:Rag:Compile:Claims:MaxQuoteChars 必须在 64~1024 之间"
+            : null;
+    }
+}
+
+/// <summary>图谱实体语义合并护栏（Ai:Rag:Compile:GraphMerge）。</summary>
+public sealed class AiRagCompileGraphMergeOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    public double CandidateThreshold { get; set; } = 0.65;
+
+    public double BatchWindowUsage { get; set; } = 0.2;
+
+    public string? GetValidationError()
+    {
+        if (!double.IsFinite(CandidateThreshold) || CandidateThreshold is < 0 or > 1)
+        {
+            return "Ai:Rag:Compile:GraphMerge:CandidateThreshold 必须在 0~1 之间";
+        }
+        if (!double.IsFinite(BatchWindowUsage) || BatchWindowUsage is < 0.05 or > 0.5)
+        {
+            return "Ai:Rag:Compile:GraphMerge:BatchWindowUsage 必须在 0.05~0.5 之间";
+        }
+        return null;
+    }
+}
+
+/// <summary>编译 LLM 缓存护栏（Ai:Rag:Compile:Cache）。</summary>
+public sealed class AiRagCompileCacheOptions
+{
+    public bool Enabled { get; set; } = true;
+
+    public int TtlDays { get; set; } = 30;
+
+    public string? GetValidationError()
+        => TtlDays is < 1 or > 365 ? "Ai:Rag:Compile:Cache:TtlDays 必须在 1~365 之间" : null;
+}
+
+/// <summary>Agentic 深度档位预算表（Ai:Rag:Agentic:DepthBudgets）。</summary>
+public sealed class AiRagAgenticDepthBudgets
+{
+    public AiAgenticDepthBudgetOptions Low { get; set; } = new()
+    {
+        MaxRounds = 4, MaxModelSteps = 10, MaxToolCalls = 30, WallClockSeconds = 60, MaxRetrievedChars = 32_000
+    };
+
+    public AiAgenticDepthBudgetOptions Medium { get; set; } = new()
+    {
+        MaxRounds = 8, MaxModelSteps = 20, MaxToolCalls = 60, WallClockSeconds = 120, MaxRetrievedChars = 64_000
+    };
+
+    public AiAgenticDepthBudgetOptions High { get; set; } = new()
+    {
+        MaxRounds = 16, MaxModelSteps = 40, MaxToolCalls = 120, WallClockSeconds = 300, MaxRetrievedChars = 160_000
+    };
+}
+
+/// <summary>单个深度档位的五维预算。</summary>
+public sealed class AiAgenticDepthBudgetOptions
+{
+    public int MaxRounds { get; set; }
+
+    public int MaxModelSteps { get; set; }
+
+    public int MaxToolCalls { get; set; }
+
+    public int WallClockSeconds { get; set; }
+
+    public int MaxRetrievedChars { get; set; }
+}
+
+/// <summary>Agentic 检索预算与证据治理护栏（Ai:Rag:Agentic）。</summary>
+public sealed class AiRagAgenticOptions
+{
+    public AiRagAgenticDepthBudgets DepthBudgets { get; set; } = new();
+
+    public int MaxRounds { get; set; } = 16;
+
+    public int MaxModelSteps { get; set; } = 40;
+
+    public int MaxToolCalls { get; set; } = 120;
+
+    public int MaxWallClockSeconds { get; set; } = 300;
+
+    public int MaxRetrievedChars { get; set; } = 160_000;
+
+    public bool ForcedFirstRetrieval { get; set; } = true;
+
+    public int MaxSameCall { get; set; } = 2;
+
+    public int StallThreshold { get; set; } = 2;
+
+    public bool CompiledProbeEnabled { get; set; }
+
+    public int ProbeMinClaims { get; set; } = 3;
+
+    /// <summary>编译证据探测独立超时秒数（内部默认，纯默认项不落配置文件）</summary>
+    public int ProbeTimeoutSeconds { get; set; } = 15;
+
+    public string? GetValidationError()
+    {
+        if (MaxRounds is < 1 or > 16 || MaxModelSteps is < 1 or > 40 || MaxToolCalls is < 1 or > 120
+            || MaxWallClockSeconds is < 1 or > 300 || MaxRetrievedChars is < 1 or > 160_000)
+        {
+            return "Ai:Rag:Agentic 全局硬上限越界（不得超过 MaxRounds=16、MaxModelSteps=40、MaxToolCalls=120、MaxWallClockSeconds=300、MaxRetrievedChars=160000）";
+        }
+        foreach (var (name, budget) in new[]
+        {
+            ("Low", DepthBudgets.Low), ("Medium", DepthBudgets.Medium), ("High", DepthBudgets.High)
+        })
+        {
+            if (budget.MaxRounds < 1 || budget.MaxModelSteps < 1 || budget.MaxToolCalls < 1
+                || budget.WallClockSeconds < 1 || budget.MaxRetrievedChars < 1
+                || budget.MaxRounds > MaxRounds || budget.MaxModelSteps > MaxModelSteps
+                || budget.MaxToolCalls > MaxToolCalls || budget.WallClockSeconds > MaxWallClockSeconds
+                || budget.MaxRetrievedChars > MaxRetrievedChars)
+            {
+                return $"Ai:Rag:Agentic:DepthBudgets:{name} 各维必须为正数且不得超过全局硬上限";
+            }
+        }
+        if (MaxSameCall is < 1 or > 10 || StallThreshold is < 1 or > 10)
+        {
+            return "Ai:Rag:Agentic:MaxSameCall 与 StallThreshold 必须在 1~10 之间";
+        }
+        if (ProbeMinClaims is < 1 or > 50 || ProbeTimeoutSeconds is < 1 or > 120)
+        {
+            return "Ai:Rag:Agentic:ProbeMinClaims 必须在 1~50 之间且 ProbeTimeoutSeconds 在 1~120 之间";
+        }
+        return null;
+    }
 }
 
 /// <summary>结构导航工具护栏（Ai:Rag:Navigate）：下钻深度与单次节点数收敛。</summary>
@@ -850,6 +1100,12 @@ public sealed class AiRagJudgeOptions
 
     /// <summary>熔断开启时长（秒），到期后放行一次试探调用。</summary>
     public int BreakerRecoverySeconds { get; set; } = 30;
+
+    /// <summary>结果集头部直接保留且不占批次索引的候选条数（0~50，0 表示全判）。</summary>
+    public int KeepTopN { get; set; } = 3;
+
+    /// <summary>search_knowledge 与 grep_chunks 的 intent 入参是否必填；关闭时回退当前问题/实体词。</summary>
+    public bool IntentRequired { get; set; } = true;
 }
 
 /// <summary>rank feature 加分权重（查询期参数，不进入索引 digest）</summary>

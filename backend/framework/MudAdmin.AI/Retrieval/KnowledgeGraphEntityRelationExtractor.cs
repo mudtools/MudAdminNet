@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Serialization;
 using MudAdmin.AI.Usage;
@@ -10,6 +11,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Retrieval;
@@ -25,6 +27,9 @@ public sealed partial class KnowledgeGraphEntityRelationExtractor(
     ISysAiModelRepository modelRepository,
     IAiChatClientProvider clientProvider,
     ILogger<KnowledgeGraphEntityRelationExtractor> logger,
+    IEnumerable<IAiKnowledgeCompileCache> compileCaches,
+    IOptions<AiRagOptions> ragOptions,
+    TimeProvider timeProvider,
     IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeEntityRelationExtractor
 {
     private const int MaxPromptContentChars = 16_000;
@@ -34,6 +39,8 @@ public sealed partial class KnowledgeGraphEntityRelationExtractor(
 
     /// <summary>重试预算上限：实体关系 JSON 体量大，8000 会截断成不完整 JSON 而降级。</summary>
     private const int RetryMaxOutputTokens = 16_000;
+
+    private readonly CompileLlmCacheHelper _cache = new(compileCaches, ragOptions, timeProvider, logger);
 
     public async Task<AiKnowledgeEntityRelationResult> ExtractAsync(AiKnowledgeEntityRelationRequest request,
         CancellationToken ct = default)
@@ -50,11 +57,20 @@ public sealed partial class KnowledgeGraphEntityRelationExtractor(
             return new AiKnowledgeEntityRelationResult([], [], "未配置默认对话模型，已跳过图谱抽取");
         }
 
+        var promptText = BuildPrompt(request);
+        var cached = await _cache.TryGetAsync<AiKnowledgeEntityRelationResult>(
+            CompileLlmCacheHelper.KindGraphExtract, model.ModelKey,
+            AiKnowledgeCompilePromptVersions.GraphExtractV1, promptText, ct).ConfigureAwait(false);
+        if (cached is { Note: null } && (cached.Entities.Count > 0 || cached.Relations.Count > 0))
+        {
+            return cached with { Note = null };
+        }
+
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var client = clientProvider.GetClient(AiModelRegistry.ToDescriptor(model));
-            var prompt = new ChatMessage(ChatRole.User, BuildPrompt(request));
+            var prompt = new ChatMessage(ChatRole.User, promptText);
             // 推理型模型会把首轮预算全部耗在思考上导致正文为空/截断，由统一口径关闭推理并抬升预算重试。
             var invocation = await AiStructuredInvoker.InvokeAsync(client, prompt, FirstAttemptMaxOutputTokens,
                     text => !string.IsNullOrWhiteSpace(AiJsonReplyExtractor.Extract(text)),
@@ -68,7 +84,14 @@ public sealed partial class KnowledgeGraphEntityRelationExtractor(
                 Log.RetryForUnusableOutput(logger);
             }
 
-            return Parse(invocation.Text, request);
+            var parsed = Parse(invocation.Text, request);
+            if (parsed.Note is null)
+            {
+                await _cache.SetAsync(CompileLlmCacheHelper.KindGraphExtract, model.ModelKey,
+                    AiKnowledgeCompilePromptVersions.GraphExtractV1, promptText, parsed,
+                    invocation.InputTokens, invocation.OutputTokens, ct).ConfigureAwait(false);
+            }
+            return parsed;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

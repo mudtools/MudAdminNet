@@ -1,3 +1,5 @@
+using Microsoft.Extensions.AI;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
@@ -19,6 +21,16 @@ internal interface IAiModelTurnRunner
     Task<AiModelRunResult> InvokeAsync(AiTurnAttemptPlan plan, CancellationToken ct);
 
     Task<AiModelStreamSession> OpenStreamAsync(AiTurnAttemptPlan plan, CancellationToken ct);
+
+    /// <summary>无工具独立模型调用（终答合成兜底用）：不带任何工具与工具调用轨迹，不计对话用量行。</summary>
+    Task<AiModelRunResult> InvokeWithoutToolsAsync(AiModelDescriptor model, string? instructions,
+        IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+        => Task.FromResult(new AiModelRunResult(string.Empty, null, 0, 0));
+
+    /// <summary>检索场景无工具模型调用（编译证据探测用）：用量按检索场景独立记账，不占对话预扣。</summary>
+    Task<AiModelRunResult> InvokeRetrievalSceneAsync(AiModelDescriptor model, long userId, string? instructions,
+        IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+        => Task.FromResult(new AiModelRunResult(string.Empty, null, 0, 0));
 }
 
 /// <summary>配额账本端口：预扣、归还与输出结算三段分开，调用方持有本跳预留清单。</summary>

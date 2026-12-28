@@ -246,12 +246,12 @@ public sealed class AiResponseFinalizerTests
             Preparation(retrievalMode: AiRetrievalModes.Agentic), "答案[ID:2]", default, ledger);
 
         Assert.Equal("答案[ID:2]", answer);
-        Assert.Equal([first.ChunkId, second.ChunkId], citations.Select(citation => citation.ChunkId));
+        Assert.Equal([first.Entry.ChunkId, second.Entry.ChunkId], citations.Select(citation => citation.ChunkId));
         Assert.Equal(["库A", "库B"], citations.Select(citation => citation.KnowledgeName));
         await binder.Received(1).BindAsync(Arg.Is<AiCitationBindRequest>(request =>
             request.Injected.Count == 2
-            && request.Injected[0].ChunkId == first.ChunkId
-            && request.Injected[1].ChunkId == second.ChunkId),
+            && request.Injected[0].ChunkId == first.Entry.ChunkId
+            && request.Injected[1].ChunkId == second.Entry.ChunkId),
             Arg.Any<CancellationToken>());
     }
 

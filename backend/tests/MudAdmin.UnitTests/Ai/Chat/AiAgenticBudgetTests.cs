@@ -8,79 +8,82 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>
-/// Agentic 检索预算口径：档位常量、未知深度归一、
-/// 轮次与部署/工具预算取 min（被钳制时告警）、次数/字符任一耗尽即停。
+/// Agentic 五维检索预算口径：深度档位表解析、与全局硬上限取 min（不与普通工具调用次数混算）、
+/// 超限告警、次数/字符耗尽判定。
 /// </summary>
 public sealed class AiAgenticBudgetTests
 {
     [Fact]
-    public void 默认档位取medium()
+    public void 默认档位取medium五维()
     {
         var budget = Create(depth: null);
 
-        Assert.Equal(6, budget.MaxRounds);
-        Assert.Equal(TimeSpan.FromSeconds(60), budget.MaxWallClock);
-        Assert.Equal(32_000, budget.MaxRetrievedChars);
+        Assert.Equal(8, budget.MaxRounds);
+        Assert.Equal(20, budget.MaxModelSteps);
+        Assert.Equal(60, budget.MaxToolCalls);
+        Assert.Equal(TimeSpan.FromSeconds(120), budget.MaxWallClock);
+        Assert.Equal(64_000, budget.MaxRetrievedChars);
         Assert.Equal(2, budget.MaxSameCall);
         Assert.Equal(AiAgenticDepths.Medium, budget.Depth);
     }
 
     [Theory]
-    [InlineData(AiAgenticDepths.Low, 4, 16_000, AiAgenticDepths.Low)]
-    [InlineData(AiAgenticDepths.High, 8, 64_000, AiAgenticDepths.High)]
-    [InlineData("unknown", 6, 32_000, AiAgenticDepths.Medium)]
-    public void 档位映射与未知归一(string depth, int rounds, int chars, string expectedDepth)
+    [InlineData(AiAgenticDepths.Low, 4, 10, 30, 60, 32_000)]
+    [InlineData(AiAgenticDepths.High, 16, 40, 120, 300, 160_000)]
+    public void 档位映射解析五维(string depth, int rounds, int steps, int toolCalls, int wallSeconds, int chars)
     {
         var budget = Create(depth);
 
         Assert.Equal(rounds, budget.MaxRounds);
+        Assert.Equal(steps, budget.MaxModelSteps);
+        Assert.Equal(toolCalls, budget.MaxToolCalls);
+        Assert.Equal(TimeSpan.FromSeconds(wallSeconds), budget.MaxWallClock);
         Assert.Equal(chars, budget.MaxRetrievedChars);
-        Assert.Equal(expectedDepth, budget.Depth);
     }
 
     [Fact]
-    public void 轮次被部署上限与工具调用上限取min钳制()
+    public void 未知档位归一到medium()
+        => Assert.Equal(AiAgenticDepths.Medium, Create("unknown").Depth);
+
+    [Fact]
+    public void 不与普通工具单轮调用次数上限取min()
     {
-        var options = Options(agenticMaxRounds: 2, maxCallsPerTurn: 5);
+        var options = new AiOptions
+        {
+            Tools = new AiToolRuntimeOptions { MaxCallsPerTurn = 1 }
+        };
 
         var budget = AiAgenticBudget.Create(AiAgenticDepths.High, options, NullLogger.Instance);
 
-        Assert.Equal(2, budget.MaxRounds);
+        Assert.Equal(120, budget.MaxToolCalls);
+        Assert.Equal(16, budget.MaxRounds);
     }
 
     [Fact]
-    public void 轮次被工具调用上限钳制()
-    {
-        var options = Options(agenticMaxRounds: 9, maxCallsPerTurn: 3);
-
-        var budget = AiAgenticBudget.Create(AiAgenticDepths.Medium, options, NullLogger.Instance);
-
-        Assert.Equal(3, budget.MaxRounds);
-    }
-
-    [Fact]
-    public void 未被钳制时不输出告警()
+    public void 超全局硬上限时逐维钳制并告警()
     {
         var logger = new CapturingLogger();
-        var options = Options(agenticMaxRounds: 9, maxCallsPerTurn: 9);
-
-        AiAgenticBudget.Create(AiAgenticDepths.Medium, options, logger);
-
-        Assert.Empty(logger.Warnings);
-    }
-
-    [Fact]
-    public void 被钳制时输出告警且记录期望与实际值()
-    {
-        var logger = new CapturingLogger();
-        var options = Options(agenticMaxRounds: 1, maxCallsPerTurn: 9);
+        var options = new AiOptions();
+        options.Rag.Agentic.MaxRounds = 5;
+        options.Rag.Agentic.DepthBudgets.High.MaxRounds = 12;
+        options.Rag.Agentic.DepthBudgets.High.MaxToolCalls = 200;
 
         var budget = AiAgenticBudget.Create(AiAgenticDepths.High, options, logger);
 
-        Assert.Equal(1, budget.MaxRounds);
-        var warning = Assert.Single(logger.Warnings);
-        Assert.Contains("8", warning);
-        Assert.Contains("1", warning);
+        Assert.Equal(5, budget.MaxRounds);
+        Assert.Equal(120, budget.MaxToolCalls);
+        Assert.NotEmpty(logger.Warnings);
+        Assert.Contains(logger.Warnings, item => item.Contains("12", StringComparison.Ordinal) && item.Contains('5'));
+    }
+
+    [Fact]
+    public void 档位内未超硬上限不输出告警()
+    {
+        var logger = new CapturingLogger();
+
+        AiAgenticBudget.Create(AiAgenticDepths.Medium, new AiOptions(), logger);
+
+        Assert.Empty(logger.Warnings);
     }
 
     [Fact]
@@ -88,18 +91,13 @@ public sealed class AiAgenticBudgetTests
     {
         var budget = Create(AiAgenticDepths.Low);
 
-        Assert.False(budget.IsExhausted(3, 15_999));
+        Assert.False(budget.IsExhausted(3, 31_999));
         Assert.True(budget.IsExhausted(4, 0));
-        Assert.True(budget.IsExhausted(0, 16_000));
+        Assert.True(budget.IsExhausted(0, 32_000));
     }
 
-    private static AiAgenticBudget Create(string? depth) => AiAgenticBudget.Create(depth, Options(), NullLogger.Instance);
-
-    private static AiOptions Options(int agenticMaxRounds = 10, int maxCallsPerTurn = 8) => new()
-    {
-        Rag = new AiRagOptions { AgenticMaxRounds = agenticMaxRounds },
-        Tools = new AiToolRuntimeOptions { MaxCallsPerTurn = maxCallsPerTurn }
-    };
+    private static AiAgenticBudget Create(string? depth)
+        => AiAgenticBudget.Create(depth, new AiOptions(), NullLogger.Instance);
 
     private sealed class CapturingLogger : ILogger<AiAgenticBudget>
     {

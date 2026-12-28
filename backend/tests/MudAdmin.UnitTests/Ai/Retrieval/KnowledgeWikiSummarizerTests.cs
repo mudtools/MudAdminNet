@@ -2,11 +2,13 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
 using MudAdmin.AI.Retrieval;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
@@ -121,7 +123,7 @@ public sealed class KnowledgeWikiSummarizerTests
         }
 
         return new KnowledgeWikiSummarizer(models, new StubProvider(chat),
-            NullLoggerFactory.Instance, usageRecorder);
+            NullLoggerFactory.Instance, [], Options.Create(new AiRagOptions()), TimeProvider.System, usageRecorder);
     }
 
     private sealed class StubProvider(IChatClient client) : IAiChatClientProvider

@@ -31,10 +31,32 @@ internal sealed partial class AiModelFallbackResolver(
         return null;
     }
 
+    /// <summary>按显式模型键解析启用且同类型为 Chat 的模型；未配置或不可用返回 null（由调用方回退本轮模型）。</summary>
+    public async Task<AiModelDescriptor?> ResolveByKeyAsync(string? modelKey, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(modelKey))
+        {
+            return null;
+        }
+
+        var found = await modelRegistry.FindAsync(modelKey.Trim(), ct);
+        if (found is null || !string.Equals(found.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.LogExplicitModelUnavailable(logger, modelKey);
+            return null;
+        }
+
+        return found;
+    }
+
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "AI 模型 {ModelKey} 配置的降级模型 {FallbackKey} 不可用（已停用或删除），本次不降级")]
         public static partial void LogFallbackUnavailable(ILogger logger, string? modelKey, string fallbackKey);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "配置的独立模型 {ModelKey} 不可用（已停用、非聊天类型或删除），回退本轮模型")]
+        public static partial void LogExplicitModelUnavailable(ILogger logger, string modelKey);
     }
 }

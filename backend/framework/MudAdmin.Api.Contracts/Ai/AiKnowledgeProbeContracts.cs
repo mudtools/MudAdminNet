@@ -34,7 +34,18 @@ public sealed record AiKnowledgeGrepResult(
     string Status,
     string? Message,
     IReadOnlyList<AiKnowledgeGrepHit> Hits,
-    int ScannedChunks);
+    int ScannedChunks,
+    string? ErrorCode = null);
+
+/// <summary>正则定位失败错误码（闭合集合，供工具信封映射）。</summary>
+public static class AiKnowledgeGrepErrorCodes
+{
+    /// <summary>线性安全正则引擎不支持该语法（环视/反向引用/原子组等）或模式过长。</summary>
+    public const string RegexUnsupported = "regex_unsupported";
+
+    /// <summary>正则匹配超时或运行期安全拦截。</summary>
+    public const string RegexBlocked = "regex_blocked";
+}
 
 /// <summary>
 /// 元数据精筛查询（<c>search_metadata</c>）：条件键必须落在库声明 schema 内；

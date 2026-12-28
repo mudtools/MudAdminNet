@@ -43,4 +43,27 @@ public static class AiChatMetrics
         => FirstTokenDuration.Record(elapsedMs,
             new KeyValuePair<string, object?>("model", string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey),
             new KeyValuePair<string, object?>("degraded", degraded ? "true" : "false"));
+
+    private static readonly Counter<long> ModelStepLimitCounter =
+        Meter.CreateCounter<long>("ai.agent.model_step_limit", "{time}", "达到模型步骤上限触发软收口次数");
+
+    private static readonly Counter<long> LlmRetryCounter =
+        Meter.CreateCounter<long>("ai.agent.llm_retry", "{time}", "模型瞬态重试次数（按结果分类）");
+
+    private static readonly Counter<long> FinalizeSynthCounter =
+        Meter.CreateCounter<long>("ai.agent.finalize_synth", "{time}", "终答合成兜底次数（按结果分类）");
+
+    public static void OnModelStepLimit(string? modelKey)
+        => ModelStepLimitCounter.Add(1, new KeyValuePair<string, object?>("model", SafeModel(modelKey)));
+
+    public static void OnLlmRetry(string? modelKey, string outcome)
+        => LlmRetryCounter.Add(1,
+            new KeyValuePair<string, object?>("model", SafeModel(modelKey)),
+            new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void OnFinalizeSynth(string result)
+        => FinalizeSynthCounter.Add(1, new KeyValuePair<string, object?>("result", result));
+
+    private static string SafeModel(string? modelKey)
+        => string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey;
 }

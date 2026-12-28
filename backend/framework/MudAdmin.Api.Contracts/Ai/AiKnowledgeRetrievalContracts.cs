@@ -18,7 +18,9 @@ public sealed record AiKnowledgeRetrievalRequest(
     int? CitationTokenBudget = null,
     IReadOnlyList<string>? AlternativeQueries = null,
     AiMetadataFilter? MetadataFilter = null,
-    IReadOnlyList<string>? MetadataKeys = null);
+    IReadOnlyList<string>? MetadataKeys = null,
+    /// <summary>本次检索的判官意图（为空回退 <see cref="Question"/>）；判官仍由检索管线单点调用。</summary>
+    string? JudgeIntent = null);
 
 /// <summary>
 /// 引用片段正文块：与 <see cref="AiKnowledgeRetrievalResult.Citations"/> 同序（<c>CitationIndex</c> 为 0 基），
@@ -121,10 +123,12 @@ public interface IAiKnowledgeDocumentReader
         IReadOnlyCollection<long> knowledgeIds, int limit, CancellationToken ct = default);
 
     /// <summary>
-    /// 按文档与分段主键读取正文；不存在、未就绪、库停用、不在当轮绑定集合内或无权限统一返回 <c>null</c>
-    /// （同文案返回，避免探测存在性）。<paramref name="allowedKnowledgeIds"/> 为智能体发布快照绑定的库集合，
-    /// 为空表示无可用目标，一律拒绝。
+    /// 按锚点分段集合读取邻域窗口：各锚点按 <c>ChunkNo ± numberNeighbors</c> 展开后合并去重，
+    /// 按 <c>ChunkNo</c> 升序返回（调用方按请求的锚点主键集合区分锚点与邻域分段）。
+    /// 不存在、未就绪、库停用、不在当轮绑定集合内或无权限统一返回空列表（避免探测存在性）；
+    /// <paramref name="allowedKnowledgeIds"/> 为智能体发布快照绑定的库集合，为空或 <paramref name="anchorChunkIds"/> 为空一律拒绝。
     /// </summary>
-    Task<AiDocumentChunkReadResult?> ReadChunkAsync(long userId, long documentId, long chunkId,
+    Task<IReadOnlyList<AiDocumentChunkReadResult>> ReadChunksWindowAsync(long userId, long documentId,
+        IReadOnlyCollection<long> anchorChunkIds, int numberNeighbors,
         IReadOnlyCollection<long>? allowedKnowledgeIds, CancellationToken ct = default);
 }

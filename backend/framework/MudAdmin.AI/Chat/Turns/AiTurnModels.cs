@@ -5,6 +5,7 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -166,4 +167,31 @@ internal sealed class AiTurnAttemptScope
 
     /// <summary>本轮输出端（引擎绑定，供 Push 等场景补发阶段帧）；非流式回复聚合端同样适用。</summary>
     internal IAiTurnEventSink? Sink { get; set; }
+
+    /// <summary>生效的单轮最大模型请求步数（Agentic 取深度预算，其余取模型步数配置）。</summary>
+    public int MaxModelSteps { get; init; } = 20;
+
+    /// <summary>Agentic 首次强制检索开关（仅预算含检索轮且挂载 search_knowledge 时由护栏生效）。</summary>
+    public bool ForcedFirstRetrieval { get; init; }
+
+    /// <summary>只读工具并发上限（写/执行/网络共用单飞门）。</summary>
+    public int MaxParallelReadOnly { get; init; } = 4;
+
+    /// <summary>工具并发门（随尝试惰性创建并复用，跨尝试隔离）。</summary>
+    public AiToolConcurrencyGate? ConcurrencyGate { get; set; }
+
+    /// <summary>终答合成兜底配置（由工具集构建阶段按当前快照冻结下发）。</summary>
+    public AiModelSynthesisOptions Synthesis { get; init; } = new();
+
+    /// <summary>Agentic 五维预算（仅 Agentic 模式非空，供工具侧轮次/字符/墙钟判定）。</summary>
+    public AiAgenticBudget? AgenticBudget { get; init; }
+
+    /// <summary>编译证据探测用的检索端口（按当轮作用域选取；未注入时不执行探测）。</summary>
+    public IKnowledgeRetriever? ProbeRetriever { get; init; }
+
+    /// <summary>编译证据探测用的 Claim 只读端口。</summary>
+    public IAiKnowledgeClaimReader? ProbeClaimReader { get; init; }
+
+    /// <summary>Agentic 护栏配置（含编译证据探测开关与阈值，随尝试冻结）。</summary>
+    public AiRagAgenticOptions? AgenticOptions { get; init; }
 }

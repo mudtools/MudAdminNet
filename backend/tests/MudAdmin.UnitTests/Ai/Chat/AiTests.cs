@@ -794,6 +794,7 @@ public class AiTests
             Attachment = attachmentOptions ?? new AiAttachmentOptions(),
             Rag = rag ?? new AiRagOptions { Compaction = compaction ?? new AiCompactionOptions() },
             Memory = memory ?? new AiMemoryOptions(),
+            Model = new AiModelRuntimeOptions { Retry = new AiModelRetryOptions { Enabled = false } },
         };
         var monitor = new FakeOptionsMonitor<AiOptions>(options);
         var masker = contentMasker ?? NoOpAiContentMasker.Instance;
@@ -828,14 +829,15 @@ public class AiTests
             historyAssembler,
             new AiTurnToolsetBuilder(catalog, runtimeReader, new StubClientDomain(null), user, monitor,
                 new AiAutoRunBudget(), Substitute.For<IAiSkillEventRecorder>(), pipeline,
-                TimeProvider.System),
+                TimeProvider.System, [], []),
             pipeline,
             new AiPushTurnRuntime(Substitute.For<IAiPushTurnStore>(), new IncrementingIdGenerator(),
                 sessionStore, user, TimeProvider.System, Options.Create(options),
                 NullLogger<AiPushTurnRuntime>.Instance),
             counter);
         var engine = new AiTurnEngine(planner,
-            new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance)),
+            new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance,
+                TimeProvider.System), Substitute.For<IAiUsageRecorder>(), NullLogger<AiModelTurnRunner>.Instance),
             new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),
                 NullLogger<AiModelFallbackResolver>.Instance),
             new AiQuotaLedger(quotaResolver ?? new StubQuotaResolver(effectiveQuota),
@@ -970,7 +972,7 @@ public class AiTests
             Reasoning = new AiReasoningOptions { Enabled = true }
         });
         var chat = new RecordingChatClient();
-        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance);
+        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance, TimeProvider.System);
         var model = new AiModelDescriptor(1, "test", "测试模型", null, "https://example.com",
             "test-model", null, 60, 20, null, false, true,
             Temperature: 0.7, TopP: 0.9, ReasoningEffort: "high");
@@ -993,7 +995,7 @@ public class AiTests
             Reasoning = new AiReasoningOptions { Enabled = true }
         });
         var chat = new RecordingChatClient();
-        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance);
+        var factory = new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance, TimeProvider.System);
         var model = new AiModelDescriptor(1, "test", "测试模型", null, "https://example.com",
             "test-model", null, 60, 20, null, false, true,
             Temperature: 0.7, TopP: 0.9);

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -28,7 +29,9 @@ internal sealed partial class AiTurnToolsetBuilder(
     AiAutoRunBudget autoRunBudget,
     IAiSkillEventRecorder skillEventRecorder,
     AiMiddlewarePipeline middlewarePipeline,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IEnumerable<IKnowledgeRetriever> knowledgeRetrievers,
+    IEnumerable<IAiKnowledgeClaimReader> claimReaders)
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
@@ -37,17 +40,26 @@ internal sealed partial class AiTurnToolsetBuilder(
     {
         var model = resolution.Model;
         var settings = options.CurrentValue;
+        var isAgentic = string.Equals(resolution.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.OrdinalIgnoreCase);
+        var agenticBudget = isAgentic
+            ? AiAgenticBudget.Create(resolution.AgenticDepth, settings, NullLogger.Instance)
+            : null;
         // 降级重投会重新进入本方法，从而拿到全新预算；轮级作用域必须先于工具构建创建，
-        // 供提案/文档读取类来源在闭包中捕获并显式传参
-        var toolBudget = new AiToolTurnBudget(settings.Tools);
+        // 供提案/文档读取类来源在闭包中捕获并显式传参。Agentic 工具次数上限取五维预算而非普通工具上限。
+        var toolBudget = agenticBudget is not null
+            ? new AiToolTurnBudget(settings.Tools, agenticBudget.MaxToolCalls)
+            : new AiToolTurnBudget(settings.Tools);
+        var maxModelSteps = agenticBudget?.MaxModelSteps ?? Math.Max(1, settings.Model.Steps.MaxStepsPerTurn);
         var documentBudget = new AiDocumentTurnBudget(settings.DocumentTools);
         var skillBudget = new AiSkillResourceTurnBudget(settings.Skill);
         var timeout = TimeSpan.FromSeconds(Math.Max(1, settings.Tools.TimeoutSeconds));
         var hardCap = Math.Min(Math.Max(1, settings.Tools.HardResultCharsCap),
             Math.Max(1, settings.Tools.MaxTotalResultChars));
         // Agentic 检索账本：每次尝试新建，工具命中与终帧引用绑定共享同一实例；
-        // 注入 TimeProvider 以支持三维预算中的墙钟判定（可测、不使用 DateTime.Now）
-        var retrievalLedger = new AiRetrievalLedger(timeProvider);
+        // 注入 TimeProvider 与停滞阈值以支持预算判定（可测、不使用本地时钟）
+        var retrievalLedger = new AiRetrievalLedger(timeProvider, settings.Rag.Agentic.StallThreshold);
+        var probeRetriever = knowledgeRetrievers.FirstOrDefault();
+        var probeClaimReader = claimReaders.FirstOrDefault();
         var tools = new List<AITool>();
         var toolKeys = new List<string>();
 
@@ -133,7 +145,15 @@ internal sealed partial class AiTurnToolsetBuilder(
                 DynamicSearch = dynamicSearch,
                 SubContext = subContext,
                 SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
-                Retrieval = retrievalLedger
+                Retrieval = retrievalLedger,
+                MaxModelSteps = maxModelSteps,
+                ForcedFirstRetrieval = isAgentic && settings.Rag.Agentic.ForcedFirstRetrieval,
+                MaxParallelReadOnly = settings.Tools.MaxParallelReadOnly,
+                Synthesis = settings.Model.Synthesis,
+                AgenticBudget = agenticBudget,
+                ProbeRetriever = probeRetriever,
+                ProbeClaimReader = probeClaimReader,
+                AgenticOptions = settings.Rag.Agentic
             };
 
             // 候选数未超过动态检索阈值时全量挂载：此时 search_tools 未启用，先裁剪会让被裁工具永久丢失；
@@ -185,7 +205,15 @@ internal sealed partial class AiTurnToolsetBuilder(
             AutoRun = preparation.AutoRun is null ? null : autoRunBudget,
             SubContext = subContext,
             SubAgentNames = subAgents.ToDictionary(item => item.AgentId, item => item.Name),
-            Retrieval = retrievalLedger
+            Retrieval = retrievalLedger,
+            MaxModelSteps = maxModelSteps,
+            ForcedFirstRetrieval = isAgentic && settings.Rag.Agentic.ForcedFirstRetrieval,
+            MaxParallelReadOnly = settings.Tools.MaxParallelReadOnly,
+            Synthesis = settings.Model.Synthesis,
+            AgenticBudget = agenticBudget,
+            ProbeRetriever = probeRetriever,
+            ProbeClaimReader = probeClaimReader,
+            AgenticOptions = settings.Rag.Agentic
         }, toolKeys, new Dictionary<string, string>(StringComparer.Ordinal));
     }
 
