@@ -1114,7 +1114,7 @@ public sealed class GodClassArchitectureTests
         ["AiCompiledWorkflowGuard"] = 38,
         ["AiWorkflowRunRecorderFactory"] = 21,
         ["AiOrchestrationRunner"] = 286,
-        ["AiEventRecordingPorts"] = 376,
+        ["AiEventRecordingPorts"] = 371,
         ["AiExpressionParser"] = 341,
         ["AiAgentTemplateSeeds"] = 269,
         ["AiCanvasState"] = 257,

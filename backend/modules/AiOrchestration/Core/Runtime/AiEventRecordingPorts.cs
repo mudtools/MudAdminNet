@@ -140,22 +140,63 @@ internal static class AiEventRecordingPorts
         }
     }
 
-    private sealed class AiEventRecordingModelInvoker(
-        IAiNodeModelInvoker inner, IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
-        ReplayCallCounter counters, int maxBytes) : IAiNodeModelInvoker
-    {
-        private const string Kind = AiReplayCallKinds.Model;
+    /// <summary>一次已完成的模型/智能体调用事实（回放与普通事件共用的最小字段集）。</summary>
+    private readonly record struct RecordedCall(
+        string Content,
+        string RequestModelKey,
+        string? ResultModelKey,
+        int InputTokens,
+        int OutputTokens,
+        string? DegradedFrom,
+        int ToolCalls);
 
-        public async Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
+    /// <summary>
+    /// 模型/智能体调用录制骨架：非流式成功/失败与流式成功收束共用同一套摘要、脱敏与事件口径，
+    /// 子类只映射各自请求/结果结构的字段。
+    /// </summary>
+    private abstract class CallRecorder<TRequest, TResult>
+    {
+        private readonly IAiNodeContentMaskPort _mask;
+        private readonly IAiExecutionEventSink _sink;
+        private readonly ReplayCallCounter _counters;
+        private readonly int _maxBytes;
+
+        protected CallRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
+            ReplayCallCounter counters, int maxBytes)
         {
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
-            var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
+            _mask = mask;
+            _sink = sink;
+            _counters = counters;
+            _maxBytes = maxBytes;
+        }
+
+        protected abstract string Kind { get; }
+        protected abstract AiNodeCallContext CallOf(TRequest request);
+        protected abstract string SystemInstructionOf(TRequest request);
+        protected abstract IReadOnlyList<AiNodeChatMessage> MessagesOf(TRequest request);
+        protected abstract string ModelKeyOf(TRequest request);
+        protected abstract string ContentOf(TResult result);
+        protected abstract int InputTokensOf(TResult result);
+        protected abstract int OutputTokensOf(TResult result);
+        protected abstract string? ResultModelKeyOf(TResult result);
+        protected abstract string? DegradedFromOf(TResult result);
+        protected abstract int ToolCallsOf(TResult result);
+
+        private string DigestOf(TRequest request)
+            => ModelRequestDigest(SystemInstructionOf(request), MessagesOf(request));
+
+        public async Task<TResult> InvokeAsync(Func<TRequest, CancellationToken, Task<TResult>> invoke,
+            TRequest request, CancellationToken ct)
+        {
+            var call = CallOf(request);
+            var callIndex = _counters.Next(call.RunId, call.NodeId, Kind);
+            var requestDigest = DigestOf(request);
             var watch = Stopwatch.StartNew();
 
-            AiNodeModelResult result;
+            TResult result;
             try
             {
-                result = await inner.InvokeAsync(request, ct).ConfigureAwait(false);
+                result = await invoke(request, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -165,49 +206,31 @@ internal static class AiEventRecordingPorts
             catch (Exception exception)
             {
                 watch.Stop();
-                await EmitModelFailureBestEffortAsync(mask, sink, maxBytes, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, callIndex, Kind, requestDigest, exception,
-                    watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
+                await EmitModelFailureBestEffortAsync(_mask, _sink, _maxBytes, call.NodeId, call.NodeType,
+                    ModelKeyOf(request), callIndex, Kind, requestDigest, exception, watch.ElapsedMilliseconds, ct)
+                    .ConfigureAwait(false);
                 throw;
             }
 
             watch.Stop();
-
-            if (sink is IAiReplayEventSink replaySink)
-            {
-                var (content, digest, truncated) = await MaskAndTruncateAsync(mask, result.Content, maxBytes, ct)
-                    .ConfigureAwait(false);
-                await replaySink.ModelReplayAsync(new AiModelReplayEvent(request.Call.NodeId, request.Call.NodeType,
-                    request.ModelKey, result.ModelKey, result.InputTokens, result.OutputTokens, result.DegradedFrom,
-                    ToolCalls: 0, watch.ElapsedMilliseconds, callIndex, Kind, result.ModelKey, requestDigest,
-                    content, digest, truncated), ct).ConfigureAwait(false);
-            }
-            else
-            {
-                await sink.ModelCalledAsync(new AiModelCallEvent(request.Call.RunId, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, result.ModelKey, result.InputTokens, result.OutputTokens,
-                    result.DegradedFrom, ToolCalls: 0, watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
-            }
-
+            await EmitRecordedAsync(
+                new RecordedCall(ContentOf(result), ModelKeyOf(request), ResultModelKeyOf(result),
+                    InputTokensOf(result), OutputTokensOf(result), DegradedFromOf(result), ToolCallsOf(result)),
+                call, callIndex, requestDigest, watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
             return result;
         }
 
-        public IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
-            CancellationToken ct = default)
-        {
-            var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
-            return StreamCoreAsync(request, requestDigest, ct);
-        }
-
-        private async IAsyncEnumerable<AiNodeStreamFrame> StreamCoreAsync(AiNodeModelRequest request,
-            string requestDigest,
+        public async IAsyncEnumerable<AiNodeStreamFrame> RecordStreamAsync(
+            Func<TRequest, CancellationToken, IAsyncEnumerable<AiNodeStreamFrame>> open,
+            TRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
+            var call = CallOf(request);
+            var requestDigest = DigestOf(request);
             var watch = Stopwatch.StartNew();
             var full = new StringBuilder();
             AiNodeUsage? usage = null;
-            await foreach (var frame in inner.OpenStreamAsync(request, ct).WithCancellation(ct)
-                               .ConfigureAwait(false))
+            await foreach (var frame in open(request, ct).WithCancellation(ct).ConfigureAwait(false))
             {
                 if (!string.IsNullOrEmpty(frame.Delta))
                 {
@@ -225,129 +248,102 @@ internal static class AiEventRecordingPorts
             watch.Stop();
             // 流式失败不产记录：迭代器内无法「带 catch 的 try 中转发帧」，且异常照常上抛；
             // 序号只在成功收束后分配，保证录制序号与回放索引一一对齐（缺记录按缺失收敛，不伪造）。
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
+            var callIndex = _counters.Next(call.RunId, call.NodeId, Kind);
+            await EmitRecordedAsync(
+                new RecordedCall(full.ToString(), ModelKeyOf(request), ModelKeyOf(request),
+                    usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, null, 0),
+                call, callIndex, requestDigest, watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
+        }
 
-            if (sink is IAiReplayEventSink replaySink)
+        private async Task EmitRecordedAsync(RecordedCall recorded, AiNodeCallContext call, int callIndex,
+            string requestDigest, long durationMs, CancellationToken ct)
+        {
+            if (_sink is IAiReplayEventSink replaySink)
             {
-                var (content, digest, truncated) = await MaskAndTruncateAsync(mask, full.ToString(), maxBytes, ct)
+                var (content, digest, truncated) = await MaskAndTruncateAsync(_mask, recorded.Content, _maxBytes, ct)
                     .ConfigureAwait(false);
-                await replaySink.ModelReplayAsync(new AiModelReplayEvent(request.Call.NodeId, request.Call.NodeType,
-                    request.ModelKey, request.ModelKey, usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, null,
-                    ToolCalls: 0, watch.ElapsedMilliseconds, callIndex, Kind, request.ModelKey, requestDigest,
-                    content, digest, truncated), ct).ConfigureAwait(false);
+                await replaySink.ModelReplayAsync(new AiModelReplayEvent(call.NodeId, call.NodeType,
+                    recorded.RequestModelKey, recorded.ResultModelKey, recorded.InputTokens, recorded.OutputTokens,
+                    recorded.DegradedFrom, recorded.ToolCalls, durationMs, callIndex, Kind,
+                    recorded.ResultModelKey, requestDigest, content, digest, truncated), ct).ConfigureAwait(false);
             }
             else
             {
-                await sink.ModelCalledAsync(new AiModelCallEvent(request.Call.RunId, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, request.ModelKey, usage?.InputTokens ?? 0,
-                    usage?.OutputTokens ?? 0, null, ToolCalls: 0, watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
+                await _sink.ModelCalledAsync(new AiModelCallEvent(call.RunId, call.NodeId, call.NodeType,
+                    recorded.RequestModelKey, recorded.ResultModelKey, recorded.InputTokens, recorded.OutputTokens,
+                    recorded.DegradedFrom, recorded.ToolCalls, durationMs), ct).ConfigureAwait(false);
             }
         }
+    }
+
+    private sealed class ModelRecorder : CallRecorder<AiNodeModelRequest, AiNodeModelResult>
+    {
+        public ModelRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink, ReplayCallCounter counters,
+            int maxBytes)
+            : base(mask, sink, counters, maxBytes)
+        {
+        }
+
+        protected override string Kind => AiReplayCallKinds.Model;
+        protected override AiNodeCallContext CallOf(AiNodeModelRequest request) => request.Call;
+        protected override string SystemInstructionOf(AiNodeModelRequest request) => request.SystemInstruction;
+        protected override IReadOnlyList<AiNodeChatMessage> MessagesOf(AiNodeModelRequest request) => request.Messages;
+        protected override string ModelKeyOf(AiNodeModelRequest request) => request.ModelKey;
+        protected override string ContentOf(AiNodeModelResult result) => result.Content;
+        protected override int InputTokensOf(AiNodeModelResult result) => result.InputTokens;
+        protected override int OutputTokensOf(AiNodeModelResult result) => result.OutputTokens;
+        protected override string? ResultModelKeyOf(AiNodeModelResult result) => result.ModelKey;
+        protected override string? DegradedFromOf(AiNodeModelResult result) => result.DegradedFrom;
+        protected override int ToolCallsOf(AiNodeModelResult result) => 0;
+    }
+
+    private sealed class AgentRecorder : CallRecorder<AiNodeAgentRequest, AiNodeAgentResult>
+    {
+        public AgentRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink, ReplayCallCounter counters,
+            int maxBytes)
+            : base(mask, sink, counters, maxBytes)
+        {
+        }
+
+        protected override string Kind => AiReplayCallKinds.Agent;
+        protected override AiNodeCallContext CallOf(AiNodeAgentRequest request) => request.Call;
+        protected override string SystemInstructionOf(AiNodeAgentRequest request) => request.SystemInstruction;
+        protected override IReadOnlyList<AiNodeChatMessage> MessagesOf(AiNodeAgentRequest request) => request.Messages;
+        protected override string ModelKeyOf(AiNodeAgentRequest request) => request.ModelKey;
+        protected override string ContentOf(AiNodeAgentResult result) => result.Content;
+        protected override int InputTokensOf(AiNodeAgentResult result) => result.InputTokens;
+        protected override int OutputTokensOf(AiNodeAgentResult result) => result.OutputTokens;
+        protected override string? ResultModelKeyOf(AiNodeAgentResult result) => result.ModelKey;
+        protected override string? DegradedFromOf(AiNodeAgentResult result) => result.DegradedFrom;
+        protected override int ToolCallsOf(AiNodeAgentResult result) => result.ToolCalls;
+    }
+
+    private sealed class AiEventRecordingModelInvoker(
+        IAiNodeModelInvoker inner, IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
+        ReplayCallCounter counters, int maxBytes) : IAiNodeModelInvoker
+    {
+        private readonly ModelRecorder _recorder = new(mask, sink, counters, maxBytes);
+
+        public Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
+            => _recorder.InvokeAsync(inner.InvokeAsync, request, ct);
+
+        public IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
+            CancellationToken ct = default)
+            => _recorder.RecordStreamAsync(inner.OpenStreamAsync, request, ct);
     }
 
     private sealed class AiEventRecordingAgentRunner(
         IAiNodeAgentRunner inner, IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
         ReplayCallCounter counters, int maxBytes) : IAiNodeAgentRunner
     {
-        private const string Kind = AiReplayCallKinds.Agent;
+        private readonly AgentRecorder _recorder = new(mask, sink, counters, maxBytes);
 
-        public async Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
-        {
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
-            var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
-            var watch = Stopwatch.StartNew();
-
-            AiNodeAgentResult result;
-            try
-            {
-                result = await inner.RunAsync(request, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // 外部取消没有「一次调用」的失败语义，不录 replay 记录，原样上抛
-                throw;
-            }
-            catch (Exception exception)
-            {
-                watch.Stop();
-                await EmitModelFailureBestEffortAsync(mask, sink, maxBytes, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, callIndex, Kind, requestDigest, exception,
-                    watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
-                throw;
-            }
-
-            watch.Stop();
-
-            if (sink is IAiReplayEventSink replaySink)
-            {
-                var (content, digest, truncated) = await MaskAndTruncateAsync(mask, result.Content, maxBytes, ct)
-                    .ConfigureAwait(false);
-                await replaySink.ModelReplayAsync(new AiModelReplayEvent(request.Call.NodeId, request.Call.NodeType,
-                    request.ModelKey, result.ModelKey, result.InputTokens, result.OutputTokens, result.DegradedFrom,
-                    result.ToolCalls, watch.ElapsedMilliseconds, callIndex, Kind, result.ModelKey, requestDigest,
-                    content, digest, truncated), ct).ConfigureAwait(false);
-            }
-            else
-            {
-                await sink.ModelCalledAsync(new AiModelCallEvent(request.Call.RunId, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, result.ModelKey, result.InputTokens, result.OutputTokens,
-                    result.DegradedFrom, result.ToolCalls, watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
-            }
-
-            return result;
-        }
+        public Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
+            => _recorder.InvokeAsync(inner.RunAsync, request, ct);
 
         public IAsyncEnumerable<AiNodeStreamFrame> RunStreamAsync(AiNodeAgentRequest request,
             CancellationToken ct = default)
-        {
-            var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
-            return StreamCoreAsync(request, requestDigest, ct);
-        }
-
-        private async IAsyncEnumerable<AiNodeStreamFrame> StreamCoreAsync(AiNodeAgentRequest request,
-            string requestDigest,
-            [EnumeratorCancellation] CancellationToken ct)
-        {
-            var watch = Stopwatch.StartNew();
-            var full = new StringBuilder();
-            AiNodeUsage? usage = null;
-            await foreach (var frame in inner.RunStreamAsync(request, ct).WithCancellation(ct)
-                               .ConfigureAwait(false))
-            {
-                if (!string.IsNullOrEmpty(frame.Delta))
-                {
-                    full.Append(frame.Delta);
-                }
-
-                if (frame.Usage is not null)
-                {
-                    usage = frame.Usage;
-                }
-
-                yield return frame;
-            }
-
-            watch.Stop();
-            // 流式失败不产记录：迭代器内无法「带 catch 的 try 中转发帧」，且异常照常上抛；
-            // 序号只在成功收束后分配，保证录制序号与回放索引一一对齐（缺记录按缺失收敛，不伪造）。
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
-
-            if (sink is IAiReplayEventSink replaySink)
-            {
-                var (content, digest, truncated) = await MaskAndTruncateAsync(mask, full.ToString(), maxBytes, ct)
-                    .ConfigureAwait(false);
-                await replaySink.ModelReplayAsync(new AiModelReplayEvent(request.Call.NodeId, request.Call.NodeType,
-                    request.ModelKey, request.ModelKey, usage?.InputTokens ?? 0, usage?.OutputTokens ?? 0, null,
-                    ToolCalls: 0, watch.ElapsedMilliseconds, callIndex, Kind, request.ModelKey, requestDigest,
-                    content, digest, truncated), ct).ConfigureAwait(false);
-            }
-            else
-            {
-                await sink.ModelCalledAsync(new AiModelCallEvent(request.Call.RunId, request.Call.NodeId,
-                    request.Call.NodeType, request.ModelKey, request.ModelKey, usage?.InputTokens ?? 0,
-                    usage?.OutputTokens ?? 0, null, ToolCalls: 0, watch.ElapsedMilliseconds), ct).ConfigureAwait(false);
-            }
-        }
+            => _recorder.RecordStreamAsync(inner.RunStreamAsync, request, ct);
     }
 
     private sealed class AiEventRecordingToolInvoker(
