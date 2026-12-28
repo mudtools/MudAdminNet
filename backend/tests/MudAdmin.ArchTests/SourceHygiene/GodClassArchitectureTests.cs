@@ -1124,7 +1124,7 @@ public sealed class GodClassArchitectureTests
         ["AiExpressionEvaluator"] = 201,
         ["AiNodeComponentRegistry"] = 195,
         ["LlmNodeHandler"] = 148,
-        ["AiOrchestrationEntityMappings"] = 177,
+        ["AiOrchestrationEntityMappings"] = 205,
         ["AiReplayService"] = 174,
         ["AiWorkflowRunStore"] = 162,
         ["AiBranchGateEvaluator"] = 155,
@@ -1194,10 +1194,7 @@ public sealed class GodClassArchitectureTests
     /// 存量超长方法白名单（只减不增）：键为「文件相对路径#方法名」，值为登记时的有效行数。
     /// 方法降到上限内必须移除登记，防止白名单永久化。
     /// </summary>
-    private static readonly Dictionary<string, int> AiOrchestrationMethodLengthWhitelist = new(StringComparer.Ordinal)
-    {
-        ["Persistence/AiOrchestrationEntityMappings.cs#Configure"] = 172,
-    };
+    private static readonly Dictionary<string, int> AiOrchestrationMethodLengthWhitelist = new(StringComparer.Ordinal);
 
     /// <summary>（AiOrchestration）：全部登记类型的有效代码行不超过预算。</summary>
     [Fact]

@@ -14,6 +14,17 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
 {
     public void Configure(IEntityMappingContext mappings)
     {
+        MapWorkflowRun(mappings);
+        MapCheckpoint(mappings);
+        MapExecutionEvent(mappings);
+        MapAgentTemplate(mappings);
+        MapEvalSet(mappings);
+        MapEvalCase(mappings);
+        MapEvalRun(mappings);
+    }
+
+    private static void MapWorkflowRun(IEntityMappingContext mappings)
+    {
         // ── 编排运行态（交互 + 自动共用；状态迁移 CAS，终态不可逆）──
         mappings.Map<SysAiWorkflowRun>("sys_ai_workflow_run", ["DomainEvents"], a =>
         {
@@ -67,7 +78,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("idx_sys_ai_workflow_run_session", "session_id,create_time");
             a.Index("idx_sys_ai_workflow_run_agent", "agent_id,create_time");
         });
+    }
 
+    private static void MapCheckpoint(IEntityMappingContext mappings)
+    {
         // ── 图执行检查点（追加只读；节点完整成功后写一行）──
         mappings.Map<SysAiWorkflowCheckpoint>("sys_ai_workflow_checkpoint", ["DomainEvents"], a =>
         {
@@ -89,7 +103,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("idx_sys_ai_workflow_checkpoint_run_cursor", "run_id,cursor");
             a.Index("idx_sys_ai_workflow_checkpoint_run_node", "run_id,node_id");
         });
+    }
 
+    private static void MapExecutionEvent(IEntityMappingContext mappings)
+    {
         // ── append-only 执行事件（逻辑时钟 seq 由存储分配，唯一约束兜底乱序）──
         mappings.Map<SysAiExecutionEvent>("sys_ai_execution_event", ["DomainEvents"], a =>
         {
@@ -108,7 +125,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("uk_sys_ai_execution_event_run_seq", "run_id,seq", true);
             a.Index("idx_sys_ai_execution_event_run_type", "run_id,event_type");
         });
+    }
 
+    private static void MapAgentTemplate(IEntityMappingContext mappings)
+    {
         // ── 内置智能体模板（种子幂等同步；仅用于套用为草稿）──
         mappings.Map<SysAiAgentTemplate>("sys_ai_agent_template", ["DomainEvents"], a =>
         {
@@ -137,7 +157,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("uk_sys_ai_agent_template_key", "template_key", true);
             a.Index("idx_sys_ai_agent_template_category", "canvas_category");
         });
+    }
 
+    private static void MapEvalSet(IEntityMappingContext mappings)
+    {
         // ── 评测集（由生产轨迹转换的回归用例集合）──
         mappings.Map<SysAiEvalSet>("sys_ai_eval_set", ["DomainEvents"], a =>
         {
@@ -160,7 +183,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Index("idx_sys_ai_eval_set_owner", "owner_user_id,create_time");
             a.Index("idx_sys_ai_eval_set_agent", "agent_id,agent_version_id");
         });
+    }
 
+    private static void MapEvalCase(IEntityMappingContext mappings)
+    {
         // ── 评测用例（追加语义；执行顺序按主键升序稳定）──
         mappings.Map<SysAiEvalCase>("sys_ai_eval_case", ["DomainEvents"], a =>
         {
@@ -181,7 +207,10 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
 
             a.Index("idx_sys_ai_eval_case_set", "set_id,id");
         });
+    }
 
+    private static void MapEvalRun(IEntityMappingContext mappings)
+    {
         // ── 评测运行（状态迁移 CAS，终态不可逆）──
         mappings.Map<SysAiEvalRun>("sys_ai_eval_run", ["DomainEvents"], a =>
         {
