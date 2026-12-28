@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Persistence.FreeSql.Persistence.Repositories;

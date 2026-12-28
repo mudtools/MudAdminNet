@@ -328,3 +328,16 @@ public sealed record AiAssetSeedBundle(
     /// <summary>执行端空种子包：AiWorker 只注册 AI 资产持久化端口，不参与安装期补种；种子声明仍归 Web 组合根 AiAssetInstallSeeds。</summary>
     public static AiAssetSeedBundle Empty { get; } = new([], null!, null!);
 }
+
+/// <summary>
+/// 模型模板预设视图（<c>sys_ai_provider_model_preset</c>）：模型页「从模板快速填充」的后端唯一真源。
+/// </summary>
+public sealed record AiProviderModelPresetVo(
+    string Provider,
+    string ModelType,
+    string ModelName,
+    int? Dimension,
+    bool SupportsTools,
+    string? BaseUrl,
+    string? DocsUrl,
+    int Sort);

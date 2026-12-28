@@ -1,4 +1,4 @@
-namespace MudAdmin.Api.Contracts.Ai;
+namespace MudAdmin.Api.Contracts.Dtos.System;
 
 /// <summary>MCP 服务视图；请求头只回名称，不回明文。</summary>
 public sealed class SysAiMcpServerVo

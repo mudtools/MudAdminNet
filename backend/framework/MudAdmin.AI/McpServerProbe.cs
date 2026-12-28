@@ -5,6 +5,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;

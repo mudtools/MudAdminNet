@@ -3,46 +3,6 @@ using MudAdmin.SharedKernel.Domain;
 namespace MudAdmin.Api.Contracts.Ai;
 
 /// <summary>
-/// 压缩记录来源：<paramref name="Trigger"/> = 达 token 阈值主动压缩；
-/// <paramref name="Passive"/> = 未达阈值但因字符预算被动裁剪（只记一次）。
-/// </summary>
-public static class AiCompactionSources
-{
-    public const string Trigger = "trigger";
-    public const string Passive = "passive";
-
-    public static bool IsValid(string? value) => value is Trigger or Passive;
-}
-
-/// <summary>
-/// 会话压缩记录视图（<c>sys_ai_chat_compaction</c>）：供会话「详情」抽屉展示。
-/// </summary>
-public sealed record AiChatCompactionItem(
-    long Id,
-    string SessionId,
-    string? ModelKey,
-    long? AgentId,
-    long? AgentVersionId,
-    long ThroughSeq,
-    string Summary,
-    int DroppedTurns,
-    string Source,
-    DateTime CreatedTime);
-
-/// <summary>
-/// 模型模板预设视图（<c>sys_ai_provider_model_preset</c>）：模型页「从模板快速填充」的后端唯一真源。
-/// </summary>
-public sealed record AiProviderModelPresetVo(
-    string Provider,
-    string ModelType,
-    string ModelName,
-    int? Dimension,
-    bool SupportsTools,
-    string? BaseUrl,
-    string? DocsUrl,
-    int Sort);
-
-/// <summary>
 /// 技能资产列表/详情视图（<c>sys_ai_skill</c> + 最新版本摘要）。
 /// 列表与详情均返回真实 <see cref="VersionCount"/> 与活动引用数。
 /// </summary>

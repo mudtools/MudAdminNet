@@ -1,21 +1,4 @@
-using MudAdmin.SharedKernel.Attributes;
-
 namespace MudAdmin.Api.Contracts.Dtos.Monitor;
-
-/// <summary>当前设备推送令牌登记；deviceId 必须与登录会话一致。</summary>
-public sealed class DevicePushRegistrationBo
-{
-    public string DeviceId { get; set; } = string.Empty;
-
-    [Sensitive(SensitiveStrategy.MaskHighSecurity)]
-    public string PushToken { get; set; } = string.Empty;
-
-    public string Platform { get; set; } = string.Empty;
-    public string? DeviceName { get; set; }
-    public string? OsName { get; set; }
-    public string? OsVersion { get; set; }
-    public string? AppVersion { get; set; }
-}
 
 /// <summary>
 /// 在线用户：由会话快照（LoginUser）投影而来，tokenId 为会话键中的令牌。
@@ -67,50 +50,4 @@ public class SysUserOnlineVo
 
     /// <summary>登录时间（毫秒时间戳）</summary>
     public long? LoginTime { get; set; }
-}
-
-/// <summary>缓存监控信息（info / dbSize / commandStats）</summary>
-public class CacheListInfoVo
-{
-    /// <summary>Redis INFO（扁平化键值）</summary>
-    public IReadOnlyDictionary<string, string> Info { get; set; } = new Dictionary<string, string>();
-
-    /// <summary>当前库键总数</summary>
-    public long DbSize { get; set; }
-
-    /// <summary>命令统计（name / value）</summary>
-    public IReadOnlyList<CacheCommandStatVo> CommandStats { get; set; } = [];
-}
-
-/// <summary>缓存名称项（cacheName/remark）</summary>
-public class CacheNameVo
-{
-    /// <summary>缓存名称</summary>
-    public string? CacheName { get; set; }
-
-    /// <summary>说明</summary>
-    public string? Remark { get; set; }
-}
-
-/// <summary>缓存键值详情（cacheName/cacheKey/cacheValue）</summary>
-public class CacheInfoVo
-{
-    /// <summary>缓存名称</summary>
-    public string? CacheName { get; set; }
-
-    /// <summary>缓存键</summary>
-    public string? CacheKey { get; set; }
-
-    /// <summary>缓存值（字符串直出；集合/哈希按成员逐行）</summary>
-    public string? CacheValue { get; set; }
-}
-
-/// <summary>命令统计项</summary>
-public class CacheCommandStatVo
-{
-    /// <summary>命令名</summary>
-    public string? Name { get; set; }
-
-    /// <summary>调用次数</summary>
-    public string? Value { get; set; }
 }
