@@ -1,6 +1,7 @@
 using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Application;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents;
 using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
@@ -53,7 +54,8 @@ builder.Services.AddMudAdminApplication(registerValidators: false);
 builder.Services.AddMediator(options =>
 {
     // Mediator 注册面白名单：只登记 AiKnowledge.Core
-    options.Assemblies = [typeof(AiKnowledgeModule)];
+    // 跨程序集通知的消息程序集：源生成器只登记消息本身在扫描集内的处理器，漏列会让知识库导入请求静默短路。
+    options.Assemblies = [typeof(AiKnowledgeModule), typeof(DocumentImportToKnowledgeRequestedEvent)];
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
     // Inbox 幂等：提交后立即派发仍在本端执行

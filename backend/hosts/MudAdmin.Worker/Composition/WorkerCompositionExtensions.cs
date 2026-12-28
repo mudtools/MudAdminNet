@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application;
+using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.System.AiSkills;
 using MudAdmin.Documents;
 using MudAdmin.Hosting;
@@ -17,6 +18,7 @@ using MudAdmin.Modules.Workflow;
 using MudAdmin.Persistence.FreeSql;
 using MudAdmin.Platform.Scheduling.Composition;
 using MudAdmin.Platform.Storage;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Worker.Composition;
 
@@ -39,7 +41,16 @@ public static class WorkerCompositionExtensions
         services.AddMudAdminApplication(registerValidators: false);
         services.AddMediator(options =>
         {
-            options.Assemblies = [typeof(WorkflowModule), typeof(DocumentLibraryModule), typeof(AiKnowledgeModule)];
+            options.Assemblies =
+            [
+                typeof(WorkflowModule),
+                typeof(DocumentLibraryModule),
+                typeof(AiKnowledgeModule),
+                // 跨程序集通知的消息程序集：源生成器只登记消息本身在扫描集内的处理器，
+                // 漏列会让工作流触发器（DomainEventObserved）与知识库导入请求静默短路。
+                typeof(DomainEventObserved),
+                typeof(DocumentImportToKnowledgeRequestedEvent)
+            ];
             options.ServiceLifetime = ServiceLifetime.Scoped;
             options.GenerateTypesAsInternal = false;
             // Inbox 幂等：提交后立即派发仍在本端执行

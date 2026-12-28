@@ -13,11 +13,13 @@ using Microsoft.Extensions.Hosting;
 using MudAdmin.AI;
 using MudAdmin.AI.Automation;
 using MudAdmin.Api.Ai;
+using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Automation;
 using MudAdmin.Api.Push;
 using MudAdmin.Api.OperLog;
 using MudAdmin.Application;
 using MudAdmin.Documents;
+using MudAdmin.Domain.System;
 using MudAdmin.Hosting.Observability;
 using MudAdmin.Install;
 using MudAdmin.Modules.AiKnowledge.Jobs;
@@ -40,6 +42,7 @@ using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
 using MudAdmin.Platform;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Api.Composition;
@@ -64,8 +67,10 @@ public static class ApiCompositionExtensions
         services.AddMudAdminApplication();
 
         // Mediator：Handler 生命周期 Scoped，与 FreeSql/用户上下文一致
-        // 注册闭包必须显式列出"实际含 Handler 的生产程序集"：留空等于扫描全部引用程序集（含 Jobs/Api），
-        // 注册面会随引用漂移，漏注册只在运行期以 MissingMessageHandlerException 暴露。
+        // 注册闭包必须显式列出“实际含 Handler 的生产程序集”与“被这些 Handler 消费的通知消息所在程序集”：
+        // 留空等于扫描全部引用程序集（含 Jobs/Api），注册面会随引用漂移；
+        // 源生成器只为「消息类型本身在扫描集」的通知生成注册与发布代码——消息定义在 Api.Contracts/Domain/SharedKernel
+        // 而处理器在 Platform/模块 Core 时，漏列消息程序集会静默短路（发布无消费者且不报错）。
         // 注意：options.Assemblies 只接受编译期 typeof 字面量，故与 MediatorAssemblyMarkers 各写一份，由门禁断言二者一致。
         services.AddMediator(options =>
         {
@@ -79,7 +84,12 @@ public static class ApiCompositionExtensions
                 typeof(DemoModule),                            // MudAdmin.Modules.Demo.Core
                 typeof(DocumentLibraryModule),                 // MudAdmin.Modules.DocumentLibrary.Core
                 typeof(WorkflowModule),                        // MudAdmin.Modules.Workflow.Core
-                typeof(ApiCompositionExtensions)               // 本宿主自有处理器（AI 工具授权/列表）
+                typeof(ApiCompositionExtensions),              // 本宿主自有处理器（AI 工具授权/列表）
+                // 跨程序集通知的消息程序集：源生成器只登记消息本身在扫描集内的处理器，
+                // 漏列会使登录日志、操作日志、客户端策略变更与领域事件观察静默短路。
+                typeof(LoginInfoEvent),                        // MudAdmin.Api.Contracts
+                typeof(SysClientPolicyChangedEvent),           // MudAdmin.Domain
+                typeof(DomainEventObserved)                    // MudAdmin.SharedKernel
             ];
             options.ServiceLifetime = ServiceLifetime.Scoped;
             options.GenerateTypesAsInternal = false;
@@ -181,7 +191,8 @@ public static class ApiCompositionExtensions
     /// Mediator 注册闭包的标记类型清单（与上面 <c>options.Assemblies</c> 逐项对应，仅用于门禁反射比对）。
     /// 不能直接作为 <c>options.Assemblies</c> 实参：源生成器只接受编译期 typeof 字面量。
     /// 语义与 <see cref="moduleAssemblies"/> 不同：后者是持久化/安装聚合用的模块程序集（含无 Handler 的模块），
-    /// 本清单只声明 Mediator 扫描面，新增 Handler 所在程序集必须同步此处与 <c>options.Assemblies</c>。
+    /// 本清单只声明 Mediator 扫描面，新增 Handler 所在程序集必须同步此处与 <c>options.Assemblies</c>；
+    /// 跨程序集通知还需登记消息类型所在的契约/领域/共享程序集。
     /// </summary>
     public static readonly Type[] MediatorAssemblyMarkers =
     [
@@ -193,6 +204,9 @@ public static class ApiCompositionExtensions
         typeof(DemoModule),
         typeof(DocumentLibraryModule),
         typeof(WorkflowModule),
-        typeof(ApiCompositionExtensions)
+        typeof(ApiCompositionExtensions),
+        typeof(LoginInfoEvent),
+        typeof(SysClientPolicyChangedEvent),
+        typeof(DomainEventObserved)
     ];
 }

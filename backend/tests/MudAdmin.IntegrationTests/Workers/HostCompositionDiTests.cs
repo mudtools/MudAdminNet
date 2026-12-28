@@ -7,10 +7,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Composition;
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Application.Install;
 using MudAdmin.Documents;
+using MudAdmin.Domain.System;
+using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.IntegrationTests.Workers;
 
@@ -147,5 +151,24 @@ public class HostCompositionDiTests
         // 两条注册互相经对方工厂回溯会形成构造环（表现为解析挂起而不是报错），这里显式钉住。
         Assert.NotEmpty(sp.GetServices<MudAdmin.Api.Contracts.Caching.IConnectionSwappedHandler>());
         Assert.NotNull(sp.GetRequiredService<StackExchange.Redis.IConnectionMultiplexer>());
+    }
+
+    /// <summary>
+    /// 跨程序集通知处理器必须全部进入容器：这些消息定义在 Api.Contracts / Domain / SharedKernel，
+    /// 而处理器在 Platform / Workflow.Core / AiKnowledge.Core。Mediator 3 源生成器只为「消息类型本身在扫描闭包内」的
+    /// 通知生成注册与发布代码，组合根漏登记消息程序集会让发布静默短路（登录日志不落库、工作流触发器不投递）。
+    /// </summary>
+    [Fact]
+    public void 跨程序集通知处理器应全部注册()
+    {
+        var app = BuildHost(out _);
+        using var scope = app.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        Assert.NotEmpty(sp.GetServices<INotificationHandler<LoginInfoEvent>>());
+        Assert.NotEmpty(sp.GetServices<INotificationHandler<OperLogEvent>>());
+        Assert.NotEmpty(sp.GetServices<INotificationHandler<SysClientPolicyChangedEvent>>());
+        Assert.NotEmpty(sp.GetServices<INotificationHandler<DomainEventObserved>>());
+        Assert.NotEmpty(sp.GetServices<INotificationHandler<DocumentImportToKnowledgeRequestedEvent>>());
     }
 }

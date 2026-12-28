@@ -312,6 +312,7 @@ dotnet run --project hosts/MudAdmin.AppHost
 | `Layering/LayeringTests` | 程序集分层与命名空间边界 |
 | `Persistence/TransactionArchitectureTests` | 原始 keyed `IFreeSql` 白名单为空；持久化签名禁 `IDbTransaction`；禁泛型仓储/DbContext 类型；仓储不注入 `IUnitOfWork` |
 | `Persistence/EventOwnershipArchitectureTests` | 通知消费者不跨执行端重复；执行端白名单领域事件 Api 侧有 Handler；`Jobs` 不定义消息与 Handler；白名单解析自宿主 `Program.cs` 的 `options.Assemblies` |
+| `Mediator/MediatorAssemblyClosureArchitectureTests` | 四宿主的 `options.Assemblies` 闭包须覆盖其处理器消费的全部消息（请求/命令/查询/流式/通知）所在程序集；Api 闭包还须精确等于「含 Handler 程序集 ∪ 被消费消息程序集」并与 `MediatorAssemblyMarkers` 逐项一致（消息不入扫描集时源生成器不生成注册与发送/发布代码，跨程序集通知尤其会静默短路） |
 | `Persistence/CasUpdateFieldCoverageArchitectureTests` | 乐观锁显式 `.Set` 覆盖全部业务字段；`ImmutableFields` 豁免与实体 XML 一致 |
 | `Seeding/SeedDataArchitectureTests` | 无 `db/seeds`；`db/` 下只允许 `db/quartz/` 的 `.sql` |
 | `Seeding/InstallSeedingBoundaryTests` | Install/Seeding/工具/测试装配边界（G1~G11） |

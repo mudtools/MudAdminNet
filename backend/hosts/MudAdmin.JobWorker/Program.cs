@@ -19,6 +19,7 @@ using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
 using MudAdmin.Platform.Storage;
+using MudAdmin.SharedKernel.Domain;
 
 // 执行端组合根：不加载 Identity / Documents / Ai（缺失端口由 Hosting Null 兜底）；Outbox 中继由 Api 独占
 ConsoleEncoding.EnsureUtf8();
@@ -56,10 +57,13 @@ builder.Services.AddMediator(options =>
 {
     // Mediator 注册面白名单：只登记本端任务用到的模块
     // AssemblyReference 只接受 Type，集合表达式需逐个转换（数组推断为 Type[] 会转换失败）
+    // DomainEventObserved 定义在 SharedKernel：消息不入扫描集时源生成器不登记 WorkflowTriggerEventObserver，
+    // 中继若切到 Failover 会静默丢触发器投递。
     options.Assemblies =
     [
         typeof(WorkflowModule),
-        typeof(DocumentLibraryModule)
+        typeof(DocumentLibraryModule),
+        typeof(DomainEventObserved)
     ];
     options.ServiceLifetime = ServiceLifetime.Scoped;
     options.GenerateTypesAsInternal = false;
