@@ -17,6 +17,7 @@ import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import {
   Button,
+  Checkbox,
   Empty,
   Form,
   FormItem,
@@ -42,6 +43,7 @@ interface StrategyRow {
   label: string;
   modelKey?: string;
   replayMode: AiEvalReplayMode;
+  citationFocused: boolean;
 }
 
 const formInstance = ref<FormInstance>();
@@ -76,7 +78,12 @@ const canSubmit = computed(
 );
 
 function addStrategy() {
-  strategies.value.push({ label: '', modelKey: undefined, replayMode: 'live' });
+  strategies.value.push({
+    label: '',
+    modelKey: undefined,
+    replayMode: 'live',
+    citationFocused: false,
+  });
 }
 
 function removeStrategy(index: number) {
@@ -135,6 +142,7 @@ async function handleConfirm() {
         label: strategy.label.trim(),
         modelKey: strategy.modelKey!,
         replayMode: strategy.replayMode,
+        citationFocused: strategy.citationFocused,
       })),
     };
     const run = await aiEvalBatchRun(setId.value!, payload);
@@ -182,6 +190,13 @@ async function handleConfirm() {
                 <span class="text-muted-foreground text-xs">
                   {{ $t('pages.ai.eval.replayModeHint') }}
                 </span>
+              </div>
+            </FormItem>
+            <FormItem :label="$t('pages.ai.eval.citationFocused')">
+              <div class="flex flex-col gap-1">
+                <Checkbox v-model:checked="strategy.citationFocused">
+                  {{ $t('pages.ai.eval.citationFocusedHint') }}
+                </Checkbox>
               </div>
             </FormItem>
             <Space>

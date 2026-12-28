@@ -33,7 +33,7 @@ public sealed partial class KnowledgeGraphMergeJudge(
         new(compileCaches, ragOptions, timeProvider, loggerFactory.CreateLogger<KnowledgeGraphMergeJudge>());
 
     public async Task<AiKnowledgeGraphMergeJudgeResult> JudgeAsync(
-        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, CancellationToken ct = default)
+        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, CancellationToken ct = default, long userId = 0)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         if (pairs.Count == 0)
@@ -68,7 +68,7 @@ public sealed partial class KnowledgeGraphMergeJudge(
                     perCallTimeout: TimeSpan.FromSeconds(60), ct: ct)
                 .ConfigureAwait(false);
 
-            await RecordAsync(model, startedAt, invocation.InputTokens,
+            await RecordAsync(userId, model, startedAt, invocation.InputTokens,
                 invocation.OutputTokens, success: true).ConfigureAwait(false);
             var judgments = ParseJudgments(invocation.Text, pairs.Count);
             if (judgments is null)
@@ -89,17 +89,17 @@ public sealed partial class KnowledgeGraphMergeJudge(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             var isTimeout = ex is OperationCanceledException;
-            await RecordAsync(model, startedAt, 0, 0, success: false).ConfigureAwait(false);
+            await RecordAsync(userId, model, startedAt, 0, 0, success: false).ConfigureAwait(false);
             Log.JudgeFailed(_logger, ex, model.ModelKey, isTimeout ? "timeout" : "error");
             return new AiKnowledgeGraphMergeJudgeResult([], false,
                 isTimeout ? "图谱合并裁决调用超时" : "图谱合并裁决调用失败");
         }
     }
 
-    private Task RecordAsync(AiModelDescriptor model, long startedAt, int input, int output, bool success)
+    private Task RecordAsync(long userId, AiModelDescriptor model, long startedAt, int input, int output, bool success)
         => usageRecorder is null
             ? Task.CompletedTask
-            : usageRecorder.RecordAsync(MudAdmin.Api.Contracts.Context.CurrentUserAmbient.Current?.UserId ?? 0,
+            : usageRecorder.RecordAsync(userId,
                 model.ModelKey, model.ModelName, AiUsageScenes.Graph,
                 startedAt, input, output, success, CancellationToken.None);
 

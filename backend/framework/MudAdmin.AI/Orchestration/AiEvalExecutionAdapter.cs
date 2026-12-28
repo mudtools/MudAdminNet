@@ -80,6 +80,7 @@ internal sealed partial class AiEvalExecutionAdapter(
         if (recorded)
         {
             var records = await BuildRecordedCallsAsync(input.SourceRunId!.Value, ct).ConfigureAwait(false);
+            // 检索端口按契约透传（FR-15.6：与 Mask/CitationBinder/Quota 同属非外部副作用端口）
             var replayBase = new AiNodePorts(new UnreachableModelInvoker(), new UnreachableAgentRunner(),
                 new UnreachableToolInvoker(), basePorts.Retrieval, new NoopReplayQuotaPort(),
                 basePorts.Mask, basePorts.CitationBinder);
@@ -175,7 +176,7 @@ internal sealed partial class AiEvalExecutionAdapter(
                         && contentElement.ValueKind == JsonValueKind.String;
                     var content = hasContent ? contentElement.GetString() ?? string.Empty : string.Empty;
                     raw.Add(new RecordedDraft(row.NodeId, kind, null, ReadString(replay, "modelKey"),
-                        content, null, ReadBool(replay, "truncated") || !hasContent));
+                        content, ReadString(replay, "errorCode"), ReadBool(replay, "truncated") || !hasContent));
                 }
                 else if (row.EventType == AiExecutionEventTypes.ToolResult)
                 {

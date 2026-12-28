@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using Microsoft.Extensions.Options;
@@ -14,7 +13,6 @@ using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Security;
-using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Scheduling;
 
@@ -74,8 +72,8 @@ public sealed class SchedulingAiToolService(
     private readonly IAiToolActionStore? _actionStore = actionStores.FirstOrDefault();
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    private static readonly JsonSerializerOptions SerializerOptions =
-        JsonDefaults.CreateWeb(options => options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+    /// <summary>调度端口异常且未带消息时的兜底文案</summary>
+    private const string UnavailableMessage = "调度服务暂不可用";
 
     private ISchedulingAiToolFacade Facade
         => _facade ?? throw new InvalidOperationException("调度能力未装配，调度 AI 工具不可用");
@@ -113,7 +111,7 @@ public sealed class SchedulingAiToolService(
         try
         {
             var overview = await Facade.GetOverviewAsync(effectiveHours, ct);
-            return JsonSerializer.Serialize(overview, SerializerOptions);
+            return AiToolErrorEnvelope.Serialize(overview);
         }
         catch (OperationCanceledException)
         {
@@ -121,7 +119,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -133,15 +131,14 @@ public sealed class SchedulingAiToolService(
         {
             var jobs = await Facade.GetJobListAsync(keyword, group, source, paused, includeUnregistered, ct);
             var sorted = jobs.OrderBy(job => job.Name, StringComparer.OrdinalIgnoreCase).ToList();
-            var truncated = sorted.Count > MaxJobListItems;
-            var items = sorted.Take(MaxJobListItems).ToList();
-            return JsonSerializer.Serialize(new
+            var items = AiToolResultShaper.TakeBudgeted(sorted, MaxJobListItems, out var truncated);
+            return AiToolErrorEnvelope.Serialize(new
             {
                 total = sorted.Count,
                 truncated,
                 items,
                 hint = truncated ? "结果已截断，请用更精确的 keyword/group/source 收窄后再查" : null
-            }, SerializerOptions);
+            });
         }
         catch (OperationCanceledException)
         {
@@ -149,7 +146,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -170,15 +167,15 @@ public sealed class SchedulingAiToolService(
                 log.JobName,
                 log.JobDisplayName,
                 log.Status,
-                jobMessage = Summarize(log.JobMessage, MaxMessageChars),
-                exceptionSummary = SummarizeException(log.ExceptionInfo),
+                jobMessage = AiToolResultShaper.Summarize(log.JobMessage, MaxMessageChars),
+                exceptionSummary = AiToolResultShaper.SummarizeException(log.ExceptionInfo, MaxExceptionSummaryChars),
                 log.StartTime,
                 log.StopTime,
                 log.CostTime,
                 log.LogType
             }).ToList();
 
-            return JsonSerializer.Serialize(new { result.Total, rows }, SerializerOptions);
+            return AiToolErrorEnvelope.Serialize(new { result.Total, rows });
         }
         catch (OperationCanceledException)
         {
@@ -187,7 +184,7 @@ public sealed class SchedulingAiToolService(
         catch (Exception ex)
         {
             // 日志查询失败多为调度/读模型不可用，不能报成"任务不存在"误导模型重试寻址
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -197,14 +194,14 @@ public sealed class SchedulingAiToolService(
     {
         if (string.IsNullOrWhiteSpace(jobName))
         {
-            return Error("invalid_arguments", "jobName 不能为空（支持执行器名或自定义任务 JobKey）");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "jobName 不能为空（支持执行器名或自定义任务 JobKey）");
         }
 
         var effectiveHours = hours <= 0 ? DefaultHours : Math.Clamp(hours, 1, MaxHours);
         try
         {
             var diagnosis = await Facade.GetJobDiagnosisAsync(jobName, group, effectiveHours, ct);
-            return JsonSerializer.Serialize(diagnosis, SerializerOptions);
+            return AiToolErrorEnvelope.Serialize(diagnosis);
         }
         catch (OperationCanceledException)
         {
@@ -212,7 +209,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -222,7 +219,7 @@ public sealed class SchedulingAiToolService(
     {
         if (jobLogId <= 0)
         {
-            return Error("invalid_arguments", "jobLogId 必须大于 0");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "jobLogId 必须大于 0");
         }
 
         var effectiveOffset = Math.Max(offset, 0);
@@ -231,8 +228,8 @@ public sealed class SchedulingAiToolService(
         {
             var detail = await Facade.GetJobExecutionDetailAsync(jobLogId, effectiveOffset, effectiveChars, ct);
             return detail is null
-                ? Error("log_not_found", "执行日志不存在或已被清理")
-                : JsonSerializer.Serialize(detail, SerializerOptions);
+                ? AiToolErrorEnvelope.Error("log_not_found", "执行日志不存在或已被清理")
+                : AiToolErrorEnvelope.Serialize(detail);
         }
         catch (OperationCanceledException)
         {
@@ -240,7 +237,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -250,9 +247,8 @@ public sealed class SchedulingAiToolService(
         try
         {
             var instances = await Facade.GetJobInstancesAsync(role, ct);
-            var truncated = instances.Count > MaxInstanceItems;
-            var items = instances.Take(MaxInstanceItems).ToList();
-            return JsonSerializer.Serialize(new { total = instances.Count, truncated, items }, SerializerOptions);
+            var items = AiToolResultShaper.TakeBudgeted(instances, MaxInstanceItems, out var truncated);
+            return AiToolErrorEnvelope.Serialize(new { total = instances.Count, truncated, items });
         }
         catch (OperationCanceledException)
         {
@@ -260,7 +256,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -272,7 +268,7 @@ public sealed class SchedulingAiToolService(
         try
         {
             var records = await Facade.GetMisfireRecordsAsync(jobName, group, beginTime, endTime, effectiveSize, ct);
-            return JsonSerializer.Serialize(new { total = records.Count, records }, SerializerOptions);
+            return AiToolErrorEnvelope.Serialize(new { total = records.Count, records });
         }
         catch (OperationCanceledException)
         {
@@ -280,7 +276,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -290,14 +286,13 @@ public sealed class SchedulingAiToolService(
         try
         {
             var executors = Facade.GetExecutorDirectoryAsync(keyword, ct);
-            var truncated = executors.Count > MaxExecutorItems;
-            var items = executors.Take(MaxExecutorItems).ToList();
-            return Task.FromResult(JsonSerializer.Serialize(
-                new { total = executors.Count, truncated, items }, SerializerOptions));
+            var items = AiToolResultShaper.TakeBudgeted(executors, MaxExecutorItems, out var truncated);
+            return Task.FromResult(AiToolErrorEnvelope.Serialize(
+                new { total = executors.Count, truncated, items }));
         }
         catch (Exception ex)
         {
-            return Task.FromResult(Error("scheduling_unavailable", Message(ex)));
+            return Task.FromResult(AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage)));
         }
     }
 
@@ -307,15 +302,15 @@ public sealed class SchedulingAiToolService(
     {
         if (jobId is null && string.IsNullOrWhiteSpace(jobKey) && string.IsNullOrWhiteSpace(jobName))
         {
-            return Error("invalid_arguments", "jobId / jobKey / jobName 至少提供一个");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "jobId / jobKey / jobName 至少提供一个");
         }
 
         try
         {
             var definition = await Facade.GetCustomJobDefinitionAsync(jobId, jobKey, jobName, ct);
             return definition is null
-                ? Error("job_not_found", "自定义任务不存在或已被删除")
-                : JsonSerializer.Serialize(definition, SerializerOptions);
+                ? AiToolErrorEnvelope.Error("job_not_found", "自定义任务不存在或已被删除")
+                : AiToolErrorEnvelope.Serialize(definition);
         }
         catch (OperationCanceledException)
         {
@@ -323,7 +318,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_unavailable", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -333,7 +328,7 @@ public sealed class SchedulingAiToolService(
     {
         if (string.IsNullOrWhiteSpace(triggerType))
         {
-            return Task.FromResult(Error("invalid_arguments", "triggerType 不能为空（cron / interval / manual）"));
+            return Task.FromResult(AiToolErrorEnvelope.Error("invalid_arguments", "triggerType 不能为空（cron / interval / manual）"));
         }
 
         var effectiveCount = count <= 0 ? DefaultPlanCount : Math.Min(count, MaxPlanCount);
@@ -341,11 +336,11 @@ public sealed class SchedulingAiToolService(
         {
             var plan = Facade.ExplainTriggerPlanAsync(triggerType, cronExpression, intervalSeconds,
                 effectiveCount, fromTime, ct);
-            return Task.FromResult(JsonSerializer.Serialize(plan, SerializerOptions));
+            return Task.FromResult(AiToolErrorEnvelope.Serialize(plan));
         }
         catch (Exception ex)
         {
-            return Task.FromResult(Error("invalid_plan", Message(ex)));
+            return Task.FromResult(AiToolErrorEnvelope.Error("invalid_plan", AiToolErrorEnvelope.Message(ex, UnavailableMessage)));
         }
     }
 
@@ -355,11 +350,11 @@ public sealed class SchedulingAiToolService(
         try
         {
             var config = Facade.GetSchedulerConfigAsync(ct);
-            return Task.FromResult(JsonSerializer.Serialize(config, SerializerOptions));
+            return Task.FromResult(AiToolErrorEnvelope.Serialize(config));
         }
         catch (Exception ex)
         {
-            return Task.FromResult(Error("scheduling_unavailable", Message(ex)));
+            return Task.FromResult(AiToolErrorEnvelope.Error("scheduling_unavailable", AiToolErrorEnvelope.Message(ex, UnavailableMessage)));
         }
     }
 
@@ -369,7 +364,7 @@ public sealed class SchedulingAiToolService(
     {
         if (string.IsNullOrWhiteSpace(executorName) && string.IsNullOrWhiteSpace(jobKey))
         {
-            return Error("invalid_arguments", "executorName 与 jobKey 至少提供一个");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "executorName 与 jobKey 至少提供一个");
         }
 
         try
@@ -378,13 +373,13 @@ public sealed class SchedulingAiToolService(
             if (!precheck.CanProceed)
             {
                 // 预检失败不占用轮级槽位，模型可修正参数后重试
-                return Error(PickIssueCode(precheck.Issues), DescribeIssues(precheck.Issues));
+                return PrecheckError(precheck.Issues);
             }
 
             var payload = new SchedulingTriggerActionPayload(executorName, jobKey, group, jobParams, wfContext);
             var target = precheck.TaskDisplayName ?? jobKey ?? executorName ?? string.Empty;
             var summary = $"将手动触发任务「{target}」，确认后立即下发";
-            var details = JsonSerializer.Serialize(new
+            var details = AiToolErrorEnvelope.Serialize(new
             {
                 action = "trigger",
                 executorName,
@@ -393,7 +388,7 @@ public sealed class SchedulingAiToolService(
                 jobParams,
                 wfContext,
                 preview = new { precheck.TaskDisplayName, precheck.NextFireTime }
-            }, SerializerOptions);
+            });
 
             var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeTriggerJob),
@@ -404,7 +399,7 @@ public sealed class SchedulingAiToolService(
                 return storeError;
             }
 
-            return JsonSerializer.Serialize(new
+            return AiToolErrorEnvelope.Serialize(new
             {
                 proposalId,
                 actionKind = AiPendingActionKinds.SchedulingTrigger,
@@ -413,7 +408,7 @@ public sealed class SchedulingAiToolService(
                 summary,
                 details,
                 note = "触发不等于执行成功；提案已生成，确认后才会下发，请勿声称已经执行"
-            }, SerializerOptions);
+            });
         }
         catch (OperationCanceledException)
         {
@@ -421,7 +416,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_action_failed", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_action_failed", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -456,17 +451,17 @@ public sealed class SchedulingAiToolService(
             var precheck = await Facade.PrecheckAddJobAsync(safeBody, ct);
             if (!precheck.CanProceed)
             {
-                return Error(PickIssueCode(precheck.Issues), DescribeIssues(precheck.Issues));
+                return PrecheckError(precheck.Issues);
             }
 
             var payload = new SchedulingJobMutationPayload(null, safeBody);
             var summary = $"将新建自定义任务「{safeBody.JobName}」（暂停态），确认后写入并等待执行端收敛";
-            var details = JsonSerializer.Serialize(new
+            var details = AiToolErrorEnvelope.Serialize(new
             {
                 action = "add_job",
                 body = safeBody,
                 preview = new { changedFields = precheck.ChangedFields, nextFireTimes = Array.Empty<DateTimeOffset>() }
-            }, SerializerOptions);
+            });
 
             var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeAddCustomJob),
@@ -477,7 +472,7 @@ public sealed class SchedulingAiToolService(
                 return storeError;
             }
 
-            return JsonSerializer.Serialize(new
+            return AiToolErrorEnvelope.Serialize(new
             {
                 proposalId,
                 actionKind = AiPendingActionKinds.SchedulingAddJob,
@@ -486,7 +481,7 @@ public sealed class SchedulingAiToolService(
                 summary,
                 details,
                 note = "新建后为暂停态，需在调度中心恢复后才会按计划执行；提案已生成，确认后才会写入"
-            }, SerializerOptions);
+            });
         }
         catch (OperationCanceledException)
         {
@@ -494,7 +489,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_action_failed", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_action_failed", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -504,7 +499,7 @@ public sealed class SchedulingAiToolService(
     {
         if (jobId <= 0)
         {
-            return Error("invalid_arguments", "jobId 必须大于 0");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "jobId 必须大于 0");
         }
 
         if (!TryParseBody(bodyJson, out var body, out var parseError))
@@ -522,19 +517,19 @@ public sealed class SchedulingAiToolService(
             var precheck = await Facade.PrecheckUpdateJobAsync(jobId, safeBody, ct);
             if (!precheck.CanProceed)
             {
-                return Error(PickIssueCode(precheck.Issues), DescribeIssues(precheck.Issues));
+                return PrecheckError(precheck.Issues);
             }
 
             var payload = new SchedulingJobMutationPayload(jobId, safeBody);
             var summary = $"将修改自定义任务「{safeBody.JobName}」，确认后立即生效";
             var jobIdText = jobId.ToString(CultureInfo.InvariantCulture);
-            var details = JsonSerializer.Serialize(new
+            var details = AiToolErrorEnvelope.Serialize(new
             {
                 action = "update_job",
                 jobId = jobIdText,
                 body = safeBody with { JobId = null },
                 preview = new { precheck.ChangedFields, precheck.NextFireTimes }
-            }, SerializerOptions);
+            });
 
             var (proposalId, storeError) = await StoreProposalAsync(turnScope,
                 AiToolKeys.Business(AiSchedulingToolNames.ProposeUpdateCustomJob),
@@ -545,7 +540,7 @@ public sealed class SchedulingAiToolService(
                 return storeError;
             }
 
-            return JsonSerializer.Serialize(new
+            return AiToolErrorEnvelope.Serialize(new
             {
                 proposalId,
                 actionKind = AiPendingActionKinds.SchedulingUpdateJob,
@@ -554,7 +549,7 @@ public sealed class SchedulingAiToolService(
                 summary,
                 details,
                 note = "提案已生成，确认后才会写入；执行器不可修改"
-            }, SerializerOptions);
+            });
         }
         catch (OperationCanceledException)
         {
@@ -562,7 +557,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_action_failed", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_action_failed", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -574,7 +569,7 @@ public sealed class SchedulingAiToolService(
         var actionLabel = isPause ? "暂停" : "恢复";
         if (string.IsNullOrWhiteSpace(jobKey) && string.IsNullOrWhiteSpace(executorName))
         {
-            return Error("invalid_arguments", "jobKey 与 executorName 至少提供一个");
+            return AiToolErrorEnvelope.Error("invalid_arguments", "jobKey 与 executorName 至少提供一个");
         }
 
         try
@@ -584,20 +579,20 @@ public sealed class SchedulingAiToolService(
                 : await Facade.PrecheckResumeAsync(executorName, jobKey, group, ct);
             if (!precheck.CanProceed)
             {
-                return Error(PickIssueCode(precheck.Issues), DescribeIssues(precheck.Issues));
+                return PrecheckError(precheck.Issues);
             }
 
             var payload = new SchedulingTargetActionPayload(executorName, jobKey, group, action);
             var target = precheck.TaskDisplayName ?? jobKey ?? executorName ?? string.Empty;
             var summary = $"将{actionLabel}任务「{target}」，确认后立即下发";
-            var details = JsonSerializer.Serialize(new
+            var details = AiToolErrorEnvelope.Serialize(new
             {
                 action,
                 executorName,
                 jobKey,
                 group,
                 preview = new { precheck.TaskDisplayName, precheck.TriggerState, precheck.Scheduled }
-            }, SerializerOptions);
+            });
 
             var toolKey = isPause
                 ? AiSchedulingToolNames.ProposePauseJob
@@ -612,7 +607,7 @@ public sealed class SchedulingAiToolService(
                 return storeError;
             }
 
-            return JsonSerializer.Serialize(new
+            return AiToolErrorEnvelope.Serialize(new
             {
                 proposalId,
                 actionKind = kind,
@@ -621,7 +616,7 @@ public sealed class SchedulingAiToolService(
                 summary,
                 details,
                 note = "提案已生成，确认后才会下发；调度中心页面状态可能在一个同步周期后变化"
-            }, SerializerOptions);
+            });
         }
         catch (OperationCanceledException)
         {
@@ -629,7 +624,7 @@ public sealed class SchedulingAiToolService(
         }
         catch (Exception ex)
         {
-            return Error("scheduling_action_failed", Message(ex));
+            return AiToolErrorEnvelope.Error("scheduling_action_failed", AiToolErrorEnvelope.Message(ex, UnavailableMessage));
         }
     }
 
@@ -642,13 +637,13 @@ public sealed class SchedulingAiToolService(
     {
         if (!turnScope.Proposals.TryClaim(out var limitReason))
         {
-            return (0, Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足"));
+            return (0, AiToolErrorEnvelope.Error("proposal_limit_reached", limitReason ?? "本轮提案槽位不足"));
         }
 
         if (_actionStore is null)
         {
             turnScope.Proposals.RollbackClaim();
-            return (0, Error("scheduling_action_failed", "提案存储不可用，无法生成提案"));
+            return (0, AiToolErrorEnvelope.Error("scheduling_action_failed", "提案存储不可用，无法生成提案"));
         }
 
         try
@@ -671,7 +666,7 @@ public sealed class SchedulingAiToolService(
         {
             // 落库失败时归还轮级槽位，允许模型修正参数后重试
             turnScope.Proposals.RollbackClaim();
-            return (0, Error("scheduling_action_failed", Message(ex)));
+            return (0, AiToolErrorEnvelope.Error("scheduling_action_failed", AiToolErrorEnvelope.Message(ex, UnavailableMessage)));
         }
     }
 
@@ -682,16 +677,16 @@ public sealed class SchedulingAiToolService(
         error = null;
         if (string.IsNullOrWhiteSpace(json))
         {
-            error = Error("invalid_arguments", "body 不能为空（JSON 对象，含 jobName/executorName/triggerType 等）");
+            error = AiToolErrorEnvelope.Error("invalid_arguments", "body 不能为空（JSON 对象，含 jobName/executorName/triggerType 等）");
             return false;
         }
 
         try
         {
-            var parsed = JsonSerializer.Deserialize<CustomJobBo>(json, SerializerOptions);
+            var parsed = AiToolErrorEnvelope.Deserialize<CustomJobBo>(json);
             if (parsed is null)
             {
-                error = Error("invalid_arguments", "body 必须是 JSON 对象");
+                error = AiToolErrorEnvelope.Error("invalid_arguments", "body 必须是 JSON 对象");
                 return false;
             }
 
@@ -700,39 +695,9 @@ public sealed class SchedulingAiToolService(
         }
         catch (JsonException ex)
         {
-            error = Error("invalid_arguments", $"body 不是合法 JSON：{ex.Message}");
+            error = AiToolErrorEnvelope.Error("invalid_arguments", $"body 不是合法 JSON：{ex.Message}");
             return false;
         }
-    }
-
-    /// <summary>多个预检问题按首个稳定错误码收敛（顺序即门面给出的优先级）。</summary>
-    private static string PickIssueCode(IReadOnlyList<JobActionIssue> issues)
-        => issues.Count > 0 ? issues[0].Code : "invalid_arguments";
-
-    private static string DescribeIssues(IReadOnlyList<JobActionIssue> issues)
-        => string.Join("；", issues.Select(item => item.Message));
-
-    /// <summary>消息摘要：控制单条文本 token 成本</summary>
-    private static string? Summarize(string? text, int max)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return text;
-        }
-
-        return text.Length <= max ? text : text[..max] + "…";
-    }
-
-    /// <summary>异常摘要：只保留首行（异常类型 + 消息），避免整段堆栈进入上下文</summary>
-    private static string? SummarizeException(string? exceptionInfo)
-    {
-        if (string.IsNullOrWhiteSpace(exceptionInfo))
-        {
-            return null;
-        }
-
-        var firstLine = exceptionInfo.Split('\n', StringSplitOptions.TrimEntries)[0];
-        return Summarize(firstLine, MaxExceptionSummaryChars);
     }
 
     /// <summary>功能权限门：提案登记与确认端点同口径（超管旁路）</summary>
@@ -743,9 +708,9 @@ public sealed class SchedulingAiToolService(
                && (user.IsSuperAdmin || PermissionChecker.HasAnyPermission(user.MenuPermission, [permission]));
     }
 
-    private static string Message(Exception ex)
-        => string.IsNullOrWhiteSpace(ex.Message) ? "调度服务暂不可用" : ex.Message;
-
-    private static string Error(string code, string message)
-        => JsonSerializer.Serialize(new { error = code, message }, SerializerOptions);
+    /// <summary>预检失败：取问题列表首项码，空列表回落 invalid_arguments。</summary>
+    private static string PrecheckError(IReadOnlyList<JobActionIssue> issues)
+        => AiToolErrorEnvelope.Error(
+            AiToolErrorEnvelope.PickIssueCode(issues, item => item.Code, null, "invalid_arguments"),
+            AiToolErrorEnvelope.DescribeIssues(issues, item => item.Message));
 }

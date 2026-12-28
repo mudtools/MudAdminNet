@@ -20,7 +20,7 @@ internal sealed partial class AiTurnPlanner(
     AiMemoryAugmenter memoryAugmenter,
     AiHistoryAssembler historyAssembler,
     AiTurnToolsetBuilder toolsetBuilder,
-    MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline,
+    AiMiddlewarePipeline middlewarePipeline,
     AiPushTurnRuntime pushRuntime,
     IAiTokenCounter tokenCounter) : IAiTurnPlanner
 {

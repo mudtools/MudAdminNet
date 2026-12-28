@@ -346,7 +346,7 @@ public sealed class AiAgentRunEngineTests
         var catalog = Substitute.For<IAiToolCatalog>();
         catalog.ListAsync(Arg.Any<CancellationToken>())
             .Returns([new AiToolDescriptor(memoryTool, memoryTool, "保存记忆", "内置", memoryKey,
-                RequiresGrant: false, WritesData: true)]);
+                RequiresGrant: false, Capability: AiToolCapability.WritesFiles)]);
         var (engine, store, chat, _) = Build(
             taskOptions: new AiAgentRunTaskOptions(7, "巡检", WriteToolWhitelist: [memoryKey]),
             toolCatalog: catalog);
@@ -426,7 +426,8 @@ public sealed class AiAgentRunEngineTests
         var catalog = Substitute.For<IAiToolCatalog>();
         catalog.ListAsync(Arg.Any<CancellationToken>())
             .Returns(writableToolKeys.Select(key => new AiToolDescriptor(
-                key, key, "测试写工具", "业务", key, RequiresGrant: true, WritesData: true)).ToList());
+                key, key, "测试写工具", "业务", key,
+                RequiresGrant: true, Capability: AiToolCapability.WritesFiles)).ToList());
         return catalog;
     }
 

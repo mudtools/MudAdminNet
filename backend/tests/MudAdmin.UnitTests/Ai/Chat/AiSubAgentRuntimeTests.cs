@@ -52,18 +52,27 @@ public sealed class AiSubAgentRuntimeTests
                 Arg.Any<IAiSubAgentInvoker?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<(AiTurnPreparation, AiTurnAttemptPlan)>(
                 new OperationCanceledException()));
+        var fallback = new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
+            NullLogger<AiModelFallbackResolver>.Instance);
+        var pipeline = new AiMiddlewarePipeline([], []);
+        var sequencer = new AiTurnAnswerSequencer(Substitute.For<IAiModelTurnRunner>(), fallback,
+            Substitute.For<IAiResponseFinalizer>(), Substitute.For<IAiChatUsageWriter>(),
+            Substitute.For<IAiTurnRecorder>(), pipeline, TimeProvider.System,
+            NullLogger<AiTurnAnswerSequencer>.Instance);
+        var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
+        var ledger = Substitute.For<IAiQuotaLedger>();
+        var pump = new AiTurnStreamPump(planner, fallback, sequencer, ledger,
+            TimeProvider.System, NullLogger<AiTurnStreamPump>.Instance);
         return new(
             planner,
-            Substitute.For<IAiModelTurnRunner>(),
-            new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
-                NullLogger<AiModelFallbackResolver>.Instance),
-            Substitute.For<IAiQuotaLedger>(),
-            Substitute.For<IAiChatUsageWriter>(),
-            Substitute.For<IAiTurnRecorder>(),
-            Substitute.For<IAiResponseFinalizer>(),
+            fallback,
+            ledger,
+            sequencer,
+            pushCoordinator,
+            pump,
             Substitute.For<IIdGenerator>(),
             TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, new AiMiddlewarePipeline([], []));
+            NullLogger<AiTurnEngine>.Instance);
     }
 
     private static AiPublishedAgent BuildSubAgent(long agentId) => new(

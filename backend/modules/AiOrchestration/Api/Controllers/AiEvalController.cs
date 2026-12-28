@@ -263,7 +263,7 @@ public sealed class AiEvalController(
         return R.Ok<IReadOnlyList<AiWorkflowRunSummary>>(rows.Select(AiWorkflowRunViews.ToSummary).ToList());
     }
 
-    /// <summary>两次运行的节点级 diff（④）：输出正文与命中路由对比，只读。</summary>
+    /// <summary>两次运行的节点级 diff：输出正文与命中路由对比，只读。</summary>
     [HttpGet("replay/diff")]
     [RequirePermission("ai:eval:list")]
     [OperLog("对比两次编排运行", BusinessType.Query, Action = "对比", Target = "智能体回放")]

@@ -67,13 +67,14 @@ public sealed class AiKnowledgeGraphSemanticMergerTests
             new AiKnowledgeExtractedRelation("碳中和", "concept", "碳中和目标", "concept", "相关", 1, [1])
         };
         var judge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        judge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>())
+        judge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
+                Arg.Any<long>())
             .Returns(new AiKnowledgeGraphMergeJudgeResult(
                 [new AiKnowledgeGraphMergeJudgment(0, true, "碳中和")], Succeeded: true));
 
         var result = await AiKnowledgeGraphSemanticMerger.MergeAsync([a, b, c], relations,
             new AiRagCompileGraphMergeOptions { Enabled = true, CandidateThreshold = 0.65 },
-            judge, NullLogger.Instance);
+            judge, NullLogger.Instance, userId: 7);
 
         Assert.False(result.Degraded);
         Assert.True(result.MergedPairs >= 1);
@@ -98,18 +99,22 @@ public sealed class AiKnowledgeGraphSemanticMergerTests
         var a = Entity("碳中和", "concept");
         var b = Entity("碳中和目标", "concept");
         var failedJudge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        failedJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>())
+        failedJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
+                Arg.Any<long>())
             .Returns(new AiKnowledgeGraphMergeJudgeResult([], Succeeded: false, Error: "解析失败"));
         var throwingJudge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        throwingJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>())
+        throwingJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
+                Arg.Any<long>())
             .Throws(new InvalidOperationException("网络中断"));
         var options = new AiRagCompileGraphMergeOptions { Enabled = true, CandidateThreshold = 0.6 };
 
-        var failed = await AiKnowledgeGraphSemanticMerger.MergeAsync([a, b], [], options, failedJudge, NullLogger.Instance);
+        var failed = await AiKnowledgeGraphSemanticMerger.MergeAsync([a, b], [], options, failedJudge,
+            NullLogger.Instance, userId: 7);
         Assert.True(failed.Degraded);
         Assert.Equal(2, failed.Entities.Count);
 
-        var thrown = await AiKnowledgeGraphSemanticMerger.MergeAsync([a, b], [], options, throwingJudge, NullLogger.Instance);
+        var thrown = await AiKnowledgeGraphSemanticMerger.MergeAsync([a, b], [], options, throwingJudge,
+            NullLogger.Instance, userId: 7);
         Assert.True(thrown.Degraded);
         Assert.Equal(2, thrown.Entities.Count);
     }

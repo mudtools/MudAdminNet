@@ -75,7 +75,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
         }
 
         var semantic = await AiKnowledgeGraphSemanticMerger.MergeAsync(result.Entities, result.Relations,
-            ragOptions.Value.Compile.GraphMerge, mergeJudges.FirstOrDefault(), logger, ct).ConfigureAwait(false);
+            ragOptions.Value.Compile.GraphMerge, mergeJudges.FirstOrDefault(), logger, ownerUserId, ct).ConfigureAwait(false);
         var entities = MergeEntities(knowledgeId, documentId, semantic.Entities, maxEntities);
         var relations = BindRelations(semantic.Relations, entities, maxRelations);
         return new AiKnowledgeGraphExtraction(entities, relations,

@@ -128,7 +128,7 @@ internal static class MethodLengthScan
     }
 
     /// <summary>把注释与字符串字面量内容替换为空格（保留长度与换行），避免其中的花括号干扰配对。</summary>
-    private static char[] BlankCommentsAndStrings(string source)
+    internal static char[] BlankCommentsAndStrings(string source)
     {
         var chars = source.ToCharArray();
         var i = 0;

@@ -180,6 +180,13 @@ public sealed partial class AiWorkflowRunner
             return new InFlightOutcome(node, branch, cursor, null,
                 exception.Code, exception.Message, failFast, null);
         }
+        catch (AiReplayRecordedFailureException exception)
+        {
+            // 回放命中的失败录制：按源运行错误码收敛节点失败，保证回放结论与源运行一致（不静默当成功）
+            var failFast = (IsAttention(exception.ErrorCode) || FailFastOf(node)) && suppressFailFast != true;
+            return new InFlightOutcome(node, branch, cursor, null,
+                exception.ErrorCode, exception.Message, failFast, null);
+        }
         catch (Exception exception)
         {
             var failFast = FailFastOf(node) && suppressFailFast != true;

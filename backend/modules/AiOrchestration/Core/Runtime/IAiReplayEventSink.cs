@@ -3,6 +3,10 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// <summary>
 /// 带可回放脱敏载荷的模型事件参数：Source 为 model / agent（区分模型直调与智能体调用），
 /// ResponseContent 为脱敏后按 UTF-8 字节上限截断的正文，ResponseDigest 对完整脱敏正文计算。
+/// <para>
+/// Failed/ErrorCode 仅失败路径携带：失败调用的「正文」是错误消息，回放必须按同一错误码抛错收敛；
+/// 且失败调用同样占用 callIndex，否则同节点后续成功调用的录制序号整体前移，回放与源运行对不上。
+/// </para>
 /// </summary>
 public sealed record AiModelReplayEvent(
     string NodeId,
@@ -20,7 +24,9 @@ public sealed record AiModelReplayEvent(
     string RequestDigest,
     string ResponseContent,
     string ResponseDigest,
-    bool Truncated);
+    bool Truncated,
+    bool Failed = false,
+    string? ErrorCode = null);
 
 /// <summary>带可回放脱敏载荷的工具结果事件参数：Content 为脱敏并截断后的正文或错误消息。</summary>
 public sealed record AiToolReplayEvent(

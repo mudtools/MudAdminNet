@@ -12,7 +12,9 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// 与节点起止等调度器事件互补，不改变端口语义。
 /// <para>
 /// 非回放 sink 保持既有元信息/摘要口径；IAiReplayEventSink 额外接收经 Mask 脱敏并截断的
-/// replay 载荷（非流式与流式均产出 model_call，工具成功与异常均产出 tool_result）。
+/// replay 载荷（非流式成功与失败均产出 model_call，工具成功与异常均产出 tool_result）。
+/// 流式端口只在成功收束后累积全文记录一条 model_call；失败不产记录也不占 callIndex
+/// （迭代器内无法「带 catch 的 try 中转发帧」），由回放按缺失收敛，绝不伪造。
 /// </para>
 /// </summary>
 internal static class AiEventRecordingPorts
@@ -90,6 +92,37 @@ internal static class AiEventRecordingPorts
         _ => AiOrchestrationRunCodes.NodeFailed
     };
 
+    /// <summary>
+    /// 尽力落一条失败模型 replay 事件，随后由原调用点原样抛源异常：落库/脱敏异常绝不覆盖模型原始失败语义。
+    /// <para>
+    /// 仅用于<strong>非流式</strong>路径（评测 recorded 走非流式调度）：它同样占用 callIndex，漏记会让同节点后续调用的
+    /// 录制序号整体前移、回放错位。流式端口因迭代器无法在带 catch 的 try 中转发帧，失败不产记录也不占序号。
+    /// 普通执行事件的失败已由调度器的 node_failed/error 事件承载，故非回放 sink 直接跳过。
+    /// </para>
+    /// </summary>
+    private static async Task EmitModelFailureBestEffortAsync(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
+        int maxBytes, string nodeId, string nodeType, string modelKey, int callIndex, string kind,
+        string requestDigest, Exception exception, long durationMs, CancellationToken ct)
+    {
+        if (sink is not IAiReplayEventSink replaySink)
+        {
+            return;
+        }
+
+        try
+        {
+            var (content, digest, truncated) = await MaskAndTruncateAsync(mask, exception.Message, maxBytes, ct)
+                .ConfigureAwait(false);
+            await replaySink.ModelReplayAsync(new AiModelReplayEvent(nodeId, nodeType, modelKey, null, 0, 0,
+                null, ToolCalls: 0, durationMs, callIndex, kind, modelKey, requestDigest, content, digest, truncated,
+                Failed: true, ErrorCode: ErrorCodeOf(exception)), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 忽略事件写入/脱敏异常：原始模型异常仍是唯一失败语义
+        }
+    }
+
     private sealed class ReplayCallCounter
     {
         private readonly object _gate = new();
@@ -118,7 +151,26 @@ internal static class AiEventRecordingPorts
             var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
             var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
             var watch = Stopwatch.StartNew();
-            var result = await inner.InvokeAsync(request, ct).ConfigureAwait(false);
+
+            AiNodeModelResult result;
+            try
+            {
+                result = await inner.InvokeAsync(request, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // 外部取消没有「一次调用」的失败语义，不录 replay 记录，原样上抛
+                throw;
+            }
+            catch (Exception exception)
+            {
+                watch.Stop();
+                await EmitModelFailureBestEffortAsync(mask, sink, maxBytes, request.Call.NodeId,
+                    request.Call.NodeType, request.ModelKey, callIndex, Kind, requestDigest, exception,
+                    watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
+                throw;
+            }
+
             watch.Stop();
 
             if (sink is IAiReplayEventSink replaySink)
@@ -143,13 +195,12 @@ internal static class AiEventRecordingPorts
         public IAsyncEnumerable<AiNodeStreamFrame> OpenStreamAsync(AiNodeModelRequest request,
             CancellationToken ct = default)
         {
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
             var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
-            return StreamCoreAsync(request, callIndex, requestDigest, ct);
+            return StreamCoreAsync(request, requestDigest, ct);
         }
 
         private async IAsyncEnumerable<AiNodeStreamFrame> StreamCoreAsync(AiNodeModelRequest request,
-            int callIndex, string requestDigest,
+            string requestDigest,
             [EnumeratorCancellation] CancellationToken ct)
         {
             var watch = Stopwatch.StartNew();
@@ -172,6 +223,10 @@ internal static class AiEventRecordingPorts
             }
 
             watch.Stop();
+            // 流式失败不产记录：迭代器内无法「带 catch 的 try 中转发帧」，且异常照常上抛；
+            // 序号只在成功收束后分配，保证录制序号与回放索引一一对齐（缺记录按缺失收敛，不伪造）。
+            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
+
             if (sink is IAiReplayEventSink replaySink)
             {
                 var (content, digest, truncated) = await MaskAndTruncateAsync(mask, full.ToString(), maxBytes, ct)
@@ -201,7 +256,26 @@ internal static class AiEventRecordingPorts
             var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
             var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
             var watch = Stopwatch.StartNew();
-            var result = await inner.RunAsync(request, ct).ConfigureAwait(false);
+
+            AiNodeAgentResult result;
+            try
+            {
+                result = await inner.RunAsync(request, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // 外部取消没有「一次调用」的失败语义，不录 replay 记录，原样上抛
+                throw;
+            }
+            catch (Exception exception)
+            {
+                watch.Stop();
+                await EmitModelFailureBestEffortAsync(mask, sink, maxBytes, request.Call.NodeId,
+                    request.Call.NodeType, request.ModelKey, callIndex, Kind, requestDigest, exception,
+                    watch.ElapsedMilliseconds, ct).ConfigureAwait(false);
+                throw;
+            }
+
             watch.Stop();
 
             if (sink is IAiReplayEventSink replaySink)
@@ -226,13 +300,12 @@ internal static class AiEventRecordingPorts
         public IAsyncEnumerable<AiNodeStreamFrame> RunStreamAsync(AiNodeAgentRequest request,
             CancellationToken ct = default)
         {
-            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
             var requestDigest = ModelRequestDigest(request.SystemInstruction, request.Messages);
-            return StreamCoreAsync(request, callIndex, requestDigest, ct);
+            return StreamCoreAsync(request, requestDigest, ct);
         }
 
         private async IAsyncEnumerable<AiNodeStreamFrame> StreamCoreAsync(AiNodeAgentRequest request,
-            int callIndex, string requestDigest,
+            string requestDigest,
             [EnumeratorCancellation] CancellationToken ct)
         {
             var watch = Stopwatch.StartNew();
@@ -255,6 +328,10 @@ internal static class AiEventRecordingPorts
             }
 
             watch.Stop();
+            // 流式失败不产记录：迭代器内无法「带 catch 的 try 中转发帧」，且异常照常上抛；
+            // 序号只在成功收束后分配，保证录制序号与回放索引一一对齐（缺记录按缺失收敛，不伪造）。
+            var callIndex = counters.Next(request.Call.RunId, request.Call.NodeId, Kind);
+
             if (sink is IAiReplayEventSink replaySink)
             {
                 var (content, digest, truncated) = await MaskAndTruncateAsync(mask, full.ToString(), maxBytes, ct)

@@ -87,7 +87,7 @@ export function aiEvalTimeline(runId: AiEvalId, afterSeq?: null | number) {
   );
 }
 
-/** 两次运行的节点级 diff（输出正文与命中路由）；权限码 ai:eval:list。 */
+/** 两次运行的节点级 diff（输出正文、命中路由、工具序列与错误码差异）；权限码 ai:eval:list。 */
 export function aiEvalDiff(leftRunId: AiEvalId, rightRunId: AiEvalId) {
   return runtime.http.get<AiReplayDiffReport>(`${Api.root}/replay/diff`, {
     params: { leftRunId, rightRunId },

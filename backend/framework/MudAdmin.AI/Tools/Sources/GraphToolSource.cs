@@ -33,27 +33,28 @@ internal sealed partial class GraphToolSource(
     public Task<IReadOnlyList<AiToolFunction>> GetFunctionsAsync(AiToolSourceContext context,
         CancellationToken ct)
     {
+        var config = context.Knowledge;
+        var mode = AiRetrievalModes.Normalize(context.RetrievalMode ?? config?.RetrievalMode);
+        var knowledgeIds = context.KnowledgeIds;
+        // 生效（经全局硬上限钳制）的轮次预算：占位与真实挂载共用同一口径，
+        // 避免描述文案仍写中等档名义轮次而与实际可用轮次漂移。
+        // 预算判定已隐含 config 非空，复合条件仅为编译器流分析保留可空收窄
+        var budget = IsAgenticEligible(mode, config, knowledgeIds) && config is not null
+            ? AiAgenticBudget.Create(context.AgenticDepth ?? config.AgenticDepth, options.CurrentValue, logger)
+            : null;
+
         if (context.TurnScope is null)
         {
-            return Task.FromResult<IReadOnlyList<AiToolFunction>>(Placeholders()
+            return Task.FromResult<IReadOnlyList<AiToolFunction>>(Placeholders(
+                    budget?.MaxRounds ?? Math.Max(1, options.CurrentValue.Rag.Agentic.DepthBudgets.Medium.MaxRounds))
                 .Where(item => AiToolSnapshotNames.IsSelected(context.Skills, item.Descriptor.Name))
                 .ToList());
         }
 
-        var config = context.Knowledge;
-        var mode = AiRetrievalModes.Normalize(context.RetrievalMode ?? config?.RetrievalMode);
-        var knowledgeIds = context.KnowledgeIds;
-        if (!string.Equals(mode, AiRetrievalModes.Agentic, StringComparison.Ordinal)
-            || !options.CurrentValue.Rag.AgenticRetrievalEnabled
-            || config is null
-            || !config.RecallEnabled
-            || knowledgeIds is not { Count: > 0 })
+        if (budget is null || knowledgeIds is not { Count: > 0 })
         {
             return Task.FromResult<IReadOnlyList<AiToolFunction>>([]);
         }
-
-        var budget = AiAgenticBudget.Create(context.AgenticDepth ?? config.AgenticDepth,
-            options.CurrentValue, logger);
         var descriptions = Descriptions(budget.MaxRounds);
         var navigateDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.NavigateTreeToolName,
             descriptions.navigateTree);
@@ -537,9 +538,20 @@ internal sealed partial class GraphToolSource(
         return result;
     }
 
-    private IReadOnlyList<AiToolFunction> Placeholders()
+    /// <summary>
+    /// Agentic 挂载判定：有效检索模式为 agentic、部署总闸开启、智能体绑定库非空且允许召回。
+    /// 占位路径与真实构建共用，保证两条路径的轮次预算口径一致。
+    /// </summary>
+    private bool IsAgenticEligible(string mode, AiAgentKnowledgeConfig? config, IReadOnlyList<long>? knowledgeIds)
+        => string.Equals(mode, AiRetrievalModes.Agentic, StringComparison.Ordinal)
+           && options.CurrentValue.Rag.AgenticRetrievalEnabled
+           && config is not null
+           && config.RecallEnabled
+           && knowledgeIds is { Count: > 0 };
+
+    private static IReadOnlyList<AiToolFunction> Placeholders(int maxRounds)
     {
-        var descriptions = Descriptions(Math.Max(1, options.CurrentValue.Rag.Agentic.DepthBudgets.Medium.MaxRounds));
+        var descriptions = Descriptions(maxRounds);
         return
         [
             new(AiToolDescriptors.Retrieval(AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree),

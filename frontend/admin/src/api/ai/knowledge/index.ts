@@ -212,7 +212,7 @@ export function aiKnowledgeCancelIndex(id: ID, documentId: ID) {
 }
 
 /**
- * 库级编译设置：图谱/本体抽取开关的有效值（null 覆盖已解析为全局默认）。
+ * 库级编译设置：图谱/本体/事实断言（Claims）编译开关的有效值（null 覆盖已解析为全局默认）。
  * 变更任一开关会触发整库重新编译，调用方需提示用户。
  */
 export function aiKnowledgeCompileSettings(id: ID) {
@@ -221,7 +221,7 @@ export function aiKnowledgeCompileSettings(id: ID) {
   );
 }
 
-/** 修改库级编译设置；graphEnabled/ontologyEnabled 传 null 表示清除库级覆盖 */
+/** 修改库级编译设置；graphEnabled/ontologyEnabled/claimsEnabled 传 null 表示清除库级覆盖 */
 export function aiKnowledgeUpdateCompileSettings(
   id: ID,
   payload: AiKnowledgeCompileSettingsUpdatePayload,

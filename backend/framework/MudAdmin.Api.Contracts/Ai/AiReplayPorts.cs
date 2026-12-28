@@ -30,6 +30,16 @@ public sealed class AiReplayRecordMissingException(string message) : Exception(m
 }
 
 /// <summary>
+/// 回放命中「失败录制」异常：源运行该次调用以错误码失败，录制载荷已带出 <see cref="ErrorCode"/>。
+/// 回放必须按同一错误码抛错收敛，而不是把错误正文当成功结果继续执行——否则失败运行的回放结论
+/// （节点失败、后续分支不再执行）会与源运行漂移，违背确定性回放语义。
+/// </summary>
+public sealed class AiReplayRecordedFailureException(string errorCode, string message) : Exception(message)
+{
+    public string ErrorCode { get; } = errorCode;
+}
+
+/// <summary>
 /// 回放端口包装：live 模式替换模型键并透传全部真实端口（含 CitationBinder）；
 /// recorded 模式只查内存录制索引返回记录正文，绝不触达真实模型/智能体/工具（含写动作与 ConfirmAsync）。
 /// </summary>
@@ -59,6 +69,7 @@ public static class AiReplayPorts
             new AiRecordedModelInvoker(index, AiReplayCallKinds.Model),
             new AiRecordedAgentRunner(index),
             new AiRecordedToolInvoker(index),
+            // FR-15.6：Retrieval 与 Mask/CitationBinder/Quota 同属「非外部副作用端口」，recorded 模式按契约透传。
             ports.Retrieval,
             ports.Quota,
             ports.Mask,
@@ -147,11 +158,23 @@ public static class AiReplayPorts
             => string.IsNullOrEmpty(modelKeyOverride) ? request : request with { ModelKey = modelKeyOverride };
     }
 
+    /// <summary>
+    /// 失败录制记录必须按原错误码抛错：错误正文不是可消费的成功结果。
+    /// </summary>
+    private static void ThrowIfRecordedFailure(AiReplayRecordedCall record)
+    {
+        if (!string.IsNullOrEmpty(record.ErrorCode))
+        {
+            throw new AiReplayRecordedFailureException(record.ErrorCode, record.Content);
+        }
+    }
+
     private sealed class AiRecordedModelInvoker(AiReplayRecordCursor cursor, string kind) : IAiNodeModelInvoker
     {
         public Task<AiNodeModelResult> InvokeAsync(AiNodeModelRequest request, CancellationToken ct = default)
         {
             var record = cursor.Next(request.Call.NodeId, kind, null);
+            ThrowIfRecordedFailure(record);
             return Task.FromResult(new AiNodeModelResult(record.Content, null, 0, 0,
                 record.ModelKey ?? request.ModelKey, null, false));
         }
@@ -160,6 +183,7 @@ public static class AiReplayPorts
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
         {
             var record = cursor.Next(request.Call.NodeId, kind, null);
+            ThrowIfRecordedFailure(record);
             await Task.CompletedTask.ConfigureAwait(false);
             yield return new AiNodeStreamFrame(record.Content, null, true, new AiNodeUsage(0, 0));
         }
@@ -170,6 +194,7 @@ public static class AiReplayPorts
         public Task<AiNodeAgentResult> RunAsync(AiNodeAgentRequest request, CancellationToken ct = default)
         {
             var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Agent, null);
+            ThrowIfRecordedFailure(record);
             return Task.FromResult(new AiNodeAgentResult(record.Content, null, 0, 0, 0,
                 record.ModelKey ?? request.ModelKey, null, null, false));
         }
@@ -178,6 +203,7 @@ public static class AiReplayPorts
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
         {
             var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Agent, null);
+            ThrowIfRecordedFailure(record);
             await Task.CompletedTask.ConfigureAwait(false);
             yield return new AiNodeStreamFrame(record.Content, null, true, new AiNodeUsage(0, 0));
         }
@@ -188,6 +214,7 @@ public static class AiReplayPorts
         public Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default)
         {
             var record = cursor.Next(request.Call.NodeId, AiReplayCallKinds.Tool, request.Name);
+            ThrowIfRecordedFailure(record);
             return Task.FromResult(new AiToolInvokeResult(record.Content));
         }
 
@@ -195,6 +222,7 @@ public static class AiReplayPorts
             CancellationToken ct = default)
         {
             var record = cursor.Next(nodeCall.NodeId, AiReplayCallKinds.Tool, null);
+            ThrowIfRecordedFailure(record);
             return Task.FromResult(new AiToolInvokeResult(record.Content));
         }
     }

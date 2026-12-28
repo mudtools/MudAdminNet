@@ -21,7 +21,7 @@ public interface IAiReplayStateBuilder
 }
 
 /// <summary>
-/// 两次运行的差异明细（④）：按节点对比输出正文、工具摘要与命中路由。
+/// 两次运行的差异明细：按节点对比输出正文、工具摘要与命中路由。
 /// </summary>
 public sealed record AiReplayNodeDiff(
     string NodeId,

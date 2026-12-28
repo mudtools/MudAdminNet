@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
@@ -14,11 +15,11 @@ namespace MudAdmin.AI;
 /// 库异常时回落到最后一次成功快照（不静默回落到"文件配置"——该兜底已删除）。
 /// <para>
 /// 注册为 Singleton（快照需跨请求复用），仓储是 Scoped，因此每次加载经
-/// <see cref="IServiceScopeFactory"/> 建独立作用域（与 <c>McpSessionStore</c>/发件箱中继同口径）。
+/// <see cref="IScopedPortResolver"/> 建独立作用域（与 <c>McpSessionStore</c>/发件箱中继同口径）。
 /// </para>
 /// </summary>
 public sealed partial class AiModelRegistry(
-    IServiceScopeFactory scopeFactory,
+    IScopedPortResolver scopedPorts,
     IAiChatClientProvider clientProvider,
     IPubSubBus bus,
     ILogger<AiModelRegistry> logger) : IAiModelRegistry, IDisposable
@@ -141,16 +142,17 @@ public sealed partial class AiModelRegistry(
 
     private static bool IsFresh(ModelSnapshot snapshot) => DateTimeOffset.UtcNow - snapshot.LoadedAt < CacheTtl;
 
-    private async Task<IReadOnlyList<AiModelDescriptor>> LoadAsync(CancellationToken ct)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var repository = scope.ServiceProvider.GetRequiredService<ISysAiModelRepository>();
-        var entities = await repository.ListEnabledAsync(ct);
-        return entities
-            .Where(entity => string.Equals(entity.ModelType, AiModelTypes.Chat, StringComparison.OrdinalIgnoreCase))
-            .Select(ToDescriptor)
-            .ToList();
-    }
+    private Task<IReadOnlyList<AiModelDescriptor>> LoadAsync(CancellationToken ct)
+        => scopedPorts.ResolveAsync<ISysAiModelRepository, IReadOnlyList<AiModelDescriptor>>(
+            async (repository, innerCt) =>
+            {
+                var entities = await repository.ListEnabledAsync(innerCt).ConfigureAwait(false);
+                return entities
+                    .Where(entity => string.Equals(entity.ModelType, AiModelTypes.Chat,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Select(ToDescriptor)
+                    .ToList();
+            }, ct);
 
     /// <summary>停用/删除的模型：释放其 IChatClient，避免长期运行后残留连接</summary>
     private void ReleaseMissing(ModelSnapshot? previous, ModelSnapshot next)

@@ -70,10 +70,11 @@ public sealed partial class AiCheckpointForkService(
     public async Task<IReadOnlyList<AiCheckpointSummaryVo>> ListCheckpointsAsync(long runId,
         CancellationToken ct = default)
     {
-        var run = await runs.GetAsync(runId, ct).ConfigureAwait(false)
-            ?? throw new AiCheckpointForkException(AiCheckpointForkException.RunNotFound,
+        if (await runs.GetAsync(runId, ct).ConfigureAwait(false) is null)
+        {
+            throw new AiCheckpointForkException(AiCheckpointForkException.RunNotFound,
                 $"编排运行不存在：{runId}");
-        _ = run;
+        }
 
         var rows = await checkpoints.ListByRunAsync(runId, ct).ConfigureAwait(false);
         if (rows.Count == 0)

@@ -40,6 +40,8 @@
   "replayModeHint": "Live calls real models; recorded replays recorded payloads from the source run without touching real models or write actions",
   "replayModeLive": "Live model (live)",
   "replayModeRecorded": "Recorded replay (recorded)",
+  "citationFocused": "Citation-focused grading",
+  "citationFocusedHint": "When enabled, the judge focuses on whether answer claims are backed by citations and reports citation accuracy",
   "addStrategy": "Add Strategy",
   "removeStrategy": "Remove",
   "startBatchRun": "Start Batch Run",

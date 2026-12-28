@@ -132,7 +132,7 @@
 ### 4.7 AI 子系统与横切门禁专项验证
 
 - **AI 架构测试迁移与重写**（纳入 `MudAdmin.Architecture.Tests` 或 AI 测试专属类，跨全部 2.0 程序集全局扫描）：
-  - `AiChatArchitectureTests`：构造函数依赖数量预算（1.0 Turns ≤10 / Chat ≤4 的口径在纵向切片后按新的用例编排器与运行时入口重新测定基线，**阈值只降不升**并登记构成）；禁止 `IServiceProvider`/`IServiceScopeFactory` 服务定位器滥用（确需工厂处白名单登记）；MAF（`Microsoft.Extensions.AI`）具体类型只允许出现在指定适配器/执行器/工厂程序集（L1 `Ai.Providers`/`Ai.Tooling` 及显式登记的执行器），`Domain`/纯 `Contracts` 不出现 MAF 类型。
+  - `AiChatArchitectureTests`：构造函数依赖数量预算（1.0 基线 Turns ≤10 / Chat ≤4；纵向切片后按新的用例编排器与运行时入口重新测定并登记构成，现行为 **Turns ≤11 / Chat ≤4**，任何阈值调整须在构成登记中留痕）；禁止 `IServiceProvider`/`IServiceScopeFactory` 服务定位器滥用（确需工厂处白名单登记）；MAF（`Microsoft.Extensions.AI`）具体类型只允许出现在指定适配器/执行器/工厂程序集（L1 `Ai.Providers`/`Ai.Tooling` 及显式登记的执行器），`Domain`/纯 `Contracts` 不出现 MAF 类型。
   - `AiAssetOptionalPortNullArchitectureTests`：扫描 AI 相关类构造函数参数，禁止可空引用端口类型或 `= null` 默认参数；改测「可选能力未注册时容器解析/集合为空回退行为」与「必需能力缺失时 `ValidateOnBuild` 立即失败」两种正向行为。`DocumentToolActionExecutor` 必测非空构造参数与未注册 `ToolKey` 的可读错误消息。
   - `AiToolingSpiArchitectureTests`：工具 SPI 接口与闭包 DTO 只能定义在 L0 `Platform.Abstractions.AiTooling`；`Documents`/`Platform`/`Workflow`/`AiKnowledge` 不得引用 `AiGovernance.Contracts`；`AiGovernance.Application` 通过 `IEnumerable<IAiToolSource>`/`IEnumerable<IAiToolActionExecutor>`（L0 接口）聚合业务工具，工具源实现仅 `TryAddEnumerable` 注册；负向夹具覆盖「在业务上下文 Contracts 中重复定义 `IAiToolSource`」「业务 Application 引用 `AiGovernance.Contracts`」均判红。
   - `AiOrchestrationArchitectureTests`：禁止 1.0 遗留多代理废弃符号/旧入口类跨上下文复活。

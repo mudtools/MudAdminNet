@@ -27,8 +27,10 @@ public sealed class AiKnowledgeClaimReader(
             return [];
         }
 
+        // 只有 ChunkIds 按端口契约截断前 100；KnowledgeIds/DocumentIds 是绑定集合内的过滤条件，
+        // 静默截断会漏掉本应返回的库/文档，故只去重去非正数、不设上限。
         var chunkIds = query.ChunkIds.Where(id => id > 0).Distinct().Take(MaxChunkIds).ToArray();
-        var knowledgeIds = query.KnowledgeIds.Where(id => id > 0).Distinct().Take(MaxChunkIds).ToArray();
+        var knowledgeIds = query.KnowledgeIds.Where(id => id > 0).Distinct().ToArray();
         if (chunkIds.Length == 0 || knowledgeIds.Length == 0)
         {
             return [];
@@ -44,7 +46,7 @@ public sealed class AiKnowledgeClaimReader(
         }
 
         var limit = Math.Clamp(query.Limit <= 0 ? DefaultLimit : query.Limit, 1, MaxLimit);
-        var documentIds = query.DocumentIds?.Where(id => id > 0).Distinct().Take(MaxChunkIds).ToArray();
+        var documentIds = query.DocumentIds?.Where(id => id > 0).Distinct().ToArray();
         var hasDocumentFilter = documentIds is { Length: > 0 };
 
         var select = fsql.Select<AiKnowledgeClaim, AiKnowledgeChunk, AiKnowledgeDocument>()

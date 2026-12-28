@@ -1,5 +1,6 @@
 using NSubstitute;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Constants;
@@ -30,7 +31,8 @@ public sealed class AiTurnToolsetBuilderTests
         return (new AiTurnToolsetBuilder(null!, Substitute.For<IAiAgentRuntimeReader>(),
             Substitute.For<ICurrentClientDomain>(), user, monitor, new AiAutoRunBudget(),
             Substitute.For<IAiSkillEventRecorder>(), new AiMiddlewarePipeline([], []),
-            TimeProvider.System, [], []), user);
+            TimeProvider.System, new AiTurnProbeSources(null, null),
+            NullLogger<AiTurnToolsetBuilder>.Instance), user);
     }
 
     private static AiTurnPreparation Preparation(IReadOnlyList<long>? subAgentIds = null)
