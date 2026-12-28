@@ -5,8 +5,8 @@ using MudAdmin.SharedKernel.Constants;
 namespace MudAdmin.Modules.Workflow.Install;
 
 // 演示数据分块：示例流程定义 / 节点 / 跳转 / 发起范围。
-// 三条流程都走"开始 → 申请 → 审批 → 结束"的四段式，并保留退回线，
-// 与源端手工导入的 demo_leave 语义一致；在线表单流程的节点绑定必须与申请节点同一精确版本。
+// 三条流程都走"开始 → 申请 → 审批 → 结束"的四段式，并保留退回线；
+// 在线表单流程的节点绑定必须与申请节点同一精确版本。
 internal static partial class WorkflowDemoSeed
 {
     /// <summary>演示流程定义计划。</summary>
@@ -129,31 +129,31 @@ internal static partial class WorkflowDemoSeed
     {
         List<FlowNode> nodes =
         [
-            Node(900011L, WorkflowNodeType.Start, LeaveDefinitionId, "start", "开始", "150,200|150,200|0,0|0,0", now,
+            Node(DemoSeedIdBase + 11L, WorkflowNodeType.Start, LeaveDefinitionId, "start", "开始", "150,200|150,200|0,0|0,0", now,
                 nodeRatio: "0"),
             // 业务页面真实路由：前端 register.ts 的 flowComponentsMap 用同一字符串作 key；
             // 定义级默认绑定落在申请人节点（开始节点的 PASS 后继）
-            Node(900012L, WorkflowNodeType.Between, LeaveDefinitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", now,
+            Node(DemoSeedIdBase + 12L, WorkflowNodeType.Between, LeaveDefinitionId, "apply", "请假申请", "300,200|300,200|0,0|0,0", now,
                 permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0",
                 formBinding: WorkflowFormBinding.Business(LeaveFormRoute).ToStorageJson(),
                 ext: WorkflowDemoFormDescriptor.ApplyFormExt),
-            Node(900013L, WorkflowNodeType.Between, LeaveDefinitionId, "manager", "部门主管审批",
+            Node(DemoSeedIdBase + 13L, WorkflowNodeType.Between, LeaveDefinitionId, "manager", "部门主管审批",
                 "450,200|450,200|0,0|0,0", now,
                 permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100",
                 ext: ApprovalExt("leaveDays", "leaveType")),
-            Node(900014L, WorkflowNodeType.End, LeaveDefinitionId, "end", "结束", "600,200|600,200|0,0|0,0", now,
+            Node(DemoSeedIdBase + 14L, WorkflowNodeType.End, LeaveDefinitionId, "end", "结束", "600,200|600,200|0,0|0,0", now,
                 nodeRatio: "0")
         ];
 
         List<FlowSkip> skips =
         [
-            Skip(900021L, LeaveDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 21L, LeaveDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "开始→申请人", "220,200|220,200|0,0|0,0", now),
-            Skip(900022L, LeaveDefinitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 22L, LeaveDefinitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "提交审批", "370,200|370,200|0,0|0,0", now),
-            Skip(900023L, LeaveDefinitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 23L, LeaveDefinitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Reject, "驳回申请人", "450,260|450,260|0,0|0,0", now),
-            Skip(900024L, LeaveDefinitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
+            Skip(DemoSeedIdBase + 24L, LeaveDefinitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
                 WorkflowSkipType.Pass, "审批通过", "520,200|520,200|0,0|0,0", now)
         ];
         return (nodes, skips);
@@ -164,29 +164,29 @@ internal static partial class WorkflowDemoSeed
     {
         List<FlowNode> nodes =
         [
-            Node(900031L, WorkflowNodeType.Start, ExpenseDefinitionId, "start", "开始", "150,300|150,300|0,0|0,0", now,
+            Node(DemoSeedIdBase + 31L, WorkflowNodeType.Start, ExpenseDefinitionId, "start", "开始", "150,300|150,300|0,0|0,0", now,
                 nodeRatio: "0"),
-            Node(900032L, WorkflowNodeType.Between, ExpenseDefinitionId, "apply", "提交报销",
+            Node(DemoSeedIdBase + 32L, WorkflowNodeType.Between, ExpenseDefinitionId, "apply", "提交报销",
                 "300,300|300,300|0,0|0,0", now,
                 permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0",
                 formBinding: WorkflowFormBinding.Online(ExpenseFormId, ExpenseFormVersionId).ToStorageJson()),
-            Node(900033L, WorkflowNodeType.Between, ExpenseDefinitionId, "finance", "财务审核",
+            Node(DemoSeedIdBase + 33L, WorkflowNodeType.Between, ExpenseDefinitionId, "finance", "财务审核",
                 "450,300|450,300|0,0|0,0", now,
                 permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100",
                 ext: ApprovalExt("expenseType", "amount")),
-            Node(900034L, WorkflowNodeType.End, ExpenseDefinitionId, "end", "结束", "600,300|600,300|0,0|0,0", now,
+            Node(DemoSeedIdBase + 34L, WorkflowNodeType.End, ExpenseDefinitionId, "end", "结束", "600,300|600,300|0,0|0,0", now,
                 nodeRatio: "0")
         ];
 
         List<FlowSkip> skips =
         [
-            Skip(900051L, ExpenseDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 51L, ExpenseDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "开始→申请人", "220,300|220,300|0,0|0,0", now),
-            Skip(900052L, ExpenseDefinitionId, "apply", WorkflowNodeType.Between, "finance", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 52L, ExpenseDefinitionId, "apply", WorkflowNodeType.Between, "finance", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "提交财务", "370,300|370,300|0,0|0,0", now),
-            Skip(900053L, ExpenseDefinitionId, "finance", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 53L, ExpenseDefinitionId, "finance", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Reject, "退回申请人", "450,360|450,360|0,0|0,0", now),
-            Skip(900054L, ExpenseDefinitionId, "finance", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
+            Skip(DemoSeedIdBase + 54L, ExpenseDefinitionId, "finance", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
                 WorkflowSkipType.Pass, "复核通过", "520,300|520,300|0,0|0,0", now)
         ];
         return (nodes, skips);
@@ -197,29 +197,29 @@ internal static partial class WorkflowDemoSeed
     {
         List<FlowNode> nodes =
         [
-            Node(900041L, WorkflowNodeType.Start, PurchaseDefinitionId, "start", "开始", "150,400|150,400|0,0|0,0", now,
+            Node(DemoSeedIdBase + 41L, WorkflowNodeType.Start, PurchaseDefinitionId, "start", "开始", "150,400|150,400|0,0|0,0", now,
                 nodeRatio: "0"),
-            Node(900042L, WorkflowNodeType.Between, PurchaseDefinitionId, "apply", "申请采购",
+            Node(DemoSeedIdBase + 42L, WorkflowNodeType.Between, PurchaseDefinitionId, "apply", "申请采购",
                 "300,400|300,400|0,0|0,0", now,
                 permissionFlag: "${" + WorkflowConstants.Initiator + "}", nodeRatio: "0",
                 formBinding: WorkflowFormBinding.Online(PurchaseFormId, PurchaseFormVersionId).ToStorageJson()),
-            Node(900043L, WorkflowNodeType.Between, PurchaseDefinitionId, "manager", "部门主管审批",
+            Node(DemoSeedIdBase + 43L, WorkflowNodeType.Between, PurchaseDefinitionId, "manager", "部门主管审批",
                 "450,400|450,400|0,0|0,0", now,
                 permissionFlag: $"role:{SystemConstants.SuperAdminRoleId}", nodeRatio: "100",
                 ext: ApprovalExt("itemName", "quantity", "budget")),
-            Node(900044L, WorkflowNodeType.End, PurchaseDefinitionId, "end", "结束", "600,400|600,400|0,0|0,0", now,
+            Node(DemoSeedIdBase + 44L, WorkflowNodeType.End, PurchaseDefinitionId, "end", "结束", "600,400|600,400|0,0|0,0", now,
                 nodeRatio: "0")
         ];
 
         List<FlowSkip> skips =
         [
-            Skip(900061L, PurchaseDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 61L, PurchaseDefinitionId, "start", WorkflowNodeType.Start, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "开始→申请人", "220,400|220,400|0,0|0,0", now),
-            Skip(900062L, PurchaseDefinitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 62L, PurchaseDefinitionId, "apply", WorkflowNodeType.Between, "manager", WorkflowNodeType.Between,
                 WorkflowSkipType.Pass, "提交审批", "370,400|370,400|0,0|0,0", now),
-            Skip(900063L, PurchaseDefinitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
+            Skip(DemoSeedIdBase + 63L, PurchaseDefinitionId, "manager", WorkflowNodeType.Between, "apply", WorkflowNodeType.Between,
                 WorkflowSkipType.Reject, "驳回申请人", "450,460|450,460|0,0|0,0", now),
-            Skip(900064L, PurchaseDefinitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
+            Skip(DemoSeedIdBase + 64L, PurchaseDefinitionId, "manager", WorkflowNodeType.Between, "end", WorkflowNodeType.End,
                 WorkflowSkipType.Pass, "审批通过", "520,400|520,400|0,0|0,0", now)
         ];
         return (nodes, skips);

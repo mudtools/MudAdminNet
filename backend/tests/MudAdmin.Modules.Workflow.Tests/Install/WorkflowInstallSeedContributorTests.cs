@@ -22,7 +22,7 @@ public sealed class WorkflowInstallSeedContributorTests
         var contributor = new WorkflowInstallSeedContributor();
         await contributor.SeedDemoAsync(db.Seed, CancellationToken.None);
 
-        long[] instanceIds = [900101L, 900102L, 900103L];
+        long[] instanceIds = [1761900000000001101L, 1761900000000001102L, 1761900000000001103L];
         var instances = await db.Fsql.Select<FlowInstance>()
             .Where(instance => instanceIds.Contains(instance.Id))
             .ToListAsync();
@@ -41,19 +41,19 @@ public sealed class WorkflowInstallSeedContributorTests
         var data = new WorkflowInstallSeedContributor().GetSeedData();
         long[] removedMenuIds =
         [
-            1761400000000011638L, // 请假申请（示例）
-            1761400000000011639L, 1761400000000011640L, 1761400000000011641L,
-            1761400000000011642L, 1761400000000011643L // 旧请假按钮
+            1761400000000022138L, // 请假申请（示例）
+            1761400000000022139L, 1761400000000022140L, 1761400000000022141L,
+            1761400000000022142L, 1761400000000022143L // 旧请假按钮
         ];
 
         // 请假示例菜单不再声明，避免业务端出现示例入口
         Assert.All(removedMenuIds, id => Assert.DoesNotContain(data.Menus, menu => menu.Id == id));
-        Assert.DoesNotContain(1761400000000011638L, data.SelfServiceMenuIds);
+        Assert.DoesNotContain(1761400000000022138L, data.SelfServiceMenuIds);
 
         long[] leavePermissionIds =
         [
-            1761400000000011689L, 1761400000000011690L, 1761400000000011691L,
-            1761400000000011692L, 1761400000000011693L, 1761400000000011694L
+            1761400000000022189L, 1761400000000022190L, 1761400000000022191L,
+            1761400000000022192L, 1761400000000022193L, 1761400000000022194L
         ];
         Assert.All(leavePermissionIds, id =>
         {
@@ -66,7 +66,7 @@ public sealed class WorkflowInstallSeedContributorTests
             dictData => Assert.True(dictData.Demo));
 
         // 平台能力菜单与字典不属于演示数据
-        Assert.False(data.Menus.Single(menu => menu.Id == 1761400000000011620L).Demo);
+        Assert.False(data.Menus.Single(menu => menu.Id == 1761400000000022120L).Demo);
         Assert.False(data.DictTypes.Single(dictType => dictType.Type == "wf_task_status").Demo);
     }
 
@@ -85,27 +85,27 @@ public sealed class WorkflowInstallSeedContributorTests
 
         // 模拟用户删除示例流程（定义/节点/跳转均为逻辑删除）
         await db.Fsql.Update<FlowDefinition>().DisableGlobalFilter().Set(d => d.DelFlag, "1")
-            .Where(d => d.Id == 900001L).ExecuteAffrowsAsync();
+            .Where(d => d.Id == 1761900000000001001L).ExecuteAffrowsAsync();
         await db.Fsql.Update<FlowNode>().DisableGlobalFilter().Set(n => n.DelFlag, "1")
-            .Where(n => n.DefinitionId == 900001L).ExecuteAffrowsAsync();
+            .Where(n => n.DefinitionId == 1761900000000001001L).ExecuteAffrowsAsync();
         await db.Fsql.Update<FlowSkip>().DisableGlobalFilter().Set(s => s.DelFlag, "1")
-            .Where(s => s.DefinitionId == 900001L).ExecuteAffrowsAsync();
+            .Where(s => s.DefinitionId == 1761900000000001001L).ExecuteAffrowsAsync();
         await db.Fsql.Delete<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
             .Where(scope => scope.ResourceType == WorkflowResourceAccess.DefinitionType
-                            && scope.ResourceId == 900001L)
+                            && scope.ResourceId == 1761900000000001001L)
             .ExecuteAffrowsAsync();
 
         // 显式导入应恢复，而不是固定主键重复插入
         var second = await contributor.SeedDemoAsync(db.Seed, CancellationToken.None);
         Assert.Contains("已就绪", second ?? string.Empty);
         Assert.Contains("恢复", second ?? string.Empty);
-        Assert.NotNull(await db.Fsql.Select<FlowDefinition>().Where(d => d.Id == 900001L).FirstAsync());
-        Assert.Equal(4L, await db.Fsql.Select<FlowNode>().Where(n => n.DefinitionId == 900001L).CountAsync());
-        Assert.Equal(4L, await db.Fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 900001L).CountAsync());
+        Assert.NotNull(await db.Fsql.Select<FlowDefinition>().Where(d => d.Id == 1761900000000001001L).FirstAsync());
+        Assert.Equal(4L, await db.Fsql.Select<FlowNode>().Where(n => n.DefinitionId == 1761900000000001001L).CountAsync());
+        Assert.Equal(4L, await db.Fsql.Select<FlowSkip>().Where(s => s.DefinitionId == 1761900000000001001L).CountAsync());
         var scope = await db.Fsql
             .Select<MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization.ResourceGrant>()
             .Where(item => item.ResourceType == WorkflowResourceAccess.DefinitionType
-                           && item.ResourceId == 900001L)
+                           && item.ResourceId == 1761900000000001001L)
             .FirstAsync();
         Assert.NotNull(scope);
         Assert.Equal(MudAdmin.Api.Contracts.Security.ResourceAuthorization.ResourceGrantSubjects.Everyone,
@@ -127,7 +127,7 @@ public sealed class WorkflowInstallSeedContributorTests
     }
 
     [Fact]
-    public void 声明数据_应声明源端既有ID段且数据全部在段内()
+    public void 声明数据_应声明模块ID段且数据全部在段内()
     {
         var contributor = new WorkflowInstallSeedContributor();
         var data = contributor.GetSeedData();
@@ -144,7 +144,7 @@ public sealed class WorkflowInstallSeedContributorTests
     {
         var data = new WorkflowInstallSeedContributor().GetSeedData();
 
-        Assert.Contains(data.Menus, menu => menu.Id == 1761400000000011616L);
+        Assert.Contains(data.Menus, menu => menu.Id == 1761400000000022116L);
         Assert.Contains(data.Menus, menu => menu.Perms == "workflow:task:edit");
         Assert.Equal(13, data.DictTypes.Count);
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "leave_type");
@@ -157,9 +157,9 @@ public sealed class WorkflowInstallSeedContributorTests
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_connector_credential");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_trigger_record_status");
         Assert.Contains(data.DictTypes, dictType => dictType.Type == "wf_print_engine");
-        Assert.Contains(1761400000000011660L, data.SelfServiceMenuIds);
-        Assert.Contains(1761400000000011679L, data.SelfServiceMenuIds);
-        Assert.Contains(1761400000000011678L, data.SelfServiceMenuIds);
+        Assert.Contains(1761400000000022160L, data.SelfServiceMenuIds);
+        Assert.Contains(1761400000000022179L, data.SelfServiceMenuIds);
+        Assert.Contains(1761400000000022178L, data.SelfServiceMenuIds);
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public sealed class WorkflowInstallSeedContributorTests
         var data = new WorkflowInstallSeedContributor().GetSeedData();
         var byId = data.Menus.ToDictionary(menu => menu.Id);
 
-        Assert.DoesNotContain(1761400000000011616L, data.SelfServiceMenuIds);
+        Assert.DoesNotContain(1761400000000022116L, data.SelfServiceMenuIds);
         Assert.All(data.SelfServiceMenuIds, id =>
         {
             var menu = byId[id];
@@ -194,29 +194,29 @@ public sealed class WorkflowInstallSeedContributorTests
         var menus = new WorkflowInstallSeedContributor().GetSeedData().Menus;
         long ParentOf(long id) => menus.Single(menu => menu.Id == id).ParentId;
 
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011701L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011702L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011630L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011703L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022201L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022202L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022130L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022203L));
 
-        Assert.Equal(1761400000000011701L, ParentOf(1761400000000011620L));
-        Assert.Equal(1761400000000011701L, ParentOf(1761400000000011622L));
-        Assert.Equal(1761400000000011702L, ParentOf(1761400000000011670L));
-        Assert.Equal(1761400000000011702L, ParentOf(1761400000000011685L));
-        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011621L));
-        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011631L));
-        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011661L));
-        Assert.Equal(1761400000000011630L, ParentOf(1761400000000011840L));
-        Assert.Equal(1761400000000011703L, ParentOf(1761400000000011810L));
-        Assert.Equal(1761400000000011703L, ParentOf(1761400000000011801L));
+        Assert.Equal(1761400000000022201L, ParentOf(1761400000000022120L));
+        Assert.Equal(1761400000000022201L, ParentOf(1761400000000022122L));
+        Assert.Equal(1761400000000022202L, ParentOf(1761400000000022170L));
+        Assert.Equal(1761400000000022202L, ParentOf(1761400000000022185L));
+        Assert.Equal(1761400000000022130L, ParentOf(1761400000000022121L));
+        Assert.Equal(1761400000000022130L, ParentOf(1761400000000022131L));
+        Assert.Equal(1761400000000022130L, ParentOf(1761400000000022161L));
+        Assert.Equal(1761400000000022130L, ParentOf(1761400000000022340L));
+        Assert.Equal(1761400000000022203L, ParentOf(1761400000000022310L));
+        Assert.Equal(1761400000000022203L, ParentOf(1761400000000022301L));
 
         // 隐藏页留在工作流根下
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011700L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011671L));
-        Assert.Equal(1761400000000011616L, ParentOf(1761400000000011684L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022200L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022171L));
+        Assert.Equal(1761400000000022116L, ParentOf(1761400000000022184L));
 
-        var batch = menus.Single(menu => menu.Id == 1761400000000011668L);
-        Assert.Equal(1761400000000011619L, batch.ParentId);
+        var batch = menus.Single(menu => menu.Id == 1761400000000022168L);
+        Assert.Equal(1761400000000022119L, batch.ParentId);
         Assert.Equal("workflow:task:batch", batch.Perms);
     }
 }

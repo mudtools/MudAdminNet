@@ -30,7 +30,7 @@ public sealed class InstallSeedValidatorTests
         Assert.DoesNotContain(InstallSeedData.DictTypes,
             dictType => dictType.Type.StartsWith("wf_", StringComparison.Ordinal));
         Assert.DoesNotContain(InstallSeedData.Menus,
-            menu => menu.Id is 1761400000000011616L or 1761400000000011618L);
+            menu => menu.Id is 1761400000000022116L or 1761400000000022118L);
     }
 
     [Fact]
@@ -145,11 +145,12 @@ public sealed class InstallSeedValidatorTests
     [Fact]
     public void 校验_模块显式声明ID段后使用声明段且不再告警未登记()
     {
-        var menu = new MenuSeed(1761400000000011600L, 0, "工作流", 1, "M", "workflow", null, null, "#");
-        var dictType = new DictTypeSeed(2100, "流程状态", "wf_status");
-        var dictData = new DictDataSeed(2110, "wf_status", "草稿", "draft", 1);
+        var menu = new MenuSeed(1761400000000022000L, 0, "工作流", 1, "M", "workflow", null, null, "#");
+        var dictType = new DictTypeSeed(InstallSeedIdRanges.ModuleDictStart + 1000L, "流程状态", "wf_status");
+        var dictData = new DictDataSeed(InstallSeedIdRanges.ModuleDictStart + 1100L, "wf_status", "草稿", "draft", 1);
         var bundle = new SeedBundle("Workflow", new ModuleSeedData([menu], [dictType], [dictData], [], []),
-            new SeedIdRange(1761400000000011500L, 1761400000000012000L, 2100L, 2200L));
+            new SeedIdRange(1761400000000022000L, 1761400000000023000L,
+                InstallSeedIdRanges.ModuleDictStart + 1000L, InstallSeedIdRanges.ModuleDictStart + 2000L));
 
         var result = InstallSeedValidator.Validate([bundle]);
 

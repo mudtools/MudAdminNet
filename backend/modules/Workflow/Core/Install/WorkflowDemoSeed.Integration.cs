@@ -9,7 +9,7 @@ namespace MudAdmin.Modules.Workflow.Install;
 internal static partial class WorkflowDemoSeed
 {
     /// <summary>演示连接器</summary>
-    private const long DemoConnectorId = 900701L;
+    private const long DemoConnectorId = DemoSeedIdBase + 701L;
 
     private static async Task<WorkflowDemoTouch> SeedIntegrationAsync(ISeedDataAccess seed, DateTime now,
         IReadOnlySet<long> definitionIds, CancellationToken cancellationToken)
@@ -39,7 +39,7 @@ internal static partial class WorkflowDemoSeed
     [
         new()
         {
-            Id = 900601L,
+            Id = DemoSeedIdBase + 601L,
             Code = "demo_leave_workday_reminder",
             Name = "请假流程·工作日提醒（演示）",
             SourceType = WorkflowTriggerSourceType.Timer,
@@ -57,7 +57,7 @@ internal static partial class WorkflowDemoSeed
         },
         new()
         {
-            Id = 900602L,
+            Id = DemoSeedIdBase + 602L,
             Code = "demo_expense_monthly_collect",
             Name = "报销流程·每月归集（演示）",
             SourceType = WorkflowTriggerSourceType.Timer,

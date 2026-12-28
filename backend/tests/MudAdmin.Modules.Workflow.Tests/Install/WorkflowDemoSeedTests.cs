@@ -15,7 +15,7 @@ namespace MudAdmin.Modules.Workflow.Tests.Install;
 /// </summary>
 public sealed class WorkflowDemoSeedTests
 {
-    private static readonly long[] DemoDefinitionIds = [900001L, 900002L, 900003L];
+    private static readonly long[] DemoDefinitionIds = [1761900000000001001L, 1761900000000001002L, 1761900000000001003L];
 
     private static readonly string[] DemoFormCodes = ["demo_expense_claim", "demo_purchase_apply"];
 
