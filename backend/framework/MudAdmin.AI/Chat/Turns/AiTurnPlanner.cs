@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
@@ -22,7 +23,8 @@ internal sealed partial class AiTurnPlanner(
     AiTurnToolsetBuilder toolsetBuilder,
     MudAdmin.AI.Middleware.AiMiddlewarePipeline middlewarePipeline,
     AiPushTurnRuntime pushRuntime,
-    IAiTokenCounter tokenCounter) : IAiTurnPlanner
+    IAiTokenCounter tokenCounter,
+    ILogger<AiTurnPlanner> logger) : IAiTurnPlanner
 {
     /// <summary>准备一次请求并产出首个模型尝试计划。</summary>
     public async Task<(AiTurnPreparation Preparation, AiTurnAttemptPlan Plan)> PrepareAsync(AiChatRequest request,
@@ -110,7 +112,8 @@ internal sealed partial class AiTurnPlanner(
         AiTurnPreparedInput input, AiAgentTurnResolution resolution, AiTurnCallContext call,
         IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
-        var toolset = await toolsetBuilder.BuildAsync(preparation, resolution, call, subAgentInvoker, ct);
+        var toolset = await toolsetBuilder.BuildAsync(preparation, resolution, call, logger,
+            subAgentInvoker, ct);
         // Push 句柄挂到本次尝试作用域：降级重投也沿用同一准备结果（同一运行行）
         if (preparation.Push is not null)
         {

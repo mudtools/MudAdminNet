@@ -1,5 +1,5 @@
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -35,14 +35,14 @@ internal sealed partial class AiTurnToolsetBuilder(
 {
     /// <summary>构建本次尝试的工具集与轮级作用域。</summary>
     public async Task<AiToolsetBuild> BuildAsync(AiTurnPreparation preparation,
-        AiAgentTurnResolution resolution, AiTurnCallContext call, IAiSubAgentInvoker? subAgentInvoker,
-        CancellationToken ct)
+        AiAgentTurnResolution resolution, AiTurnCallContext call, ILogger logger,
+        IAiSubAgentInvoker? subAgentInvoker, CancellationToken ct)
     {
         var model = resolution.Model;
         var settings = options.CurrentValue;
         var isAgentic = string.Equals(resolution.RetrievalMode, AiRetrievalModes.Agentic, StringComparison.OrdinalIgnoreCase);
         var agenticBudget = isAgentic
-            ? AiAgenticBudget.Create(resolution.AgenticDepth, settings, NullLogger.Instance)
+            ? AiAgenticBudget.Create(resolution.AgenticDepth, settings, logger)
             : null;
         // 降级重投会重新进入本方法，从而拿到全新预算；轮级作用域必须先于工具构建创建，
         // 供提案/文档读取类来源在闭包中捕获并显式传参。Agentic 工具次数上限取五维预算而非普通工具上限。

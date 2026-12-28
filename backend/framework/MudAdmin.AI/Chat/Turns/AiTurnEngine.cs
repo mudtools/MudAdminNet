@@ -308,7 +308,7 @@ internal sealed partial class AiTurnEngine(
 
                 if (string.IsNullOrWhiteSpace(result.Answer)
                     && plan.AttemptScope.Synthesis is { Enabled: true }
-                    && ShouldAttemptSynthesis(hasDeliveredVisibleText: false, pushStopped: false, modelError: null, ct))
+                    && ShouldAttemptSynthesis(hasDeliveredVisibleText: false, pushStopped: false, ct))
                 {
                     if (await TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
                     {
@@ -868,7 +868,7 @@ internal sealed partial class AiTurnEngine(
 
             if (string.IsNullOrWhiteSpace(answer.ToString())
                 && plan.AttemptScope.Synthesis is { Enabled: true }
-                && ShouldAttemptSynthesis(served, pushStopRequested, modelError: null, ct))
+                && ShouldAttemptSynthesis(served, pushStopRequested, ct))
             {
                 if (await TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
                 {

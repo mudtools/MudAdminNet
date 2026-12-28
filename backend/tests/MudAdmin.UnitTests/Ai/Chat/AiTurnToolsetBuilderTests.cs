@@ -1,5 +1,6 @@
 using NSubstitute;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.SharedKernel.Constants;
@@ -65,7 +66,7 @@ public sealed class AiTurnToolsetBuilderTests
     {
         var (builder, user) = Create();
 
-        var result = await builder.BuildAsync(Preparation(), Resolution(), Call(), null, default);
+        var result = await builder.BuildAsync(Preparation(), Resolution(), Call(), NullLogger<AiTurnPlanner>.Instance, null, default);
 
         Assert.Empty(result.Tools);
         Assert.Equal(user.UserId, result.Scope.ToolScope.UserId);
@@ -78,8 +79,8 @@ public sealed class AiTurnToolsetBuilderTests
     {
         var (builder, _) = Create();
 
-        var first = await builder.BuildAsync(Preparation(), Resolution(), Call(), null, default);
-        var second = await builder.BuildAsync(Preparation(), Resolution(), Call(), null, default);
+        var first = await builder.BuildAsync(Preparation(), Resolution(), Call(), NullLogger<AiTurnPlanner>.Instance, null, default);
+        var second = await builder.BuildAsync(Preparation(), Resolution(), Call(), NullLogger<AiTurnPlanner>.Instance, null, default);
 
         Assert.NotSame(first.Scope.ToolBudget, second.Scope.ToolBudget);
         Assert.NotSame(first.Scope.ToolScope.Proposals, second.Scope.ToolScope.Proposals);
@@ -91,7 +92,8 @@ public sealed class AiTurnToolsetBuilderTests
     {
         var (builder, _) = Create();
 
-        var result = await builder.BuildAsync(Preparation([3, 4]), Resolution(), Call(), null, default);
+        var result = await builder.BuildAsync(Preparation([3, 4]), Resolution(), Call(),
+            NullLogger<AiTurnPlanner>.Instance, null, default);
 
         Assert.Null(result.Scope.SubContext);
         Assert.Empty(result.Scope.SubAgentNames);

@@ -834,7 +834,8 @@ public class AiTests
             new AiPushTurnRuntime(Substitute.For<IAiPushTurnStore>(), new IncrementingIdGenerator(),
                 sessionStore, user, TimeProvider.System, Options.Create(options),
                 NullLogger<AiPushTurnRuntime>.Instance),
-            counter);
+            counter,
+            NullLogger<AiTurnPlanner>.Instance);
         var engine = new AiTurnEngine(planner,
             new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance,
                 TimeProvider.System), Substitute.For<IAiUsageRecorder>(), NullLogger<AiModelTurnRunner>.Instance),

@@ -1,5 +1,3 @@
-using System.Net;
-
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -27,46 +25,19 @@ internal sealed partial class AiTurnEngine
         AiTurnAttemptPlan plan, CancellationToken ct)
         => await _compiledProbe.TryRunAsync(runner, preparation, plan, ct);
 
-    /// <summary>判断是否允许终答合成：未交付部分可见正文、非停止、非取消且非鉴权/无凭证失败。</summary>
+    /// <summary>
+    /// 判断是否允许终答合成：未交付任何可见正文、非 Push 停止、非取消。
+    /// <para>
+    /// 终答合成只发生在模型调用成功但返回空正文的收口路径上：模型侧鉴权/无凭证等终态错误在重试与降级链耗尽后
+    /// 原样上抛（<see cref="ExceptionDispatchInfo"/>），根本不会进入本判定，因此此处不再接收也不判别错误类型，
+    /// 避免保留一条永远为 null 的死参数与不可达的鉴权嗅探分支。
+    /// </para>
+    /// </summary>
     internal static bool ShouldAttemptSynthesis(bool hasDeliveredVisibleText, bool pushStopped,
-        Exception? modelError, CancellationToken ct)
+        CancellationToken ct)
         => !hasDeliveredVisibleText
            && !pushStopped
-           && !ct.IsCancellationRequested
-           && !IsAuthOrCredentialFailure(modelError);
-
-    private static bool IsAuthOrCredentialFailure(Exception? error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-        {
-            if (current is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
-            {
-                return true;
-            }
-
-            if (current is AiChatException chatEx
-                && string.Equals(chatEx.ErrorCode, AiChatErrorCodes.ModelUnavailable, StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            var message = current.Message.ToLowerInvariant();
-            if (message.Contains("401", StringComparison.Ordinal)
-                || message.Contains("403", StringComparison.Ordinal)
-                || message.Contains("unauthorized", StringComparison.Ordinal)
-                || message.Contains("api key", StringComparison.Ordinal)
-                || message.Contains("apikey", StringComparison.Ordinal)
-                || message.Contains("credential", StringComparison.Ordinal)
-                || message.Contains("鉴权", StringComparison.Ordinal)
-                || message.Contains("无凭证", StringComparison.Ordinal)
-                || message.Contains("密钥无效", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+           && !ct.IsCancellationRequested;
 
     /// <summary>
     /// 无工具独立合成：脱敏并限长（≤24000 字符）的证据上下文 + 不可信声明，
