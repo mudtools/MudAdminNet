@@ -25,7 +25,6 @@ public sealed class AiChatArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, int> TurnsDependencyWhitelist = new(StringComparer.Ordinal)
     {
-        ["AiTurnEngine"] = 11,
         ["AiTurnToolsetBuilder"] = 11,
     };
 
@@ -36,7 +35,7 @@ public sealed class AiChatArchitectureTests
     private static readonly Dictionary<string, int> EngineMainMethodWhitelist = new(StringComparer.Ordinal)
     {
         ["ExecuteNonStreamAsync"] = 267,
-        ["ExecuteStreamAsync"] = 501,
+        ["ExecuteStreamAsync"] = 502,
     };
 
     [Fact]
@@ -71,8 +70,8 @@ public sealed class AiChatArchitectureTests
 
         var engine = typeof(AiServiceCollectionExtensions).Assembly.GetTypes()
             .First(type => type.Name == "AiTurnEngine");
-        // 按红线判定当前引擎必须违规（证明上限未回抬），再由存量白名单放行过渡态
-        Assert.NotEmpty(InspectConstructor("AiTurnEngine", engine, TurnsMaxDependencies));
+        // 真实引擎已收敛到红线内；判据仍能命中合成超限样本，证明上限未回抬
+        Assert.Empty(InspectConstructor("AiTurnEngine", engine, TurnsMaxDependencies));
         Assert.Empty(InspectConstructor(nameof(CanaryCompliantCtor), typeof(CanaryCompliantCtor),
             TurnsMaxDependencies));
         Assert.All(TurnsDependencyWhitelist, pair => Assert.True(pair.Value > TurnsMaxDependencies));
@@ -140,10 +139,10 @@ public sealed class AiChatArchitectureTests
     [Fact]
     public void G_AI_1_白名单单条裁决应区分三种状态()
     {
-        Assert.Empty(TurnsDependencyWhitelistEntryOffense("AiTurnEngine", 11));
-        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnEngine", 10),
+        Assert.Empty(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", 11));
+        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", 10),
             item => item.Contains("已降到", StringComparison.Ordinal));
-        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnEngine", null),
+        Assert.Contains(TurnsDependencyWhitelistEntryOffense("AiTurnToolsetBuilder", null),
             item => item.Contains("已不存在", StringComparison.Ordinal));
         Assert.Empty(TurnsDependencyWhitelistEntryOffense("未登记项", 99));
     }

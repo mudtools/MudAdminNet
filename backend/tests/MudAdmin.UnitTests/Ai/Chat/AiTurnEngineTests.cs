@@ -528,12 +528,14 @@ public sealed class AiTurnEngineTests
         });
         var ledger = new FakeQuotaLedger();
         var recorder = new FakeRecorder();
-        var engine = new AiTurnEngine(planner, runner,
-            new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
-                NullLogger<AiModelFallbackResolver>.Instance),
-            ledger, new FakeUsageWriter(), recorder, new FakeFinalizer(),
+        var pipeline = new AiMiddlewarePipeline([], []);
+        var fallback = new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
+            NullLogger<AiModelFallbackResolver>.Instance);
+        var sequencer = new AiTurnAnswerSequencer(runner, fallback, new FakeFinalizer(), new FakeUsageWriter(),
+            recorder, pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer,
             Substitute.For<IIdGenerator>(), TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, new AiMiddlewarePipeline([], []));
+            NullLogger<AiTurnEngine>.Instance, pipeline);
 
         var rootA = engine.RunAsync(new AiChatRequest("s-a", [new AiChatMessage("user", "你好")]),
             new FakeSink());
@@ -640,11 +642,14 @@ public sealed class AiTurnEngineTests
 
         var ids = Substitute.For<IIdGenerator>();
         ids.NextId().Returns(100);
-        var engine = new AiTurnEngine(planner, runner,
-            new AiModelFallbackResolver(fallbackRegistry, NullLogger<AiModelFallbackResolver>.Instance),
-            ledger, usage, recorder, finalizer ?? new FakeFinalizer(), ids,
-            TimeProvider.System, NullLogger<AiTurnEngine>.Instance,
-            new AiMiddlewarePipeline([], []));
+        var fallback = new AiModelFallbackResolver(fallbackRegistry,
+            NullLogger<AiModelFallbackResolver>.Instance);
+        var pipeline = new AiMiddlewarePipeline([], []);
+        var resolvedFinalizer = finalizer ?? new FakeFinalizer();
+        var sequencer = new AiTurnAnswerSequencer(runner, fallback, resolvedFinalizer, usage, recorder,
+            pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, ids,
+            TimeProvider.System, NullLogger<AiTurnEngine>.Instance, pipeline);
         return (engine, planner);
     }
 

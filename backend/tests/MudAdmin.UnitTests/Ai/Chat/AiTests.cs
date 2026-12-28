@@ -836,20 +836,21 @@ public class AiTests
                 NullLogger<AiPushTurnRuntime>.Instance),
             counter,
             NullLogger<AiTurnPlanner>.Instance);
-        var engine = new AiTurnEngine(planner,
-            new AiModelTurnRunner(new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance,
-                TimeProvider.System), Substitute.For<IAiUsageRecorder>(), NullLogger<AiModelTurnRunner>.Instance),
-            new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),
-                NullLogger<AiModelFallbackResolver>.Instance),
-            new AiQuotaLedger(quotaResolver ?? new StubQuotaResolver(effectiveQuota),
-                quotaReserver ?? new StubQuotaReserver(), counter, user, NullLogger<AiQuotaLedger>.Instance),
-            new AiChatUsageWriter(usageStore ?? new FakeUsageStore(), user,
-                NullLogger<AiChatUsageWriter>.Instance),
-            recorder,
-            new AiResponseFinalizer(masker, [], [], monitor, user,
-                NullLogger<AiResponseFinalizer>.Instance, [], []),
-            new IncrementingIdGenerator(),
-            TimeProvider.System,
+        var runner = new AiModelTurnRunner(
+            new AiAgentFactory(new StubProvider(chat), monitor, NullLoggerFactory.Instance, TimeProvider.System),
+            Substitute.For<IAiUsageRecorder>(), NullLogger<AiModelTurnRunner>.Instance);
+        var fallback = new AiModelFallbackResolver(registry ?? new StubModelRegistry(model ?? Model()),
+            NullLogger<AiModelFallbackResolver>.Instance);
+        var ledger = new AiQuotaLedger(quotaResolver ?? new StubQuotaResolver(effectiveQuota),
+            quotaReserver ?? new StubQuotaReserver(), counter, user, NullLogger<AiQuotaLedger>.Instance);
+        var usageWriter = new AiChatUsageWriter(usageStore ?? new FakeUsageStore(), user,
+            NullLogger<AiChatUsageWriter>.Instance);
+        var finalizer = new AiResponseFinalizer(masker, [], [], monitor, user,
+            NullLogger<AiResponseFinalizer>.Instance, [], []);
+        var sequencer = new AiTurnAnswerSequencer(runner, fallback, finalizer, usageWriter, recorder, pipeline,
+            TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer,
+            new IncrementingIdGenerator(), TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, pipeline);
         // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变
         return new AiChatTurnService(engine, Substitute.For<IAiOrchestrationRunContextProvider>(),

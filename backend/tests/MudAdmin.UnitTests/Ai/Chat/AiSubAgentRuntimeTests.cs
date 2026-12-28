@@ -52,18 +52,22 @@ public sealed class AiSubAgentRuntimeTests
                 Arg.Any<IAiSubAgentInvoker?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException<(AiTurnPreparation, AiTurnAttemptPlan)>(
                 new OperationCanceledException()));
+        var fallback = new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
+            NullLogger<AiModelFallbackResolver>.Instance);
+        var pipeline = new AiMiddlewarePipeline([], []);
+        var sequencer = new AiTurnAnswerSequencer(Substitute.For<IAiModelTurnRunner>(), fallback,
+            Substitute.For<IAiResponseFinalizer>(), Substitute.For<IAiChatUsageWriter>(),
+            Substitute.For<IAiTurnRecorder>(), pipeline, TimeProvider.System,
+            NullLogger<AiTurnAnswerSequencer>.Instance);
         return new(
             planner,
             Substitute.For<IAiModelTurnRunner>(),
-            new AiModelFallbackResolver(Substitute.For<IAiModelRegistry>(),
-                NullLogger<AiModelFallbackResolver>.Instance),
+            fallback,
             Substitute.For<IAiQuotaLedger>(),
-            Substitute.For<IAiChatUsageWriter>(),
-            Substitute.For<IAiTurnRecorder>(),
-            Substitute.For<IAiResponseFinalizer>(),
+            sequencer,
             Substitute.For<IIdGenerator>(),
             TimeProvider.System,
-            NullLogger<AiTurnEngine>.Instance, new AiMiddlewarePipeline([], []));
+            NullLogger<AiTurnEngine>.Instance, pipeline);
     }
 
     private static AiPublishedAgent BuildSubAgent(long agentId) => new(

@@ -166,6 +166,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiChatUsageWriter>(provider => provider.GetRequiredService<AiChatUsageWriter>());
         services.AddScoped<AiResponseFinalizer>();
         services.AddScoped<IAiResponseFinalizer>(provider => provider.GetRequiredService<AiResponseFinalizer>());
+        // 终答编排器：掩码/引用/推荐/合成/落库/用量/回复构造的单一收口，引擎只做流程编排
+        services.AddScoped<AiTurnAnswerSequencer>();
         services.AddScoped<AiTurnEngine>();
         // Push 运行态运行时：对话准备链按门控登记，引擎在安全边界消费信号，收尾归 idle。
         // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。

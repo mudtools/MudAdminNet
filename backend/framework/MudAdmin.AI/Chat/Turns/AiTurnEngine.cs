@@ -31,9 +31,7 @@ internal sealed partial class AiTurnEngine(
     IAiModelTurnRunner runner,
     AiModelFallbackResolver fallbackResolver,
     IAiQuotaLedger ledger,
-    IAiChatUsageWriter usageWriter,
-    IAiTurnRecorder recorder,
-    IAiResponseFinalizer finalizer,
+    AiTurnAnswerSequencer sequencer,
     IIdGenerator idGenerator,
     TimeProvider timeProvider,
     ILogger<AiTurnEngine> logger,
@@ -117,15 +115,15 @@ internal sealed partial class AiTurnEngine(
             plan = firstPlan;
             await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
             BeginAutoRunBudget(request, plan);
-            if (await TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
+            if (await sequencer.TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
             {
                 attempted = true;
                 tokens = new TokenUsage(probe.InputTokens, probe.OutputTokens);
-                (plan, var probeAnswer) = await BindCitationsSharedAsync(plan, probe.Answer, ct);
-                var (probeReasoning, probeAppended) = await MaskAndAppendSharedAsync(plan, probeAnswer, null, tokens,
+                (plan, var probeAnswer) = await sequencer.BindCitationsAsync(plan, probe.Answer, ct);
+                var (probeReasoning, probeAppended) = await sequencer.MaskAndAppendAsync(plan, probeAnswer, null, tokens,
                     startedAt, ct);
-                var probeRecommendations = await RecommendSharedAsync(plan, probeAnswer, sink, ct);
-                var probeReply = await AfterAgentAndBuildSharedAsync(plan, probeAnswer, probeReasoning, tokens,
+                var probeRecommendations = await sequencer.RecommendAsync(plan, probeAnswer, sink, ct);
+                var probeReply = await sequencer.AfterAgentAndBuildAsync(plan, probeAnswer, probeReasoning, tokens,
                     probeRecommendations, traces: null, probeAppended?.AssistantSeq, startedAt, ct);
                 // 探测合成已按检索场景记录用量，此处只结算对话输出配额、不重复写对话用量行
                 usageRecorded = true;
@@ -143,11 +141,11 @@ internal sealed partial class AiTurnEngine(
 
             if (preparation.NoHitReply is not null)
             {
-                var visible = await finalizer.MaskAsync(preparation.NoHitReply, ct);
+                var visible = await sequencer.MaskAsync(preparation.NoHitReply, ct);
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                    appended = await sequencer.AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                     usageRecorded = true;
                 }
@@ -157,9 +155,9 @@ internal sealed partial class AiTurnEngine(
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var completedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+                var noHitReply = AiTurnAnswerSequencer.BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 success = true;
                 return (noHitReply, tokens);
@@ -168,11 +166,11 @@ internal sealed partial class AiTurnEngine(
             // 直返表命中：跳过模型调用，按成功终帧收尾（指令由 BeforeAgent 中间件提供）
             if (plan.DirectReply is not null)
             {
-                var directVisible = await finalizer.MaskAsync(plan.DirectReply, ct);
+                var directVisible = await sequencer.MaskAsync(plan.DirectReply, ct);
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                    appended = await sequencer.AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                     usageRecorded = true;
                 }
@@ -181,9 +179,9 @@ internal sealed partial class AiTurnEngine(
                     new AiTurnAgentOutcome(true, directVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
+                var directReply = AiTurnAnswerSequencer.BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: directCompletedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, directReply, ct);
                 success = true;
                 return (directReply, tokens);
@@ -283,12 +281,12 @@ internal sealed partial class AiTurnEngine(
                 // Agentic 严格无命中：全部轮次零命中即短路为预设话术，不走引用绑定（判定在终帧）
                 if (IsAgenticStrictNoHit(plan))
                 {
-                    var strictVisible = await finalizer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
+                    var strictVisible = await sequencer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
                     if (!preparation.Preview)
                     {
-                        appended = await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom,
+                        appended = await sequencer.AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom,
                             startedAt);
-                        await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                        await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                             plan.DegradedFrom);
                         usageRecorded = true;
                     }
@@ -298,9 +296,9 @@ internal sealed partial class AiTurnEngine(
                             tokens.Input, tokens.Output, Error: null), ct);
                     await sink.OnNoHitAsync(plan, strictVisible, ct);
                     var strictCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                    var strictReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens,
+                    var strictReply = AiTurnAnswerSequencer.BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens,
                         assistantSeq: appended?.AssistantSeq, completedAt: strictCompletedAt,
-                        durationMs: DurationMs(startedAt));
+                        durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                     await sink.OnCompletedAsync(plan, strictReply, ct);
                     success = true;
                     return (strictReply, tokens);
@@ -308,9 +306,9 @@ internal sealed partial class AiTurnEngine(
 
                 if (string.IsNullOrWhiteSpace(result.Answer)
                     && plan.AttemptScope.Synthesis is { Enabled: true }
-                    && ShouldAttemptSynthesis(hasDeliveredVisibleText: false, pushStopped: false, ct))
+                    && AiTurnAnswerSequencer.ShouldAttemptSynthesis(hasDeliveredVisibleText: false, pushStopped: false, ct))
                 {
-                    if (await TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
+                    if (await sequencer.TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
                     {
                         AiChatMetrics.OnFinalizeSynth("success");
                         result = result with { Answer = synthesis.Answer };
@@ -321,25 +319,25 @@ internal sealed partial class AiTurnEngine(
                     else
                     {
                         AiChatMetrics.OnFinalizeSynth("failed");
-                        result = result with { Answer = SynthesisFailedFallbackReply };
+                        result = result with { Answer = AiTurnAnswerSequencer.SynthesisFailedFallbackReply };
                     }
                 }
 
                 string answer;
-                (plan, answer) = await BindCitationsSharedAsync(plan, result.Answer, ct);
+                (plan, answer) = await sequencer.BindCitationsAsync(plan, result.Answer, ct);
                 string? persistedReasoning;
-                (persistedReasoning, appended) = await MaskAndAppendSharedAsync(plan, answer, result.Reasoning,
+                (persistedReasoning, appended) = await sequencer.MaskAndAppendAsync(plan, answer, result.Reasoning,
                     tokens, startedAt, ct);
 
-                var recommendations = await RecommendSharedAsync(plan, answer, sink, ct);
+                var recommendations = await sequencer.RecommendAsync(plan, answer, sink, ct);
                 if (!preparation.Preview)
                 {
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                     usageRecorded = true;
                 }
 
-                var reply = await AfterAgentAndBuildSharedAsync(plan, answer, persistedReasoning, tokens,
+                var reply = await sequencer.AfterAgentAndBuildAsync(plan, answer, persistedReasoning, tokens,
                     recommendations, traces, appended?.AssistantSeq, startedAt, ct);
                 // 先置成功再回调输出端：sink 写失败不应把已服务的一轮改成「失败并归还预扣」
                 success = true;
@@ -349,11 +347,11 @@ internal sealed partial class AiTurnEngine(
 
             // 主循环只由 Push 停止判定退出：保留部分产物并按分级停止语义收口
             {
-                var stoppedVisible = await finalizer.MaskAsync(PushStoppedReply, ct);
+                var stoppedVisible = await sequencer.MaskAsync(PushStoppedReply, ct);
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, stoppedVisible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
+                    appended = await sequencer.AppendIfNeededAsync(plan, stoppedVisible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                     usageRecorded = true;
                 }
@@ -367,9 +365,9 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var stoppedReply = BuildReply(plan, stoppedVisible, reasoning: null, recommendations: [], tokens,
+                var stoppedReply = AiTurnAnswerSequencer.BuildReply(plan, stoppedVisible, reasoning: null, recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: stoppedCompletedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 success = true;
                 await sink.OnCompletedAsync(plan, stoppedReply, ct);
                 return (stoppedReply, tokens);
@@ -395,7 +393,7 @@ internal sealed partial class AiTurnEngine(
 
                 if (!usageRecorded)
                 {
-                    await WriteUsageIfNeededAsync(plan, success, stream: false, startedAt, tokens,
+                    await sequencer.WriteUsageIfNeededAsync(plan, success, stream: false, startedAt, tokens,
                         plan.DegradedFrom);
                 }
             }
@@ -436,12 +434,12 @@ internal sealed partial class AiTurnEngine(
             plan = firstPlan;
             await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
             BeginAutoRunBudget(request, plan);
-            if (await TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
+            if (await sequencer.TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
             {
                 serviceAttempted = true;
                 completed = true;
                 tokens = new TokenUsage(probe.InputTokens, probe.OutputTokens);
-                var visibleProbe = await finalizer.MaskAsync(probe.Answer, ct);
+                var visibleProbe = await sequencer.MaskAsync(probe.Answer, ct);
                 if (visibleProbe.Length > 0)
                 {
                     answer.Append(visibleProbe);
@@ -454,8 +452,10 @@ internal sealed partial class AiTurnEngine(
 
                 string boundProbe;
                 IReadOnlyList<AiChatCitation> probeCitations;
-                (boundProbe, probeCitations) = await finalizer.FinalizeAnswerAsync(preparation, answer.ToString(), ct,
-                    plan.AttemptScope.Retrieval);
+                // 探测终帧沿用编排器的引用绑定口径，但不回写计划（与原实现一致，回复引用仍取准备阶段全集）
+                var (citationPlan, boundAnswer) = await sequencer.BindCitationsAsync(plan, answer.ToString(), ct);
+                boundProbe = boundAnswer;
+                probeCitations = citationPlan.Preparation.Citations;
                 if (!string.Equals(boundProbe, answer.ToString(), StringComparison.Ordinal))
                 {
                     answer.Clear();
@@ -471,19 +471,19 @@ internal sealed partial class AiTurnEngine(
 
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt);
+                    appended = await sequencer.AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt);
                 }
 
                 turnAppended = true;
                 usageRecorded = true;
                 quotaSettled = served;
-                var probeStreamReasoning = finalizer.PersistableReasoning(reasoning.ToString());
+                var probeStreamReasoning = sequencer.PersistableReasoning(reasoning.ToString());
                 await middlewarePipeline.AfterAgentAsync(plan.AttemptScope,
                     new AiTurnAgentOutcome(true, answer.ToString(), probeStreamReasoning, tokens.Input,
                         tokens.Output, Error: null), ct);
-                var probeStreamReply = BuildReply(plan, answer.ToString(), probeStreamReasoning, [], tokens,
+                var probeStreamReply = AiTurnAnswerSequencer.BuildReply(plan, answer.ToString(), probeStreamReasoning, [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: timeProvider.GetUtcNow().UtcDateTime,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, probeStreamReply, ct);
                 return (probeStreamReply, tokens);
             }
@@ -493,8 +493,8 @@ internal sealed partial class AiTurnEngine(
                 reservations.Add(await ledger.ReserveAsync(plan, ct));
             }
 
-            var mask = await finalizer.StartStreamingMaskAsync(ct);
-            var reasoningMask = await finalizer.StartStreamingMaskAsync(ct);
+            var mask = await sequencer.StartStreamingMaskAsync(ct);
+            var reasoningMask = await sequencer.StartStreamingMaskAsync(ct);
 
             if (plan.ContextReset)
             {
@@ -507,8 +507,8 @@ internal sealed partial class AiTurnEngine(
                 var visible = mask.Push(preparation.NoHitReply) + mask.Flush();
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
+                    appended = await sequencer.AppendIfNeededAsync(plan, visible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
                         plan.DegradedFrom);
                 }
 
@@ -524,9 +524,9 @@ internal sealed partial class AiTurnEngine(
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, visible, ct);
                 var noHitCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var noHitReply = BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
+                var noHitReply = AiTurnAnswerSequencer.BuildReply(plan, visible, reasoning: null, recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: noHitCompletedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 return (noHitReply, tokens);
             }
@@ -538,8 +538,8 @@ internal sealed partial class AiTurnEngine(
                 var directVisible = mask.Push(plan.DirectReply) + mask.Flush();
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
+                    appended = await sequencer.AppendIfNeededAsync(plan, directVisible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
                         plan.DegradedFrom);
                 }
 
@@ -558,9 +558,9 @@ internal sealed partial class AiTurnEngine(
                     new AiTurnAgentOutcome(true, directVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 var directCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var directReply = BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
+                var directReply = AiTurnAnswerSequencer.BuildReply(plan, directVisible, reasoning: null, recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: directCompletedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, directReply, ct);
                 return (directReply, tokens);
             }
@@ -788,8 +788,8 @@ internal sealed partial class AiTurnEngine(
                 quotaSettled = served;
                 if (!preparation.Preview)
                 {
-                    appended = await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
-                        startedAt, finalizer.PersistableReasoning(reasoning.ToString()));
+                    appended = await sequencer.AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
+                        startedAt, sequencer.PersistableReasoning(reasoning.ToString()));
                 }
 
                 turnAppended = true;
@@ -799,10 +799,10 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
-                var stoppedReply = BuildReply(plan, answer.ToString(),
-                    finalizer.PersistableReasoning(reasoning.ToString()), recommendations: [], tokens,
+                var stoppedReply = AiTurnAnswerSequencer.BuildReply(plan, answer.ToString(),
+                    sequencer.PersistableReasoning(reasoning.ToString()), recommendations: [], tokens,
                     assistantSeq: appended?.AssistantSeq, completedAt: stoppedCompletedAt,
-                    durationMs: DurationMs(startedAt));
+                    durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
                 await sink.OnCompletedAsync(plan, stoppedReply, ct);
                 return (stoppedReply, tokens);
             }
@@ -810,7 +810,7 @@ internal sealed partial class AiTurnEngine(
             // Agentic 严格无命中：终帧判定，丢弃已流式输出的半句通用内容并整体替换为预设话术
             if (IsAgenticStrictNoHit(plan))
             {
-                var strictVisible = await finalizer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
+                var strictVisible = await sequencer.MaskAsync(ResolveStrictNoHitReply(plan), ct);
                 if (answer.Length > 0)
                 {
                     answer.Clear();
@@ -819,8 +819,8 @@ internal sealed partial class AiTurnEngine(
 
                 if (!preparation.Preview)
                 {
-                    await AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom, startedAt);
-                    await WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
+                    await sequencer.AppendIfNeededAsync(plan, strictVisible, tokens, plan.DegradedFrom, startedAt);
+                    await sequencer.WriteUsageIfNeededAsync(plan, success: true, stream: true, startedAt, tokens,
                         plan.DegradedFrom);
                 }
 
@@ -834,7 +834,7 @@ internal sealed partial class AiTurnEngine(
                     new AiTurnAgentOutcome(true, strictVisible, Reasoning: null,
                         tokens.Input, tokens.Output, Error: null), ct);
                 await sink.OnNoHitAsync(plan, strictVisible, ct);
-                var noHitReply = BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
+                var noHitReply = AiTurnAnswerSequencer.BuildReply(plan, strictVisible, reasoning: null, recommendations: [], tokens);
                 await sink.OnCompletedAsync(plan, noHitReply, ct);
                 return (noHitReply, tokens);
             }
@@ -868,9 +868,9 @@ internal sealed partial class AiTurnEngine(
 
             if (string.IsNullOrWhiteSpace(answer.ToString())
                 && plan.AttemptScope.Synthesis is { Enabled: true }
-                && ShouldAttemptSynthesis(served, pushStopRequested, ct))
+                && AiTurnAnswerSequencer.ShouldAttemptSynthesis(served, pushStopRequested, ct))
             {
-                if (await TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
+                if (await sequencer.TrySynthesizeAnswerAsync(plan, ct) is { } synthesis)
                 {
                     AiChatMetrics.OnFinalizeSynth("success");
                     var synthesizedVisible = mask.Push(synthesis.Answer) + mask.Flush();
@@ -894,7 +894,7 @@ internal sealed partial class AiTurnEngine(
                 else
                 {
                     AiChatMetrics.OnFinalizeSynth("failed");
-                    var failedVisible = await finalizer.MaskAsync(SynthesisFailedFallbackReply, ct);
+                    var failedVisible = await sequencer.MaskAsync(AiTurnAnswerSequencer.SynthesisFailedFallbackReply, ct);
                     answer.Append(failedVisible);
                     if (failedVisible.Length > 0)
                     {
@@ -904,8 +904,8 @@ internal sealed partial class AiTurnEngine(
                 }
             }
 
-            var persistedReasoningTail = finalizer.PersistableReasoning(reasoning.ToString());
-            var (boundPlan, boundText) = await BindCitationsSharedAsync(plan, answer.ToString(), ct);
+            var persistedReasoningTail = sequencer.PersistableReasoning(reasoning.ToString());
+            var (boundPlan, boundText) = await sequencer.BindCitationsAsync(plan, answer.ToString(), ct);
             if (!string.Equals(boundText, answer.ToString(), StringComparison.Ordinal))
             {
                 answer.Clear();
@@ -919,12 +919,12 @@ internal sealed partial class AiTurnEngine(
                 await sink.OnCitationsAsync(plan, plan.Preparation.Citations, ct);
             }
 
-            var recommendations = await RecommendSharedAsync(plan, answer.ToString(), sink, ct);
+            var recommendations = await sequencer.RecommendAsync(plan, answer.ToString(), sink, ct);
 
             // 先落库拿到本轮助手 seq，再构建回复并下发 done 帧
             if (!preparation.Preview)
             {
-                appended = await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
+                appended = await sequencer.AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom,
                     startedAt, persistedReasoningTail);
             }
 
@@ -934,11 +934,11 @@ internal sealed partial class AiTurnEngine(
                 new AiTurnAgentOutcome(true, answer.ToString(),
                     persistedReasoningTail, tokens.Input, tokens.Output,
                     Error: null), ct);
-            var reply = BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer.ToString(),
+            var reply = AiTurnAnswerSequencer.BuildReply(plan, finalAnswer.Success ? finalAnswer.Answer : answer.ToString(),
                 persistedReasoningTail,
                 recommendations, tokens, traces,
                 assistantSeq: appended?.AssistantSeq, completedAt: completedAt,
-                durationMs: DurationMs(startedAt));
+                durationMs: AiTurnAnswerSequencer.DurationMs(startedAt));
             await sink.OnCompletedAsync(plan, reply, ct);
             return (reply, tokens);
         }
@@ -953,13 +953,13 @@ internal sealed partial class AiTurnEngine(
                 // 主路径已先落库；此处只兜底「未完成即退出」的部分产出（失败/取消）
                 if (!noHitAppended && !turnAppended)
                 {
-                    await AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt,
-                        finalizer.PersistableReasoning(reasoning.ToString()));
+                    await sequencer.AppendIfNeededAsync(plan, answer.ToString(), tokens, plan.DegradedFrom, startedAt,
+                        sequencer.PersistableReasoning(reasoning.ToString()));
                 }
 
                 if (!usageRecorded)
                 {
-                    await WriteUsageIfNeededAsync(plan, completed, stream: true, startedAt, tokens,
+                    await sequencer.WriteUsageIfNeededAsync(plan, completed, stream: true, startedAt, tokens,
                         plan.DegradedFrom);
                 }
             }
@@ -1057,70 +1057,6 @@ internal sealed partial class AiTurnEngine(
             budget.Begin(autoRun.RunKey, Math.Max(1, autoRun.MaxTurns ?? 1));
         }
     }
-
-    /// <summary>
-    /// 构建聚合回复：引用恒为集合（空命中回传空列表），推荐为空列表时回落 null。
-    /// <paramref name="assistantSeq"/> 仅在本轮已落库时携带（done 帧与即时反馈共用同一口径）。
-    /// </summary>
-    private static AiChatReply BuildReply(AiTurnAttemptPlan plan, string content, string? reasoning,
-        IReadOnlyList<string> recommendations, TokenUsage tokens,
-        IReadOnlyList<AiToolCallTrace>? traces = null, int? assistantSeq = null,
-        DateTime? completedAt = null, int? durationMs = null)
-    {
-        var reply = new AiChatReply(plan.Preparation.SessionId, content, plan.Model.ModelName, plan.Model.ModelKey,
-            plan.DegradedFrom, plan.Preparation.Citations, reasoning,
-            recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
-            InputTokens: tokens.Input, OutputTokens: tokens.Output,
-            AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs,
-            PushRunId: plan.AttemptScope.Push?.RunId);
-        if (plan.Preparation.AutoRun is null)
-        {
-            return reply;
-        }
-
-        var budget = plan.AttemptScope.AutoRun;
-        return reply with
-        {
-            ToolCalls = budget?.Calls ?? 0,
-            BudgetExceeded = budget?.Exceeded ?? false,
-            ToolCallTraces = traces is { Count: > 0 } ? traces : null
-        };
-    }
-
-    /// <summary>
-    /// 落库轮次：空正文由端口短路（返回 null），子轮标记随计划传入。
-    /// 返回本轮助手消息 seq；未登录/跳过/持久化失败时为 null（done 帧不带反馈定位信息）。
-    /// </summary>
-    private Task<AiChatTurnWriteResult?> AppendIfNeededAsync(AiTurnAttemptPlan plan, string assistantContent,
-        TokenUsage tokens, string? degradedFrom, long startedAt, string? reasoning = null)
-        => recorder.AppendTurnAsync(new AiTurnAppend(
-            plan.Preparation.SessionId,
-            plan.Model.ModelKey,
-            plan.Preparation.UserContent,
-            plan.Preparation.AttachmentsJson,
-            assistantContent,
-            degradedFrom,
-            tokens.Input,
-            tokens.Output,
-            DurationMs(startedAt),
-            plan.Preparation.Agent.AgentId,
-            plan.Preparation.Agent.AgentVersionId,
-            plan.Preparation.Citations,
-            plan.Scope.Kind,
-            plan.Scope.ScopeId,
-            reasoning,
-            plan.Call.IsSubAgentThread,
-            plan.Preparation.AutoRun is not null,
-            plan.ContextBreakdownJson),
-            CancellationToken.None);
-
-    private Task WriteUsageIfNeededAsync(AiTurnAttemptPlan plan, bool success, bool stream, long startedAt,
-        TokenUsage tokens, string? degradedFrom)
-        => usageWriter.WriteAsync(plan, success, stream, startedAt, tokens.Input, tokens.Output, degradedFrom,
-            CancellationToken.None);
-
-    private static int DurationMs(long startedAt)
-        => Math.Max(0, (int)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
 
     /// <summary>构造降级链文本（m1→m2→m3）；无降级返回 null。</summary>
     internal static string? BuildDegradedChain(IReadOnlyList<string> failedKeys, string currentKey)
