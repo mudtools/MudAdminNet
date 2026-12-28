@@ -292,3 +292,27 @@ describe('use-workflow-editor', () => {
     expect(editor.selectedEdgeIndex.value).toBe(-1);
   });
 });
+
+describe('setNodeParams 与画布卡片摘要', () => {
+  it('切换模型参数后节点模型摘要同步更新', async () => {
+    const { summarizeNode } =
+      await import('../../edit/orchestration/workflow-node-style');
+    api.aiOrchestrationComponents.mockResolvedValue(components);
+    const { editor } = createEditor();
+    await editor.loadComponents();
+
+    const nodeId = editor.addNode('Llm');
+    const node = () => {
+      const found = editor.workflow.value?.nodes.find(
+        (n) => n.nodeId === nodeId,
+      );
+      if (!found) throw new Error('node missing');
+      return found;
+    };
+    expect(summarizeNode(node())).toBe('chat-main');
+
+    editor.setNodeParams(nodeId, { ...node().params, modelKey: 'chat-next' });
+    expect(node().params?.modelKey).toBe('chat-next');
+    expect(summarizeNode(node())).toBe('chat-next');
+  });
+});
