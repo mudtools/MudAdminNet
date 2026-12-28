@@ -10,6 +10,8 @@
 
 FR-KB-10 正文列举的工具名 `search_bm25_chunks` / `search_semantic_chunks` / `list_chunks` / `navigate_structure` 在当前代码中**不存在**。实际工具契约见 `backend/framework/MudAdmin.Api.Contracts/Ai/AiRetrievalToolNames.cs`：`search_knowledge`、`read_chunk`、`list_documents`、`grep_chunks`、`search_metadata`、`navigate_tree`、`graph_explore`、`traverse_ontology`。逐条能力等价关系为：BM25 关键词通道并入 `search_knowledge`/`grep_chunks`（`AiKnowledgeKeywordSearch` 统一打分）；语义检索即 `search_knowledge` 的向量通道；`list_chunks` 由 `read_chunk`/`list_documents` 承担；结构导航由 `navigate_tree`（`KnowledgeStructureReader`）承担。验收按实际工具逐项核对，不因命名漂移否定能力。
 
+后续对齐口径勘误（2026-12-28）：工具契约、预算与模型护栏已按新一轮对齐基线升级，本文第 3.1/3.2 节与第 6 节保留历史验收快照，当前生效口径以 `docs/需求说明-05-AI.md` FR-14/FR-15 与 `docs/需求说明-06-AI知识库.md` FR-15~FR-18 为准：① `AgenticMaxRounds` 已删除，改按 `Ai:Rag:Agentic:DepthBudgets` 五维档位与全局硬上限；② `read_chunk` 已改为 `anchorChunkIds` + `numberNeighbors` 窗口读取（默认 Claim-first，端口 `ReadChunksWindowAsync`）；③ 工具新增 `intent` 与证据账本 `seen` 内容哈希去重；④ 判官熔断按模型键隔离于单例注册表、头部 `KeepTopN` 豁免与批次独立降级；⑤ 模型循环已具备独立模型步数软收口（FICC 内层护栏）与终答合成兜底，第 6 节「模型循环没有独立于工具预算的迭代硬上限」不再是当前限制。
+
 ## 3. 分项核验
 
 ### 3.1 Agentic 多轮预算与权限不变式
