@@ -40,6 +40,8 @@
   "replayModeHint": "真实执行调用在线模型；录制回放只读取来源轨迹的录制载荷，不触发真实模型与写动作",
   "replayModeLive": "真实模型执行 (live)",
   "replayModeRecorded": "录制确定性回放 (recorded)",
+  "citationFocused": "引用聚焦评判",
+  "citationFocusedHint": "开启后裁判重点评估答案论断是否有引用支撑，并在报告中给出引用准确率",
   "addStrategy": "添加策略",
   "removeStrategy": "移除",
   "startBatchRun": "开始批跑",
