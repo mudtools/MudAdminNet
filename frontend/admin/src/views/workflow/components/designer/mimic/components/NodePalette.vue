@@ -15,6 +15,14 @@ import {
 import { useI18n } from '@mud/ui/locales';
 import { Input, Tooltip } from 'antdv-next';
 
+import {
+  hasAdvancedGroup,
+  paletteKinds,
+  readAdvancedOpen,
+  visiblePaletteGroups,
+  writeAdvancedOpen,
+} from './node-palette-groups';
+
 defineOptions({ name: 'NodePalette' });
 
 const props = withDefaults(defineProps<{ disabled?: boolean }>(), {
@@ -28,6 +36,7 @@ const { t } = useI18n() as unknown as {
 };
 
 const RECENT_KEY = 'workflow-designer:recent-nodes';
+const ADVANCED_KINDS = new Set(paletteKinds());
 
 interface PaletteItem {
   key: string;
@@ -38,32 +47,51 @@ interface PaletteItem {
 }
 
 interface PaletteGroup {
+  key: string;
   label: string;
   items: PaletteItem[];
 }
 
-const keyword = ref('');
-const activeIndex = ref(0);
-const rootRef = ref<HTMLElement>();
+const ICONS: Record<string, any> = {
+  approval: UserOutlined,
+  automation: RobotOutlined,
+  cc: SendOutlined,
+  decision: BranchesOutlined,
+  inclusive: ApartmentOutlined,
+  parallel: ApartmentOutlined,
+  recipient: UserOutlined,
+  serial: ApartmentOutlined,
+  subProcess: PartitionOutlined,
+};
+
+function toItem(kind: InsertKind, name: string): PaletteItem {
+  return {
+    key: kind,
+    kind,
+    label: t(`pages.workflow.mimic.nodePalette.items.${name}.label`),
+    icon: ICONS[kind],
+    tip: t(`pages.workflow.mimic.nodePalette.items.${name}.tip`),
+  };
+}
+
+const ITEMS: Record<InsertKind, PaletteItem> = {
+  approval: toItem('approval', 'approval'),
+  automation: toItem('automation', 'automation'),
+  cc: toItem('cc', 'cc'),
+  decision: toItem('decision', 'decision'),
+  inclusive: toItem('inclusive', 'inclusive'),
+  parallel: toItem('parallel', 'parallel'),
+  recipient: toItem('recipient', 'recipient'),
+  serial: toItem('serial', 'serial'),
+  subProcess: toItem('subProcess', 'subProcess'),
+};
 
 function readRecent(): InsertKind[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
-      ? parsed.filter((item): item is InsertKind =>
-          [
-            'approval',
-            'automation',
-            'cc',
-            'decision',
-            'inclusive',
-            'parallel',
-            'recipient',
-            'serial',
-            'subProcess',
-          ].includes(item),
-        )
+      ? parsed.filter((item): item is InsertKind => ADVANCED_KINDS.has(item))
       : [];
   } catch {
     return [];
@@ -82,116 +110,50 @@ function writeRecent(kind: InsertKind) {
   }
 }
 
+const keyword = ref('');
+const activeIndex = ref(0);
+const rootRef = ref<HTMLElement>();
 const recentKinds = ref<InsertKind[]>(readRecent());
-
-const groups = computed<PaletteGroup[]>(() => [
-  {
-    label: t('pages.workflow.mimic.nodePalette.groups.human'),
-    items: [
-      {
-        key: 'approval',
-        kind: 'approval',
-        label: t('pages.workflow.mimic.nodePalette.items.approval.label'),
-        icon: UserOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.approval.tip'),
-      },
-      {
-        key: 'cc',
-        kind: 'cc',
-        label: t('pages.workflow.mimic.nodePalette.items.cc.label'),
-        icon: SendOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.cc.tip'),
-      },
-      {
-        key: 'recipient',
-        kind: 'recipient',
-        label: t('pages.workflow.mimic.nodePalette.items.recipient.label'),
-        icon: UserOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.recipient.tip'),
-      },
-    ],
-  },
-  {
-    label: t('pages.workflow.mimic.nodePalette.groups.branch'),
-    items: [
-      {
-        key: 'serial',
-        kind: 'serial',
-        label: t('pages.workflow.mimic.nodePalette.items.serial.label'),
-        icon: ApartmentOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.serial.tip'),
-      },
-      {
-        key: 'parallel',
-        kind: 'parallel',
-        label: t('pages.workflow.mimic.nodePalette.items.parallel.label'),
-        icon: ApartmentOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.parallel.tip'),
-      },
-      {
-        key: 'inclusive',
-        kind: 'inclusive',
-        label: t('pages.workflow.mimic.nodePalette.items.inclusive.label'),
-        icon: ApartmentOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.inclusive.tip'),
-      },
-      {
-        key: 'decision',
-        kind: 'decision',
-        label: t('pages.workflow.mimic.nodePalette.items.decision.label'),
-        icon: BranchesOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.decision.tip'),
-      },
-    ],
-  },
-  {
-    label: t('pages.workflow.mimic.nodePalette.groups.automation'),
-    items: [
-      {
-        key: 'automation',
-        kind: 'automation',
-        label: t('pages.workflow.mimic.nodePalette.items.automation.label'),
-        icon: RobotOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.automation.tip'),
-      },
-      {
-        key: 'subProcess',
-        kind: 'subProcess',
-        label: t('pages.workflow.mimic.nodePalette.items.subProcess.label'),
-        icon: PartitionOutlined,
-        tip: t('pages.workflow.mimic.nodePalette.items.subProcess.tip'),
-      },
-    ],
-  },
-]);
+const advancedOpen = ref(readAdvancedOpen());
 
 const filteredGroups = computed<PaletteGroup[]>(() => {
   const text = keyword.value.trim().toLowerCase();
-  if (!text) return groups.value;
-  return groups.value
+  return visiblePaletteGroups(text, advancedOpen.value)
     .map((group) => ({
-      label: group.label,
-      items: group.items.filter(
-        (item) =>
-          item.label.toLowerCase().includes(text) ||
-          (item.tip ?? '').toLowerCase().includes(text),
-      ),
+      key: group.key,
+      label: t(group.labelKey),
+      items: group.items
+        .map((entry) => ITEMS[entry.kind])
+        .filter((entry): entry is PaletteItem => Boolean(entry))
+        .filter(
+          (entry) =>
+            !text ||
+            entry.label.toLowerCase().includes(text) ||
+            (entry.tip ?? '').toLowerCase().includes(text),
+        ),
     }))
     .filter((group) => group.items.length > 0);
 });
 
-const recentItems = computed<PaletteItem[]>(() => {
-  const all = groups.value.flatMap((group) => group.items);
-  return recentKinds.value
-    .map((kind) => all.find((item) => item.kind === kind))
-    .filter((item): item is PaletteItem => Boolean(item));
-});
+const recentItems = computed<PaletteItem[]>(() =>
+  recentKinds.value
+    .map((kind) => ITEMS[kind])
+    .filter((item): item is PaletteItem => Boolean(item)),
+);
 
 const enabledItems = computed<PaletteItem[]>(() =>
-  filteredGroups.value
-    .flatMap((group) => group.items)
-    .filter((item) => item.kind),
+  filteredGroups.value.flatMap((group) => group.items),
 );
+
+const showAdvancedToggle = computed(
+  () => hasAdvancedGroup() && keyword.value.trim().length === 0,
+);
+
+function toggleAdvanced() {
+  advancedOpen.value = !advancedOpen.value;
+  writeAdvancedOpen(advancedOpen.value);
+  activeIndex.value = 0;
+}
 
 function choose(item: PaletteItem) {
   if (props.disabled || !item.kind) return;
@@ -267,7 +229,7 @@ onMounted(() => {
 
     <div
       v-for="group in filteredGroups"
-      :key="group.label"
+      :key="group.key"
       class="flex flex-col gap-1"
     >
       <span class="text-muted-foreground px-1 text-xs">{{ group.label }}</span>
@@ -297,6 +259,24 @@ onMounted(() => {
           </button>
         </Tooltip>
       </div>
+    </div>
+
+    <div v-if="showAdvancedToggle" class="flex flex-col gap-1">
+      <button
+        type="button"
+        class="border-border text-muted-foreground hover:border-primary hover:text-primary rounded-md border border-dashed px-2 py-1.5 text-xs"
+        :disabled="disabled"
+        @click="toggleAdvanced"
+      >
+        {{
+          advancedOpen
+            ? $t('pages.workflow.mimic.nodePalette.advancedCollapse')
+            : $t('pages.workflow.mimic.nodePalette.advancedExpand')
+        }}
+      </button>
+      <span v-if="!advancedOpen" class="text-muted-foreground px-1 text-xs">
+        {{ $t('pages.workflow.mimic.nodePalette.advancedHint') }}
+      </span>
     </div>
 
     <span

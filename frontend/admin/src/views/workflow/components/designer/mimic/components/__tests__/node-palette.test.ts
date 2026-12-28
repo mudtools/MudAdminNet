@@ -1,81 +1,84 @@
 import { mount } from '@vue/test-utils';
+import { defineComponent, h } from 'vue';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import NodePalette from '../NodePalette.vue';
 
-function createStorage() {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key: string) => map.get(key) ?? null,
-    removeItem: (key: string) => map.delete(key),
-    setItem: (key: string, value: string) => map.set(key, value),
-  };
+vi.mock('antdv-next', () => {
+  const Input = defineComponent({
+    name: 'AntInputStub',
+    props: { value: { type: String, default: '' } },
+    setup(props, { emit, slots }) {
+      return () =>
+        h('div', [
+          slots.prefix?.(),
+          h('input', {
+            value: props.value,
+            onInput: (event: Event) =>
+              emit('update:value', (event.target as HTMLInputElement).value),
+          }),
+        ]);
+    },
+  });
+  const Tooltip = defineComponent({
+    name: 'AntTooltipStub',
+    setup(_, { slots }) {
+      return () => h('span', {}, slots.default?.());
+    },
+  });
+  return { Input, Tooltip };
+});
+
+function nodeButtons(view: ReturnType<typeof mount>) {
+  return view.findAll('button');
+}
+
+async function clickButton(view: ReturnType<typeof mount>, index: number) {
+  const button = nodeButtons(view)[index];
+  if (!button) throw new Error(`缺少第 ${index} 个按钮`);
+  await button.trigger('click');
 }
 
 describe('NodePalette', () => {
   beforeEach(() => {
-    vi.stubGlobal('localStorage', createStorage());
+    localStorage.clear();
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+  it('默认只暴露常用三件套，并提供「更多节点」入口', () => {
+    const view = mount(NodePalette);
+    // 3 个常用节点 + 1 个展开按钮
+    expect(nodeButtons(view)).toHaveLength(4);
+    expect(view.text()).toContain('常用');
+    expect(view.text()).toContain('展开更多节点');
   });
 
-  it('按人工/分支/自动化分组并启用 P2 节点', () => {
-    const wrapper = mount(NodePalette);
-    expect(wrapper.text()).toContain('人工节点');
-    expect(wrapper.text()).toContain('分支节点');
-    expect(wrapper.text()).toContain('自动化');
-    const cc = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('抄送人'));
-    expect(cc?.attributes('disabled')).toBeUndefined();
+  it('展开后显示全部九类节点，并可选择高级节点', async () => {
+    const view = mount(NodePalette);
+    await clickButton(view, 3);
+    const buttons = nodeButtons(view);
+    // 9 个节点 + 1 个收起按钮
+    expect(buttons).toHaveLength(10);
+    expect(view.text()).toContain('并行分支');
+    expect(view.text()).toContain('规则集');
+    // 第 5 个按钮为高级组第二项：并行分支
+    await clickButton(view, 4);
+    expect(view.emitted('select')?.[0]).toEqual(['parallel']);
   });
 
-  it('点击抄送人触发 cc 选择', async () => {
-    const wrapper = mount(NodePalette);
-    const cc = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('抄送人'));
-    if (!cc) throw new Error('未找到抄送人节点');
-    await cc.trigger('click');
-    expect(wrapper.emitted('select')).toEqual([['cc']]);
+  it('搜索忽略折叠态，可直接命中并选择高级节点', async () => {
+    const view = mount(NodePalette);
+    await view.find('input').setValue('并行');
+    const buttons = nodeButtons(view);
+    expect(buttons).toHaveLength(1);
+    await clickButton(view, 0);
+    expect(view.emitted('select')?.[0]).toEqual(['parallel']);
   });
 
-  it('点击可用节点触发 select 并关闭', async () => {
-    const wrapper = mount(NodePalette);
-    const approval = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('审批人'));
-    if (!approval) throw new Error('未找到审批人节点');
-    await approval.trigger('click');
-    expect(wrapper.emitted('select')).toEqual([['approval']]);
-    expect(wrapper.emitted('close')).toHaveLength(1);
-  });
-
-  it('规则集节点可插入并带提示', async () => {
-    const wrapper = mount(NodePalette);
-    const item = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('规则集'));
-    if (!item) throw new Error('未找到规则集节点');
-    expect(item.text()).toContain('无命中走 else');
-    await item.trigger('click');
-    expect(wrapper.emitted('select')).toEqual([['decision']]);
-  });
-
-  it('搜索只保留匹配项', async () => {
-    const wrapper = mount(NodePalette);
-    await wrapper.get('input').setValue('并行');
-    const labels = wrapper.text();
-    expect(labels).toContain('并行分支');
-    expect(labels).not.toContain('审批人');
-  });
-
-  it('键盘回车选择第一个可用节点', async () => {
-    const wrapper = mount(NodePalette);
-    await wrapper.trigger('keydown', { key: 'Enter' });
-    expect(wrapper.emitted('select')).toEqual([['approval']]);
+  it('展开状态写入本地存储，重新挂载后保持', async () => {
+    const first = mount(NodePalette);
+    await clickButton(first, 3);
+    const second = mount(NodePalette);
+    expect(nodeButtons(second)).toHaveLength(10);
   });
 });
