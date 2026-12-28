@@ -65,12 +65,15 @@ internal sealed partial class PdfRegionSemanticDescriber(
             .OrderBy(region => PdfRegionAssembler.JoinRegion(spans, region).Length > 0 ? 1 : 0)
             .ToList();
 
+        var atCountLimit = false;
+        var timedOut = false;
         foreach (var region in candidates)
         {
-            if (describe && descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
+            if (describe && !atCountLimit && !timedOut
+                && descriptions.Count >= Math.Max(1, limits.RegionDescribeMaxCount))
             {
                 tally.Reason("region-describe-count-limit");
-                break;
+                atCountLimit = true;
             }
 
             var crop = BitmapOps.Crop(bitmap, new SKRectI(
@@ -92,7 +95,8 @@ internal sealed partial class PdfRegionSemanticDescriber(
                 {
                     media[region] = new DocumentSectionMedia(crop.Width, crop.Height, png);
                 }
-                if (!describe || session is null)
+                // 描述预算耗尽后仍需继续循环：Figure 的媒体裁剪不能因「区域描述」开关/预算而丢失。
+                if (!describe || session is null || atCountLimit || timedOut)
                 {
                     continue;
                 }
@@ -108,7 +112,8 @@ internal sealed partial class PdfRegionSemanticDescriber(
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
                     tally.Reason("region-describe-timeout");
-                    break;
+                    timedOut = true;
+                    continue;
                 }
                 catch (Exception ex)
                 {

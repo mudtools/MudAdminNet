@@ -59,8 +59,10 @@ internal sealed partial class DocumentExtractionDispatcher(
             }
             if (!registry.TryGet(extension, out var extractor))
             {
+                var supported = string.Join("/", registry.SupportedExtensions
+                    .OrderBy(item => item, StringComparer.Ordinal));
                 return DocumentTextResult.Fail(
-                    $"暂不支持的文件类型：{extension}。支持 txt/md/csv/json/jsonl/log/html/docx/xlsx/pptx/pdf 及常见图片（OCR）");
+                    $"暂不支持的文件类型：{extension}。支持 {supported}");
             }
             return await extractor.ExtractAsync(content, fileName ?? string.Empty, limits, ct).ConfigureAwait(false);
         }

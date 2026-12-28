@@ -8,6 +8,7 @@ namespace MudAdmin.ArchTests;
 public sealed class AiKnowledgeHostCompositionArchitectureTests
 {
     private const string ModuleRegistration = "AddMudAdminAiKnowledgeModule(";
+    private const string Documents = "AddMudAdminDocuments(";
     private const string ExternalParsers = "AddMudAdminExternalDocumentParsers(";
     private const string MediaRefs = "AddMudAdminMediaRefs(";
 
@@ -39,6 +40,10 @@ public sealed class AiKnowledgeHostCompositionArchitectureTests
                 if (!text.Contains(ModuleRegistration, StringComparison.Ordinal))
                 {
                     continue;
+                }
+                if (!text.Contains(Documents, StringComparison.Ordinal))
+                {
+                    offenders.Add($"{Path.GetFileName(path)}: 缺少 {Documents}");
                 }
                 if (!text.Contains(ExternalParsers, StringComparison.Ordinal))
                 {
