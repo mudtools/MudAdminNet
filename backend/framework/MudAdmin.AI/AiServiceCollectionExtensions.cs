@@ -23,6 +23,8 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.AI.Middleware;
 
+using MudAdmin.AI.Models;
+using MudAdmin.AI.Quota;
 namespace MudAdmin.AI;
 
 /// <summary>

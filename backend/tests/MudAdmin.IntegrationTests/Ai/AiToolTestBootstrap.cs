@@ -12,6 +12,7 @@ using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>集成测试共享：真实工具来源所需的桩端口、授权读取与轮级作用域构造。</summary>

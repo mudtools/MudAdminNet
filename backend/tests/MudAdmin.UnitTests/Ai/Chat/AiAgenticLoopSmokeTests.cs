@@ -10,6 +10,7 @@ using MudAdmin.AI.Chat.Turns;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>

@@ -11,6 +11,7 @@ using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.UnitTests.Ai.Recommendation;
 
 /// <summary>

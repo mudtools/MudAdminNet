@@ -10,7 +10,7 @@ using MudAdmin.AI.Sandbox;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 代码沙箱工具来源：<c>execute_code</c>。

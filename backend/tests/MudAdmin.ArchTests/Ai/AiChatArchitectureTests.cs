@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 
 using MudAdmin.AI;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.ArchTests;
 
 /// <summary>

@@ -13,7 +13,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.Application.Ai.Ports;
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Tools;
 
 public sealed partial class McpServerProbe(
     IOutboundHttpClient outboundHttp,

@@ -8,7 +8,8 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI;
+using MudAdmin.AI.Models;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 区域语义描述：把纯图形/表格/印章区域的裁剪图交给视觉模型，

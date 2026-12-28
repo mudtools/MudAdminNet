@@ -13,6 +13,7 @@ using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>

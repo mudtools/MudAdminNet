@@ -11,6 +11,7 @@ using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai.Middleware;
 
 /// <summary>

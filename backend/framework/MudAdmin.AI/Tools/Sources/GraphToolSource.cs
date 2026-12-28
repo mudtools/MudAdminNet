@@ -7,7 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 知识结构/图谱导航工具来源（Agentic 模式）：<c>navigate_tree</c> / <c>graph_explore</c> /

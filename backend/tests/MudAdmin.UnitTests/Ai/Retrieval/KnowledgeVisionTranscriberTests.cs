@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Retrieval;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>

@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 子智能体工具来源：授权页按当前端全量列出已发布智能体；运行期按父快照声明的子智能体清单挂载。

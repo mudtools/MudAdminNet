@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 using MudAdmin.AI.Workflow;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 工作流工具来源：只读发现/查询 + 发起提案 + 审批提案。

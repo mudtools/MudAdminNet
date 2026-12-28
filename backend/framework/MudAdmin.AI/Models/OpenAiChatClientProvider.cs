@@ -8,7 +8,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Models;
 
 /// <summary>
 /// MAF 的底层模型客户端提供者（Microsoft.Extensions.AI <see cref="IChatClient"/>）：

@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>远程文件解析工具来源：白名单为空等同不启用（由解析器在调用期兜底）。</summary>
 internal sealed class RemoteFileToolSource(IEnumerable<IAiRemoteFileParser> remoteFileParsers) : IAiToolSource

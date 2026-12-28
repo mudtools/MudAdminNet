@@ -12,6 +12,7 @@ using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai;
 
 /// <summary>编排节点工具集双趟并集装配：白名单/all 模式、写过滤边界、MCP/子智能体合并与单工具直调。</summary>

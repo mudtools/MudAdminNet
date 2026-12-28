@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudAdmin.AI;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.IntegrationTests.Testing;
 
 /// <summary>

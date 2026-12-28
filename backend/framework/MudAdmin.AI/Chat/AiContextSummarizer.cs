@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Chat;
 
 /// <summary>
@@ -141,15 +142,4 @@ public sealed partial class AiContextSummarizer(
         [LoggerMessage(Level = LogLevel.Warning, Message = "上下文摘要生成失败，回退为规则拼接（裁剪 {TurnCount} 条）")]
         public static partial void LogSummaryFailed(ILogger logger, Exception exception, int turnCount);
     }
-}
-
-/// <summary>摘要端口（便于单测打桩；实现见 <see cref="AiContextSummarizer"/>）</summary>
-public interface IAiContextSummarizer
-{
-    /// <summary>
-    /// 生成摘要；失败返回 null（调用方回退规则拼接）。
-    /// <paramref name="maxChars"/> 为本次允许的摘要硬上限（null 用实现内常量），最终长度取小。
-    /// </summary>
-    Task<string?> SummarizeAsync(AiModelDescriptor model, IReadOnlyList<AiChatHistoryMessage> dropped,
-        int? maxChars = null, CancellationToken ct = default);
 }

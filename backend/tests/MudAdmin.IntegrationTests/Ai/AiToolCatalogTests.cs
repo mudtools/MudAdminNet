@@ -19,6 +19,7 @@ using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.IntegrationTests.Ai;
 
 /// <summary>

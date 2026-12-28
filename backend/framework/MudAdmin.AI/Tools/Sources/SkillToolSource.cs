@@ -7,7 +7,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 技能工具来源：按发布快照冻结的版本 ID 精确读取启用行；

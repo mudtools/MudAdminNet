@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>业务只读工具来源：部门树 / 用户搜索 / 字典项，稳定授权键为 business:{name}。</summary>
 internal sealed class BusinessToolSource(IAiBusinessToolService businessToolService) : IAiToolSource

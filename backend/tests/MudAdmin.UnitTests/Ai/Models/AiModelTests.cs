@@ -24,6 +24,7 @@ using MudAdmin.Infrastructure.Abstractions.Http;
 
 using NSubstitute;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.UnitTests.Ai.Models;
 
 /// <summary>

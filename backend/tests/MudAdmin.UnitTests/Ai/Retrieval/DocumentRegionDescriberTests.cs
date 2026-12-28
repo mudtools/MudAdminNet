@@ -9,6 +9,8 @@ using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Models;
+using MudAdmin.AI.Retrieval;
 namespace MudAdmin.UnitTests.Ai.Retrieval;
 
 /// <summary>

@@ -11,7 +11,7 @@ using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Models;
 
 public sealed partial class OpenAiEmbeddingClient(
     ISysAiModelRepository repository,

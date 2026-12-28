@@ -1,5 +1,6 @@
 using System.Reflection;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
@@ -30,7 +31,7 @@ public sealed class ServiceProviderInjectionArchitectureTests
         typeof(MudAdmin.Caching.Redis.RedisConnectionReloader).Assembly,
         typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlHandle).Assembly,
         typeof(MudAdmin.Platform.Scheduling.Management.AggregatingJobScheduler).Assembly,
-        typeof(MudAdmin.AI.AiModelRegistry).Assembly,
+        typeof(MudAdmin.AI.Models.AiModelRegistry).Assembly,
         typeof(MudAdmin.Application.ApplicationExtensions).Assembly,
         typeof(MudAdmin.Documents.DocumentsServiceCollectionExtensions).Assembly,
         typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions).Assembly,

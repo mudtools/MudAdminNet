@@ -13,6 +13,7 @@ using NSubstitute;
 
 using StackExchange.Redis;
 
+using MudAdmin.AI.Quota;
 namespace MudAdmin.UnitTests.Caching;
 
 /// <summary>

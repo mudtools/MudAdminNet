@@ -14,6 +14,8 @@ using MudAdmin.Api.Composition;
 using MudAdmin.Platform.Storage;
 
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.AI.Models;
+using MudAdmin.AI.Tools;
 namespace MudAdmin.IntegrationTests.Workers;
 
 /// <summary>

@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Directory;
 
 using NSubstitute;
 
+using MudAdmin.AI.Tools;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>

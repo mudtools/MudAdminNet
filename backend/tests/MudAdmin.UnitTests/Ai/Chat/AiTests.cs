@@ -28,6 +28,8 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
 
+using MudAdmin.AI.Models;
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai.Chat;
 
 /// <summary>AI 能力测试（Microsoft Agent Framework）：ChatClientAgent 调用、服务端会话续接、限长与报错、内置工具输出；全离线桩，不依赖真实模型与数据库。</summary>

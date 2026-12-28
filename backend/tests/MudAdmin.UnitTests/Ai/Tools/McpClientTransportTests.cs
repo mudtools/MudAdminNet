@@ -13,6 +13,8 @@ using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
 
+using MudAdmin.AI.Tools;
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>

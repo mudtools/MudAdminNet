@@ -9,7 +9,7 @@ using MudAdmin.AI.Information;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 通用信息工具来源：<c>web_search</c> / <c>web_fetch</c>。

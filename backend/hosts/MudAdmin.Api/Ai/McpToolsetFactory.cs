@@ -6,6 +6,7 @@ using ModelContextProtocol.Server;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.AI;
 
+using MudAdmin.AI.Tools;
 namespace MudAdmin.Api.Ai;
 
 /// <summary>

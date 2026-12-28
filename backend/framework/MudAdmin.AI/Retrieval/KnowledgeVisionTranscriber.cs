@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Retrieval;
 
 /// <summary>
 /// 索引期视觉转录（docs/需求说明-06-AI知识库.md）：

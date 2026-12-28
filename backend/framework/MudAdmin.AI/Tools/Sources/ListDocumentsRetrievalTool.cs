@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>文档清单工具（list_documents）：每轮一次，列出当前用户可见的已就绪文档。</summary>
 internal sealed class ListDocumentsRetrievalTool(
