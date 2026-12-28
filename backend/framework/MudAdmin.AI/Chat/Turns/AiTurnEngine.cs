@@ -1,16 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
-using System.Text;
 
-using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
-
-using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.AI.Runtime;
-using MudAdmin.AI.Tools;
 using MudAdmin.Application.Ai.Ports;
-using MudAdmin.AI.Middleware;
 
 namespace MudAdmin.AI.Chat.Turns;
 
@@ -38,16 +30,14 @@ internal sealed partial class AiTurnEngine(
     ILogger<AiTurnEngine> logger) : IAiSubAgentInvoker
 {
     /// <summary>顶层非流式对话：返回聚合回复，内部仍复用状态机的统一收尾。</summary>
-    public async Task<AiChatReply> RunAsync(AiChatRequest request, IAiTurnEventSink sink,
-        CancellationToken ct = default)
+    public async Task<AiChatReply> RunAsync(AiChatRequest request, IAiTurnEventSink sink, CancellationToken ct = default)
     {
         var (reply, _) = await ExecuteNonStreamAsync(request, AiTurnCallContext.Root(idGenerator), sink, ct);
         return reply;
     }
 
     /// <summary>顶层流式对话：把归一化事件写入输出端后返回聚合回复（供入口兜底读取）。</summary>
-    public async Task<AiChatReply> RunStreamAsync(AiChatRequest request, IAiTurnEventSink sink,
-        CancellationToken ct = default)
+    public async Task<AiChatReply> RunStreamAsync(AiChatRequest request, IAiTurnEventSink sink, CancellationToken ct = default)
     {
         var (reply, _) = await ExecuteStreamAsync(request, AiTurnCallContext.Root(idGenerator), sink, ct);
         return reply;
@@ -331,7 +321,7 @@ internal sealed partial class AiTurnEngine(
                 }
 
                 state.Plan = state.Plan with
-                    { Preparation = state.Plan.Preparation with { Citations = probeCitations } };
+                { Preparation = state.Plan.Preparation with { Citations = probeCitations } };
                 if (probeCitations.Count > 0)
                 {
                     await sink.OnCitationsAsync(state.Plan, probeCitations, ct);
