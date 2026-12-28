@@ -284,7 +284,7 @@ function formatTime(value: Date): string {
           </Button>
           <template #content>
             <div class="flex w-[200px] flex-col gap-1">
-              <div v-if="mobile" class="flex flex-col gap-1 pb-1">
+              <div class="flex flex-col gap-1 pb-1">
                 <VersionSelect
                   :can-copy="canCopy"
                   :current-id="currentId"

@@ -39,7 +39,7 @@
     "dirty": "Unsaved",
     "savedAt": "Saved {time}",
     "saved": "Saved",
-    "revisionTooltip": "Design revision: increments on every save/publish; see Versions on the right for flow versions"
+    "revisionTooltip": "Design revision: increments on every save/publish; flow versions are available under More in the top bar"
   },
   "nodePalette": {
     "searchPlaceholder": "Search nodes",
@@ -585,7 +585,7 @@
     "addCompare": "Press Enter to add a compare value",
     "inputCompare": "Enter a compare value",
     "selectFieldFirst": "Select a valid field first",
-    "formFieldHint": "Form fields are referenced as formData.<path>; leave the condition empty to use this branch as the fallback.",
+    "formFieldHint": "Form fields are referenced as formData.fieldPath; leave the condition empty to use this branch as the fallback.",
     "advancedLabel": "Expression / condition DSL",
     "switchVisual": "Switch to visual",
     "advancedPlaceholder": "e.g. {'#'}{'{'}#leaveDays > 2{'}'}, spel{'@'}{'@'}..., snel{'@'}{'@'}... or condition DSL",

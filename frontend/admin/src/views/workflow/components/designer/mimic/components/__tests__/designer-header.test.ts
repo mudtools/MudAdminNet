@@ -93,6 +93,10 @@ describe('DesignerHeader', () => {
     expect(texts).toContain('发布');
     expect(texts).toContain('保存');
     expect(buttonByText(view, '模拟运行').exists()).toBe(true);
+    // 「版本」收进「更多」，桌面端也必须保留版本切换入口
+    expect(
+      view.findComponent({ name: 'VersionSelectStub' }).exists(),
+    ).toBe(true);
   });
 
   it('「更多」收纳撤销/重做/大纲/模拟/下载并可触发事件', async () => {

@@ -39,7 +39,7 @@
     "dirty": "未保存",
     "savedAt": "已保存 {time}",
     "saved": "已保存",
-    "revisionTooltip": "设计修订号：每次保存/发布递增；流程定义版本请见右侧「版本」"
+    "revisionTooltip": "设计修订号：每次保存/发布递增；流程定义版本见顶栏「更多」中的「版本」"
   },
   "nodePalette": {
     "searchPlaceholder": "搜索节点",
@@ -585,7 +585,7 @@
     "addCompare": "输入后回车添加比较值",
     "inputCompare": "请输入比较值",
     "selectFieldFirst": "请先选择有效字段",
-    "formFieldHint": "表单字段统一引用 formData.<path>；条件留空即作为「其他情况」兜底。",
+    "formFieldHint": "表单字段统一引用 formData.字段路径；条件留空即作为「其他情况」兜底。",
     "advancedLabel": "表达式 / 条件 DSL",
     "switchVisual": "切换可视化",
     "advancedPlaceholder": "如 {'#'}{'{'}#leaveDays > 2{'}'}、spel{'@'}{'@'}...、snel{'@'}{'@'}... 或条件 DSL",
