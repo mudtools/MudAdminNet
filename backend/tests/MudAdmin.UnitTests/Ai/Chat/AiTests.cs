@@ -849,7 +849,8 @@ public class AiTests
             NullLogger<AiResponseFinalizer>.Instance, [], []);
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, finalizer, usageWriter, recorder, pipeline,
             TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer,
+        var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator,
             new IncrementingIdGenerator(), TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, pipeline);
         // graph 分流未装配（返回 null）→ 回落既有引擎，保持 config 链路用例行为不变

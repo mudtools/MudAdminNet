@@ -32,6 +32,7 @@ internal sealed partial class AiTurnEngine(
     AiModelFallbackResolver fallbackResolver,
     IAiQuotaLedger ledger,
     AiTurnAnswerSequencer sequencer,
+    AiTurnPushCoordinator pushCoordinator,
     IIdGenerator idGenerator,
     TimeProvider timeProvider,
     ILogger<AiTurnEngine> logger,
@@ -113,7 +114,7 @@ internal sealed partial class AiTurnEngine(
         {
             (var preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
-            await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+            await AiTurnPushCoordinator.BindAsync(plan, sink, ct).ConfigureAwait(false);
             BeginAutoRunBudget(request, plan);
             if (await sequencer.TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
             {
@@ -191,38 +192,12 @@ internal sealed partial class AiTurnEngine(
             while (true)
             {
                 // Push 安全边界：仅在模型/工具步骤完成后消费纠偏与停止信号
-                if (plan.AttemptScope.Push is { } pushHandle)
+                var (boundaryPlan, stopRequested) =
+                    await pushCoordinator.ConsumeBoundaryAsync(plan, pushStepCompleted, ct);
+                plan = boundaryPlan;
+                if (stopRequested)
                 {
-                    await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
-                    var (preemptApplied, correction, preemptTimedOut) =
-                        await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
-                    if (preemptApplied && !string.IsNullOrEmpty(correction))
-                    {
-                        plan = plan with
-                        {
-                            Messages = [.. plan.Messages,
-                                new ChatMessage(ChatRole.User, BuildPushPreemptInstruction(correction))]
-                        };
-                        if (plan.AttemptScope.Sink is { } pushSink)
-                        {
-                            await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
-                                "已应用运行纠偏", null, ct).ConfigureAwait(false);
-                        }
-                    }
-                    else if (preemptTimedOut)
-                    {
-                        if (plan.AttemptScope.Sink is { } ignoredSink)
-                        {
-                            await ignoredSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptIgnored,
-                                "运行纠偏超时未生效，本轮已忽略", null, ct).ConfigureAwait(false);
-                        }
-                    }
-
-                    // 循环的唯一出口即本判定（graceful：步骤后停；immediate：立即请求也在此收口）
-                    if (pushHandle.IsStopRequested && (pushHandle.IsImmediateStop || pushStepCompleted))
-                    {
-                        break;
-                    }
+                    break;
                 }
 
                 pushStepCompleted = true;
@@ -231,7 +206,7 @@ internal sealed partial class AiTurnEngine(
                 try
                 {
                     // immediate 停止必须能中断在途调用：把句柄取消源链接进本次步骤令牌
-                    using var pushStopCancellation = LinkPushStopCancellation(plan.AttemptScope, ct);
+                    using var pushStopCancellation = AiTurnPushCoordinator.LinkStopCancellation(plan.AttemptScope, ct);
                     result = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
                         (innerPlan, innerCt) => new ValueTask<AiModelRunResult>(
                             runner.InvokeAsync(innerPlan, innerCt)),
@@ -243,7 +218,7 @@ internal sealed partial class AiTurnEngine(
                         autoRun.PendingAction = plan.AttemptScope.ToolScope.Proposals.TakePending();
                     }
                 }
-                catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                catch (OperationCanceledException) when (AiTurnPushCoordinator.IsPushStopCancellation(plan, ct))
                 {
                     // immediate 停止打断在途尝试：退出主循环并按分级停止语义保留部分产物收口
                     break;
@@ -269,7 +244,7 @@ internal sealed partial class AiTurnEngine(
                     plan = await planner.PrepareFallbackAsync(preparation, fallback, call, this, ct);
                     plan = plan with { DegradedFrom = BuildDegradedChain(degradedChain, plan.Model.ModelKey) };
                     // 降级重投重建了尝试作用域：重新绑定 Push 句柄/输出端，否则本轮丢失纠偏与停止能力
-                    await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+                    await AiTurnPushCoordinator.BindAsync(plan, sink, ct).ConfigureAwait(false);
                     if (!preparation.Preview)
                     {
                         reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -347,7 +322,7 @@ internal sealed partial class AiTurnEngine(
 
             // 主循环只由 Push 停止判定退出：保留部分产物并按分级停止语义收口
             {
-                var stoppedVisible = await sequencer.MaskAsync(PushStoppedReply, ct);
+                var stoppedVisible = await sequencer.MaskAsync(AiTurnPushCoordinator.PushStoppedReply, ct);
                 if (!preparation.Preview)
                 {
                     appended = await sequencer.AppendIfNeededAsync(plan, stoppedVisible, tokens, plan.DegradedFrom, startedAt);
@@ -361,7 +336,7 @@ internal sealed partial class AiTurnEngine(
                         tokens.Input, tokens.Output, Error: null), ct);
                 if (plan.AttemptScope.Sink is { } stoppedSink)
                 {
-                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, PushStoppedReply, null, ct);
+                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, AiTurnPushCoordinator.PushStoppedReply, null, ct);
                 }
 
                 var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -375,7 +350,7 @@ internal sealed partial class AiTurnEngine(
         }
         finally
         {
-            await CompletePushQuietlyAsync(plan);
+            await pushCoordinator.CompleteQuietlyAsync(plan);
             if (!attempted || plan.Preparation.Preview)
             {
                 // 配置阶段失败不结算；预览轮次不占配额、不落库
@@ -432,7 +407,7 @@ internal sealed partial class AiTurnEngine(
         {
             (preparation, var firstPlan) = await planner.PrepareAsync(request, call, this, ct);
             plan = firstPlan;
-            await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+            await AiTurnPushCoordinator.BindAsync(plan, sink, ct).ConfigureAwait(false);
             BeginAutoRunBudget(request, plan);
             if (await sequencer.TryRunCompiledProbeAsync(preparation, plan, ct) is { } probe)
             {
@@ -571,38 +546,13 @@ internal sealed partial class AiTurnEngine(
             while (true)
             {
                 // Push 安全边界：流已开启时信号在「下一次开流之前」消费，避免破坏在途事件枚举
-                if (plan.AttemptScope.Push is { } pushHandle)
+                var (streamBoundaryPlan, streamStopRequested) =
+                    await pushCoordinator.ConsumeBoundaryAsync(plan, pushStepCompleted, ct);
+                plan = streamBoundaryPlan;
+                if (streamStopRequested)
                 {
-                    await pushHandle.HeartbeatAsync(ct).ConfigureAwait(false);
-                    var (preemptApplied, correction, preemptTimedOut) =
-                        await pushHandle.ConsumePreemptAsync(ct).ConfigureAwait(false);
-                    if (preemptApplied && !string.IsNullOrEmpty(correction))
-                    {
-                        plan = plan with
-                        {
-                            Messages = [.. plan.Messages,
-                                new ChatMessage(ChatRole.User, BuildPushPreemptInstruction(correction))]
-                        };
-                        if (plan.AttemptScope.Sink is { } pushSink)
-                        {
-                            await pushSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptApplied,
-                                "已应用运行纠偏", null, ct).ConfigureAwait(false);
-                        }
-                    }
-                    else if (preemptTimedOut)
-                    {
-                        if (plan.AttemptScope.Sink is { } ignoredSink)
-                        {
-                            await ignoredSink.OnPhaseAsync(plan, AiChatStreamPhases.PreemptIgnored,
-                                "运行纠偏超时未生效，本轮已忽略", null, ct).ConfigureAwait(false);
-                        }
-                    }
-
-                    if (pushHandle.IsStopRequested && (pushHandle.IsImmediateStop || pushStepCompleted))
-                    {
-                        pushStopRequested = true;
-                        break;
-                    }
+                    pushStopRequested = true;
+                    break;
                 }
 
                 pushStepCompleted = true;
@@ -611,13 +561,13 @@ internal sealed partial class AiTurnEngine(
                 try
                 {
                     // immediate 停止必须能中断在途调用：流首帧前同样受句柄取消源约束
-                    using var pushStopCancellation = LinkPushStopCancellation(plan.AttemptScope, ct);
+                    using var pushStopCancellation = AiTurnPushCoordinator.LinkStopCancellation(plan.AttemptScope, ct);
                     session = await middlewarePipeline.WrapModelAsync(plan.AttemptScope, plan,
                         (innerPlan, innerCt) => new ValueTask<AiModelStreamSession>(
                             runner.OpenStreamAsync(innerPlan, innerCt)),
                         pushStopCancellation?.Token ?? ct);
                 }
-                catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                catch (OperationCanceledException) when (AiTurnPushCoordinator.IsPushStopCancellation(plan, ct))
                 {
                     pushStopRequested = true;
                     break;
@@ -648,7 +598,7 @@ internal sealed partial class AiTurnEngine(
                 plan = await planner.PrepareFallbackAsync(preparation, fallback, call, this, ct);
                 plan = plan with { DegradedFrom = BuildDegradedChain(degradedChain, plan.Model.ModelKey) };
                 // 降级重投重建了尝试作用域：重新绑定 Push 句柄/输出端，否则本轮丢失纠偏与停止能力
-                await BindPushContextAsync(plan, sink, ct).ConfigureAwait(false);
+                await AiTurnPushCoordinator.BindAsync(plan, sink, ct).ConfigureAwait(false);
                 if (!preparation.Preview)
                 {
                     reservations.Add(await ledger.ReserveAsync(plan, ct));
@@ -752,7 +702,7 @@ internal sealed partial class AiTurnEngine(
                     {
                         hasNext = await events.MoveNextAsync().ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException) when (IsPushStopCancellation(plan, ct))
+                    catch (OperationCanceledException) when (AiTurnPushCoordinator.IsPushStopCancellation(plan, ct))
                     {
                         // immediate 停止打断在途流：保留已流式产物并按分级停止语义收口
                         pushStopRequested = true;
@@ -795,7 +745,7 @@ internal sealed partial class AiTurnEngine(
                 turnAppended = true;
                 if (plan.AttemptScope.Sink is { } stoppedSink)
                 {
-                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, PushStoppedReply, null, ct);
+                    await stoppedSink.OnPhaseAsync(plan, AiChatStreamPhases.Stopped, AiTurnPushCoordinator.PushStoppedReply, null, ct);
                 }
 
                 var stoppedCompletedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -944,7 +894,7 @@ internal sealed partial class AiTurnEngine(
         }
         finally
         {
-            await CompletePushQuietlyAsync(plan);
+            await pushCoordinator.CompleteQuietlyAsync(plan);
             await DisposeEnumeratorQuietlyAsync(events);
             await DisposeEnumeratorQuietlyAsync(raw);
 
@@ -1101,81 +1051,6 @@ internal sealed partial class AiTurnEngine(
         }
     }
 
-    /// <summary>分级停止的对外文案（保留部分产物并结束本轮）。</summary>
-    private const string PushStoppedReply = "已按你的要求停止本轮运行";
-
-    /// <summary>
-    /// 绑定当前异步流上的 Push 运行句柄：仅长任务/自动运行轮次存在，
-    /// 未启用时直接跳过，交互短问答不进入该路径。
-    /// </summary>
-    private static async Task BindPushContextAsync(AiTurnAttemptPlan plan, IAiTurnEventSink sink,
-        CancellationToken ct)
-    {
-        // 子智能体与父轮共享同一异步流环境：必须显式排除，否则会把父运行句柄串进子轮计划
-        if (plan.Call.IsSubAgentThread)
-        {
-            return;
-        }
-
-        // 句柄由规划阶段随准备结果冻结，不在异步流之间隐式传递（AsyncLocal 跨 await 边界不向上传播）
-        var handle = plan.AttemptScope.Push;
-        if (handle is null)
-        {
-            return;
-        }
-
-        plan.AttemptScope.Push = handle;
-        plan.AttemptScope.Sink = sink;
-        await handle.MarkActiveAsync(ct).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// 本轮收尾归位 Push 运行：仅顶层轮次绑定过句柄时执行；子轮不持有句柄，绝不在此结束父运行。
-    /// 落库失败只告警——轮次产物已交付，运行行最迟由租约回收归位。
-    /// </summary>
-    private async Task CompletePushQuietlyAsync(AiTurnAttemptPlan? plan)
-    {
-        var handle = plan?.AttemptScope.Push;
-        if (handle is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await handle.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Log.LogPushCompleteFailed(logger, ex, handle.RunId);
-        }
-    }
-
-    /// <summary>构造纠偏注入指令：作为可信控制通道追加在历史之后，明确「以纠偏为准、不重复已完成步骤」。</summary>
-    private static string BuildPushPreemptInstruction(string correction)
-        => "【系统·运行纠偏】用户在本轮运行中提交了纠偏指令，请以其为准继续推进（历史保留，不要重复已完成的步骤）：\n"
-           + correction;
-
-    /// <summary>
-    /// 是否为 Push immediate 停止导致的取消：请求令牌未取消而句柄取消源已触发。
-    /// 仅用于把这类 OCE 与真实用户断开（请求令牌取消）区分开。
-    /// </summary>
-    private static bool IsPushStopCancellation(AiTurnAttemptPlan plan, CancellationToken ct)
-        => !ct.IsCancellationRequested && plan.AttemptScope.Push?.IsImmediateStop == true;
-
-    /// <summary>
-    /// 把 Push 句柄的 immediate 取消源链接进本次步骤令牌：信号在模型/工具调用在途时到达也能即时中断。
-    /// 无 Push 句柄或句柄尚未启用取消源时返回 null（直接用原令牌）。
-    /// </summary>
-    private static CancellationTokenSource? LinkPushStopCancellation(AiTurnAttemptScope scope,
-        CancellationToken ct)
-    {
-        var stop = scope.Push?.ImmediateStopToken;
-        return stop is { CanBeCanceled: true }
-            ? CancellationTokenSource.CreateLinkedTokenSource(ct, stop.Value)
-            : null;
-    }
-
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
@@ -1196,8 +1071,5 @@ internal sealed partial class AiTurnEngine(
 
         [LoggerMessage(Level = LogLevel.Warning, Message = "子智能体{SubAgentId}调用失败，降级为可读文本")]
         public static partial void LogSubAgentInvokeFailed(ILogger logger, Exception exception, long subAgentId);
-
-        [LoggerMessage(Level = LogLevel.Warning, Message = "Push 运行收尾归位失败（runId={RunId}），由租约回收兜底")]
-        public static partial void LogPushCompleteFailed(ILogger logger, Exception exception, long runId);
     }
 }

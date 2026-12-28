@@ -533,7 +533,8 @@ public sealed class AiTurnEngineTests
             NullLogger<AiModelFallbackResolver>.Instance);
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, new FakeFinalizer(), new FakeUsageWriter(),
             recorder, pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer,
+        var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator,
             Substitute.For<IIdGenerator>(), TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, pipeline);
 
@@ -648,7 +649,8 @@ public sealed class AiTurnEngineTests
         var resolvedFinalizer = finalizer ?? new FakeFinalizer();
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, resolvedFinalizer, usage, recorder,
             pipeline, TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
-        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, ids,
+        var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
+        var engine = new AiTurnEngine(planner, runner, fallback, ledger, sequencer, pushCoordinator, ids,
             TimeProvider.System, NullLogger<AiTurnEngine>.Instance, pipeline);
         return (engine, planner);
     }

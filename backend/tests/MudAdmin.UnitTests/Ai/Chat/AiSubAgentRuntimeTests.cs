@@ -59,12 +59,14 @@ public sealed class AiSubAgentRuntimeTests
             Substitute.For<IAiResponseFinalizer>(), Substitute.For<IAiChatUsageWriter>(),
             Substitute.For<IAiTurnRecorder>(), pipeline, TimeProvider.System,
             NullLogger<AiTurnAnswerSequencer>.Instance);
+        var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
         return new(
             planner,
             Substitute.For<IAiModelTurnRunner>(),
             fallback,
             Substitute.For<IAiQuotaLedger>(),
             sequencer,
+            pushCoordinator,
             Substitute.For<IIdGenerator>(),
             TimeProvider.System,
             NullLogger<AiTurnEngine>.Instance, pipeline);
