@@ -93,8 +93,11 @@ public sealed record AiKnowledgeGraphMergeJudgeResult(
 /// <summary>图谱实体语义合并裁决端口：实现位于模型适配器（提示词版本见 <see cref="AiKnowledgeCompilePromptVersions.GraphMergeV1"/>）。</summary>
 public interface IAiKnowledgeGraphMergeJudge
 {
+    /// <param name="pairs">候选实体对。</param>
+    /// <param name="ct">取消令牌。</param>
+    /// <param name="userId">用量归属用户（编译期取文档归属人；后台任务无环境用户时由调用方显式传入，不再回落 0）。</param>
     Task<AiKnowledgeGraphMergeJudgeResult> JudgeAsync(
-        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, CancellationToken ct = default);
+        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, CancellationToken ct = default, long userId = 0);
 }
 
 /// <summary>编译 LLM 缓存写入项。</summary>

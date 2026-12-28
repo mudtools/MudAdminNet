@@ -34,7 +34,7 @@ public static partial class AiKnowledgeGraphSemanticMerger
         IReadOnlyList<AiKnowledgeExtractedEntity> entities,
         IReadOnlyList<AiKnowledgeExtractedRelation> relations,
         AiRagCompileGraphMergeOptions options, IAiKnowledgeGraphMergeJudge? judge,
-        ILogger logger, CancellationToken ct = default)
+        ILogger logger, long userId, CancellationToken ct = default)
     {
         var fallback = new AiKnowledgeGraphSemanticMergeResult(entities.ToList(), relations.ToList(), 0, 0, false);
         if (!options.Enabled || entities.Count < 2 || judge is null)
@@ -67,7 +67,7 @@ public static partial class AiKnowledgeGraphSemanticMerger
             AiKnowledgeGraphMergeJudgeResult result;
             try
             {
-                result = await judge.JudgeAsync(inputs, ct).ConfigureAwait(false);
+                result = await judge.JudgeAsync(inputs, ct, userId).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

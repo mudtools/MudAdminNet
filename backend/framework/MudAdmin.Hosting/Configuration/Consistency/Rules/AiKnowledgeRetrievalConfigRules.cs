@@ -270,6 +270,12 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:Navigate:MaxNodesPerCall 必须在 1~500 之间（单次导航返回节点数护栏）"));
         }
+        // 只读工具并发上限（写/执行/网络类共用单飞串行门）：越界值会被运行期静默回退，必须在启动期拒绝
+        if (context.GetValue("Ai:Tools:MaxParallelReadOnly", 4) is < 1 or > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Tools:MaxParallelReadOnly 必须在 1~16 之间"));
+        }
 
         return issues;
     }
