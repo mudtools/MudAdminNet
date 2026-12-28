@@ -273,7 +273,7 @@ public sealed class AiKnowledgeController(
     public async Task<R<AiKnowledgeCompileSettingsVo>> UpdateCompileSettings(long id,
         [FromBody] AiKnowledgeCompileSettingsBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new UpdateAiKnowledgeCompileSettingsCommand(id, body.Version,
-            body.GraphEnabled, body.OntologyEnabled), ct));
+            body.GraphEnabled, body.OntologyEnabled, body.ClaimsEnabled), ct));
 
     /// <summary>图谱摘要：实体/关系计数、就绪概况与抽取降级（运维最小面）。</summary>
     [HttpGet("{id:long}/graph/summary")]

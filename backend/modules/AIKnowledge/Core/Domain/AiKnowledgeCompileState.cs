@@ -33,6 +33,9 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
     /// <summary>编译阶段：Wiki 摘要。</summary>
     public const string StageWiki = "wiki";
 
+    /// <summary>编译阶段：Claim 原子事实抽取。</summary>
+    public const string StageClaims = "claims";
+
     /// <summary>编译阶段：图谱实体/关系抽取。</summary>
     public const string StageGraph = "graph";
 
@@ -141,7 +144,7 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
             return new AiKnowledgeCompileArtifactCounts(
                 parsed?.StructureNodes ?? 0, parsed?.PageIndexRows ?? 0, parsed?.WikiEntries ?? 0,
                 parsed?.GraphEntities ?? 0, parsed?.GraphRelations ?? 0, parsed?.OntologyAssertions ?? 0,
-                parsed?.GraphSkipped ?? false, parsed?.OntologySkipped ?? false);
+                parsed?.GraphSkipped ?? false, parsed?.OntologySkipped ?? false, parsed?.Claims ?? 0);
         }
         catch (System.Text.Json.JsonException)
         {
@@ -152,7 +155,7 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
     private static string? SerializeCounts(AiKnowledgeCompileArtifactCounts counts)
         => System.Text.Json.JsonSerializer.Serialize(new CountRow(counts.StructureNodes, counts.PageIndexRows,
             counts.WikiEntries, counts.GraphEntities, counts.GraphRelations, counts.OntologyAssertions,
-            counts.GraphSkipped, counts.OntologySkipped), JsonDefaults.Storage);
+            counts.GraphSkipped, counts.OntologySkipped, counts.Claims), JsonDefaults.Storage);
 
     private static string? Normalize(string? value, int maxLength)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim() is { Length: > 0 } trimmed
@@ -169,5 +172,6 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
         int GraphRelations = 0,
         int OntologyAssertions = 0,
         bool GraphSkipped = false,
-        bool OntologySkipped = false);
+        bool OntologySkipped = false,
+        int Claims = 0);
 }

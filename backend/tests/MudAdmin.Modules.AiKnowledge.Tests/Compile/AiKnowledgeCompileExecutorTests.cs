@@ -30,8 +30,9 @@ public sealed class AiKnowledgeCompileExecutorTests
     {
         var (executor, store, _) = Builder();
         var chunks = Chunks();
-        var digest = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: true, "ai",
-            graphEnabled: false, ontologyEnabled: false);
+        var digest = AiKnowledgeCompileDigest.Compute(new AiKnowledgeCompileDigestInput(
+            chunks, WikiSummaryEnabled: true, "ai", GraphEnabled: false, OntologyEnabled: false,
+            ClaimsEnabled: false, GraphMergeEnabled: true));
         store.LoadChunksAsync(11, Arg.Any<CancellationToken>()).Returns(chunks);
         store.LoadStateAsync(1, 11, Arg.Any<CancellationToken>())
             .Returns(State(AiKnowledgeCompileStatus.Ready, digest));
@@ -43,7 +44,8 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+            Arg.Any<IReadOnlyList<AiKnowledgeClaim>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -63,7 +65,8 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+            Arg.Any<IReadOnlyList<AiKnowledgeClaim>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -79,7 +82,8 @@ public sealed class AiKnowledgeCompileExecutorTests
                 Arg.Do<IReadOnlyList<AiKnowledgeStructureNode>>(nodes => capturedNodes = nodes),
                 Arg.Do<IReadOnlyList<AiKnowledgePageIndex>>(pages => capturedPages = pages),
                 Arg.Do<IReadOnlyList<AiKnowledgeWiki>>(wiki => capturedWiki = wiki),
-                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+                Arg.Any<IReadOnlyList<AiKnowledgeClaim>?>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
         var result = await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
@@ -99,6 +103,32 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.Received(1).UpdateStageAsync(1, 11, AiKnowledgeCompileState.StagePageIndex,
             Arg.Any<CancellationToken>());
         await store.Received(1).UpdateStageAsync(1, 11, AiKnowledgeCompileState.StageWiki,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Claim开关开启_执行claims阶段并把Claim随产物落库()
+    {
+        var extractor = Substitute.For<IAiKnowledgeClaimExtractor>();
+        extractor.ExtractAsync(Arg.Any<AiKnowledgeClaimExtractRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeClaimExtractResult(
+                [new AiKnowledgeExtractedClaim(1, "第一章包含正文", "第一章正文")], Succeeded: true));
+        var (executor, store, _) = Builder(claimsEnabled: true, claimExtractors: [extractor]);
+        IReadOnlyList<AiKnowledgeClaim>? capturedClaims = null;
+        AiKnowledgeCompileArtifactCounts? capturedCounts = null;
+        store.CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
+                Arg.Do<AiKnowledgeCompileArtifactCounts>(counts => capturedCounts = counts),
+                Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(), Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(),
+                Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(), Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+                Arg.Do<IReadOnlyList<AiKnowledgeClaim>?>(claims => capturedClaims = claims), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var result = await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
+
+        Assert.Equal(AiKnowledgeCompileOutcome.Compiled, result.Outcome);
+        Assert.Single(capturedClaims!);
+        Assert.Equal(1, capturedCounts!.Claims);
+        await store.Received(1).UpdateStageAsync(1, 11, AiKnowledgeCompileState.StageClaims,
             Arg.Any<CancellationToken>());
     }
 
@@ -123,7 +153,8 @@ public sealed class AiKnowledgeCompileExecutorTests
         store.CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
                 Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
                 Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+                Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+                Arg.Any<IReadOnlyList<AiKnowledgeClaim>?>(), Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException("磁盘已满"));
 
         var result = await executor.CompileAsync(new AiKnowledgeCompileRequest(1, 11));
@@ -148,7 +179,8 @@ public sealed class AiKnowledgeCompileExecutorTests
         await store.DidNotReceive().CompleteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<string?>(),
             Arg.Any<AiKnowledgeCompileArtifactCounts>(), Arg.Any<IReadOnlyList<AiKnowledgeStructureNode>>(),
             Arg.Any<IReadOnlyList<AiKnowledgePageIndex>>(), Arg.Any<IReadOnlyList<AiKnowledgeWiki>>(),
-            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(), Arg.Any<CancellationToken>());
+            Arg.Any<AiKnowledgeGraphArtifacts?>(), Arg.Any<DateTime>(),
+            Arg.Any<IReadOnlyList<AiKnowledgeClaim>?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -178,7 +210,8 @@ public sealed class AiKnowledgeCompileExecutorTests
     }
 
     private static (AiKnowledgeCompileExecutor Executor, IAiKnowledgeCompileStore Store,
-        IAiKnowledgeDocumentStore DocumentStore) Builder(bool compileEnabled = true, string? wikiSummary = null)
+        IAiKnowledgeDocumentStore DocumentStore) Builder(bool compileEnabled = true, string? wikiSummary = null,
+        bool claimsEnabled = false, IAiKnowledgeClaimExtractor[]? claimExtractors = null)
     {
         var store = Substitute.For<IAiKnowledgeCompileStore>();
         store.LoadChunksAsync(11, Arg.Any<CancellationToken>()).Returns(Chunks());
@@ -200,7 +233,12 @@ public sealed class AiKnowledgeCompileExecutorTests
 
         var options = Options.Create(new AiRagOptions
         {
-            Compile = new AiRagCompileOptions { Enabled = compileEnabled }
+            Compile = new AiRagCompileOptions
+            {
+                Enabled = compileEnabled,
+                WikiSummaryEnabled = true,
+                Claims = new AiRagCompileClaimOptions { Enabled = claimsEnabled }
+            }
         });
 
         documentStore.GetDocumentAsync(11, Arg.Any<CancellationToken>())
@@ -214,7 +252,7 @@ public sealed class AiKnowledgeCompileExecutorTests
             });
 
         // 抽取端口未装配：图谱/本体开关关闭时不会被调用，编译仍按纯文本检索产物收口。
-        var graphExtractor = new AiKnowledgeGraphExtractor([], [],
+        var graphExtractor = new AiKnowledgeGraphExtractor([], [], [], options,
             NullLogger<AiKnowledgeGraphExtractor>.Instance);
 
         // 默认聊天模型即摘要模型规格来源；键固定为 "ai"，与 digest 复用断言保持一致。
@@ -231,6 +269,7 @@ public sealed class AiKnowledgeCompileExecutorTests
             new StructureTreeBuilder(ids),
             new PageIndexBuilder(ids),
             new WikiSummarizer([wikiPort], NullLogger<WikiSummarizer>.Instance),
+            new AiKnowledgeClaimCompiler(claimExtractors ?? [], NullLogger<AiKnowledgeClaimCompiler>.Instance),
             graphExtractor,
             modelCatalog,
             options,

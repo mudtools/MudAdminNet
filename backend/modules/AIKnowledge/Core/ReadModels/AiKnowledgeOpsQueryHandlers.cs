@@ -394,7 +394,6 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             rag.MaxRetrievalCandidates,
             vectorOptions.MaxSearchResults,
             rag.AgenticRetrievalEnabled,
-            rag.AgenticMaxRounds,
             rag.ClaimFilterEnabled,
             lastFullRebuildAt,
             RestartRequired: true,

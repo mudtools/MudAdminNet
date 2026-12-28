@@ -97,6 +97,9 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级本体断言抽取开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:OntologyEnabled</c>；变更必须整库重编。</summary>
     public bool? OntologyEnabled { get; set; }
 
+    /// <summary>库级 Claim 编译开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:Claims:Enabled</c>；变更必须整库重编。</summary>
+    public bool? ClaimsEnabled { get; set; }
+
     /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
     public DateTime? LastFullRebuildAt { get; set; }
 
@@ -381,6 +384,18 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
+    /// <summary>设置库级 Claim 编译开关（<c>null</c>=清除覆盖、沿用全局）；返回是否变化——变化即编译输入改变，调用方须整库重编。</summary>
+    public bool ChangeClaimsEnabled(bool? enabled)
+    {
+        if (enabled == ClaimsEnabled)
+        {
+            return false;
+        }
+
+        ClaimsEnabled = enabled;
+        return true;
+    }
+
     /// <summary>设置库级默认解析档位；未知取值直接拒绝。返回是否变化（变化不触发整库重索引）。</summary>
     public bool ChangeDefaultOcrMode(string? mode)
     {
@@ -418,7 +433,7 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// <summary>
     /// 一次性写入库级设置，返回是否需要整库重建索引：分段结构与向量目标变化必须重建，查询期策略不参与。
     /// 新建与更新共用同一入口，变更清单不再由调用方逐项维护。
-    /// <para>编译输入开关（图谱/本体）不在此处写入：通用更新路径不允许改这两项，
+    /// <para>编译输入开关（图谱/本体/Claim）不在此处写入：通用更新路径不允许改这几项，
     /// 只有新建与编译设置端点经 <see cref="ApplyCompileSettings"/> 显式变更并触发重编。</para>
     /// </summary>
     public bool ApplySettings(IAiKnowledgeSettings settings)
@@ -443,13 +458,14 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     }
 
     /// <summary>
-    /// 写入编译输入开关（图谱/本体覆盖）：变化即编译输入改变，调用方必须整库 force 重编；
+    /// 写入编译输入开关（图谱/本体/Claim 覆盖）：变化即编译输入改变，调用方必须整库 force 重编；
     /// 通用知识库更新不得调用本方法，避免静默清除覆盖或改了开关不重编。
     /// </summary>
     public void ApplyCompileSettings(IAiKnowledgeSettings settings)
     {
         ChangeGraphEnabled(settings.GraphEnabled);
         ChangeOntologyEnabled(settings.OntologyEnabled);
+        ChangeClaimsEnabled(settings.ClaimsEnabled);
     }
 
     /// <summary>

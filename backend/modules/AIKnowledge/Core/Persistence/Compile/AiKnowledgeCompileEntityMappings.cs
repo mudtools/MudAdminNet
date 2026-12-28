@@ -180,5 +180,49 @@ public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(18);
             a.Index("uk_ai_knowledge_compile_state_doc", "knowledge_id,document_id", true);
         });
+
+        mappings.Map<AiKnowledgeClaim>("ai_knowledge_claim", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
+            a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.ChunkId).Name("chunk_id").IsNullable(false).Position(4);
+            a.Property(p => p.Statement).Name("statement").IsNullable(false)
+                .StringLength(AiKnowledgeClaim.MaxStatementLength).Position(5);
+            a.Property(p => p.EvidenceQuote).Name("evidence_quote").IsNullable(true)
+                .StringLength(AiKnowledgeClaim.MaxQuoteLength).Position(6);
+            a.Property(p => p.QuoteStart).Name("quote_start").IsNullable(true).Position(7);
+            a.Property(p => p.QuoteEnd).Name("quote_end").IsNullable(true).Position(8);
+            a.Property(p => p.QuoteStatus).Name("quote_status").IsNullable(false)
+                .StringLength(AiKnowledgeClaim.MaxQuoteStatusLength).Position(9);
+            a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(10);
+            a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(11);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(12);
+            a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(13);
+            a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(14);
+            a.Index("idx_ai_knowledge_claim_chunk", "knowledge_id,document_id,chunk_id");
+            a.Index("idx_ai_knowledge_claim_doc", "document_id");
+            a.Index("idx_ai_knowledge_claim_knowledge", "knowledge_id");
+        });
+
+        mappings.Map<AiKnowledgeCompileLlmCache>("ai_knowledge_compile_llm_cache", ["DomainEvents"], a =>
+        {
+            a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
+            a.Property(p => p.CacheKey).Name("cache_key").IsNullable(false)
+                .StringLength(AiKnowledgeCompileLlmCache.MaxCacheKeyLength).Position(2);
+            a.Property(p => p.Kind).Name("kind").IsNullable(false)
+                .StringLength(AiKnowledgeCompileLlmCache.MaxKindLength).Position(3);
+            a.Property(p => p.ModelKey).Name("model_key").IsNullable(false)
+                .StringLength(AiKnowledgeCompileLlmCache.MaxModelKeyLength).Position(4);
+            a.Property(p => p.PromptVersion).Name("prompt_version").IsNullable(false)
+                .StringLength(AiKnowledgeCompileLlmCache.MaxPromptVersionLength).Position(5);
+            a.Property(p => p.ResponseJson).Name("response_json").IsNullable(false).StringLength(-1).Position(6);
+            a.Property(p => p.InputTokens).Name("input_tokens").IsNullable(false).Position(7);
+            a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(8);
+            a.Property(p => p.ExpiresAt).Name("expires_at").IsNullable(false).Position(9);
+            a.Property(p => p.CreateTime).Name("create_time").IsNullable(false).Position(10);
+            a.Index("uk_compile_llm_cache_key", "cache_key", true);
+            a.Index("idx_compile_llm_cache_expires", "expires_at");
+        });
     }
 }

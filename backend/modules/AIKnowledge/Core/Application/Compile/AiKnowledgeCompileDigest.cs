@@ -1,63 +1,101 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Compile;
 
+/// <summary>编译 digest 输入参数集：只包含影响编译产物内容的开关、模型键、上限与提示词版本。</summary>
+public sealed record AiKnowledgeCompileDigestInput(
+    IReadOnlyList<AiKnowledgeCompileChunkView> Chunks,
+    bool WikiSummaryEnabled,
+    string? SummarizerModelKey,
+    bool GraphEnabled,
+    bool OntologyEnabled,
+    bool ClaimsEnabled,
+    bool GraphMergeEnabled)
+{
+    public int MaxEntitiesPerDoc { get; init; } = 200;
+    public int MaxRelationsPerDoc { get; init; } = 1_000;
+    public int StructureMaxNodes { get; init; } = 200;
+    public int ParagraphWindowSize { get; init; } = 5;
+    public int WikiMaxSections { get; init; } = 24;
+    public int WikiMaxContentChars { get; init; } = 6_000;
+
+    public int MaxClaimsPerDoc { get; init; } = 300;
+    public int ClaimPerChunk { get; init; } = 12;
+    public int ClaimBatchSize { get; init; } = 4;
+    public string ClaimEvidenceGate { get; init; } = AiRagCompileClaimOptions.EvidenceGateSoft;
+    public int MaxQuoteChars { get; init; } = 512;
+
+    public double GraphMergeCandidateThreshold { get; init; } = 0.65;
+    public double GraphMergeBatchWindowUsage { get; init; } = 0.2;
+
+    public string WikiPromptVersion { get; init; } = AiKnowledgeCompilePromptVersions.WikiV1;
+    public string ClaimPromptVersion { get; init; } = AiKnowledgeCompilePromptVersions.ClaimExtractV1;
+    public string GraphExtractPromptVersion { get; init; } = AiKnowledgeCompilePromptVersions.GraphExtractV1;
+    public string GraphMergePromptVersion { get; init; } = AiKnowledgeCompilePromptVersions.GraphMergeV1;
+}
+
 /// <summary>
-/// 编译输入 digest：把「可见分段内容 + 结构元数据 + 编译版本 + Wiki 开关与摘要模型规格 +
-/// 图谱/本体有效开关与抽取护栏 + 结构/页索引/Wiki 的产物形态参数」收敛成一个稳定哈希。
-/// 内容不变且编译参数不变时 digest 相同，编译产物直接复用；任一输入变化即重建。
-/// <para>
-/// 只纳入影响编译产物的输入：向量、关键词、摘要等索引期字段不进 digest
-/// （它们变化不应触发结构树/页索引/Wiki/图谱重建）。
-/// </para>
+/// 编译输入 digest：收敛可见分段内容、结构元数据、编译版本、各产物有效开关/护栏与提示词版本。
+/// 只按当前版本计算与比对，不保留旧 digest 兼容或旧产物双读。
 /// </summary>
 public static class AiKnowledgeCompileDigest
 {
-    /// <summary>当前编译算法版本；结构构建、摘要口径、抽取护栏或产物形态参数参与时递增一次（项目未发布，直接升版不保留旧产物兼容）。</summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
-    /// <summary>计算 digest，返回 64 位小写十六进制（与状态表 digest 列宽一致）。</summary>
-    public static string Compute(IReadOnlyList<AiKnowledgeCompileChunkView> chunks,
-        bool wikiSummaryEnabled, string? summarizerModelKey, bool graphEnabled, bool ontologyEnabled,
-        int maxEntitiesPerDoc = 200, int maxRelationsPerDoc = 1_000, int structureMaxNodes = 200,
-        int paragraphWindowSize = 5, int wikiMaxSections = 24, int wikiMaxContentChars = 6_000)
+    public static string Compute(AiKnowledgeCompileDigestInput input)
     {
+        ArgumentNullException.ThrowIfNull(input);
         var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, Encoding.UTF8.GetBytes($"v{CurrentVersion}"));
-        Append(hash, new[] { (byte)(wikiSummaryEnabled ? 1 : 0) });
-        Append(hash, Encoding.UTF8.GetBytes(summarizerModelKey ?? string.Empty));
-        // 图谱/本体开关是编译产物的一部分：关闭→开启必须重编，否则旧产物与新开关语义不一致。
-        Append(hash, new[] { (byte)(graphEnabled ? 1 : 0) });
-        Append(hash, new[] { (byte)(ontologyEnabled ? 1 : 0) });
-        // 抽取上限影响图谱/本体产物规模；结构树上界、段落窗口与章节摘要条数影响 Tree/PageIndex/Wiki 形态，
-        // 这些参数变更必须触发重建，否则同 digest 会复用旧形态产物。
-        Append(hash, BitConverter.GetBytes(maxEntitiesPerDoc));
-        Append(hash, BitConverter.GetBytes(maxRelationsPerDoc));
-        Append(hash, BitConverter.GetBytes(structureMaxNodes));
-        Append(hash, BitConverter.GetBytes(paragraphWindowSize));
-        Append(hash, BitConverter.GetBytes(wikiMaxSections));
-        Append(hash, BitConverter.GetBytes(wikiMaxContentChars));
-        Append(hash, BitConverter.GetBytes(chunks.Count));
-        foreach (var chunk in chunks)
+        Append(hash, $"v{CurrentVersion}");
+        Append(hash, input.WikiSummaryEnabled.ToString());
+        Append(hash, input.SummarizerModelKey ?? "");
+        Append(hash, input.GraphEnabled.ToString());
+        Append(hash, input.OntologyEnabled.ToString());
+        Append(hash, input.ClaimsEnabled.ToString());
+        Append(hash, input.GraphMergeEnabled.ToString());
+        Append(hash, input.MaxEntitiesPerDoc.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.MaxRelationsPerDoc.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.StructureMaxNodes.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.ParagraphWindowSize.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.WikiMaxSections.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.WikiMaxContentChars.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.MaxClaimsPerDoc.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.ClaimPerChunk.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.ClaimBatchSize.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.ClaimEvidenceGate);
+        Append(hash, input.MaxQuoteChars.ToString(CultureInfo.InvariantCulture));
+        Append(hash, input.GraphMergeCandidateThreshold.ToString("R", CultureInfo.InvariantCulture));
+        Append(hash, input.GraphMergeBatchWindowUsage.ToString("R", CultureInfo.InvariantCulture));
+        Append(hash, input.WikiPromptVersion);
+        Append(hash, input.ClaimPromptVersion);
+        Append(hash, input.GraphExtractPromptVersion);
+        Append(hash, input.GraphMergePromptVersion);
+
+        Append(hash, input.Chunks.Count.ToString(CultureInfo.InvariantCulture));
+        foreach (var chunk in input.Chunks)
         {
-            Append(hash, BitConverter.GetBytes(chunk.ChunkId));
-            Append(hash, BitConverter.GetBytes(chunk.ChunkNo));
-            Append(hash, BitConverter.GetBytes(chunk.StartPosition));
-            Append(hash, BitConverter.GetBytes(chunk.EndPosition));
-            Append(hash, BitConverter.GetBytes(chunk.Page ?? -1));
-            Append(hash, BitConverter.GetBytes(chunk.HeadingLevel ?? -1));
-            Append(hash, Encoding.UTF8.GetBytes(chunk.Heading ?? string.Empty));
-            Append(hash, Encoding.UTF8.GetBytes(chunk.Content));
+            Append(hash, chunk.ChunkId.ToString(CultureInfo.InvariantCulture));
+            Append(hash, chunk.ChunkNo.ToString(CultureInfo.InvariantCulture));
+            Append(hash, chunk.StartPosition.ToString(CultureInfo.InvariantCulture));
+            Append(hash, chunk.EndPosition.ToString(CultureInfo.InvariantCulture));
+            Append(hash, (chunk.Page ?? -1).ToString(CultureInfo.InvariantCulture));
+            Append(hash, (chunk.HeadingLevel ?? -1).ToString(CultureInfo.InvariantCulture));
+            Append(hash, chunk.Heading ?? "");
+            Append(hash, chunk.Content);
         }
 
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    private static void Append(IncrementalHash hash, byte[] data)
+    private static void Append(IncrementalHash hash, string? value)
     {
-        hash.AppendData(data);
+        var text = value ?? "";
+        hash.AppendData(Encoding.UTF8.GetBytes($"{text.Length}:{text}|"));
     }
 }

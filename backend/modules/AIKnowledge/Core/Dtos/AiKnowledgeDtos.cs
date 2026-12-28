@@ -390,6 +390,9 @@ public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 
     /// <summary>库级本体断言抽取开关；留空表示沿用全局默认，开启后编译期抽取三元组。</summary>
     public bool? OntologyEnabled { get; set; }
+
+    /// <summary>库级 Claim 编译开关；留空表示沿用全局默认，开启后编译期抽取 Claim。</summary>
+    public bool? ClaimsEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
@@ -456,10 +459,13 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 
     /// <summary>通用更新不接受本体抽取开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
     public bool? OntologyEnabled { get; set; }
+
+    /// <summary>通用更新不接受 Claim 编译开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
+    public bool? ClaimsEnabled { get; set; }
 }
 
 /// <summary>
-/// 编译设置写入体：只改图谱/本体开关，版本用于乐观并发；
+/// 编译设置写入体：只改图谱/本体/Claim 开关，版本用于乐观并发；
 /// 开关为 <c>null</c> 表示清除库级覆盖、运行时沿用全局默认。
 /// </summary>
 public sealed class AiKnowledgeCompileSettingsBo
@@ -468,6 +474,7 @@ public sealed class AiKnowledgeCompileSettingsBo
     public int Version { get; set; }
     public bool? GraphEnabled { get; set; }
     public bool? OntologyEnabled { get; set; }
+    public bool? ClaimsEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo

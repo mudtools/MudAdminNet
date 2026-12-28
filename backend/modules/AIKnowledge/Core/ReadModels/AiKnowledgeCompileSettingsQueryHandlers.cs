@@ -8,7 +8,7 @@ using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.ReadModels;
 
-/// <summary>编译设置读取：图谱/本体开关返回解析后的有效值（库级覆盖 &gt; 全局默认）。</summary>
+/// <summary>编译设置读取：图谱/本体/Claim 开关返回解析后的有效值（库级覆盖 &gt; 全局默认）。</summary>
 public sealed class GetAiKnowledgeCompileSettingsQueryHandler(
     IAiKnowledgeStore store,
     IAiKnowledgeAccessGuard accessGuard,
@@ -23,7 +23,8 @@ public sealed class GetAiKnowledgeCompileSettingsQueryHandler(
         return new AiKnowledgeCompileSettingsVo(query.KnowledgeId,
             knowledge?.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
             knowledge?.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
-            knowledge?.Version ?? 1);
+            knowledge?.Version ?? 1,
+            knowledge?.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled);
     }
 }
 

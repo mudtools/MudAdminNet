@@ -30,6 +30,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeEntity>();
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeRelation>();
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeOntologyAssertion>();
+        _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeClaim>();
         _store = new AiKnowledgeCompileStore(_database.Fsql, TimeProvider.System,
             NullLogger<AiKnowledgeCompileStore>.Instance);
     }
@@ -60,5 +61,37 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         Assert.Equal(201, tree.Count);
         var state = await _store.LoadStateAsync(100, 200);
         Assert.Equal(AiKnowledgeCompileStatus.Ready, state!.Status);
+    }
+
+    [Fact]
+    public async Task 完成编译应替换旧Claim且Purge清理Claim与产物()
+    {
+        var now = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+        await _store.TryBeginAsync(100, 200, "digest-c1", force: false, now);
+        var first = Claim(7001, "第一条陈述");
+        await _store.CompleteAsync(100, 200, "digest-c1",
+            new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null, now.AddMinutes(1), [first]);
+
+        Assert.Single(await _database.Fsql.Select<AiKnowledgeClaim>().Where(a => a.DocumentId == 200).ToListAsync());
+        Assert.Equal(1, (await _store.LoadStateAsync(100, 200))!.GetArtifactCounts().Claims);
+
+        await _store.TryBeginAsync(100, 200, "digest-c2", force: true, now.AddMinutes(2));
+        await _store.CompleteAsync(100, 200, "digest-c2",
+            new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null, now.AddMinutes(3),
+            [Claim(7002, "第二条陈述")]);
+
+        var remaining = Assert.Single(await _database.Fsql.Select<AiKnowledgeClaim>().Where(a => a.DocumentId == 200).ToListAsync());
+        Assert.Equal(7002, remaining.Id);
+
+        await _store.PurgeAsync(100, 200);
+        Assert.Empty(await _database.Fsql.Select<AiKnowledgeClaim>().Where(a => a.DocumentId == 200).ToListAsync());
+        Assert.Null(await _store.LoadStateAsync(100, 200));
+    }
+
+    private static AiKnowledgeClaim Claim(long id, string statement)
+    {
+        var claim = AiKnowledgeClaim.Create(100, 200, 3001, statement, "原文引文", 0, 4, "exact");
+        claim.Id = id;
+        return claim;
     }
 }

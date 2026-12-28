@@ -56,10 +56,17 @@ public sealed partial class AiKnowledgeGrepReader(
         {
             matcher = query.IsRegex ? CreateRegexMatcher(pattern) : CreateKeywordMatcher(pattern);
         }
-        catch (ArgumentException exception) when (query.IsRegex)
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException && query.IsRegex)
         {
             Log.LogGrepPatternRejected(logger, query.KnowledgeId, exception.Message);
-            return Blocked("正则模式无法编译，请改用更简单的表达式");
+            return Blocked("正则模式无法编译或含线性引擎不支持的语法，请改用更简单的表达式",
+                AiKnowledgeGrepErrorCodes.RegexUnsupported);
+        }
+        catch (ArgumentException exception)
+        {
+            Log.LogGrepPatternRejected(logger, query.KnowledgeId, exception.Message);
+            return Blocked(exception.Message,
+                query.IsRegex ? AiKnowledgeGrepErrorCodes.RegexUnsupported : null);
         }
 
         var chunks = await probeStore.ListVisibleChunkScansAsync(query.KnowledgeId, MaxScanChunks, ct);
@@ -89,7 +96,7 @@ public sealed partial class AiKnowledgeGrepReader(
             catch (RegexMatchTimeoutException exception)
             {
                 Log.LogGrepTimeout(logger, query.KnowledgeId, chunk.ChunkId, exception.MatchTimeout);
-                return Blocked("正则匹配超时，请收窄模式或缩小范围");
+                return Blocked("正则匹配超时，请收窄模式或缩小范围", AiKnowledgeGrepErrorCodes.RegexBlocked);
             }
         }
 
@@ -104,7 +111,9 @@ public sealed partial class AiKnowledgeGrepReader(
         {
             throw new ArgumentException($"正则长度超过 {MaxRegexLength}", nameof(pattern));
         }
-        var regex = new Regex(pattern, RegexOptions.None, MatchTimeout);
+        // 非回溯线性引擎拒绝环视与反向引用（抛 NotSupportedException），从构造上杜绝灾难性回溯。
+        var regex = new Regex(pattern,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, MatchTimeout);
         return (content, matches) =>
         {
             foreach (System.Text.RegularExpressions.Match match in regex.Matches(content))
@@ -140,8 +149,8 @@ public sealed partial class AiKnowledgeGrepReader(
         return prefix + content[from..to] + suffix;
     }
 
-    private static AiKnowledgeGrepResult Blocked(string message)
-        => new(false, StatusBlocked, message, [], 0);
+    private static AiKnowledgeGrepResult Blocked(string message, string? errorCode = null)
+        => new(false, StatusBlocked, message, [], 0, errorCode);
 
     private static partial class Log
     {
