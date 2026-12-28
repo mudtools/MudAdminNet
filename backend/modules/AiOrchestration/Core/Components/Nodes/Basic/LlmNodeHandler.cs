@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
-/// <summary>
+    /// <summary>
 /// LLM 节点：单次模型调用，走节点端口复用既有模型目录与降级链；
 /// 配额按端口三段式预扣/结算/归还，输出统一脱敏。
 /// </summary>
@@ -41,7 +41,7 @@ public sealed class LlmNodeHandler : IAiNodeHandler
                 : null),
         };
 
-        var parameters = BuildParameters(node);
+                var parameters = AiNodeModelParameters.Read(node);
         var maxOutputTokens = node.IntParam("maxOutputTokens") ?? 0;
         var structured = AiNodeParams.ObjectJsonParam(node, "structuredOutput");
 
@@ -64,8 +64,8 @@ public sealed class LlmNodeHandler : IAiNodeHandler
             // 结构化输出节点不参与延迟流式：契约要求收束后解析校验
             if (context.AllowStreaming && string.IsNullOrWhiteSpace(structured))
             {
-                return await RunStreamAsync(context, ports, lease, modelRequest, modelKey, estimated, ct)
-                    .ConfigureAwait(false);
+                return await AiNodeStreamPump.PumpAsync(context, ports, lease, modelKey, estimated,
+                    ports.Model.OpenStreamAsync(modelRequest, ct), ct).ConfigureAwait(false);
             }
 
             var attemptMessages = new List<AiNodeChatMessage>(chat);
@@ -109,44 +109,6 @@ public sealed class LlmNodeHandler : IAiNodeHandler
             await ports.Quota.ReleaseAsync(lease, ct).ConfigureAwait(false);
             throw;
         }
-    }
-
-    /// <summary>
-    /// 延迟流式：结构化输出节点不参与（契约要求收束后解析校验），其余与 Agent 同口径。
-    /// </summary>
-    private static async Task<AiNodeExecutionData> RunStreamAsync(AiNodeExecutionContext context,
-        AiNodePorts ports, AiNodeQuotaLease lease, AiNodeModelRequest modelRequest, string modelKey,
-        int estimatedInputTokens, CancellationToken ct)
-    {
-        var answer = new System.Text.StringBuilder();
-        var inputTokens = 0;
-        var outputTokens = 0;
-
-        await foreach (var frame in ports.Model.OpenStreamAsync(modelRequest, ct).ConfigureAwait(false))
-        {
-            await context.ForwardAsync(frame, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(frame.Delta))
-            {
-                answer.Append(frame.Delta);
-            }
-
-            // 端口只在 done 帧给出本节点累计用量（上游增量的累加结果）；中间帧不参与取值
-            if (frame.Done && frame.Usage is { } usage)
-            {
-                inputTokens = usage.InputTokens;
-                outputTokens = usage.OutputTokens;
-            }
-        }
-
-        // 防御性回退：端口未给出用量时不静默记 0（端口层已告警）
-        if (inputTokens == 0 && outputTokens == 0)
-        {
-            inputTokens = Math.Max(1, estimatedInputTokens);
-            outputTokens = AiNodeExecutionContext.EstimateInputTokens(answer.Length);
-        }
-
-        await ports.Quota.CommitAsync(lease, Math.Max(0, outputTokens), ct).ConfigureAwait(false);
-        return new AiNodeExecutionData(answer.ToString(), modelKey, inputTokens, outputTokens);
     }
 
     /// <summary>剥离 Markdown 代码围栏，供结构化输出解析使用。</summary>
@@ -222,20 +184,4 @@ public sealed class LlmNodeHandler : IAiNodeHandler
     private static string Sample(string content)
         => content.Length <= ErrorSampleLength ? content : content[..ErrorSampleLength] + "…";
 
-    private static AiAgentModelParameters? BuildParameters(AiCompiledNode node)
-    {
-        var temperature = AiNodeParams.DoubleParam(node, "temperature");
-        var topP = AiNodeParams.DoubleParam(node, "topP");
-        var maxOutputTokens = node.IntParam("maxOutputTokens");
-        var reasoningEffort = node.StringParam("reasoningEffort");
-        var reasoningOutput = node.StringParam("reasoningOutput");
-
-        if (temperature is null && topP is null && maxOutputTokens is null
-            && reasoningEffort is null && reasoningOutput is null)
-        {
-            return null;
-        }
-
-        return new AiAgentModelParameters(temperature, topP, maxOutputTokens, reasoningEffort, reasoningOutput);
-    }
 }

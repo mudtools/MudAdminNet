@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiOrchestration.Runtime;
 
 namespace MudAdmin.Modules.AiOrchestration.Components.Nodes.Basic;
 
-/// <summary>
+    /// <summary>
 /// Agent 节点：多轮 ReAct 智能体，工具/子智能体/MCP 均经节点端口复用既有工具源与提案机制；
 /// 出现写动作提案时返回挂起数据，由调度器收敛为 WaitingForUser（续跑）。
 /// </summary>
@@ -69,13 +69,14 @@ public sealed class AgentNodeHandler : IAiNodeHandler
         }
 
         var agentRequest = new AiNodeAgentRequest(context.Call, modelKey,
-            systemInstruction, chat, tools, BuildParameters(node), maxTurns, allowWriteTools);
+            systemInstruction, chat, tools, AiNodeModelParameters.Read(node), maxTurns, allowWriteTools);
 
         try
         {
             if (context.AllowStreaming)
             {
-                return await RunStreamAsync(context, ports, lease, agentRequest, estimated, ct).ConfigureAwait(false);
+                return await AiNodeStreamPump.PumpAsync(context, ports, lease, agentRequest.ModelKey, estimated,
+                    ports.Agent.RunStreamAsync(agentRequest, ct), ct).ConfigureAwait(false);
             }
 
             var result = await ports.Agent.RunAsync(agentRequest, ct).ConfigureAwait(false);
@@ -91,63 +92,6 @@ public sealed class AgentNodeHandler : IAiNodeHandler
             await ports.Quota.ReleaseAsync(lease, ct).ConfigureAwait(false);
             throw;
         }
-    }
-
-    /// <summary>
-    /// 延迟流式：增量帧实时转发，正文就地聚合；只有完整收束后才返回节点结果，
-    /// 检查点因此只在流成功后写入。消费端取消会沿迭代器上抛，按「不落检查点」收口。
-    /// </summary>
-    private static async Task<AiNodeExecutionData> RunStreamAsync(AiNodeExecutionContext context,
-        AiNodePorts ports, AiNodeQuotaLease lease, AiNodeAgentRequest agentRequest, int estimatedInputTokens,
-        CancellationToken ct)
-    {
-        var answer = new System.Text.StringBuilder();
-        var inputTokens = 0;
-        var outputTokens = 0;
-
-        await foreach (var frame in ports.Agent.RunStreamAsync(agentRequest, ct).ConfigureAwait(false))
-        {
-            await context.ForwardAsync(frame, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(frame.Delta))
-            {
-                answer.Append(frame.Delta);
-            }
-
-            // 端口只在 done 帧给出本节点累计用量（上游增量的累加结果）；中间帧不参与取值
-            if (frame.Done && frame.Usage is { } usage)
-            {
-                inputTokens = usage.InputTokens;
-                outputTokens = usage.OutputTokens;
-            }
-        }
-
-        // 防御性回退：端口未给出用量时不静默记 0（端口层已告警）
-        if (inputTokens == 0 && outputTokens == 0)
-        {
-            inputTokens = Math.Max(1, estimatedInputTokens);
-            outputTokens = AiNodeExecutionContext.EstimateInputTokens(answer.Length);
-        }
-
-        await ports.Quota.CommitAsync(lease, Math.Max(0, outputTokens), ct).ConfigureAwait(false);
-        return new AiNodeExecutionData(answer.ToString(), agentRequest.ModelKey, inputTokens, outputTokens);
-    }
-
-    /// <summary>采样与推理参数：与 LLM 节点同口径，未配置时返回 null 交由模型默认值。</summary>
-    private static AiAgentModelParameters? BuildParameters(AiCompiledNode node)
-    {
-        var temperature = AiNodeParams.DoubleParam(node, "temperature");
-        var topP = AiNodeParams.DoubleParam(node, "topP");
-        var maxOutputTokens = node.IntParam("maxOutputTokens");
-        var reasoningEffort = node.StringParam("reasoningEffort");
-        var reasoningOutput = node.StringParam("reasoningOutput");
-
-        if (temperature is null && topP is null && maxOutputTokens is null
-            && reasoningEffort is null && reasoningOutput is null)
-        {
-            return null;
-        }
-
-        return new AiAgentModelParameters(temperature, topP, maxOutputTokens, reasoningEffort, reasoningOutput);
     }
 
     /// <summary>确认提交判定：<c>confirmed=true</c> 视为通过（与前端待办卡片一致）。</summary>
