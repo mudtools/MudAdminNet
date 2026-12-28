@@ -91,6 +91,40 @@ public class AiEvalReplayModeTests
     }
 
     [Fact]
+    public async Task 同名策略跑live与recorded应在报告里分成两行各自保留ReplayMode()
+    {
+        var executor = Substitute.For<IAiEvalExecutionPort>();
+        executor.ExecuteAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<AiEvalCaseInput>(),
+                Arg.Any<AiEvalStrategy>(), Arg.Any<CancellationToken>())
+            .Returns(new AiEvalExecutionResult("Succeeded", "回答", null, 5, 2));
+        var judge = Substitute.For<IAiNodeModelInvoker>();
+        judge.InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(call => new AiNodeModelResult("""{"score":0.8,"reason":"好"}""", null, 1, 1,
+                call.Arg<AiNodeModelRequest>().ModelKey, null, false));
+
+        var setStore = new AiEvalTestDoubles.FakeEvalSetStore();
+        var set = setStore.Seed(new SysAiEvalSet { Name = "同名对比集", AgentId = 1, AgentVersionId = 2 });
+        var caseStore = new AiEvalTestDoubles.FakeEvalCaseStore();
+        caseStore.Seed(AiEvalTestDoubles.Case(1, set.Id));
+        var runs = new AiEvalTestDoubles.FakeEvalRunStore();
+        var service = AiEvalTestDoubles.CreateService(setStore, caseStore, runs,
+            new AiEvalTestDoubles.FakeEventStore(), new AiEvalTestDoubles.FakeCheckpointStore(),
+            executor, judge);
+
+        var completed = await service.BatchRunAsync(set.Id,
+        [
+            new AiEvalStrategy("默认", "model-a", AiEvalReplayModes.Live),
+            new AiEvalStrategy("默认", "model-a", AiEvalReplayModes.Recorded)
+        ]);
+
+        var report = JsonSerializer.Deserialize<AiEvalReport>(completed.ReportJson!, JsonDefaults.Storage)!;
+        Assert.Equal(2, report.Strategies.Count);
+        Assert.Contains(report.Strategies, item => item.Label == "默认" && item.ReplayMode == AiEvalReplayModes.Live);
+        Assert.Contains(report.Strategies, item => item.Label == "默认" && item.ReplayMode == AiEvalReplayModes.Recorded);
+        Assert.Equal(2, report.Cases.Count(item => item.StrategyLabel == "默认"));
+    }
+
+    [Fact]
     public void PayloadMaxBytes默认值与上下界校验应生效()
     {
         Assert.Equal(65536, new AiReplayOptions().PayloadMaxBytes);

@@ -175,7 +175,10 @@ public sealed partial class AiWorkflowRunRecorder(
                     model.RequestDigest,
                     model.ResponseContent,
                     model.ResponseDigest,
-                    model.Truncated
+                    model.Truncated,
+                    // 失败调用同样携带错误码与脱敏错误消息：回放据此按原错误码收敛，而不是把错误正文当成功结果
+                    Failed = model.Failed,
+                    ErrorCode = model.ErrorCode
                 }
             }), ct);
 

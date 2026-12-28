@@ -587,9 +587,12 @@ public sealed partial class AiEvalService(
     private static AiEvalReport BuildReport(long evalSetId, IReadOnlyList<AiEvalCaseScore> scores,
         DateTime finishedAtUtc)
     {
+        // 分组维度 = 策略标签 + 执行模式：同名策略跑 live/recorded 是常态对比，
+        // 只按 Label 分组会把两种模式混成一行均值，且 ReplayMode 取首条代表性丢失。
         var strategies = scores
-            .GroupBy(static score => score.StrategyLabel, StringComparer.Ordinal)
-            .OrderBy(static group => group.Key, StringComparer.Ordinal)
+            .GroupBy(static score => (Label: score.StrategyLabel, Mode: score.ReplayMode ?? string.Empty))
+            .OrderBy(static group => group.Key.Label, StringComparer.Ordinal)
+            .ThenBy(static group => group.Key.Mode, StringComparer.Ordinal)
             .Select(static group =>
             {
                 var items = group.ToList();
@@ -597,7 +600,7 @@ public sealed partial class AiEvalService(
                     .Select(static item => item.CitationAccuracy!.Value)
                     .ToList();
                 return new AiEvalStrategyReport(
-                    group.Key,
+                    group.Key.Label,
                     items[0].ModelKey,
                     items.Count,
                     items.Count(static item => item.Passed),
@@ -612,6 +615,7 @@ public sealed partial class AiEvalService(
         return new AiEvalReport(evalSetId, finishedAtUtc, strategies,
             scores.OrderBy(static score => score.CaseId)
                 .ThenBy(static score => score.StrategyLabel, StringComparer.Ordinal)
+                .ThenBy(static score => score.ReplayMode, StringComparer.Ordinal)
                 .ToList());
     }
 

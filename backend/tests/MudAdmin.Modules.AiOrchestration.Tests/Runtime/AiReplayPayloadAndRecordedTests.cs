@@ -233,6 +233,89 @@ public class AiReplayPayloadAndRecordedTests
         await realModel.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
     }
 
+    [Fact]
+    public async Task 模型异常应写带错误码的replay载荷并原样抛出()
+    {
+        var store = new ListEventStore();
+        var recorder = CreateRecorder(store);
+        var model = Substitute.For<IAiNodeModelInvoker>();
+        var failure = new AiChatException("MODEL_TIMEOUT", "模型超时");
+        model.InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<AiNodeModelResult>(failure));
+        var ports = AiEventRecordingPorts.Wrap(CreateBasePorts(model, null, PassThroughMask()), recorder);
+
+        var caught = await Assert.ThrowsAsync<AiChatException>(() => ports.Model.InvokeAsync(ModelRequest("m")));
+        Assert.Same(failure, caught);
+
+        using var payload = JsonDocument.Parse(store.Writes.Single(w => w.EventType == AiExecutionEventTypes.ModelCall).PayloadJson);
+        var replay = payload.RootElement.GetProperty("replay");
+        Assert.True(replay.GetProperty("failed").GetBoolean());
+        Assert.Equal("MODEL_TIMEOUT", replay.GetProperty("errorCode").GetString());
+        Assert.Equal("模型超时", replay.GetProperty("responseContent").GetString());
+    }
+
+    [Fact]
+    public async Task 回放失败录制应按源错误码抛错而不是把错误正文当成功结果()
+    {
+        var ports = AiReplayPorts.WrapRecorded(CreateBasePorts(null, null, PassThroughMask()),
+        [
+            new AiReplayRecordedCall("m", AiReplayCallKinds.Model, 0, null, "model-a", "模型不可用",
+                ErrorCode: "MODEL_UNAVAILABLE"),
+            new AiReplayRecordedCall("t", AiReplayCallKinds.Tool, 0, "search_doc", null, "工具被拒",
+                ErrorCode: "TOOL_FORBIDDEN")
+        ]);
+
+        var modelFailure = await Assert.ThrowsAsync<AiReplayRecordedFailureException>(
+            () => ports.Model.InvokeAsync(ModelRequest("m")));
+        Assert.Equal("MODEL_UNAVAILABLE", modelFailure.ErrorCode);
+        Assert.Equal("模型不可用", modelFailure.Message);
+
+        var toolFailure = await Assert.ThrowsAsync<AiReplayRecordedFailureException>(
+            () => ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("t"), "search_doc", "{}")));
+        Assert.Equal("TOOL_FORBIDDEN", toolFailure.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 调度器消费失败录制应收敛为源运行错误码且不触达真实模型()
+    {
+        var realModel = Substitute.For<IAiNodeModelInvoker>();
+        var ports = AiReplayPorts.WrapRecorded(CreateBasePorts(realModel, null, PassThroughMask()),
+        [
+            new AiReplayRecordedCall("m", AiReplayCallKinds.Model, 0, null, "model-a", "模型预算耗尽",
+                ErrorCode: "QUOTA_EXCEEDED")
+        ]);
+
+        var result = await new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions()),
+            AiNodeHandlerSet.CreateDefault(), TimeProvider.System).ExecuteAsync(
+            LlmWorkflow(), RunRequest(), ports);
+
+        Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);
+        Assert.Equal("QUOTA_EXCEEDED", result.ErrorCode);
+        await realModel.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task recorded回放应按契约透传检索等非外部副作用端口()
+    {
+        var retrieval = Substitute.For<IKnowledgeRetriever>();
+        var quota = Substitute.For<IAiNodeQuotaPort>();
+        var mask = PassThroughMask();
+        var binder = Substitute.For<IAiCitationBinder>();
+        var basePorts = CreateBasePorts(null, null, mask) with
+        {
+            Retrieval = retrieval,
+            Quota = quota,
+            CitationBinder = binder
+        };
+
+        var ports = AiReplayPorts.WrapRecorded(basePorts, []);
+
+        Assert.Same(retrieval, ports.Retrieval);
+        Assert.Same(quota, ports.Quota);
+        Assert.Same(mask, ports.Mask);
+        Assert.Same(binder, ports.CitationBinder);
+    }
+
     private static AiNodeModelRequest ModelRequest(string nodeId)
         => new(Call(nodeId), "model-a", "系统指令", [new AiNodeChatMessage("user", "问题")], null, null, 100);
 

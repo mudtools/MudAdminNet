@@ -112,6 +112,34 @@ public sealed class AiNodeComponentRegistryTests
         Assert.Empty(valid);
     }
 
+    [Fact]
+    public void 参数校验应覆盖数组条数上下限()
+    {
+        using var schema = JsonDocument.Parse("""
+        {"type":"object","properties":{"ids":{"type":"array","items":{"type":"integer"},
+         "minItems":1,"maxItems":2}}}
+        """);
+
+        var empty = AiNodeParamSchema.Validate(schema.RootElement.Clone(), Element("""{"ids":[]}"""));
+        Assert.Contains(empty, issue => issue.Code == AiNodeParamIssueCodes.Range && issue.Message.Contains("少于", StringComparison.Ordinal));
+
+        var oversized = AiNodeParamSchema.Validate(schema.RootElement.Clone(), Element("""{"ids":[1,2,3]}"""));
+        Assert.Contains(oversized, issue => issue.Code == AiNodeParamIssueCodes.Range && issue.Message.Contains("多于", StringComparison.Ordinal));
+
+        var valid = AiNodeParamSchema.Validate(schema.RootElement.Clone(), Element("""{"ids":[7]}"""));
+        Assert.Empty(valid);
+    }
+
+    [Fact]
+    public void 检索节点knowledgeIds超上限应在编译期报RANGE()
+    {
+        var descriptor = _registry.Find(AiNodeTypes.Retrieval)!;
+        using var schema = JsonDocument.Parse(JsonSerializer.Serialize(descriptor.ParamSchema));
+        var oversized = AiNodeParamSchema.Validate(schema.RootElement.Clone(),
+            Element($$"""{"knowledgeIds":[{{string.Join(",", Enumerable.Repeat("1", 17))}}]}"""));
+        Assert.Contains(oversized, issue => issue.Code == AiNodeParamIssueCodes.Range);
+    }
+
     private static JsonElement Element(string json)
     {
         using var document = JsonDocument.Parse(json);

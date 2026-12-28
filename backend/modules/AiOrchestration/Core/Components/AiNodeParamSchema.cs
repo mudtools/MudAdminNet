@@ -22,7 +22,7 @@ public static class AiNodeParamIssueCodes
 /// 节点参数 JSON Schema 子集校验器：只支持组件描述符实际用到的关键字，
 /// 未知关键字按「宽松」处理（不拒绝），避免把扩展中的 schema 误判为非法。
 /// 支持 type / required / properties / additionalProperties=false / enum / minimum / maximum /
-/// minLength / maxLength / minItems / items。
+/// minLength / maxLength / minItems / maxItems / items。
 /// </summary>
 public static partial class AiNodeParamSchema
 {
@@ -168,6 +168,21 @@ public static partial class AiNodeParamSchema
                 }
                 break;
             case JsonValueKind.Array:
+                // 数组条数上限/下限此前只声明未校验（组件描述符普遍带 minItems/maxItems），
+                // 超长参数会被静默接受，这里补齐 RANGE 判定，让声明真正生效。
+                if (schema.TryGetProperty("minItems", out var minItems) && minItems.TryGetInt32(out var minCount)
+                    && value.GetArrayLength() < minCount)
+                {
+                    issues.Add(new AiNodeParamIssue(path, path, AiNodeParamIssueCodes.Range,
+                        $"参数 {path} 条数不能少于 {minCount}"));
+                }
+                if (schema.TryGetProperty("maxItems", out var maxItems) && maxItems.TryGetInt32(out var maxCount)
+                    && value.GetArrayLength() > maxCount)
+                {
+                    issues.Add(new AiNodeParamIssue(path, path, AiNodeParamIssueCodes.Range,
+                        $"参数 {path} 条数不能多于 {maxCount}"));
+                }
+
                 if (schema.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Object)
                 {
                     var index = 0;
