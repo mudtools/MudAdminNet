@@ -46,6 +46,12 @@ public static class AiVectorWeightedFusion
             var hasKeyword = keywordScores.TryGetValue(chunkId, out var keyword);
             var hasVector = vectorScores.TryGetValue(chunkId, out var vector);
             var match = hasVector ? vector.Match : keyword.Match;
+            // 双通道命中时融合只保留一个代表匹配：向量分是最终排序依据，但「关键词也命中」必须随融合结果带走，
+            // 否则 filter_empty 会把同时命中关键词的占位块误判为纯向量命中而丢弃。
+            if (hasKeyword)
+            {
+                match = match with { KeywordHit = true };
+            }
             var weight = Math.Clamp(
                 vectorWeights.TryGetValue(match.KnowledgeId, out var configured) ? configured : 0d, 0d, 1d);
             var score = (1 - weight) * (hasKeyword ? keyword.Score : 0d)

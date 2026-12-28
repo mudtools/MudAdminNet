@@ -25,8 +25,9 @@ public static class AiKnowledgePlaceholderPolicy
         => string.IsNullOrWhiteSpace(row.Content)
            || !string.IsNullOrWhiteSpace(row.SemanticSource);
 
-    /// <summary>关键词通道命中（向量命中的 Source 为空）。</summary>
-    public static bool IsKeywordHit(AiVectorMatch match) => !string.IsNullOrWhiteSpace(match.Source);
+    /// <summary>关键词通道命中：融合去重后由 <see cref="AiVectorMatch.KeywordHit"/> 携带，兼容未打标的旧调用。</summary>
+    public static bool IsKeywordHit(AiVectorMatch match)
+        => match.KeywordHit || !string.IsNullOrWhiteSpace(match.Source);
 
     /// <summary>
     /// 召回入口剔除：开启 <c>filter_empty</c> 时，纯向量命中的占位块直接丢弃，

@@ -25,13 +25,15 @@ public sealed record AiVectorFilter(
 public readonly record struct AiHighlightRange(int Start, int End);
 
 /// <param name="Source">命中来源（关键词通道为 <c>keyword_content</c>/<c>keyword_keyword</c>/<c>keyword_question</c>；向量为 null）。</param>
+/// <param name="KeywordHit">是否同时被关键词通道命中：融合按 ChunkId 去重后保留该事实，供占位块过滤判定使用。</param>
 public sealed record AiVectorMatch(
     string Id,
     long KnowledgeId,
     long DocumentId,
     long ChunkId,
     double Score,
-    string? Source = null);
+    string? Source = null,
+    bool KeywordHit = false);
 
 public sealed record AiVectorTargetSnapshot(
     long TargetId,

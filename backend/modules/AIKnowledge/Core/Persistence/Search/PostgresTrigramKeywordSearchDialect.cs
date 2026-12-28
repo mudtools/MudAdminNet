@@ -49,6 +49,12 @@ public sealed class PostgresTrigramKeywordSearchDialect : IAiKnowledgeKeywordSea
         var seen = new HashSet<long>();
         foreach (var batch in batches)
         {
+            // 前几批已凑满 limit 时不再查询：尾部检索词只是补充，不应让召回面超过候选预算。
+            if (seen.Count >= limit)
+            {
+                break;
+            }
+
             var likes = string.Join(" or ", batch.Select(term =>
             {
                 var pattern = SqlStringLiteral("%" + EscapeLike(term) + "%");
@@ -82,8 +88,14 @@ public sealed class PostgresTrigramKeywordSearchDialect : IAiKnowledgeKeywordSea
                 }
             }
         }
-        return merged;
+        // 跨批合并会超过单批 limit（每批各取 limit），最终仍须按调用方上限收敛。
+        return TakeLimit(merged, limit);
     }
+
+    /// <summary>按调用方候选预算收敛合并结果；纯函数便于单测召回面上限。</summary>
+    internal static IReadOnlyList<AiKnowledgeKeywordChunk> TakeLimit(
+        IReadOnlyList<AiKnowledgeKeywordChunk> merged, int limit)
+        => merged.Count > limit ? merged.Take(limit).ToArray() : merged.ToArray();
 
     private static List<IReadOnlyList<string>> Batch(IReadOnlyList<string> terms, int size)
     {

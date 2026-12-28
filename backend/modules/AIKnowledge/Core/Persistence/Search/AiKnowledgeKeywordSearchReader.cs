@@ -161,6 +161,7 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
         }
 
         var frequency = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+#pragma warning disable CA1304, CA1311, CA1862 // FreeSql 将 ToLower/Contains 翻译为 SQL，无法改用不变文化 API
         foreach (var term in words)
         {
             frequency[term] = (int)await CountPublishedChunksAsync(ids, documentFilter,
@@ -169,6 +170,7 @@ public sealed partial class AiKnowledgeKeywordSearchReader(
                     || (chunk.Keywords != null && chunk.Keywords.ToLower().Contains(term))
                     || (chunk.Questions != null && chunk.Questions.ToLower().Contains(term)), ct);
         }
+#pragma warning restore CA1304, CA1311, CA1862
         return new AiKeywordTermStatistics(total, frequency);
     }
 
