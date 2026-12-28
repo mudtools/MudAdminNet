@@ -108,11 +108,17 @@
     "AiEvalController.BatchRun": [
       "ai:eval:manage"
     ],
+    "AiEvalController.Checkpoints": [
+      "ai:eval:list"
+    ],
     "AiEvalController.CreateFromRuns": [
       "ai:eval:manage"
     ],
     "AiEvalController.Diff": [
       "ai:eval:list"
+    ],
+    "AiEvalController.Fork": [
+      "ai:eval:manage"
     ],
     "AiEvalController.GraphBenefit": [
       "ai:eval:manage"

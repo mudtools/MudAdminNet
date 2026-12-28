@@ -1177,6 +1177,15 @@
         "200"
       ]
     },
+    "GET /ai/orchestration/eval/replay/checkpoints": {
+      "parameters": [
+        "query:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/orchestration/eval/replay/diff": {
       "parameters": [
         "query:leftRunId",
@@ -4557,6 +4566,17 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/eval/replay/fork": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/orchestration/eval/sets/from-runs": {
       "parameters": [],
       "requestBodies": [
@@ -7797,6 +7817,15 @@
       "override": "oneOf($ref:AiSamplingOverride|null)",
       "previewAgentVersionId": "any"
     },
+    "AiCheckpointSummaryVo": {
+      "checkpointId": "any",
+      "runId": "any",
+      "nodeId": "string?",
+      "cursor": "union(integer|string)",
+      "createTime": "any",
+      "usedNodes": "union(integer|string)",
+      "status": "string?"
+    },
     "AiContextUsage": {
       "usedTokens": "union(integer|string)",
       "budgetTokens": "union(integer|string)",
@@ -7824,7 +7853,8 @@
       "status": "string",
       "inputTokens": "union(integer|string)",
       "outputTokens": "union(integer|string)",
-      "citationAccuracy": "union(number|string)?"
+      "citationAccuracy": "union(number|string)?",
+      "replayMode": "string?"
     },
     "AiEvalCaseView": {
       "id": "any",
@@ -7903,12 +7933,14 @@
       "avgScore": "union(number|string)",
       "inputTokens": "union(integer|string)",
       "outputTokens": "union(integer|string)",
-      "avgCitationAccuracy": "union(number|string)?"
+      "avgCitationAccuracy": "union(number|string)?",
+      "replayMode": "string?"
     },
     "AiEvalStrategyRequest": {
       "label": "string",
       "modelKey": "string",
-      "freezeTools": "boolean"
+      "replayMode": "string",
+      "citationFocused": "boolean"
     },
     "AiExecutionEventRow": {
       "eventId": "any",
@@ -7987,7 +8019,8 @@
       "queryExpansionModelKey": "string?",
       "claimFilterEnabled": "boolean?",
       "graphEnabled": "boolean?",
-      "ontologyEnabled": "boolean?"
+      "ontologyEnabled": "boolean?",
+      "claimsEnabled": "boolean?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -8084,7 +8117,8 @@
       "graphRelations": "union(integer|string)",
       "ontologyAssertions": "union(integer|string)",
       "graphSkipped": "boolean",
-      "ontologySkipped": "boolean"
+      "ontologySkipped": "boolean",
+      "claims": "union(integer|string)"
     },
     "AiKnowledgeCompileEnqueueResult": {
       "accepted": "boolean",
@@ -8105,13 +8139,15 @@
       "id": "any",
       "version": "union(integer|string)",
       "graphEnabled": "boolean?",
-      "ontologyEnabled": "boolean?"
+      "ontologyEnabled": "boolean?",
+      "claimsEnabled": "boolean?"
     },
     "AiKnowledgeCompileSettingsVo": {
       "knowledgeId": "any",
       "graphEnabled": "boolean",
       "ontologyEnabled": "boolean",
-      "version": "union(integer|string)"
+      "version": "union(integer|string)",
+      "claimsEnabled": "boolean"
     },
     "AiKnowledgeCompileStateVo": {
       "documentId": "any",
@@ -8329,7 +8365,6 @@
       "maxRetrievalCandidates": "union(integer|string)",
       "maxSearchResults": "union(integer|string)",
       "agenticRetrievalEnabled": "boolean",
-      "agenticMaxRounds": "union(integer|string)",
       "claimFilterEnabled": "boolean",
       "lastFullRebuildAt": "any",
       "restartRequired": "boolean",
@@ -8487,7 +8522,8 @@
       "queryExpansionModelKey": "string?",
       "claimFilterEnabled": "boolean?",
       "graphEnabled": "boolean?",
-      "ontologyEnabled": "boolean?"
+      "ontologyEnabled": "boolean?",
+      "claimsEnabled": "boolean?"
     },
     "AiKnowledgeVectorDeleteVo": {
       "id": "any",
@@ -8854,6 +8890,17 @@
       "equalNodes": "union(integer|string)",
       "differences": "array<$ref:AiReplayNodeDiff>"
     },
+    "AiReplayForkRequest": {
+      "runId": "any",
+      "checkpointId": "any",
+      "variables": "object?",
+      "nodeOutputs": "object?",
+      "runKey": "string?"
+    },
+    "AiReplayForkResult": {
+      "newRunId": "any",
+      "newRunKey": "string"
+    },
     "AiReplayNodeDiff": {
       "nodeId": "string",
       "leftContent": "string?",
@@ -8861,7 +8908,13 @@
       "leftNextNodeId": "string?",
       "rightNextNodeId": "string?",
       "contentChanged": "boolean",
-      "routeChanged": "boolean"
+      "routeChanged": "boolean",
+      "toolSequenceDiff": "boolean?",
+      "errorCodeLeft": "string?",
+      "errorCodeRight": "string?"
+    },
+    "AiReplayNodeOutputOverride": {
+      "content": "string?"
     },
     "AiRuntimeInfo": {
       "enabled": "boolean",
@@ -9179,7 +9232,8 @@
       "budgetTokens": "union(integer|string)",
       "startedAt": "any",
       "finishedAt": "any",
-      "errorCode": "string?"
+      "errorCode": "string?",
+      "forkedFromCheckpointId": "any"
     },
     "AiWorkflowVariable": {
       "type": "string",
@@ -11219,6 +11273,12 @@
       "data": "oneOf($ref:AiReplayDiffReport|null)",
       "errorCode": "string?"
     },
+    "ROfAiReplayForkResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiReplayForkResult|null)",
+      "errorCode": "string?"
+    },
     "ROfAiRuntimeInfo": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -11583,6 +11643,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiChatCompactionItem>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiCheckpointSummaryVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiCheckpointSummaryVo>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiEvalRunView": {

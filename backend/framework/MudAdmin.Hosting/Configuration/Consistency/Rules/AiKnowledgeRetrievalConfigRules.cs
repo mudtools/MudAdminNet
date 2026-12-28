@@ -209,10 +209,14 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
                 "Ai:Rag:EnhanceMaxCharsPerChunk 必须在 200~100000 之间（单块送入增强提示词的字符上限）"));
         }
 
-        if (rag.GetValue("AgenticMaxRounds", ragDefaults.AgenticMaxRounds) is < 1 or > 10)
+        AddRangeError(issues, rag.GetSection("Agentic").Get<AiRagAgenticOptions>()?.GetValidationError());
+        AddRangeError(issues, rag.GetSection("Compile:Claims").Get<AiRagCompileClaimOptions>()?.GetValidationError());
+        AddRangeError(issues, rag.GetSection("Compile:GraphMerge").Get<AiRagCompileGraphMergeOptions>()?.GetValidationError());
+        AddRangeError(issues, rag.GetSection("Compile:Cache").Get<AiRagCompileCacheOptions>()?.GetValidationError());
+        if (rag.GetValue("Judge:KeepTopN", ragDefaults.Judge.KeepTopN) is < 0 or > 50)
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
-                "Ai:Rag:AgenticMaxRounds 必须在 1~10 之间（每轮都会额外消耗检索与模型调用预算）"));
+                "Ai:Rag:Judge:KeepTopN 必须在 0~50 之间（0 表示全判）"));
         }
         var claimThreshold = rag.GetValue("ClaimThreshold", ragDefaults.ClaimThreshold);
         if (!double.IsFinite(claimThreshold) || claimThreshold is < 0 or > 1)
@@ -268,5 +272,13 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
         }
 
         return issues;
+    }
+
+    private static void AddRangeError(List<ConfigIssue> issues, string? error)
+    {
+        if (error is not null)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, error));
+        }
     }
 }

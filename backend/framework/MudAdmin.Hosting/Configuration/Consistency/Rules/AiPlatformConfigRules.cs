@@ -47,6 +47,17 @@ internal sealed class AiPlatformConfigRules : IConfigConsistencyRule
                 "Ai:VectorStore:BuiltInMaxChunks 不能为负数（0 表示不限制）"));
         }
 
+        var modelError = context.GetSection("Ai:Model").Get<AiModelRuntimeOptions>()?.GetValidationError();
+        if (modelError is not null)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, modelError));
+        }
+        if (context.GetValue("Ai:Tools:MaxParallelReadOnly", 4) is < 1 or > 16)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Tools:MaxParallelReadOnly 必须在 1~16 之间"));
+        }
+
         return issues;
     }
 }
