@@ -145,6 +145,24 @@ const surface = computed(() =>
         </span>
 
         <span class="text-muted-foreground shrink-0">
+          {{ $t('pages.ai.knowledge.chunkingSourceLabel') }}
+        </span>
+        <span
+          class="truncate"
+          :title="
+            record.activePipelineName ||
+            record.chunkingEffectiveSource ||
+            $t('pages.ai.knowledge.pipelineEffectiveLibrary')
+          "
+        >
+          {{
+            record.activePipelineName ||
+            record.chunkingEffectiveSource ||
+            $t('pages.ai.knowledge.pipelineEffectiveLibrary')
+          }}
+        </span>
+
+        <span class="text-muted-foreground shrink-0">
           {{ $t('pages.ai.knowledge.documents') }}
         </span>
         <span class="flex flex-wrap items-center gap-1">

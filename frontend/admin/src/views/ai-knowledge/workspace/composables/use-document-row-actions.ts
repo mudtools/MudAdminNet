@@ -21,6 +21,7 @@ import { downloadFileFromBlob } from '@/utils/download';
 import {
   DeleteOutlined,
   DownloadOutlined,
+  ProfileOutlined,
   StopOutlined,
   SyncOutlined,
   ThunderboltOutlined,
@@ -36,6 +37,10 @@ export interface DocumentRowActionsDeps {
   canReprocess: () => boolean;
   knowledgeId: Ref<ID>;
   onChanged: () => void;
+  /** 打开人工切块边界录入（仅未绑定管线且库级预设为 manual 时可用） */
+  openManualBoundaries: (document: AiKnowledgeDocument) => void;
+  /** manual 人工边界入口是否可用；避免在非 manual 或已绑定管线时展示无效操作 */
+  manualBoundariesAvailable: Ref<boolean>;
   presenters: DocumentPresenters;
   refresh: () => void;
 }
@@ -51,6 +56,8 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
     canReprocess,
     knowledgeId,
     onChanged,
+    openManualBoundaries,
+    manualBoundariesAvailable,
     presenters,
     refresh,
   } = deps;
@@ -189,6 +196,13 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
         document.status === 'Failed' ||
         document.status === 'Cancelled')
     ) {
+      if (manualBoundariesAvailable.value) {
+        items.push({
+          icon: h(ProfileOutlined),
+          key: 'manualBoundaries',
+          label: t('pages.ai.knowledge.manualBoundaryAction'),
+        });
+      }
       items.push({
         icon: h(SyncOutlined),
         key: 'reprocess',
@@ -229,6 +243,10 @@ export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
     }
     if (key === 'reprocess') {
       confirmReprocess(document);
+      return;
+    }
+    if (key === 'manualBoundaries') {
+      openManualBoundaries(document);
       return;
     }
     if (key === 'cancel') {

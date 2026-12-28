@@ -13,11 +13,21 @@ import { useAccess } from '@/components/access';
 import { useTabs } from '@/hooks';
 import { ArrowLeftOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Alert, Button, Empty, Spin, TabPane, Tabs } from 'antdv-next';
+import {
+  Alert,
+  Button,
+  Empty,
+  Spin,
+  TabPane,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antdv-next';
 
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
 import CompilePanel from './compile-panel.vue';
 import DocumentsPanel from './documents-panel.vue';
+import PipelinePanel from './pipeline-panel.vue';
 import GrantsPanel from './grants-panel.vue';
 import ReferencesPanel from './references-panel.vue';
 import VerifyPanel from './verify-panel.vue';
@@ -45,7 +55,7 @@ const knowledge = ref<AiKnowledgeWorkspace | null>(null);
 const loading = ref(false);
 const loaded = ref(false);
 const activeTab = ref<
-  'compile' | 'documents' | 'grants' | 'references' | 'verify'
+  'compile' | 'documents' | 'grants' | 'pipeline' | 'references' | 'verify'
 >('documents');
 /** 摘要计数变化时自增，驱动文档面板刷新当前页 */
 const refreshing = ref(0);
@@ -271,6 +281,22 @@ onBeforeUnmount(() => {
                 })
               }}
             </span>
+            <Tooltip
+              v-if="knowledge.activePipelineName"
+              :title="knowledge.activePipelineHash"
+            >
+              <Tag color="green" class="shrink-0">
+                {{
+                  $t('pages.ai.knowledge.workspaceActivePipeline', {
+                    kind:
+                      knowledge.activePipelineKind === 'dsl'
+                        ? $t('pages.ai.knowledge.pipelineKindDsl')
+                        : $t('pages.ai.knowledge.pipelineKindTemplate'),
+                    name: knowledge.activePipelineName,
+                  })
+                }}
+              </Tag>
+            </Tooltip>
             <div class="ml-auto flex flex-wrap items-center gap-3 text-xs">
               <span class="text-emerald-600">
                 {{
@@ -361,6 +387,16 @@ onBeforeUnmount(() => {
               <TabPane key="compile" :tab="$t('pages.ai.knowledge.tabCompile')">
                 <CompilePanel
                   :knowledge-id="knowledgeId"
+                  :refresh-token="refreshing"
+                  @changed="handleChanged"
+                />
+              </TabPane>
+              <TabPane
+                key="pipeline"
+                :tab="$t('pages.ai.knowledge.tabPipeline')"
+              >
+                <PipelinePanel
+                  :knowledge="knowledge"
                   :refresh-token="refreshing"
                   @changed="handleChanged"
                 />

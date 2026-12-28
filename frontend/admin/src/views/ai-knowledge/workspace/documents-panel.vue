@@ -34,6 +34,7 @@ import { Button, message, Tooltip } from 'antdv-next';
 
 import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
 import KnowledgeOcrProofreadDrawer from '../components/knowledge-ocr-proofread-drawer.vue';
+import ManualBoundaryModal from './components/manual-boundary-modal.vue';
 import { canDownloadOriginal } from '../utils/helpers';
 import DocumentTablePanel from './components/document-table-panel.vue';
 import { DOCUMENTS_PANEL_KEY } from './composables/documents-panel-context';
@@ -65,6 +66,12 @@ const { t } = useI18n() as unknown as {
 const knowledgeId = computed(() => props.knowledgeId);
 const permissions = useDocumentPermissions(computed(() => props.knowledge));
 const presenters = createDocumentPresenters(t);
+/** manual 仅在不绑定管线且库级预设为 manual 时生效，避免展示无效入口 */
+const manualBoundariesAvailable = computed(
+  () =>
+    !props.knowledge.activePipelineVersionId &&
+    props.knowledge.chunkingPreset === 'manual',
+);
 
 /** 搜索表单与表格实例由壳持有，查询组合式函数只消费（避免反向依赖组件类型） */
 const searchFormRef = ref<DocumentSearchFormInstance>();
@@ -85,7 +92,9 @@ const rowActions = useDocumentRowActions({
   canRemoveDocument: () => permissions.canRemoveDocument.value,
   canReprocess: () => permissions.canReprocess.value,
   knowledgeId,
+  manualBoundariesAvailable,
   onChanged: handleChanged,
+  openManualBoundaries,
   presenters,
   refresh: query.refresh,
 });
@@ -175,6 +184,24 @@ const chunksFileName = ref('');
 // —— OCR 人工校对抽屉 ——
 
 const proofread = useProofreadEntry(handleChanged, query.refresh);
+
+// —— 人工切块边界（manual 预设）——
+
+const manualOpen = ref(false);
+const manualDocumentId = ref<ID | null>(null);
+const manualFileName = ref('');
+const manualBoundariesJson = ref<null | string>(null);
+
+function openManualBoundaries(document: {
+  fileName: string;
+  id: ID;
+  manualBoundariesJson?: null | string;
+}) {
+  manualDocumentId.value = document.id;
+  manualFileName.value = document.fileName;
+  manualBoundariesJson.value = document.manualBoundariesJson ?? null;
+  manualOpen.value = true;
+}
 /** 原文视图与下载能力位：与内容端点同口径，避免展示必然 403 的入口 */
 const chunksCanViewOriginal = ref(false);
 const chunksCanDownloadOriginal = ref(false);
@@ -229,6 +256,7 @@ provide(
     chunksFileName,
     chunksOpen,
     openChunks,
+    openManualBoundaries,
     openPicker,
     openProofread: proofread.openProofread,
     openUploadModal,
@@ -346,6 +374,16 @@ watch(
       v-model:open="pickerOpen"
       :knowledge-id="knowledgeId"
       @changed="handlePickerChanged"
+    />
+
+    <ManualBoundaryModal
+      v-if="manualDocumentId"
+      v-model:open="manualOpen"
+      :document-id="manualDocumentId"
+      :file-name="manualFileName"
+      :initial-boundaries-json="manualBoundariesJson"
+      :knowledge-id="knowledgeId"
+      @changed="handleChanged"
     />
 
     <DocumentUploadModal

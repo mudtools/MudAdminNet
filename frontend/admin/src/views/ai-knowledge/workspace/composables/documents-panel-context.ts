@@ -38,6 +38,12 @@ export interface DocumentsPanelContext {
     id: ID;
     status: AiKnowledgeDocument['status'];
   }) => void;
+  /** 人工切块边界录入（manual 预设） */
+  openManualBoundaries: (document: {
+    fileName: string;
+    id: ID;
+    manualBoundariesJson?: null | string;
+  }) => void;
   /** OCR 人工校对抽屉：低置信标签可带起始页直接定位 */
   openProofread: (
     document: { fileName: string; id: ID },

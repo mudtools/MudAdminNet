@@ -141,6 +141,9 @@ vi.mock('../verify-panel.vue', () => ({
 vi.mock('../grants-panel.vue', () => ({
   default: { name: 'GrantsPanel', setup: () => () => null },
 }));
+vi.mock('../pipeline-panel.vue', () => ({
+  default: { name: 'PipelinePanel', setup: () => () => null },
+}));
 vi.mock('../../components/knowledge-grants-modal.vue', () => ({
   default: { name: 'KnowledgeGrantsModal', setup: () => () => null },
 }));

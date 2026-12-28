@@ -9,6 +9,8 @@ import type {
   AiKnowledge,
   AiKnowledgeBatchResult,
   AiKnowledgeChunk,
+  AiKnowledgeChunkPipeline,
+  AiKnowledgeChunkPipelinePayload,
   AiKnowledgeCompileEnqueueResult,
   AiKnowledgeCompileHealthVo,
   AiKnowledgeCompileSettingsUpdatePayload,
@@ -22,7 +24,9 @@ import type {
   AiKnowledgeOpsDocument,
   AiKnowledgeOpsStatus,
   AiKnowledgeOpsSummary,
+  AiKnowledgeManualBoundariesPayload,
   AiKnowledgePayload,
+  AiKnowledgePipelineBindingPayload,
   AiKnowledgePreviewPayload,
   AiKnowledgePreviewResult,
   AiKnowledgePreviewTarget,
@@ -566,5 +570,51 @@ export function aiKnowledgeProofreadPageImage(
   return runtime.http.get<Blob>(
     `${Api.root}/${id}/documents/${documentId}/proofread/pages/${page ?? 1}/image`,
     { isTransformResponse: false, responseType: 'blob' },
+  );
+}
+
+// —— 切块管线（FR-KB-03）——
+
+/** 库内切块管线版本列表：仅管理位可见，供绑定选择器与版本历史 */
+export function aiKnowledgePipelines(id: ID) {
+  return runtime.http.get<AiKnowledgeChunkPipeline[]>(
+    `${Api.root}/${id}/pipelines`,
+  );
+}
+
+/** 新建切块管线版本；template/dsl 载荷互斥由服务端静态校验 */
+export function aiKnowledgeCreatePipeline(
+  id: ID,
+  payload: AiKnowledgeChunkPipelinePayload,
+) {
+  return runtime.http.postWithMsg<AiKnowledgeChunkPipeline>(
+    `${Api.root}/${id}/pipelines`,
+    payload,
+  );
+}
+
+/** 绑定/解绑库级生效管线；pipelineVersionId 为空表示解绑并回到库级字段 */
+export function aiKnowledgeBindPipeline(
+  id: ID,
+  payload: AiKnowledgePipelineBindingPayload,
+) {
+  return runtime.http.putWithMsg<boolean>(
+    `${Api.root}/${id}/pipeline-binding`,
+    payload,
+  );
+}
+
+/**
+ * 提交人工切块边界（manual 预设）：结构在提交期预检，坐标越界/重叠在索引期复验。
+ * boundariesJson 传空串表示清除人工边界并回到自动策略。
+ */
+export function aiKnowledgeReplaceManualBoundaries(
+  id: ID,
+  documentId: ID,
+  payload: AiKnowledgeManualBoundariesPayload,
+) {
+  return runtime.http.putWithMsg<boolean>(
+    `${Api.root}/${id}/documents/${documentId}/manual-boundaries`,
+    payload,
   );
 }

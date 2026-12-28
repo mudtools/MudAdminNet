@@ -15,6 +15,7 @@ export const CHUNKING_PRESET_ITEMS = [
   },
   { labelKey: 'pages.ai.knowledge.presetOne', value: 'one' },
   { labelKey: 'pages.ai.knowledge.presetQa', value: 'qa' },
+  { labelKey: 'pages.ai.knowledge.presetManual', value: 'manual' },
 ] as const;
 
 /** 自动生成问题三态：null 表示沿用全局开关 */

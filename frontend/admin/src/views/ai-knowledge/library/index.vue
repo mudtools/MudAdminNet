@@ -338,6 +338,22 @@ async function handleRemove(record: AiKnowledge) {
               >
                 {{ row.description }}
               </div>
+              <div
+                v-if="row.activePipelineName || row.chunkingEffectiveSource"
+                class="max-w-[360px] truncate text-xs text-emerald-600"
+                :title="
+                  row.activePipelineName || row.chunkingEffectiveSource || ''
+                "
+              >
+                {{
+                  $t('pages.ai.knowledge.chunkingSourcePrefix', {
+                    source:
+                      row.activePipelineName ||
+                      row.chunkingEffectiveSource ||
+                      '',
+                  })
+                }}
+              </div>
             </template>
             <template #owner="{ row }">
               <div>{{ row.ownerName || '—' }}</div>

@@ -1,0 +1,317 @@
+<script setup lang="ts">
+import type {
+  AiKnowledgeChunkPipeline,
+  AiKnowledgeWorkspace,
+} from '@/api/ai/knowledge/model';
+
+import { computed, h, ref, watch } from 'vue';
+
+import { aiKnowledgeBindPipeline, aiKnowledgePipelines } from '@/api/ai/knowledge';
+import { useAccess } from '@/components/access';
+import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
+import {
+  Alert,
+  Button,
+  Empty,
+  Modal,
+  Spin,
+  Table,
+  Tag,
+  Tooltip,
+  message,
+} from 'antdv-next';
+
+import ChunkPipelineModal from './components/chunk-pipeline-modal.vue';
+import { describePipeline, shortPipelineHash } from './utils/pipeline-utils';
+
+const props = defineProps<{
+  knowledge: AiKnowledgeWorkspace;
+  /** 摘要计数变化时自增，驱动面板跟随轮询刷新 */
+  refreshToken: number;
+}>();
+
+const emit = defineEmits<{ changed: [] }>();
+
+const { t } = useI18n() as unknown as {
+  t: (key: string, params?: Record<string, unknown>) => string;
+};
+const { hasAccessByCodes } = useAccess();
+const canManage = computed(() =>
+  hasAccessByCodes(['ai:knowledge:edit']) && props.knowledge.canManage,
+);
+
+const rows = ref<AiKnowledgeChunkPipeline[]>([]);
+const loading = ref(false);
+const error = ref('');
+const createOpen = ref(false);
+const busyId = ref<null | string>(null);
+
+const activeId = computed(() =>
+  props.knowledge.activePipelineVersionId == null
+    ? null
+    : String(props.knowledge.activePipelineVersionId),
+);
+
+const activeRow = computed(() =>
+  rows.value.find((row) => String(row.id) === activeId.value) ?? null,
+);
+
+const effectiveText = computed(() => {
+  if (!activeId.value || !props.knowledge.activePipelineName) {
+    return t('pages.ai.knowledge.pipelineEffectiveLibrary');
+  }
+  const version = activeRow.value?.pipelineVersion;
+  return t('pages.ai.knowledge.pipelineEffectivePipeline', {
+    hash: shortPipelineHash(props.knowledge.activePipelineHash ?? null),
+    kind: pipelineKindLabel(props.knowledge.activePipelineKind ?? null),
+    name: props.knowledge.activePipelineName,
+    version: version ?? '-',
+  });
+});
+
+const columns = computed(() => [
+  {
+    dataIndex: 'name',
+    ellipsis: true,
+    title: t('pages.ai.knowledge.pipelineColumnTitle'),
+    width: 200,
+  },
+  {
+    dataIndex: 'kind',
+    title: t('pages.ai.knowledge.pipelineColumnKind'),
+    width: 90,
+    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
+      h(Tag, { color: record.kind === 'dsl' ? 'purple' : 'blue' }, () =>
+        pipelineKindLabel(record.kind),
+      ),
+  },
+  {
+    dataIndex: 'pipelineVersion',
+    title: t('pages.ai.knowledge.pipelineColumnVersion'),
+    width: 90,
+    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
+      `v${record.pipelineVersion}`,
+  },
+  {
+    key: 'description',
+    title: t('pages.ai.knowledge.pipelineColumnDescription'),
+    ellipsis: true,
+    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
+      h(
+        Tooltip,
+        { title: describePipeline(record) },
+        () => describePipeline(record),
+      ),
+  },
+  {
+    key: 'hash',
+    title: t('pages.ai.knowledge.pipelineColumnHash'),
+    width: 150,
+    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
+      h(
+        Tooltip,
+        { title: record.pipelineHash },
+        () => shortPipelineHash(record.pipelineHash),
+      ),
+  },
+  {
+    key: 'action',
+    title: t('pages.common.action'),
+    width: 130,
+    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) => {
+      if (!canManage.value) {
+        return null;
+      }
+      const isActive = String(record.id) === activeId.value;
+      return h(
+        Button,
+        {
+          loading: busyId.value === String(record.id),
+          size: 'small',
+          type: isActive ? 'default' : 'link',
+          onClick: () => handleAction(record),
+        },
+        () => (isActive ? t('pages.ai.knowledge.pipelineUnbind') : t('pages.ai.knowledge.pipelineBind')),
+      );
+    },
+  },
+]);
+
+function pipelineKindLabel(kind: null | string): string {
+  return kind === 'dsl'
+    ? t('pages.ai.knowledge.pipelineKindDsl')
+    : t('pages.ai.knowledge.pipelineKindTemplate');
+}
+
+async function load(silent = false) {
+  if (!silent) {
+    loading.value = true;
+  }
+  error.value = '';
+  try {
+    rows.value = await aiKnowledgePipelines(props.knowledge.id);
+  } catch (caught) {
+    error.value =
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.pipelineLoadFailed');
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(
+  () => [props.knowledge.id, props.refreshToken],
+  () => void load(true),
+  { immediate: true },
+);
+
+async function bind(row: AiKnowledgeChunkPipeline) {
+  busyId.value = String(row.id);
+  try {
+    await aiKnowledgeBindPipeline(props.knowledge.id, {
+      pipelineVersionId: row.id,
+      version: props.knowledge.version ?? 1,
+    });
+    message.success(t('pages.ai.knowledge.pipelineBound'));
+    emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.pipelineBindFailed'),
+    );
+  } finally {
+    busyId.value = null;
+  }
+}
+
+async function unbind() {
+  busyId.value = activeId.value;
+  try {
+    await aiKnowledgeBindPipeline(props.knowledge.id, {
+      pipelineVersionId: null,
+      version: props.knowledge.version ?? 1,
+    });
+    message.success(t('pages.ai.knowledge.pipelineUnbound'));
+    emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.pipelineBindFailed'),
+    );
+  } finally {
+    busyId.value = null;
+  }
+}
+
+function confirmBind(row: AiKnowledgeChunkPipeline) {
+  Modal.confirm({
+    content: t('pages.ai.knowledge.pipelineBindConfirm', {
+      count: props.knowledge.documentCount,
+      name: row.name,
+    }),
+    okText: t('pages.common.confirm'),
+    title: t('pages.ai.knowledge.pipelineBindTitle'),
+    onOk: () => bind(row),
+  });
+}
+
+function confirmUnbind() {
+  Modal.confirm({
+    content: t('pages.ai.knowledge.pipelineUnbindConfirm', {
+      count: props.knowledge.documentCount,
+      name: props.knowledge.activePipelineName ?? '',
+    }),
+    okText: t('pages.common.confirm'),
+    title: t('pages.ai.knowledge.pipelineUnbindTitle'),
+    onOk: () => unbind(),
+  });
+}
+
+/** 触发绑定/解绑统一入口：模板按钮按当前态分发 */
+function handleAction(row: AiKnowledgeChunkPipeline) {
+  if (String(row.id) === activeId.value) {
+    confirmUnbind();
+    return;
+  }
+  confirmBind(row);
+}
+</script>
+
+<template>
+  <Spin :spinning="loading">
+    <div class="flex h-full min-h-0 flex-col gap-3">
+      <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
+        <div class="min-w-0">
+          <div class="text-sm font-medium">
+            {{ $t('pages.ai.knowledge.pipelinePanelTitle') }}
+          </div>
+          <div class="text-muted-foreground mt-0.5 text-xs">
+            {{ $t('pages.ai.knowledge.pipelinePanelHint') }}
+          </div>
+        </div>
+        <div class="ml-auto flex items-center gap-2">
+          <Tag v-if="activeId" color="green">
+            {{ effectiveText }}
+          </Tag>
+          <Tag v-else>{{ effectiveText }}</Tag>
+          <Button
+            :icon="h(ReloadOutlined)"
+            size="small"
+            @click="() => void load()"
+          >
+            {{ $t('pages.ai.knowledge.pipelineReload') }}
+          </Button>
+          <Button
+            v-if="canManage"
+            :icon="h(PlusOutlined)"
+            size="small"
+            type="primary"
+            @click="createOpen = true"
+          >
+            {{ $t('pages.ai.knowledge.pipelineCreateAction') }}
+          </Button>
+        </div>
+      </div>
+
+      <Alert
+        v-if="error"
+        :message="error"
+        show-icon
+        type="error"
+      />
+      <Alert
+        v-else-if="activeId"
+        :message="$t('pages.ai.knowledge.pipelineActiveAlert')"
+        show-icon
+        type="info"
+      />
+
+      <div
+        v-if="rows.length === 0 && !error"
+        class="flex flex-1 items-center justify-center"
+      >
+        <Empty :description="$t('pages.ai.knowledge.pipelineEmpty')" />
+      </div>
+      <Table
+        v-else-if="rows.length > 0"
+        :columns="columns"
+        :data-source="rows"
+        :pagination="false"
+        :row-key="(row: AiKnowledgeChunkPipeline) => row.id"
+        :scroll="{ y: 'max-content' }"
+        class="min-h-0 flex-1"
+        size="small"
+      />
+
+      <ChunkPipelineModal
+        v-model:open="createOpen"
+        :knowledge-id="knowledge.id"
+        @created="emit('changed')"
+      />
+    </div>
+  </Spin>
+</template>

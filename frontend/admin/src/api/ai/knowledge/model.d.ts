@@ -63,6 +63,55 @@ export interface AiAgentVersionReference {
   status: string;
 }
 
+export type AiKnowledgeChunkPipelineKind = 'dsl' | 'template';
+
+/** 库内切块管线版本：template=既有预设固化，dsl=闭集白名单算子序列 */
+export interface AiKnowledgeChunkPipeline {
+  id: AiChatId;
+  knowledgeId: AiChatId;
+  name: string;
+  kind: AiKnowledgeChunkPipelineKind | string;
+  /** 库内递增版本号，绑定后参与 digest */
+  pipelineVersion: number;
+  /** 规范化快照/DSL 的 SHA-256（小写十六进制） */
+  pipelineHash: string;
+  enabled: boolean;
+  /** kind=template 时的策略快照 JSON */
+  templateSnapshotJson?: null | string;
+  /** kind=dsl 时的 DSL JSON 原文 */
+  dslJson?: null | string;
+  createTime?: null | string;
+  updateTime?: null | string;
+}
+
+/**
+ * 新建切块管线入参：template 与 dsl 载荷互斥。
+ * template 只提交模板字段（manual/dsl 不能固化为模板）；dsl 只提交 dslJson。
+ */
+export interface AiKnowledgeChunkPipelinePayload {
+  name: string;
+  kind: AiKnowledgeChunkPipelineKind | string;
+  chunkingPreset?: null | string;
+  chunkTargetChars?: null | number;
+  chunkOverlapChars?: null | number;
+  chunkOverlapPercent?: null | number;
+  parentChild?: boolean | null;
+  tableRowsPerChunk?: null | number;
+  dslJson?: null | string;
+}
+
+/** 库级管线绑定/解绑：pipelineVersionId 为空表示解绑 */
+export interface AiKnowledgePipelineBindingPayload {
+  /** 库行乐观并发版本 */
+  version: number;
+  pipelineVersionId?: null | AiChatId;
+}
+
+/** 人工切块边界提交：空串/null 表示清除人工边界 */
+export interface AiKnowledgeManualBoundariesPayload {
+  boundariesJson?: null | string;
+}
+
 export interface AiKnowledge {
   id: AiChatId;
   /** 业务编码（系统内置 AIKB 规则生成，只读） */
@@ -99,8 +148,21 @@ export interface AiKnowledge {
   chunkOverlapChars?: null | number;
   /** 库级文档元数据 schema（JSON 字段数组串）；留空表示未声明、不抽取元数据 */
   metadataSchemaJson?: null | string;
-  /** 库级分块预设（paper/laws/table/presentation/one/qa）；留空沿用全局策略 */
+  /** 库级分块预设（paper/laws/table/presentation/one/qa/manual）；留空沿用全局策略 */
   chunkingPreset?: null | string;
+  /**
+   * 切块策略实际生效来源描述；管线绑定时后端以 activePipeline* 为准。
+   * dsl 是管线种类而非库级预设，需通过工作台「切块管线」创建并绑定。
+   */
+  chunkingEffectiveSource?: string;
+  /** 生效切块管线版本主键；未绑定为 null */
+  activePipelineVersionId?: AiChatId | null;
+  /** 生效管线名称；未绑定为空 */
+  activePipelineName?: null | string;
+  /** 生效管线种类（template/dsl）；未绑定为空 */
+  activePipelineKind?: string;
+  /** 生效管线快照哈希；未绑定为空 */
+  activePipelineHash?: string;
   /** 库级重叠百分比（0-50）；留空沿用固定重叠字符数 */
   chunkOverlapPercent?: null | number;
   /** 库级自动生成问题开关；留空沿用全局开关 */
@@ -138,7 +200,7 @@ export interface AiKnowledgePayload {
   chunkOverlapChars?: null | number;
   /** 元数据 schema（JSON 字段数组串）；留空清除（不再抽取元数据） */
   metadataSchemaJson?: null | string;
-  /** 分块预设（paper/laws/table/presentation/one/qa）；留空沿用全局策略 */
+  /** 分块预设（paper/laws/table/presentation/one/qa/manual）；dsl 请改用切块管线 */
   chunkingPreset?: null | string;
   /** 重叠百分比（0-50）；留空沿用固定重叠字符数 */
   chunkOverlapPercent?: null | number;
@@ -204,6 +266,18 @@ export interface AiKnowledgeDocument {
   ocrFailureKind?: null | string;
   /** 解析档位：Basic 基础 / Enhanced 增强 */
   ocrMode?: AiKnowledgeOcrMode;
+  /** 实际生效的外部解析档：local/mineru/docling（回落本地时为 local） */
+  parseProfile?: string;
+  /** 用户请求的外部解析档；与 parseProfile 不一致即发生降级 */
+  requestedParseProfile?: string;
+  /** 索引期降级原因汇总（分号分隔），无则缺省 */
+  degradedReasons?: null | string;
+  /** 最近一次索引租约标识，用于关联执行端日志 */
+  lastRunId?: null | string;
+  /** 已提交的人工切块边界 JSON；未提交为 null（manual 预设下需先提交） */
+  manualBoundariesJson?: null | string;
+  /** 邮件/Epub 附件是否参与索引 */
+  attachIndexEnabled?: boolean;
   /** 文档级元数据（JSON 对象）；`null` 表示未抽取 */
   metaFieldsJson?: null | string;
   /** 索引阶段：0 空闲 / 1 解析 / 2 分段 / 3 向量化 / 4 同步 / 5 完成 / -1 失败 */
@@ -255,6 +329,16 @@ export interface AiKnowledgeWorkspace {
   metadataSchemaJson?: null | string;
   /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
   queryExpansionEnabled?: boolean;
+  /** 库级分块预设（paper/laws/table/presentation/one/qa/manual）；未绑定管线时参与切块 */
+  chunkingPreset?: null | string;
+  /** 生效切块管线版本主键；未绑定为 null */
+  activePipelineVersionId?: AiChatId | null;
+  /** 生效管线名称；未绑定为空 */
+  activePipelineName?: null | string;
+  /** 生效管线种类（template/dsl）；未绑定为空 */
+  activePipelineKind?: string;
+  /** 生效管线快照哈希；未绑定为空 */
+  activePipelineHash?: string;
   documentCount: number;
   readyDocumentCount: number;
   failedDocumentCount: number;
@@ -308,6 +392,10 @@ export interface AiKnowledgeChunk {
   semanticSource?: null | string;
   /** 区域视觉描述（机器生成）：仅供展示，不得当作原文引用 */
   semanticDescription?: null | string;
+  /** 切块来源：auto / manual / dsl */
+  sourceKind?: string;
+  /** 产出本代分块的切块管线版本；库级切分为 null */
+  pipelineVersionId?: AiChatId | null;
 }
 
 /** 跨库文档队列行（只读运维台）：一行 = 一个文档，带所属库与当前用户能力位 */

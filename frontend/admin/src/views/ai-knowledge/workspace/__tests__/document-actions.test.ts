@@ -45,6 +45,7 @@ vi.mock('@antdv-next/icons', () => {
   return {
     DeleteOutlined: icon,
     DownloadOutlined: icon,
+    ProfileOutlined: icon,
     StopOutlined: icon,
     SyncOutlined: icon,
     ThunderboltOutlined: icon,
@@ -92,7 +93,9 @@ describe('文档行操作', () => {
       canRemoveDocument: () => true,
       canReprocess: () => true,
       knowledgeId: ref('77'),
+      manualBoundariesAvailable: ref(true),
       onChanged: vi.fn(),
+      openManualBoundaries: vi.fn(),
       presenters: presenters(),
       refresh: vi.fn(),
       ...overrides,
@@ -111,6 +114,7 @@ describe('文档行操作', () => {
     const { rowActionItems } = actions();
     expect(rowActionItems(row()).map((item) => item?.key)).toEqual([
       'download',
+      'manualBoundaries',
       'reprocess',
       'basicReprocess',
       'enhancedReprocess',
@@ -120,6 +124,15 @@ describe('文档行操作', () => {
     expect(
       rowActionItems(row({ status: 'Pending' })).map((item) => item?.key),
     ).toEqual(['cancel', 'remove']);
+  });
+
+  it('非 manual 生效态不出现人工边界入口', () => {
+    const { rowActionItems } = actions({
+      manualBoundariesAvailable: ref(false),
+    });
+    expect(rowActionItems(row()).map((item) => item?.key)).not.toContain(
+      'manualBoundaries',
+    );
   });
 
   it('更多里的重新索引先确认再调用并按档位提示', async () => {
