@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Caching;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
@@ -18,7 +19,7 @@ public sealed class AiModelInvalidationServiceTests
     public void 模型失效宿主服务与重连处理器应共用同一实例()
     {
         var bus = Substitute.For<IPubSubBus>();
-        var registry = new AiModelRegistry(Substitute.For<IServiceScopeFactory>(),
+        var registry = new AiModelRegistry(Substitute.For<IScopedPortResolver>(),
             Substitute.For<IAiChatClientProvider>(), bus, NullLogger<AiModelRegistry>.Instance);
         var services = new ServiceCollection();
         services.AddLogging();
@@ -40,7 +41,7 @@ public sealed class AiModelInvalidationServiceTests
     public async Task 首次安装未配置缓存时重连处理器仍应补订阅()
     {
         var bus = Substitute.For<IPubSubBus>();
-        var registry = new AiModelRegistry(Substitute.For<IServiceScopeFactory>(),
+        var registry = new AiModelRegistry(Substitute.For<IScopedPortResolver>(),
             Substitute.For<IAiChatClientProvider>(), bus, NullLogger<AiModelRegistry>.Instance);
         var service = new AiModelInvalidationService(registry, bus,
             Options.Create(new RedisOptions()), NullLogger<AiModelInvalidationService>.Instance);

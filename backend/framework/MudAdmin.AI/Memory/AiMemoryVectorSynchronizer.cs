@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using MudAdmin.AI.Runtime;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -15,7 +16,7 @@ namespace MudAdmin.AI.Memory;
 /// </para>
 /// </summary>
 public sealed partial class AiMemoryVectorSynchronizer(
-    IServiceScopeFactory scopeFactory,
+    IScopedPortResolver scopedPorts,
     IOptionsMonitor<AiOptions> options,
     ILogger<AiMemoryVectorSynchronizer> logger) : IAiMemoryVectorSync, IDisposable
 {
@@ -83,40 +84,39 @@ public sealed partial class AiMemoryVectorSynchronizer(
         }
     }
 
-    private async Task ExecuteAsync(AiMemoryVectorJob job)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var backend = scope.ServiceProvider.GetService<IAiMemoryVectorStore>();
-        if (backend is null)
+    private Task ExecuteAsync(AiMemoryVectorJob job)
+        => scopedPorts.ResolveOptionalAsync<IAiMemoryVectorStore>(async (backend, ct) =>
         {
-            // 宿主未装配外部向量后端（模块缺席）：保持纯关系库召回，不打日志轰炸。
-            return;
-        }
+            if (backend is null)
+            {
+                // 宿主未装配外部向量后端（模块缺席）：保持纯关系库召回，不打日志轰炸。
+                return;
+            }
 
-        var collection = AiMemoryVectorKeys.CollectionName(options.CurrentValue.VectorStore.CollectionPrefix);
-        if (job.Kind == AiMemoryVectorJobKind.Delete)
-        {
-            await backend.DeleteAsync([AiMemoryVectorKeys.PointId(job.MemoryId)]);
-            return;
-        }
+            var collection = AiMemoryVectorKeys.CollectionName(options.CurrentValue.VectorStore.CollectionPrefix);
+            if (job.Kind == AiMemoryVectorJobKind.Delete)
+            {
+                await backend.DeleteAsync([AiMemoryVectorKeys.PointId(job.MemoryId)], ct);
+                return;
+            }
 
-        var vector = ParseVector(job.EmbeddingJson);
-        if (vector is null)
-        {
-            // 无可用 Embedding：清理可能残留的旧点，避免召回阶段命中已失效向量。
-            await backend.DeleteAsync([AiMemoryVectorKeys.PointId(job.MemoryId)]);
-            return;
-        }
+            var vector = ParseVector(job.EmbeddingJson);
+            if (vector is null)
+            {
+                // 无可用 Embedding：清理可能残留的旧点，避免召回阶段命中已失效向量。
+                await backend.DeleteAsync([AiMemoryVectorKeys.PointId(job.MemoryId)], ct);
+                return;
+            }
 
-        // 后端实现均按"存在即跳过"语义幂等声明（Qdrant GET→PUT、PgVector CREATE IF NOT EXISTS），
-        // 重复声明成本可忽略；维度与模型绑定，切换维度时会由后端拒绝并记一条告警。
-        await backend.EnsureCollectionAsync(vector.Length);
-        await backend.UpsertAsync(
-        [
-            new AiMemoryVectorRecord(AiMemoryVectorKeys.PointId(job.MemoryId), job.MemoryId, job.UserId,
-                job.AgentId, vector)
-        ]);
-    }
+            // 后端实现均按"存在即跳过"语义幂等声明（Qdrant GET→PUT、PgVector CREATE IF NOT EXISTS），
+            // 重复声明成本可忽略；维度与模型绑定，切换维度时会由后端拒绝并记一条告警。
+            await backend.EnsureCollectionAsync(vector.Length, ct);
+            await backend.UpsertAsync(
+            [
+                new AiMemoryVectorRecord(AiMemoryVectorKeys.PointId(job.MemoryId), job.MemoryId, job.UserId,
+                    job.AgentId, vector)
+            ], ct);
+        });
 
     private static float[]? ParseVector(string? embeddingJson)
     {

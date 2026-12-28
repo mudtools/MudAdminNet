@@ -25,7 +25,7 @@ public interface IMcpClientToolSource
 }
 
 public sealed partial class McpClientToolSource(
-    IServiceScopeFactory scopeFactory,
+    IScopedPortResolver scopedPorts,
     IOutboundHttpClient outboundHttp,
     ILoggerFactory loggerFactory,
     IOptionsMonitor<AiOptions> options) : IMcpClientToolSource, IAsyncDisposable
@@ -51,8 +51,11 @@ public sealed partial class McpClientToolSource(
         await _gate.WaitAsync(ct);
         try
         {
-            // 单例缓存刷新时读取 Scoped 服务目录，唯一容器边界收敛在 Runtime/AiMcpDirectoryLookup
-            var servers = (await AiMcpDirectoryLookup.ListEnabledAsync(scopeFactory, ct)).ToList();
+            // 单例缓存刷新时按次解析 Scoped 服务目录，容器边界统一收口到 IScopedPortResolver
+            var servers = (await scopedPorts
+                .ResolveAsync<IAiMcpServerDirectory, IReadOnlyList<AiMcpServerConnection>>(
+                    (directory, innerCt) => directory.ListEnabledAsync(innerCt), ct)
+                .ConfigureAwait(false)).ToList();
 
             var activeKeys = servers.Select(CacheKey).ToHashSet(StringComparer.Ordinal);
             await RemoveStaleClientsAsync(activeKeys);

@@ -107,7 +107,7 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiAgentMemoryRetriever, AiAgentMemoryRetriever>();
         services.AddScoped<AiMemoryToolService>();
         // 记忆向量双通道（Ai:Memory:VectorEnabled）：写库后异步同步外部集合，未装配 IAiMemoryVectorStore 时静默跳过。
-        // Scoped 占位改为 Singleton 实现：同步器经 IServiceScopeFactory 取作用域服务，加构造期作用域依赖会运行期才失败
+        // Scoped 占位改为 Singleton 实现：同步器经 IScopedPortResolver 按次取作用域服务，避免运行期才暴露作用域依赖
         services.Replace(ServiceDescriptor.Singleton<IAiMemoryVectorSync, AiMemoryVectorSynchronizer>());
         // 上下文用量：复用会话裁剪口径与 tokenizer
         services.RemoveAll<IAiContextUsageProvider>();
@@ -217,6 +217,8 @@ public static class AiServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddMudAdminAiEmbedding(this IServiceCollection services, IConfiguration configuration)
     {
+        // 作用域端口解析：模型清单/额度解析等单例按次取 Scoped 端口，仅装配嵌入的执行端也经此入口
+        services.AddSingleton<IScopedPortResolver, ServiceScopePortResolver>();
         services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
         // 模型级客户端工厂：索引期分块增强与 Embedding 共用，执行端也必须可解析
         services.AddSingleton<IAiChatClientProvider, OpenAiChatClientProvider>();

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.AI.Runtime;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
 
@@ -17,7 +18,7 @@ namespace MudAdmin.AI;
 /// </para>
 /// </summary>
 public sealed partial class AiQuotaResolver(
-    IServiceScopeFactory scopeFactory,
+    IScopedPortResolver scopedPorts,
     IAiModelRegistry modelRegistry,
     IPubSubBus bus,
     ILogger<AiQuotaResolver> logger) : IAiQuotaResolver, IDisposable
@@ -297,9 +298,8 @@ public sealed partial class AiQuotaResolver(
         try
         {
             // 解析器是单例快照，目录端口是 Scoped：与额度快照同在一个作用域内解析，避免 singleton 捕获 scoped
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var directory = scope.ServiceProvider.GetRequiredService<ISystemDirectory>();
-            return await directory.GetDeptChainAsync(deptId, ct);
+            return await scopedPorts.ResolveAsync<ISystemDirectory, IReadOnlyList<long>>(
+                (directory, innerCt) => directory.GetDeptChainAsync(deptId, innerCt), ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -350,12 +350,9 @@ public sealed partial class AiQuotaResolver(
 
     private bool IsFresh() => DateTimeOffset.UtcNow - _loadedAt < CacheTtl;
 
-    private async Task<IReadOnlyList<AiQuotaEntry>> LoadAsync(CancellationToken ct)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var store = scope.ServiceProvider.GetRequiredService<IAiQuotaStore>();
-        return await store.ListAllAsync(ct);
-    }
+    private Task<IReadOnlyList<AiQuotaEntry>> LoadAsync(CancellationToken ct)
+        => scopedPorts.ResolveAsync<IAiQuotaStore, IReadOnlyList<AiQuotaEntry>>(
+            (store, innerCt) => store.ListAllAsync(innerCt), ct);
 
     private async Task BroadcastAsync()
     {

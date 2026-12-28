@@ -226,10 +226,12 @@ public sealed class AiChatArchitectureTests
     }
 
     [Fact]
-    public void G_AI_2_Chat与Tools生产代码不得服务定位()
+    public void G_AI_2_AI生产代码不得服务定位()
     {
-        var files = SourceFiles(Path.Combine(AiRoot(), "Chat"))
-            .Concat(SourceFiles(Path.Combine(AiRoot(), "Tools")))
+        // 唯一允许的容器边界：组合根注册与按次作用域解析器；其余位置必须注入依赖
+        var files = SourceFiles(AiRoot())
+            .Where(file => !IsNamed(file, "AiServiceCollectionExtensions.cs"))
+            .Where(file => !IsNamed(file, "IScopedPortResolver.cs"))
             .ToList();
         Assert.NotEmpty(files);
 
@@ -244,7 +246,7 @@ public sealed class AiChatArchitectureTests
             .ToList();
 
         Assert.True(offenders.Count == 0,
-            "Chat/Tools 生产代码必须注入依赖，不得退回服务定位：\n  " +
+            "AI 生产代码必须注入依赖，禁止自行开作用域或直取容器：\n  " +
             string.Join("\n  ", offenders));
     }
 
