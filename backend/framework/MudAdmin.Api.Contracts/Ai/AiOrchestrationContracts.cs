@@ -23,6 +23,20 @@ public static class AiOrchestrationModes
         => string.IsNullOrWhiteSpace(mode) ? Config : mode.Trim();
 }
 
+/// <summary>Agent 节点普通工具范围口径；MCP 服务与子智能体独立声明并集挂载，不受此开关影响。</summary>
+public static class AiNodeToolModes
+{
+    /// <summary>仅挂载 toolNames 指定的普通工具（缺省值，避免未声明时扩权为全量）。</summary>
+    public const string Whitelist = "whitelist";
+
+    /// <summary>挂载当前用户可见的全部普通工具（写工具仍受 allowWriteTools 过滤）。</summary>
+    public const string All = "all";
+
+    /// <summary>归一外部取值：非 all 一律按 whitelist。</summary>
+    public static string Normalize(string? mode)
+        => string.Equals(mode, All, StringComparison.Ordinal) ? All : Whitelist;
+}
+
 /// <summary>组件节点类型稳定码；新增类型必须同步后端 <c>IAiNodeComponentRegistry</c> 与前端调色板（经描述符下发）。</summary>
 public static class AiNodeTypes
 {

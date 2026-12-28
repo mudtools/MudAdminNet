@@ -28,7 +28,7 @@ public sealed class RetrievalNodeHandler : IAiNodeHandler
     public async Task<AiNodeExecutionData> ExecuteAsync(AiNodeExecutionContext context, CancellationToken ct = default)
     {
         var node = context.Node;
-        var knowledgeIds = AiNodeParams.IntArrayParam(node, "knowledgeIds")
+        var knowledgeIds = AiNodeParams.LongArrayParam(node, "knowledgeIds")
             ?? throw new AiWorkflowExecutionException(AiOrchestrationRunCodes.NodeFailed,
                 "Retrieval 节点缺少 knowledgeIds");
         if (knowledgeIds.Count == 0)

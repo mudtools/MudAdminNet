@@ -1,12 +1,12 @@
 <script lang="ts" setup>
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { Alert, FormItem, Input, Select } from 'antdv-next';
 
-import AgentWorkflowParams from '../../components/agent-draft/AgentWorkflowParams.vue';
+import WorkflowParamForm from './params/workflow-param-form.vue';
 import { nodeAccentColor, nodeTypeIcon } from './workflow-node-style';
 
 defineOptions({ name: 'OrchestrationNodeInspector' });
@@ -56,6 +56,20 @@ const relatedEdges = computed(() => {
       text: `${edge.from} → ${edge.to} (${edge.kind})`,
     }));
 });
+
+const paramFormRef = ref<InstanceType<typeof WorkflowParamForm>>();
+const graphNodes = computed(() => props.editor.workflow.value?.nodes ?? []);
+const graphEdges = computed(() => props.editor.workflow.value?.edges ?? []);
+const graphVariables = computed(
+  () => props.editor.workflow.value?.variables ?? null,
+);
+
+function focusIssueParam(field: string) {
+  const matched = /^params\.([^.\[]+)/.exec(field ?? '');
+  if (matched?.[1]) {
+    void paramFormRef.value?.focusParam(matched[1]);
+  }
+}
 </script>
 
 <template>
@@ -94,8 +108,15 @@ const relatedEdges = computed(() => {
       <template #description>
         <ul class="space-y-1 pl-0 text-xs">
           <li v-for="(issue, i) in nodeIssues" :key="i">
-            <code class="font-mono">{{ issue.field || '-' }}</code>
-            · {{ issue.message }}
+            <button
+              type="button"
+              class="hover:text-primary w-full rounded text-left"
+              :title="issue.field"
+              @click="focusIssueParam(issue.field)"
+            >
+              <code class="font-mono">{{ issue.field || '-' }}</code>
+              · {{ issue.message }}
+            </button>
           </li>
         </ul>
       </template>
@@ -155,9 +176,14 @@ const relatedEdges = computed(() => {
       <div class="mb-2 text-xs font-semibold">
         {{ t('pages.ai.agent.orchNodeParamsTitle') }}
       </div>
-      <AgentWorkflowParams
+      <WorkflowParamForm
+        ref="paramFormRef"
         :schema="descriptor?.paramSchema"
         :model-value="node.params ?? null"
+        :node-id="node.nodeId"
+        :nodes="graphNodes"
+        :edges="graphEdges"
+        :variables="graphVariables"
         @update:model-value="editor.setNodeParams(node.nodeId, $event)"
       />
     </div>

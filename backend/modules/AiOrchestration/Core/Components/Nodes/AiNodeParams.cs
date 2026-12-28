@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using MudAdmin.Modules.AiOrchestration.Compile;
@@ -35,12 +36,12 @@ internal static class AiNodeParams
                 ? parsed
                 : null;
 
-    /// <summary>读取整型数组参数。</summary>
-    public static IReadOnlyList<long>? IntArrayParam(AiCompiledNode node, string name)
+    /// <summary>读取长整型 ID 数组参数：仅接受字符串元素且大于 0（模板占位 "0" 不进入运行查询）。</summary>
+    public static IReadOnlyList<long>? LongArrayParam(AiCompiledNode node, string name)
         => node.Params is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty(name, out var property)
             && property.ValueKind == JsonValueKind.Array
-                ? ReadIntArray(property)
+                ? ReadLongArray(property)
                 : null;
 
     /// <summary>读取字符串数组参数。</summary>
@@ -67,12 +68,14 @@ internal static class AiNodeParams
                 ? ReadAssignments(property)
                 : null;
 
-    private static List<long> ReadIntArray(JsonElement array)
+    private static List<long> ReadLongArray(JsonElement array)
     {
         var items = new List<long>();
         foreach (var item in array.EnumerateArray())
         {
-            if (item.ValueKind == JsonValueKind.Number && item.TryGetInt64(out var parsed))
+            if (item.ValueKind == JsonValueKind.String
+                && long.TryParse(item.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                && parsed > 0)
             {
                 items.Add(parsed);
             }

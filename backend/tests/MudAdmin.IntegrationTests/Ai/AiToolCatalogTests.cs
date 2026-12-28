@@ -667,6 +667,38 @@ public class AiToolCatalogTests
             new AiAgentSkillsConfig(), new AiAgentOrchestrationConfig(), new AiAgentBasicConfig()),
         []);
 
+    [Fact]
+    public async Task 编排工具候选剔除MCP与技能子智能体且不受单轮预算截断()
+    {
+        var options = new AiOptions();
+        options.Tools.MaxToolsPerTurn = 1;
+        var catalog = BuildCatalog(granted: [], mcpTools: BuildMcpTools(), options: options);
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(true);
+        var handler = new GetAiToolOptionsQueryHandler(catalog, user);
+
+        var result = await handler.Handle(new GetAiToolOptionsQuery(), CancellationToken.None);
+
+        Assert.True(result.Items.Count > 1, "候选接口必须关闭单轮工具数预算截断");
+        Assert.Contains(result.Items, item => item.Name == "get_current_user");
+        Assert.DoesNotContain(result.Items, item => item.Source == "MCP");
+        Assert.DoesNotContain(result.Items, item => item.Name == McpToolName);
+    }
+
+    [Fact]
+    public async Task 编排工具候选对非超管按角色授权过滤()
+    {
+        var catalog = BuildCatalog(granted: [], mcpTools: BuildMcpTools());
+        var user = Substitute.For<ICurrentUser>();
+        user.IsAdmin.Returns(false);
+        var handler = new GetAiToolOptionsQueryHandler(catalog, user);
+
+        var result = await handler.Handle(new GetAiToolOptionsQuery(), CancellationToken.None);
+
+        Assert.Contains(result.Items, item => item.Name == "get_current_user");
+        Assert.All(result.Items, item => Assert.False(item.RequiresGrant));
+    }
+
     private static AiToolCatalog BuildCatalog(IReadOnlyList<string> granted,
         IReadOnlyList<AiMcpServerTools>? mcpTools = null,
         IReadOnlyList<AIFunction>? builtinFunctions = null,

@@ -648,7 +648,9 @@ public sealed class AiAgentPublishSplitTests
     public async Task 编排规则_工具未授权时阻断()
     {
         var compilePort = CompilePort();
-        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants());
+        var tools = Tools(new AiToolDescriptor("order.create", "创建订单", "创建订单", "业务",
+            "business:order.create", RequiresGrant: true));
+        var rule = new OrchestrationPublishRule([compilePort], Models(ChatModel()), Grants(), tools);
         var workflow = Graph(
             Node("b", AiNodeTypes.Begin, "{}"),
             Node("t", AiNodeTypes.Tool, """{"toolName":"order.create"}"""));
@@ -746,7 +748,10 @@ public sealed class AiAgentPublishSplitTests
             true, true, 30, null,
             SupportsVision: true, SupportsTools: true, SupportsStructuredOutput: true,
             SupportsReasoning: true);
-        var rule = new OrchestrationPublishRule([compilePort], Models(capable), Grants("order.create"));
+        var tools = Tools(new AiToolDescriptor("order.create", "创建订单", "创建订单", "业务",
+            "business:order.create", RequiresGrant: true));
+        var rule = new OrchestrationPublishRule([compilePort], Models(capable), Grants("business:order.create"),
+            tools);
         var workflow = Graph(
             Node("b", AiNodeTypes.Begin, "{}"),
             Node("t", AiNodeTypes.Tool, """{"toolName":"order.create"}"""),
@@ -797,6 +802,14 @@ public sealed class AiAgentPublishSplitTests
             .Returns(Task.FromResult<IReadOnlyList<AiToolGrantEntry>>(
                 toolKeys.Select(key => new AiToolGrantEntry(key, 1)).ToArray()));
         return [provider];
+    }
+
+    private static IEnumerable<IAiToolCatalog> Tools(params AiToolDescriptor[] items)
+    {
+        var catalog = Substitute.For<IAiToolCatalog>();
+        catalog.ListAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiToolDescriptor>>(items));
+        return [catalog];
     }
 
     [Fact]

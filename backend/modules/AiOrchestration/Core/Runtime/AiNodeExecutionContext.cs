@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
+
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Expressions;
@@ -10,7 +12,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// 单个节点的执行上下文：节点定义 + 画布快照 + 端口 + 边集合 + 模板渲染。
 /// 处理器只依赖本对象，不接触调度器内部结构。
 /// </summary>
-public sealed class AiNodeExecutionContext(
+public sealed partial class AiNodeExecutionContext(
     AiCompiledNode node,
     AiCanvasState canvas,
     AiWorkflowRunContext run,
@@ -18,12 +20,14 @@ public sealed class AiNodeExecutionContext(
     IReadOnlyList<AiCompiledEdge> outgoing,
     JsonElement? resumePayload = null,
     bool allowStreaming = false,
-    AiCompiledWorkflow? workflow = null)
+    AiCompiledWorkflow? workflow = null,
+    ILogger? logger = null)
 {
     private static readonly IReadOnlyDictionary<string, AiNodeOutput> EmptyAliases =
         new Dictionary<string, AiNodeOutput>(StringComparer.Ordinal);
 
     private readonly AiVariableTemplateRenderer _templates = new(run.Clock);
+    private readonly ILogger? _logger = logger;
 
     /// <summary>当前编译节点。</summary>
     public AiCompiledNode Node { get; } = node ?? throw new ArgumentNullException(nameof(node));
@@ -112,6 +116,11 @@ public sealed class AiNodeExecutionContext(
     public async Task<string> RenderAsync(string? template, CancellationToken ct = default)
     {
         var rendered = _templates.Render(template, Resolve);
+        if (_logger is not null && rendered.Warnings.Count > 0)
+        {
+            Log.TemplateRenderWarnings(_logger, Node.NodeId, Run.RunKey, string.Join("; ", rendered.Warnings));
+        }
+
         return await Run.Ports.Mask.MaskAsync(rendered.Text, ct).ConfigureAwait(false);
     }
 
@@ -166,4 +175,11 @@ public sealed class AiNodeExecutionContext(
 
     /// <summary>按字符数粗估输入 token（与既有 tokenizer 口径同量级的保守回退）。</summary>
     public static int EstimateInputTokens(int characters) => Math.Max(1, characters / 4 + 1);
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "节点模板渲染存在告警（保留原占位并脱敏返回）：nodeId={NodeId}, runKey={RunKey}, warnings={Warnings}")]
+        public static partial void TemplateRenderWarnings(ILogger logger, string nodeId, string runKey, string warnings);
+    }
 }

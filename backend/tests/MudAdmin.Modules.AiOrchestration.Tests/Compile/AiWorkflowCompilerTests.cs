@@ -341,7 +341,6 @@ public sealed class AiWorkflowCompilerTests
 
     [Theory]
     [InlineData("sys")]
-    [InlineData("env")]
     [InlineData("item")]
     [InlineData("index")]
     [InlineData("now")]
@@ -354,6 +353,16 @@ public sealed class AiWorkflowCompilerTests
             E(Seq("b", "a"), Seq("b", "c"), Seq("a", "l"), Seq("c", "l")));
 
         Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.DataFromConflict);
+    }
+
+    [Fact]
+    public void env_不再是保留根_模板引用应报未知根()
+    {
+        var result = Compile(
+            N(Begin("b"), Message("m", """{"template":"{{env.secret}}"}""")),
+            E(Seq("b", "m")));
+
+        Assert.Contains(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.TemplateReferenceUnknown);
     }
 
     [Fact]
@@ -461,6 +470,45 @@ public sealed class AiWorkflowCompilerTests
         => Compile(
             N(Begin("b"), Condition("c"), Message("d1", """{"template":"1"}"""), Message("d2", """{"template":"2"}""")),
             E(Seq("b", "c"), Branch("c", "d1", condition), Branch("c", "d2", null)));
+
+    [Fact]
+    public void 参数结构问题field应统一带params前缀且数组下标保留()
+    {
+        var result = Compile(
+            N(Begin("b"), Llm("l", """{"systemInstruction":"s","knowledgeIds":1}""")),
+            E(Seq("b", "l")));
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Issues, issue => issue.Field == "params.modelKey" && issue.Code == AiWorkflowCompileCodes.NodeParamRequired);
+        Assert.Contains(result.Issues, issue => issue.Field == "params.knowledgeIds" && issue.Code == AiWorkflowCompileCodes.NodeParamUnknown);
+
+        var range = Compile(
+            N(Begin("b"), RetrievalNode("r", """{"knowledgeIds":["abc",7]}""")),
+            E(Seq("b", "r")));
+        Assert.Contains(range.Issues, issue => issue.Field == "params.knowledgeIds[0]" && issue.Code == AiWorkflowCompileCodes.NodeParamRange);
+        Assert.Contains(range.Issues, issue => issue.Field == "params.knowledgeIds[1]" && issue.Code == AiWorkflowCompileCodes.NodeParamType);
+    }
+
+    [Fact]
+    public void inputMap校验应覆盖单入边与非字符串上游且不重复报错()
+    {
+        var result = Compile(
+            N(Begin("b"), Message("a", """{"template":"a"}"""),
+                Message("m", """{"template":"{{left.content}}","inputMap":{"left":"b"}}""")),
+            E(Seq("b", "a"), Seq("a", "m")));
+
+        var unknown = Assert.Single(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.DataFromUnknown);
+        Assert.Equal("params.inputMap", unknown.Field);
+        Assert.DoesNotContain(result.Issues, issue => issue.Code == AiWorkflowCompileCodes.InputRuleMissing);
+
+        var badType = Compile(
+            N(Begin("b"), Message("m", """{"template":"x","inputMap":{"left":123}}""")),
+            E(Seq("b", "m")));
+        Assert.Contains(badType.Issues, issue => issue.Code == AiWorkflowCompileCodes.NodeParamType && issue.Field == "params.inputMap.left");
+    }
+
+    private static AiWorkflowNode RetrievalNode(string id, string parameters) =>
+        new(id, AiNodeTypes.Retrieval, $"{id}-检索", Params(parameters));
 
     private AiOrchestrationCompileResult Compile(AiWorkflowNode[] nodes, AiWorkflowEdge[] edges)
         => _compiler.Compile(CompileDsl(nodes, edges));

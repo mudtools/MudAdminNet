@@ -130,7 +130,7 @@ public sealed partial class AiWorkflowRunner
         var incoming = workflow.Incoming.TryGetValue(node.NodeId, out var inc) ? inc : [];
         var outgoing = workflow.Outgoing.TryGetValue(node.NodeId, out var outg) ? outg : [];
         var context = new AiNodeExecutionContext(node, branch, run, incoming, outgoing, resumePayload,
-            allowStreaming, workflow);
+            allowStreaming, workflow, _logger);
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var timeoutSeconds = EffectiveNodeTimeoutSeconds(RemainingWallClockSeconds(request, run));

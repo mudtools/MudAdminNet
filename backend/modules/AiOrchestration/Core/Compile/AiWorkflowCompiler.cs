@@ -35,7 +35,7 @@ public sealed partial class AiWorkflowCompiler(
 
     /// <summary>表达式/模板保留根（系统内置上下文，无需声明）。</summary>
     private static readonly HashSet<string> ReservedRoots =
-        new(StringComparer.Ordinal) { "sys", "env", "item", "index", "now" };
+        new(StringComparer.Ordinal) { "sys", "item", "index", "now" };
 
     /// <summary>子图宏类型：自身是普通拓扑节点，子节点经 parentId 折叠到宏作用域。</summary>
     private static readonly HashSet<string> MacroTypes =
@@ -98,6 +98,7 @@ public sealed partial class AiWorkflowCompiler(
         ValidateReachabilityAndCycles(nodes, edges, issues);
         ValidateTerminals(nodes, edges, issues);
         ValidateFanPairing(edges, issues);
+        ValidateInputMaps(nodes, edges, issues);
         ValidateInputRules(nodes, edges, issues);
         ValidateParamTemplates(nodes, allowedRoots, issues);
         ValidateRetryPolicies(nodes.Values, issues);
@@ -185,7 +186,7 @@ public sealed partial class AiWorkflowCompiler(
             {
                 foreach (var problem in AiNodeParamSchema.Validate(descriptor.ParamSchema, node.Params))
                 {
-                    issues.Add(Issue(node.NodeId, problem.Field, MapParamCode(problem.Code), problem.Message));
+                    issues.Add(Issue(node.NodeId, ToParamField(problem.Path), MapParamCode(problem.Code), problem.Message));
                 }
             }
 
@@ -762,18 +763,44 @@ public sealed partial class AiWorkflowCompiler(
         return aliases;
     }
 
-    /// <summary>读取 <c>inputMap</c> 的「别名 → 上游 nodeId」条目（值非字符串的条目被忽略）。</summary>
-    private static IEnumerable<(string Alias, string Upstream)> InputMapEntries(AiCompiledNode node)
+    /// <summary>
+    /// 全节点校验 <c>inputMap</c>：别名格式/保留根冲突与非直接上游引用。
+    /// 放在 <see cref="ValidateInputRules"/> 前单独执行，保证单入边节点与非消费型节点同样覆盖。
+    /// </summary>
+    private static void ValidateInputMaps(Dictionary<string, AiCompiledNode> nodes,
+        IReadOnlyList<AiCompiledEdge> edges, List<AiOrchestrationCompileIssue> issues)
     {
-        if (node.Params is { ValueKind: JsonValueKind.Object } parameters
-            && parameters.TryGetProperty("inputMap", out var map)
-            && map.ValueKind == JsonValueKind.Object)
+        foreach (var node in nodes.Values)
         {
+            if (node.Params is not { ValueKind: JsonValueKind.Object } parameters
+                || !parameters.TryGetProperty("inputMap", out var map)
+                || map.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var directUpstreams = new HashSet<string>(
+                edges.Where(edge => string.Equals(edge.To, node.NodeId, StringComparison.Ordinal))
+                    .Select(static edge => edge.From),
+                StringComparer.Ordinal);
+            var badAliasReported = false;
+            var unknownUpstreamReported = false;
+
             foreach (var entry in map.EnumerateObject())
             {
-                if (entry.Value.ValueKind == JsonValueKind.String)
+                if ((!NodeIdPattern.IsMatch(entry.Name) || ReservedRoots.Contains(entry.Name)) && !badAliasReported)
                 {
-                    yield return (entry.Name, entry.Value.GetString() ?? string.Empty);
+                    badAliasReported = true;
+                    issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromConflict,
+                        $"inputMap 别名非法或与保留根冲突：{entry.Name}"));
+                }
+
+                var upstream = entry.Value.ValueKind == JsonValueKind.String ? entry.Value.GetString() : null;
+                if ((upstream is null || !directUpstreams.Contains(upstream)) && !unknownUpstreamReported)
+                {
+                    unknownUpstreamReported = true;
+                    issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromUnknown,
+                        $"inputMap 指向的上游不在该节点直接入边集合中：{upstream ?? entry.Value.GetRawText()}"));
                 }
             }
         }
@@ -842,22 +869,6 @@ public sealed partial class AiWorkflowCompiler(
 
             if (declaredSources.Length == 0 && hasInputMap)
             {
-                foreach (var (alias, upstream) in InputMapEntries(node))
-                {
-                    if (!NodeIdPattern.IsMatch(alias) || ReservedRoots.Contains(alias))
-                    {
-                        issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromConflict,
-                            $"inputMap 别名非法或与保留根冲突：{alias}"));
-                        continue;
-                    }
-
-                    if (!incoming.Any(candidate => string.Equals(candidate.From, upstream, StringComparison.Ordinal)))
-                    {
-                        issues.Add(Issue(node.NodeId, "params.inputMap", AiWorkflowCompileCodes.DataFromUnknown,
-                            $"inputMap 指向的上游不在该节点入边集合中：{upstream}"));
-                    }
-                }
-
                 continue;
             }
 
@@ -1017,6 +1028,13 @@ public sealed partial class AiWorkflowCompiler(
             }
         }
     }
+
+    private static string ToParamField(string path) => path switch
+    {
+        "$" => "params",
+        _ when path.StartsWith("$.", StringComparison.Ordinal) => "params." + path[2..],
+        _ => "params." + path.TrimStart('$')
+    };
 
     private static string MapParamCode(string code) => code switch
     {

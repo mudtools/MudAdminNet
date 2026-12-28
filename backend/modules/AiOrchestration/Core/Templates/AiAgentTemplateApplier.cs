@@ -19,7 +19,7 @@ namespace MudAdmin.Modules.AiOrchestration.Templates;
 /// </para>
 /// <para>
 /// 知识库口径：<paramref name="AiAgentTemplateApplyRequest.KnowledgeIds"/> 非空时替换 Retrieval 节点参数中的
-/// 占位 ID（<c>0</c>），并作为草稿的知识引用入参；未含占位的检索节点保持模板原值。
+/// 字符串占位 ID（<c>"0"</c>），并作为草稿的知识引用入参；未含占位的检索节点保持模板原值。
 /// </para>
 /// </summary>
 public static class AiAgentTemplateApplier
@@ -107,8 +107,8 @@ public static class AiAgentTemplateApplier
         var keepsTemplateValue = true;
         foreach (var element in property.EnumerateArray())
         {
-            if (element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out var id)
-                && id == AiAgentTemplateSeeds.PlaceholderKnowledgeId)
+            if (element.ValueKind == JsonValueKind.String
+                && string.Equals(element.GetString(), AiAgentTemplateSeeds.PlaceholderKnowledgeIdText, StringComparison.Ordinal))
             {
                 keepsTemplateValue = false;
                 break;
@@ -122,7 +122,8 @@ public static class AiAgentTemplateApplier
 
         var updated = JsonObject.Parse(parameters.GetRawText())
             ?? throw new ServiceException($"模板检索节点 {node.NodeId} 的参数不是 JSON 对象");
-        updated["knowledgeIds"] = JsonSerializer.SerializeToNode(knowledgeIds, JsonDefaults.Storage);
+        updated["knowledgeIds"] = JsonSerializer.SerializeToNode(
+            knowledgeIds.Select(static id => id.ToString(CultureInfo.InvariantCulture)).ToArray(), JsonDefaults.Storage);
         return node with { Params = JsonSerializer.SerializeToElement(updated, JsonDefaults.Storage) };
     }
 }

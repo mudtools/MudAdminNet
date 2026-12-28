@@ -6,7 +6,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
 /// <summary>
 /// 画布取值解析：把条件表达式与模板中的变量路径（如 <c>begin.query</c>、<c>llm_1.content</c>）
-/// 映射为 CLR 值。保留根 <c>sys/now/env/item/index</c> 先行返回，其余先查节点输出
+/// 映射为 CLR 值。保留根 <c>sys/now/item/index</c> 先行返回，其余先查节点输出
 /// （含 <c>citations/toolCalls</c> 列表字段），再回退变量表；无法解析时返回 null（条件模式已在编译期拒绝）。
 /// </summary>
 internal static class AiCanvasValueResolver
@@ -44,12 +44,7 @@ internal static class AiCanvasValueResolver
             return SelectFromDictionary(ClockRoot(run.Clock), path.Selectors, 0);
         }
 
-        // env 暂不开放（保留根）；item/index 由 Loop/Parallel 宏在执行期注入画布作用域。
-        if (string.Equals(root, "env", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
+        // item/index 由 Loop/Parallel 宏在执行期注入画布作用域。
         if (string.Equals(root, "item", StringComparison.Ordinal)
             || string.Equals(root, "index", StringComparison.Ordinal))
         {

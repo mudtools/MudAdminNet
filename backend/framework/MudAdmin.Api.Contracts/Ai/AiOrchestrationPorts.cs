@@ -83,7 +83,10 @@ public sealed record AiNodeAgentRequest(
     AiAgentModelParameters? Parameters,
     int MaxTurns,
     bool AllowWriteTools,
-    AiNodeStructuredOutput? StructuredOutput = null);
+    AiNodeStructuredOutput? StructuredOutput = null,
+    string ToolMode = AiNodeToolModes.Whitelist,
+    IReadOnlyList<long>? SubAgentIds = null,
+    IReadOnlyList<long>? McpServerIds = null);
 
 /// <summary>多轮智能体节点结果：<paramref name="PendingAction"/> 非空表示产生待确认写提案并使运行挂起。</summary>
 public sealed record AiNodeAgentResult(

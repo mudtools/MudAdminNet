@@ -138,9 +138,9 @@ public sealed class AiOrchestrationTemplateEndpointTests : IAsyncLifetime
             var knowledgeIds = retrieval.Params!
                 .Value.GetProperty("knowledgeIds")
                 .EnumerateArray()
-                .Select(element => element.GetInt64())
+                .Select(element => element.GetString())
                 .ToArray();
-            Assert.Equal(new long[] { 7, 42 }, knowledgeIds);
+            Assert.Equal(new[] { "7", "42" }, knowledgeIds);
         }
 
         var after = await _fsql.Select<SysAiAgentTemplate>().ToListAsync(CancellationToken.None);

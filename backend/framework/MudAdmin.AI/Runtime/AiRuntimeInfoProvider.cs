@@ -168,7 +168,7 @@ public sealed partial class AiRuntimeInfoProvider(
         var request = new AiTurnToolsetRequest(currentUser.IsAdmin, roleIds, skills,
             ExcludeWriteTools: false, SkillRefs: null, SubAgents: [], SubContext: null,
             SubAgentInvoker: null, TurnScope: null);
-        var tools = await toolCatalog.ListVisibleAsync(request, ct);
+        var tools = await toolCatalog.ListVisibleAsync(request, ct: ct);
         return tools.Select(tool => tool.Name).ToList();
     }
 

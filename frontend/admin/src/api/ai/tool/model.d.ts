@@ -29,3 +29,17 @@ export interface AiToolListResult {
   items: AiToolItem[];
   roles: AiToolRoleOption[];
 }
+
+/** 编排节点普通工具候选（后端已剔除 MCP / 子智能体 / 技能工具，value 取 name） */
+export interface AiToolOptionItem {
+  name: string;
+  displayName: string;
+  description: string;
+  source: string;
+  requiresGrant: boolean;
+  writesData: boolean;
+}
+
+export interface AiToolOptionListResult {
+  items: AiToolOptionItem[];
+}

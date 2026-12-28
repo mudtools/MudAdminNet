@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
@@ -33,14 +34,16 @@ public sealed partial class AiWorkflowRunner
     private readonly AiOrchestrationOptions _options;
     private readonly TimeProvider _clock;
     private readonly Dictionary<string, IAiNodeHandler> _handlers;
+    private readonly ILogger<AiNodeExecutionContext>? _logger;
 
     /// <summary>创建调度器：处理器按节点类型建立索引，重复注册直接失败。</summary>
     public AiWorkflowRunner(IOptions<AiOrchestrationOptions> options, IEnumerable<IAiNodeHandler> handlers,
-        TimeProvider clock)
+        TimeProvider clock, ILogger<AiNodeExecutionContext>? logger = null)
     {
         _options = (options ?? throw new ArgumentNullException(nameof(options))).Value;
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _handlers = BuildHandlerMap(handlers);
+        _logger = logger;
     }
 
     /// <summary>

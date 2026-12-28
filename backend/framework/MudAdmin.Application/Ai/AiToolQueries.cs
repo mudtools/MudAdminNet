@@ -5,3 +5,6 @@ namespace MudAdmin.Application.Ai;
 
 /// <summary>AI 工具清单（GET /ai/tool/list；含需授权工具与可授权角色）</summary>
 public sealed record GetAiToolListQuery : IQuery<AiToolListResult>;
+
+/// <summary>编排节点可选普通工具候选（GET /ai/tool/options；当前用户运行期可见且剔除 mcp/agent/skill）</summary>
+public sealed record GetAiToolOptionsQuery : IQuery<AiToolOptionListResult>;

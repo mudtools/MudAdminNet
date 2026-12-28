@@ -19,8 +19,8 @@ internal sealed class AiToolInvokerAdapter(
     /// <inheritdoc />
     public async Task<AiToolInvokeResult> InvokeAsync(AiToolInvokeRequest request, CancellationToken ct = default)
     {
-        var toolset = await toolsetBuilder.BuildAsync(request.Call,
-            [new AiNodeToolSpec(request.Name)], allowWriteTools: true, autoRun: null, ct).ConfigureAwait(false);
+        var toolset = await toolsetBuilder.BuildForSingleToolAsync(request.Call, request.Name,
+            autoRun: null, ct).ConfigureAwait(false);
         var tool = toolset.Tools.FirstOrDefault(candidate =>
             string.Equals(candidate.Name, request.Name, StringComparison.Ordinal)) as AIFunction;
         if (tool is null)
