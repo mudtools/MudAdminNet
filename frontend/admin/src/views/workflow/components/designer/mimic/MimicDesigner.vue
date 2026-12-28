@@ -213,7 +213,7 @@ const d = reactive(designer);
           </div>
 
           <div
-            v-show="d.activeTab === 'release'"
+            v-if="d.activeTab === 'release'"
             class="min-h-0 flex-1 overflow-y-auto"
           >
             <ReleasePanel

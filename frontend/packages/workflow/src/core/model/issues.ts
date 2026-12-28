@@ -71,3 +71,26 @@ export function issueLocationLabel(issue: FlowIssue): string {
   if (issue.anchor === 'basic') return '基本信息';
   return '流程';
 }
+
+const ISSUE_FIELD_KEYS: Record<string, string> = {
+  applicantName: 'applicantName',
+  assignments: 'assignments',
+  branch: 'branch',
+  BusinessFormDescriptor: 'businessFormDescriptor',
+  code: 'code',
+  condition: 'condition',
+  flowBinding: 'formBinding',
+  flowCode: 'flowCode',
+  flowName: 'flowName',
+  formBinding: 'formBinding',
+  name: 'name',
+};
+
+/**
+ * 技术字段名到问题抽屉文案键的映射；未登记时返回 null，由调用方回退原值。
+ * core 只负责映射关系，文案由各端 i18n 提供。
+ */
+export function issueFieldLabelKey(field: undefined | string): null | string {
+  if (!field) return null;
+  return ISSUE_FIELD_KEYS[field] ?? null;
+}
