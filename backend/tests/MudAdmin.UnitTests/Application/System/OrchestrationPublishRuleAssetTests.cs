@@ -81,6 +81,12 @@ public sealed class OrchestrationPublishRuleAssetTests
         var issue = Assert.Single(summaryResult.Issues);
         Assert.Equal("node_model_capability_missing", issue.Code);
         Assert.Equal("params.reasoningOutput", issue.Field);
+
+        var agentResult = await rule.EvaluateAsync(Context(Graph(Node("a", AiNodeTypes.Agent,
+            """{"modelKey":"chat-main","reasoningEffort":"high"}"""))), CancellationToken.None);
+        var agentIssue = Assert.Single(agentResult.Issues);
+        Assert.Equal("node_model_capability_missing", agentIssue.Code);
+        Assert.Equal("params.reasoningEffort", agentIssue.Field);
     }
 
     [Fact]

@@ -69,7 +69,7 @@ public sealed class AiNodeComponentRegistry : IAiNodeComponentRegistry
                 {"type":"object","additionalProperties":false,"required":["modelKey","systemInstruction"],"properties":{
                   __MODEL_KEY__,
                   __PROMPT_FIELDS__,
-                  "toolMode":{"type":"string","enum":["whitelist","all"],"default":"whitelist","title":"普通工具范围","description":"白名单模式仅挂载指定普通工具；全量模式挂载当前用户全部可见普通工具；MCP 与子智能体独立声明","x-ui":{"widget":"radio-group","group":"basic"}},
+                  "toolMode":{"type":"string","enum":["whitelist","all"],"default":"whitelist","title":"普通工具范围","description":"白名单模式仅挂载指定普通工具；全量模式挂载当前用户全部可见普通工具；MCP 与子智能体独立声明","x-ui":{"widget":"radio-group","group":"basic","enumLabels":{"whitelist":"指定工具","all":"自动挂载全部可用工具"}}},
                   "toolNames":{"type":"array","items":{"type":"string"},"maxItems":64,"title":"指定工具","description":"普通工具范围选为白名单时生效，留空表示不挂载普通工具","x-ui":{"widget":"tool-select","group":"basic","visibleWhen":{"param":"toolMode","in":["whitelist"]}}},
                   "subAgentIds":{"type":"array","items":{"type":"string","format":"longId"},"maxItems":16,"title":"子智能体","description":"仅可选已发布且非图编排模式的智能体；工具权限仍受当前用户授权约束","x-ui":{"widget":"sub-agent-select","group":"basic"}},
                   "mcpServerIds":{"type":"array","items":{"type":"string","format":"longId"},"maxItems":16,"title":"MCP 服务","description":"挂载所选启用中 MCP 服务的工具，受当前用户工具授权约束","x-ui":{"widget":"mcp-select","group":"basic"}},

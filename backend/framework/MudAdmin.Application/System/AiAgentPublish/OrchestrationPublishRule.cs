@@ -280,7 +280,7 @@ internal sealed class OrchestrationPublishRule(
                 node.NodeId, "params.visualAttachments"));
         }
 
-        if (llm && ReasoningField(node) is { } reasoningField && !model.SupportsReasoning)
+        if (ReasoningField(node) is { } reasoningField && !model.SupportsReasoning)
         {
             issues.Add(AiAgentPublishIssues.Blocking("node_model_capability_missing",
                 $"节点「{node.Name}」声明了推理档位/思考输出，但模型'{modelKey}'不支持推理能力",
