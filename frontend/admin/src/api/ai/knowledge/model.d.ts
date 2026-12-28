@@ -104,7 +104,7 @@ export interface AiKnowledgeChunkPipelinePayload {
 export interface AiKnowledgePipelineBindingPayload {
   /** 库行乐观并发版本 */
   version: number;
-  pipelineVersionId?: null | AiChatId;
+  pipelineVersionId?: AiChatId | null;
 }
 
 /** 人工切块边界提交：空串/null 表示清除人工边界 */

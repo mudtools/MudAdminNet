@@ -6,12 +6,12 @@ import type {
 import { describe, expect, it } from 'vitest';
 
 import {
-  MANUAL_BOUNDARIES_MAX_COUNT,
-  PIPELINE_DSL_PRESETS,
   describePipeline,
   findManualBoundaryIssue,
+  MANUAL_BOUNDARIES_MAX_COUNT,
   normalizePipelinePayload,
   parseManualBoundariesJson,
+  PIPELINE_DSL_PRESETS,
   shortPipelineHash,
   toManualBoundariesJson,
 } from '../pipeline-utils';
@@ -81,9 +81,9 @@ describe('切块管线载荷', () => {
 describe('人工边界契约', () => {
   it('拒绝非整数、负起点、终点不大于起点与重叠边界', () => {
     expect(findManualBoundaryIssue([{ end: 3, start: 1 }])).toBeNull();
-    expect(
-      findManualBoundaryIssue([{ end: 2.5, start: 1 }]),
-    ).toBe('invalidNumber');
+    expect(findManualBoundaryIssue([{ end: 2.5, start: 1 }])).toBe(
+      'invalidNumber',
+    );
     expect(findManualBoundaryIssue([{ end: 2, start: -1 }])).toBe(
       'negativeStart',
     );
@@ -158,7 +158,8 @@ describe('管线展示辅助', () => {
     expect(
       describePipeline(
         pipeline({
-          dslJson: '{"version":1,"operators":[{"op":"split","mode":"sentence"},{"op":"merge"}]}',
+          dslJson:
+            '{"version":1,"operators":[{"op":"split","mode":"sentence"},{"op":"merge"}]}',
           kind: 'dsl',
         }),
       ),

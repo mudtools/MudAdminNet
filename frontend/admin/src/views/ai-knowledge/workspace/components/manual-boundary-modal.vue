@@ -6,7 +6,7 @@ import type { ManualBoundaryInput } from '../utils/pipeline-utils';
 import { computed, h, ref, watch } from 'vue';
 
 import { aiKnowledgeReplaceManualBoundaries } from '@/api/ai/knowledge';
-import { PlusOutlined, DeleteOutlined } from '@antdv-next/icons';
+import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -62,12 +62,12 @@ const submitting = ref(false);
 const issueKey = computed(() => {
   const issue = findManualBoundaryIssue(rows.value);
   switch (issue) {
+    case 'endNotGreater':
+      return 'pages.ai.knowledge.manualBoundaryEndNotGreater';
     case 'invalidNumber':
       return 'pages.ai.knowledge.manualBoundaryInvalidNumber';
     case 'negativeStart':
       return 'pages.ai.knowledge.manualBoundaryNegativeStart';
-    case 'endNotGreater':
-      return 'pages.ai.knowledge.manualBoundaryEndNotGreater';
     case 'overlap':
       return 'pages.ai.knowledge.manualBoundaryOverlap';
     case 'tooMany':
@@ -102,10 +102,7 @@ watch(
 function addRow() {
   const last = rows.value.at(-1);
   const start = last?.end ?? 0;
-  rows.value = [
-    ...rows.value,
-    { end: start + 100, key: nextKey(), start },
-  ];
+  rows.value = [...rows.value, { end: start + 100, key: nextKey(), start }];
 }
 
 function removeRow(key: string) {
@@ -142,9 +139,13 @@ async function submit(clear: boolean) {
   }
   submitting.value = true;
   try {
-    await aiKnowledgeReplaceManualBoundaries(props.knowledgeId, props.documentId, {
-      boundariesJson: json,
-    });
+    await aiKnowledgeReplaceManualBoundaries(
+      props.knowledgeId,
+      props.documentId,
+      {
+        boundariesJson: json,
+      },
+    );
     message.success(t('pages.ai.knowledge.manualBoundarySaved'));
     emit('changed');
     emit('update:open', false);
@@ -181,27 +182,15 @@ async function submit(clear: boolean) {
       />
 
       <div class="flex flex-col gap-2">
-        <div
-          v-for="row in rows"
-          :key="row.key"
-          class="flex items-center gap-2"
-        >
+        <div v-for="row in rows" :key="row.key" class="flex items-center gap-2">
           <span class="text-muted-foreground w-20 text-xs">
             {{ $t('pages.ai.knowledge.manualBoundaryStart') }}
           </span>
-          <InputNumber
-            v-model:value="row.start"
-            class="w-32"
-            :min="0"
-          />
+          <InputNumber v-model:value="row.start" class="w-32" :min="0" />
           <span class="text-muted-foreground w-20 text-xs">
             {{ $t('pages.ai.knowledge.manualBoundaryEnd') }}
           </span>
-          <InputNumber
-            v-model:value="row.end"
-            class="w-32"
-            :min="0"
-          />
+          <InputNumber v-model:value="row.end" class="w-32" :min="0" />
           <Tooltip :title="$t('pages.common.delete')">
             <Button
               :icon="h(DeleteOutlined)"

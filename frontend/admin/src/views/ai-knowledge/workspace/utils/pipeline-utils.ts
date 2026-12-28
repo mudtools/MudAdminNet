@@ -16,11 +16,7 @@ export interface ManualBoundaryInput {
 }
 
 export type ManualBoundaryIssue =
-  | 'endNotGreater'
-  | 'invalidNumber'
-  | 'negativeStart'
-  | 'overlap'
-  | 'tooMany';
+  'endNotGreater' | 'invalidNumber' | 'negativeStart' | 'overlap' | 'tooMany';
 
 /** 常用 DSL 快速填充：只生成静态合法结构，最终仍由服务端严格解析 */
 export const PIPELINE_DSL_PRESETS: Record<string, string> = {
@@ -143,7 +139,7 @@ export function findManualBoundaryIssue(
 /** 序列化人工边界 JSON；结构非法时返回 null */
 export function toManualBoundariesJson(
   items: readonly ManualBoundaryInput[],
-): string | null {
+): null | string {
   if (findManualBoundaryIssue(items) !== null) {
     return null;
   }

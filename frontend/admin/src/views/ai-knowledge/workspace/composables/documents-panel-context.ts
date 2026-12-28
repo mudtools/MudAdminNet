@@ -25,8 +25,10 @@ export interface DocumentsPanelContext {
   chunksFileName: string;
   chunksOpen: boolean;
   clearFilter: () => void;
+  exportingDocuments: boolean;
   filtersActive: boolean;
   gridOptions: DocumentQueryResult['gridOptions'];
+  handleExportDocuments: () => void;
   handlePageChange: () => void;
   handleSelectionChange: (payload: { records: AiKnowledgeDocument[] }) => void;
   importDisabledReason: string;

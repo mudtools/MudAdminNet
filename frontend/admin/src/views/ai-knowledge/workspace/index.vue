@@ -27,8 +27,8 @@ import {
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
 import CompilePanel from './compile-panel.vue';
 import DocumentsPanel from './documents-panel.vue';
-import PipelinePanel from './pipeline-panel.vue';
 import GrantsPanel from './grants-panel.vue';
+import PipelinePanel from './pipeline-panel.vue';
 import ReferencesPanel from './references-panel.vue';
 import VerifyPanel from './verify-panel.vue';
 

@@ -13,11 +13,7 @@ import {
 } from '@/api/ai/knowledge';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
-import {
-  resolveQueryFormValues,
-  useTableQuery,
-  withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
+import { resolveQueryFormValues, useTableQuery } from '@/components/vxe-table';
 import {
   AppstoreOutlined,
   BarsOutlined,
@@ -41,7 +37,8 @@ import {
 import { VxeGrid } from 'vxe-table';
 
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
-import { columns, isReferenceBlocked, referenceNames } from './data';
+import { isReferenceBlocked, referenceNames } from './data';
+import { createLibraryGridOptions } from './grid-options';
 import KnowledgeCard from './knowledge-card.vue';
 import KnowledgeFormDrawerComponent from './knowledge-form-drawer.vue';
 import KnowledgeSearchForm from './knowledge-search.vue';
@@ -84,34 +81,10 @@ const currentValues = ref<Record<string, any>>({});
 const searchFormRef = ref<InstanceType<typeof KnowledgeSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiKnowledge>>('tableRef');
 
-const gridOptions = withDefaultVxeGridOptions<AiKnowledge>({
-  columns,
-  height: 'auto',
-  keepSource: true,
-  pagerConfig: { pageSize: 20 },
-  proxyConfig: {
-    showLoading: false,
-    ajax: {
-      query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
-        tableLoading.value = true;
-        try {
-          return await aiKnowledgeList({
-            pageNum: page.currentPage,
-            pageSize: page.pageSize,
-            ...values,
-          });
-        } finally {
-          tableLoading.value = false;
-        }
-      },
-    },
-  },
-  rowConfig: { keyField: 'id' },
-  id: 'ai-knowledge-library-index',
-  toolbarConfig: {
-    slots: { buttons: 'toolbar-left' },
-  },
+const gridOptions = createLibraryGridOptions({
+  resolveValues: (formValues) =>
+    resolveQueryFormValues(searchFormRef, formValues),
+  tableLoading,
 });
 
 const { query, reload } = useTableQuery(searchFormRef, tableRef);

@@ -9,39 +9,22 @@ import type { VxeGridInstance } from 'vxe-table';
 import type { DocumentsPanelContext } from './composables/documents-panel-context';
 import type { DocumentSearchFormInstance } from './composables/use-document-query';
 
-import {
-  computed,
-  h,
-  onBeforeUnmount,
-  provide,
-  reactive,
-  ref,
-  watch,
-} from 'vue';
+import { computed, provide, reactive, ref, watch } from 'vue';
 
-import { aiKnowledgeDocumentExport } from '@/api/ai/knowledge';
-import { useAiKnowledgeUploadStore } from '@/stores';
-import { downloadFileFromBlob } from '@/utils/download';
-import {
-  DeleteOutlined,
-  DownloadOutlined,
-  PlusOutlined,
-  SyncOutlined,
-  UploadOutlined,
-} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Button, message, Tooltip } from 'antdv-next';
 
 import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
 import KnowledgeOcrProofreadDrawer from '../components/knowledge-ocr-proofread-drawer.vue';
-import ManualBoundaryModal from './components/manual-boundary-modal.vue';
 import { canDownloadOriginal } from '../utils/helpers';
 import DocumentTablePanel from './components/document-table-panel.vue';
+import DocumentsToolbar from './components/documents-toolbar.vue';
+import ManualBoundaryModal from './components/manual-boundary-modal.vue';
 import { DOCUMENTS_PANEL_KEY } from './composables/documents-panel-context';
 import { useDocumentBatchActions } from './composables/use-document-batch-actions';
 import { useDocumentPermissions } from './composables/use-document-permissions';
 import { useDocumentQuery } from './composables/use-document-query';
 import { useDocumentRowActions } from './composables/use-document-row-actions';
+import { useDocumentsToolbar } from './composables/use-documents-toolbar';
 import { useProofreadEntry } from './composables/use-proofread-entry';
 import DocumentPickerModal from './document-picker-modal.vue';
 import DocumentUploadModal from './document-upload-modal.vue';
@@ -106,76 +89,27 @@ const batchActions = useDocumentBatchActions({
   selectedRows: query.selectedRows,
 });
 
-// —— 上传入口 ——
+// —— 工具栏：上传队列订阅与文档导出 ——
 
-const uploadStore = useAiKnowledgeUploadStore();
-const uploadOpen = ref(false);
-
-/** 当前库排队中 / 上传中的任务数：工具栏按钮据此展示后台进度并保持可点击 */
-const uploadActiveCount = computed(
-  () =>
-    uploadStore
-      .tasksOf(props.knowledgeId)
-      .filter((task) => task.status === 'queued' || task.status === 'uploading')
-      .length,
-);
-
-/** 上传按钮仅按库启停禁用（后台有任务时仍可点开弹窗查看进度） */
-const uploadDisabled = computed(() => !permissions.knowledgeEnabled.value);
-const uploadDisabledReason = computed(() =>
-  permissions.knowledgeEnabled.value
-    ? ''
-    : t('pages.ai.knowledge.knowledgeDisabledTip'),
-);
-
-function openUploadModal() {
-  if (!permissions.canUpload.value) {
-    return;
-  }
-  uploadOpen.value = true;
-}
-
-let unsubscribeSettled: (() => void) | null = null;
-
-/** 批次结束且至少成功一个文件时回第 1 页（新行按 CreateTime DESC 落在首位）并通知父级更新摘要 */
-function subscribeSettled() {
-  unsubscribeSettled?.();
-  unsubscribeSettled = uploadStore.onSettled(props.knowledgeId, () => {
-    query.reload();
-    handleChanged();
-  });
-}
-subscribeSettled();
-watch(() => props.knowledgeId, subscribeSettled);
-onBeforeUnmount(() => unsubscribeSettled?.());
-
-// —— 导出与弹窗状态 ——
-
-const exportingDocuments = ref(false);
-
-async function handleExportDocuments() {
-  exportingDocuments.value = true;
-  try {
-    const blob = await aiKnowledgeDocumentExport(
-      props.knowledgeId,
-      query.currentFilters(),
-    );
-    downloadFileFromBlob({
-      fileName: t('pages.ai.knowledge.exportFileName', {
-        name: props.knowledge.name,
-      }),
-      source: blob,
-    });
-  } catch (caught) {
-    message.error(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.exportDocumentsFailed'),
-    );
-  } finally {
-    exportingDocuments.value = false;
-  }
-}
+const toolbar = useDocumentsToolbar({
+  currentFilters: query.currentFilters,
+  knowledgeId,
+  knowledgeName: computed(() => props.knowledge.name),
+  onChanged: handleChanged,
+  permissions,
+  reload: query.reload,
+  t,
+});
+// 解构到顶层：模板对顶层 ref 才会自动解包并支持 v-model 写入
+const {
+  exportingDocuments,
+  handleExportDocuments,
+  openUploadModal,
+  uploadActiveCount,
+  uploadDisabled,
+  uploadDisabledReason,
+  uploadOpen,
+} = toolbar;
 
 const chunksOpen = ref(false);
 const chunksDocumentId = ref<ID | null>(null);
@@ -267,6 +201,8 @@ provide(
     uploadDisabled,
     uploadDisabledReason,
     uploadOpen,
+    exportingDocuments,
+    handleExportDocuments,
   }) as unknown as DocumentsPanelContext,
 );
 
@@ -284,68 +220,7 @@ watch(
       @submit="query.handleSearchSubmit"
     >
       <template #toolbar>
-        <Tooltip
-          v-if="permissions.canUpload.value"
-          :title="uploadDisabledReason"
-        >
-          <span>
-            <Button
-              :disabled="uploadDisabled"
-              :icon="h(UploadOutlined)"
-              type="primary"
-              @click="openUploadModal"
-            >
-              {{
-                uploadActiveCount > 0
-                  ? $t('pages.ai.knowledge.uploadQueueActive', {
-                      count: uploadActiveCount,
-                    })
-                  : $t('pages.ai.knowledge.uploadDocument')
-              }}
-            </Button>
-          </span>
-        </Tooltip>
-        <Tooltip :title="permissions.importDisabledReason.value">
-          <span>
-            <Button
-              :disabled="!permissions.canImportFromCenter.value"
-              :icon="h(PlusOutlined)"
-              @click="openPicker"
-            >
-              {{ $t('pages.ai.knowledge.importFromDocumentCenter') }}
-            </Button>
-          </span>
-        </Tooltip>
-        <Button
-          v-if="permissions.canExportDocuments.value"
-          :icon="h(DownloadOutlined)"
-          :loading="exportingDocuments"
-          @click="handleExportDocuments"
-        >
-          {{ $t('pages.ai.knowledge.exportDocuments') }}
-        </Button>
-        <Button
-          :disabled="
-            query.selectedRows.value.length === 0 ||
-            !permissions.canReprocess.value
-          "
-          :icon="h(SyncOutlined)"
-          @click="batchActions.handleBatchReprocess"
-        >
-          {{ $t('pages.ai.knowledge.batchReprocess') }}
-        </Button>
-        <Button
-          v-access:code="['ai:knowledge:document:remove']"
-          danger
-          :disabled="
-            query.selectedRows.value.length === 0 ||
-            !permissions.canRemoveDocument.value
-          "
-          :icon="h(DeleteOutlined)"
-          @click="batchActions.handleBatchRemove"
-        >
-          {{ $t('pages.ai.knowledge.batchRemove') }}
-        </Button>
+        <DocumentsToolbar />
       </template>
     </DocumentsSearchForm>
 

@@ -3,18 +3,12 @@ import type {
   AiKnowledgeChunkPipelineKind,
   AiKnowledgeChunkPipelinePayload,
 } from '@/api/ai/knowledge/model';
-
 import type { ID } from '@/api/common';
 
 import { computed, reactive, ref, watch } from 'vue';
 
 import { aiKnowledgeCreatePipeline } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { CHUNK_TARGET_MAX, CHUNK_TARGET_MIN } from '../../library/knowledge-form/fields';
-import {
-  PIPELINE_DSL_PRESETS,
-  normalizePipelinePayload,
-} from '../utils/pipeline-utils';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -29,6 +23,15 @@ import {
   Select,
   TextArea,
 } from 'antdv-next';
+
+import {
+  CHUNK_TARGET_MAX,
+  CHUNK_TARGET_MIN,
+} from '../../library/knowledge-form/fields';
+import {
+  normalizePipelinePayload,
+  PIPELINE_DSL_PRESETS,
+} from '../utils/pipeline-utils';
 
 const props = defineProps<{
   knowledgeId: ID;
@@ -138,10 +141,7 @@ function validateLocally(): string {
   ) {
     return t('pages.ai.knowledge.chunkTargetExtra');
   }
-  if (
-    state.chunkOverlapChars !== null &&
-    state.chunkOverlapChars < 0
-  ) {
+  if (state.chunkOverlapChars !== null && state.chunkOverlapChars < 0) {
     return t('pages.ai.knowledge.chunkOverlapExtra');
   }
   if (
@@ -169,9 +169,7 @@ function toPayload(): AiKnowledgeChunkPipelinePayload {
     kind: state.kind,
     name: state.name,
     parentChild:
-      state.parentChild === 'inherit'
-        ? null
-        : state.parentChild === 'on',
+      state.parentChild === 'inherit' ? null : state.parentChild === 'on',
     tableRowsPerChunk: state.tableRowsPerChunk,
   });
   return normalized;
@@ -215,12 +213,7 @@ function messageSuccess() {
     :width="640"
     @update:open="emit('update:open', $event)"
   >
-    <Form
-      ref="formRef"
-      :model="state"
-      class="pt-2"
-      layout="vertical"
-    >
+    <Form ref="formRef" :model="state" class="pt-2" layout="vertical">
       <Alert
         class="mb-3"
         :message="$t('pages.ai.knowledge.pipelineCreateHint')"

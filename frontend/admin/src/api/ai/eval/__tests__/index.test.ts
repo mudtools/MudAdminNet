@@ -66,7 +66,9 @@ describe('回归评测 API', () => {
 
   it('按策略批跑评测集（携带回放模式）', async () => {
     await aiEvalBatchRun(9, {
-      strategies: [{ replayMode: 'recorded', label: 'baseline', modelKey: 'gpt' }],
+      strategies: [
+        { replayMode: 'recorded', label: 'baseline', modelKey: 'gpt' },
+      ],
     });
 
     expect(postWithMsg).toHaveBeenCalledWith(

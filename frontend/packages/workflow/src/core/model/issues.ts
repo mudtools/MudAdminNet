@@ -90,7 +90,7 @@ const ISSUE_FIELD_KEYS: Record<string, string> = {
  * 技术字段名到问题抽屉文案键的映射；未登记时返回 null，由调用方回退原值。
  * core 只负责映射关系，文案由各端 i18n 提供。
  */
-export function issueFieldLabelKey(field: undefined | string): null | string {
+export function issueFieldLabelKey(field: string | undefined): null | string {
   if (!field) return null;
   return ISSUE_FIELD_KEYS[field] ?? null;
 }

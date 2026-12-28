@@ -151,7 +151,9 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.dataIndex === 'replayMode'">
-                <Tag :color="record.replayMode === 'recorded' ? 'blue' : 'default'">
+                <Tag
+                  :color="record.replayMode === 'recorded' ? 'blue' : 'default'"
+                >
                   {{
                     record.replayMode === 'recorded'
                       ? $t('pages.ai.eval.replayModeRecorded')

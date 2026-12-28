@@ -42,16 +42,32 @@ const variablesText = ref('');
 const nodeOutputsText = ref('');
 
 const columns = computed(() => [
-  { dataIndex: 'checkpointId', title: t('pages.ai.eval.checkpointId'), width: 180 },
+  {
+    dataIndex: 'checkpointId',
+    title: t('pages.ai.eval.checkpointId'),
+    width: 180,
+  },
   { dataIndex: 'nodeId', title: t('pages.ai.eval.checkpointNode'), width: 160 },
   {
     dataIndex: 'cursor',
     title: t('pages.ai.eval.checkpointCursor'),
     width: 150,
   },
-  { dataIndex: 'createTime', title: t('pages.ai.eval.checkpointTime'), width: 180 },
-  { dataIndex: 'status', title: t('pages.ai.eval.checkpointStatus'), width: 120 },
-  { dataIndex: 'action', title: t('pages.ai.eval.checkpointAction'), width: 140 },
+  {
+    dataIndex: 'createTime',
+    title: t('pages.ai.eval.checkpointTime'),
+    width: 180,
+  },
+  {
+    dataIndex: 'status',
+    title: t('pages.ai.eval.checkpointStatus'),
+    width: 120,
+  },
+  {
+    dataIndex: 'action',
+    title: t('pages.ai.eval.checkpointAction'),
+    width: 140,
+  },
 ]);
 
 function isSuspended(record: AiCheckpointSummary) {
@@ -228,7 +244,11 @@ async function submitFork() {
       @ok="submitFork"
     >
       <div class="flex flex-col gap-3">
-        <Alert :message="$t('pages.ai.eval.forkConfirmHint')" type="info" show-icon />
+        <Alert
+          :message="$t('pages.ai.eval.forkConfirmHint')"
+          type="info"
+          show-icon
+        />
         <div class="flex flex-col gap-1">
           <span class="text-sm">{{ $t('pages.ai.eval.forkVariables') }}</span>
           <TextArea

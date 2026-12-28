@@ -94,6 +94,14 @@
     "admin/src/views/ai/agent/composables/use-workflow-editor.ts:EDGE_KIND_LABEL_KEYS": {
       "reason": "protocol-constant",
       "note": "编排边语义（sequential/branch/fan_out/fan_in），取值由后端 AiEdgeKinds 契约定义"
+    },
+    "admin/src/views/ai-knowledge/workspace/components/chunk-pipeline-modal.vue:presetOptions": {
+      "reason": "protocol-constant",
+      "note": "切块预设标识（paper/laws/table/presentation/one/qa），取值与管线 DSL 预设一致，无对应字典类型"
+    },
+    "admin/src/views/workflow/components/designer/mimic/panels/ConditionEditor.vue:ERROR_KEYS": {
+      "reason": "ui-preference",
+      "note": "条件行错误码到提示文案键的映射，错误码集合由 @mud/workflow/core 定义，非业务状态枚举"
     }
   }
 }

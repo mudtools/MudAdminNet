@@ -6,7 +6,10 @@ import type {
 
 import { computed, h, ref, watch } from 'vue';
 
-import { aiKnowledgeBindPipeline, aiKnowledgePipelines } from '@/api/ai/knowledge';
+import {
+  aiKnowledgeBindPipeline,
+  aiKnowledgePipelines,
+} from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -14,12 +17,12 @@ import {
   Alert,
   Button,
   Empty,
+  message,
   Modal,
   Spin,
   Table,
   Tag,
   Tooltip,
-  message,
 } from 'antdv-next';
 
 import ChunkPipelineModal from './components/chunk-pipeline-modal.vue';
@@ -37,8 +40,8 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 const { hasAccessByCodes } = useAccess();
-const canManage = computed(() =>
-  hasAccessByCodes(['ai:knowledge:edit']) && props.knowledge.canManage,
+const canManage = computed(
+  () => hasAccessByCodes(['ai:knowledge:edit']) && props.knowledge.canManage,
 );
 
 const rows = ref<AiKnowledgeChunkPipeline[]>([]);
@@ -53,8 +56,8 @@ const activeId = computed(() =>
     : String(props.knowledge.activePipelineVersionId),
 );
 
-const activeRow = computed(() =>
-  rows.value.find((row) => String(row.id) === activeId.value) ?? null,
+const activeRow = computed(
+  () => rows.value.find((row) => String(row.id) === activeId.value) ?? null,
 );
 
 const effectiveText = computed(() => {
@@ -98,10 +101,8 @@ const columns = computed(() => [
     title: t('pages.ai.knowledge.pipelineColumnDescription'),
     ellipsis: true,
     customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(
-        Tooltip,
-        { title: describePipeline(record) },
-        () => describePipeline(record),
+      h(Tooltip, { title: describePipeline(record) }, () =>
+        describePipeline(record),
       ),
   },
   {
@@ -109,10 +110,8 @@ const columns = computed(() => [
     title: t('pages.ai.knowledge.pipelineColumnHash'),
     width: 150,
     customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(
-        Tooltip,
-        { title: record.pipelineHash },
-        () => shortPipelineHash(record.pipelineHash),
+      h(Tooltip, { title: record.pipelineHash }, () =>
+        shortPipelineHash(record.pipelineHash),
       ),
   },
   {
@@ -132,7 +131,10 @@ const columns = computed(() => [
           type: isActive ? 'default' : 'link',
           onClick: () => handleAction(record),
         },
-        () => (isActive ? t('pages.ai.knowledge.pipelineUnbind') : t('pages.ai.knowledge.pipelineBind')),
+        () =>
+          isActive
+            ? t('pages.ai.knowledge.pipelineUnbind')
+            : t('pages.ai.knowledge.pipelineBind'),
       );
     },
   },
@@ -277,12 +279,7 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
         </div>
       </div>
 
-      <Alert
-        v-if="error"
-        :message="error"
-        show-icon
-        type="error"
-      />
+      <Alert v-if="error" :message="error" show-icon type="error" />
       <Alert
         v-else-if="activeId"
         :message="$t('pages.ai.knowledge.pipelineActiveAlert')"

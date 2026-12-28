@@ -348,7 +348,8 @@ void loadAgents();
             </Tag>
           </template>
           <template v-else-if="column.dataIndex === 'errorCode'">
-            {{ record.errorCodeLeft ?? '-' }} / {{ record.errorCodeRight ?? '-' }}
+            {{ record.errorCodeLeft ?? '-' }} /
+            {{ record.errorCodeRight ?? '-' }}
           </template>
         </template>
       </Table>
