@@ -6,6 +6,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Application.Ai;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Chat;
 
 /// <summary>

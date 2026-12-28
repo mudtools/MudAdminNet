@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.ArchTests;
 
 /// <summary>
@@ -51,7 +52,7 @@ public sealed class InfrastructureBoundaryTests
         typeof(MudAdmin.Caching.Redis.RedisService).Assembly,
         typeof(MudAdmin.Documents.Excel.ExcelExporter).Assembly,
         typeof(MudAdmin.Identity.TokenService).Assembly,
-        typeof(MudAdmin.AI.AiModelRegistry).Assembly,
+        typeof(MudAdmin.AI.Models.AiModelRegistry).Assembly,
         typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly,
     ];
 

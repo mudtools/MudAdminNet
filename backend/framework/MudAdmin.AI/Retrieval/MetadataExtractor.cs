@@ -10,6 +10,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Retrieval;
 
 /// <summary>

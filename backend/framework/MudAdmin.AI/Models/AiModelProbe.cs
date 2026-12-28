@@ -13,7 +13,7 @@ using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Models;
 
 /// <summary>
 /// 模型连通性测试（POST /ai/model/test）：按用途做一次最小调用——

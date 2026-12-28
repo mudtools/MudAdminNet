@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 检索类工具统一抽象：来源只做模式门控、快照裁剪与分发；每个工具只持有自身依赖并实现一次调用。

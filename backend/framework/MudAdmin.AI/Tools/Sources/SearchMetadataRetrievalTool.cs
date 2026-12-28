@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 元数据筛选工具（search_metadata）：按库声明字段结构化过滤文档，只收窄可见范围不放宽权限。

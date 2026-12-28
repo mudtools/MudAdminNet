@@ -7,6 +7,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Retrieval;
 
 /// <summary>

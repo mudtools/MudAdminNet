@@ -3,6 +3,8 @@ using Microsoft.Extensions.AI;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Models;
+using MudAdmin.AI.Retrieval;
 namespace MudAdmin.AI.Chat;
 
 /// <summary>

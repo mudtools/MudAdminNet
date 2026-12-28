@@ -6,7 +6,7 @@ using MudAdmin.AI.Chat.Turns;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 知识检索工具来源（注册表）：<c>search_knowledge</c> / <c>read_chunk</c> / <c>list_documents</c> /

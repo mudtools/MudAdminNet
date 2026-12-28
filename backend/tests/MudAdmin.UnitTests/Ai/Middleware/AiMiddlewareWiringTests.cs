@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai.Middleware;
 
 /// <summary>

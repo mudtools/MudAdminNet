@@ -14,6 +14,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Retrieval;
 
 /// <summary>

@@ -19,6 +19,7 @@ using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>

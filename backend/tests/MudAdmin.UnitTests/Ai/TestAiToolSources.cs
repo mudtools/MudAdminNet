@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Tools;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.UnitTests.Ai;
 
 /// <summary>测试用工具来源：只承载给定函数，不模拟授权/预算（目录本身已有独立测试）。</summary>

@@ -13,7 +13,7 @@ using MudAdmin.Domain.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Tools.Sources;
 
 public sealed record AiMcpServerTools(string ServerId, string ServerName, IReadOnlyList<AIFunction> Tools);
 

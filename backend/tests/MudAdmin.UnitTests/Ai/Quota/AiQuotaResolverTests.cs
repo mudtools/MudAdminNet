@@ -11,6 +11,7 @@ using MudAdmin.Domain.System;
 
 using NSubstitute;
 
+using MudAdmin.AI.Quota;
 namespace MudAdmin.UnitTests.Ai.Quota;
 
 /// <summary>

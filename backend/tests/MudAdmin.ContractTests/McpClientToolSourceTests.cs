@@ -13,6 +13,8 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Tools;
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.ContractTests;
 
 /// <summary>

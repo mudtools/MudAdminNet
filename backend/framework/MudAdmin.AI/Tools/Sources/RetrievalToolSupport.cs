@@ -10,7 +10,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 检索/导航工具源共享工具：序列化、错误信封、字符串 ID 解析、intent 校验、绑定范围解析与看门狗提示。

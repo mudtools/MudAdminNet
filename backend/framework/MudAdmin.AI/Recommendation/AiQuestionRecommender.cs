@@ -12,6 +12,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Recommendation;
 
 /// <summary>

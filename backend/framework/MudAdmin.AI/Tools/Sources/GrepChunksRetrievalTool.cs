@@ -5,7 +5,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 全文定位工具（grep_chunks）：绑定库解析、模式校验、同参去重、线性安全正则调用与命中入账。

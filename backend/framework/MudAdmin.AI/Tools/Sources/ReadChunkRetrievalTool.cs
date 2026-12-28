@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 分段窗口精读工具（read_chunk）：入参校验、同参去重、预算判定、锚点窗口读取、Claim 优先投影与邻域摘要。

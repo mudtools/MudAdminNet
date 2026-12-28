@@ -13,6 +13,7 @@ using MudAdmin.Hosting.Configuration;
 using MudAdmin.Install;
 using MudAdmin.Modules.AiKnowledge;
 
+using MudAdmin.AI.Tools.Sources;
 namespace MudAdmin.ArchTests;
 
 /// <summary>

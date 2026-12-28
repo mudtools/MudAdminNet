@@ -6,7 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 语义检索工具（search_knowledge）：入参校验、同参去重、预算判定、命中入账与 Claim 区块组装。

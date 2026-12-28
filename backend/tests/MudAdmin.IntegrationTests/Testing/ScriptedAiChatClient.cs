@@ -3,6 +3,7 @@ using Microsoft.Extensions.AI;
 using MudAdmin.AI;
 using MudAdmin.Application.Ai.Ports;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.IntegrationTests.Testing;
 
 /// <summary>

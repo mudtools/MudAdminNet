@@ -6,6 +6,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.AI;
 using MudAdmin.SharedKernel.Options;
 
+using MudAdmin.AI.Quota;
 namespace MudAdmin.UnitTests.Ai.Quota;
 
 /// <summary>

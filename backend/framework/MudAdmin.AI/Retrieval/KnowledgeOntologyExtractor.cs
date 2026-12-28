@@ -11,6 +11,7 @@ using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
+using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Retrieval;
 
 /// <summary>

@@ -1,4 +1,4 @@
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>五个检索工具的说明文案：轮次上限对模型可见，便于其规划多步检索。</summary>
 internal sealed record AiRetrievalToolDescriptions(

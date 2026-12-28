@@ -1,4 +1,4 @@
-﻿using System.Text.Encodings.Web;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using Microsoft.Extensions.Options;
@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Security;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.AI.Tools;
 
-namespace MudAdmin.AI;
+namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 系统文档工具（docs/需求说明-05-AI.md /）：

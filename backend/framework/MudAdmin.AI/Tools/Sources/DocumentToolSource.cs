@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-namespace MudAdmin.AI.Tools;
+namespace MudAdmin.AI.Tools.Sources;
 
 /// <summary>
 /// 系统文档工具来源：只读检索/读取/分类 + 生成提案。
