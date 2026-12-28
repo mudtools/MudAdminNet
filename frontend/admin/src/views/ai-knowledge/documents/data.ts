@@ -205,10 +205,6 @@ export function resolveStatusGroups(
           ),
         },
         {
-          labelKey: 'opsFieldAgenticMaxRounds',
-          value: String(snapshot.agenticMaxRounds),
-        },
-        {
           labelKey: 'opsFieldClaimFilterEnabled',
           value: boolLabel(
             snapshot.claimFilterEnabled,

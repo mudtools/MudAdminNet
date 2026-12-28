@@ -23,11 +23,11 @@ public sealed class AiRetrievalLedgerTests
         var second = ledger.Register(Citation(10, 0.9, "更完整的正文"), "摘要", "更完整的正文");
         var third = ledger.Register(Citation(10, 0.7, "中等正文"), "摘要", "中等正文");
 
-        Assert.Equal(first.IdNumber, second.IdNumber);
-        Assert.Equal(first.IdNumber, third.IdNumber);
+        Assert.Equal(first.Entry.IdNumber, second.Entry.IdNumber);
+        Assert.Equal(first.Entry.IdNumber, third.Entry.IdNumber);
         // 只保留首次编号 + 最高分对应正文；后续低分不得回退
-        Assert.Equal(0.9, third.Score);
-        Assert.Equal("更完整的正文", third.Content);
+        Assert.Equal(0.9, third.Entry.Score);
+        Assert.Equal("更完整的正文", third.Entry.Content);
         Assert.Single(ledger.Snapshot());
         Assert.Equal("更完整的正文".Length, ledger.TotalChars);
     }
@@ -41,7 +41,7 @@ public sealed class AiRetrievalLedgerTests
         var upgraded = ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节",
             "更完整的精读正文", maxContentChars: 8_000);
 
-        Assert.Equal("更完整的精读正文", upgraded.Content);
+        Assert.Equal("更完整的精读正文", upgraded.Entry.Content);
         var entry = ledger.Snapshot().Single();
         Assert.Equal(1, entry.IdNumber);
         Assert.Equal("更完整的精读正文".Length, ledger.TotalChars);
@@ -55,11 +55,11 @@ public sealed class AiRetrievalLedgerTests
         ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节", string.Empty);
         var upgraded = ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节", "精读正文");
 
-        Assert.Equal("精读正文", upgraded.Snippet);
+        Assert.Equal("精读正文", upgraded.Entry.Snippet);
         // 已有非空片段不被覆盖
         ledger.RegisterRead(11, 2, 1, "库A", 4, "甲.md", "CODE-A", "第6节", "原片段");
         var kept = ledger.RegisterRead(11, 2, 1, "库A", 4, "甲.md", "CODE-A", "第6节", "更长的精读正文");
-        Assert.Equal("原片段", kept.Snippet);
+        Assert.Equal("原片段", kept.Entry.Snippet);
     }
 
     [Fact]
@@ -67,6 +67,7 @@ public sealed class AiRetrievalLedgerTests
     {
         var ledger = new AiRetrievalLedger();
 
+        Assert.True(ledger.TryBeginSameCall("search_knowledge|报销", 2));
         Assert.True(ledger.TryBeginSameCall("search_knowledge|报销", 2));
         Assert.False(ledger.TryBeginSameCall("search_knowledge|报销", 2));
         Assert.False(ledger.TryBeginSameCall("search_knowledge|报销", 2));
@@ -122,9 +123,30 @@ public sealed class AiRetrievalLedgerTests
     {
         var ledger = new AiRetrievalLedger();
         ledger.RegisterRead(10, 2, 1, "库A", 3, "甲.md", "CODE-A", "第5节", "正文");
+        ledger.RegisterRead(11, 2, 1, "库A", 4, "乙.md", "CODE-B", "第6节", "正文2");
 
+        Assert.False(ledger.TryConsumeUnreadHint());
+        ledger.RegisterRead(12, 2, 1, "库A", 5, "丙.md", "CODE-C", "第7节", "正文3");
         Assert.True(ledger.TryConsumeUnreadHint());
         Assert.False(ledger.TryConsumeUnreadHint());
-        Assert.Single(ledger.UnreadFileNames());
+        Assert.Equal(3, ledger.UnreadFileNames().Count);
+    }
+
+    [Fact]
+    public void 相同分段相同正文哈希视为已下发_新文本编号不变且计新增()
+    {
+        var ledger = new AiRetrievalLedger();
+
+        var first = ledger.Register(Citation(10, 0.8, "同样正文"), "摘要", "同样正文");
+        var repeat = ledger.Register(Citation(10, 0.8, "同样正文"), "摘要", "同样正文");
+        var changed = ledger.Register(Citation(10, 0.8, "更新后的正文"), "摘要", "更新后的正文");
+
+        Assert.True(first.IsNewContent);
+        Assert.False(repeat.IsNewContent);
+        Assert.True(changed.IsNewContent);
+        Assert.Equal(1, repeat.Entry.IdNumber);
+        Assert.Equal(1, changed.Entry.IdNumber);
+        Assert.Equal(2, ledger.ServedCount);
+        Assert.Single(ledger.Snapshot());
     }
 }

@@ -64,6 +64,11 @@ const strategyColumns = [
     title: t('pages.ai.eval.columnModel'),
   },
   {
+    dataIndex: 'replayMode',
+    title: t('pages.ai.eval.replayMode'),
+    width: 130,
+  },
+  {
     dataIndex: 'avgScore',
     title: t('pages.ai.eval.columnScore'),
   },
@@ -145,7 +150,16 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
             size="small"
           >
             <template #bodyCell="{ column, record }">
-              <template v-if="column.dataIndex === 'passed'">
+              <template v-if="column.dataIndex === 'replayMode'">
+                <Tag :color="record.replayMode === 'recorded' ? 'blue' : 'default'">
+                  {{
+                    record.replayMode === 'recorded'
+                      ? $t('pages.ai.eval.replayModeRecorded')
+                      : $t('pages.ai.eval.replayModeLive')
+                  }}
+                </Tag>
+              </template>
+              <template v-else-if="column.dataIndex === 'passed'">
                 {{ record.passed }} / {{ record.total }}
               </template>
               <template v-else-if="column.dataIndex === 'inputTokens'">

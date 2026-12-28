@@ -305,4 +305,40 @@ public static class AiKnowledgeMetrics
     /// <summary>记录一次判官调用结果（指标定义见 <see cref="AiRagMetrics"/>）</summary>
     public static void OnJudge(long count, string result, string? reason = null)
         => AiRagMetrics.OnJudge(count, result, reason);
+
+    private static readonly Counter<long> ClaimsCompileCounter =
+        Meter.CreateCounter<long>("ai.rag.claims.compile", "{time}", "Claim 编译阶段结果计数（mode=compiled/skipped/failed）");
+
+    private static readonly Counter<long> ClaimsEvidenceRejectedCounter =
+        Meter.CreateCounter<long>("ai.rag.claims.evidence.rejected", "{claim}", "Claim 证据门拒绝/清空引文计数");
+
+    private static readonly Counter<long> ClaimsServedCounter =
+        Meter.CreateCounter<long>("ai.rag.claims.served", "{time}", "工具结果呈现 Claim 次数");
+
+    private static readonly Counter<long> JudgeBatchDegradedCounter =
+        Meter.CreateCounter<long>("ai.rag.judge.batch_degraded", "{batch}", "判官单批降级保留批次数");
+
+    private static readonly Counter<long> CompileCacheCounter =
+        Meter.CreateCounter<long>("ai.rag.compile_cache", "{time}", "编译 LLM 缓存访问结果（result=hit/miss/write）");
+
+    public static void OnClaimsCompile(string mode)
+        => ClaimsCompileCounter.Add(1, new KeyValuePair<string, object?>("mode", mode));
+
+    public static void OnClaimsEvidenceRejected(string gate, string reason)
+        => ClaimsEvidenceRejectedCounter.Add(1,
+            new KeyValuePair<string, object?>("gate", gate),
+            new KeyValuePair<string, object?>("reason", reason));
+
+    public static void OnClaimsServed(string tool, string result)
+        => ClaimsServedCounter.Add(1,
+            new KeyValuePair<string, object?>("tool", tool),
+            new KeyValuePair<string, object?>("result", result));
+
+    public static void OnJudgeBatchDegraded(string side, int count)
+        => JudgeBatchDegradedCounter.Add(count, new KeyValuePair<string, object?>("side", side));
+
+    public static void OnCompileCache(string kind, string result)
+        => CompileCacheCounter.Add(1,
+            new KeyValuePair<string, object?>("kind", kind),
+            new KeyValuePair<string, object?>("result", result));
 }

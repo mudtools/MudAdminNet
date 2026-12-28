@@ -47,6 +47,15 @@ internal sealed class AiRunObserverPipeline(IEnumerable<IAiRunObserver> observer
     }
 
     /// <inheritdoc />
+    public async ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default)
+    {
+        foreach (var observer in _observers)
+        {
+            await observer.NodeRetryAsync(notice, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask BranchMatchedAsync(AiCompiledNode node, string? nextNodeId, string? condition,
         CancellationToken ct = default)
     {

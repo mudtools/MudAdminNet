@@ -30,6 +30,8 @@ public sealed record AiKnowledgeOntologyExtraction(
 public sealed partial class AiKnowledgeGraphExtractor(
     IEnumerable<IAiKnowledgeEntityRelationExtractor> entityRelationExtractors,
     IEnumerable<IAiKnowledgeOntologyExtractor> ontologyExtractors,
+    IEnumerable<IAiKnowledgeGraphMergeJudge> mergeJudges,
+    IOptions<AiRagOptions> ragOptions,
     ILogger<AiKnowledgeGraphExtractor> logger)
 {
     /// <summary>单文档断言上限（防爆常量；与实体/关网络上限同性质，不新增配置键）。</summary>
@@ -72,8 +74,10 @@ public sealed partial class AiKnowledgeGraphExtractor(
             Log.GraphDegraded(logger, documentId, result.Note);
         }
 
-        var entities = MergeEntities(knowledgeId, documentId, result.Entities, maxEntities);
-        var relations = BindRelations(result.Relations, entities, maxRelations);
+        var semantic = await AiKnowledgeGraphSemanticMerger.MergeAsync(result.Entities, result.Relations,
+            ragOptions.Value.Compile.GraphMerge, mergeJudges.FirstOrDefault(), logger, ct).ConfigureAwait(false);
+        var entities = MergeEntities(knowledgeId, documentId, semantic.Entities, maxEntities);
+        var relations = BindRelations(semantic.Relations, entities, maxRelations);
         return new AiKnowledgeGraphExtraction(entities, relations,
             Skipped: !string.IsNullOrWhiteSpace(result.Note));
     }
@@ -128,7 +132,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
     /// 按首见顺序截断到上限，保证同一输入产出确定。
     /// </summary>
     private static List<AiKnowledgeEntity> MergeEntities(long knowledgeId, long documentId,
-        IReadOnlyList<AiKnowledgeExtractedEntity> extracted, int maxEntities)
+        List<AiKnowledgeExtractedEntity> extracted, int maxEntities)
     {
         if (extracted.Count == 0 || maxEntities <= 0)
         {
@@ -175,7 +179,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
     /// 未绑定/自环丢弃，按四元组去重（权重取大、证据并集），首见顺序截断到上限。
     /// </summary>
     private static List<AiKnowledgeExtractedRelation> BindRelations(
-        IReadOnlyList<AiKnowledgeExtractedRelation> extracted, List<AiKnowledgeEntity> entities,
+        List<AiKnowledgeExtractedRelation> extracted, List<AiKnowledgeEntity> entities,
         int maxRelations)
     {
         if (extracted.Count == 0 || entities.Count == 0 || maxRelations <= 0)
@@ -195,6 +199,7 @@ public sealed partial class AiKnowledgeGraphExtractor(
             var targetKey = (AiKnowledgeGraphNormalizer.NormalizeName(raw.TargetName),
                 AiKnowledgeGraphNormalizer.NormalizeType(raw.TargetType));
             if (string.IsNullOrEmpty(sourceKey.Item1) || string.IsNullOrEmpty(targetKey.Item1)
+                || sourceKey.Equals(targetKey)
                 || !entityIndex.ContainsKey(sourceKey) || !entityIndex.ContainsKey(targetKey))
             {
                 continue;

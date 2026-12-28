@@ -20,19 +20,22 @@ export interface AiKnowledgeCompileSettingsVo {
   knowledgeId: AiKnowledgeGraphId;
   graphEnabled: boolean;
   ontologyEnabled: boolean;
+  /** Claim 事实抽取有效开关（库级覆盖已解析） */
+  claimsEnabled?: boolean;
   /** 乐观锁版本；修改设置必须回传 */
   version: number;
 }
 
 /**
  * 修改库级编译设置入参。
- * graphEnabled / ontologyEnabled 传 null 表示清除库级覆盖、回落全局开关。
+ * graphEnabled / ontologyEnabled / claimsEnabled 传 null 表示清除库级覆盖、回落全局开关。
  */
 export interface AiKnowledgeCompileSettingsUpdatePayload {
   id?: AiKnowledgeGraphId;
   version: number;
   graphEnabled?: boolean | null;
   ontologyEnabled?: boolean | null;
+  claimsEnabled?: boolean | null;
 }
 
 /**

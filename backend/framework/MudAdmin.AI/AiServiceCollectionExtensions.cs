@@ -129,6 +129,7 @@ public static class AiServiceCollectionExtensions
         // 答案 Claim Filter：默认关闭，库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope
         services.AddScoped<IAiClaimFilter, AiClaimFilter>();
         // 候选相关性判官：检索链路可选打分过滤；模型不可用/熔断时「全部保留」降级，不阻断主链
+        services.TryAddSingleton<MudAdmin.AI.Retrieval.AiJudgeCircuitBreakerRegistry>();
         services.AddScoped<IDecisionJudge, DecisionJudge>();
         // 对话编排阶段：依赖单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
@@ -232,6 +233,9 @@ public static class AiServiceCollectionExtensions
         // 图谱实体关系抽取与本体断言抽取：同样跑在执行端编译链路，必须在此注册；未装配时 Core 按 graph_skipped 降级
         services.AddScoped<IAiKnowledgeEntityRelationExtractor, KnowledgeGraphEntityRelationExtractor>();
         services.AddScoped<IAiKnowledgeOntologyExtractor, KnowledgeOntologyExtractor>();
+        // Claim 抽取与图谱语义合并裁决：跑在执行端编译链路，必须在最小装配注册
+        services.AddScoped<IAiKnowledgeClaimExtractor, KnowledgeClaimExtractor>();
+        services.AddScoped<IAiKnowledgeGraphMergeJudge, KnowledgeGraphMergeJudge>();
         // PDF 页面视觉转录：对话附件兜底与 Vision 档索引共用，索引跑在执行端必须在此注册
         services.AddScoped<IPdfPageVisionTranscriber, PdfPageVisionTranscriber>();
         // 索引期视觉转录：库级模型解析 + 视觉能力校验（不占对话配额），页面串流复用上面的转录器

@@ -49,7 +49,7 @@ public interface IAiKnowledgeCompileStore
     Task CompleteAsync(long knowledgeId, long documentId, string? digest, AiKnowledgeCompileArtifactCounts counts,
         IReadOnlyList<AiKnowledgeStructureNode> nodes, IReadOnlyList<AiKnowledgePageIndex> pages,
         IReadOnlyList<AiKnowledgeWiki> wiki, AiKnowledgeGraphArtifacts? graph, DateTime finishedAtUtc,
-        CancellationToken ct = default);
+        IReadOnlyList<AiKnowledgeClaim>? claims = null, CancellationToken ct = default);
 
     /// <summary>置失败并记录分类与原因。</summary>
     Task FailAsync(long knowledgeId, long documentId, string errorCode, string? message, DateTime finishedAtUtc,

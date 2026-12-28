@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Serialization;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
+using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Retrieval;
 
@@ -22,6 +24,9 @@ public sealed partial class KnowledgeWikiSummarizer(
     IAiModelRegistry modelRegistry,
     IAiChatClientProvider clientProvider,
     ILoggerFactory loggerFactory,
+    IEnumerable<IAiKnowledgeCompileCache> compileCaches,
+    IOptions<AiRagOptions> ragOptions,
+    TimeProvider timeProvider,
     IAiUsageRecorder? usageRecorder = null) : IAiKnowledgeWikiSummarizer
 {
     /// <summary>进入摘要 prompt 的单条正文字符预算（调用方不再重复截断）。</summary>
@@ -34,6 +39,8 @@ public sealed partial class KnowledgeWikiSummarizer(
     private const int FirstAttemptMaxOutputTokens = 600;
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<KnowledgeWikiSummarizer>();
+    private readonly CompileLlmCacheHelper _cache =
+        new(compileCaches, ragOptions, timeProvider, loggerFactory.CreateLogger<KnowledgeWikiSummarizer>());
 
     public async Task<AiKnowledgeWikiResult> SummarizeAsync(AiKnowledgeWikiRequest request,
         CancellationToken ct = default)
@@ -46,11 +53,20 @@ public sealed partial class KnowledgeWikiSummarizer(
             return new AiKnowledgeWikiResult(null, null, "无可用聊天模型");
         }
 
+        var promptText = BuildPrompt(request, content);
+        var cached = await _cache.TryGetAsync<AiKnowledgeWikiResult>(
+            CompileLlmCacheHelper.KindWiki, model.ModelKey,
+            AiKnowledgeCompilePromptVersions.WikiV1, promptText, ct).ConfigureAwait(false);
+        if (cached is { Note: null, Summary: not null })
+        {
+            return cached with { Note = null };
+        }
+
         var startedAt = Stopwatch.GetTimestamp();
         try
         {
             var client = clientProvider.GetClient(model);
-            var prompt = new ChatMessage(ChatRole.User, BuildPrompt(request, content));
+            var prompt = new ChatMessage(ChatRole.User, promptText);
             // 推理型模型会把首轮预算全部耗在思考上导致正文为空，由统一口径关闭推理并抬升预算重试。
             var invocation = await AiStructuredInvoker.InvokeAsync(client, prompt, FirstAttemptMaxOutputTokens,
                 text => ParseReply(text).Summary is not null, perCallTimeout: TimeSpan.FromSeconds(30), ct: ct)
@@ -70,7 +86,11 @@ public sealed partial class KnowledgeWikiSummarizer(
                 return new AiKnowledgeWikiResult(null, keywords, "模型输出无法解析");
             }
 
-            return new AiKnowledgeWikiResult(summary, keywords, Note: null);
+            var result = new AiKnowledgeWikiResult(summary, keywords, Note: null);
+            await _cache.SetAsync(CompileLlmCacheHelper.KindWiki, model.ModelKey,
+                AiKnowledgeCompilePromptVersions.WikiV1, promptText, result,
+                invocation.InputTokens, invocation.OutputTokens, ct).ConfigureAwait(false);
+            return result;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

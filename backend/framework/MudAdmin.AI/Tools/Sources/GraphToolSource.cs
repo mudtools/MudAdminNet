@@ -11,34 +11,28 @@ namespace MudAdmin.AI.Tools;
 
 /// <summary>
 /// 知识结构/图谱导航工具来源（Agentic 模式）：<c>navigate_tree</c> / <c>graph_explore</c> /
-/// <c>traverse_ontology</c>。
-/// <para>
-/// 与检索工具源同口径：仅在真实对话构建且有效检索模式为 agentic、部署总闸开启、智能体绑定库非空时产出；
-/// 授权页口径返回占位描述符。命中片段统一写入本轮 <see cref="AiRetrievalLedger"/> 并分配稳定 [ID:n]，
-/// 脱敏在源内完成；未编译/未启用按状态信封降级，不抛错、不计检索轮次。
-/// </para>
-/// <para>
-/// 模块端口均为可选依赖（<see cref="IKnowledgeStructureReader"/> / <see cref="IKnowledgeGraphReader"/>）：
-/// 核心组合/执行端未装配知识模块时服务仍可构建，缺失侧的调用按不可用错误信封降级。
-/// </para>
+/// <c>traverse_ontology</c>。命中片段统一写入本轮 <see cref="AiRetrievalLedger"/> 并分配稳定编号，脱敏在源内完成。
 /// </summary>
 internal sealed partial class GraphToolSource(
     IEnumerable<IKnowledgeStructureReader> structureReaders,
     IEnumerable<IKnowledgeGraphReader> graphReaders,
+    IEnumerable<IAiKnowledgeClaimReader> claimReaders,
     IAiContentMasker contentMasker,
     IOptionsMonitor<AiOptions> options,
     ILogger<GraphToolSource> logger) : IAiToolSource
 {
-    private readonly IKnowledgeStructureReader? _structureReader = structureReaders.FirstOrDefault();
+    private const int MaxNavClaims = 8;
+    private const int MaxClaimQueryTake = 100;
 
+    private readonly IKnowledgeStructureReader? _structureReader = structureReaders.FirstOrDefault();
     private readonly IKnowledgeGraphReader? _graphReader = graphReaders.FirstOrDefault();
+    private readonly IAiKnowledgeClaimReader? _claimReader = claimReaders.FirstOrDefault();
 
     public string Key => "graph";
 
     public Task<IReadOnlyList<AiToolFunction>> GetFunctionsAsync(AiToolSourceContext context,
         CancellationToken ct)
     {
-        // 授权页：无轮级作用域、无快照模式，恒定登记占位描述符，使 retrieval:* 可被角色授权
         if (context.TurnScope is null)
         {
             return Task.FromResult<IReadOnlyList<AiToolFunction>>(Placeholders()
@@ -67,25 +61,27 @@ internal sealed partial class GraphToolSource(
             descriptions.graphExplore);
         var traverseOntologyDescriptor = AiToolDescriptors.Retrieval(AiToolCatalog.TraverseOntologyToolName,
             descriptions.traverseOntology);
+        var methods = new RetrievalToolSupport.FunctionMethods(
+            (_, _, _, _) => throw new NotSupportedException(),
+            (_, _, _, _, _, _) => throw new NotSupportedException(),
+            (_, _, _, _, _, _) => throw new NotSupportedException(),
+            (_, _, _, _, _, _) => throw new NotSupportedException(),
+            async (knowledgeId, documentId, path, depth, intent, callCt) =>
+                await NavigateTreeAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, documentId,
+                    path, depth, intent, callCt),
+            async (knowledgeId, entity, relationType, depth, intent, callCt) =>
+                await GraphExploreAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, entity,
+                    relationType, depth, intent, callCt),
+            async (knowledgeId, subject, predicate, objectValue, intent, callCt) =>
+                await TraverseOntologyAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, subject,
+                    predicate, objectValue, intent, callCt));
         var items = new List<AiToolFunction>
         {
-            new(navigateDescriptor, AIFunctionFactory.Create(
-                (Func<long?, long?, string?, int?, CancellationToken, Task<string>>)(async (knowledgeId,
-                    documentId, path, depth, callCt) =>
-                    await NavigateTreeAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, documentId,
-                        path, depth, callCt)),
+            new(navigateDescriptor, RetrievalToolSupport.CreateFunction(methods, "NavigateTree",
                 AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree)),
-            new(graphExploreDescriptor, AIFunctionFactory.Create(
-                (Func<long?, string?, string?, int?, CancellationToken, Task<string>>)(async (knowledgeId,
-                    entity, relationType, depth, callCt) =>
-                    await GraphExploreAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, entity,
-                        relationType, depth, callCt)),
+            new(graphExploreDescriptor, RetrievalToolSupport.CreateFunction(methods, "GraphExplore",
                 AiToolCatalog.GraphExploreToolName, descriptions.graphExplore)),
-            new(traverseOntologyDescriptor, AIFunctionFactory.Create(
-                (Func<long?, string?, string?, string?, CancellationToken, Task<string>>)(async (knowledgeId,
-                    subject, predicate, objectValue, callCt) =>
-                    await TraverseOntologyAsync(context.TurnScope, budget, knowledgeIds, knowledgeId, subject,
-                        predicate, objectValue, callCt)),
+            new(traverseOntologyDescriptor, RetrievalToolSupport.CreateFunction(methods, "TraverseOntology",
                 AiToolCatalog.TraverseOntologyToolName, descriptions.traverseOntology))
         };
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items
@@ -93,43 +89,76 @@ internal sealed partial class GraphToolSource(
             .ToList());
     }
 
-    /// <summary>按预算生成三个导航工具的说明文案（深度/轮次上限对模型可见）。</summary>
     internal static (string navigateTree, string graphExplore, string traverseOntology) Descriptions(int maxRounds)
         => (
-            "在已编译的知识文档结构树上逐层下钻导航：返回本层节点的标题、层级、页码、摘要与可精读的 "
-            + "chunk 引用，并给出 nextPath 继续下钻；入参 knowledgeId?/documentId? 定位文档，path 指定起点，"
-            + "depth 最大 3。该文档尚未编译时返回 not_compiled，请改用 search_knowledge。",
+            "在已编译的知识文档结构树上逐层下钻导航：返回本层节点标题、层级、摘要、chunk 引用以及与 path/intent "
+            + "词项匹配度最高的至多 8 条 Claim（带 ref=[ID:n]）。入参 knowledgeId?/documentId? 为字符串 ID，"
+            + "path 指定起点，depth 最大 3，intent 可省略。未编译返回 not_compiled，请改用 search_knowledge。",
             "沿实体关系做有界遍历：从 entity 出发按 relationType 扩展 depth 跳邻接实体（最多 2 跳），返回节点、边与"
-            + "证据分段（带 [ID:n]）。库未启用图谱返回 not_enabled，未编译返回 not_compiled；"
-            + "同一实体的证据可继续用 read_chunk 精读。",
+            + "证据分段（带 [ID:n]）。knowledgeId 为字符串（可省略取首个绑定库），intent 为可选检索目的。",
             "按主语-谓语-宾语三元组检索本体断言，predicate/object 可空表示通配；返回匹配断言及其证据分段"
-            + "（带 [ID:n]）。库未启用本体检索返回 not_enabled，未编译返回 not_compiled。"
+            + "（带 [ID:n]）。knowledgeId 为字符串，intent 为可选检索目的。"
         );
 
     private async Task<string> NavigateTreeAsync(AiTurnToolScope scope, AiAgenticBudget budget,
-        IReadOnlyList<long> knowledgeIds, long? knowledgeId, long? documentId, string? path, int? depth,
-        CancellationToken ct)
+        IReadOnlyList<long> knowledgeIds, string? knowledgeId, string? documentId, string? path, int? depth,
+        string? intent, CancellationToken ct)
     {
         if (_structureReader is null)
         {
             AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "error");
             return Error("error", "知识结构导航服务当前不可用，请稍后重试");
         }
-        var effectiveKnowledgeId = knowledgeId is > 0 ? knowledgeId : null;
-        if (effectiveKnowledgeId is not null && !knowledgeIds.Contains(effectiveKnowledgeId.Value))
+
+        long? effectiveKnowledgeId = null;
+        if (!string.IsNullOrWhiteSpace(knowledgeId))
         {
-            AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "forbidden");
-            return Error("forbidden", "该知识库不在当前智能体的绑定范围内");
+            if (!RetrievalToolSupport.TryParsePositiveId(knowledgeId, out var parsedKnowledgeId))
+            {
+                return Error("invalid_argument", "knowledgeId 必须是正整数字符串");
+            }
+
+            if (!knowledgeIds.Contains(parsedKnowledgeId))
+            {
+                AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "forbidden");
+                return Error("forbidden", "该知识库不在当前智能体的绑定范围内");
+            }
+
+            effectiveKnowledgeId = parsedKnowledgeId;
         }
-        var effectiveDocumentId = documentId is > 0 ? documentId : null;
+
+        long? effectiveDocumentId = null;
+        if (!string.IsNullOrWhiteSpace(documentId))
+        {
+            if (!RetrievalToolSupport.TryParsePositiveId(documentId, out var parsedDocumentId))
+            {
+                return Error("invalid_argument", "documentId 必须是正整数字符串");
+            }
+
+            effectiveDocumentId = parsedDocumentId;
+        }
+
+        var (intentValue, intentError) = RetrievalToolSupport.ResolveIntent(intent, required: false, fallback: path);
+        if (intentError is not null)
+        {
+            return intentError;
+        }
+
         var normalizedPath = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-        var callKey = $"navigate|{effectiveKnowledgeId}|{effectiveDocumentId}|{normalizedPath ?? "-"}|{depth}";
+        var callKey = $"navigate_tree|{intentValue}|{effectiveKnowledgeId}|{effectiveDocumentId}|"
+            + $"{normalizedPath ?? "-"}|{depth}";
         if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
             AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "blocked");
-            return BlockedEnvelope("retrieval_repeat_blocked", "同一导航参数每轮只需读取一次。");
+            return BlockedEnvelope("retrieval_repeat_blocked", "同一导航参数每轮调用已达上限。");
         }
 
+        if (RetrievalToolSupport.CheckBudget(scope, budget) is { } budgetReject)
+        {
+            return budgetReject;
+        }
+
+        scope.Retrieval.MarkSearchStarted();
         var query = new KnowledgeStructureQuery(scope.UserId, effectiveKnowledgeId, effectiveDocumentId,
             normalizedPath, Math.Clamp(depth ?? 1, 1, RetrievalToolSupport.MaxNavigateDepth), knowledgeIds);
         var slice = await _structureReader.ReadAsync(query, ct);
@@ -146,28 +175,32 @@ internal sealed partial class GraphToolSource(
 
         var resolvedKnowledgeId = slice.ResolvedKnowledgeId ?? effectiveKnowledgeId;
         var resolvedDocumentId = slice.ResolvedDocumentId ?? effectiveDocumentId;
+        var chunkNodeMeta = new Dictionary<long, (KnowledgeStructureNode Node, KnowledgeStructureChunkMeta? Meta)>();
         var nodes = new List<object>(slice.Nodes.Count);
         foreach (var node in slice.Nodes)
         {
             var title = await MaskAsync(node.Title, ct);
             var summary = await MaskAsync(node.Summary, ct);
-            // 命中片段同样进账本，分配稳定 [ID:n]；节点摘要缺失时退化为标题文本。
             var evidence = new List<object>(node.ChunkRefs.Count);
             if (resolvedKnowledgeId is not null && resolvedDocumentId is not null)
             {
-                // 分段定位元数据由读取端回表补齐；缺失时退化为节点标题，引用仍可定位。
                 var meta = (node.Chunks ?? []).ToDictionary(item => item.ChunkId);
                 foreach (var chunkId in node.ChunkRefs)
                 {
                     meta.TryGetValue(chunkId, out var chunkMeta);
-                    var entry = scope.Retrieval.RegisterRead(chunkId, resolvedDocumentId.Value,
+                    chunkNodeMeta.TryAdd(chunkId, (node, chunkMeta));
+                    var registered = scope.Retrieval.RegisterRead(chunkId, resolvedDocumentId.Value,
                         resolvedKnowledgeId.Value, knowledgeName: string.Empty,
                         chunkNo: chunkMeta?.ChunkNo ?? 0, fileName: chunkMeta?.FileName ?? string.Empty,
                         documentCode: null,
                         heading: string.IsNullOrEmpty(chunkMeta?.Heading) ? title : chunkMeta.Heading,
-                        // 掩码把空摘要转成空串，必须按空串回退标题，否则证据正文与片段会丢失。
                         content: string.IsNullOrEmpty(summary) ? title : summary);
-                    evidence.Add(new { n = entry.IdNumber, chunkId });
+                    evidence.Add(new
+                    {
+                        n = registered.Entry.IdNumber,
+                        chunkId = RetrievalToolSupport.IdString(chunkId),
+                        seen = !registered.IsNewContent
+                    });
                 }
             }
 
@@ -182,43 +215,45 @@ internal sealed partial class GraphToolSource(
                 path = node.Path,
                 pageNo = node.PageNo,
                 summary,
-                chunkRefs = node.ChunkRefs,
+                chunkRefs = node.ChunkRefs.Select(RetrievalToolSupport.IdString).ToArray(),
                 evidence
             });
         }
+
+        var claims = await BuildNavClaimsAsync(scope.UserId, knowledgeIds, chunkNodeMeta,
+            normalizedPath, intentValue, scope.Retrieval, ct);
         AiKnowledgeMetrics.OnNavigateCall(AiToolCatalog.NavigateTreeToolName, "ok");
         return Serialize(new
         {
             status = "ok",
-            knowledgeId = resolvedKnowledgeId,
-            documentId = resolvedDocumentId,
+            knowledgeId = resolvedKnowledgeId is { } rk ? RetrievalToolSupport.IdString(rk) : null,
+            documentId = resolvedDocumentId is { } rd ? RetrievalToolSupport.IdString(rd) : null,
             path = normalizedPath,
             depth = query.Depth,
+            claims,
             nodes,
             nextPath = slice.NextPath,
             hint = RetrievalToolSupport.HintPrefix
         });
     }
 
-    /// <summary>
-    /// 图谱邻接遍历：绑定范围校验后交给读取端做可见性收敛；not_enabled / not_compiled 原样透传，
-    /// 证据片段登记进检索账本，与 read_chunk 的 [ID:n] 口径一致。
-    /// </summary>
     private async Task<string> GraphExploreAsync(AiTurnToolScope scope, AiAgenticBudget budget,
-        IReadOnlyList<long> knowledgeIds, long? knowledgeId, string? entity, string? relationType, int? depth,
-        CancellationToken ct)
+        IReadOnlyList<long> knowledgeIds, string? knowledgeId, string? entity, string? relationType, int? depth,
+        string? intent, CancellationToken ct)
     {
         if (_graphReader is null)
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GraphExploreToolName, "error");
             return Error("error", "知识图谱服务当前不可用，请稍后重试");
         }
+
         var (effectiveKnowledgeId, reject) = RetrievalToolSupport.ResolveBoundKnowledge(knowledgeId, knowledgeIds);
         if (reject is not null || effectiveKnowledgeId is null)
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GraphExploreToolName, "forbidden");
             return reject!;
         }
+
         var normalizedEntity = entity?.Trim();
         if (string.IsNullOrEmpty(normalizedEntity))
         {
@@ -226,15 +261,28 @@ internal sealed partial class GraphToolSource(
             return BlockedEnvelope("invalid_argument", "entity 不能为空");
         }
 
+        var (intentValue, intentError) = RetrievalToolSupport.ResolveIntent(intent, required: false,
+            fallback: normalizedEntity);
+        if (intentError is not null)
+        {
+            return intentError;
+        }
+
         var configuredDepth = Math.Max(1, options.CurrentValue.Rag.Navigate.MaxDepth);
-        var callKey = $"graph_explore|{effectiveKnowledgeId.Value}|{normalizedEntity}|{relationType ?? "-"}|{depth}";
+        var callKey = $"graph_explore|{intentValue}|{effectiveKnowledgeId.Value}|{normalizedEntity}|"
+            + $"{relationType ?? "-"}|{depth}";
         if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.GraphExploreToolName, "blocked");
-            return BlockedEnvelope("retrieval_repeat_blocked", "同一图谱遍历参数每轮只需调用一次。");
+            return BlockedEnvelope("retrieval_repeat_blocked", "同一图谱遍历参数每轮调用已达上限。");
         }
 
-        // 硬上限 2 跳：配置只允许收紧，不允许放宽到 2 跳以上。
+        if (RetrievalToolSupport.CheckBudget(scope, budget) is { } budgetReject)
+        {
+            return budgetReject;
+        }
+
+        scope.Retrieval.MarkSearchStarted();
         var query = new KnowledgeGraphQuery(scope.UserId, effectiveKnowledgeId.Value, normalizedEntity,
             string.IsNullOrWhiteSpace(relationType) ? null : relationType.Trim(),
             Math.Clamp(depth ?? RetrievalToolSupport.DefaultGraphDepth, 1,
@@ -275,18 +323,19 @@ internal sealed partial class GraphToolSource(
         var evidence = new List<object>(result.Evidence.Count);
         foreach (var item in result.Evidence)
         {
-            var entry = scope.Retrieval.RegisterRead(item.ChunkId, item.DocumentId, item.KnowledgeId,
+            var registered = scope.Retrieval.RegisterRead(item.ChunkId, item.DocumentId, item.KnowledgeId,
                 item.KnowledgeName, item.ChunkNo, await MaskAsync(item.FileName, ct), item.DocumentCode,
                 await MaskAsync(item.Heading, ct), await MaskAsync(item.Snippet, ct));
             evidence.Add(new
             {
-                n = entry.IdNumber,
-                chunkId = item.ChunkId,
-                documentId = item.DocumentId,
+                n = registered.Entry.IdNumber,
+                seen = !registered.IsNewContent,
+                chunkId = RetrievalToolSupport.IdString(item.ChunkId),
+                documentId = RetrievalToolSupport.IdString(item.DocumentId),
                 chunkNo = item.ChunkNo,
-                fileName = entry.FileName,
-                heading = entry.Heading,
-                snippet = entry.Snippet
+                fileName = registered.Entry.FileName,
+                heading = registered.Entry.Heading,
+                snippet = registered.IsNewContent ? registered.Entry.Snippet : null
             });
         }
 
@@ -294,7 +343,7 @@ internal sealed partial class GraphToolSource(
         return Serialize(new
         {
             status = "ok",
-            knowledgeId = effectiveKnowledgeId.Value,
+            knowledgeId = RetrievalToolSupport.IdString(effectiveKnowledgeId.Value),
             entity = normalizedEntity,
             relationType = query.RelationType,
             depth = query.Depth,
@@ -305,22 +354,23 @@ internal sealed partial class GraphToolSource(
         });
     }
 
-    /// <summary>本体三元组检索：通配语义由读取端实现，工具层只做绑定范围与参数守卫。</summary>
     private async Task<string> TraverseOntologyAsync(AiTurnToolScope scope, AiAgenticBudget budget,
-        IReadOnlyList<long> knowledgeIds, long? knowledgeId, string? subject, string? predicate,
-        string? objectValue, CancellationToken ct)
+        IReadOnlyList<long> knowledgeIds, string? knowledgeId, string? subject, string? predicate,
+        string? objectValue, string? intent, CancellationToken ct)
     {
         if (_graphReader is null)
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.TraverseOntologyToolName, "error");
             return Error("error", "知识本体服务当前不可用，请稍后重试");
         }
+
         var (effectiveKnowledgeId, reject) = RetrievalToolSupport.ResolveBoundKnowledge(knowledgeId, knowledgeIds);
         if (reject is not null || effectiveKnowledgeId is null)
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.TraverseOntologyToolName, "forbidden");
             return reject!;
         }
+
         var normalizedSubject = subject?.Trim();
         if (string.IsNullOrEmpty(normalizedSubject))
         {
@@ -328,14 +378,27 @@ internal sealed partial class GraphToolSource(
             return BlockedEnvelope("invalid_argument", "subject 不能为空");
         }
 
-        var callKey = $"traverse_ontology|{effectiveKnowledgeId.Value}|{normalizedSubject}|{predicate ?? "-"}"
-            + $"|{objectValue ?? "-"}";
+        var (intentValue, intentError) = RetrievalToolSupport.ResolveIntent(intent, required: false,
+            fallback: normalizedSubject);
+        if (intentError is not null)
+        {
+            return intentError;
+        }
+
+        var callKey = $"traverse_ontology|{intentValue}|{effectiveKnowledgeId.Value}|{normalizedSubject}|"
+            + $"{predicate ?? "-"}|{objectValue ?? "-"}";
         if (!scope.Retrieval.TryBeginSameCall(callKey, budget.MaxSameCall))
         {
             AiKnowledgeMetrics.OnGraphExplore(AiToolCatalog.TraverseOntologyToolName, "blocked");
-            return BlockedEnvelope("retrieval_repeat_blocked", "同一体检索参数每轮只需调用一次。");
+            return BlockedEnvelope("retrieval_repeat_blocked", "同一体检索参数每轮调用已达上限。");
         }
 
+        if (RetrievalToolSupport.CheckBudget(scope, budget) is { } budgetReject)
+        {
+            return budgetReject;
+        }
+
+        scope.Retrieval.MarkSearchStarted();
         var query = new KnowledgeOntologyQuery(scope.UserId, effectiveKnowledgeId.Value, normalizedSubject,
             string.IsNullOrWhiteSpace(predicate) ? null : predicate.Trim(),
             string.IsNullOrWhiteSpace(objectValue) ? null : objectValue.Trim());
@@ -357,18 +420,19 @@ internal sealed partial class GraphToolSource(
             var evidence = new List<object>(assertion.Evidence.Count);
             foreach (var item in assertion.Evidence)
             {
-                var entry = scope.Retrieval.RegisterRead(item.ChunkId, item.DocumentId, item.KnowledgeId,
+                var registered = scope.Retrieval.RegisterRead(item.ChunkId, item.DocumentId, item.KnowledgeId,
                     item.KnowledgeName, item.ChunkNo, await MaskAsync(item.FileName, ct), item.DocumentCode,
                     await MaskAsync(item.Heading, ct), await MaskAsync(item.Snippet, ct));
                 evidence.Add(new
                 {
-                    n = entry.IdNumber,
-                    chunkId = item.ChunkId,
-                    documentId = item.DocumentId,
+                    n = registered.Entry.IdNumber,
+                    seen = !registered.IsNewContent,
+                    chunkId = RetrievalToolSupport.IdString(item.ChunkId),
+                    documentId = RetrievalToolSupport.IdString(item.DocumentId),
                     chunkNo = item.ChunkNo,
-                    fileName = entry.FileName,
-                    heading = entry.Heading,
-                    snippet = entry.Snippet
+                    fileName = registered.Entry.FileName,
+                    heading = registered.Entry.Heading,
+                    snippet = registered.IsNewContent ? registered.Entry.Snippet : null
                 });
             }
             assertions.Add(new
@@ -384,7 +448,7 @@ internal sealed partial class GraphToolSource(
         return Serialize(new
         {
             status = "ok",
-            knowledgeId = effectiveKnowledgeId.Value,
+            knowledgeId = RetrievalToolSupport.IdString(effectiveKnowledgeId.Value),
             subject = normalizedSubject,
             predicate = query.Predicate,
             objectValue = query.ObjectValue,
@@ -393,9 +457,89 @@ internal sealed partial class GraphToolSource(
         });
     }
 
+    private async Task<List<object>> BuildNavClaimsAsync(long userId, IReadOnlyList<long> knowledgeIds,
+        Dictionary<long, (KnowledgeStructureNode Node, KnowledgeStructureChunkMeta? Meta)> chunkNodeMeta,
+        string? normalizedPath, string? intentValue, AiRetrievalLedger ledger, CancellationToken ct)
+    {
+        var result = new List<object>();
+        if (_claimReader is null)
+        {
+            return result;
+        }
+
+        var chunkIds = chunkNodeMeta.Keys.Take(MaxClaimQueryTake).ToArray();
+        if (chunkIds.Length == 0)
+        {
+            return result;
+        }
+
+        var terms = RetrievalToolSupport.ExtractTerms(normalizedPath, intentValue);
+        if (terms.Count == 0)
+        {
+            return result;
+        }
+
+        try
+        {
+            var candidates = await _claimReader.ListByChunksAsync(new KnowledgeClaimQuery(userId, knowledgeIds, null,
+                chunkIds, 60), ct);
+            var ranked = candidates
+                .Select(item => (Item: item, Overlap: RetrievalToolSupport.TermOverlap(terms, item.Statement)))
+                .Where(pair => pair.Overlap > 0)
+                .OrderByDescending(pair => pair.Overlap)
+                .ThenBy(pair => pair.Item.ChunkNo)
+                .Take(MaxNavClaims)
+                .ToList();
+            if (ranked.Count == 0)
+            {
+                return result;
+            }
+
+            var registeredIds = new Dictionary<long, int>();
+            foreach (var pair in ranked)
+            {
+                var claim = pair.Item;
+                if (!registeredIds.TryGetValue(claim.ChunkId, out var idNumber))
+                {
+                    chunkNodeMeta.TryGetValue(claim.ChunkId, out var context);
+                    var meta = context.Meta;
+                    var nodeSummary = context.Node is null ? null : context.Node.Summary;
+                    var body = !string.IsNullOrWhiteSpace(nodeSummary) ? nodeSummary! : claim.Statement;
+                    var registered = ledger.RegisterRead(claim.ChunkId, claim.DocumentId, claim.KnowledgeId,
+                        string.Empty, meta?.ChunkNo ?? claim.ChunkNo,
+                        meta?.FileName ?? claim.FileName, null, meta?.Heading, body);
+                    idNumber = registered.Entry.IdNumber;
+                    registeredIds[claim.ChunkId] = idNumber;
+                }
+
+                var statement = await MaskAsync(claim.Statement, ct);
+                var quote = string.Equals(claim.QuoteStatus, AiKnowledgeClaimQuoteStatus.Exact, StringComparison.Ordinal)
+                    ? await MaskAsync(claim.Quote, ct)
+                    : null;
+                result.Add(RetrievalToolSupport.ClaimView(statement, quote, claim.QuoteStatus, idNumber, claim.ChunkId));
+            }
+
+            if (result.Count > 0)
+            {
+                AiKnowledgeMetrics.OnClaimsServed(AiToolCatalog.NavigateTreeToolName, "claimed");
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogNavClaimsFailed(logger, ex);
+            return [];
+        }
+
+        return result;
+    }
+
     private IReadOnlyList<AiToolFunction> Placeholders()
     {
-        var descriptions = Descriptions(Math.Max(1, options.CurrentValue.Rag.AgenticMaxRounds));
+        var descriptions = Descriptions(Math.Max(1, options.CurrentValue.Rag.Agentic.DepthBudgets.Medium.MaxRounds));
         return
         [
             new(AiToolDescriptors.Retrieval(AiToolCatalog.NavigateTreeToolName, descriptions.navigateTree),
@@ -419,4 +563,10 @@ internal sealed partial class GraphToolSource(
 
     private Task<string> MaskAsync(string? value, CancellationToken ct)
         => RetrievalToolSupport.MaskAsync(contentMasker, value, ct);
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "导航附加匹配 Claim 失败，仅返回结构大纲")]
+        public static partial void LogNavClaimsFailed(ILogger logger, Exception exception);
+    }
 }

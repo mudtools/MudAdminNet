@@ -30,7 +30,10 @@ internal sealed class AiDynamicToolSearchState(
     /// <summary>已挂载工具键（跨模型尝试共享，去重）。</summary>
     public List<string> MountedToolKeys { get; } = mountedToolKeys;
 
-    /// <summary>按查询词检索候选（名称/描述包含，忽略大小写），最多返回 <paramref name="limit"/> 条。</summary>
+    /// <summary>
+    /// 按查询词在授权候选集内检索：支持 <c>select:name1,name2</c> 精确选择、<c>+词</c> 必含过滤、
+    /// 空白/符号分词与中文二元切分加权打分；结果条数封顶 MaxResultsPerSearch。
+    /// </summary>
     public IReadOnlyList<AiDynamicToolCandidate> Search(string query, int limit)
     {
         if (string.IsNullOrWhiteSpace(query) || limit <= 0)
@@ -38,23 +41,163 @@ internal sealed class AiDynamicToolSearchState(
             return [];
         }
 
-        var matches = new List<AiDynamicToolCandidate>();
+        var cap = Math.Min(limit, DynamicToolSearchMiddleware.MaxResultsPerSearch);
+        var trimmed = query.Trim();
+        if (trimmed.StartsWith("select:", StringComparison.OrdinalIgnoreCase))
+        {
+            return SearchByNames(trimmed[7..], cap);
+        }
+
+        var required = new List<string>();
+        var optionalTokens = TokenizeQuery(trimmed);
+        foreach (var raw in SplitRawTerms(trimmed))
+        {
+            if (raw.StartsWith('+') && raw.Length > 1)
+            {
+                required.Add(raw[1..].ToLowerInvariant());
+            }
+        }
+
+        var scored = new List<(AiDynamicToolCandidate Candidate, int Score)>();
         foreach (var candidate in Candidates)
         {
-            if (matches.Count >= limit)
+            var descriptor = candidate.Descriptor;
+            var name = descriptor.Name.ToLowerInvariant();
+            var toolKey = descriptor.ToolKey.ToLowerInvariant();
+            var description = (descriptor.Description ?? string.Empty).ToLowerInvariant();
+
+            if (required.Count > 0 && required.Any(term => !name.Contains(term, StringComparison.Ordinal)
+                    && !toolKey.Contains(term, StringComparison.Ordinal)
+                    && !description.Contains(term, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            var score = 0;
+            foreach (var token in optionalTokens)
+            {
+                if (name == token)
+                {
+                    score += 24;
+                }
+                else
+                {
+                    if (name.Contains(token, StringComparison.Ordinal))
+                    {
+                        score += name.StartsWith(token, StringComparison.Ordinal) ? 8 : 6;
+                    }
+
+                    if (toolKey.Contains(token, StringComparison.Ordinal))
+                    {
+                        score += 4;
+                    }
+
+                    if (description.Contains(token, StringComparison.Ordinal))
+                    {
+                        score += 2;
+                    }
+                }
+            }
+
+            if (optionalTokens.Count == 0 || score > 0)
+            {
+                scored.Add((candidate, score));
+            }
+        }
+
+        return scored
+            .OrderByDescending(item => item.Score)
+            .ThenBy(item => item.Candidate.Descriptor.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(cap)
+            .Select(item => item.Candidate)
+            .ToArray();
+    }
+
+    private List<AiDynamicToolCandidate> SearchByNames(string rawNames, int cap)
+    {
+        var names = rawNames.Split([',', '，', ';', ' ', '\t', '\r', '\n'],
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var result = new List<AiDynamicToolCandidate>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            if (result.Count >= cap)
             {
                 break;
             }
 
-            if (candidate.Descriptor.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (candidate.Descriptor.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+            var found = Candidates.FirstOrDefault(candidate =>
+                string.Equals(candidate.Descriptor.Name, name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(candidate.Descriptor.ToolKey, name, StringComparison.OrdinalIgnoreCase));
+            if (found is not null && seen.Add(found.Descriptor.ToolKey))
             {
-                matches.Add(candidate);
+                result.Add(found);
             }
         }
 
-        return matches;
+        return result;
     }
+
+    private static string[] SplitRawTerms(string query)
+        => query.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+
+    private static List<string> TokenizeQuery(string query)
+    {
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var currentCjk = false;
+
+        void Flush()
+        {
+            if (current.Length == 0)
+            {
+                return;
+            }
+
+            var word = current.ToString().ToLowerInvariant();
+            if (currentCjk)
+            {
+                if (word.Length == 1 || (word.Length >= 2 && word.Length <= 8))
+                {
+                    tokens.Add(word);
+                }
+
+                for (var i = 0; i + 1 < word.Length; i++)
+                {
+                    tokens.Add(word.Substring(i, 2));
+                }
+            }
+            else
+            {
+                tokens.Add(word);
+            }
+
+            current.Clear();
+        }
+
+        foreach (var ch in query)
+        {
+            var isCjk = IsCjk(ch);
+            if (!char.IsLetterOrDigit(ch))
+            {
+                Flush();
+                continue;
+            }
+
+            if (current.Length > 0 && isCjk != currentCjk)
+            {
+                Flush();
+            }
+
+            currentCjk = isCjk;
+            current.Append(ch);
+        }
+
+        Flush();
+        return tokens.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static bool IsCjk(char ch) => ch is >= '\u4e00' and <= '\u9fff';
 }
 
 /// <summary>
@@ -83,8 +226,9 @@ internal sealed class DynamicToolSearchMiddleware : IToolContributor
         }
 
         var descriptor = new AiToolDescriptor(SearchToolsFunctionName, "工具检索",
-            "按关键词检索当前可用工具的名称与用途；命中后可按需挂载到本轮后续调用。",
-            "平台", "meta:search_tools", RequiresGrant: false, WritesData: false);
+            "检索当前可用工具：支持关键词分词与中文二元匹配、+词 必含过滤、select:名称1,名称2 精确挂载；命中后可按需挂载到本轮后续调用。",
+            "平台", "meta:search_tools", RequiresGrant: false, WritesData: false,
+            Capability: AiToolCapability.ReadOnly);
         var function = AIFunctionFactory.Create((string query) => SearchAsync(state, query),
             SearchToolsFunctionName, descriptor.Description);
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(new[] { new AiToolFunction(descriptor, function) });

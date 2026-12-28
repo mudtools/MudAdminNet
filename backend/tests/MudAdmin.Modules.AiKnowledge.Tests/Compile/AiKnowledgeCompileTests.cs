@@ -84,34 +84,47 @@ public sealed class AiKnowledgeCompileTests
     public void digest同输入稳定且随内容与开关变化()
     {
         var chunks = new[] { Chunk(1, "正文甲", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
-        var baseline = AiKnowledgeCompileDigest.Compute(chunks, wikiSummaryEnabled: false, "ai",
-            graphEnabled: false, ontologyEnabled: false);
+        var baseline = Digest(chunks);
 
+        Assert.Equal(4, AiKnowledgeCompileDigest.CurrentVersion);
         Assert.Equal(64, baseline.Length);
-        Assert.Equal(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, true, "ai", false, false));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "other-model", false, false));
+        Assert.Equal(baseline, Digest(chunks));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { WikiSummaryEnabled = true }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { SummarizerModelKey = "other-model" }));
 
-        // 图谱/本体开关是编译产物的一部分：关闭→开启必须重编，避免旧产物与新语义不一致。
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai",
-            graphEnabled: true, ontologyEnabled: false));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai",
-            graphEnabled: false, ontologyEnabled: true));
+        // 图谱/本体/Claim/语义合并开关是编译产物的一部分：变化必须重编，避免旧产物与新语义不一致。
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphEnabled = true }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { OntologyEnabled = true }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimsEnabled = true }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphMergeEnabled = true }));
 
         var changed = new[] { Chunk(1, "正文甲改", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(changed, false, "ai", false, false));
+        Assert.NotEqual(baseline, Digest(changed));
 
-        // 产物形态参数（抽取上限/树节点上界/段落窗口/章节数/内容预算）变化必须触发重建。
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
-            maxEntitiesPerDoc: 50));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
-            structureMaxNodes: 50));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
-            paragraphWindowSize: 3));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
-            wikiMaxSections: 10));
-        Assert.NotEqual(baseline, AiKnowledgeCompileDigest.Compute(chunks, false, "ai", false, false,
-            wikiMaxContentChars: 1_000));
+        // 产物形态与证据门参数、提示词版本变化必须触发重建。
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { MaxEntitiesPerDoc = 50 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { StructureMaxNodes = 50 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ParagraphWindowSize = 3 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { WikiMaxSections = 10 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { WikiMaxContentChars = 1_000 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { MaxClaimsPerDoc = 10 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimPerChunk = 3 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimBatchSize = 2 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimEvidenceGate = "hard" }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { MaxQuoteChars = 128 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphMergeCandidateThreshold = 0.8 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphMergeBatchWindowUsage = 0.3 }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimPromptVersion = "claim-v2" }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { WikiPromptVersion = "wiki-v2" }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphExtractPromptVersion = "ge-v2" }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphMergePromptVersion = "gm-v2" }));
+    }
+
+    private static string Digest(IReadOnlyList<AiKnowledgeCompileChunkView> chunks,
+        Func<AiKnowledgeCompileDigestInput, AiKnowledgeCompileDigestInput>? mutate = null)
+    {
+        var input = new AiKnowledgeCompileDigestInput(chunks, false, "ai", false, false, false, false);
+        return AiKnowledgeCompileDigest.Compute(mutate?.Invoke(input) ?? input);
     }
 
     [Fact]

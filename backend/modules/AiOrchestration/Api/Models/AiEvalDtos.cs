@@ -40,10 +40,11 @@ public sealed record AiEvalSetCreateRequest(
     double Threshold = 0.6);
 
 /// <summary>
-/// 单个评测策略入参：模型键必填；<paramref name="FreezeTools"/> 默认 true——冻结工具结果，
-/// 离线只读重放生产轨迹，禁止真实写动作。
+/// 单个评测策略入参：模型键必填；<paramref name="ReplayMode"/> 取 live（真实模型）或 recorded
+/// （按来源轨迹录制载荷确定性回放，绝不触达真实模型与工具）。
 /// </summary>
-public sealed record AiEvalStrategyRequest(string Label, string ModelKey, bool FreezeTools = true);
+public sealed record AiEvalStrategyRequest(string Label, string ModelKey,
+    string ReplayMode = MudAdmin.Api.Contracts.Ai.AiEvalReplayModes.Live, bool CitationFocused = false);
 
 /// <summary>批跑入参：至少一个策略；执行总数为「用例数 × 策略数」。</summary>
 public sealed record AiEvalBatchRunRequest(IReadOnlyList<AiEvalStrategyRequest> Strategies);

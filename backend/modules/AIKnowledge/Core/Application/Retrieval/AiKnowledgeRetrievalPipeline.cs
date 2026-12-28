@@ -104,7 +104,11 @@ public sealed class AiKnowledgeRetrievalPipeline(
                         ? candidate.Row.Content
                         : candidate.Row.Content[..JudgeSnippetChars],
                     candidate.Score))
-                .ToArray());
+                .ToArray(),
+            Intent: plan.Request.JudgeIntent ?? plan.Request.Question,
+            Side: AiDecisionJudgeSides.Snippet,
+            ToolName: "search_knowledge",
+            KeepTopN: plan.Rag.Judge.KeepTopN);
         var outcome = await decisionJudge.JudgeAsync(request, ct);
         if (outcome.Degraded)
         {

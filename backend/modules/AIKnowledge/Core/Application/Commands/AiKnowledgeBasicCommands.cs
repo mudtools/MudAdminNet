@@ -121,10 +121,10 @@ public sealed class UpdateAiKnowledgeCommandHandler(
         // 重排是查询期策略：只改排序行为，不参与 needReindex 判定、不影响向量目标。
         entity.ChangeRerankModel(body.RerankModelKey);
         // 编译输入开关只允许经编译设置端点变更（该路径会 force 重编）；通用更新显式拒绝，
-        // 避免请求夹带 graphEnabled/ontologyEnabled 造成「改了开关不重编」或静默清除库级覆盖。
-        if (body.GraphEnabled is not null || body.OntologyEnabled is not null)
+        // 避免请求夹带编译开关造成「改了开关不重编」或静默清除库级覆盖。
+        if (body.GraphEnabled is not null || body.OntologyEnabled is not null || body.ClaimsEnabled is not null)
         {
-            throw new ServiceException("图谱/本体抽取开关请通过编译设置入口修改");
+            throw new ServiceException("图谱/本体/Claim 编译开关请通过编译设置入口修改");
         }
 
         // 设置位一次性写入，重建判定由实体按「是否改变分段/向量结构」统一给出。

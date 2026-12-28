@@ -56,6 +56,8 @@ public sealed class AiOrchestrationEntityMappings : IEntityMappingContributor
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(28);
             a.Property(p => p.UpdateBy).Name("update_by").IsNullable(true).Position(29);
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(30);
+            a.Property(p => p.ForkedFromCheckpointId).Name("forked_from_checkpoint_id").IsNullable(true)
+                .Position(31);
 
             // 幂等键全局唯一：同一 RunKey 只允许一次运行记录（重复提交被数据库兜底拒绝）
             a.Index("uk_sys_ai_workflow_run_run_key", "run_key", true);

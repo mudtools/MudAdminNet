@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using MudAdmin.Api.Contracts.Ai;
 
 namespace MudAdmin.AI.Chat.Turns;
@@ -20,12 +23,12 @@ public sealed record AiRetrievalLedgerEntry(
     string Snippet,
     string Content);
 
+/// <summary>账本登记结果：<see cref="IsNewContent"/> 标识下发正文是否为首次出现的实质内容（用于 seen 判定）。</summary>
+public sealed record AiLedgerRegisterResult(AiRetrievalLedgerEntry Entry, bool IsNewContent);
+
 /// <summary>
-/// 单次尝试的检索账本：多轮工具调用的命中收敛、字符累计、已读标记、重复调用计数、墙钟与停滞检测。
-/// <para>
-/// 工具在模型驱动的多轮循环中可能被并发调用，所有变更必须线程安全；
-/// 编号为 1 基且只在首次登记时分配，保证引用绑定阶段看到的顺序稳定。
-/// </para>
+/// 单次尝试的检索账本：按分段与正文哈希去重、稳定编号、字符累计、已读标记、重复调用计数、墙钟与停滞检测。
+/// 所有变更在锁内完成，保证模型并发工具调用下的线程安全。
 /// </summary>
 public sealed class AiRetrievalLedger
 {
@@ -35,21 +38,28 @@ public sealed class AiRetrievalLedger
     /// <summary>账本内单条正文默认字符上限：精读由 <c>read_chunk</c> 承担完整正文。</summary>
     public const int DefaultMaxContentChars = 8_000;
 
-    /// <summary>连续「无任何新增命中」达到该次数即判定检索停滞并提示一次。</summary>
-    public const int StallThreshold = 2;
+    /// <summary>默认连续无新增命中停滞阈值。</summary>
+    public const int DefaultStallThreshold = 2;
 
     private readonly object _gate = new();
     private readonly Dictionary<long, AiRetrievalLedgerEntry> _entries = new();
     private readonly HashSet<long> _readChunkIds = new();
+    private readonly HashSet<string> _servedContentKeys = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _sameCallCounts = new(StringComparer.Ordinal);
     private readonly TimeProvider? _timeProvider;
+    private readonly int _stallThreshold;
     private int _nextIdNumber = 1;
+    private int _servedCount;
     private int _consecutiveNoNewHitCalls;
     private long _searchStartedAtTimestamp;
     private bool _unreadHintServed;
     private bool _stallHintServed;
 
-    public AiRetrievalLedger(TimeProvider? timeProvider = null) => _timeProvider = timeProvider;
+    public AiRetrievalLedger(TimeProvider? timeProvider = null, int stallThreshold = DefaultStallThreshold)
+    {
+        _timeProvider = timeProvider;
+        _stallThreshold = Math.Max(1, stallThreshold);
+    }
 
     /// <summary>本轮已累计入账的字符数（预算口径）。</summary>
     public int TotalChars { get; private set; }
@@ -57,20 +67,39 @@ public sealed class AiRetrievalLedger
     /// <summary>本轮检索调用次数（一轮 = 一次 search_knowledge；精读不计轮次）。</summary>
     public int SearchCallCount { get; private set; }
 
-    /// <summary>
-    /// 登记一次检索命中：同 chunkId 复用编号，分数取较高者并同步刷新其正文。
-    /// </summary>
-    public AiRetrievalLedgerEntry Register(AiChatCitation citation, string snippet, string content,
+    /// <summary>本轮已向模型实际下发的新正文份数（按分段 + 正文哈希去重后的累计）。</summary>
+    public int ServedCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _servedCount;
+            }
+        }
+    }
+
+    /// <summary>登记一次检索命中：同分段复用编号；同分段同正文哈希返回 IsNewContent=false。</summary>
+    public AiLedgerRegisterResult Register(AiChatCitation citation, string snippet, string content,
         int maxSnippetChars = DefaultMaxSnippetChars, int maxContentChars = DefaultMaxContentChars)
     {
+        var clampedContent = Clamp(content, maxContentChars);
+        var contentKey = BuildContentKey(citation.ChunkId, content);
         lock (_gate)
         {
+            var isNewContent = _servedContentKeys.Add(contentKey);
+            if (isNewContent)
+            {
+                _servedCount++;
+            }
+
             if (_entries.TryGetValue(citation.ChunkId, out var existing))
             {
                 if (citation.Score <= existing.Score)
                 {
-                    return existing;
+                    return new AiLedgerRegisterResult(existing, isNewContent);
                 }
+
                 var updated = existing with
                 {
                     DocumentId = citation.DocumentId,
@@ -82,40 +111,45 @@ public sealed class AiRetrievalLedger
                     Heading = citation.Heading,
                     Score = citation.Score,
                     Snippet = Clamp(snippet, maxSnippetChars),
-                    Content = Clamp(content, maxContentChars)
+                    Content = clampedContent
                 };
                 _entries[citation.ChunkId] = updated;
                 TotalChars += updated.Content.Length - existing.Content.Length;
-                return updated;
+                return new AiLedgerRegisterResult(updated, isNewContent);
             }
 
             var entry = new AiRetrievalLedgerEntry(_nextIdNumber++, citation.ChunkId, citation.DocumentId,
                 citation.KnowledgeId, citation.KnowledgeName, citation.ChunkNo, citation.FileName,
                 citation.DocumentCode, citation.Heading, citation.Score,
-                Clamp(snippet, maxSnippetChars), Clamp(content, maxContentChars));
+                Clamp(snippet, maxSnippetChars), clampedContent);
             _entries.Add(citation.ChunkId, entry);
             TotalChars += entry.Content.Length;
-            return entry;
+            return new AiLedgerRegisterResult(entry, true);
         }
     }
 
-    /// <summary>
-    /// 登记一次精读命中：没有检索分数，编号同样稳定分配；已登记分段仅在正文更长时补全正文。
-    /// </summary>
-    public AiRetrievalLedgerEntry RegisterRead(long chunkId, long documentId, long knowledgeId,
+    /// <summary>登记一次精读命中：编号同样稳定；同正文哈希不重复计为新增下发。</summary>
+    public AiLedgerRegisterResult RegisterRead(long chunkId, long documentId, long knowledgeId,
         string knowledgeName, int chunkNo, string fileName, string? documentCode, string? heading,
         string content, int maxContentChars = DefaultMaxContentChars)
     {
+        var clamped = Clamp(content, maxContentChars);
+        var contentKey = BuildContentKey(chunkId, content);
         lock (_gate)
         {
-            var clamped = Clamp(content, maxContentChars);
+            var isNewContent = _servedContentKeys.Add(contentKey);
+            if (isNewContent)
+            {
+                _servedCount++;
+            }
+
             if (_entries.TryGetValue(chunkId, out var existing))
             {
-                if (existing.Content.Length >= clamped.Length)
+                if (existing.Content.Length >= clamped.Length && !string.IsNullOrEmpty(existing.Content))
                 {
-                    return existing;
+                    return new AiLedgerRegisterResult(existing, isNewContent);
                 }
-                // 空片段（如导航证据只有标题）在精读补全正文时一并填补，避免引用预览长期为空。
+
                 var updated = existing with
                 {
                     Content = clamped,
@@ -123,7 +157,7 @@ public sealed class AiRetrievalLedger
                 };
                 _entries[chunkId] = updated;
                 TotalChars += updated.Content.Length - existing.Content.Length;
-                return updated;
+                return new AiLedgerRegisterResult(updated, isNewContent);
             }
 
             var entry = new AiRetrievalLedgerEntry(_nextIdNumber++, chunkId, documentId, knowledgeId,
@@ -131,7 +165,7 @@ public sealed class AiRetrievalLedger
                 Clamp(content, DefaultMaxSnippetChars), clamped);
             _entries.Add(chunkId, entry);
             TotalChars += entry.Content.Length;
-            return entry;
+            return new AiLedgerRegisterResult(entry, true);
         }
     }
 
@@ -154,20 +188,20 @@ public sealed class AiRetrievalLedger
     }
 
     /// <summary>
-    /// 重复调用护栏：同一 <paramref name="callKey"/>（工具名 + 归一化参数）最多执行
-    /// <c>maxSameCall - 1</c> 次——第 <paramref name="maxSameCall"/> 次起被拦截（不执行，直接回提示信封）。
+    /// 重复调用护栏：同一 <paramref name="callKey"/>（应含工具名、intent 与归一化参数）
+    /// 最多放行 <c>max(1, maxSameCall)</c> 次，下一次起拦截。
     /// </summary>
     public bool TryBeginSameCall(string callKey, int maxSameCall)
     {
         lock (_gate)
         {
             _sameCallCounts.TryGetValue(callKey, out var count);
-            // 语义为「第 N 次拦截」：N=2 时第 1 次放行、第 2 次拦截
-            var allowed = Math.Max(0, maxSameCall - 1);
+            var allowed = Math.Max(1, maxSameCall);
             if (count >= allowed)
             {
                 return false;
             }
+
             _sameCallCounts[callKey] = count + 1;
             return true;
         }
@@ -183,15 +217,14 @@ public sealed class AiRetrievalLedger
         }
     }
 
-    /// <summary>
-    /// 锚定墙钟起点：首次检索调用开始时记录一次，供三维预算中的时间维度判定。
-    /// </summary>
+    /// <summary>锚定墙钟起点：首次检索或定位调用开始时记录一次，供时间维度判定。</summary>
     public void MarkSearchStarted()
     {
         if (_timeProvider is null)
         {
             return;
         }
+
         lock (_gate)
         {
             if (_searchStartedAtTimestamp == 0)
@@ -208,6 +241,7 @@ public sealed class AiRetrievalLedger
         {
             return false;
         }
+
         lock (_gate)
         {
             return _searchStartedAtTimestamp != 0
@@ -237,33 +271,50 @@ public sealed class AiRetrievalLedger
         }
     }
 
-    /// <summary>存在未精读命中时消费一次「未读」提示，避免每帧重复刷屏。</summary>
-    public bool TryConsumeUnreadHint()
+    /// <summary>未精读命中达到 <paramref name="minUnread"/> 条时消费一次「未读」提示（全程仅一次）。</summary>
+    public bool TryConsumeUnreadHint(int minUnread = 3)
     {
         lock (_gate)
         {
-            var hasUnread = _entries.Keys.Any(chunkId => !_readChunkIds.Contains(chunkId));
-            if (_unreadHintServed || !hasUnread)
+            var unread = 0;
+            foreach (var chunkId in _entries.Keys)
+            {
+                if (!_readChunkIds.Contains(chunkId))
+                {
+                    unread++;
+                }
+            }
+
+            if (_unreadHintServed || unread < Math.Max(1, minUnread))
             {
                 return false;
             }
+
             _unreadHintServed = true;
             return true;
         }
     }
 
-    /// <summary>连续无新增命中达到阈值时消费一次「检索停滞」提示。</summary>
+    /// <summary>连续无新增命中达到配置阈值时消费一次「检索停滞」提示。</summary>
     public bool TryConsumeStallHint()
     {
         lock (_gate)
         {
-            if (_stallHintServed || _consecutiveNoNewHitCalls < StallThreshold)
+            if (_stallHintServed || _consecutiveNoNewHitCalls < _stallThreshold)
             {
                 return false;
             }
+
             _stallHintServed = true;
             return true;
         }
+    }
+
+    private static string BuildContentKey(long chunkId, string content)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(content ?? string.Empty));
+        var hex = Convert.ToHexString(bytes.AsSpan(0, 8)).ToLowerInvariant();
+        return $"{chunkId}:{hex}";
     }
 
     private static string Clamp(string value, int maxLength)
@@ -272,6 +323,7 @@ public sealed class AiRetrievalLedger
         {
             return value ?? string.Empty;
         }
+
         var limit = Math.Max(1, maxLength);
         return string.Concat(value.AsSpan(0, limit), "…");
     }

@@ -40,11 +40,14 @@ internal sealed partial class AiOrchestrationRunner(
     TimeProvider clock,
     IAiOrchestrationRunContextProvider contexts,
     ILoggerFactory loggerFactory,
-    ILogger<AiOrchestrationRunner> logger) : IAiOrchestrationRunner
+    ILogger<AiOrchestrationRunner> logger,
+    IOptions<AiReplayOptions>? replayOptions = null) : IAiOrchestrationRunner
 {
     /// <summary>单次执行租约（秒）：与检查点续租同口径。</summary>
     private TimeSpan Lease => TimeSpan.FromSeconds(
         options.Value.LeaseSeconds > 0 ? options.Value.LeaseSeconds : 120);
+
+    private int ReplayPayloadMaxBytes => replayOptions?.Value.PayloadMaxBytes ?? 65536;
 
     /// <inheritdoc />
     public async Task<AiOrchestrationDispatch?> TryDispatchStreamAsync(
@@ -82,7 +85,7 @@ internal sealed partial class AiOrchestrationRunner(
             prepared.AgentId, prepared.AgentVersionId, prepared.ModelKey);
         // 事件收录装饰器与检查点/事件观察者同源：模型/工具调用边界追加细粒度事件
         var recorder = CreateRecorder(run.Id);
-        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder);
+        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
         var observer = new AiRunObserverPipeline([recorder, streamObserver]);
         var shutdown = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -141,7 +144,7 @@ internal sealed partial class AiOrchestrationRunner(
         var compiled = CompileOrThrow(prepared.Workflow);
         var run = await CreateRunAsync(prepared, compiled, ct).ConfigureAwait(false);
         var recorder = CreateRecorder(run.Id);
-        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder);
+        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
         var result = await runner.ExecuteAsync(compiled, BuildRunRequest(run, prepared), ports,
             resume: null, seedCanvas: SeedCanvas(run, prepared), observer: recorder, ct: ct)
             .ConfigureAwait(false);
@@ -152,6 +155,12 @@ internal sealed partial class AiOrchestrationRunner(
             // 非流式路径没有 waiting_user 相位可用：以错误码向调用方表达待办
             throw new AiChatException(AiChatErrorCodes.WaitingUser,
                 $"graph 运行已挂起等待人工处理（runId={run.Id}，节点 {result.Suspend.NodeId}）");
+        }
+
+        if (string.Equals(result.ErrorCode, AiOrchestrationRunCodes.ReplayRecordMissing, StringComparison.Ordinal))
+        {
+            throw new AiChatException(AiOrchestrationRunCodes.ReplayRecordMissing,
+                $"录制回放缺少匹配记录或记录已截断（runId={run.Id}）");
         }
 
         var output = result.Canvas.FinalOutput;
@@ -249,7 +258,7 @@ internal sealed partial class AiOrchestrationRunner(
         var resume = new AiWorkflowRunResume(checkpoint.NodeId, request.Payload, canvas);
         var runRequest = BuildRunRequest(run, prepared);
         var recorder = CreateRecorder(runId);
-        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder);
+        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
         var result = await runner.ExecuteAsync(compiled, runRequest, ports, resume: resume,
             observer: recorder, ct: ct).ConfigureAwait(false);
         await FinalizeAsync(run, result, prepared.Ports.Mask, null, ct).ConfigureAwait(false);
@@ -415,7 +424,10 @@ internal sealed partial class AiOrchestrationRunner(
                 message = message[..SysAiWorkflowRun.ErrorMessageMaxLength];
             }
 
-            await runs.CompleteAsync(run.Id, AiWorkflowRunStatuses.Failed, AiOrchestrationRunCodes.NodeFailed,
+            var code = exception is AiReplayRecordMissingException
+                ? AiOrchestrationRunCodes.ReplayRecordMissing
+                : AiOrchestrationRunCodes.NodeFailed;
+            await runs.CompleteAsync(run.Id, AiWorkflowRunStatuses.Failed, code,
                 message, run.UsedNodes, run.UsedTokens, null, clock.GetUtcNow().UtcDateTime, CancellationToken.None)
                 .ConfigureAwait(false);
         }

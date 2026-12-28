@@ -20,11 +20,14 @@ import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Select, Space, Table, Tag } from 'antdv-next';
 
+import ReplayCheckpointPanel from './replay-checkpoint-panel.vue';
+
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
 const agents = ref<AiAgent[]>([]);
+const selectedAgentId = ref<string>();
 const runs = ref<AiWorkflowRunSummary[]>([]);
 const loadingRuns = ref(false);
 const loadingTimeline = ref(false);
@@ -100,6 +103,16 @@ const diffColumns = [
     title: t('pages.ai.eval.routeChanged'),
     width: 120,
   },
+  {
+    dataIndex: 'toolSequenceDiff',
+    title: t('pages.ai.eval.replayToolSeqDiff'),
+    width: 130,
+  },
+  {
+    dataIndex: 'errorCode',
+    title: t('pages.ai.eval.replayErrorCode'),
+    width: 200,
+  },
 ];
 
 async function loadAgents() {
@@ -139,7 +152,14 @@ async function loadRuns(agentId: string) {
 }
 
 function onAgentChange(agentId: string) {
+  selectedAgentId.value = agentId;
   void loadRuns(agentId);
+}
+
+function onForked() {
+  if (selectedAgentId.value) {
+    void loadRuns(selectedAgentId.value);
+  }
 }
 
 function stopPolling() {
@@ -253,6 +273,8 @@ void loadAgents();
       </Button>
     </Space>
 
+    <ReplayCheckpointPanel :run-id="leftRunId" @forked="onForked" />
+
     <Empty
       v-if="timeline.length === 0 && !loadingTimeline"
       :description="$t('pages.ai.eval.timelineEmpty')"
@@ -319,6 +341,14 @@ void loadAgents();
             <Tag :color="record.routeChanged ? 'red' : 'default'">
               {{ record.routeChanged ? 'Y' : 'N' }}
             </Tag>
+          </template>
+          <template v-else-if="column.dataIndex === 'toolSequenceDiff'">
+            <Tag :color="record.toolSequenceDiff ? 'orange' : 'default'">
+              {{ record.toolSequenceDiff ? 'Y' : 'N' }}
+            </Tag>
+          </template>
+          <template v-else-if="column.dataIndex === 'errorCode'">
+            {{ record.errorCodeLeft ?? '-' }} / {{ record.errorCodeRight ?? '-' }}
           </template>
         </template>
       </Table>

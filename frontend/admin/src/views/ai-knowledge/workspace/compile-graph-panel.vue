@@ -44,6 +44,7 @@ const settings = ref<AiKnowledgeCompileSettingsVo | null>(null);
 const summary = ref<AiKnowledgeGraphSummaryVo | null>(null);
 const draftGraph = ref(false);
 const draftOntology = ref(false);
+const draftClaims = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 
@@ -52,7 +53,8 @@ const dirty = computed(
   () =>
     !!settings.value &&
     (draftGraph.value !== settings.value.graphEnabled ||
-      draftOntology.value !== settings.value.ontologyEnabled),
+      draftOntology.value !== settings.value.ontologyEnabled ||
+      draftClaims.value !== (settings.value.claimsEnabled ?? false)),
 );
 
 const anyEnabled = computed(
@@ -73,6 +75,7 @@ async function load(silent = false) {
     settings.value = currentSettings;
     draftGraph.value = currentSettings.graphEnabled;
     draftOntology.value = currentSettings.ontologyEnabled;
+    draftClaims.value = currentSettings.claimsEnabled ?? false;
     summary.value = currentSummary;
   } catch {
     // 瞬时失败保留上一次快照，避免轮询抖动清空已加载卡片
@@ -98,10 +101,12 @@ async function save() {
       version: current.version,
       graphEnabled: draftGraph.value,
       ontologyEnabled: draftOntology.value,
+      claimsEnabled: draftClaims.value,
     });
     settings.value = next;
     draftGraph.value = next.graphEnabled;
     draftOntology.value = next.ontologyEnabled;
+    draftClaims.value = next.claimsEnabled ?? false;
     message.success(t('pages.ai.knowledge.compileSettingsSaved'));
     emit('changed');
   } catch (caught) {
@@ -145,6 +150,14 @@ async function save() {
               size="small"
             />
             {{ $t('pages.ai.knowledge.compileSwitchOntology') }}
+          </label>
+          <label class="flex items-center gap-2 text-xs">
+            <Switch
+              v-model:checked="draftClaims"
+              :disabled="!canEdit || saving"
+              size="small"
+            />
+            {{ $t('pages.ai.knowledge.compileSwitchClaims') }}
           </label>
           <Button
             :disabled="!canEdit || !dirty || saving"

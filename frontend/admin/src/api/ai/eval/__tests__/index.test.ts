@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   aiEvalBatchRun,
+  aiEvalCheckpoints,
   aiEvalCreateFromRuns,
   aiEvalDiff,
+  aiEvalForkCheckpoint,
   aiEvalRunDetail,
   aiEvalSetDetail,
   aiEvalSetRuns,
@@ -62,16 +64,42 @@ describe('回归评测 API', () => {
     );
   });
 
-  it('按策略批跑评测集', async () => {
+  it('按策略批跑评测集（携带回放模式）', async () => {
     await aiEvalBatchRun(9, {
-      strategies: [{ freezeTools: true, label: 'baseline', modelKey: 'gpt' }],
+      strategies: [{ replayMode: 'recorded', label: 'baseline', modelKey: 'gpt' }],
     });
 
     expect(postWithMsg).toHaveBeenCalledWith(
       '/ai/orchestration/eval/sets/9/runs',
       {
-        strategies: [{ freezeTools: true, label: 'baseline', modelKey: 'gpt' }],
+        strategies: [
+          { replayMode: 'recorded', label: 'baseline', modelKey: 'gpt' },
+        ],
       },
+    );
+  });
+
+  it('查询运行检查点摘要', async () => {
+    await aiEvalCheckpoints(789);
+
+    expect(get).toHaveBeenCalledWith(
+      '/ai/orchestration/eval/replay/checkpoints',
+      { params: { runId: 789 } },
+    );
+  });
+
+  it('从检查点分叉新运行', async () => {
+    const payload = {
+      checkpointId: 55,
+      nodeOutputs: { node_a: { content: 'ok' } },
+      runId: 789,
+      variables: { topic: 'v2' },
+    };
+    await aiEvalForkCheckpoint(payload);
+
+    expect(postWithMsg).toHaveBeenCalledWith(
+      '/ai/orchestration/eval/replay/fork',
+      payload,
     );
   });
 

@@ -14,8 +14,8 @@ using NSubstitute;
 namespace MudAdmin.UnitTests.Ai.Tools;
 
 /// <summary>
-/// Agentic 结构/图谱导航工具源：模式产出口径、快照裁剪、LoopGuard 重复调用拦截、
-/// 证据账本登记与稳定 [ID:n]、深度上限收敛。
+/// Agentic 结构/图谱导航工具源：模式产出口径、字符串 ID、LoopGuard 差一修正、
+/// 证据账本登记与稳定编号、结构树 Top 8 Claim 匹配与深度上限收敛。
 /// </summary>
 public sealed class GraphToolSourceTests
 {
@@ -69,14 +69,14 @@ public sealed class GraphToolSourceTests
 
         var navigateResult = await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "1",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = null
         });
         var graphResult = await graph.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
+            ["knowledgeId"] = "1",
             ["entity"] = "甲",
             ["relationType"] = null,
             ["depth"] = null
@@ -99,8 +99,8 @@ public sealed class GraphToolSourceTests
 
         var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "1",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = null
         });
@@ -121,8 +121,8 @@ public sealed class GraphToolSourceTests
 
         var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 99L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "99",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = null
         });
@@ -130,6 +130,28 @@ public sealed class GraphToolSourceTests
         Assert.Contains("\"forbidden\"", result?.ToString(), StringComparison.Ordinal);
         await structureReader.DidNotReceive().ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 非数字知识库或文档标识_导航返回参数错误()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        var source = Create(structureReader: structureReader);
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+
+        var badKnowledge = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = "abc", ["documentId"] = "11"
+        });
+        var badDoc = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["knowledgeId"] = "1", ["documentId"] = "-2"
+        });
+
+        Assert.Contains("invalid_argument", badKnowledge?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("invalid_argument", badDoc?.ToString(), StringComparison.Ordinal);
+        await structureReader.DidNotReceiveWithAnyArgs().ReadAsync(default!, default);
     }
 
     [Fact]
@@ -153,8 +175,8 @@ public sealed class GraphToolSourceTests
 
         await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "1",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = 1
         });
@@ -164,7 +186,7 @@ public sealed class GraphToolSourceTests
     }
 
     [Fact]
-    public async Task 相同导航参数重复调用_第二次被LoopGuard拦截且不执行()
+    public async Task 相同导航参数重复调用_第1和2次放行第3次被LoopGuard拦截且不执行()
     {
         var structureReader = Substitute.For<IKnowledgeStructureReader>();
         structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
@@ -178,29 +200,27 @@ public sealed class GraphToolSourceTests
         var functions = await source.GetFunctionsAsync(Context(scope: scope), CancellationToken.None);
         var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
 
-        var first = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        var results = new List<object?>();
+        for (var i = 0; i < 3; i++)
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
-            ["path"] = "1",
-            ["depth"] = 2
-        });
-        var second = await navigate.Function.InvokeAsync(new AIFunctionArguments
-        {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
-            ["path"] = "1",
-            ["depth"] = 2
-        });
+            results.Add(await navigate.Function.InvokeAsync(new AIFunctionArguments
+            {
+                ["knowledgeId"] = "1",
+                ["documentId"] = "11",
+                ["path"] = "1",
+                ["depth"] = 2
+            }));
+        }
 
-        Assert.Contains("\"status\":\"ok\"", first?.ToString(), StringComparison.Ordinal);
-        Assert.Contains("retrieval_repeat_blocked", second?.ToString(), StringComparison.Ordinal);
-        await structureReader.Received(1).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
+        Assert.Contains("\"status\":\"ok\"", results[0]?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"ok\"", results[1]?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("retrieval_repeat_blocked", results[2]?.ToString(), StringComparison.Ordinal);
+        await structureReader.Received(2).ReadAsync(Arg.Any<KnowledgeStructureQuery>(),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task 导航命中片段入账本并输出稳定编号()
+    public async Task 导航命中片段入账本并输出字符串ID稳定编号()
     {
         var structureReader = Substitute.For<IKnowledgeStructureReader>();
         structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
@@ -217,17 +237,50 @@ public sealed class GraphToolSourceTests
 
         var result = await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "1",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = 1
         });
         var payload = result?.ToString() ?? string.Empty;
 
-        Assert.Contains("\"evidence\":[{\"n\":1,\"chunkId\":101},{\"n\":2,\"chunkId\":102}]", payload,
-            StringComparison.Ordinal);
-        Assert.Contains("\"knowledgeId\":1", payload, StringComparison.Ordinal);
+        Assert.Contains("\"n\":1,\"chunkId\":\"101\"", payload, StringComparison.Ordinal);
+        Assert.Contains("\"knowledgeId\":\"1\"", payload, StringComparison.Ordinal);
+        Assert.Contains("\"documentId\":\"11\"", payload, StringComparison.Ordinal);
         Assert.Equal(2, ledger.Snapshot().Count);
+    }
+
+    [Fact]
+    public async Task 导航按path词项匹配Claim取Top8且附ref_无匹配保持大纲()
+    {
+        var structureReader = Substitute.For<IKnowledgeStructureReader>();
+        var chunkRefs = Enumerable.Range(1, 12).Select(i => (long)i).ToArray();
+        structureReader.ReadAsync(Arg.Any<KnowledgeStructureQuery>(), Arg.Any<CancellationToken>())
+            .Returns(new KnowledgeStructureSlice(true, "ok", null,
+            [
+                new KnowledgeStructureNode(5, null, "toc", "报销章节", 0, 1, "1", 3, chunkRefs, "报销摘要")
+            ], "1", 1, 11));
+        var claimReader = Substitute.For<IAiKnowledgeClaimReader>();
+        claimReader.ListByChunksAsync(Arg.Any<KnowledgeClaimQuery>(), Arg.Any<CancellationToken>())
+            .Returns(Enumerable.Range(1, 12).Select(i =>
+                new KnowledgeClaimItem(i, i, 11, 1, i <= 10 ? $"报销额度规则第{i}条" : $"无关主题{i}",
+                    $"引文{i}", 0, 2, AiKnowledgeClaimQuoteStatus.Exact, i, "甲.md")).ToList());
+        var source = Create(structureReader: structureReader, claimReader: claimReader);
+
+        var functions = await source.GetFunctionsAsync(Context(), CancellationToken.None);
+        var navigate = functions.Single(item => item.Descriptor.Name == AiToolCatalog.NavigateTreeToolName);
+        var matched = await navigate.Function.InvokeAsync(new AIFunctionArguments
+        {
+            ["documentId"] = "11", ["path"] = "报销额度", ["depth"] = 1
+        });
+        var text = matched?.ToString() ?? string.Empty;
+
+        Assert.Contains("\"claims\":[", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("无关主题", text, StringComparison.Ordinal);
+        Assert.Contains("\"ref\":\"[ID:", text, StringComparison.Ordinal);
+        var firstClaims = text.Substring(text.IndexOf("\"claims\":[", StringComparison.Ordinal),
+            text.IndexOf("\"nodes\":[", StringComparison.Ordinal) - text.IndexOf("\"claims\":[", StringComparison.Ordinal));
+        Assert.Equal(8, firstClaims.Split("\"statement\"").Length - 1);
     }
 
     [Fact]
@@ -249,8 +302,8 @@ public sealed class GraphToolSourceTests
 
         await navigate.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
-            ["documentId"] = 11L,
+            ["knowledgeId"] = "1",
+            ["documentId"] = "11",
             ["path"] = null,
             ["depth"] = 1
         });
@@ -259,11 +312,9 @@ public sealed class GraphToolSourceTests
         Assert.Equal(9, withMeta.ChunkNo);
         Assert.Equal("乙.md", withMeta.FileName);
         Assert.Equal("第9节", withMeta.Heading);
-        // 未回表到的分段仍退化为节点标题，引用可定位。
         var withoutMeta = ledger.Snapshot().Single(entry => entry.ChunkId == 101);
         Assert.Equal(0, withoutMeta.ChunkNo);
         Assert.Equal("根", withoutMeta.Heading);
-        // 空摘要必须回退标题，证据片段不得为空。
         Assert.Equal("根", withoutMeta.Snippet);
     }
 
@@ -296,7 +347,7 @@ public sealed class GraphToolSourceTests
 
         var result = await graph.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
+            ["knowledgeId"] = "1",
             ["entity"] = "甲",
             ["relationType"] = null,
             ["depth"] = 5
@@ -321,14 +372,14 @@ public sealed class GraphToolSourceTests
 
         var first = await ontology.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
+            ["knowledgeId"] = "1",
             ["subject"] = "甲",
             ["predicate"] = null,
             ["objectValue"] = "A"
         });
         var second = await ontology.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
+            ["knowledgeId"] = "1",
             ["subject"] = "甲",
             ["predicate"] = null,
             ["objectValue"] = "B"
@@ -358,14 +409,13 @@ public sealed class GraphToolSourceTests
 
         var result = await graph.Function.InvokeAsync(new AIFunctionArguments
         {
-            ["knowledgeId"] = 1L,
+            ["knowledgeId"] = "1",
             ["entity"] = "甲",
             ["relationType"] = null,
             ["depth"] = null
         });
 
         Assert.Contains("\"n\":1", result?.ToString(), StringComparison.Ordinal);
-        // 两个不同分段各登记一次，编号互不复用
         Assert.Equal(2, ledger.Snapshot().Count);
     }
 
@@ -393,7 +443,8 @@ public sealed class GraphToolSourceTests
     };
 
     private static GraphToolSource Create(IKnowledgeStructureReader? structureReader = null,
-        IKnowledgeGraphReader? graphReader = null, bool enabled = true, int navigateMaxDepth = 3)
+        IKnowledgeGraphReader? graphReader = null, bool enabled = true, int navigateMaxDepth = 3,
+        IAiKnowledgeClaimReader? claimReader = null)
     {
         var options = Substitute.For<IOptionsMonitor<AiOptions>>();
         options.CurrentValue.Returns(new AiOptions
@@ -401,7 +452,6 @@ public sealed class GraphToolSourceTests
             Rag = new AiRagOptions
             {
                 AgenticRetrievalEnabled = enabled,
-                AgenticMaxRounds = 10,
                 Navigate = new AiRagNavigateOptions { MaxDepth = navigateMaxDepth }
             },
             Tools = new AiToolRuntimeOptions { MaxCallsPerTurn = 8 }
@@ -412,6 +462,7 @@ public sealed class GraphToolSourceTests
         return new GraphToolSource(
             structureReader is null ? [] : [structureReader],
             graphReader is null ? [] : [graphReader],
+            claimReader is null ? [] : [claimReader],
             masker,
             options,
             NullLogger<GraphToolSource>.Instance);

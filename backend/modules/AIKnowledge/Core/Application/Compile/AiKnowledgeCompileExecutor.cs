@@ -39,7 +39,7 @@ public sealed record AiKnowledgeCompileResult(
     AiKnowledgeCompileArtifactCounts? Counts = null);
 
 /// <summary>
-/// 编译编排：digest 计算与复用判定 → 结构树 → 页索引 → Wiki 摘要 → 一次性落库。
+/// 编译编排：digest 计算与复用判定 → 结构树 → 页索引 → Wiki 摘要 → Claim → 图谱 → 本体 → 一次性落库。
 /// 编译是索引的只读旁路：任何失败只落编译状态，不回滚、不阻断文档索引。
 /// </summary>
 public sealed partial class AiKnowledgeCompileExecutor(
@@ -49,6 +49,7 @@ public sealed partial class AiKnowledgeCompileExecutor(
     StructureTreeBuilder treeBuilder,
     PageIndexBuilder pageIndexBuilder,
     WikiSummarizer wikiSummarizer,
+    AiKnowledgeClaimCompiler claimCompiler,
     AiKnowledgeGraphExtractor graphExtractor,
     IAiModelCatalog modelCatalog,
     IOptions<AiRagOptions> ragOptions,
@@ -108,15 +109,30 @@ public sealed partial class AiKnowledgeCompileExecutor(
         var knowledge = await knowledgeStore.GetAsync(request.KnowledgeId, ct);
         var graphEnabled = knowledge?.GraphEnabled ?? options.Compile.GraphEnabled;
         var ontologyEnabled = knowledge?.OntologyEnabled ?? options.Compile.OntologyEnabled;
+        var claimsEnabled = knowledge?.ClaimsEnabled ?? options.Compile.Claims.Enabled;
 
-        // 摘要模型规格取自当前生效的默认聊天模型（与摘要端口同源口径），不再写死字面量：
-        // 切换默认模型后旧 digest 必须失效，避免复用上一代模型的摘要产物。
+        // 摘要/Claim/图谱模型规格取自当前生效的默认聊天模型（与模型端口同源口径）：
+        // 切换默认模型后旧 digest 必须失效，避免复用上一代模型的产物。
         var summarizerModel = await modelCatalog.GetDefaultAsync(AiModelTypes.Chat, ct).ConfigureAwait(false);
         var summarizerKey = summarizerModel?.ModelKey;
-        var digest = AiKnowledgeCompileDigest.Compute(chunks, options.Compile.WikiSummaryEnabled, summarizerKey,
-            graphEnabled, ontologyEnabled, options.Compile.MaxEntitiesPerDoc, options.Compile.MaxRelationsPerDoc,
-            StructureTreeBuilder.DefaultMaxNodes, PageIndexBuilder.DefaultParagraphWindowSize, WikiSummarizer.MaxSections,
-            WikiSummarizer.MaxContentChars);
+        var digest = AiKnowledgeCompileDigest.Compute(new AiKnowledgeCompileDigestInput(
+            chunks, options.Compile.WikiSummaryEnabled, summarizerKey, graphEnabled, ontologyEnabled,
+            claimsEnabled, options.Compile.GraphMerge.Enabled)
+        {
+            MaxEntitiesPerDoc = options.Compile.MaxEntitiesPerDoc,
+            MaxRelationsPerDoc = options.Compile.MaxRelationsPerDoc,
+            StructureMaxNodes = StructureTreeBuilder.DefaultMaxNodes,
+            ParagraphWindowSize = PageIndexBuilder.DefaultParagraphWindowSize,
+            WikiMaxSections = WikiSummarizer.MaxSections,
+            WikiMaxContentChars = WikiSummarizer.MaxContentChars,
+            MaxClaimsPerDoc = options.Compile.Claims.MaxClaimsPerDoc,
+            ClaimPerChunk = options.Compile.Claims.PerChunk,
+            ClaimBatchSize = options.Compile.Claims.BatchSize,
+            ClaimEvidenceGate = options.Compile.Claims.EvidenceGate,
+            MaxQuoteChars = options.Compile.Claims.MaxQuoteChars,
+            GraphMergeCandidateThreshold = options.Compile.GraphMerge.CandidateThreshold,
+            GraphMergeBatchWindowUsage = options.Compile.GraphMerge.BatchWindowUsage
+        });
 
         var existing = await compileStore.LoadStateAsync(request.KnowledgeId, request.DocumentId, ct);
         if (!request.Force && existing?.Status == AiKnowledgeCompileStatus.Ready
@@ -163,6 +179,14 @@ public sealed partial class AiKnowledgeCompileExecutor(
                 }
             }
 
+            if (claimsEnabled)
+            {
+                await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
+                    AiKnowledgeCompileState.StageClaims, ct);
+            }
+            var claims = await claimCompiler.CompileAsync(request.KnowledgeId, request.DocumentId,
+                document.OwnerId, chunks, claimsEnabled, options.Compile.Claims, ct);
+
             if (graphEnabled)
             {
                 await compileStore.UpdateStageAsync(request.KnowledgeId, request.DocumentId,
@@ -188,9 +212,9 @@ public sealed partial class AiKnowledgeCompileExecutor(
                 ontologyExtraction.Assertions, graphExtraction.Skipped, ontologyExtraction.Skipped);
             var counts = new AiKnowledgeCompileArtifactCounts(nodes.Count, pages.Count, wiki.Count,
                 artifacts.Entities.Count, artifacts.Relations.Count, artifacts.Assertions.Count,
-                artifacts.GraphSkipped, artifacts.OntologySkipped);
+                artifacts.GraphSkipped, artifacts.OntologySkipped, claims.Count);
             await compileStore.CompleteAsync(request.KnowledgeId, request.DocumentId, digest, counts,
-                nodes, pages, wiki, artifacts, timeProvider.GetUtcNow().UtcDateTime, ct);
+                nodes, pages, wiki, artifacts, timeProvider.GetUtcNow().UtcDateTime, claims, ct);
             return new AiKnowledgeCompileResult(AiKnowledgeCompileOutcome.Compiled, AiKnowledgeCompileStatus.Ready,
                 Counts: counts);
         }

@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Ports;
@@ -23,18 +25,76 @@ internal sealed record AiModelStreamSession(
 /// <see cref="AiModelStreamEvent"/> / <see cref="AiModelRunResult"/>；流预取首帧以区分
 /// 「首字节前失败」（可降级）与「用户取消」（直接上抛）。
 /// </summary>
-internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelTurnRunner
+internal sealed partial class AiModelTurnRunner(
+    AiAgentFactory agentFactory,
+    IAiUsageRecorder usageRecorder,
+    ILogger<AiModelTurnRunner> logger) : IAiModelTurnRunner
 {
     /// <summary>非流式调用：一次拿到完整回答、思考原文与 token 用量。</summary>
     public async Task<AiModelRunResult> InvokeAsync(AiTurnAttemptPlan plan, CancellationToken ct)
     {
         var response = await RunCoreAsync(plan.Model, plan.Tools, plan.Instructions, plan.Messages,
-            plan.EffectiveParameters, responseFormat: null, ct).ConfigureAwait(false);
+            plan.EffectiveParameters, responseFormat: null, BuildPlanGuard(plan), ct).ConfigureAwait(false);
         var usage = MessageUsage(response.Messages);
         var traces = plan.Preparation.AutoRun is null ? null : ExtractToolCallTraces(response);
         return new AiModelRunResult(PickAnswer(response), PickReasoning(response.Messages),
             usage.InputTokens, usage.OutputTokens, traces);
     }
+
+    /// <summary>无工具独立模型调用（终答合成兜底）：关闭步骤守卫与工具循环。</summary>
+    public Task<AiModelRunResult> InvokeWithoutToolsAsync(AiModelDescriptor model, string? instructions,
+        IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+        => InvokeAsync(model, [], instructions, messages,
+            new AiAgentModelParameters(MaxOutputTokens: Math.Max(256, maxOutputTokens)),
+            responseFormat: null, includeToolCallTraces: false, ct);
+
+    /// <summary>检索场景无工具调用（编译证据探测）：用量按检索场景独立记录，不占对话预扣与用量行。</summary>
+    public async Task<AiModelRunResult> InvokeRetrievalSceneAsync(AiModelDescriptor model, long userId,
+        string? instructions, IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            var result = await InvokeWithoutToolsAsync(model, instructions, messages, maxOutputTokens, ct)
+                .ConfigureAwait(false);
+            await RecordSceneUsageSafelyAsync(userId, model, startedAt, result.InputTokens, result.OutputTokens,
+                success: true, CancellationToken.None).ConfigureAwait(false);
+            return result;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            await RecordSceneUsageSafelyAsync(userId, model, startedAt, 0, 0, success: false, CancellationToken.None)
+                .ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task RecordSceneUsageSafelyAsync(long userId, AiModelDescriptor model, long startedAt,
+        int inputTokens, int outputTokens, bool success, CancellationToken ct)
+    {
+        try
+        {
+            await usageRecorder.RecordAsync(userId, model.ModelKey, model.ModelName, AiUsageScenes.Retrieval,
+                startedAt, inputTokens, outputTokens, success, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.LogSceneUsageFailed(logger, ex, model.ModelKey);
+        }
+    }
+
+    private static AiRunGuardOptions BuildPlanGuard(AiTurnAttemptPlan plan)
+        => new()
+        {
+            ModelKey = plan.Model.ModelKey,
+            MaxModelSteps = plan.AttemptScope.MaxModelSteps,
+            EnableStepGuard = plan.Tools.Count > 0,
+            ForceFirstRetrieval = plan.AttemptScope.ForcedFirstRetrieval
+        };
 
     /// <summary>
     /// 按显式入参执行一次非流式模型调用（节点端口复用同一 MAF 围栏，避免第二套构造逻辑）。
@@ -43,7 +103,7 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters = null,
         ChatResponseFormat? responseFormat = null, bool includeToolCallTraces = false, CancellationToken ct = default)
     {
-        var response = await RunCoreAsync(model, tools, instructions, messages, parameters, responseFormat, ct)
+        var response = await RunCoreAsync(model, tools, instructions, messages, parameters, responseFormat, null, ct)
             .ConfigureAwait(false);
         var usage = MessageUsage(response.Messages);
         var traces = includeToolCallTraces ? ExtractToolCallTraces(response) : null;
@@ -53,29 +113,30 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
 
     private async Task<AgentResponse> RunCoreAsync(AiModelDescriptor model, IReadOnlyList<AITool> tools,
         string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters,
-        ChatResponseFormat? responseFormat, CancellationToken ct)
+        ChatResponseFormat? responseFormat, AiRunGuardOptions? guardOptions, CancellationToken ct)
     {
-        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat);
+        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat, guardOptions);
         var session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
         return await agent.RunAsync(messages, session, cancellationToken: ct).ConfigureAwait(false);
     }
 
     /// <summary>打开流式调用并预取首个增量，把首帧前失败抽成可判断结果。</summary>
     public Task<AiModelStreamSession> OpenStreamAsync(AiTurnAttemptPlan plan, CancellationToken ct)
-        => OpenStreamAsync(plan.Model, plan.Tools, plan.Instructions, plan.Messages,
-            plan.EffectiveParameters, responseFormat: null, ct);
+        => OpenStreamCoreAsync(plan.Model, plan.Tools, plan.Instructions, plan.Messages,
+            plan.EffectiveParameters, responseFormat: null, BuildPlanGuard(plan), ct);
 
     /// <summary>按显式入参打开流式调用（节点端口与整轮链路共用同一归一化口径）。</summary>
     public Task<AiModelStreamSession> OpenStreamAsync(AiModelDescriptor model, IReadOnlyList<AITool> tools,
         string? instructions, IReadOnlyList<ChatMessage> messages, AiAgentModelParameters? parameters = null,
         ChatResponseFormat? responseFormat = null, CancellationToken ct = default)
-        => OpenStreamCoreAsync(model, tools, instructions, messages, parameters, responseFormat, ct);
+        => OpenStreamCoreAsync(model, tools, instructions, messages, parameters, responseFormat, null, ct);
 
     private async Task<AiModelStreamSession> OpenStreamCoreAsync(AiModelDescriptor model,
         IReadOnlyList<AITool> tools, string? instructions, IReadOnlyList<ChatMessage> messages,
-        AiAgentModelParameters? parameters, ChatResponseFormat? responseFormat, CancellationToken ct)
+        AiAgentModelParameters? parameters, ChatResponseFormat? responseFormat,
+        AiRunGuardOptions? guardOptions, CancellationToken ct)
     {
-        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat);
+        var agent = agentFactory.Create(model, tools, instructions, parameters, responseFormat, guardOptions);
         var session = await agent.CreateSessionAsync(ct).ConfigureAwait(false);
         IAsyncEnumerator<AgentResponseUpdate>? raw = null;
         IAsyncEnumerator<AiModelStreamEvent>? events = null;
@@ -291,5 +352,11 @@ internal sealed class AiModelTurnRunner(AiAgentFactory agentFactory) : IAiModelT
         {
             // 清理失败由引擎收尾日志统一记录，此处不改变降级判定
         }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(Level = LogLevel.Warning, Message = "检索场景模型用量写入失败（模型 {ModelKey}），忽略")]
+        public static partial void LogSceneUsageFailed(ILogger logger, Exception exception, string modelKey);
     }
 }

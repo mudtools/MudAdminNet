@@ -11,14 +11,15 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
-/// 编译设置更新：库级图谱/本体覆盖（<c>null</c> = 回落全局默认）。
+/// 编译设置更新：库级图谱/本体/Claim 覆盖（<c>null</c> = 回落全局默认）。
 /// 开关实际变化时整库强制重编，避免"改了开关但产物不刷新"的半生效状态。
 /// </summary>
 public sealed record UpdateAiKnowledgeCompileSettingsCommand(
     long KnowledgeId,
     int Version,
     bool? GraphEnabled,
-    bool? OntologyEnabled)
+    bool? OntologyEnabled,
+    bool? ClaimsEnabled = null)
     : ICommand<AiKnowledgeCompileSettingsVo>;
 
 public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
@@ -38,6 +39,7 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
         entity.MarkExpectedVersion(command.Version);
         var graphChanged = entity.ChangeGraphEnabled(command.GraphEnabled);
         var ontologyChanged = entity.ChangeOntologyEnabled(command.OntologyEnabled);
+        var claimsChanged = entity.ChangeClaimsEnabled(command.ClaimsEnabled);
         // 强 CAS 与其他编辑主链一致：即使开关无变化也按客户端提交版本落库校验，
         // 否则陈旧表单在「内容恰好相同」时会静默成功，绕开乐观锁语义。
         if (!await store.UpdateAsync(entity, requiresReindex: false, timeProvider.GetUtcNow().UtcDateTime,
@@ -46,7 +48,7 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             throw new ConcurrencyConflictException();
         }
 
-        if (graphChanged || ontologyChanged)
+        if (graphChanged || ontologyChanged || claimsChanged)
         {
             // 抽取开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
             await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
@@ -55,6 +57,7 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
         return new AiKnowledgeCompileSettingsVo(command.KnowledgeId,
             entity.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
             entity.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
-            entity.Version ?? command.Version);
+            entity.Version ?? command.Version,
+            entity.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled);
     }
 }

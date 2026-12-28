@@ -142,8 +142,6 @@ public sealed record AiKnowledgeOpsStatusVo(
     int MaxSearchResults,
     /// <summary>Agentic 多轮检索总开关（默认关闭）。</summary>
     bool AgenticRetrievalEnabled,
-    /// <summary>Agentic 检索最大轮数。</summary>
-    int AgenticMaxRounds,
     /// <summary>Claim Filter 全局默认开关（库级可覆盖）。</summary>
     bool ClaimFilterEnabled,
     /// <summary>可见范围内最近一次全量重建时间（UTC）；从未重建过为 null。</summary>

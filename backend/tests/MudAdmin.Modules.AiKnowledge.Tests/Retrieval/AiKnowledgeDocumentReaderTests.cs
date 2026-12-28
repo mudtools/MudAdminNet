@@ -130,9 +130,8 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         await AddChunkAsync(1004, hiddenDocument.Id, OtherKnowledgeId, 1, "越权正文", 0);
 
         var reader = Reader();
-        var hit = await reader.ReadChunkAsync(UserId, document.Id, 1001, [KnowledgeId]);
-        Assert.NotNull(hit);
-        Assert.Equal("第一章 总则正文", hit!.Content);
+        var hit = Assert.Single(await reader.ReadChunksWindowAsync(UserId, document.Id, [1001], 0, [KnowledgeId]));
+        Assert.Equal("第一章 总则正文", hit.Content);
         Assert.Equal("第一章 总则", hit.Heading);
         Assert.Equal(3, hit.Page);
         Assert.Equal(0, hit.StartPosition);
@@ -141,9 +140,50 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         Assert.Equal($"D{document.Id}", hit.DocumentCode);
 
         // 空正文占位块不是可引用资料；未就绪文档与绑定外/无授权库（即使分段同号）一律读不到。
-        Assert.Null(await reader.ReadChunkAsync(UserId, document.Id, 1002, [KnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(UserId, pendingDocument.Id, 1003, [KnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(UserId, hiddenDocument.Id, 1004, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, document.Id, [1002], 0, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, pendingDocument.Id, [1003], 0, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, hiddenDocument.Id, [1004], 0, [KnowledgeId]));
+    }
+
+    [Fact]
+    public async Task 邻域窗口应展开合并去重并按分段号升序()
+    {
+        await AddKnowledgeAsync(KnowledgeId);
+        await GrantReadAsync(KnowledgeId);
+        var document = await AddDocumentAsync(101, KnowledgeId, "长文.txt");
+        for (var i = 1; i <= 10; i++)
+        {
+            await AddChunkAsync(1000 + i, document.Id, KnowledgeId, i, $"第{i}段正文", (i - 1) * 10);
+        }
+        await AddChunkAsync(1011, document.Id, KnowledgeId, 11, "", 100, keywords: "占位");
+
+        var reader = Reader();
+        // 锚点 4 与 8，半径 2：窗口 [2,6] 与 [6,10] 重叠合并为 [2,10]，去重且按 ChunkNo 升序。
+        var window = await reader.ReadChunksWindowAsync(UserId, document.Id, [1008, 1004, 1004], 2, [KnowledgeId]);
+        Assert.Equal(Enumerable.Range(2, 9).ToArray(), window.Select(row => row.ChunkNo).ToArray());
+
+        var single = await reader.ReadChunksWindowAsync(UserId, document.Id, [1001], 0, [KnowledgeId]);
+        Assert.Single(single);
+        Assert.Equal(1, single[0].ChunkNo);
+    }
+
+    [Fact]
+    public async Task 窗口读取应过滤隐藏分段与非当前代分段()
+    {
+        await AddKnowledgeAsync(KnowledgeId);
+        await GrantReadAsync(KnowledgeId);
+        var document = await AddDocumentAsync(101, KnowledgeId, "版本.txt");
+        await AddChunkAsync(1001, document.Id, KnowledgeId, 1, "当前第一段", 0);
+        await AddChunkAsync(1002, document.Id, KnowledgeId, 2, "隐藏第二段", 10, isVisible: false);
+        await AddChunkAsync(1003, document.Id, KnowledgeId, 3, "旧代第三段", 20, indexGeneration: 2);
+
+        var rows = await Reader().ReadChunksWindowAsync(UserId, document.Id, [1001, 1002, 1003], 2, [KnowledgeId]);
+        Assert.Single(rows);
+        Assert.Equal("当前第一段", rows[0].Content);
+        Assert.Equal(1001, rows[0].ChunkId);
+
+        Assert.Empty(await Reader().ReadChunksWindowAsync(UserId, document.Id, [1002], 2, [KnowledgeId]));
+        Assert.Empty(await Reader().ReadChunksWindowAsync(UserId, document.Id, [1003], 2, [KnowledgeId]));
     }
 
     [Fact]
@@ -159,13 +199,14 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
         await AddChunkAsync(1002, otherDocument.Id, OtherKnowledgeId, 1, "他库正文", 0);
 
         var reader = Reader();
-        Assert.NotNull(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, [KnowledgeId]));
+        Assert.Single(await reader.ReadChunksWindowAsync(UserId, ownDocument.Id, [1001], 1, [KnowledgeId]));
         // 绑定集合为空表示本轮无可用目标：不得回退到「仅按用户权限」口径。
-        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, null));
-        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, []));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, ownDocument.Id, [1001], 1, null));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, ownDocument.Id, [1001], 1, []));
         // 用户可读但未绑定的库不可读，即使该库已授权。
-        Assert.Null(await reader.ReadChunkAsync(UserId, ownDocument.Id, 1001, [OtherKnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(UserId, otherDocument.Id, 1002, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, ownDocument.Id, [1001], 1, [OtherKnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, otherDocument.Id, [1002], 1, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, ownDocument.Id, [], 1, [KnowledgeId]));
     }
 
     [Fact]
@@ -178,10 +219,10 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
 
         Assert.Empty(await reader.ListVisibleDocumentsAsync(UserId, [], 20));
         Assert.Empty(await reader.ListVisibleDocumentsAsync(UserId, [0, -1], 20));
-        Assert.Null(await reader.ReadChunkAsync(0, 101, 1001, [KnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(UserId, 0, 1001, [KnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(UserId, 101, 0, [KnowledgeId]));
-        Assert.Null(await reader.ReadChunkAsync(-1, 101, 1001, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(0, 101, [1001], 1, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, 0, [1001], 1, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(UserId, 101, [0], 1, [KnowledgeId]));
+        Assert.Empty(await reader.ReadChunksWindowAsync(-1, 101, [1001], 1, [KnowledgeId]));
     }
 
     private AiKnowledgeDocumentReader Reader()
@@ -212,12 +253,14 @@ public sealed class AiKnowledgeDocumentReaderTests : IDisposable
     }
 
     private async Task AddChunkAsync(long id, long documentId, long knowledgeId, int chunkNo, string content,
-        int startPosition, string? heading = null, int? page = null, string? keywords = null)
+        int startPosition, string? heading = null, int? page = null, string? keywords = null,
+        bool isVisible = true, int indexGeneration = 1)
     {
         var chunk = AiKnowledgeChunk.Create(documentId, knowledgeId, chunkNo, content, 3, Vector(),
             startPosition: startPosition, endPosition: startPosition + Math.Max(content.Length, 1),
             heading: heading, page: page, keywords: keywords,
-            semanticSource: content.Length == 0 ? AiKnowledgeChunk.SemanticSourceRegionDescription : null);
+            semanticSource: content.Length == 0 ? AiKnowledgeChunk.SemanticSourceRegionDescription : null,
+            isVisible: isVisible, indexGeneration: indexGeneration);
         chunk.Id = id;
         await _fsql.Insert(chunk).ExecuteAffrowsAsync();
     }

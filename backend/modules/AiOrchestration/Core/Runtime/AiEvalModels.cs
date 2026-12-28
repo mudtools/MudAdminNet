@@ -14,7 +14,8 @@ public sealed record AiEvalCaseScore(
     string Status,
     int InputTokens,
     int OutputTokens,
-    double? CitationAccuracy = null);
+    double? CitationAccuracy = null,
+    string? ReplayMode = null);
 
 /// <summary>按策略聚合的回归指标；<paramref name="AvgCitationAccuracy"/> 为有值用例的均值。</summary>
 public sealed record AiEvalStrategyReport(
@@ -25,7 +26,8 @@ public sealed record AiEvalStrategyReport(
     double AvgScore,
     int InputTokens,
     int OutputTokens,
-    double? AvgCitationAccuracy = null);
+    double? AvgCitationAccuracy = null,
+    string? ReplayMode = null);
 
 /// <summary>
 /// 图谱收益评测结论：多跳问题占比（样本结构）、答案质量增益（图谱策略对基线的差值）与

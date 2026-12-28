@@ -55,7 +55,8 @@ public sealed record AiKnowledgeCompileArtifactCounts(
     int GraphRelations = 0,
     int OntologyAssertions = 0,
     bool GraphSkipped = false,
-    bool OntologySkipped = false);
+    bool OntologySkipped = false,
+    int Claims = 0);
 
 /// <summary>单篇文档的编译状态行。</summary>
 public sealed record AiKnowledgeCompileStateVo(
@@ -88,7 +89,8 @@ public sealed record AiKnowledgeCompileSettingsVo(
     long KnowledgeId,
     bool GraphEnabled,
     bool OntologyEnabled,
-    int Version);
+    int Version,
+    bool ClaimsEnabled = false);
 
 /// <summary>
 /// 图谱摘要：产物规模与抽取降级概况；<see cref="ExtractionSkippedCount"/> 为图谱或本体

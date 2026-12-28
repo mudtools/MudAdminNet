@@ -90,6 +90,9 @@ public class SysAiWorkflowRun : AuditableEntity, IAggregateRoot
     /// <summary>由哪次运行恢复而来（人工续跑链路追溯）</summary>
     public long? ResumeFromRunId { get; set; }
 
+    /// <summary>分叉来源检查点主键；非分叉运行为空</summary>
+    public long? ForkedFromCheckpointId { get; set; }
+
     /// <summary>失败节点明细 JSON（failFast 终止或跳过策略下保留）</summary>
     public string? FailedNodesJson { get; set; }
 

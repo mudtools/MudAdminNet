@@ -31,6 +31,8 @@ export interface AiKnowledgeCompileArtifactCounts {
   structureNodes: number;
   pageIndexRows: number;
   wikiEntries: number;
+  /** Claim 事实抽取产物条数 */
+  claims?: number;
 }
 
 /** 单篇文档的编译状态行 */

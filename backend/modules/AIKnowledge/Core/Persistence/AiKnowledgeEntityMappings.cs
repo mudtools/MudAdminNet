@@ -60,6 +60,7 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 库级图谱/本体抽取开关；变更必须整库重编，编译期产物随分段一起替换。
             a.Property(p => p.GraphEnabled).Name("graph_enabled").IsNullable(true).Position(33);
             a.Property(p => p.OntologyEnabled).Name("ontology_enabled").IsNullable(true).Position(34);
+            a.Property(p => p.ClaimsEnabled).Name("claims_enabled").IsNullable(true).Position(36);
             // 库级生效切块管线版本；NULL = 未绑定，沿用库级切块字段。
             a.Property(p => p.ActivePipelineVersionId).Name("active_pipeline_version_id").IsNullable(true).Position(35);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);

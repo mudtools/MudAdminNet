@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 
 using NSubstitute;
 
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.SharedKernel.Constants;
@@ -165,7 +166,8 @@ public sealed class AiTurnEngineTests
                 ToolHardCap = 20000,
                 SubContext = subContext,
                 SubAgentNames = subAgentNames ?? new Dictionary<long, string>(),
-                Retrieval = new AiRetrievalLedger()
+                Retrieval = new AiRetrievalLedger(),
+                Synthesis = new AiModelSynthesisOptions { Enabled = false }
             });
     }
 
@@ -747,6 +749,32 @@ public sealed class AiTurnEngineTests
             var factory = Stream.GetValueOrDefault(plan.Model.ModelKey)
                 ?? (() => Session([]));
             return factory();
+        }
+
+        public Func<AiModelDescriptor, IReadOnlyList<ChatMessage>, AiModelRunResult>? WithoutToolsInvoke { get; set; }
+
+        public Func<AiModelDescriptor, IReadOnlyList<ChatMessage>, AiModelRunResult>? RetrievalSceneInvoke { get; set; }
+
+        public int WithoutToolsCount { get; private set; }
+
+        public int RetrievalSceneCount { get; private set; }
+
+        public Task<AiModelRunResult> InvokeWithoutToolsAsync(AiModelDescriptor model, string? instructions,
+            IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+        {
+            WithoutToolsCount++;
+            var result = WithoutToolsInvoke?.Invoke(model, messages)
+                ?? new AiModelRunResult("合成回答", null, 3, 2);
+            return Task.FromResult(result);
+        }
+
+        public Task<AiModelRunResult> InvokeRetrievalSceneAsync(AiModelDescriptor model, long userId,
+            string? instructions, IReadOnlyList<ChatMessage> messages, int maxOutputTokens, CancellationToken ct)
+        {
+            RetrievalSceneCount++;
+            var result = RetrievalSceneInvoke?.Invoke(model, messages)
+                ?? new AiModelRunResult("探测回答 [ID:1]", null, 3, 2);
+            return Task.FromResult(result);
         }
     }
 

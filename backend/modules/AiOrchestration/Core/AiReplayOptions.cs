@@ -15,6 +15,9 @@ public sealed class AiReplayOptions
     /// <summary>评测批跑的并发上限（用例 × 策略维度的同时在途执行数）。</summary>
     public int MaxEvalParallel { get; set; } = 2;
 
+    /// <summary>事件回放载荷单字段 UTF-8 字节上限（超出截断并标记 truncated=true）。</summary>
+    public int PayloadMaxBytes { get; set; } = 65536;
+
     /// <summary>图谱收益评测阈值（FR-D.7 收益闸门）：达标才允许默认推荐开启图谱抽取。</summary>
     public AiGraphBenefitOptions GraphBenefit { get; set; } = new();
 
@@ -24,6 +27,11 @@ public sealed class AiReplayOptions
         if (MaxEvalParallel is <= 0 or > 16)
         {
             return $"{SectionName}:MaxEvalParallel 必须在 1~16 之间";
+        }
+
+        if (PayloadMaxBytes is < 1024 or > 1048576)
+        {
+            return $"{SectionName}:PayloadMaxBytes 必须在 1024~1048576 之间";
         }
 
         return GraphBenefit.GetValidationError();

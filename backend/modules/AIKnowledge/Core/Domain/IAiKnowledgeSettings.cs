@@ -59,4 +59,6 @@ public interface IAiKnowledgeSettings
 
     /// <summary>库级本体断言抽取开关；<c>null</c>=清除覆盖、运行时沿用全局；变更后由设置端点主动触发整库重编。</summary>
     bool? OntologyEnabled { get; set; }
+
+    bool? ClaimsEnabled { get; set; }
 }

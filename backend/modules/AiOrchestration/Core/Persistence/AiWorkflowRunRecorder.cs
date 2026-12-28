@@ -27,7 +27,7 @@ public sealed partial class AiWorkflowRunRecorder(
     TimeProvider clock,
     ILogger<AiWorkflowRunRecorder> logger,
     long runId,
-    int leaseSeconds) : IAiRunObserver, IAiExecutionEventSink
+    int leaseSeconds) : IAiRunObserver, IAiExecutionEventSink, IAiReplayEventSink
 {
     /// <summary>运行租约时长（秒）：与编排选项同值，由编排层透传。</summary>
     public int LeaseSeconds { get; } = leaseSeconds > 0 ? leaseSeconds : 120;
@@ -147,6 +147,68 @@ public sealed partial class AiWorkflowRunRecorder(
     /// <inheritdoc />
     public ValueTask FaultedAsync(string code, string message, CancellationToken ct = default)
         => AppendAsync(AiExecutionEventTypes.Error, null, null, Payload(new { Code = code, Message = message }), ct);
+
+    /// <inheritdoc />
+    public ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default)
+        => AppendAsync(AiExecutionEventTypes.NodeRetry, notice.NodeId, null,
+            Payload(new { notice.NodeId, notice.Attempt, notice.ErrorCode, notice.DelayMs }), ct);
+
+    /// <inheritdoc />
+    public ValueTask ModelReplayAsync(AiModelReplayEvent model, CancellationToken ct = default)
+        => AppendAsync(AiExecutionEventTypes.ModelCall, model.NodeId, null,
+            Payload(new
+            {
+                model.NodeId,
+                model.NodeType,
+                RequestedModelKey = model.RequestedModelKey,
+                ActualModelKey = model.ActualModelKey,
+                model.InputTokens,
+                model.OutputTokens,
+                model.DegradedFrom,
+                model.ToolCalls,
+                model.DurationMs,
+                Replay = new
+                {
+                    model.CallIndex,
+                    model.ModelKey,
+                    model.Source,
+                    model.RequestDigest,
+                    model.ResponseContent,
+                    model.ResponseDigest,
+                    model.Truncated
+                }
+            }), ct);
+
+    /// <inheritdoc />
+    public ValueTask ToolReplayAsync(AiToolReplayEvent tool, CancellationToken ct = default)
+    {
+        async ValueTask AppendPairAsync()
+        {
+            await AppendAsync(AiExecutionEventTypes.ToolInvoke, tool.NodeId, null,
+                Payload(new { tool.NodeId, tool.ToolName, tool.ArgumentsChars }), ct).ConfigureAwait(false);
+            await AppendAsync(AiExecutionEventTypes.ToolResult, tool.NodeId, null,
+                Payload(new
+                {
+                    tool.NodeId,
+                    tool.ToolName,
+                    tool.ResultChars,
+                    tool.Failed,
+                    tool.DurationMs,
+                    Replay = new
+                    {
+                        tool.CallIndex,
+                        tool.ToolName,
+                        tool.ArgumentsDigest,
+                        tool.Content,
+                        tool.ContentDigest,
+                        tool.ErrorCode,
+                        tool.Truncated
+                    }
+                }), ct).ConfigureAwait(false);
+        }
+
+        return AppendPairAsync();
+    }
 
     ///<inheritdoc />
     ValueTask IAiExecutionEventSink.ModelCalledAsync(AiModelCallEvent call, CancellationToken ct)

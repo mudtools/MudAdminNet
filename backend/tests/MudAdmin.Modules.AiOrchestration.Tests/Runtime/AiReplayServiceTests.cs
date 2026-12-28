@@ -86,15 +86,40 @@ public class AiReplayServiceTests
     }
 
     [Fact]
-    public async Task 回放端口应替换模型键并注入合成工具结果()
+    public async Task 两次运行diff应识别工具序列与错误码漂移()
+    {
+        var store = new FakeEventStore();
+        store.Seed(10,
+            Row(1, AiExecutionEventTypes.ToolInvoke, "t", """{"nodeId":"t","toolName":"search_a"}"""),
+            Row(2, AiExecutionEventTypes.NodeFinished, "t", """{"nodeId":"t","content":"相同"}"""),
+            Row(3, AiExecutionEventTypes.Error, "m", """{"nodeId":"m","code":"NODE_TIMEOUT"}"""));
+        store.Seed(20,
+            Row(1, AiExecutionEventTypes.ToolInvoke, "t", """{"nodeId":"t","toolName":"search_b"}"""),
+            Row(2, AiExecutionEventTypes.NodeFinished, "t", """{"nodeId":"t","content":"相同"}"""),
+            Row(3, AiExecutionEventTypes.Error, "m", """{"nodeId":"m","code":"NODE_FAILED"}"""));
+
+        var report = await new AiReplayService(store, new AiReplayStateBuilder()).DiffAsync(10, 20);
+
+        Assert.Equal(2, report.Differences.Count);
+        Assert.Equal(0, report.EqualNodes);
+        var toolDiff = Assert.Single(report.Differences, static item => item.NodeId == "t");
+        Assert.True(toolDiff.ToolSequenceDiff);
+        Assert.False(toolDiff.ContentChanged);
+        var errorDiff = Assert.Single(report.Differences, static item => item.NodeId == "m");
+        Assert.Equal("NODE_TIMEOUT", errorDiff.ErrorCodeLeft);
+        Assert.Equal("NODE_FAILED", errorDiff.ErrorCodeRight);
+    }
+
+    [Fact]
+    public async Task live回放端口应替换模型键并透传真实工具与引用绑定()
     {
         var model = Substitute.For<IAiNodeModelInvoker>();
         model.InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>())
             .Returns(new AiNodeModelResult("ok", null, 1, 1, "model-x", null, BudgetExceeded: false));
         var tool = Substitute.For<IAiToolInvoker>();
+        var binder = Substitute.For<IAiCitationBinder>();
 
-        var ports = AiReplayPorts.Wrap(CreatePorts(model, tool), "model-replay",
-            new Dictionary<string, string> { ["t"] = """{"hits":9}""" });
+        var ports = AiReplayPorts.WrapLive(CreatePorts(model, tool) with { CitationBinder = binder }, "model-replay");
 
         var modelRequest = new AiNodeModelRequest(Call("t"), "model-a", "sys",
             [], null, null, 100);
@@ -104,8 +129,40 @@ public class AiReplayServiceTests
             Arg.Any<CancellationToken>());
 
         var toolResult = await ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("t"), "search_doc", "{}"));
-        Assert.Equal("""{"hits":9}""", toolResult.Content);
+        Assert.Equal("{}", toolResult.Content);
+        await tool.Received(1).InvokeAsync(Arg.Any<AiToolInvokeRequest>(), Arg.Any<CancellationToken>());
+        Assert.Same(binder, ports.CitationBinder);
+    }
+
+    [Fact]
+    public async Task recorded回放端口应只读内存索引并在缺失截断或工具漂移时抛错()
+    {
+        var model = Substitute.For<IAiNodeModelInvoker>();
+        var tool = Substitute.For<IAiToolInvoker>();
+        var records = new[]
+        {
+            new AiReplayRecordedCall("t", AiReplayCallKinds.Tool, 0, "search_doc", null, """{"hits":9}"""),
+            new AiReplayRecordedCall("m", AiReplayCallKinds.Model, 0, null, "model-a", "录制回答"),
+            new AiReplayRecordedCall("tr", AiReplayCallKinds.Tool, 0, "search_doc", null, "部分", Truncated: true)
+        };
+
+        var ports = AiReplayPorts.WrapRecorded(CreatePorts(model, tool), records);
+
+        var first = await ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("t"), "search_doc", "{}"));
+        Assert.Equal("""{"hits":9}""", first.Content);
+        await Assert.ThrowsAsync<AiReplayRecordMissingException>(() =>
+            ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("t"), "other_tool", "{}")));
+        await Assert.ThrowsAsync<AiReplayRecordMissingException>(() =>
+            ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("t"), "search_doc", "{}")));
+        await Assert.ThrowsAsync<AiReplayRecordMissingException>(() =>
+            ports.Tool.InvokeAsync(new AiToolInvokeRequest(Call("tr"), "search_doc", "{}")));
+
+        var modelResult = await ports.Model.InvokeAsync(new AiNodeModelRequest(Call("m"), "model-b", "sys",
+            [], null, null, 100));
+        Assert.Equal("录制回答", modelResult.Content);
+
         await tool.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
+        await model.DidNotReceiveWithAnyArgs().InvokeAsync(default!, default);
     }
 
     private static AiNodeCallContext Call(string nodeId) =>

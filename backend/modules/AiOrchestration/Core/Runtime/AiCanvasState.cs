@@ -177,6 +177,10 @@ public sealed class AiCanvasState
         }
     }
 
+    /// <summary>受控覆盖已有节点输出正文（分叉种子用）：不递增 UsedNodes、不重复累计用量。</summary>
+    internal void OverrideOutput(string nodeId, AiNodeOutput output)
+        => _outputs[nodeId] = output;
+
     /// <summary>记录失败节点（同一节点只记一次）。</summary>
     public void AddFailedNode(AiFailedNode failed)
     {

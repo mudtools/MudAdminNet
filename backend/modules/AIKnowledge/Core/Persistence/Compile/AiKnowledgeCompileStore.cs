@@ -100,7 +100,8 @@ public sealed partial class AiKnowledgeCompileStore(
     public async Task CompleteAsync(long knowledgeId, long documentId, string? digest,
         AiKnowledgeCompileArtifactCounts counts, IReadOnlyList<AiKnowledgeStructureNode> nodes,
         IReadOnlyList<AiKnowledgePageIndex> pages, IReadOnlyList<AiKnowledgeWiki> wiki,
-        AiKnowledgeGraphArtifacts? graph, DateTime finishedAtUtc, CancellationToken ct = default)
+        AiKnowledgeGraphArtifacts? graph, DateTime finishedAtUtc,
+        IReadOnlyList<AiKnowledgeClaim>? claims = null, CancellationToken ct = default)
     {
         var state = await LoadStateAsync(knowledgeId, documentId, ct);
         if (state is null)
@@ -116,6 +117,10 @@ public sealed partial class AiKnowledgeCompileStore(
         }
         await DeleteArtifactsAsync(documentId, ct);
         await InsertArtifactsAsync(nodes, pages, wiki, graph, knowledgeId, documentId, ct);
+        if (claims is { Count: > 0 })
+        {
+            await InsertBatchAsync(claims, 200, ct);
+        }
         state.MarkReady(counts, finishedAtUtc);
         var affected = await BuildUpdate(state, finishedAtUtc).ExecuteAffrowsAsync(ct);
         if (affected == 0)
@@ -233,6 +238,11 @@ public sealed partial class AiKnowledgeCompileStore(
         {
             return [];
         }
+        var state = await LoadStateAsync(knowledgeId, documentId, ct);
+        if (state is not { Status: AiKnowledgeCompileStatus.Ready })
+        {
+            return [];
+        }
         // FreeSql 的 ISelect 不暴露稳定的多列 ThenBy 链式 API，此处取数后在内存内排序（单文档节点规模可控）。
         var nodes = await fsql.Select<AiKnowledgeStructureNode>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId)
@@ -244,6 +254,11 @@ public sealed partial class AiKnowledgeCompileStore(
         CancellationToken ct = default)
     {
         if (knowledgeId <= 0 || documentId <= 0)
+        {
+            return [];
+        }
+        var state = await LoadStateAsync(knowledgeId, documentId, ct);
+        if (state is not { Status: AiKnowledgeCompileStatus.Ready })
         {
             return [];
         }
@@ -266,6 +281,8 @@ public sealed partial class AiKnowledgeCompileStore(
         await fsql.Delete<AiKnowledgeRelation>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeOntologyAssertion>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeClaim>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeCompileState>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
@@ -295,6 +312,7 @@ public sealed partial class AiKnowledgeCompileStore(
         await fsql.Delete<AiKnowledgeRelation>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
         await fsql.Delete<AiKnowledgeOntologyAssertion>().Where(a => a.DocumentId == documentId)
             .ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeClaim>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
     }
 
     private async Task InsertArtifactsAsync(IReadOnlyList<AiKnowledgeStructureNode> nodes,

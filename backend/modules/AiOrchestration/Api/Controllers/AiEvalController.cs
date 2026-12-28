@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
@@ -36,7 +37,9 @@ public sealed class AiEvalController(
     AiReplayService replay,
     IExecutionEventStore events,
     IAiWorkflowRunStore workflowRuns,
-    ICurrentUser currentUser) : ControllerBase
+    ICurrentUser currentUser,
+    AiCheckpointForkService forkService,
+    IServiceScopeFactory scopeFactory) : ControllerBase
 {
     /// <summary>列表默认与最大条数。</summary>
     private const int DefaultLimit = 20;
@@ -119,11 +122,27 @@ public sealed class AiEvalController(
             return R.Fail<AiEvalRunView>("无权操作该评测集");
         }
 
+        var invalid = request.Strategies.FirstOrDefault(
+            static strategy => !AiEvalReplayModes.IsValid(strategy.ReplayMode));
+        if (invalid is not null)
+        {
+            return FailWithCode<AiEvalRunView>("INVALID_REPLAY_MODE",
+                $"评测策略 ReplayMode 非法（{invalid.ReplayMode ?? "null"}），仅支持 live / recorded");
+        }
+
         var strategies = request.Strategies
-            .Select(static strategy => new AiEvalStrategy(strategy.Label, strategy.ModelKey, strategy.FreezeTools))
+            .Select(static strategy => new AiEvalStrategy(strategy.Label, strategy.ModelKey,
+                strategy.ReplayMode, strategy.CitationFocused))
             .ToList();
-        var run = await evalService.BatchRunAsync(setId, strategies, ct).ConfigureAwait(false);
-        return R.Ok(ToRunView(run));
+        try
+        {
+            var run = await evalService.BatchRunAsync(setId, strategies, ct).ConfigureAwait(false);
+            return R.Ok(ToRunView(run));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return R.Fail<AiEvalRunView>(ex.Message);
+        }
     }
 
     /// <summary>
@@ -149,11 +168,12 @@ public sealed class AiEvalController(
             return R.Fail<AiEvalGraphBenefitSummary>("无权操作该评测集");
         }
 
-        var baseline = new AiEvalStrategy(request.Baseline.Label, request.Baseline.ModelKey,
-            request.Baseline.FreezeTools);
-        var graph = new AiEvalStrategy(request.Graph.Label, request.Graph.ModelKey, request.Graph.FreezeTools);
         try
         {
+            var baseline = new AiEvalStrategy(request.Baseline.Label, request.Baseline.ModelKey,
+                request.Baseline.ReplayMode, request.Baseline.CitationFocused);
+            var graph = new AiEvalStrategy(request.Graph.Label, request.Graph.ModelKey,
+                request.Graph.ReplayMode, request.Graph.CitationFocused);
             var summary = await evalService.RunGraphBenefitAsync(setId, baseline, graph,
                 request.MultiHopCaseIds, ct).ConfigureAwait(false);
             return R.Ok(summary);
@@ -251,9 +271,64 @@ public sealed class AiEvalController(
         [FromQuery] long leftRunId, [FromQuery] long rightRunId, CancellationToken ct)
         => R.Ok(await replay.DiffAsync(leftRunId, rightRunId, ct).ConfigureAwait(false));
 
+    /// <summary>运行检查点摘要列表：不含 StateJson 或画布正文，仅归属人或管理员可见。</summary>
+    [HttpGet("replay/checkpoints")]
+    [RequirePermission("ai:eval:list")]
+    [OperLog("查询运行检查点列表", BusinessType.Query, Action = "查询", Target = "智能体回放")]
+    public async Task<R<IReadOnlyList<AiCheckpointSummaryVo>>> Checkpoints(
+        [FromQuery] long runId, CancellationToken ct)
+    {
+        try
+        {
+            return R.Ok(await forkService.ListCheckpointsAsync(runId, ct).ConfigureAwait(false));
+        }
+        catch (AiCheckpointForkException ex)
+        {
+            return FailWithCode<IReadOnlyList<AiCheckpointSummaryVo>>(ex.Code, ex.Message);
+        }
+    }
+
+    /// <summary>从检查点分叉新运行：同步完成校验与建单，后台独立作用域推进并立即返回新运行句柄。</summary>
+    [HttpPost("replay/fork")]
+    [RequirePermission("ai:eval:manage")]
+    [OperLog("分叉编排运行", BusinessType.Insert, Action = "分叉", Target = "智能体回放")]
+    public async Task<R<AiReplayForkResult>> Fork(
+        [FromBody] AiReplayForkRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        AiForkPreparation preparation;
+        try
+        {
+            preparation = await forkService.PrepareForkAsync(request, ct).ConfigureAwait(false);
+        }
+        catch (AiCheckpointForkException ex)
+        {
+            return FailWithCode<AiReplayForkResult>(ex.Code, ex.Message);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return R.Fail<AiReplayForkResult>(ex.Message);
+        }
+
+        _ = Task.Run(async () =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var backgroundFork = scope.ServiceProvider.GetRequiredService<AiCheckpointForkService>();
+            await backgroundFork.RunPreparedForkAsync(preparation, CancellationToken.None).ConfigureAwait(false);
+        }, CancellationToken.None);
+        return R.Ok(preparation.Result);
+    }
+
     /// <summary>归属校验：超管忽略，其余仅归属人本人可见。</summary>
     private bool CanAccess(SysAiEvalSet set)
         => currentUser.IsAdmin || set.OwnerUserId == currentUser.UserId;
+
+    private static R<T> FailWithCode<T>(string code, string message)
+    {
+        var result = R.Fail<T>(message);
+        result.ErrorCode = code;
+        return result;
+    }
 
     private static int ResolveLimit(int? limit)
         => limit is > 0 ? Math.Clamp(limit.Value, 1, MaxLimit) : DefaultLimit;
