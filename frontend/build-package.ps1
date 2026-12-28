@@ -14,6 +14,8 @@ param(
     [switch]$SkipBuild
 )
 
+# -UseViteDirect 保留为兼容参数：脚本始终直接调用 vite CLI，不依赖 pnpm 生成的 .bin 软链
+
 $ErrorActionPreference = 'Stop'
 $frontendRoot = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($frontendRoot)) {
@@ -22,8 +24,15 @@ if ([string]::IsNullOrWhiteSpace($frontendRoot)) {
 if ([string]::IsNullOrWhiteSpace($OutputZip)) {
     $OutputZip = Join-Path $frontendRoot 'demo-site.zip'
 }
-$pnpm = Get-Command pnpm -ErrorAction SilentlyContinue
-$viteCli = Join-Path $frontendRoot 'node_modules/vite/bin/vite.js'
+$viteCli = @(
+    (Join-Path $frontendRoot 'node_modules/vite/bin/vite.js')
+    (Join-Path $frontendRoot 'admin/node_modules/vite/bin/vite.js')
+    (Join-Path $frontendRoot 'home/node_modules/vite/bin/vite.js')
+    (Join-Path $frontendRoot 'app/node_modules/vite/bin/vite.js')
+) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $viteCli) {
+    throw '未找到 vite 入口，请先执行 pnpm install'
+}
 
 function Ensure-SecureKey {
     param([Parameter(Mandatory)][string]$Name)
@@ -51,26 +60,12 @@ function Invoke-FrontendBuild {
         [Parameter(Mandatory)][string]$ScriptName
     )
 
-    if ($UseViteDirect -or -not $pnpm) {
-        if (-not (Test-Path -LiteralPath $viteCli)) {
-            throw "未找到 vite 入口：$viteCli，请先执行 pnpm install"
-        }
-        Push-Location (Join-Path $frontendRoot $AppDir)
-        try {
-            & node $viteCli build --mode $Mode
-        }
-        finally {
-            Pop-Location
-        }
+    Push-Location (Join-Path $frontendRoot $AppDir)
+    try {
+        & node $viteCli build --mode $Mode
     }
-    else {
-        Push-Location $frontendRoot
-        try {
-            & pnpm $ScriptName
-        }
-        finally {
-            Pop-Location
-        }
+    finally {
+        Pop-Location
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -81,6 +76,12 @@ function Invoke-FrontendBuild {
 if (-not $SkipBuild) {
     Ensure-SecureKey 'VITE_APP_STORE_SECURE_KEY'
     Ensure-SecureKey 'VITE_BIZ_STORE_SECURE_KEY'
+
+    Write-Host '校验离线图标...'
+    & node (Join-Path $frontendRoot 'scripts/generate-offline-icons.js') --check
+    if ($LASTEXITCODE -ne 0) {
+        throw "离线图标校验失败，退出码 $LASTEXITCODE"
+    }
 
     Write-Host '构建管理端（/admin/）...'
     Invoke-FrontendBuild -AppDir 'admin' -Mode 'production' -ScriptName 'build:admin'
