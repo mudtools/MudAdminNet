@@ -11,11 +11,11 @@ namespace MudAdmin.AI.Tools;
 internal static class AiToolDescriptors
 {
     public static AiToolDescriptor Business(string name, string description, bool writesData = false)
-        => Create(name, "业务", AiToolKeys.Business(name), description, requiresGrant: true, writesData,
+        => Create(name, "业务", AiToolKeys.Business(name), description, requiresGrant: true,
             writesData ? AiToolCapability.WritesFiles : AiToolCapability.ReadOnly);
 
     public static AiToolDescriptor Builtin(string name, string description, bool writesData = false)
-        => Create(name, "内置", AiToolKeys.Builtin(name), description, requiresGrant: false, writesData,
+        => Create(name, "内置", AiToolKeys.Builtin(name), description, requiresGrant: false,
             writesData ? AiToolCapability.WritesFiles : AiToolCapability.ReadOnly);
 
     public static AiToolDescriptor Agent(long agentId, string name, string description)
@@ -56,7 +56,6 @@ internal static class AiToolDescriptors
             function.Description ?? string.Empty, requiresGrant: true, capability: AiToolCapability.WritesFiles);
 
     private static AiToolDescriptor Create(string name, string source, string toolKey, string description,
-        bool requiresGrant, bool writesData = false, AiToolCapability? capability = null)
-        => new(name, AiToolDisplayNames.Resolve(name), description, source, toolKey, requiresGrant, writesData,
-            capability);
+        bool requiresGrant, AiToolCapability? capability = null)
+        => new(name, AiToolDisplayNames.Resolve(name), description, source, toolKey, requiresGrant, capability);
 }

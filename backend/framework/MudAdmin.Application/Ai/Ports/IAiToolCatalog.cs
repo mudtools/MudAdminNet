@@ -24,14 +24,18 @@ public enum AiToolCapability
 /// <param name="Name">工具函数名（运行时调用标识）。</param>
 /// <param name="DisplayName">工具显示名（面向使用者的产品名称，未登记时回退为函数名）。</param>
 /// <param name="ToolKey">稳定授权键，用于目录去重、角色授权与运行时校验。</param>
-/// <param name="WritesData">是否会产生写副作用（ask 模式下被硬过滤）；MCP 与只读工具为 false。</param>
-/// <param name="Capability">显式并发能力分类；为空按 <paramref name="WritesData"/> 推导。</param>
+/// <param name="Capability">并发能力分类（并发门隔离粒度）；为空按只读推导。</param>
 public sealed record AiToolDescriptor(string Name, string DisplayName, string Description, string Source,
-    string ToolKey, bool RequiresGrant, bool WritesData = false, AiToolCapability? Capability = null)
+    string ToolKey, bool RequiresGrant, AiToolCapability? Capability = null)
 {
-    /// <summary>生效并发能力：显式声明优先，未声明时按 <see cref="WritesData"/> 推导。</summary>
-    public AiToolCapability GetEffectiveCapability()
-        => Capability ?? (WritesData ? AiToolCapability.WritesFiles : AiToolCapability.ReadOnly);
+    /// <summary>
+    /// 是否产生写副作用（ask 模式硬过滤、自动运行白名单收敛）：由 <see cref="Capability"/> 单一事实源推导，
+    /// 只有 <see cref="AiToolCapability.WritesFiles"/> 为 true；执行/网络类不视为写数据。
+    /// </summary>
+    public bool WritesData => GetEffectiveCapability() == AiToolCapability.WritesFiles;
+
+    /// <summary>生效并发能力：显式声明优先，未声明时按只读推导。</summary>
+    public AiToolCapability GetEffectiveCapability() => Capability ?? AiToolCapability.ReadOnly;
 }
 
 /// <summary>

@@ -21,7 +21,9 @@ internal sealed class StubToolSource(IReadOnlyList<AIFunction>? functions = null
             .Select(function => new AiToolFunction(
                 new AiToolDescriptor(function.Name, function.Name, function.Description ?? string.Empty,
                     "内置", AiToolKeys.Builtin(function.Name), false,
-                    AiToolWriteNames.Names.Contains(function.Name)),
+                    AiToolWriteNames.Names.Contains(function.Name)
+                        ? AiToolCapability.WritesFiles
+                        : AiToolCapability.ReadOnly),
                 function))
             .ToList();
         return Task.FromResult<IReadOnlyList<AiToolFunction>>(items);

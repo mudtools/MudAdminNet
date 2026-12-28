@@ -13,8 +13,8 @@ internal sealed record AiDynamicToolCandidate(
     AIFunction Function);
 
 /// <summary>
-/// 动态工具检索状态：候选集来自「模型能力 ∩ 快照声明 ∩ 用户授权 ∩ 预算」裁剪后的目录，
-/// 候选数超过阈值才启用；命中结果写入跨尝试共享的挂载清单。
+/// 动态工具检索状态：候选集来自「模型能力 ∩ 快照声明 ∩ 用户授权」裁剪后的目录（刻意不做工具数预算裁剪，
+/// 否则被裁工具在本轮无从找回）；候选数超过阈值才启用，命中结果写入跨尝试共享的挂载清单。
 /// </summary>
 internal sealed class AiDynamicToolSearchState(
     int threshold,
@@ -227,7 +227,7 @@ internal sealed class DynamicToolSearchMiddleware : IToolContributor
 
         var descriptor = new AiToolDescriptor(SearchToolsFunctionName, "工具检索",
             "检索当前可用工具：支持关键词分词与中文二元匹配、+词 必含过滤、select:名称1,名称2 精确挂载；命中后可按需挂载到本轮后续调用。",
-            "平台", "meta:search_tools", RequiresGrant: false, WritesData: false,
+            "平台", "meta:search_tools", RequiresGrant: false,
             Capability: AiToolCapability.ReadOnly);
         var function = AIFunctionFactory.Create((string query) => SearchAsync(state, query),
             SearchToolsFunctionName, descriptor.Description);

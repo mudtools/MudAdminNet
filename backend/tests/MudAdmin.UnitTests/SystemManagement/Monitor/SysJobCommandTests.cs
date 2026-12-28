@@ -347,9 +347,9 @@ public sealed class SysJobCommandTests
         toolCatalog.ListAsync(Arg.Any<CancellationToken>())
             .Returns([
                 new AiToolDescriptor("propose_document", "文档提案", "生成文档", "业务",
-                    "business:propose_document", RequiresGrant: true, WritesData: true),
+                    "business:propose_document", RequiresGrant: true, Capability: AiToolCapability.WritesFiles),
                 new AiToolDescriptor(AiAgentRunReservedTools.SaveMemory, "保存记忆", "保存记忆", "内置",
-                    "builtin:save_memory", RequiresGrant: false, WritesData: true)
+                    "builtin:save_memory", RequiresGrant: false, Capability: AiToolCapability.WritesFiles)
             ]);
         var userRepository = Substitute.For<ISysUserRepository>();
         userRepository.GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns((SysUser?)null);
