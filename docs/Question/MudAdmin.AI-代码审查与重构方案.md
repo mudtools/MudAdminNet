@@ -275,7 +275,7 @@ pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11
 | `RetrievalToolSource` 行数 / `ReadChunkAsync` | 834 / 245 | ≤ 400 / ≤ 100（已达成：91 / 拆分后单方法 ≤ 100，GodClass 白名单已移除该类型） |
 | `GodClass` 预算覆盖 AI | 否 | 是（Turns + Tools/Sources） |
 | `AiChatArchitectureTests` Turns 依赖上限 | 11 | ≤ 10（且不回抬） |
-| 工具服务重复私有方法 | 5 组 | 0（收敛到公共信封） |
+| 工具服务重复私有方法 | 5 组 | 0（已达成：两服务的错误码/描述/异常摘要/序列化统一走 `Tools/AiToolErrorEnvelope`，文本摘要与清单截断走 `Tools/AiToolResultShaper`） |
 
 **门禁命令**：每阶段完成后在 `backend/` 执行 `./tools/gate.ps1`（Fast）+ `./tools/contract-gate.ps1`；结构类改动追加 `dotnet test tests/MudAdmin.ArchTests --filter "FullyQualifiedName~GodClassArchitectureTests|FullyQualifiedName~AiChatArchitectureTests"`。行为等价用现有 `MudAdmin.UnitTests`/`MudAdmin.IntegrationTests` 的 AI 用例回归（`tests/.../Ai`）。
 
@@ -402,7 +402,7 @@ pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11
 | 2 | 阶段 0 门禁增强 + 缺口测试补齐 | ArchTests 定向绿 |
 | 3 | 阶段 1 拆引擎（含删 `.Closure.cs`） | 引擎用例 + ArchTests 定向绿 |
 | 4 | 阶段 2 检索工具对象化（已完成；Grep 双 switch 随本轮重写提前合并，原属阶段 3 的该项不再单列） | 工具用例 + ArchTests 定向绿（已通过） |
-| 5 | 阶段 3 工具服务信封收敛 | 工具用例 + ArchTests 定向绿 |
+| 5 | 阶段 3 工具服务信封收敛（已完成；中间件侧旧信封并入 Tools 公共实现） | 工具用例 + ArchTests 定向绿（已通过） |
 | 6 | 阶段 4 节点适配器去重 | 模块测试 + ArchTests 定向绿 |
 | 7 | 阶段 5 服务定位收口 | ArchTests 定向绿 |
 | 8 | 全量 `gate.ps1` + `contract-gate.ps1` 复核后推送 | 全绿 |
