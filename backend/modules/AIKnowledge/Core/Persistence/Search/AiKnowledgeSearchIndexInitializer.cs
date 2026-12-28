@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Search;
 
 /// <summary>
 /// 关键词全文索引初始化：SQLite 建 FTS5 external-content 表与增量触发器，PostgreSQL 建 pg_trgm 扩展与 GIN 索引。
