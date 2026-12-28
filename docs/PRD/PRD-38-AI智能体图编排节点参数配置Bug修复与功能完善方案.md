@@ -1,6 +1,6 @@
 # PRD-38 · AI 智能体图编排节点参数配置 Bug 修复与功能完善方案
 
-> 版本：v1.1　状态：四视角评审修订完成，分阶段实施中　日期：2026-12-28
+> 版本：v1.2　状态：四视角评审修订与分阶段实施完成　日期：2026-12-28
 > 角色：产品经理 + 系统架构师 + 高级程序员 + 质量保障
 > 关联基线：`docs/需求说明-05-AI.md`、`docs/PRD/PRD-34-AI智能体编排与运行时能力完善方案.md`、`docs/PRD/PRD-36-AI智能体编排体验统一与工作台完善方案.md`
 > 范围：`frontend/admin/src/views/ai/agent/edit` 编排图「节点属性」面板（控件声明、参数值口径、变量与输入别名编辑）、`modules/AiOrchestration` 节点参数 Schema/编译校验/运行期消费、宿主 `OrchestrationPublishRule` 图节点发布体检与工具候选只读接口
@@ -38,7 +38,7 @@
 - **业务闭环与边界取舍（最优解收敛）**：
   1. 普通工具选择器**只包含内置/业务/检索/通用信息等普通工具**，不含技能工具（技能工具由智能体技能绑定与技能版本快照独立管理，运行期普通工具来源用 `Skills` 快照控制）——修正 v1.0 §3.2「普通工具含技能」的说法。
   2. `allowWriteTools` **只约束普通工具的 `WritesData` 过滤**：源码中 MCP 工具（`AiToolDescriptors.Mcp`）、子智能体工具（`AiToolDescriptors.Agent`）、技能工具的描述符 `Capability` 全部标为 `WritesFiles`，`WritesData` 均为 `true`！若按 v1.0 把 `ExcludeWriteTools = !allowWriteTools` 传给 `AiTurnToolsetRequest`，默认 `allowWriteTools=false` 会把用户显式勾选的 MCP 与子智能体**全部过滤光**。因此改为 `ExcludeWriteTools: false` 进目录，在装配后处理阶段只对普通工具应用 `AllowWriteTools || !WritesData`。Schema `allowWriteTools` 文案同步写明只作用于普通工具。
-  3. 模板未选知识库时保留占位 `"0"`：草稿保存不跑编译（编译只在 `OrchestrationPublishRule` 与显式编译端点触发），占位 `"0"` 不满足 `format:longId`（`>0`），在发布编译期给出 `params.knowledgeIds` 的明确范围错误，引导用户先选真实知识库，语义自洽且不放水 `>0` 校验。
+  3. 模板未选知识库时保留占位 `"0"`：`format:longId` 实际口径为**非负整数字符串（`>=0`）**，故 `"0"` 可通过静态 Schema 编译（保证套用模板即可预览/保存草稿）；真正未绑定知识库的拦截放在发布体检 `OrchestrationPublishRule`（`LongIdArrayParam(..., allowZero: true)` 把 `"0"` 送入 `GetHealthAsync` 健康查询，因查无此库按 `node_knowledge_unavailable` 阻断并定位 `params.knowledgeIds`），同时 `knowledgeIds` 声明 `minItems: 1` 拦截空数组，运行期不把未绑定占位当真实知识库检索。（v1.2 更正：此处替代 v1.1 所写的「`>0` 在编译期拦截」口径。）
   4. 错误点击定位本期只覆盖**画布编译 issues**（`editor.issues`）：发布体检 `OrchestrationPublishRule` 的 issues 只在发布接口返回，当前不在 `editor.issues` 中（v1.0 §3.6 误以为两者已统一在一个列表），不做跨接口体检合并重构，避免扩大范围。
 
 ### 0A.2 系统架构师视角：逻辑闭环、架构兼容与原方案勘误
@@ -641,3 +641,38 @@ pnpm test:unit
 
 - 在 `docs/需求说明-05-AI.md` 图编排相关小节补一段节点参数契约口径说明（ID 数组为字符串、Agent `toolMode` 默认 `whitelist` 且三类能力独立并集、普通工具/MCP/子智能体各自的授权与生效规则、`structuredOutput` 为 JSON Schema 对象原文）。
 - 根 `AGENTS.md` 已正确列出 5 个模块（含 `AiOrchestration`），**不再修改根 `AGENTS.md`**（删除 v1.0 中已过时的模块清单任务）。
+
+---
+
+## 11. 实施完成记录与最终勘误（v1.2，2026-12-28）
+
+> 本节记录按正文分阶段落地后的真实代码事实与偏差说明；若与 §4~§5 早期行文细节冲突，以本节与代码/自动化门禁为准。
+
+### 11.1 分阶段落地概览
+
+1. **后端契约、Schema 与编译器（第一阶段）**
+   - `AiNodeComponentRegistry` 全量补齐 `title`/`description` 与 `x-ui`（15 种 widget 闭集 `AiNodeUiWidgets`、分组 `basic/sampling/io/retry`、`purpose/rows/enumLabels/visibleWhen`），ID 数组全部改为字符串 `longId`；补 `UserFillUp`/`Approval` 的 `replyTemplate` 声明与 `ReplyTemplate` 相关参数定位。
+   - `AiNodeParamSchema`：`minItems`/`maxItems` 校验逻辑在现有代码中已实现（v1.0 台账 B-05 关于「完全未实现」的措辞不准确，本次清理了过时的「未实现」注释并把 `knowledgeIds.minItems: 1` 落进 Schema）；补齐 `additionalProperties` 对象 schema 逐值递归校验、`properties` 缺省时的 `additionalProperties:false` 检查、数组元素类型校验与 `format:longId` 非负整数字符串校验；`AiNodeParamIssue.Field` 与 `Path` 统一为完整子路径，编译器输出 `params.<key>` 定位（含嵌套 `retryPolicy.maxAttempts` 与数组下标）。
+   - 编译器：`inputMap` 对所有节点校验（别名 `Identifier64` 且不撞 `sys/now/item/index`，上游必须是当前节点直接入边 `From` 集合，复用 `DataFromConflict`/`DataFromUnknown`）；移除伪保留根 `env`；`inputMap` 非字符串上游值拒绝而非静默忽略；保留 `sys` 8 字段与 `now` 6 字段契约。
+   - 投影与模板套用：`AiWorkflowProjector`（`mcpServerIds`/`subAgentIds`/`knowledgeIds`）与 `AiAgentTemplateApplier` 统一输出字符串 ID 数组，模板未绑定知识库写 `"0"` 字符串占位；种子 `structuredOutput` 维持 JSON Schema 对象原文。
+2. **后端运行链路、发布体检与工具候选接口（第二阶段）**
+   - `AiNodeToolsetBuilder.BuildForAgentAsync` 按三类来源并集装配：普通工具严格遵循 `toolMode`（缺省 `whitelist`）与 `toolNames`（函数名 `name`），`allowWriteTools=false` 只剔除普通写工具（`WritesData`）而保留显式勾选的 MCP 与子智能体；MCP 按 `mcpServerIds` 与启用白名单装配；子智能体按 `subAgentIds` 过滤掉 `OrchestrationMode == "graph"` 的目标后挂载（`agent_{id}` 函数名、`agent:{id}` 授权键）。预算只统一裁剪一次，避免多趟预算截断并集。
+   - `AiToolCatalog.ListVisibleAsync` 最终签名为 `(AiTurnToolsetRequest request, bool applyBudget = true, CancellationToken ct = default)`（`CancellationToken` 置末位满足 `CA1068`）；候选只读接口 `GET /ai/tool/options` 落在宿主 `AiToolController`（权限 `ai:agent:query`、带 `[OperLog]`、OpenAPI `resource` 分组），Query 定义在 `Application/Ai/AiToolQueries.cs`，Handler 在宿主 `AiToolHandlers.cs`，后端按 `mcp:`/`agent:`/`skill:` 前缀剔除后只下发普通工具（含 `name/displayName/description/source/requiresGrant/writesData`，`applyBudget: false` 不做默认 20 条截断）。
+   - `OrchestrationPublishRule` 修复工具授权按函数名比对（不再拿 `toolName` 比 `toolKey` 集合）、知识库 `knowledgeIds` 含 `"0"` 的健康查询阻断、模型能力（Chat/工具支持）与知识库/模型重排/子智能体（非 graph 已发布）/MCP 资产体检；`AiNodePortAdapters`/`AiRuntimeInfoProvider`/`AiWorkflowRunner` 透出模板渲染未解析告警而非静默吞掉。
+   - 契约基线：`openapi.baseline.json` 与 `permissions.baseline.json` 已随新端点与接口字段同步（纯增量），ContractTests 复核通过。
+3. **前端元数据解析与参数面板重构（第三阶段）**
+   - 新增 `admin/src/api/ai/tool` 的 `getAiToolOptions` 与 `AiToolOptionItem` 模型；重写 `composables/workflow-param-schema.ts`，导出 `WorkflowParamMeta`（含 `title/description/widget/group/purpose/rows/defaultValue/enumLabels/itemEnumOptions/arrayItemKind/itemType/minimum/maximum/maxLength/maxItems/visibleWhen/raw`）、`workflowParamDefaults`（供 `visibleWhen` 用 Schema `default` 补齐比较，如 `toolMode` 缺省按 `whitelist`）与 `isParamVisible`。
+   - 新目录 `edit/orchestration/params/`：所有控件统一接收 `meta` + `params`（可选 `nodeId/nodes/edges/variables`）并只发出 `update:modelValue`（值为 `undefined` 时 `workflow-param-form` 在副本上 `delete` 对应键，不污染原 `params` 对象）；`param-field-renderer.vue` 用静态 `WIDGET_COMPONENTS` 映射 + `<component :is>` 分发，未识别的 widget 回退 `param-primitive-field`（未知控件仍按原类型可编辑）。
+   - 变量插入器（`param-variable-options.ts` + `param-template-input.vue`）输出别名 `{{alias.content}}`（首组）、拓扑祖先节点输出字段、全局裸变量 `{{varName}}`、`sys.*` 8 字段与 `now.*`（仅 `Loop`/`Parallel` 的 `parentId` 链内追加 `item/index`），纯函数零中文字面量（分组名走 i18n key）；`inputMap` 编辑器上游候选严格取 `edges.filter(e => e.to === nodeId)` 的直连来源；`assignments` 编辑器全程回写 `{name,type,valueTemplate}` 对象数组；`structuredOutput` 用 `json-schema-editor` 开关与 JSON 对象校验；`knowledge-select` 复用弹窗选择器 `SelectorField`（`createKnowledgeSelectorSource`）；`model-select` 复用 `ModelSelect`（`source="system"`、`v-model:value`、保留不可用已选值）；`tool-select` 用 `/ai/tool/options` 单飞缓存加载并标注写工具与失效工具项。
+   - 面板按 `basic`（默认展开）、`sampling`、`io`、`retry` 分组渲染（`Collapse` 折叠未激活面板懒挂载）；节点检查器 `nodeIssues` 支持点击按 `/^params\.([^.\[]+)/` 提取顶层参数键，调用 `WorkflowParamForm.focusParam(key)` 自动展开目标分组、滚动定位并高亮 1.5s；移除旧 `AgentWorkflowParams.vue`。画布节点副标题读取 `node.params.modelKey`，`setNodeParams` 后响应式同步更新。
+   - 中英文 `pages/ai/agent.json` 各新增约 60 个词条（总数对齐 506 键），权限码基线与权限码生成物未变。
+
+### 11.2 本地门禁复核结果
+
+- 后端（本机无 pwsh，按 Fast 口径手工 `dotnet` `-f net10.0`）：解决方案全量构建 0 错误；9 个测试工程（IntegrationTests 限 `Category=Component`）全部 `exit=0`，合计 **7333 通过、13 跳过、0 失败**（其中 `UnitTests` 3567/跳过 7、`ContractTests` 183、`ArchTests` 317、`IntegrationTests` 696/跳过 1、`AiOrchestration.Tests` 283）。
+- 前端：本次改动文件 Prettier / ESLint / Stylelint 与 `admin` `vue-tsc` 全部通过；`check:i18n`、`check:i18n-namespaces`、`check:boundaries`、`check:duplicates`、`check:permissions`、`check:api-drift`、`check:secrets`、`check:dict-registry` 与门禁脚本自测（`node --test scripts/check-*.test.mjs` 74 项）全绿；`admin` 全量单测 **204 个文件 1316 用例全部通过**（注意必须保持默认文件隔离，勿加 `--isolate=false` 导致跨文件 mock 污染）。
+- 既有基线告警说明：HEAD 上 `ai-knowledge` 的既有提交（与本方案无关、本次未修改）已触发 `check:component-budgets`（`workspace/documents-panel.vue`、`library/index.vue`）与 `check:dict-hardcode`（`chunk-pipeline-modal.vue` 的 `presetOptions`）失败；遵循「不顺手改无关模块扩大 diff」原则未在本次改动中处理，单独记录留待知识库工作流负责方收敛。
+
+### 11.3 手工验收待办（需真实运行环境）
+
+§7.2 列出的端到端人工验收（真实模型对话触发子智能体/MCP 工具、发布体检与试运行闭环、画布点击问题跳转等）依赖本地启动 Api + 模型/MCP/知识库环境，代码与自动化测试已就绪，建议部署联调环境时按 §7.2 清单逐项走查。
