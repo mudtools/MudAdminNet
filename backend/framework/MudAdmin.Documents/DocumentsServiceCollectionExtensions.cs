@@ -133,11 +133,16 @@ public static class DocumentsServiceCollectionExtensions
     /// <summary>
     /// 多模态引用抽取装配：仅宿主已注册 <c>IKnowledgeFileWriter</c> 时可用，
     /// 未装配的执行端保留模块内 Null 兜底（不生成媒体引用，索引不受影响）。
+    /// <para>
+    /// 必须按 Scoped 注册：<see cref="MediaRefExtractor"/> 依赖 Scoped 的
+    /// <c>IKnowledgeFileWriter</c>（内部再依赖当前用户/租户上下文），若注册为 Singleton，
+    /// 工厂捕获根容器后解析 Scoped 服务会被 DI 拒绝。
+    /// </para>
     /// </summary>
     public static IServiceCollection AddMudAdminMediaRefs(this IServiceCollection services)
     {
         services.RemoveAll<IMediaRefExtractor>();
-        services.AddSingleton<IMediaRefExtractor>(provider => new MediaRefExtractor(
+        services.AddScoped<IMediaRefExtractor>(provider => new MediaRefExtractor(
             provider.GetRequiredService<IKnowledgeFileWriter>(),
             provider.GetRequiredService<ILogger<MediaRefExtractor>>()));
         return services;
