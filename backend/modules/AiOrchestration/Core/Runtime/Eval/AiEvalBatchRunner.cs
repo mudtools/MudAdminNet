@@ -39,18 +39,9 @@ internal sealed class AiEvalBatchRunner(
     {
         ArgumentNullException.ThrowIfNull(strategies);
         AiEvalJsonCodec.ValidateReplayModes(strategies);
-        if (!_replayOptions.Enabled)
-        {
-            throw new InvalidOperationException($"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，批跑拒绝发起");
-        }
+        EnsureReplayEnabled("批跑");
 
-        var set = await _sets.GetAsync(evalSetId, ct).ConfigureAwait(false)
-            ?? throw new ArgumentException($"评测集不存在：{evalSetId}", nameof(evalSetId));
-        var evalCases = await _cases.ListBySetAsync(evalSetId, ct).ConfigureAwait(false);
-        if (evalCases.Count == 0)
-        {
-            throw new ArgumentException($"评测集没有用例：{evalSetId}", nameof(evalSetId));
-        }
+        var (set, evalCases) = await LoadSetWithCasesAsync(evalSetId, ct).ConfigureAwait(false);
 
         if (strategies.Count == 0)
         {
@@ -83,11 +74,7 @@ internal sealed class AiEvalBatchRunner(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 基础设施级失败（存储不可用等）收口为 Failed，保留已执行事实，随后原样上抛
-            var finishedAt = clock.GetUtcNow().UtcDateTime;
-            await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Failed, run.TotalCases, 0, 0, null,
-                "EVAL_BATCH_FAILED",
-                AiEvalJsonCodec.Truncate(ex.Message, SysAiEvalRun.ErrorMessageMaxLength), finishedAt, ct)
-                .ConfigureAwait(false);
+            await FailRunAsync(run, "EVAL_BATCH_FAILED", ex.Message, ct).ConfigureAwait(false);
             throw;
         }
     }
@@ -105,11 +92,7 @@ internal sealed class AiEvalBatchRunner(
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(multiHopCaseIds);
         AiEvalJsonCodec.ValidateReplayModes(new[] { baseline, graph });
-
-        if (!_replayOptions.Enabled)
-        {
-            throw new InvalidOperationException($"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，收益评测拒绝发起");
-        }
+        EnsureReplayEnabled("收益评测");
 
         if (!_replayOptions.GraphBenefit.Enabled)
         {
@@ -122,13 +105,7 @@ internal sealed class AiEvalBatchRunner(
             throw new ArgumentException("基线策略与图谱策略的标签必须不同", nameof(graph));
         }
 
-        var set = await _sets.GetAsync(evalSetId, ct).ConfigureAwait(false)
-            ?? throw new ArgumentException($"评测集不存在：{evalSetId}", nameof(evalSetId));
-        var evalCases = await _cases.ListBySetAsync(evalSetId, ct).ConfigureAwait(false);
-        if (evalCases.Count == 0)
-        {
-            throw new ArgumentException($"评测集没有用例：{evalSetId}", nameof(evalSetId));
-        }
+        var (set, evalCases) = await LoadSetWithCasesAsync(evalSetId, ct).ConfigureAwait(false);
 
         // 多跳用例必须在评测集内，重复主键只计一次，避免虚增样本结构占比。
         var caseIdSet = evalCases.Select(static item => item.Id).ToHashSet();
@@ -167,15 +144,43 @@ internal sealed class AiEvalBatchRunner(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var finishedAt = clock.GetUtcNow().UtcDateTime;
-            await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Failed, run.TotalCases, 0, 0, null,
-                "GRAPH_BENEFIT_FAILED",
-                AiEvalJsonCodec.Truncate(ex.Message, SysAiEvalRun.ErrorMessageMaxLength), finishedAt, ct)
-                .ConfigureAwait(false);
+            await FailRunAsync(run, "GRAPH_BENEFIT_FAILED", ex.Message, ct).ConfigureAwait(false);
             throw;
         }
     }
 
+    /// <summary>总闸关闭时按操作语义拒绝发起，避免两处入口各写一套提示。</summary>
+    private void EnsureReplayEnabled(string operation)
+    {
+        if (_replayOptions.Enabled) return;
+
+        throw new InvalidOperationException(
+            $"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，{operation}拒绝发起");
+    }
+
+    /// <summary>加载评测集与其用例并做存在性/非空校验，两个入口共用同一组前置条件。</summary>
+    private async Task<(SysAiEvalSet Set, IReadOnlyList<SysAiEvalCase> Cases)> LoadSetWithCasesAsync(
+        long evalSetId, CancellationToken ct)
+    {
+        var set = await _sets.GetAsync(evalSetId, ct).ConfigureAwait(false)
+            ?? throw new ArgumentException($"评测集不存在：{evalSetId}", nameof(evalSetId));
+        var evalCases = await _cases.ListBySetAsync(evalSetId, ct).ConfigureAwait(false);
+        if (evalCases.Count == 0)
+        {
+            throw new ArgumentException($"评测集没有用例：{evalSetId}", nameof(evalSetId));
+        }
+
+        return (set, evalCases);
+    }
+
+    /// <summary>基础设施级失败收口为 Failed：截断错误信息后写终态，保留已执行事实。</summary>
+    private async Task FailRunAsync(SysAiEvalRun run, string errorCode, string message, CancellationToken ct)
+    {
+        var finishedAt = clock.GetUtcNow().UtcDateTime;
+        await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Failed, run.TotalCases, 0, 0, null,
+            errorCode, AiEvalJsonCodec.Truncate(message, SysAiEvalRun.ErrorMessageMaxLength), finishedAt, ct)
+            .ConfigureAwait(false);
+    }
     /// <summary>
     /// 执行「用例 × 策略」全组合并按传入的报告构造器收口为运行终态；
     /// 普通批跑与图谱收益评测共用同一条并发受限执行链，避免两套口径。
