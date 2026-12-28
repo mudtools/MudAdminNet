@@ -15,6 +15,7 @@ using MudAdmin.Modules.AiOrchestration.Components.Nodes;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiOrchestration;
@@ -84,6 +85,10 @@ public static class AiOrchestrationModule
         services.AddScoped<IAiReplayStateBuilder, AiReplayStateBuilder>();
         services.AddScoped<AiReplayService>();
         services.AddScoped<AiCheckpointForkService>();
+
+        // 运行生命周期与录制器工厂：交互入口与分叉服务共用同一套建运行、开跑 CAS 与终态收口口径
+        services.AddScoped<IAiWorkflowRunRecorderFactory, AiWorkflowRunRecorderFactory>();
+        services.AddScoped<AiWorkflowRunLifecycle>();
 
         // DAG 调度器 + graph 分流入口：显式覆盖 AI 框架的 Unavailable 兜底，防装配顺序漂移
         services.AddScoped<AiWorkflowRunner>();

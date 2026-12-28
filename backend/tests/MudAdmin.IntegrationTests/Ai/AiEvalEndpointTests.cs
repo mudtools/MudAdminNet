@@ -25,7 +25,9 @@ using MudAdmin.Modules.AiOrchestration.Controllers;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Models;
+using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
@@ -564,13 +566,12 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             _events,
             provider.GetRequiredService<AiWorkflowCompiler>(),
             provider.GetRequiredService<AiWorkflowRunner>(),
-            provider.GetRequiredService<IIdGenerator>(),
-            TimeProvider.System,
+            currentUser,
+            provider.GetRequiredService<IAiOrchestrationRunContextProvider>(),
             Microsoft.Extensions.Options.Options.Create(new AiOrchestrationOptions()),
             Microsoft.Extensions.Options.Options.Create(new AiReplayOptions()),
-            currentUser,
-            provider.GetRequiredService<ILoggerFactory>(),
-            provider.GetRequiredService<IAiOrchestrationRunContextProvider>());
+            provider.GetRequiredService<ILogger<AiCheckpointForkService>>(),
+            provider.GetRequiredService<AiWorkflowRunLifecycle>());
         return new AiEvalController(
             _sets,
             _cases,

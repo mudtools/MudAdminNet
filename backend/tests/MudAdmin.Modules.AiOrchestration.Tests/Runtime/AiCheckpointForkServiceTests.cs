@@ -11,7 +11,9 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
+using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.SharedKernel.Serialization;
 
 using NSubstitute;
@@ -329,13 +331,17 @@ public class AiCheckpointForkServiceTests
             CurrentUser.IsAdmin.Returns(isAdmin);
             var ids = Substitute.For<IIdGenerator>();
             ids.NextId().Returns(900001L);
+            var options = Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1, LeaseSeconds = 120 });
+            var lifecycle = new AiWorkflowRunLifecycle(RunStore, ids, TimeProvider.System, options,
+                new AiWorkflowRunRecorderFactory(CheckpointStore, RunStore, EventStore, TimeProvider.System,
+                    NullLoggerFactory.Instance, options),
+                NullLogger<AiWorkflowRunLifecycle>.Instance);
             return new AiCheckpointForkService(RunStore, CheckpointStore, EventStore, _compiler,
                 new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
                     AiNodeHandlerSet.CreateDefault(), TimeProvider.System),
-                ids, TimeProvider.System,
-                Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1, LeaseSeconds = 120 }),
+                CurrentUser, Contexts, options,
                 Options.Create(new AiReplayOptions { PayloadMaxBytes = 65536 }),
-                CurrentUser, NullLoggerFactory.Instance, Contexts);
+                NullLogger<AiCheckpointForkService>.Instance, lifecycle);
         }
 
         private static AiNodePorts CreatePorts()

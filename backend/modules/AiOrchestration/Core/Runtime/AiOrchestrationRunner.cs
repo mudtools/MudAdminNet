@@ -12,6 +12,7 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Persistence;
+using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
@@ -26,7 +27,8 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime;
 /// </para>
 /// <para>
 /// 幂等与并发：交互流按本轮生成全新 <c>runId/runKey</c>；续跑以 <c>WaitingForUser → Running</c> 的 CAS
-/// 作为单飞第一道闸，重复提交只会有一方 <c>Advanced=true</c>。
+/// 作为单飞第一道闸，重复提交只会有一方 <c>Advanced=true</c>。运行生命周期（建运行/开跑 CAS/
+/// 终态收口/兜底置失败）统一委托 <see cref="AiWorkflowRunLifecycle"/>。
 /// </para>
 /// </summary>
 internal sealed partial class AiOrchestrationRunner(
@@ -35,23 +37,18 @@ internal sealed partial class AiOrchestrationRunner(
     AiWorkflowRunner runner,
     IAiWorkflowRunStore runs,
     IAiWorkflowCheckpointStore checkpoints,
-    IExecutionEventStore events,
-    IIdGenerator idGenerator,
     TimeProvider clock,
     IAiOrchestrationRunContextProvider contexts,
-    ILoggerFactory loggerFactory,
     ILogger<AiOrchestrationRunner> logger,
-    IOptions<AiReplayOptions>? replayOptions = null) : IAiOrchestrationRunner
+    IOptions<AiReplayOptions> replayOptions,
+    AiWorkflowRunLifecycle lifecycle) : IAiOrchestrationRunner
 {
-    /// <summary>单次执行租约（秒）：与检查点续租同口径。</summary>
-    private TimeSpan Lease => TimeSpan.FromSeconds(
-        options.Value.LeaseSeconds > 0 ? options.Value.LeaseSeconds : 120);
+    /// <summary>回放载荷上限：由部署配置统一给出，未显式配置时取选项默认值。</summary>
+    private int ReplayPayloadMaxBytes => replayOptions.Value.PayloadMaxBytes;
 
-    private int ReplayPayloadMaxBytes => replayOptions?.Value.PayloadMaxBytes ?? 65536;
-
-    /// <inheritdoc />
-    public async Task<AiOrchestrationDispatch?> TryDispatchStreamAsync(
-        AiChatRequest request, AiOrchestrationPreparedRun? prepared = null, CancellationToken ct = default)
+    /// <summary>流式与非流式入口共用的前置：总闸校验、AI 层装配、编译与建运行开跑。</summary>
+    private async Task<PreparedExecution?> PrepareExecutionAsync(AiChatRequest request,
+        AiOrchestrationPreparedRun? prepared, CancellationToken ct)
     {
         if (!options.Value.Enabled)
         {
@@ -73,19 +70,33 @@ internal sealed partial class AiOrchestrationRunner(
         }
 
         var compiled = CompileOrThrow(prepared.Workflow);
-        var run = await CreateRunAsync(prepared, compiled, ct).ConfigureAwait(false);
-        var runRequest = BuildRunRequest(run, prepared);
+        var run = await lifecycle.CreateGraphRunAsync(prepared, compiled, ct).ConfigureAwait(false);
+        return new PreparedExecution(prepared, compiled, run);
+    }
+
+    /// <inheritdoc />
+    public async Task<AiOrchestrationDispatch?> TryDispatchStreamAsync(
+        AiChatRequest request, AiOrchestrationPreparedRun? prepared = null, CancellationToken ct = default)
+    {
+        var execution = await PrepareExecutionAsync(request, prepared, ct).ConfigureAwait(false);
+        if (execution is null)
+        {
+            return null;
+        }
+
+        var (ready, compiled, run) = execution;
+        var runRequest = BuildRunRequest(run, ready);
 
         var channel = Channel.CreateUnbounded<AiChatStreamChunk>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = true,
         });
-        var streamObserver = new AiOrchestrationStreamObserver(channel.Writer, prepared.SessionId,
-            prepared.AgentId, prepared.AgentVersionId, prepared.ModelKey);
+        var streamObserver = new AiOrchestrationStreamObserver(channel.Writer, ready.SessionId,
+            ready.AgentId, ready.AgentVersionId, ready.ModelKey);
         // 事件收录装饰器与检查点/事件观察者同源：模型/工具调用边界追加细粒度事件
-        var recorder = CreateRecorder(run.Id);
-        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
+        var recorder = lifecycle.CreateRecorder(run.Id);
+        var ports = AiEventRecordingPorts.Wrap(ready.Ports, recorder, ReplayPayloadMaxBytes);
         var observer = new AiRunObserverPipeline([recorder, streamObserver]);
         var shutdown = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -95,9 +106,9 @@ internal sealed partial class AiOrchestrationRunner(
             try
             {
                 var result = await runner.ExecuteAsync(compiled, runRequest, ports,
-                    resume: null, seedCanvas: SeedCanvas(run, prepared), observer: observer,
+                    resume: null, seedCanvas: SeedCanvas(run, ready), observer: observer,
                     ct: shutdown.Token).ConfigureAwait(false);
-                await FinalizeAsync(run, result, prepared.Ports.Mask, streamObserver, shutdown.Token)
+                await lifecycle.FinalizeAsync(run, result, ready.Ports.Mask, streamObserver, shutdown.Token)
                     .ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
@@ -107,7 +118,10 @@ internal sealed partial class AiOrchestrationRunner(
             catch (Exception exception)
             {
                 Log.LogExecuteFailed(logger, exception, run.Id);
-                await TryCompleteFailedAsync(run, exception).ConfigureAwait(false);
+                var code = exception is AiReplayRecordMissingException
+                    ? AiOrchestrationRunCodes.ReplayRecordMissing
+                    : AiOrchestrationRunCodes.NodeFailed;
+                await lifecycle.TryMarkFailedAsync(run, code, exception.Message).ConfigureAwait(false);
             }
             finally
             {
@@ -123,32 +137,20 @@ internal sealed partial class AiOrchestrationRunner(
     public async Task<AiChatReply?> TryDispatchAsync(
         AiChatRequest request, AiOrchestrationPreparedRun? prepared = null, CancellationToken ct = default)
     {
-        if (!options.Value.Enabled)
-        {
-            prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);
-            if (prepared is null)
-            {
-                return null;
-            }
-
-            throw new AiChatException(AiChatErrorCodes.AgentUnavailable,
-                "编排引擎总闸已关闭（Ai:Orchestration:Enabled=false），该编排图智能体暂不可用，请联系管理员开启或改用默认配置");
-        }
-
-        prepared ??= await contexts.PrepareAsync(request, ct).ConfigureAwait(false);
-        if (prepared is null)
+        var execution = await PrepareExecutionAsync(request, prepared, ct).ConfigureAwait(false);
+        if (execution is null)
         {
             return null;
         }
 
-        var compiled = CompileOrThrow(prepared.Workflow);
-        var run = await CreateRunAsync(prepared, compiled, ct).ConfigureAwait(false);
-        var recorder = CreateRecorder(run.Id);
-        var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
-        var result = await runner.ExecuteAsync(compiled, BuildRunRequest(run, prepared), ports,
-            resume: null, seedCanvas: SeedCanvas(run, prepared), observer: recorder, ct: ct)
+        var (ready, compiled, run) = execution;
+        var recorder = lifecycle.CreateRecorder(run.Id);
+        var ports = AiEventRecordingPorts.Wrap(ready.Ports, recorder, ReplayPayloadMaxBytes);
+        var result = await runner.ExecuteAsync(compiled, BuildRunRequest(run, ready), ports,
+            resume: null, seedCanvas: SeedCanvas(run, ready), observer: recorder, ct: ct)
             .ConfigureAwait(false);
-        var finishedAt = await FinalizeAsync(run, result, prepared.Ports.Mask, null, ct).ConfigureAwait(false);
+        var finishedAt = await lifecycle.FinalizeAsync(run, result, ready.Ports.Mask, null, ct)
+            .ConfigureAwait(false);
 
         if (result.Suspend is not null)
         {
@@ -165,10 +167,10 @@ internal sealed partial class AiOrchestrationRunner(
 
         var output = result.Canvas.FinalOutput;
         return new AiChatReply(
-            SessionId: run.SessionId ?? prepared.SessionId,
+            SessionId: run.SessionId ?? ready.SessionId,
             Content: output?.Content ?? string.Empty,
-            Model: prepared.ModelKey,
-            ModelKey: output?.ModelKey ?? prepared.ModelKey,
+            Model: ready.ModelKey,
+            ModelKey: output?.ModelKey ?? ready.ModelKey,
             Citations: output?.Citations,
             InputTokens: result.Canvas.InputTokens,
             OutputTokens: result.Canvas.OutputTokens,
@@ -230,7 +232,7 @@ internal sealed partial class AiOrchestrationRunner(
         try
         {
             compiled = CompileOrThrow(prepared.Workflow);
-            EnsureTripleMatched(compiled, run, checkpoint);
+            AiCompiledWorkflowGuard.EnsureRunBound(compiled, run, checkpoint);
         }
         catch (AiChatException)
         {
@@ -239,7 +241,7 @@ internal sealed partial class AiOrchestrationRunner(
         }
 
         var nowUtc = clock.GetUtcNow().UtcDateTime;
-        if (!await runs.TryResumeAsync(runId, nowUtc, Lease, ct).ConfigureAwait(false))
+        if (!await runs.TryResumeAsync(runId, nowUtc, lifecycle.Lease, ct).ConfigureAwait(false))
         {
             // CAS 未获取执行权：并发重复提交或已被回收，返回当前状态而不抛错
             AiOrchestrationMetrics.OnCheckpointRecovered("conflict");
@@ -257,11 +259,11 @@ internal sealed partial class AiOrchestrationRunner(
 
         var resume = new AiWorkflowRunResume(checkpoint.NodeId, request.Payload, canvas);
         var runRequest = BuildRunRequest(run, prepared);
-        var recorder = CreateRecorder(runId);
+        var recorder = lifecycle.CreateRecorder(runId);
         var ports = AiEventRecordingPorts.Wrap(prepared.Ports, recorder, ReplayPayloadMaxBytes);
         var result = await runner.ExecuteAsync(compiled, runRequest, ports, resume: resume,
             observer: recorder, ct: ct).ConfigureAwait(false);
-        await FinalizeAsync(run, result, prepared.Ports.Mask, null, ct).ConfigureAwait(false);
+        await lifecycle.FinalizeAsync(run, result, prepared.Ports.Mask, null, ct).ConfigureAwait(false);
         return new AiOrchestrationResumeResult(true, runId, result.Status, result.ErrorCode);
     }
 
@@ -309,38 +311,6 @@ internal sealed partial class AiOrchestrationRunner(
         }
     }
 
-    /// <summary>创建并开跑运行记录：全新 runId/runKey，Pending → Running CAS。</summary>
-    private async Task<SysAiWorkflowRun> CreateRunAsync(AiOrchestrationPreparedRun prepared,
-        AiCompiledWorkflow compiled, CancellationToken ct)
-    {
-        var runId = idGenerator.NextId();
-        var run = new SysAiWorkflowRun
-        {
-            Id = runId,
-            RunKey = runId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Source = prepared.Source,
-            SessionId = prepared.SessionId,
-            AgentId = prepared.AgentId,
-            AgentVersionId = prepared.AgentVersionId,
-            OrchestrationMode = AiOrchestrationModes.Graph,
-            WorkflowDslHash = compiled.SemanticHash,
-            WorkflowSchemaVersion = compiled.Dsl.SchemaVersion,
-            CompilerVersion = AiWorkflowDslCodec.CompilerVersion,
-            BudgetNodes = options.Value.MaxNodesPerRun,
-            BudgetTokens = options.Value.MaxTokensPerRun,
-            Status = AiWorkflowRunStatuses.Pending,
-        };
-        await runs.CreateAsync(run, ct).ConfigureAwait(false);
-        if (!await runs.TryStartAsync(runId, clock.GetUtcNow().UtcDateTime, Lease, ct).ConfigureAwait(false))
-        {
-            throw new AiChatException(AiChatErrorCodes.AgentUnavailable, "graph 运行启动冲突，请重试");
-        }
-
-        // 重试率分母：只统计真正取得执行权的发起（Pending → Running），未开跑不计。
-        AiOrchestrationMetrics.OnRunStarted();
-        return run;
-    }
-
     private AiWorkflowRunRequest BuildRunRequest(SysAiWorkflowRun run, AiOrchestrationPreparedRun prepared)
         => new(run.Id, run.RunKey, run.Source, run.AgentId, run.AgentVersionId, run.SessionId,
             prepared.UserId, prepared.UserName, prepared.Query, prepared.Attachments, prepared.History,
@@ -375,109 +345,19 @@ internal sealed partial class AiOrchestrationRunner(
         return canvas;
     }
 
-    /// <summary>
-    /// 终态收口：取消不写终态；挂起已由 recorder 置 WaitingForUser；其余终态统一落库。
-    /// 随后（流式路径）下发终答/引用与 done 元信息帧。返回服务端完成时刻。
-    /// </summary>
-    private async Task<DateTime> FinalizeAsync(SysAiWorkflowRun run, AiWorkflowRunResult result,
-        IAiNodeContentMaskPort mask, AiOrchestrationStreamObserver? streamObserver, CancellationToken ct)
-    {
-        var finishedAt = clock.GetUtcNow().UtcDateTime;
-        var inputTokens = result.Canvas.InputTokens;
-        var outputTokens = result.Canvas.OutputTokens;
-        var content = result.Canvas.FinalOutput?.Content;
-        if (!string.IsNullOrEmpty(content))
-        {
-            content = await mask.MaskAsync(content, ct).ConfigureAwait(false);
-        }
-
-        if (result.Suspend is null && result.Status != AiWorkflowRunStatuses.Cancelled)
-        {
-            var failedJson = result.Canvas.FailedNodes.Count == 0
-                ? null
-                : JsonSerializer.Serialize(result.Canvas.FailedNodes, JsonDefaults.Storage);
-            var completed = await runs.CompleteAsync(run.Id, result.Status, result.ErrorCode, null,
-                result.Canvas.UsedNodes, inputTokens + outputTokens, failedJson, finishedAt, ct).ConfigureAwait(false);
-            if (!completed)
-            {
-                Log.LogCompleteConflict(logger, run.Id, result.Status);
-            }
-        }
-
-        if (streamObserver is not null)
-        {
-            await streamObserver.WriteFinalAsync(content ?? string.Empty, result.Canvas.FinalOutput?.Citations,
-                inputTokens, outputTokens, result.Duration, finishedAt, ct).ConfigureAwait(false);
-        }
-
-        return finishedAt;
-    }
-
-    /// <summary>生产端异常后的兜底收口：尽力置 Failed，失败仅告警（不改变已发生的副作用）。</summary>
-    private async Task TryCompleteFailedAsync(SysAiWorkflowRun run, Exception exception)
-    {
-        try
-        {
-            var message = exception.Message;
-            if (message.Length > SysAiWorkflowRun.ErrorMessageMaxLength)
-            {
-                message = message[..SysAiWorkflowRun.ErrorMessageMaxLength];
-            }
-
-            var code = exception is AiReplayRecordMissingException
-                ? AiOrchestrationRunCodes.ReplayRecordMissing
-                : AiOrchestrationRunCodes.NodeFailed;
-            await runs.CompleteAsync(run.Id, AiWorkflowRunStatuses.Failed, code,
-                message, run.UsedNodes, run.UsedTokens, null, clock.GetUtcNow().UtcDateTime, CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-        catch (Exception fallback)
-        {
-            Log.LogCompleteFallbackFailed(logger, fallback, run.Id);
-        }
-    }
-
-    private AiWorkflowRunRecorder CreateRecorder(long runId)
-        => new(checkpoints, runs, events, clock, loggerFactory.CreateLogger<AiWorkflowRunRecorder>(), runId,
-            options.Value.LeaseSeconds);
-
-    /// <summary>
-    /// 三元组校验：当前快照与运行绑定、检查点三者必须一致，任何漂移都拒绝续跑，
-    /// 避免用旧检查点在新图上重放产生错误副作用。
-    /// </summary>
-    private static void EnsureTripleMatched(AiCompiledWorkflow compiled, SysAiWorkflowRun run,
-        SysAiWorkflowCheckpoint checkpoint)
-    {
-        var matches = string.Equals(compiled.SemanticHash, run.WorkflowDslHash, StringComparison.Ordinal)
-            && compiled.Dsl.SchemaVersion == run.WorkflowSchemaVersion
-            && string.Equals(AiWorkflowDslCodec.CompilerVersion, run.CompilerVersion, StringComparison.Ordinal)
-            && string.Equals(checkpoint.DslHash, run.WorkflowDslHash, StringComparison.Ordinal)
-            && checkpoint.WorkflowSchemaVersion == run.WorkflowSchemaVersion
-            && string.Equals(checkpoint.CompilerVersion, run.CompilerVersion, StringComparison.Ordinal);
-        if (!matches)
-        {
-            throw new AiChatException(AiChatErrorCodes.WorkflowResumeRejected,
-                "DSL 语义哈希/schema 版本/编译器版本与运行绑定快照不一致，拒绝续跑");
-        }
-    }
-
     private static AiPendingAction MapPendingAction(AiNodeSuspend suspend)
         => new(suspend.RunId, suspend.NodeType, suspend.ActionKind, suspend.Summary, suspend.ActionKind,
             RunId: suspend.RunId, NodeId: suspend.NodeId, FormSchemaJson: suspend.FormSchemaJson,
             RequiredFields: suspend.RequiredFields);
+
+    /// <summary>前置产物：AI 层装配结果 + 编译图 + 已开跑的运行行。</summary>
+    private sealed record PreparedExecution(AiOrchestrationPreparedRun Prepared, AiCompiledWorkflow Compiled,
+        SysAiWorkflowRun Run);
 
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Error,
             Message = "编排运行执行异常（已兜底收口）：runId={RunId}")]
         public static partial void LogExecuteFailed(ILogger logger, Exception exception, long runId);
-
-        [LoggerMessage(Level = LogLevel.Warning,
-            Message = "编排运行终态收口 CAS 失败（已被回收或收口）：runId={RunId} status={Status}")]
-        public static partial void LogCompleteConflict(ILogger logger, long runId, string status);
-
-        [LoggerMessage(Level = LogLevel.Error,
-            Message = "编排运行异常兜底收口失败：runId={RunId}")]
-        public static partial void LogCompleteFallbackFailed(ILogger logger, Exception exception, long runId);
     }
 }

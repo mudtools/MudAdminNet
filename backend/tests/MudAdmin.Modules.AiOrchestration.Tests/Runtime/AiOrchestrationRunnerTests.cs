@@ -12,7 +12,9 @@ using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
+using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.Modules.AiOrchestration.Tests;
 using NSubstitute;
 
@@ -469,9 +471,13 @@ public class AiOrchestrationRunnerTests
         };
         var inner = new AiWorkflowRunner(Options.Create(options), AiNodeHandlerSet.CreateDefault(),
             clock);
+        var lifecycle = new AiWorkflowRunLifecycle(runs, ids, clock, Options.Create(options),
+            new AiWorkflowRunRecorderFactory(checkpoints, runs, events, clock, NullLoggerFactory.Instance,
+                Options.Create(options)),
+            NullLogger<AiWorkflowRunLifecycle>.Instance);
         harness.Runner = new AiOrchestrationRunner(Options.Create(options), _compiler, inner, runs,
-            checkpoints, events, ids,
-            clock, contexts, NullLoggerFactory.Instance, NullLogger<AiOrchestrationRunner>.Instance);
+            checkpoints, clock, contexts, NullLogger<AiOrchestrationRunner>.Instance,
+            Options.Create(new AiReplayOptions()), lifecycle);
         harness.Runs = runs;
         harness.Checkpoints = checkpoints;
         harness.Events = events;

@@ -1056,6 +1056,8 @@ public sealed class GodClassArchitectureTests
         ["AiEvalService"] = 8,
         ["AiOrchestrationRunner"] = 8,
         ["AiCheckpointForkService"] = 8,
+        ["AiWorkflowRunLifecycle"] = 8,
+        ["AiWorkflowRunRecorderFactory"] = 8,
         ["AiReplayService"] = 8,
     };
 
@@ -1065,9 +1067,7 @@ public sealed class GodClassArchitectureTests
     /// </summary>
     private static readonly Dictionary<string, string> AiOrchestrationConstructorWhitelist = new(StringComparer.Ordinal)
     {
-        ["AiOrchestrationRunner.replayOptions"] = "P2 修复：改为必选注入（AiReplayOptions 已在模块装配注册）",
-        ["AiCheckpointForkService.contexts"] = "P2 修复：删除不可达空分支并改必选注入（提供者已在 AI 框架装配）",
-        ["AiCheckpointForkService"] = "P2 修复：移除可空 contexts 后依赖数由 9 回落至预算 8",
+
     };
 
     /// <summary>
@@ -1083,6 +1083,7 @@ public sealed class GodClassArchitectureTests
         ["AiMacroRuntime"] = 136,
         ["ParallelMacroExecutor"] = 121,
         ["AiWorkflowRunner"] = 102,
+        ["AiWorkflowRunLifecycle"] = 145,
         ["LoopMacroExecutor"] = 80,
         ["AiMacroExecutorBase"] = 60,
         ["BranchExecution"] = 47,
@@ -1109,8 +1110,10 @@ public sealed class GodClassArchitectureTests
         ["AiEvalJsonCodec"] = 82,
         ["AiEvalService"] = 50,
         ["AiEvalLog"] = 13,
-        ["AiCheckpointForkService"] = 398,
-        ["AiOrchestrationRunner"] = 386,
+        ["AiCheckpointForkService"] = 323,
+        ["AiCompiledWorkflowGuard"] = 38,
+        ["AiWorkflowRunRecorderFactory"] = 21,
+        ["AiOrchestrationRunner"] = 286,
         ["AiEventRecordingPorts"] = 376,
         ["AiExpressionParser"] = 341,
         ["AiAgentTemplateSeeds"] = 269,
@@ -1140,7 +1143,7 @@ public sealed class GodClassArchitectureTests
         ["AiRunObserverPipeline"] = 82,
         ["AiExpressionFunctions"] = 78,
         ["AiVariableTemplateRenderer"] = 77,
-        ["AiOrchestrationModule"] = 74,
+        ["AiOrchestrationModule"] = 77,
         ["SysAiWorkflowRun"] = 73,
         ["ApprovalNodeHandler"] = 72,
         ["MessageNodeHandler"] = 68,
@@ -1301,9 +1304,8 @@ public sealed class GodClassArchitectureTests
 
         Assert.True(offenders.Count == 0,
             "AiOrchestration 构造约束违规：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-        // 白名单必须覆盖当前唯一两处可选端口依赖，避免规则退化为空跑
-        Assert.Contains("AiOrchestrationRunner.replayOptions", AiOrchestrationConstructorWhitelist.Keys);
-        Assert.Contains("AiCheckpointForkService.contexts", AiOrchestrationConstructorWhitelist.Keys);
+        // 可选端口依赖已全部改为必选注入，白名单须保持清空（只减不增）
+        Assert.Empty(AiOrchestrationConstructorWhitelist);
     }
 
     /// <summary>（AiOrchestration）：源码不得出现服务定位；DI 注册实现不得持有请求/运行态实例字段。</summary>
