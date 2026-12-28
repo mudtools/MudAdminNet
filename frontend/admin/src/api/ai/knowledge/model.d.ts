@@ -394,8 +394,6 @@ export interface AiKnowledgeOpsStatus {
   maxSearchResults: number;
   /** Agentic 多轮检索总开关 */
   agenticRetrievalEnabled: boolean;
-  /** Agentic 检索最大轮数 */
-  agenticMaxRounds: number;
   /** Claim Filter 全局默认开关 */
   claimFilterEnabled: boolean;
   /** 可见范围内最近一次全量重建时间（UTC）；从未重建过为 null */

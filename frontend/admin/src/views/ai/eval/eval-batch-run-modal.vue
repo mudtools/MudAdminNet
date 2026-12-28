@@ -3,6 +3,7 @@ import type { AiModel } from '@/api/ai/model/model';
 import type { ID } from '@/api/common';
 import type {
   AiEvalBatchRunRequestPayload,
+  AiEvalReplayMode,
   AiEvalRunView,
 } from '@mud/contracts/ai';
 import type { FormInstance } from 'antdv-next';
@@ -23,7 +24,6 @@ import {
   Select,
   Space,
   Spin,
-  Switch,
 } from 'antdv-next';
 
 const emit = defineEmits<{ created: [run: AiEvalRunView] }>();
@@ -39,9 +39,9 @@ interface ModalData {
 }
 
 interface StrategyRow {
-  freezeTools: boolean;
   label: string;
   modelKey?: string;
+  replayMode: AiEvalReplayMode;
 }
 
 const formInstance = ref<FormInstance>();
@@ -58,6 +58,14 @@ const modelOptions = computed(() =>
   })),
 );
 
+const replayModeItems = computed(() => [
+  { label: t('pages.ai.eval.replayModeLive'), value: 'live' as const },
+  {
+    label: t('pages.ai.eval.replayModeRecorded'),
+    value: 'recorded' as const,
+  },
+]);
+
 const canSubmit = computed(
   () =>
     setId.value != null &&
@@ -68,7 +76,7 @@ const canSubmit = computed(
 );
 
 function addStrategy() {
-  strategies.value.push({ freezeTools: true, label: '', modelKey: undefined });
+  strategies.value.push({ label: '', modelKey: undefined, replayMode: 'live' });
 }
 
 function removeStrategy(index: number) {
@@ -124,9 +132,9 @@ async function handleConfirm() {
     await formInstance.value?.validate();
     const payload: AiEvalBatchRunRequestPayload = {
       strategies: strategies.value.map((strategy) => ({
-        freezeTools: strategy.freezeTools,
         label: strategy.label.trim(),
         modelKey: strategy.modelKey!,
+        replayMode: strategy.replayMode,
       })),
     };
     const run = await aiEvalBatchRun(setId.value!, payload);
@@ -165,11 +173,14 @@ async function handleConfirm() {
                 show-search
               />
             </FormItem>
-            <FormItem :label="$t('pages.ai.eval.freezeTools')">
-              <div class="flex items-center gap-2">
-                <Switch v-model:checked="strategy.freezeTools" />
+            <FormItem :label="$t('pages.ai.eval.replayMode')">
+              <div class="flex flex-col gap-1">
+                <Select
+                  v-model:value="strategy.replayMode"
+                  :options="replayModeItems"
+                />
                 <span class="text-muted-foreground text-xs">
-                  {{ $t('pages.ai.eval.freezeToolsHint') }}
+                  {{ $t('pages.ai.eval.replayModeHint') }}
                 </span>
               </div>
             </FormItem>

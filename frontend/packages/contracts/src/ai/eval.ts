@@ -70,11 +70,15 @@ export interface AiEvalSetCreateRequestPayload {
   threshold?: number;
 }
 
-/** 单个评测策略入参：模型键必填；freezeTools 默认 true（离线只读冻结工具结果）。 */
+/** 评测执行模式：live 真实模型执行 / recorded 按来源轨迹录制载荷确定性回放。 */
+export type AiEvalReplayMode = 'live' | 'recorded';
+
+/** 单个评测策略入参：模型键必填；replayMode 默认 live。 */
 export interface AiEvalStrategyRequestPayload {
   label: string;
   modelKey: string;
-  freezeTools?: boolean;
+  replayMode?: AiEvalReplayMode;
+  citationFocused?: boolean;
 }
 
 /** 批跑入参：至少一个策略；执行总数为「用例数 × 策略数」。 */
@@ -93,6 +97,7 @@ export interface AiEvalCaseScore {
   status: string;
   inputTokens: number;
   outputTokens: number;
+  replayMode?: null | string;
 }
 
 /** 按策略聚合的回归指标。 */
@@ -104,6 +109,7 @@ export interface AiEvalStrategyReport {
   avgScore: number;
   inputTokens: number;
   outputTokens: number;
+  replayMode?: null | string;
 }
 
 /** 评测回归报告：report_json 的 camelCase 解析结果；未完成时为 null。 */
@@ -149,6 +155,7 @@ export interface AiWorkflowRunSummary {
   startedAt: string;
   finishedAt?: null | string;
   errorCode?: null | string;
+  forkedFromCheckpointId?: null | number | string;
 }
 
 /** 来源轨迹查询条件（GET eval/source-runs）。 */
@@ -171,7 +178,7 @@ export interface AiExecutionEventRow {
   createdAt: string;
 }
 
-/** 两次运行的单节点差异：输出正文与命中路由对比。 */
+/** 两次运行的单节点差异：输出正文、命中路由与可选工具序列/错误码对比。 */
 export interface AiReplayNodeDiff {
   nodeId: string;
   leftContent?: null | string;
@@ -180,6 +187,35 @@ export interface AiReplayNodeDiff {
   rightNextNodeId?: null | string;
   contentChanged: boolean;
   routeChanged: boolean;
+  toolSequenceDiff?: boolean | null;
+  errorCodeLeft?: null | string;
+  errorCodeRight?: null | string;
+}
+
+/** 检查点摘要：不含画布正文 StateJson。 */
+export interface AiCheckpointSummary {
+  checkpointId: AiEvalId;
+  runId: AiEvalId;
+  nodeId?: null | string;
+  cursor: number;
+  createTime?: null | string;
+  usedNodes: number;
+  status?: null | string;
+}
+
+/** 从检查点分叉新运行请求。 */
+export interface AiReplayForkPayload {
+  runId: AiEvalId;
+  checkpointId: AiEvalId;
+  variables?: Record<string, unknown>;
+  nodeOutputs?: Record<string, { content?: null | string }>;
+  runKey?: string;
+}
+
+/** 分叉新运行结果。 */
+export interface AiReplayForkResult {
+  newRunId: AiEvalId;
+  newRunKey: string;
 }
 
 /** 两次运行的 diff 汇总：一致节点数 + 逐节点差异。 */

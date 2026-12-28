@@ -1,4 +1,5 @@
 import type {
+  AiCheckpointSummary,
   AiEvalBatchRunRequestPayload,
   AiEvalId,
   AiEvalRunView,
@@ -8,6 +9,8 @@ import type {
   AiEvalSourceRunQuery,
   AiExecutionEventRow,
   AiReplayDiffReport,
+  AiReplayForkPayload,
+  AiReplayForkResult,
   AiWorkflowRunSummary,
 } from '@mud/contracts/ai';
 
@@ -89,6 +92,22 @@ export function aiEvalDiff(leftRunId: AiEvalId, rightRunId: AiEvalId) {
   return runtime.http.get<AiReplayDiffReport>(`${Api.root}/replay/diff`, {
     params: { leftRunId, rightRunId },
   });
+}
+
+/** 运行检查点摘要列表（不含 StateJson）；权限码 ai:eval:list。 */
+export function aiEvalCheckpoints(runId: AiEvalId) {
+  return runtime.http.get<AiCheckpointSummary[]>(
+    `${Api.root}/replay/checkpoints`,
+    { params: { runId } },
+  );
+}
+
+/** 从检查点分叉新运行（原运行与检查点不变，写审计事件）；权限码 ai:eval:manage。 */
+export function aiEvalForkCheckpoint(data: AiReplayForkPayload) {
+  return runtime.http.postWithMsg<AiReplayForkResult>(
+    `${Api.root}/replay/fork`,
+    data,
+  );
 }
 
 /**
