@@ -19,18 +19,18 @@
 
 ## 2. 定位与项目地图
 
-Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator）+ FreeSql。后端为单解决方案 `MudAdmin.slnx`，当前共 **41 个项目**：
+Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator）+ FreeSql。后端为单解决方案 `MudAdmin.slnx`，当前共 **46 个项目**：
 
 | 目录 | 数量 | 项目 |
 | --- | --- | --- |
-| `framework/` | 16 | `SharedKernel`、`Api.Contracts`、`Domain`、`Application`、`Infrastructure.Abstractions`；适配器 `Persistence.FreeSql`、`Caching.Redis`、`Documents`、`Identity`、`AI`、`Platform`、`Platform.Scheduling`、`Platform.Storage`；宿主共享 `Hosting`；种子 `Seeding`；安装向导 `Install` |
-| `modules/` | 12（4 × 3） | `Demo`、`Workflow`、`DocumentLibrary`、`AIKnowledge`（程序集前缀 `MudAdmin.Modules.AiKnowledge`）；每个模块固定 `Api` / `Core` / `Jobs` 三项目 |
+| `framework/` | 17 | `SharedKernel`、`Api.Contracts`、`Domain`、`Application`、`Infrastructure.Abstractions`；适配器 `Persistence.FreeSql`、`Caching.Redis`、`Documents`、`Identity`、`AI`、`Platform`、`Platform.Scheduling`、`Platform.Storage`、`Http.Outbound`；宿主共享 `Hosting`；种子 `Seeding`；安装向导 `Install` |
+| `modules/` | 15（5 × 3） | `Demo`、`Workflow`、`DocumentLibrary`、`AIKnowledge`（程序集前缀 `MudAdmin.Modules.AiKnowledge`）、`AiOrchestration`（程序集前缀 `MudAdmin.Modules.AiOrchestration`）；每个模块固定 `Api` / `Core` / `Jobs` 三项目 |
 | `hosts/` | 5 | Web 宿主 `MudAdmin.Api`；执行端 `MudAdmin.JobWorker`、`MudAdmin.AiWorker`（项目/程序集 `MudAdmin.AIWorker`）、合并执行端 `MudAdmin.Worker`；本地编排 `MudAdmin.AppHost` |
-| `tests/` | 8 | `ArchTests`、`ContractTests`、`UnitTests`、`IntegrationTests`；模块测试 `MudAdmin.Modules.{Demo,Workflow,DocumentLibrary,AiKnowledge}.Tests` |
+| `tests/` | 9 | `ArchTests`、`ContractTests`、`UnitTests`、`IntegrationTests`；模块测试 `MudAdmin.Modules.{Demo,Workflow,DocumentLibrary,AiKnowledge,AiOrchestration}.Tests` |
 
 其他目录：
 
-- `framework/` 下 16 个项目即框架与适配器全集，不得回退到 `backend/src/`（`DirectoryLayoutArchitectureTests`）。
+- `framework/` 下 17 个项目即框架与适配器全集，不得回退到 `backend/src/`（`DirectoryLayoutArchitectureTests`）。
 - `db/quartz/` 仅存放 Quartz 多方言结构 DDL（mysql/oracle/postgres/sqlite/sqlserver），`db/` 下不得出现其他 SQL（`SeedDataArchitectureTests`）。
 - `config.manifest.json` 为配置键治理清单；`appsettings.Shared.json` 为四运行宿主共享配置。
 - `tools/`：`gate.ps1`、`contract-gate.ps1`、`coverage-report.ps1`、`comment-audit.ps1`、`coverage-thresholds.json`、`coverage.runsettings`，以及 `SeedDiff`、`SeedSmoke`、`GenCompileSmoke`、`AiVectorProviderSmoke`。
@@ -79,6 +79,7 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 - `Workflow`：流程定义/实例/任务、AI 编排集成、`EventTimerJob` / `RetentionCleanJob` / `TriggerJob`。
 - `DocumentLibrary`：文档、分类、标签、授权、分享、回收站与清理任务。
 - `AIKnowledge`：知识库（聚合实体 `AiKnowledgeBase`，表 `ai_knowledge`）、索引分发/构建、向量同步与删除。
+- `AiOrchestration`：AI 声明式编排（图编译、DAG 运行、检查点、事件回放与回归评测）。
 
 接线方式：宿主 `Program.cs` 或组合根将模块 `Core` 程序集加入 `ModuleAssemblies` 清单（实体映射、Mediator、调度、ApplicationPart 共用），再调用 `AddMudAdmin{Module}Module(configuration)` 注册模块私有服务；`Api` 程序集通过 `AddApplicationPart` 接入控制器，`Jobs` 程序集按执行端切片加入调度清单。`Jobs` 程序集不得定义消息与 Handler（`EventOwnershipArchitectureTests`）。模块必需有配套测试工程（`TestSuiteManifestArchitectureTests`）。
 
@@ -129,7 +130,7 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 
 | 宿主 | 角色与装配 |
 | --- | --- |
-| `hosts/MudAdmin.Api` | Web 宿主。`Program.cs` 加载配置 → `ConfigConsistencyValidator.ValidateOrThrow(hostRole: "api")` → `ValidateScopes=true`/`ValidateOnBuild=true` → Serilog（`logs/api-.log`、`logs/api-error-.log`）→ MVC 全局过滤器 + 4 个模块 `AddApplicationPart` → OpenAPI（全量 `v1` + 6 分组）→ `AddExceptionHandler<GlobalExceptionHandler>` → `AddMudAdminApiComposition` → Authentication/Authorization/Json/WebPipeline/SensitiveTerms/Captcha → Kestrel 上传上限 → 校验 `IdempotentNotificationPublisher` 已注册 → `ValidateDiInvariants()`。 |
+| `hosts/MudAdmin.Api` | Web 宿主。`Program.cs` 加载配置 → `ConfigConsistencyValidator.ValidateOrThrow(hostRole: "api")` → `ValidateScopes=true`/`ValidateOnBuild=true` → Serilog（`logs/api-.log`、`logs/api-error-.log`）→ MVC 全局过滤器 + 5 个模块 `AddApplicationPart` → OpenAPI（全量 `v1` + 6 分组）→ `AddExceptionHandler<GlobalExceptionHandler>` → `AddMudAdminApiComposition` → Authentication/Authorization/Json/WebPipeline/SensitiveTerms/Captcha → Kestrel 上传上限 → 校验 `IdempotentNotificationPublisher` 已注册 → `ValidateDiInvariants()`。 |
 | `hosts/MudAdmin.JobWorker` | 瘦执行端。直接装配 Mediator（`WorkflowModule`、`DocumentLibraryModule`，`registerValidators:false`）、单调度 runtime `("Scheduling", "SchedulingSlices:Job")`（含 `SchedulingExtensions`、`Program`、`DocumentLibraryJobs`、`WorkflowJobs`）；额外 `AddMudAdminAiKnowledgeDocumentReaders()` 只读引用适配器；`AiAssetSeedBundle.Empty`；不装配 Identity/Documents/AI/Platform/Install/Seeding；Serilog `logs/worker*.log`。 |
 | `hosts/MudAdmin.AiWorker` | AI 执行端。Mediator 仅 `AiKnowledgeModule`（`registerValidators:false`）；单调度 runtime `("Scheduling", "SchedulingSlices:Ai")`（含 `AiKnowledgeJobsModule`、`AiAgentRunExecutor`）；额外装配 `AddMudAdminAiKnowledgeIndexDispatcher()`、`AddMudAdminAiEmbedding`、`AddMudAdminDocuments`、`AddMudAdminMediaRefs`、`AddMudAdminExternalDocumentParsers(...)`；Serilog `logs/aiworker*.log`。 |
 | `hosts/MudAdmin.Worker` | 合并执行端。`AddMudAdminWorkerComposition(configuration, executorRuntimes)` 进程内跑两套隔离调度器：`("Scheduling", "SchedulingSlices:Job", [SchedulingExtensions, Program, DocumentLibraryJobs, WorkflowJobs])` 与 `("SchedulingAi", "SchedulingSlices:Ai", [AiKnowledgeJobsModule.Assembly, typeof(AiAgentRunExecutor).Assembly])`；装配 DocumentLibrary/Workflow/AiKnowledge Core+Jobs、IndexDispatcher、AiEmbedding、Documents、基础设施、存储、可观测性；Mediator 含三模块；`AiAssetSeedBundle.Empty`；Serilog `logs/worker-merged*.log`。 |

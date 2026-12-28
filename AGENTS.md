@@ -22,10 +22,10 @@ Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 重写版本：后端采用 D
 
 | 路径 | 当前职责 |
 | --- | --- |
-| `backend/framework/` | 16 个程序集：基础/核心 `SharedKernel`、`Api.Contracts`、`Domain`、`Application`、`Infrastructure.Abstractions`；8 个适配器 `Persistence.FreeSql`、`Caching.Redis`、`Documents`、`Identity`、`AI`、`Platform`、`Platform.Scheduling`、`Platform.Storage`；宿主共享内核 `Hosting`；种子引擎 `Seeding`；安装向导 `Install` |
-| `backend/modules/` | 4 个纵向切片模块：`Demo`（新模块样板）、`Workflow`、`DocumentLibrary`、`AIKnowledge`（程序集命名 `MudAdmin.Modules.AiKnowledge.*`）；每个模块固定 `Api` / `Core` / `Jobs` 三个项目 |
+| `backend/framework/` | 17 个程序集：基础/核心 `SharedKernel`、`Api.Contracts`、`Domain`、`Application`、`Infrastructure.Abstractions`；适配器 `Persistence.FreeSql`、`Caching.Redis`、`Documents`、`Identity`、`AI`、`Platform`、`Platform.Scheduling`、`Platform.Storage`、`Http.Outbound`；宿主共享内核 `Hosting`；种子引擎 `Seeding`；安装向导 `Install` |
+| `backend/modules/` | 5 个纵向切片模块：`Demo`（新模块样板）、`Workflow`、`DocumentLibrary`、`AIKnowledge`（程序集命名 `MudAdmin.Modules.AiKnowledge.*`）、`AiOrchestration`；每个模块固定 `Api` / `Core` / `Jobs` 三个项目 |
 | `backend/hosts/` | 5 个宿主：`MudAdmin.Api`（Web 宿主）、`MudAdmin.JobWorker`（Quartz 执行端 `mudadmin`/`QRTZ_`）、`MudAdmin.AiWorker`（AI 索引执行端 `mudadmin-ai`/`QRTZ_AI_`）、`MudAdmin.Worker`（合并执行端，进程内跑两套隔离调度器）、`MudAdmin.AppHost`（Aspire 本地编排） |
-| `backend/tests/` | 8 个测试项目：`ArchTests`、`ContractTests`、`UnitTests`、`IntegrationTests`，以及 `Demo` / `Workflow` / `DocumentLibrary` / `AiKnowledge` 4 个模块测试工程 |
+| `backend/tests/` | 9 个测试项目：`ArchTests`、`ContractTests`、`UnitTests`、`IntegrationTests`，以及 `Demo` / `Workflow` / `DocumentLibrary` / `AiKnowledge` / `AiOrchestration` 5 个模块测试工程 |
 | `backend/tools/` | `gate.ps1`、`contract-gate.ps1`、`coverage-report.ps1`、`comment-audit.ps1`、`SeedDiff`、`SeedSmoke`、`GenCompileSmoke`、`AiVectorProviderSmoke` 与覆盖率阈值配置 |
 | `frontend/admin/` | `@mud/admin-web` 管理端（Vue 3 + antdv-next，开发端口 5666，生产基址 `/admin/`） |
 | `frontend/home/` | `@mud/biz-web` 业务工作台（Vue 3 + antdv-next，开发端口 5667，生产基址 `/biz/`） |
