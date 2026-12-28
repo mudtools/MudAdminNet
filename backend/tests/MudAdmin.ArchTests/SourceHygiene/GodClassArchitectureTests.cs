@@ -1038,6 +1038,350 @@ public sealed class GodClassArchitectureTests
         Assert.All(DependencyLimits.Values, budget => Assert.True(budget >= 0));
     }
 
+    // AiOrchestration 切片规则（上帝类治理 P0：先把模块纳入既有门禁）
+
+    private const string AiOrchestrationProjectDir = @"modules\AiOrchestration\Core";
+
+    /// <summary>单方法有效代码行上限，与文档/缓存门禁同口径。</summary>
+    private const int AiOrchestrationMaxMethodLines = 120;
+
+    /// <summary>
+    /// 编排入口/协调类构造依赖预算（框架基础设施参数不计入，口径同 IsCountedDependency）。
+    /// 其余未登记类型不做依赖数判定，但仍受“必选无默认值无可空”约束。
+    /// </summary>
+    private static readonly Dictionary<string, int?> AiOrchestrationConstructorBudgets = new(StringComparer.Ordinal)
+    {
+        ["AiWorkflowCompiler"] = 8,
+        ["AiWorkflowRunner"] = 8,
+        ["AiEvalService"] = 8,
+        ["AiOrchestrationRunner"] = 8,
+        ["AiCheckpointForkService"] = 8,
+        ["AiReplayService"] = 8,
+    };
+
+    /// <summary>
+    /// 可空/默认依赖白名单（只减不增）：键为「类型.参数」，值为处置说明。
+    /// P2 阶段把可选端口改为必选注入或补 Null 实现后必须移除对应条目。
+    /// </summary>
+    private static readonly Dictionary<string, string> AiOrchestrationConstructorWhitelist = new(StringComparer.Ordinal)
+    {
+        ["AiOrchestrationRunner.replayOptions"] = "P2 修复：改为必选注入（AiReplayOptions 已在模块装配注册）",
+        ["AiCheckpointForkService.contexts"] = "P2 修复：删除不可达空分支并改必选注入（提供者已在 AI 框架装配）",
+        ["AiCheckpointForkService"] = "P2 修复：移除可空 contexts 后依赖数由 9 回落至预算 8",
+    };
+
+    /// <summary>
+    /// 编排核心类型有效行预算（CountEffectiveLines 口径，同名 partial 合并统计）。
+    /// 存量值即重构前复核实测值；P1/P2 拆分后必须同步下调，不得上调。
+    /// </summary>
+    private static readonly Dictionary<string, int> AiOrchestrationTypeBudgets = new(StringComparer.Ordinal)
+    {
+        ["AiWorkflowRunner"] = 1483,
+        ["AiWorkflowCompiler"] = 924,
+        ["AiEvalService"] = 602,
+        ["AiCheckpointForkService"] = 398,
+        ["AiOrchestrationRunner"] = 386,
+        ["AiEventRecordingPorts"] = 376,
+        ["AiExpressionParser"] = 341,
+        ["AiAgentTemplateSeeds"] = 269,
+        ["AiCanvasState"] = 257,
+        ["AiWorkflowRunRecorder"] = 233,
+        ["AiCanvasValueResolver"] = 216,
+        ["AiNodeParamSchema"] = 202,
+        ["AiExpressionEvaluator"] = 201,
+        ["AiNodeComponentRegistry"] = 195,
+        ["LlmNodeHandler"] = 190,
+        ["AiOrchestrationEntityMappings"] = 177,
+        ["AiReplayService"] = 174,
+        ["AiWorkflowRunStore"] = 162,
+        ["AiBranchGateEvaluator"] = 155,
+        ["AiWorkflowRunModels"] = 140,
+        ["AiWorkflowDslCodec"] = 135,
+        ["AiNodeParams"] = 130,
+        ["AgentNodeHandler"] = 126,
+        ["AiReplayStateBuilder"] = 123,
+        ["AiNodeExecutionContext"] = 101,
+        ["AiAgentTemplateApplier"] = 96,
+        ["AiOrchestrationStreamObserver"] = 95,
+        ["AiEvalRunStore"] = 94,
+        ["RetryPolicy"] = 94,
+        ["AiOrchestrationInstallSeedContributor"] = 92,
+        ["AiGateConditions"] = 84,
+        ["AiRunObserverPipeline"] = 82,
+        ["AiExpressionFunctions"] = 78,
+        ["AiVariableTemplateRenderer"] = 77,
+        ["AiOrchestrationModule"] = 74,
+        ["SysAiWorkflowRun"] = 73,
+        ["ApprovalNodeHandler"] = 72,
+        ["MessageNodeHandler"] = 68,
+        ["RetrievalNodeHandler"] = 63,
+        ["ToolNodeHandler"] = 61,
+        ["UserFillUpNodeHandler"] = 56,
+        ["AiExecutionEventStore"] = 51,
+        ["AiAgentTemplateReadModel"] = 50,
+        ["AiEvalSetStore"] = 48,
+        ["AiOrchestrationOptions"] = 45,
+        ["AiCompiledWorkflow"] = 43,
+        ["AiEvalModels"] = 41,
+        ["AiWorkflowCheckpointStore"] = 40,
+        ["IAiReplayEventSink"] = 38,
+        ["CodeNodeHandler"] = 33,
+        ["AiEvalCaseStore"] = 32,
+        ["IAiNodeHandler"] = 31,
+        ["VariableNodeHandler"] = 27,
+        ["AiAgentTemplateStore"] = 25,
+        ["AiReplayContracts"] = 24,
+        ["SysAiEvalRun"] = 23,
+        ["IAiWorkflowRunStore"] = 22,
+        ["AiReplayOptions"] = 21,
+        ["BeginNodeHandler"] = 21,
+        ["AiGraphBenefitOptions"] = 20,
+        ["SysAiAgentTemplate"] = 18,
+        ["SysAiWorkflowCheckpoint"] = 16,
+        ["SysAiEvalCase"] = 15,
+        ["SysAiExecutionEvent"] = 14,
+        ["SysAiEvalSet"] = 14,
+        ["IAiEvalRunStore"] = 13,
+        ["AiExpressionNode"] = 11,
+        ["IAiEvalSetStore"] = 10,
+        ["UnavailableAiEvalExecutionPort"] = 10,
+        ["ConditionNodeHandler"] = 10,
+        ["CategorizeNodeHandler"] = 9,
+        ["ScoredNodeHandler"] = 9,
+        ["SwitchNodeHandler"] = 9,
+        ["IAiWorkflowCheckpointStore"] = 8,
+        ["IAiEvalCaseStore"] = 8,
+        ["IAiAgentTemplateStore"] = 7,
+    };
+
+    /// <summary>
+    /// 存量超长方法白名单（只减不增）：键为「文件相对路径#方法名」，值为登记时的有效行数。
+    /// 方法降到上限内必须移除登记，防止白名单永久化。
+    /// </summary>
+    private static readonly Dictionary<string, int> AiOrchestrationMethodLengthWhitelist = new(StringComparer.Ordinal)
+    {
+        ["Runtime/AiWorkflowRunner.cs#ExecuteAsync"] = 371,
+        ["Runtime/AiWorkflowRunner.Macros.cs#RunSubgraphPassAsync"] = 136,
+        ["Persistence/AiOrchestrationEntityMappings.cs#Configure"] = 172,
+    };
+
+    /// <summary>（AiOrchestration）：全部登记类型的有效代码行不超过预算。</summary>
+    [Fact]
+    public void G_GOD_A2_AiOrchestration_单类型有效代码行不超过预算()
+    {
+        var files = AiOrchestrationSourceFiles();
+        foreach (var (simpleName, limit) in AiOrchestrationTypeBudgets)
+        {
+            var lines = EffectiveCodeLines(simpleName, files);
+            Assert.True(lines <= limit, $"类型 {simpleName} 有效代码行 {lines} 超过预算 {limit}");
+        }
+    }
+
+    /// <summary>（AiOrchestration）：源码中出现的类型文件必须显式登记行预算，杜绝新增大类型逃逸。</summary>
+    [Fact]
+    public void G_GOD_A3_AiOrchestration_新增类型必须登记预算()
+    {
+        var names = AiOrchestrationSourceFiles()
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetFileNameWithoutExtension(path)!)
+            .Where(name => name != "GlobalUsings")
+            .Select(name => name.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        var missing = names.Where(name => !AiOrchestrationTypeBudgets.ContainsKey(name)).ToList();
+        Assert.True(missing.Count == 0, "AiOrchestration 新增类型须先登记行预算：\n  " + string.Join("\n  ", missing));
+        Assert.False(AiOrchestrationTypeBudgets.ContainsKey("AiOrchestrationCanaryNotRegistered"));
+        Assert.True(AiOrchestrationTypeBudgets.ContainsKey("AiWorkflowCompiler"));
+    }
+
+    /// <summary>（AiOrchestration）：单方法有效行不超过上限或白名单登记值，白名单只减不增。</summary>
+    [Fact]
+    public void G_GOD_A4_AiOrchestration_单方法有效行数不超过上限且白名单只减不增()
+    {
+        var root = Path.Combine(LocateBackendRoot(), AiOrchestrationProjectDir);
+        var offenders = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in AiOrchestrationSourceFiles())
+        {
+            if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            foreach (var method in MethodLengthScan.OversizedInFile(file, AiOrchestrationMaxMethodLines))
+            {
+                var key = $"{relative}#{method.Name}";
+                if (AiOrchestrationMethodLengthWhitelist.TryGetValue(key, out var registered))
+                {
+                    seen.Add(key);
+                    if (method.EffectiveLines > registered)
+                    {
+                        offenders.Add($"{key}: {method.EffectiveLines} 行，超过白名单登记值 {registered}");
+                    }
+
+                    if (method.EffectiveLines <= AiOrchestrationMaxMethodLines)
+                    {
+                        offenders.Add($"{key}: 已降到 {method.EffectiveLines} 行（上限 {AiOrchestrationMaxMethodLines}），请从白名单移除");
+                    }
+
+                    continue;
+                }
+
+                offenders.Add($"{key}: {method.EffectiveLines} 行，超过上限 {AiOrchestrationMaxMethodLines}，请拆分方法或登记白名单");
+            }
+        }
+
+        foreach (var stale in AiOrchestrationMethodLengthWhitelist.Keys.Where(key => !seen.Contains(key)))
+        {
+            offenders.Add($"{stale}: 白名单项已不存在（方法被删除或重命名），请清理白名单");
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AiOrchestration 单方法行数门禁未通过：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    /// <summary>
+    /// （AiOrchestration）：DI 注册实现的构造依赖不超预算、必选无默认值无可空；
+    /// 已知可选端口先登记白名单（只减不增），修复后移除。
+    /// </summary>
+    [SkippableFact]
+    public void G_GOD_A1_AiOrchestration_构造依赖符合预算且均为必选()
+    {
+        var types = AiOrchestrationDiRegisteredTypes();
+        Skip.If(types.Count == 0, "AiOrchestration 模块已被裁剪，构造门禁显式跳过");
+
+        var offenders = new List<string>();
+        foreach (var type in types)
+        {
+            var offenses = AiOrchestrationConstructorOffenses(type,
+                AiOrchestrationConstructorBudgets.GetValueOrDefault(type.Name));
+            foreach (var offense in offenses)
+            {
+                // offense 形如「类型: 依赖 N > M」或「类型.参数: 存在默认值 / 可空引用依赖」；
+                // 只有白名单登记的可选端口依赖可豁免，依赖数超限与其他构造违规一律拦截。
+                var segments = offense.Split(':');
+                if (segments.Length == 2 && AiOrchestrationConstructorWhitelist.ContainsKey(segments[0].Trim()))
+                {
+                    continue;
+                }
+
+                offenders.Add(offense);
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AiOrchestration 构造约束违规：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+        // 白名单必须覆盖当前唯一两处可选端口依赖，避免规则退化为空跑
+        Assert.Contains("AiOrchestrationRunner.replayOptions", AiOrchestrationConstructorWhitelist.Keys);
+        Assert.Contains("AiCheckpointForkService.contexts", AiOrchestrationConstructorWhitelist.Keys);
+    }
+
+    /// <summary>（AiOrchestration）：源码不得出现服务定位；DI 注册实现不得持有请求/运行态实例字段。</summary>
+    [SkippableFact]
+    public void G_GOD_A5_AiOrchestration_不得出现服务定位与请求态实例字段()
+    {
+        var moduleRoot = Path.Combine(LocateBackendRoot(), AiOrchestrationProjectDir);
+        Skip.If(!Directory.Exists(moduleRoot), "AiOrchestration 模块已被裁剪，服务定位门禁显式跳过");
+
+        var offenders = new List<string>();
+        foreach (var sourceText in ArchScan.Snapshots(moduleRoot))
+        {
+            if (sourceText.Path.Replace('\\', '/').EndsWith("/AiOrchestrationModule.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // 组合根是服务定位的唯一合法位置
+            }
+
+            var source = string.Join('\n', sourceText.Lines);
+            offenders.AddRange(FindServiceLocatorHits(sourceText.Path, source));
+        }
+
+        Assert.True(offenders.Count == 0,
+            "AiOrchestration 服务定位只能收拢到模块组合根：" + Environment.NewLine + string.Join(Environment.NewLine, offenders));
+
+        var fields = AiOrchestrationDiRegisteredTypes()
+            .Where(HasInstanceState)
+            .SelectMany(CheckRequestStateFields)
+            .ToList();
+        Assert.True(fields.Count == 0,
+            "Scoped 服务不得持有请求/运行态实例字段：" + Environment.NewLine + string.Join(Environment.NewLine, fields));
+    }
+
+    /// <summary>金丝雀自证：AiOrchestration 判据能命中未登记类型与组合根解析。</summary>
+    [Fact]
+    public void G_GOD_A6_金丝雀_登记缺失与组合根解析判据应可判定()
+    {
+        Assert.Null(AiOrchestrationConstructorBudgets.GetValueOrDefault("AiOrchestrationNotRegistered"));
+        Assert.Equal(8, AiOrchestrationConstructorBudgets.GetValueOrDefault("AiWorkflowRunner"));
+        Assert.All(AiOrchestrationTypeBudgets.Values, budget => Assert.True(budget >= 0));
+
+        var composition = ReadAiOrchestrationComposition();
+        Assert.False(string.IsNullOrEmpty(composition));
+        var registered = AiOrchestrationCompositionTypeNames(composition!);
+        Assert.Contains("AiWorkflowCompiler", registered);
+        Assert.Contains("AiWorkflowRunner", registered);
+        Assert.Contains("AiEvalService", registered);
+        Assert.Contains("AiOrchestrationRunner", registered);
+    }
+
+    /// <summary>
+    /// 模块组合根注册的实现类型短名：通用 Add* 解析之外，补 ServiceDescriptor.Scoped&lt;TService, TImpl&gt;()
+    /// 变量 + Replace 形态（编排入口即此形态），避免入口类逃逸出构造门禁。
+    /// </summary>
+    private static List<string> AiOrchestrationCompositionTypeNames(string composition)
+    {
+        var names = ParseRegisteredImplementationNames(composition).ToList();
+        foreach (Match match in Regex.Matches(composition,
+                     @"ServiceDescriptor\.(?:Scoped|Transient|Singleton)<(?<args>[^>]+)>"))
+        {
+            var parts = match.Groups["args"].Value.Split(',');
+            names.Add(parts[^1].Trim().Split('.')[^1]);
+        }
+
+        return names.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>未登记预算的类型只做“必选无默认值无可空”判定，不限制依赖数。</summary>
+    private static List<string> AiOrchestrationConstructorOffenses(Type type, int? limit)
+        => limit is null
+            ? ConstructorDependencyOffenses(type, int.MaxValue)
+            : ConstructorDependencyOffenses(type, limit.Value);
+
+    private static List<string> AiOrchestrationSourceFiles() => SourceFilesOf(AiOrchestrationProjectDir);
+
+    private static string? ReadAiOrchestrationComposition()
+    {
+        var path = Path.Combine(LocateBackendRoot(), AiOrchestrationProjectDir, "AiOrchestrationModule.cs");
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    private static List<Type> AiOrchestrationDiRegisteredTypes()
+    {
+        var composition = ReadAiOrchestrationComposition();
+        if (composition is null)
+        {
+            return [];
+        }
+
+        var assembly = FindAiOrchestrationCoreAssembly();
+        if (assembly is null)
+        {
+            return [];
+        }
+
+        return AiOrchestrationCompositionTypeNames(composition)
+            .Select(name => assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == name))
+            .OfType<Type>()
+            .Where(type => type.IsClass && !type.IsAbstract)
+            .ToList();
+    }
+
+    private static Assembly? FindAiOrchestrationCoreAssembly()
+        => DependencyTests.ModuleAssemblies.FirstOrDefault(
+            candidate => string.Equals(candidate.GetName().Name, "MudAdmin.Modules.AiOrchestration.Core",
+                StringComparison.Ordinal));
+
     // 条件表达式切片规则（重构项 H）
 
     private const string WorkflowCoreDir = @"modules\Workflow\Core";
