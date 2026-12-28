@@ -9,7 +9,11 @@ import {
   WarningFilled,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { groupIssues, issueLocationLabel } from '@mud/workflow/core';
+import {
+  groupIssues,
+  issueFieldLabelKey,
+  issueLocationLabel,
+} from '@mud/workflow/core';
 import { Button, Drawer } from 'antdv-next';
 
 defineOptions({ name: 'ProblemDrawer' });
@@ -65,6 +69,13 @@ function colorOf(issue: FlowIssue): string {
   if (issue.level === 'error') return 'text-red-500';
   if (issue.level === 'warning') return 'text-amber-500';
   return 'text-blue-500';
+}
+
+/** 技术字段名转业务文案；未登记时回退原值。 */
+function fieldText(issue: FlowIssue): string {
+  const key = issueFieldLabelKey(issue.field);
+  if (!key) return issue.field ?? '';
+  return t(`pages.workflow.mimic.problemDrawer.fields.${key}`);
 }
 </script>
 
@@ -150,7 +161,9 @@ function colorOf(issue: FlowIssue): string {
               </span>
               <span class="text-muted-foreground block text-[11px]">
                 {{ issueLocationLabel(issue) }}
-                <template v-if="issue.field"> · {{ issue.field }}</template>
+                <template v-if="issue.field">
+                  · {{ fieldText(issue) }}</template
+                >
               </span>
             </span>
           </button>

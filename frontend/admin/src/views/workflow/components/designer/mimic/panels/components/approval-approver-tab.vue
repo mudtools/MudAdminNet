@@ -1,10 +1,48 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue';
+
+import { useI18n } from '@mud/ui/locales';
 import { Button, Input, RadioGroup, Select, Tag } from 'antdv-next';
 
 import PersonRuleMenu from '../../components/PersonRuleMenu.vue';
 import { useApprovalNodeContext } from '../../composables/approval-node-context';
 
 const ctx = useApprovalNodeContext();
+const { t } = useI18n() as unknown as {
+  t: (key: string, args?: Record<string, unknown>) => string;
+};
+
+/** 默认只暴露高频三种审批方式，票签收进「更多审批方式」。 */
+const moreApprovalOpen = ref(false);
+
+const collaborativeOptions = computed(() => {
+  const options = [
+    {
+      label: t('pages.workflow.mimic.approvalPanel.countersign'),
+      value: 'countersign',
+    },
+    {
+      label: t('pages.workflow.mimic.approvalPanel.orSign'),
+      value: 'or',
+    },
+    {
+      label: t('pages.workflow.mimic.approvalPanel.sequence'),
+      value: 'sequence',
+    },
+  ];
+  // 当前值是票签时强制可见，避免选中项在折叠后“消失”。
+  if (moreApprovalOpen.value || ctx.collaborativeWay === 'vote') {
+    options.push({
+      label: t('pages.workflow.mimic.approvalPanel.vote'),
+      value: 'vote',
+    });
+  }
+  return options;
+});
+
+function toggleMoreApproval() {
+  moreApprovalOpen.value = !moreApprovalOpen.value;
+}
 </script>
 
 <template>
@@ -13,83 +51,93 @@ const ctx = useApprovalNodeContext();
       <span class="text-muted-foreground text-xs">{{
         $t('pages.workflow.mimic.approvalPanel.approvalType')
       }}</span>
-      <RadioGroup
-        :value="ctx.isTimeoutApproval ? 'timeout' : 'manual'"
-        option-type="button"
-        button-style="solid"
-        :disabled="ctx.disabled"
-        :options="[
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.manual'),
-            value: 'manual',
-          },
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.timeout'),
-            value: 'timeout',
-          },
-        ]"
-        @update:value="
-          (value: unknown) =>
-            ctx.handleApprovalType(value as 'manual' | 'timeout')
-        "
-      />
-      <Input
-        v-if="ctx.isTimeoutApproval"
-        v-model:value="ctx.ext.timeout"
-        size="small"
-        :disabled="ctx.disabled"
-        :placeholder="
-          $t('pages.workflow.mimic.approvalPanel.timeoutPlaceholder')
-        "
-        @blur="ctx.handleTimeoutBlur"
-      />
-      <div v-if="ctx.isTimeoutApproval" class="flex flex-col gap-1">
+      <template v-if="!ctx.isTimeoutApproval">
         <span class="text-muted-foreground text-xs">{{
-          $t('pages.workflow.mimic.approvalPanel.timeoutAction')
+          $t('pages.workflow.mimic.approvalPanel.manualDesc')
         }}</span>
-        <Select
-          :value="ctx.timeoutAction"
-          :options="ctx.timeoutActionOptions"
-          size="small"
-          :disabled="ctx.disabled"
-          @update:value="ctx.changeTimeoutAction"
-        />
-        <span class="text-muted-foreground text-xs">
-          {{ ctx.timeoutActionDescription() }}
-        </span>
-      </div>
-      <div v-if="ctx.isTimeoutApproval && ctx.timeoutAction === 'transferTo'">
+        <div>
+          <Button
+            size="small"
+            :disabled="ctx.disabled"
+            @click="ctx.handleApprovalType('timeout')"
+          >
+            {{ $t('pages.workflow.mimic.approvalPanel.enableTimeout') }}
+          </Button>
+        </div>
+      </template>
+      <template v-else>
         <Input
-          v-model:value="ctx.timeoutTransferTo"
-          size="small"
-          :disabled="ctx.disabled"
-          :status="ctx.timeoutActionError ? 'error' : undefined"
-          :placeholder="
-            $t('pages.workflow.mimic.approvalPanel.timeoutTransferPlaceholder')
-          "
-        />
-      </div>
-      <span v-if="ctx.timeoutActionError" class="text-destructive text-xs">
-        {{ ctx.timeoutActionError }}
-      </span>
-      <div v-if="ctx.isTimeoutApproval" class="flex flex-col gap-1">
-        <span class="text-muted-foreground text-xs">{{
-          $t('pages.workflow.mimic.approvalPanel.remind')
-        }}</span>
-        <Select
-          v-model:value="ctx.remindValues"
-          :options="ctx.remindOptions"
-          mode="tags"
+          v-model:value="ctx.ext.timeout"
           size="small"
           :disabled="ctx.disabled"
           :placeholder="
-            $t('pages.workflow.mimic.approvalPanel.remindPlaceholder')
+            $t('pages.workflow.mimic.approvalPanel.timeoutPlaceholder')
           "
+          @blur="ctx.handleTimeoutBlur"
         />
-        <span class="text-muted-foreground text-xs">
-          {{ $t('pages.workflow.mimic.approvalPanel.remindHint') }}
+        <div class="flex flex-col gap-1">
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.approvalPanel.timeoutAction')
+          }}</span>
+          <Select
+            :value="ctx.timeoutAction"
+            :options="ctx.timeoutActionOptions"
+            size="small"
+            :disabled="ctx.disabled"
+            @update:value="ctx.changeTimeoutAction"
+          />
+          <span class="text-muted-foreground text-xs">
+            {{ ctx.timeoutActionDescription() }}
+          </span>
+        </div>
+        <div
+          v-if="ctx.timeoutAction === 'transferTo'"
+          class="flex flex-col gap-1"
+        >
+          <Input
+            v-model:value="ctx.timeoutTransferTo"
+            size="small"
+            :disabled="ctx.disabled"
+            :status="ctx.timeoutActionError ? 'error' : undefined"
+            :placeholder="
+              $t(
+                'pages.workflow.mimic.approvalPanel.timeoutTransferPlaceholder',
+              )
+            "
+          />
+        </div>
+        <span v-if="ctx.timeoutActionError" class="text-destructive text-xs">
+          {{ ctx.timeoutActionError }}
         </span>
-      </div>
+        <div class="flex flex-col gap-1">
+          <span class="text-muted-foreground text-xs">{{
+            $t('pages.workflow.mimic.approvalPanel.remind')
+          }}</span>
+          <Select
+            v-model:value="ctx.remindValues"
+            :options="ctx.remindOptions"
+            mode="tags"
+            size="small"
+            :disabled="ctx.disabled"
+            :placeholder="
+              $t('pages.workflow.mimic.approvalPanel.remindPlaceholder')
+            "
+          />
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.workflow.mimic.approvalPanel.remindHint') }}
+          </span>
+        </div>
+        <div>
+          <Button
+            size="small"
+            danger
+            :disabled="ctx.disabled"
+            @click="ctx.handleApprovalType('manual')"
+          >
+            {{ $t('pages.workflow.mimic.approvalPanel.disableTimeout') }}
+          </Button>
+        </div>
+      </template>
     </div>
 
     <div class="flex flex-col gap-2">
@@ -163,25 +211,23 @@ const ctx = useApprovalNodeContext();
         :disabled="ctx.disabled"
         option-type="button"
         button-style="solid"
-        :options="[
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.orSign'),
-            value: 'or',
-          },
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.countersign'),
-            value: 'countersign',
-          },
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.vote'),
-            value: 'vote',
-          },
-          {
-            label: $t('pages.workflow.mimic.approvalPanel.sequence'),
-            value: 'sequence',
-          },
-        ]"
+        :options="collaborativeOptions"
       />
+      <button
+        v-if="!ctx.disabled"
+        type="button"
+        class="text-primary self-start text-xs"
+        @click="toggleMoreApproval"
+      >
+        {{
+          moreApprovalOpen
+            ? $t('pages.workflow.mimic.approvalPanel.lessApproval')
+            : $t('pages.workflow.mimic.approvalPanel.moreApproval')
+        }}
+      </button>
+      <span v-if="moreApprovalOpen" class="text-muted-foreground text-xs">
+        {{ $t('pages.workflow.mimic.approvalPanel.advancedApprovalHint') }}
+      </span>
     </div>
 
     <div v-if="ctx.collaborativeWay === 'vote'" class="flex flex-col gap-2">

@@ -39,17 +39,19 @@
     "dirty": "Unsaved",
     "savedAt": "Saved {time}",
     "saved": "Saved",
-    "revisionTooltip": "Design revision: increments on every save/publish; see Versions on the right for flow versions"
+    "revisionTooltip": "Design revision: increments on every save/publish; flow versions are available under More in the top bar"
   },
   "nodePalette": {
     "searchPlaceholder": "Search nodes",
     "recent": "Recently used",
     "noMatch": "No matching nodes",
     "groups": {
-      "human": "Human nodes",
-      "branch": "Branch nodes",
-      "automation": "Automation"
+      "common": "Common",
+      "advanced": "More nodes (advanced)"
     },
+    "advancedExpand": "Show more nodes",
+    "advancedCollapse": "Hide advanced nodes",
+    "advancedHint": "Advanced capabilities: handler, parallel/inclusive branches, rule set, automation, sub-process",
     "items": {
       "approval": {
         "label": "Approver",
@@ -120,10 +122,24 @@
     "flow": "Flow",
     "nodes": "Nodes",
     "conditions": "Conditions",
-    "section": "{label} ({count})"
+    "section": "{label} ({count})",
+    "fields": {
+      "applicantName": "Applicant name",
+      "assignments": "Assignments",
+      "branch": "Branch",
+      "businessFormDescriptor": "Field descriptor",
+      "code": "Node code",
+      "condition": "Condition",
+      "flowCode": "Flow code",
+      "flowName": "Flow name",
+      "formBinding": "Form binding",
+      "name": "Node name"
+    }
   },
   "fieldRefs": {
     "title": "Form fields",
+    "expand": "Expand field rail",
+    "collapse": "Collapse field rail",
     "notReady": "The field catalog is not ready yet.",
     "empty": "No form is bound or no fields are declared.",
     "searchPlaceholder": "Search title or path",
@@ -369,6 +385,7 @@
     "tabAdvanced": "Advanced settings",
     "approvalType": "Approval type",
     "manual": "Manual approval",
+    "manualDesc": "Manual approval is enabled; the task waits for the approver.",
     "timeout": "Timeout handling",
     "timeoutPlaceholder": "ISO-8601 duration, e.g. PT12H / P1D",
     "timeoutAction": "Timeout action",
@@ -393,10 +410,15 @@
     "allow": "Allowed",
     "allowSelfHint": "Direct supervisor, department leader and level-by-level approval exclude the applicant by default",
     "multiApprove": "Multi-person approval",
+    "moreApproval": "More approval modes",
+    "lessApproval": "Fewer approval modes",
+    "advancedApprovalHint": "Vote supports pass ratio, fixed count and expression policies",
+    "enableTimeout": "Enable timeout handling",
+    "disableTimeout": "Disable timeout handling",
     "orSign": "Any one",
     "countersign": "All",
     "vote": "Vote",
-    "sequence": "Sequential",
+    "sequence": "In order",
     "voteStrategy": "Vote strategy",
     "voteRatio": "Pass ratio",
     "votePassCount": "Fixed pass count",
@@ -536,9 +558,15 @@
     "configured": "Configured: {value}"
   },
   "conditionEditor": {
-    "modeOther": "Other cases (fallback)",
-    "modeVisual": "Visual single condition",
-    "modeAdvanced": "Advanced expression / DSL",
+    "modeNormal": "Normal condition",
+    "modeExpression": "Advanced expression",
+    "emptyConditionHint": "Leave empty to use this branch as the fallback (\"other cases\") when no condition matches.",
+    "joinLabel": "Condition logic",
+    "joinAll": "All (AND)",
+    "joinAny": "Any (OR)",
+    "addCondition": "Add condition",
+    "removeCondition": "Remove this condition",
+    "maxConditionsHint": "Up to 20 conditions",
     "conditionType": "Condition type",
     "field": "Field",
     "operator": "Operator",
@@ -557,13 +585,11 @@
     "addCompare": "Press Enter to add a compare value",
     "inputCompare": "Enter a compare value",
     "selectFieldFirst": "Select a valid field first",
-    "formFieldHint": "Form fields are referenced as formData.<path>; use the advanced expression for multiple conditions.",
+    "formFieldHint": "Form fields are referenced as formData.fieldPath; leave the condition empty to use this branch as the fallback.",
     "advancedLabel": "Expression / condition DSL",
     "switchVisual": "Switch to visual",
     "advancedPlaceholder": "e.g. {'#'}{'{'}#leaveDays > 2{'}'}, spel{'@'}{'@'}..., snel{'@'}{'@'}... or condition DSL",
-    "otherHint": "When no condition is set, it acts as the \"other cases\" fallback and only routes when all above conditions miss.",
     "preview": "Preview: {value}",
-    "errorSelectField": "Select a condition field",
     "errorFieldMissing": "The condition field does not exist or is not configurable",
     "errorFieldUnsupported": "This field does not support conditions",
     "errorOperatorUnsupported": "This field does not support the current operator",

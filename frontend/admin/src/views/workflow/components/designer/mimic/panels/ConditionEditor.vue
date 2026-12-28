@@ -1,40 +1,38 @@
 <script setup lang="ts">
 import type {
+  ConditionAst,
   ConditionComparisonValue,
-  ConditionScalar,
   WorkflowConditionOperator,
   WorkflowFieldDescriptor,
 } from '@mud/workflow/core';
+
+import type {
+  ConditionRow,
+  ConditionRowErrorCode,
+} from './components/condition-row-utils';
 
 import { computed, ref, watch } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 import {
-  CONDITION_OPERATOR_LABELS,
+  CONDITION_AST_MAX_GROUP_CHILDREN,
   conditionSummary,
   decodeConditionAst,
-  formFieldReference,
-  mergeVariableOptions,
   parseCondition,
   serializeConditionAst,
-  SYSTEM_VARIABLE_DESCRIPTORS,
   validateConditionDsl,
 } from '@mud/workflow/core';
+import { Button, Select, TextArea } from 'antdv-next';
+
 import {
-  DictSelect,
-  HandlerSelect,
-  RemoteSelect,
-} from '@mud/workflow/views/start';
-import {
-  Button,
-  DatePicker,
-  DateRangePicker,
-  Input,
-  InputNumber,
-  Select,
-  Switch,
-  TextArea,
-} from 'antdv-next';
+  conditionCompareOf,
+  conditionDescriptorOf,
+  conditionFieldOptions,
+  conditionOperatorOptions,
+  conditionRowError,
+  flattenConditionAst,
+} from './components/condition-row-utils';
+import ConditionValueInput from './components/condition-value-input.vue';
 
 defineOptions({ name: 'ConditionEditor' });
 
@@ -53,278 +51,121 @@ const { t } = useI18n() as unknown as {
   t: (key: string, args?: Record<string, unknown>) => string;
 };
 
-type EditorMode = '' | 'advanced' | 'condition-v1';
+type EditorMode = 'advanced' | 'condition-v1';
 
 const MODE_OPTIONS: { labelKey: string; value: EditorMode }[] = [
   {
-    labelKey: 'pages.workflow.mimic.conditionEditor.modeOther',
-    value: '',
-  },
-  {
-    labelKey: 'pages.workflow.mimic.conditionEditor.modeVisual',
+    labelKey: 'pages.workflow.mimic.conditionEditor.modeNormal',
     value: 'condition-v1',
   },
   {
-    labelKey: 'pages.workflow.mimic.conditionEditor.modeAdvanced',
+    labelKey: 'pages.workflow.mimic.conditionEditor.modeExpression',
     value: 'advanced',
   },
 ];
+const JOIN_OPTIONS = [
+  { labelKey: 'pages.workflow.mimic.conditionEditor.joinAll', value: 'all' },
+  { labelKey: 'pages.workflow.mimic.conditionEditor.joinAny', value: 'any' },
+];
+const ERROR_KEYS: Record<ConditionRowErrorCode, string> = {
+  'dict-missing': 'pages.workflow.mimic.conditionEditor.errorDictMissing',
+  'field-missing': 'pages.workflow.mimic.conditionEditor.errorFieldMissing',
+  'membership-empty':
+    'pages.workflow.mimic.conditionEditor.errorSelectAtLeastOne',
+  'not-in-options': 'pages.workflow.mimic.conditionEditor.errorNotInOptions',
+  'operator-unsupported':
+    'pages.workflow.mimic.conditionEditor.errorOperatorUnsupported',
+  'range-incomplete':
+    'pages.workflow.mimic.conditionEditor.errorRangeIncomplete',
+  'remote-missing': 'pages.workflow.mimic.conditionEditor.errorRemoteMissing',
+  'type-mismatch': 'pages.workflow.mimic.conditionEditor.errorTypeMismatch',
+  unsupported: 'pages.workflow.mimic.conditionEditor.errorFieldUnsupported',
+  'value-empty': 'pages.workflow.mimic.conditionEditor.errorSelectCompare',
+};
+
 const modeOptions = computed(() =>
   MODE_OPTIONS.map((option) => ({
     label: t(option.labelKey),
     value: option.value,
   })),
 );
+const joinOptions = JOIN_OPTIONS.map((option) => ({
+  label: t(option.labelKey),
+  value: option.value,
+}));
+// 与 core 的条件组容量门禁保持一致，避免添加后无法序列化。
+const maxConditions = CONDITION_AST_MAX_GROUP_CHILDREN;
 
 const serialized = ref(props.modelValue ?? '');
-const editorMode = ref<EditorMode>('');
+const editorMode = ref<EditorMode>('condition-v1');
 const advancedText = ref('');
-const conditionField = ref('');
-const conditionOperator = ref<WorkflowConditionOperator>('eq');
-const comparisonValue = ref<ConditionComparisonValue | null>(null);
 const runtimeError = ref('');
+const joinOp = ref<'all' | 'any'>('all');
+let rowSeq = 0;
 
-const systemField = computed<undefined | WorkflowFieldDescriptor>(() => {
-  if (!conditionField.value || conditionField.value.startsWith('formData.')) {
-    return undefined;
-  }
-  return SYSTEM_VARIABLE_DESCRIPTORS.find(
-    (item) => item.path === conditionField.value,
+function createRow(): ConditionRow {
+  rowSeq += 1;
+  return { key: `row-${rowSeq}`, field: '', operator: 'eq', value: null };
+}
+
+const rows = ref<ConditionRow[]>([createRow()]);
+
+function descriptorOf(field: string): undefined | WorkflowFieldDescriptor {
+  return conditionDescriptorOf(field, props.fieldDescriptors);
+}
+
+function fieldOptions(field: string) {
+  return conditionFieldOptions(field, props.fieldDescriptors, (value) =>
+    t('pages.workflow.mimic.conditionEditor.currentField', { value }),
   );
-});
+}
 
-const selectedDescriptor = computed(() => {
-  if (systemField.value) return systemField.value;
-  const path = conditionField.value.startsWith('formData.')
-    ? conditionField.value.slice('formData.'.length)
-    : '';
-  return props.fieldDescriptors.find((field) => field.path === path);
-});
+function errorText(code: ConditionRowErrorCode, reason?: string): string {
+  if (code === 'unsupported' && reason) return reason;
+  return t(ERROR_KEYS[code]);
+}
 
-const fieldOptions = computed(() => {
-  const options = mergeVariableOptions(
-    conditionField.value.startsWith('formData.')
-      ? undefined
-      : conditionField.value,
-  ).map((item) => ({
-    label: `${item.label}（${item.value}）`,
-    value: item.value,
-  }));
-  for (const field of props.fieldDescriptors) {
-    if (!field.conditionable) continue;
-    const value = formFieldReference(field.path);
-    if (!options.some((item) => item.value === value)) {
-      options.push({
-        label: `${field.title} (${value})`,
-        value,
-      });
-    }
+function firstRowError(): string {
+  for (const row of rows.value) {
+    const error = conditionRowError(row, descriptorOf(row.field));
+    if (error) return errorText(error.code, error.reason);
   }
-  if (
-    editorMode.value === 'condition-v1' &&
-    conditionField.value &&
-    !options.some((item) => item.value === conditionField.value)
-  ) {
-    options.push({
-      label: t('pages.workflow.mimic.conditionEditor.currentField', {
-        value: conditionField.value,
-      }),
-      value: conditionField.value,
-    });
-  }
-  return options;
-});
-
-const operatorOptions = computed(() =>
-  (selectedDescriptor.value?.allowedOperators ?? []).map((operator) => ({
-    label: CONDITION_OPERATOR_LABELS[operator],
-    value: operator,
-  })),
-);
-
-const isMultiSelect = computed(
-  () => selectedDescriptor.value?.valueShape === 'multiSelect',
-);
-const isRange = computed(
-  () => selectedDescriptor.value?.valueShape === 'range',
-);
-const isRangeOperator = computed(
-  () =>
-    conditionOperator.value === 'between' ||
-    conditionOperator.value === 'notBetween',
-);
-const isMembershipOperator = computed(
-  () => conditionOperator.value === 'in' || conditionOperator.value === 'notIn',
-);
-const optionSource = computed(() => selectedDescriptor.value?.optionSource);
-const staticOptions = computed(() =>
-  (selectedDescriptor.value?.options ?? []).filter(
-    (option) => !option.disabled,
-  ),
-);
-const dateFormat = computed(() =>
-  selectedDescriptor.value?.valueType === 'datetime'
-    ? 'YYYY-MM-DD HH:mm:ss'
-    : 'YYYY-MM-DD',
-);
-
-const arrayValue = computed<ConditionScalar[]>(() =>
-  Array.isArray(comparisonValue.value)
-    ? comparisonValue.value
-    : isMultiSelect.value || isMembershipOperator.value
-      ? []
-      : ['', ''],
-);
-const scalarValue = computed(() =>
-  Array.isArray(comparisonValue.value) ? null : comparisonValue.value,
-);
-const textValue = computed(() =>
-  scalarValue.value === null || scalarValue.value === undefined
-    ? ''
-    : String(scalarValue.value),
-);
-const numberValue = computed(() =>
-  typeof scalarValue.value === 'number' ? scalarValue.value : null,
-);
-const selectValue = computed(() =>
-  Array.isArray(comparisonValue.value) || scalarValue.value === null
-    ? undefined
-    : scalarValue.value,
-);
-
-const visualError = computed(() => {
-  if (editorMode.value !== 'condition-v1') return null;
-  if (!conditionField.value)
-    return t('pages.workflow.mimic.conditionEditor.errorSelectField');
-  const descriptor = selectedDescriptor.value;
-  if (!descriptor)
-    return t('pages.workflow.mimic.conditionEditor.errorFieldMissing');
-  if (!descriptor.conditionable) {
-    return (
-      descriptor.unsupportedReason ??
-      t('pages.workflow.mimic.conditionEditor.errorFieldUnsupported')
-    );
-  }
-  if (!descriptor.allowedOperators.includes(conditionOperator.value)) {
-    return t('pages.workflow.mimic.conditionEditor.errorOperatorUnsupported');
-  }
-  const value = comparisonValue.value;
-  if (value === null)
-    return t('pages.workflow.mimic.conditionEditor.errorSelectCompare');
-  if (isMembershipOperator.value) {
-    if (!Array.isArray(value) || value.length === 0)
-      return t('pages.workflow.mimic.conditionEditor.errorSelectAtLeastOne');
-  }
-  if (isRangeOperator.value) {
-    if (
-      !Array.isArray(value) ||
-      value.length !== 2 ||
-      value.some((item) => item === null || item === '')
-    ) {
-      return t('pages.workflow.mimic.conditionEditor.errorRangeIncomplete');
-    }
-  }
-  const values = Array.isArray(value) ? value : [value];
-  for (const item of values) {
-    if (
-      ['date', 'datetime', 'dept', 'string', 'user'].includes(
-        descriptor.valueType,
-      ) &&
-      typeof item !== 'string'
-    ) {
-      return t('pages.workflow.mimic.conditionEditor.errorTypeMismatch');
-    }
-    if (
-      descriptor.valueType === 'number' &&
-      (typeof item !== 'number' || !Number.isFinite(item))
-    ) {
-      return t('pages.workflow.mimic.conditionEditor.errorNumber');
-    }
-    if (descriptor.valueType === 'boolean' && typeof item !== 'boolean') {
-      return t('pages.workflow.mimic.conditionEditor.errorBoolean');
-    }
-  }
-  if (descriptor.options?.length) {
-    const invalid = values.some(
-      (item) =>
-        item !== null &&
-        !staticOptions.value.some((option) => option.value === item),
-    );
-    if (invalid)
-      return t('pages.workflow.mimic.conditionEditor.errorNotInOptions');
-  }
-  if (optionSource.value?.kind === 'dict' && !optionSource.value.dictType) {
-    return t('pages.workflow.mimic.conditionEditor.errorDictMissing');
-  }
-  if (optionSource.value?.kind === 'remote' && !optionSource.value.sourceKey) {
-    return t('pages.workflow.mimic.conditionEditor.errorRemoteMissing');
-  }
-  return null;
-});
+  return runtimeError.value;
+}
 
 const error = computed(() =>
   editorMode.value === 'condition-v1'
-    ? (visualError.value ?? runtimeError.value)
-    : validateConditionDsl(serialized.value),
+    ? firstRowError() || undefined
+    : (validateConditionDsl(serialized.value) ?? undefined),
 );
 const summary = computed(() => conditionSummary(serialized.value));
-
-watch(
-  () => props.modelValue,
-  (value) => {
-    const raw = value ?? '';
-    if (raw === serialized.value) return;
-    loadValue(raw);
-  },
-);
-
-function loadValue(raw: string) {
-  serialized.value = raw;
-  runtimeError.value = '';
-  const parsed = parseCondition(raw);
-  if (!parsed.type) {
-    editorMode.value = '';
-    return;
-  }
-  if (parsed.type === 'condition-v1' && parsed.ast?.op === 'compare') {
-    editorMode.value = 'condition-v1';
-    conditionField.value = parsed.ast.field;
-    conditionOperator.value = parsed.ast.operator;
-    comparisonValue.value = parsed.ast.value;
-    return;
-  }
-  editorMode.value = 'advanced';
-  advancedText.value = raw;
-}
 
 function commitRaw(raw: string) {
   serialized.value = raw;
   if (raw !== (props.modelValue ?? '')) emit('update:modelValue', raw);
 }
 
-function resetValue() {
-  if (isMultiSelect.value || isMembershipOperator.value) {
-    comparisonValue.value = [];
-  } else if (isRange.value || isRangeOperator.value) {
-    comparisonValue.value = ['', ''];
-  } else {
-    comparisonValue.value = null;
-  }
+function buildAst(): ConditionAst | null {
+  const compares = rows.value
+    .map((row) => conditionCompareOf(row))
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  if (compares.length === 0) return null;
+  if (compares.length === 1) return compares[0] ?? null;
+  return {
+    children: compares,
+    op: joinOp.value,
+  } as ConditionAst;
 }
 
 function commitVisual() {
   runtimeError.value = '';
-  if (visualError.value) return;
+  const ast = buildAst();
+  if (!ast) {
+    commitRaw('');
+    return;
+  }
   try {
-    if (comparisonValue.value === null) return;
-    commitRaw(
-      serializeConditionAst({
-        field: conditionField.value,
-        op: 'compare',
-        operator: conditionOperator.value,
-        value: comparisonValue.value,
-      }),
-    );
+    commitRaw(serializeConditionAst(ast));
   } catch (cause) {
     // 序列化也会执行体积与结构门禁；错误由下方预览区统一展示。
     runtimeError.value =
@@ -334,99 +175,122 @@ function commitVisual() {
   }
 }
 
-function changeMode(mode: EditorMode) {
-  editorMode.value = mode;
-  if (mode === '') {
-    commitRaw('');
+function applyAst(ast: ConditionAst) {
+  const flattened = flattenConditionAst(ast);
+  if (!flattened) return false;
+  joinOp.value = flattened.join;
+  rows.value = flattened.compares.map((compare) => ({
+    key: `row-${(rowSeq += 1)}`,
+    field: compare.field,
+    operator: compare.operator,
+    value: compare.value,
+  }));
+  return true;
+}
+
+function loadValue(raw: string) {
+  serialized.value = raw;
+  runtimeError.value = '';
+  const parsed = parseCondition(raw);
+  if (!parsed.type) {
+    editorMode.value = 'condition-v1';
+    rows.value = [createRow()];
+    joinOp.value = 'all';
     return;
   }
+  const decoded = decodeConditionAst(raw);
+  if (decoded.ast && applyAst(decoded.ast)) {
+    editorMode.value = 'condition-v1';
+    return;
+  }
+  editorMode.value = 'advanced';
+  advancedText.value = raw;
+}
+
+function changeField(row: ConditionRow, value: unknown) {
+  const next = value === null || value === undefined ? '' : String(value);
+  row.field = next;
+  const descriptor = descriptorOf(next);
+  row.operator = descriptor?.allowedOperators.includes(row.operator)
+    ? row.operator
+    : (descriptor?.allowedOperators[0] ?? 'eq');
+  resetRowValue(row);
+  commitVisual();
+}
+
+function changeOperator(row: ConditionRow, value: WorkflowConditionOperator) {
+  row.operator = value;
+  resetRowValue(row);
+  commitVisual();
+}
+
+function changeValue(
+  row: ConditionRow,
+  value: ConditionComparisonValue | null,
+) {
+  row.value = value;
+  commitVisual();
+}
+
+function resetRowValue(row: ConditionRow) {
+  const descriptor = descriptorOf(row.field);
+  if (descriptor?.valueShape === 'multiSelect') {
+    row.value = [];
+    return;
+  }
+  if (descriptor?.valueShape === 'range') {
+    row.value = ['', ''];
+    return;
+  }
+  row.value = null;
+}
+
+function addRow() {
+  if (rows.value.length >= CONDITION_AST_MAX_GROUP_CHILDREN) return;
+  rows.value = [...rows.value, createRow()];
+}
+
+function removeRow(key: string) {
+  rows.value = rows.value.filter((row) => row.key !== key);
+  commitVisual();
+}
+
+function changeMode(mode: EditorMode) {
+  editorMode.value = mode;
   if (mode === 'advanced') {
     advancedText.value = serialized.value;
     return;
   }
   const decoded = decodeConditionAst(serialized.value);
   if (decoded.ast?.op === 'compare') {
-    conditionField.value = decoded.ast.field;
-    conditionOperator.value = decoded.ast.operator;
-    comparisonValue.value = decoded.ast.value;
+    rows.value = [
+      {
+        key: `row-${(rowSeq += 1)}`,
+        field: decoded.ast.field,
+        operator: decoded.ast.operator,
+        value: decoded.ast.value,
+      },
+    ];
+  } else if (decoded.ast?.op === 'all' || decoded.ast?.op === 'any') {
+    applyAst(decoded.ast);
   } else {
-    conditionField.value = '';
-    conditionOperator.value = 'eq';
-    comparisonValue.value = null;
+    rows.value = [createRow()];
   }
-}
-
-function changeField(value: string) {
-  conditionField.value = value;
-  const descriptor = selectedDescriptor.value;
-  conditionOperator.value = descriptor?.allowedOperators.includes(
-    conditionOperator.value,
-  )
-    ? conditionOperator.value
-    : (descriptor?.allowedOperators[0] ?? 'eq');
-  resetValue();
-  commitVisual();
-}
-
-function changeOperator(value: WorkflowConditionOperator) {
-  conditionOperator.value = value;
-  resetValue();
-  commitVisual();
-}
-
-function coerceScalar(value: unknown): ConditionScalar {
-  if (value === null || value === undefined) return '';
-  switch (selectedDescriptor.value?.valueType) {
-    case 'boolean':
-      return value === true || value === 'true';
-    case 'number': {
-      const number = Number(value);
-      return Number.isFinite(number) ? number : '';
-    }
-    default:
-      return String(value);
-  }
-}
-
-function changeScalar(value: unknown) {
-  comparisonValue.value =
-    value === null || value === undefined ? null : coerceScalar(value);
-  commitVisual();
-}
-
-function changeMultiple(value: unknown) {
-  const values = Array.isArray(value) ? value : [];
-  comparisonValue.value = values.map(coerceScalar);
-  commitVisual();
-}
-
-function changeRange(value: unknown) {
-  const values = Array.isArray(value) ? value : [];
-  comparisonValue.value = [
-    values[0] === null || values[0] === undefined
-      ? ''
-      : coerceScalar(values[0]),
-    values[1] === null || values[1] === undefined
-      ? ''
-      : coerceScalar(values[1]),
-  ];
-  commitVisual();
-}
-
-function changeRangeIndex(
-  index: 0 | 1,
-  value: null | number | string | undefined,
-) {
-  const next = [...arrayValue.value];
-  next[index] = coerceScalar(value);
-  comparisonValue.value = next;
-  commitVisual();
 }
 
 function updateAdvanced(value?: number | string) {
   advancedText.value = String(value ?? '');
   commitRaw(advancedText.value);
 }
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    const raw = value ?? '';
+    if (raw === serialized.value) return;
+    loadValue(raw);
+  },
+);
 
 loadValue(props.modelValue ?? '');
 </script>
@@ -446,208 +310,111 @@ loadValue(props.modelValue ?? '');
         @change="changeMode"
       />
     </div>
+
     <template v-if="editorMode === 'condition-v1'">
-      <div class="flex items-center gap-2">
+      <span
+        v-if="!rows.some((row) => row.field)"
+        class="text-muted-foreground text-xs"
+      >
+        {{ $t('pages.workflow.mimic.conditionEditor.emptyConditionHint') }}
+      </span>
+      <div v-if="rows.length > 1" class="flex items-center gap-2">
         <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
-          $t('pages.workflow.mimic.conditionEditor.field')
+          $t('pages.workflow.mimic.conditionEditor.joinLabel')
         }}</span>
         <Select
-          :value="conditionField || undefined"
-          :options="fieldOptions"
-          class="min-w-0 flex-1"
+          v-model:value="joinOp"
+          :options="joinOptions"
+          class="flex-1"
           :disabled="disabled"
-          :status="error ? 'error' : undefined"
-          option-filter-prop="label"
-          :placeholder="$t('pages.workflow.mimic.conditionEditor.selectField')"
-          :aria-label="$t('pages.workflow.mimic.conditionEditor.selectField')"
-          show-search
-          @change="changeField"
+          @change="commitVisual"
         />
       </div>
-      <div class="flex items-center gap-2">
-        <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
-          $t('pages.workflow.mimic.conditionEditor.operator')
-        }}</span>
-        <Select
-          :value="conditionOperator"
-          :options="operatorOptions"
-          class="min-w-0 flex-1"
-          :disabled="disabled || !selectedDescriptor"
-          :status="error ? 'error' : undefined"
-          :placeholder="
-            $t('pages.workflow.mimic.conditionEditor.selectOperator')
-          "
-          @change="changeOperator"
-        />
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
-          $t('pages.workflow.mimic.conditionEditor.compareValue')
-        }}</span>
-        <div class="min-w-0 flex-1">
-          <DictSelect
-            v-if="optionSource?.kind === 'dict'"
-            :dict-type="optionSource.dictType"
-            :model-value="comparisonValue as any"
-            :multiple="isMultiSelect"
-            :disabled="disabled || !selectedDescriptor"
-            :placeholder="$t('pages.workflow.mimic.conditionEditor.selectDict')"
-            @update:model-value="
-              isMultiSelect ? changeMultiple($event) : changeScalar($event)
-            "
-          />
-          <RemoteSelect
-            v-else-if="optionSource?.kind === 'remote'"
-            :source-key="optionSource.sourceKey"
-            :model-value="comparisonValue as any"
-            :multiple="isMultiSelect"
-            :disabled="disabled || !selectedDescriptor"
-            :placeholder="
-              $t('pages.workflow.mimic.conditionEditor.selectRemote')
-            "
-            @update:model-value="
-              isMultiSelect ? changeMultiple($event) : changeScalar($event)
-            "
-          />
-          <HandlerSelect
-            v-else-if="
-              selectedDescriptor &&
-              (selectedDescriptor.valueType === 'user' ||
-                selectedDescriptor.valueType === 'dept') &&
-              (selectedDescriptor.valueShape === 'singleSelect' ||
-                selectedDescriptor.valueShape === 'multiSelect')
-            "
-            :handler-type="
-              // i18n-ignore：handler-type 是引擎契约值，必须保持中文
-              selectedDescriptor.valueType === 'dept' ? '部门' : '用户'
-            "
-            :model-value="comparisonValue as any"
-            :multiple="isMultiSelect"
-            :disabled="disabled"
-            :placeholder="
-              $t('pages.workflow.mimic.conditionEditor.selectHandler')
-            "
-            @update:model-value="
-              isMultiSelect ? changeMultiple($event) : changeScalar($event)
-            "
-          />
+      <div
+        v-for="row in rows"
+        :key="row.key"
+        class="border-border flex flex-col gap-2 rounded-md border p-2"
+      >
+        <div class="flex items-center gap-2">
+          <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+            $t('pages.workflow.mimic.conditionEditor.field')
+          }}</span>
           <Select
-            v-else-if="optionSource?.kind === 'static'"
-            :value="isMultiSelect ? arrayValue : selectValue"
-            :options="staticOptions as any"
-            :mode="isMultiSelect ? 'multiple' : undefined"
-            :disabled="disabled || !selectedDescriptor"
+            :value="row.field || undefined"
+            :options="fieldOptions(row.field)"
+            class="min-w-0 flex-1"
+            :disabled="disabled"
             :status="error ? 'error' : undefined"
             option-filter-prop="label"
             :placeholder="
-              $t('pages.workflow.mimic.conditionEditor.selectOption')
+              $t('pages.workflow.mimic.conditionEditor.selectField')
             "
+            :aria-label="$t('pages.workflow.mimic.conditionEditor.selectField')"
             show-search
             allow-clear
-            @update:value="
-              isMultiSelect ? changeMultiple($event) : changeScalar($event)
-            "
+            @change="changeField(row, $event)"
           />
-          <DateRangePicker
-            v-else-if="
-              isRange &&
-              (selectedDescriptor?.valueType === 'date' ||
-                selectedDescriptor?.valueType === 'datetime')
-            "
-            :value="arrayValue as any"
-            :value-format="dateFormat"
-            :show-time="selectedDescriptor?.valueType === 'datetime'"
-            :disabled="disabled || !selectedDescriptor"
-            :status="error ? 'error' : undefined"
-            class="w-full"
-            @update:value="changeRange"
-          />
-          <div
-            v-else-if="isRange"
-            class="flex min-w-0 flex-1 items-center gap-1"
-          >
-            <InputNumber
-              :value="typeof arrayValue[0] === 'number' ? arrayValue[0] : null"
-              :disabled="disabled || !selectedDescriptor"
-              :placeholder="$t('pages.workflow.mimic.conditionEditor.minValue')"
-              class="min-w-0 flex-1"
-              @update:value="changeRangeIndex(0, $event)"
-            />
-            <span class="text-muted-foreground text-xs">{{
-              $t('pages.workflow.mimic.conditionEditor.to')
-            }}</span>
-            <InputNumber
-              :value="typeof arrayValue[1] === 'number' ? arrayValue[1] : null"
-              :disabled="disabled || !selectedDescriptor"
-              :placeholder="$t('pages.workflow.mimic.conditionEditor.maxValue')"
-              class="min-w-0 flex-1"
-              @update:value="changeRangeIndex(1, $event)"
-            />
-          </div>
-          <Switch
-            v-else-if="selectedDescriptor?.valueType === 'boolean'"
-            :checked="scalarValue === true"
-            :disabled="disabled || !selectedDescriptor"
-            @change="changeScalar"
-          />
-          <DatePicker
-            v-else-if="
-              selectedDescriptor?.valueType === 'date' ||
-              selectedDescriptor?.valueType === 'datetime'
-            "
-            :value="
-              (typeof scalarValue === 'string' ? scalarValue : undefined) as any
-            "
-            :value-format="dateFormat"
-            :show-time="selectedDescriptor?.valueType === 'datetime'"
-            :disabled="disabled || !selectedDescriptor"
-            :status="error ? 'error' : undefined"
-            class="w-full"
-            @update:value="changeScalar"
-          />
-          <InputNumber
-            v-else-if="
-              selectedDescriptor?.valueType === 'number' && !isMultiSelect
-            "
-            :value="numberValue"
-            :disabled="disabled || !selectedDescriptor"
-            :status="error ? 'error' : undefined"
-            :placeholder="
-              $t('pages.workflow.mimic.conditionEditor.inputNumber')
-            "
-            class="w-full"
-            @update:value="changeScalar"
-          />
-          <Select
-            v-else-if="isMultiSelect"
-            :value="arrayValue"
-            mode="tags"
-            :disabled="disabled || !selectedDescriptor"
-            :status="error ? 'error' : undefined"
-            :placeholder="$t('pages.workflow.mimic.conditionEditor.addCompare')"
-            class="w-full"
-            @update:value="changeMultiple"
-          />
-          <Input
-            v-else-if="selectedDescriptor"
-            :value="textValue"
-            :disabled="disabled"
-            :status="error ? 'error' : undefined"
-            :placeholder="
-              $t('pages.workflow.mimic.conditionEditor.inputCompare')
-            "
-            @update:value="changeScalar"
-          />
-          <span v-else class="text-muted-foreground text-xs">{{
-            $t('pages.workflow.mimic.conditionEditor.selectFieldFirst')
-          }}</span>
         </div>
+        <div class="flex items-center gap-2">
+          <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+            $t('pages.workflow.mimic.conditionEditor.operator')
+          }}</span>
+          <Select
+            :value="row.operator"
+            :options="conditionOperatorOptions(descriptorOf(row.field))"
+            class="min-w-0 flex-1"
+            :disabled="disabled || !descriptorOf(row.field)"
+            :status="error ? 'error' : undefined"
+            :placeholder="
+              $t('pages.workflow.mimic.conditionEditor.selectOperator')
+            "
+            @change="(value: unknown) => changeOperator(row, value as never)"
+          />
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-muted-foreground w-16 shrink-0 text-xs">{{
+            $t('pages.workflow.mimic.conditionEditor.compareValue')
+          }}</span>
+          <ConditionValueInput
+            :descriptor="descriptorOf(row.field)"
+            :invalid="Boolean(conditionRowError(row, descriptorOf(row.field)))"
+            :model-value="row.value"
+            :operator="row.operator"
+            :disabled="disabled"
+            @update:model-value="(value) => changeValue(row, value)"
+          />
+        </div>
+        <Button
+          v-if="!disabled"
+          size="small"
+          danger
+          class="self-start"
+          @click="removeRow(row.key)"
+        >
+          {{ $t('pages.workflow.mimic.conditionEditor.removeCondition') }}
+        </Button>
       </div>
+      <Button
+        v-if="!disabled"
+        dashed
+        block
+        :disabled="rows.length >= maxConditions"
+        @click="addRow"
+      >
+        {{ $t('pages.workflow.mimic.conditionEditor.addCondition') }}
+      </Button>
+      <span
+        v-if="rows.length >= maxConditions"
+        class="text-muted-foreground text-xs"
+      >
+        {{ $t('pages.workflow.mimic.conditionEditor.maxConditionsHint') }}
+      </span>
       <div class="text-muted-foreground text-xs">
         {{ $t('pages.workflow.mimic.conditionEditor.formFieldHint') }}
       </div>
     </template>
-    <div v-else-if="editorMode === 'advanced'" class="flex flex-col gap-1">
+
+    <div v-else class="flex flex-col gap-1">
       <div class="flex items-center justify-between gap-2">
         <span class="text-muted-foreground text-xs">{{
           $t('pages.workflow.mimic.conditionEditor.advancedLabel')
@@ -671,9 +438,7 @@ loadValue(props.modelValue ?? '');
         @update:value="updateAdvanced"
       />
     </div>
-    <div v-else class="text-muted-foreground text-xs">
-      {{ $t('pages.workflow.mimic.conditionEditor.otherHint') }}
-    </div>
+
     <div class="text-muted-foreground text-xs">
       {{
         $t('pages.workflow.mimic.conditionEditor.preview', { value: summary })

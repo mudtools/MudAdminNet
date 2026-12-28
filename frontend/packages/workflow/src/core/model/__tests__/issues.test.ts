@@ -2,41 +2,69 @@ import type { FlowIssue } from '../types.js';
 
 import { describe, expect, it } from 'vitest';
 
-import { firstBranchError, firstFieldError, groupIssues } from '../issues.js';
+import {
+  firstBranchError,
+  firstFieldError,
+  groupIssues,
+  issueFieldLabelKey,
+  issueLocationLabel,
+} from '../issues.js';
 
-const issues: FlowIssue[] = [
-  { level: 'error', message: '流程名称不能为空', field: 'flowName' },
-  { level: 'warning', message: '流程尚未配置审批节点' },
-  {
-    level: 'error',
-    message: '审批节点未配置办理人',
-    stepId: 'a',
-    field: 'permissionFlag',
-  },
-  {
-    level: 'error',
-    message: '分支条件错误',
-    stepId: 'b',
-    branchId: 'branch_1',
-    field: 'condition',
-  },
-];
+const issue = (patch: Partial<FlowIssue>): FlowIssue => ({
+  level: 'error',
+  message: '错误',
+  ...patch,
+});
 
-describe('groupIssues', () => {
-  it('按流程/节点/条件分组并统计级别', () => {
-    const groups = groupIssues(issues);
-    expect(groups.flow).toHaveLength(2);
-    expect(groups.nodes).toHaveLength(1);
+describe('issues', () => {
+  it('按定位对象分组并统计错误/提醒数', () => {
+    const groups = groupIssues([
+      issue({ message: 'A' }),
+      issue({ message: 'B', stepId: 'n1' }),
+      issue({ message: 'C', branchId: 'b1' }),
+      issue({ message: 'D', level: 'warning', stepId: 'n2' }),
+    ]);
+    expect(groups.flow).toHaveLength(1);
+    expect(groups.nodes).toHaveLength(2);
     expect(groups.conditions).toHaveLength(1);
     expect(groups.errorCount).toBe(3);
     expect(groups.warningCount).toBe(1);
   });
 
-  it('字段级与分支级错误查询只命中 error', () => {
-    expect(firstFieldError(issues, 'a', 'permissionFlag')).toBe(
-      '审批节点未配置办理人',
+  it('取节点与分支字段的首条错误', () => {
+    const issues = [
+      issue({
+        field: 'condition',
+        message: '条件一',
+        stepId: 'n1',
+        branchId: 'b1',
+      }),
+      issue({
+        field: 'condition',
+        message: '条件二',
+        stepId: 'n2',
+        branchId: 'b2',
+      }),
+      issue({ field: 'name', message: '名称错', stepId: 'n1' }),
+    ];
+    expect(firstFieldError(issues, 'n1', 'condition')).toBe('条件一');
+    expect(firstBranchError(issues, 'b2')).toBe('条件二');
+    expect(firstFieldError(issues, 'n9', 'condition')).toBe('');
+  });
+
+  it('位置文案按分支/节点/锚点区分', () => {
+    expect(issueLocationLabel(issue({ branchId: 'b1' }))).toBe('条件');
+    expect(issueLocationLabel(issue({ stepId: 'n1' }))).toBe('节点');
+    expect(issueLocationLabel(issue({ anchor: 'release' }))).toBe('发布');
+    expect(issueLocationLabel(issue({}))).toBe('流程');
+  });
+
+  it('技术字段名映射到业务文案键，未登记时返回 null', () => {
+    expect(issueFieldLabelKey('formBinding')).toBe('formBinding');
+    expect(issueFieldLabelKey('BusinessFormDescriptor')).toBe(
+      'businessFormDescriptor',
     );
-    expect(firstFieldError(issues, 'a', 'name')).toBe('');
-    expect(firstBranchError(issues, 'branch_1')).toBe('分支条件错误');
+    expect(issueFieldLabelKey('unknownField')).toBeNull();
+    expect(issueFieldLabelKey(undefined)).toBeNull();
   });
 });

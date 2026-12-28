@@ -7,13 +7,10 @@ import {
   ArrowLeftOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
-  EyeOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   MoreOutlined,
-  RedoOutlined,
   SaveOutlined,
-  UndoOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Input, Popover, Tag, Tooltip } from 'antdv-next';
@@ -192,19 +189,11 @@ function formatTime(value: Date): string {
         </span>
       </div>
 
-      <!-- 操作区整体占满剩余宽度并右对齐；放不下时横向滚动而非换行孤立「更多」 -->
+      <!-- 操作区：主操作（预览/发布/保存）+ 「更多」收纳低频动作 -->
       <div
         class="designer-header-actions flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto"
       >
         <template v-if="!mobile">
-          <VersionSelect
-            :can-copy="canCopy"
-            :current-id="currentId"
-            :flow-code="flowCode"
-            @compare="(id: string) => emit('versionCompare', id)"
-            @copy="(id: string) => emit('versionCopy', id)"
-            @select="(id: string) => emit('versionSelect', id)"
-          />
           <Tooltip
             v-if="showProblem"
             :title="
@@ -228,52 +217,12 @@ function formatTime(value: Date): string {
               }}
             </Button>
           </Tooltip>
-          <Tooltip :title="$t('pages.workflow.mimic.designerHeader.undo')">
-            <Button
-              type="text"
-              size="small"
-              :disabled="!canUndo"
-              :aria-label="$t('pages.workflow.mimic.designerHeader.undo')"
-              @click="emit('undo')"
-            >
-              <template #icon><UndoOutlined /></template>
-            </Button>
-          </Tooltip>
-          <Tooltip :title="$t('pages.workflow.mimic.designerHeader.redo')">
-            <Button
-              type="text"
-              size="small"
-              :disabled="!canRedo"
-              :aria-label="$t('pages.workflow.mimic.designerHeader.redo')"
-              @click="emit('redo')"
-            >
-              <template #icon><RedoOutlined /></template>
-            </Button>
-          </Tooltip>
-          <Tooltip
-            v-if="showOutline"
-            :title="
-              outlineCollapsed
-                ? $t('pages.workflow.mimic.designerHeader.expandOutline')
-                : $t('pages.workflow.mimic.designerHeader.collapseOutline')
-            "
-          >
-            <Button type="text" size="small" @click="emit('toggleOutline')">
-              <template #icon>
-                <MenuUnfoldOutlined v-if="outlineCollapsed" />
-                <MenuFoldOutlined v-else />
-              </template>
-            </Button>
-          </Tooltip>
-          <Button size="small" @click="emit('preview')">
-            <template #icon><EyeOutlined /></template>
+          <Button class="primary-action" size="small" @click="emit('preview')">
             {{ $t('pages.common.preview') }}
-          </Button>
-          <Button size="small" @click="emit('simulate')">
-            {{ $t('pages.workflow.mimic.designerHeader.simulate') }}
           </Button>
           <Button
             v-if="canPublishNow"
+            class="primary-action"
             type="primary"
             size="small"
             :disabled="disabled"
@@ -291,6 +240,7 @@ function formatTime(value: Date): string {
             "
           >
             <Button
+              class="primary-action"
               size="small"
               :loading="saving"
               :disabled="saveDisabled"
@@ -303,7 +253,7 @@ function formatTime(value: Date): string {
         </template>
 
         <Tooltip
-          v-if="mobile"
+          v-else
           :title="
             hasError
               ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
@@ -313,6 +263,7 @@ function formatTime(value: Date): string {
           "
         >
           <Button
+            class="primary-action"
             type="primary"
             size="small"
             :loading="saving"
@@ -333,7 +284,7 @@ function formatTime(value: Date): string {
           </Button>
           <template #content>
             <div class="flex w-[200px] flex-col gap-1">
-              <div v-if="mobile" class="flex flex-col gap-1 pb-1">
+              <div class="flex flex-col gap-1 pb-1">
                 <VersionSelect
                   :can-copy="canCopy"
                   :current-id="currentId"
@@ -346,13 +297,8 @@ function formatTime(value: Date): string {
               <Button type="text" size="small" @click="emit('openPanel')">
                 {{ $t('pages.workflow.mimic.designerHeader.propertyPanel') }}
               </Button>
-              <Button type="text" size="small" @click="emit('preview')">
-                {{ $t('pages.workflow.mimic.designerHeader.flowPreview') }}
-              </Button>
-              <Button type="text" size="small" @click="emit('simulate')">
-                {{ $t('pages.workflow.mimic.designerHeader.simulateRun') }}
-              </Button>
               <Button
+                v-if="!mobile"
                 type="text"
                 size="small"
                 :disabled="!canUndo"
@@ -361,12 +307,40 @@ function formatTime(value: Date): string {
                 {{ $t('pages.workflow.mimic.designerHeader.undo') }}
               </Button>
               <Button
+                v-if="!mobile"
                 type="text"
                 size="small"
                 :disabled="!canRedo"
                 @click="emit('redo')"
               >
                 {{ $t('pages.workflow.mimic.designerHeader.redo') }}
+              </Button>
+              <Button
+                v-if="showOutline && !mobile"
+                type="text"
+                size="small"
+                @click="emit('toggleOutline')"
+              >
+                <template #icon>
+                  <MenuUnfoldOutlined v-if="outlineCollapsed" />
+                  <MenuFoldOutlined v-else />
+                </template>
+                {{
+                  outlineCollapsed
+                    ? $t('pages.workflow.mimic.designerHeader.expandOutline')
+                    : $t('pages.workflow.mimic.designerHeader.collapseOutline')
+                }}
+              </Button>
+              <Button
+                v-if="mobile"
+                type="text"
+                size="small"
+                @click="emit('preview')"
+              >
+                {{ $t('pages.workflow.mimic.designerHeader.flowPreview') }}
+              </Button>
+              <Button type="text" size="small" @click="emit('simulate')">
+                {{ $t('pages.workflow.mimic.designerHeader.simulateRun') }}
               </Button>
               <Button
                 v-if="showProblem"

@@ -39,17 +39,19 @@
     "dirty": "未保存",
     "savedAt": "已保存 {time}",
     "saved": "已保存",
-    "revisionTooltip": "设计修订号：每次保存/发布递增；流程定义版本请见右侧「版本」"
+    "revisionTooltip": "设计修订号：每次保存/发布递增；流程定义版本见顶栏「更多」中的「版本」"
   },
   "nodePalette": {
     "searchPlaceholder": "搜索节点",
     "recent": "最近使用",
     "noMatch": "未找到匹配节点",
     "groups": {
-      "human": "人工节点",
-      "branch": "分支节点",
-      "automation": "自动化"
+      "common": "常用",
+      "advanced": "更多节点（高级）"
     },
+    "advancedExpand": "展开更多节点",
+    "advancedCollapse": "收起更多节点",
+    "advancedHint": "办理人、并行/包含分支、规则集、自动化、子流程等高级能力",
     "items": {
       "approval": {
         "label": "审批人",
@@ -120,10 +122,24 @@
     "flow": "流程",
     "nodes": "节点",
     "conditions": "条件",
-    "section": "{label}（{count}）"
+    "section": "{label}（{count}）",
+    "fields": {
+      "applicantName": "发起人名称",
+      "assignments": "命中后赋值",
+      "branch": "分支",
+      "businessFormDescriptor": "字段描述符",
+      "code": "节点编码",
+      "condition": "条件",
+      "flowCode": "流程编码",
+      "flowName": "流程名称",
+      "formBinding": "表单绑定",
+      "name": "节点名称"
+    }
   },
   "fieldRefs": {
     "title": "表单字段",
+    "expand": "展开字段栏",
+    "collapse": "收起字段栏",
     "notReady": "字段目录未就绪，暂无法对照。",
     "empty": "当前未绑定表单或暂无可声明字段。",
     "searchPlaceholder": "搜索标题或路径",
@@ -369,6 +385,7 @@
     "tabAdvanced": "高级设置",
     "approvalType": "审批类型",
     "manual": "人工审批",
+    "manualDesc": "当前为「人工审批」，到达节点后需审批人处理。",
     "timeout": "超时处理",
     "timeoutPlaceholder": "ISO-8601 时长，如 PT12H / P1D",
     "timeoutAction": "超时动作",
@@ -393,10 +410,15 @@
     "allow": "允许",
     "allowSelfHint": "直属上级/部门负责人/逐级审批默认剔除发起人本人",
     "multiApprove": "多人审批",
+    "moreApproval": "更多审批方式",
+    "lessApproval": "收起更多审批方式",
+    "advancedApprovalHint": "票签支持通过率、固定人数与表达式策略",
+    "enableTimeout": "开启超时处理",
+    "disableTimeout": "关闭超时处理",
     "orSign": "或签",
     "countersign": "会签",
     "vote": "票签",
-    "sequence": "顺签",
+    "sequence": "依次",
     "voteStrategy": "票签策略",
     "voteRatio": "通过率",
     "votePassCount": "固定通过人数",
@@ -536,9 +558,15 @@
     "configured": "已配置：{value}"
   },
   "conditionEditor": {
-    "modeOther": "其他情况（兜底）",
-    "modeVisual": "可视化单条件",
-    "modeAdvanced": "高级表达式 / DSL",
+    "modeNormal": "普通条件",
+    "modeExpression": "高级表达式",
+    "emptyConditionHint": "不设置条件即作为「其他情况」兜底，仅在以上条件都未命中时流转。",
+    "joinLabel": "条件关系",
+    "joinAll": "且（同时满足）",
+    "joinAny": "或（任一满足）",
+    "addCondition": "添加条件",
+    "removeCondition": "删除该条件",
+    "maxConditionsHint": "最多 20 个条件",
     "conditionType": "条件类型",
     "field": "字段",
     "operator": "运算符",
@@ -557,13 +585,11 @@
     "addCompare": "输入后回车添加比较值",
     "inputCompare": "请输入比较值",
     "selectFieldFirst": "请先选择有效字段",
-    "formFieldHint": "表单字段统一引用 formData.<path>；多条件请使用高级表达式。",
+    "formFieldHint": "表单字段统一引用 formData.字段路径；条件留空即作为「其他情况」兜底。",
     "advancedLabel": "表达式 / 条件 DSL",
     "switchVisual": "切换可视化",
     "advancedPlaceholder": "如 {'#'}{'{'}#leaveDays > 2{'}'}、spel{'@'}{'@'}...、snel{'@'}{'@'}... 或条件 DSL",
-    "otherHint": "未设置条件时作为「其他情况」兜底，仅在以上条件都未命中时流转。",
     "preview": "预览：{value}",
-    "errorSelectField": "请选择条件字段",
     "errorFieldMissing": "条件字段不存在或不可配置",
     "errorFieldUnsupported": "该字段不支持条件",
     "errorOperatorUnsupported": "该字段不支持当前运算符",

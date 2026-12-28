@@ -28,6 +28,13 @@ vi.mock('antdv-next', () => {
 
 const issues: FlowIssue[] = [
   { level: 'error', message: '缺少审批人', anchor: 'flow' },
+  {
+    anchor: 'basic',
+    field: 'formBinding',
+    level: 'error',
+    message: '节点表单与流程默认绑定不一致',
+    stepId: 'n1',
+  },
 ];
 
 function wrapper(staleCount: number) {
@@ -54,5 +61,11 @@ describe('ProblemDrawer', () => {
         .findAll('button')
         .some((item) => item.text().includes('修复失效引用')),
     ).toBe(false);
+  });
+
+  it('技术字段名展示为业务文案而非原始标识', () => {
+    const view = wrapper(0);
+    expect(view.text()).toContain('表单绑定');
+    expect(view.text()).not.toContain('formBinding');
   });
 });
