@@ -156,6 +156,3 @@ public sealed class RefreshTokenCommandHandler(
         };
     }
 }
-
-/// <summary>当前用户信息查询（user/roles/permissions）</summary>
-public sealed record GetUserInfoQuery : IQuery<UserInfoVo>;

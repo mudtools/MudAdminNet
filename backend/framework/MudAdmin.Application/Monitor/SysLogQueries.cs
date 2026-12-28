@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Application.System;
+namespace MudAdmin.Application.Monitor;
 
 // 读侧说明（方案 B）：此处只定义用例意图（Query），实现位于
 // Infrastructure/ReadModels/System/SysLogQueryHandlers.cs。

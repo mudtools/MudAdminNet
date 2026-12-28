@@ -116,12 +116,16 @@ public static class DocumentsServiceCollectionExtensions
     /// <paramref name="usageHandlerFactory"/> 用于注入成本归因转发（宿主把事件写入 <c>sys_ai_usage</c>）：
     /// 适配器不依赖用量端口，组合根在解析期从容器取出真实记录器。
     /// </para>
+    /// <para>
+    /// 必须按 Scoped 注册：工厂在解析期经 <paramref name="usageHandlerFactory"/> 读取 Scoped 的
+    /// <c>IAiUsageRecorder</c>，若注册为 Singleton，工厂捕获根容器后解析该服务会被 DI 拒绝。
+    /// </para>
     /// </summary>
     public static IServiceCollection AddMudAdminExternalDocumentParsers(this IServiceCollection services,
         Func<IServiceProvider, ExternalDocumentParseUsageHandler?>? usageHandlerFactory = null)
     {
         services.RemoveAll<IExternalDocumentParser>();
-        services.AddSingleton<IExternalDocumentParser>(provider => new ExternalDocumentParser(
+        services.AddScoped<IExternalDocumentParser>(provider => new ExternalDocumentParser(
             provider.GetRequiredService<IOutboundHttpClient>(),
             provider.GetRequiredService<IOptionsMonitor<AiOptions>>(),
             provider.GetRequiredService<IOptionsMonitor<OutboundPolicyOptions>>(),

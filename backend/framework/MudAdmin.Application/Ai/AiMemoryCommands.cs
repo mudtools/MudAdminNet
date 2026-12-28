@@ -3,6 +3,7 @@ using Mediator;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Application.Ai.Ports;
 using MudAdmin.Domain.AI;
@@ -10,6 +11,18 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Application.Ai;
+
+/// <summary>新增记忆（POST /ai/memory）；返回主键与是否合并到既有记忆。</summary>
+public sealed record CreateAiMemoryCommand(AiMemoryCreateRequest Request) : ICommand<AiMemorySaveResult>, INonTransactionalCommand;
+
+/// <summary>更正记忆（PUT /ai/memory/{id}）</summary>
+public sealed record UpdateAiMemoryCommand(long Id, AiMemoryUpdateRequest Request) : ICommand<bool>, INonTransactionalCommand;
+
+/// <summary>遗忘记忆（DELETE /ai/memory/{id}）</summary>
+public sealed record DeleteAiMemoryCommand(long Id) : ICommand<bool>;
+
+/// <summary>批量遗忘记忆（DELETE /ai/memory/batch）；返回实际删除条数。</summary>
+public sealed record DeleteAiMemoriesCommand(IReadOnlyList<long> Ids) : ICommand<int>;
 
 /// <summary>
 /// 新增记忆：同一用户、同一智能体归属下同类型同关键词视为"近似重复"，走更新而非新增（保留原主键与创建审计）；

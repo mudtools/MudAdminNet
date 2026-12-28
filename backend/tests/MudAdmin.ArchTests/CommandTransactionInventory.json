@@ -470,13 +470,13 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.System.CleanSysLoginInfoCommand",
+      "Command": "MudAdmin.Application.Monitor.CleanSysLoginInfoCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.System.CleanSysOperLogCommand",
+      "Command": "MudAdmin.Application.Monitor.CleanSysOperLogCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
@@ -572,7 +572,7 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.System.DeleteSysLoginInfoCommand",
+      "Command": "MudAdmin.Application.Monitor.DeleteSysLoginInfoCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
@@ -596,7 +596,7 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.System.DeleteSysOperLogCommand",
+      "Command": "MudAdmin.Application.Monitor.DeleteSysOperLogCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
@@ -782,7 +782,7 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.System.UnlockLoginAccountCommand",
+      "Command": "MudAdmin.Application.Monitor.UnlockLoginAccountCommand",
       "Module": "MudAdmin.Application",
       "Category": "PureMemory",
       "Reason": "\u4EC5\u6E05\u767B\u5F55\u5931\u8D25\u8BA1\u6570\uFF08\u7F13\u5B58\uFF09\uFF0C\u65E0\u6570\u636E\u5E93\u5199"

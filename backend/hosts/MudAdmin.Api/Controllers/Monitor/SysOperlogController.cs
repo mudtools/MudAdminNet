@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Notifications;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System;
+using MudAdmin.Application.Monitor;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Utils;

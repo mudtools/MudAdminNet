@@ -24,20 +24,6 @@ public sealed record SetDefaultSysAiModelCommand(long Id) : ICommand<object?>;
 /// <summary>批量删除 AI 模型（DELETE /ai/model/{ids}；默认模型不可删）</summary>
 public sealed record DeleteSysAiModelCommand(long[] Ids) : ICommand<object?>;
 
-/// <summary>AI 模型分页（GET /ai/model/list）</summary>
-public sealed record GetSysAiModelPageQuery(PageQuery Page, SysAiModelQueryBo Query, string? Keyword)
-    : IQuery<PageResult<SysAiModelVo>>;
-
-/// <summary>AI 模型详情（GET /ai/model/{id}）</summary>
-public sealed record GetSysAiModelQuery(long Id) : IQuery<SysAiModelVo?>;
-
-/// <summary>
-/// 模型模板预设目录（GET /ai/model/presets）：模型页「从模板快速填充」的后端唯一真源；
-/// <paramref name="ModelType"/> 为空返回全部用途，否则按 Chat/Embedding/Rerank 过滤。
-/// </summary>
-public sealed record GetAiProviderModelPresetsQuery(string? ModelType = null)
-    : IQuery<IReadOnlyList<AiProviderModelPresetVo>>;
-
 /// <summary>
 /// 新增 Handler：模型标识唯一；新增即默认时先把其它默认项清零（同一事务，保证"最多一个默认"）。
 /// </summary>

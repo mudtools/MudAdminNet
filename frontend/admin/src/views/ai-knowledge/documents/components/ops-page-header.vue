@@ -28,7 +28,6 @@ const emit = defineEmits<{ rebuild: []; refresh: []; toggleStatus: [] }>();
 </script>
 
 <template>
-  <!-- 头部：页面标题、运行期诊断入口与手动刷新 -->
   <div class="card-box relative shrink-0 overflow-hidden p-4">
     <div
       class="bg-primary/10 pointer-events-none absolute -top-16 -right-10 size-44 animate-pulse rounded-full blur-2xl"

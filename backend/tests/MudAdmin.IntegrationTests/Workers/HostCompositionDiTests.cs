@@ -147,6 +147,8 @@ public class HostCompositionDiTests
         // 多模态引用抽取依赖 Scoped 的 IKnowledgeFileWriter：若被注册为 Singleton 工厂，
         // 闭包捕获根容器后解析作用域服务会在此暴露（执行端索引任务曾因该生命周期错配整批失败）
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IMediaRefExtractor>());
+        // 外部解析器的用量归因工厂读取 Scoped 的 IAiUsageRecorder：生命周期错配会让索引任务一直停在待处理
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Documents.IExternalDocumentParser>());
         // 调度聚合与连接代理均为本地单例：不触发真实建连，只验证工厂闭包能产出实例
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Scheduling.IJobScheduler>());
         Assert.NotNull(sp.GetRequiredService<MudAdmin.Caching.Redis.IRedisConnectionReloader>());

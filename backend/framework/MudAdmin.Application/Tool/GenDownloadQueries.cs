@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Application.Tool;
@@ -19,24 +17,3 @@ public sealed record GetGenDownloadQuery(long TableId) : IQuery<GenDownloadResul
 /// 多表产物合并为一个 zip（同路径产物后表覆盖前表，与源端多 entry 行为一致）。
 /// </summary>
 public sealed record GetGenBatchDownloadQuery(long[] TableIds) : IQuery<GenDownloadResult>;
-
-/// <summary>zip 打包（纯函数，便于单测）</summary>
-public static class GenZipPacker
-{
-    /// <summary>将「路径 → 内容」字典打包为 zip 字节数组</summary>
-    public static byte[] Pack(IReadOnlyDictionary<string, string> files)
-    {
-        using var buffer = new MemoryStream();
-        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach (var (path, content) in files)
-            {
-                var entry = archive.CreateEntry(path.Replace('\\', '/'), CompressionLevel.Optimal);
-                using var stream = entry.Open();
-                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-                writer.Write(content);
-            }
-        }
-        return buffer.ToArray();
-    }
-}

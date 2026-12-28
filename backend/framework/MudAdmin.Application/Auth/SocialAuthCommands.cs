@@ -5,9 +5,6 @@ using MudAdmin.Domain.System;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>第三方绑定跳转地址查询（Handler 见 Infrastructure.ReadModels.Auth）</summary>
-public sealed record GetSocialBindingUrlQuery(string Source) : IQuery<string>;
-
 /// <summary>社交回调绑定命令（需登录）</summary>
 public sealed record SocialCallbackCommand(LoginBody Body) : ICommand<object?>;
 

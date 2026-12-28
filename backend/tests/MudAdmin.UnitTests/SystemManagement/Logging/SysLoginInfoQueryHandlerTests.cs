@@ -3,6 +3,7 @@ using FreeSql;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
+using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.Persistence.FreeSql.ReadModels.System;

@@ -1,5 +1,5 @@
 using MudAdmin.Application;
-using MudAdmin.Application.System.AiSkills;
+using MudAdmin.Application.System;
 using MudAdmin.Hosting.Composition;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting;

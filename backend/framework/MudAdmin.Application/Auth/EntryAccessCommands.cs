@@ -14,9 +14,6 @@ using MudAdmin.Api.Contracts.Commands;
 
 namespace MudAdmin.Application.Auth;
 
-/// <summary>入口公开配置（匿名）：返回客户端展示与登录策略，不返回 secret。</summary>
-public sealed record GetEntryConfigQuery(string? ClientId) : IQuery<EntryConfigVo>;
-
 /// <summary>签发入口票据（登录）：60 秒一次性，绑定用户、目标客户端、域与设备。</summary>
 public sealed record IssueEntryTicketCommand(EntryTicketBody Body) : ICommand<EntryTicketVo>, INonTransactionalCommand;
 

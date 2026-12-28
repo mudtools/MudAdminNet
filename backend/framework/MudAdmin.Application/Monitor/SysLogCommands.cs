@@ -4,7 +4,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Application.System;
+namespace MudAdmin.Application.Monitor;
 
 /// <summary>批量删除操作日志</summary>
 public sealed record DeleteSysOperLogCommand(long[] Ids) : ICommand<object?>;

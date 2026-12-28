@@ -19,14 +19,6 @@ public sealed record ChangeSysOssConfigStatusCommand(SysOssConfigBo Body) : ICom
 /// <summary>删除配置</summary>
 public sealed record DeleteSysOssConfigCommand(long[] Ids) : ICommand<object?>;
 
-/// <summary>配置分页</summary>
-public sealed record GetSysOssConfigPageQuery(PageQuery Page, string? ConfigKey, string? BucketName, string? Status,
-    string? Keyword)
-    : IQuery<PageResult<SysOssConfigVo>>;
-
-/// <summary>配置详情</summary>
-public sealed record GetSysOssConfigQuery(long OssConfigId) : IQuery<SysOssConfigVo?>;
-
 /// <summary>新增配置 Handler（配置 key 唯一）</summary>
 public sealed class AddSysOssConfigCommandHandler(ISysOssConfigRepository repository)
     : ICommandHandler<AddSysOssConfigCommand, object?>

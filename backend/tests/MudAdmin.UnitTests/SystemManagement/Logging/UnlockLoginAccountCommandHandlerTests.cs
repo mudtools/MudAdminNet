@@ -2,6 +2,7 @@ using NSubstitute;
 
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Application.System;
+using MudAdmin.Application.Monitor;
 using MudAdmin.Identity;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Exceptions;

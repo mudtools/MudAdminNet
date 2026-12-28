@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Application.System.AiSkills;
+using MudAdmin.Application.System;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.SharedKernel.Attributes;
 

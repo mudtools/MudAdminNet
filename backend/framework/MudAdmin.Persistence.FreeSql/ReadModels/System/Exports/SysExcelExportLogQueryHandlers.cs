@@ -1,6 +1,7 @@
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
+using MudAdmin.Application.Monitor;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 

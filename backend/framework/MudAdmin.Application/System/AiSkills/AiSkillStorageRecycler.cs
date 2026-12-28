@@ -6,7 +6,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Application.System.AiSkills;
+namespace MudAdmin.Application.System;
 
 /// <summary>
 /// 技能存储回收核心逻辑：清理逻辑删除超过宽限期（<c>Retention:SkillGraceDays</c>，默认 7 天）的版本快照

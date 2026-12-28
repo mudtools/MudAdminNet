@@ -7,7 +7,7 @@ using MudAdmin.AI;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Application.System.AiSkills;
+using MudAdmin.Application.System;
 using MudAdmin.Documents;
 using MudAdmin.Hosting;
 using MudAdmin.Hosting.Observability;
