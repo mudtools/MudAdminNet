@@ -272,7 +272,7 @@ pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11
 | 非流式/流式主方法有效行 | 305 / 580 | ≤ 150 / ≤ 150 |
 | `AiTurnEngine` 内 `if` 计数 | 97 | ≤ 30 |
 | 终帧收尾复制处 | 12 | 1（策略表） |
-| `RetrievalToolSource` 行数 / `ReadChunkAsync` | 834 / 245 | ≤ 400 / ≤ 100 |
+| `RetrievalToolSource` 行数 / `ReadChunkAsync` | 834 / 245 | ≤ 400 / ≤ 100（已达成：91 / 拆分后单方法 ≤ 100，GodClass 白名单已移除该类型） |
 | `GodClass` 预算覆盖 AI | 否 | 是（Turns + Tools/Sources） |
 | `AiChatArchitectureTests` Turns 依赖上限 | 11 | ≤ 10（且不回抬） |
 | 工具服务重复私有方法 | 5 组 | 0（收敛到公共信封） |
@@ -401,7 +401,7 @@ pair.Value.Namespace == "MudAdmin.AI.Chat" ? 4 : 11
 | 1 | 评审结论落档（本附录） | 文档 diff 审查 |
 | 2 | 阶段 0 门禁增强 + 缺口测试补齐 | ArchTests 定向绿 |
 | 3 | 阶段 1 拆引擎（含删 `.Closure.cs`） | 引擎用例 + ArchTests 定向绿 |
-| 4 | 阶段 2 检索工具对象化 | 工具用例 + ArchTests 定向绿 |
+| 4 | 阶段 2 检索工具对象化（已完成；Grep 双 switch 随本轮重写提前合并，原属阶段 3 的该项不再单列） | 工具用例 + ArchTests 定向绿（已通过） |
 | 5 | 阶段 3 工具服务信封收敛 | 工具用例 + ArchTests 定向绿 |
 | 6 | 阶段 4 节点适配器去重 | 模块测试 + ArchTests 定向绿 |
 | 7 | 阶段 5 服务定位收口 | ArchTests 定向绿 |

@@ -2318,10 +2318,7 @@ public sealed class GodClassArchitectureTests
     /// 存量超限类型白名单（只减不增）：键为类型短名，值为登记时的有效行数。
     /// 类型降到上限内必须移除登记，防止白名单永久化。
     /// </summary>
-    private static readonly Dictionary<string, int> AiTypeLineWhitelist = new(StringComparer.Ordinal)
-    {
-        ["RetrievalToolSource"] = 741,
-    };
+    private static readonly Dictionary<string, int> AiTypeLineWhitelist = new(StringComparer.Ordinal);
 
     /// <summary>
     /// 存量超限方法白名单（只减不增）：键为「相对 AI 根目录路径#方法名」，值为登记时的有效行数。
@@ -2334,9 +2331,6 @@ public sealed class GodClassArchitectureTests
         [@"Chat/Turns/AiTurnToolsetBuilder.cs#BuildAsync"] = 153,
         [@"Tools/Sources/GraphToolSource.cs#NavigateTreeAsync"] = 125,
         [@"Tools/Sources/GraphToolSource.cs#GraphExploreAsync"] = 109,
-        [@"Tools/Sources/RetrievalToolSource.cs#SearchAsync"] = 127,
-        [@"Tools/Sources/RetrievalToolSource.cs#ReadChunkAsync"] = 227,
-        [@"Tools/Sources/RetrievalToolSource.cs#GrepChunksAsync"] = 104,
         [@"Tools/Sources/SchedulingToolSource.cs#GetFunctionsAsync"] = 198,
     };
 
