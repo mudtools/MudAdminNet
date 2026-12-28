@@ -114,6 +114,7 @@ public sealed class GetAiKnowledgeOpsDocumentsQueryHandler(
                 OcrAverageConfidence = row.OcrAverageConfidence,
                 LowConfidenceLines = row.LowConfidenceLines,
                 DegradedReasons = row.DegradedReasons,
+                LastRunId = row.LastRunId,
                 LastError = row.LastError,
                 ChunkCount = row.ChunkCount,
                 IndexedAt = row.IndexedAt,
@@ -342,6 +343,7 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
             .InnerJoin<AiKnowledgeDocument>((chunk, document) => chunk.DocumentId == document.Id)
             .InnerJoin<AiKnowledgeVectorTarget>((chunk, target) => chunk.VectorTargetId == target.Id)
             .Where((chunk, document, target) => visibleKnowledgeIds.Contains(chunk.KnowledgeId)
+                && chunk.IsVisible
                 && target.Id == document.PublishedTargetId
                 && chunk.IndexGeneration == target.IndexGeneration
                 && document.Status == AiKnowledgeDocumentStatus.Ready)
@@ -430,8 +432,23 @@ public sealed class GetAiKnowledgeOpsStatusQueryHandler(
         {
             return new AiVectorIndexInfo(string.Empty, 0, "n/a", "当前可见范围内没有已发布的向量目标");
         }
+        // 只取已发布目标：草稿/重跑中间目标不是检索实际使用的索引，取它们会高估维度与集合数。
+        var publishedDocuments = await fsql.Select<AiKnowledgeDocument>()
+            .Where(doc => knowledgeIds.Contains(doc.KnowledgeId)
+                && doc.PublishedTargetId != null
+                && doc.Status == AiKnowledgeDocumentStatus.Ready)
+            .ToListAsync(doc => doc.PublishedTargetId, cancellationToken);
+        var publishedTargetIds = publishedDocuments
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToArray();
+        if (publishedTargetIds.Length == 0)
+        {
+            return new AiVectorIndexInfo(string.Empty, 0, "n/a", "当前可见范围内没有已发布的向量目标");
+        }
         var representative = await fsql.Select<AiKnowledgeVectorTarget>()
-            .Where(target => knowledgeIds.Contains(target.KnowledgeId))
+            .Where(target => publishedTargetIds.Contains(target.Id))
             .ToListAsync(target => new { target.CollectionName, target.Dimension }, cancellationToken);
         var max = representative.OrderByDescending(item => item.Dimension).FirstOrDefault();
         return max is null

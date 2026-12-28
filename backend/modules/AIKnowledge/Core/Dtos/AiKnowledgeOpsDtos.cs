@@ -56,6 +56,9 @@ public sealed class AiKnowledgeOpsDocumentVo
     /// <summary>发生降级的环节与原因（分号分隔），例如 table-budget；无降级时为 <c>null</c>。</summary>
     public string? DegradedReasons { get; set; }
 
+    /// <summary>最近一次索引租约标识；用于把队列行与执行端日志/任务记录关联。</summary>
+    public string? LastRunId { get; set; }
+
     public string? LastError { get; set; }
     public int ChunkCount { get; set; }
     public DateTime? IndexedAt { get; set; }

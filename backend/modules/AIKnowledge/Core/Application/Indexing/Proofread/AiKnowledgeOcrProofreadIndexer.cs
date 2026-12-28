@@ -146,7 +146,8 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
         }
 
         var chunkNotes = new List<string>();
-        var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge);
+        var tokenFallbackNotes = new List<string>();
+        var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge, pipeline);
         var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, pipeline, document.FileName,
             assembled.Result, sizing, sentenceVectors, chunkNotes);
         textChunks = AiKnowledgeMediaRefBinder.Apply(assembled.MediaRefs, textChunks);
@@ -164,7 +165,25 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
         var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors,
             new AiKnowledgeEmbeddingInputContext(document.FileName,
                 Math.Clamp(limits.FileNameEmbdWeight, 0d, 0.5d), model.TokenizerAssetId,
-                knowledge.EmbeddingModelKey, model.Dimension!.Value));
+                knowledge.EmbeddingModelKey, model.Dimension!.Value), tokenFallbackNotes);
+        // 与主索引同一口径：切块/tokenizer 降级注记并入文档诊断，保证校对结果在治理端同样可见。
+        var chunkingFallbacks = chunkNotes
+            .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal))
+            .ToArray();
+        var tokenizerFallbacks = tokenFallbackNotes
+            .Where(note => note.StartsWith("tokenizer_fallback=", StringComparison.Ordinal))
+            .ToArray();
+        var degradedReasons = AiKnowledgeExtractionDiagnostics.FromDocument(document);
+        if (chunkingFallbacks.Length > 0 || tokenizerFallbacks.Length > 0)
+        {
+            degradedReasons = degradedReasons with
+            {
+                DegradedReasons = IndexingText.CombineNotes(
+                    IndexingText.CombineNotes(degradedReasons.DegradedReasons,
+                        chunkingFallbacks.Length == 0 ? null : string.Join("；", chunkingFallbacks)),
+                    tokenizerFallbacks.Length == 0 ? null : string.Join("；", tokenizerFallbacks))
+            };
+        }
 
         var publishDigest = IndexDigest.ComputeIndexDigestFromSha256(snapshot.SourceSha256, knowledge,
             document.OcrMode, limits,
@@ -189,11 +208,11 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
                 StringComparison.OrdinalIgnoreCase))
         {
             await mediator.Send(new CompleteAiKnowledgeProofreadCommand(context, chunks, target, runId, now,
-                publishDigest), ct);
+                publishDigest, degradedReasons.DegradedReasons), ct);
             return true;
         }
         await mediator.Send(new PrepareExternalAiKnowledgeProofreadCommand(context, chunks, target, now,
-            publishDigest), ct);
+            publishDigest, degradedReasons.DegradedReasons), ct);
         return true;
     }
 

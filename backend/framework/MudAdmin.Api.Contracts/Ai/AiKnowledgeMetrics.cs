@@ -150,7 +150,7 @@ public static class AiKnowledgeMetrics
     public static readonly Counter<long> IndexingRetryCount =
         Meter.CreateCounter<long>("indexing.retry.count", "{time}", "知识文档索引实际重试执行次数");
 
-    /// <summary>索引期 token 计数降级次数（tokenizer_mode：heuristic/asset_missing；真实分词不可用时必须可见）</summary>
+    /// <summary>索引期 token 计数降级次数（tokenizer_mode：fallback=启发式、asset_missing=词表资产缺失；real/asset 为正常口径）</summary>
     public static readonly Counter<long> TokenizerFallbackCount =
         Meter.CreateCounter<long>("indexing.tokenizer.fallback.count", "{time}",
             "索引期 token 计数降级次数（按档位打标）");
@@ -213,7 +213,7 @@ public static class AiKnowledgeMetrics
     public static void OnIndexingRetry()
         => IndexingRetryCount.Add(1);
 
-    /// <summary>记录一次 token 计数降级（tokenizer_mode：heuristic/asset_missing）</summary>
+    /// <summary>记录一次 token 计数降级（tokenizer_mode：fallback=启发式、asset_missing=词表资产缺失）</summary>
     public static void OnTokenizerFallback(string tokenizerMode)
     {
         Interlocked.Increment(ref _tokenizerFallbackCount);

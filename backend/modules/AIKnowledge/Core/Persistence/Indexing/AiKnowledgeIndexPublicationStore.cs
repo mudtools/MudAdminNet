@@ -143,15 +143,17 @@ public sealed class AiKnowledgeIndexPublicationStore(
     /// <inheritdoc />
     public Task ReplaceProofreadChunksAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, string runId,
-        DateTime completedAtUtc, string indexDigest, CancellationToken ct = default)
+        DateTime completedAtUtc, string indexDigest, string? degradedReasons = null,
+        CancellationToken ct = default)
         => publicationWriter.ReplaceProofreadChunksAsync(context, chunks, target, runId, completedAtUtc,
-            indexDigest, ct);
+            indexDigest, degradedReasons, ct);
 
     /// <inheritdoc />
     public Task<long> PrepareExternalProofreadAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, DateTime preparedAtUtc,
-        string indexDigest, CancellationToken ct = default)
-        => publicationWriter.PrepareExternalProofreadAsync(context, chunks, target, preparedAtUtc, indexDigest, ct);
+        string indexDigest, string? degradedReasons = null, CancellationToken ct = default)
+        => publicationWriter.PrepareExternalProofreadAsync(context, chunks, target, preparedAtUtc, indexDigest,
+            degradedReasons, ct);
 
     /// <summary>
     /// 索引结果落库的唯一字段映射：本地完成与外部向量准备两条发布路径共用，

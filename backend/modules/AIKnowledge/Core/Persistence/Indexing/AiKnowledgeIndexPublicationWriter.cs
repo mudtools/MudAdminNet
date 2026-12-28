@@ -69,7 +69,8 @@ public sealed class AiKnowledgeIndexPublicationWriter(
     /// <summary>内置向量校对发布：同事务替换分段并推进文档到新目标代次。</summary>
     public async Task ReplaceProofreadChunksAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, string runId,
-        DateTime completedAtUtc, string indexDigest, CancellationToken ct = default)
+        DateTime completedAtUtc, string indexDigest, string? degradedReasons = null,
+        CancellationToken ct = default)
     {
         var (document, task) = await ValidateProofreadContextAsync(context, indexDigest, ct);
         ValidateProofreadTarget(target, document, context);
@@ -92,6 +93,7 @@ public sealed class AiKnowledgeIndexPublicationWriter(
             .Set(a => a.IndexStage, AiKnowledgeIndexProgress.StageCompleted)
             .Set(a => a.IndexProgress, 100)
             .Set(a => a.IndexedAt, document.IndexedAt)
+            .Set(a => a.DegradedReasons, degradedReasons ?? document.DegradedReasons)
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, completedAtUtc)
             .Where(a => a.Id == document.Id && a.Version == document.Version
@@ -112,7 +114,7 @@ public sealed class AiKnowledgeIndexPublicationWriter(
     /// <summary>外部向量校对预写：插入分段与发件箱行，等待向量同步任务切换目标。</summary>
     public async Task<long> PrepareExternalProofreadAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, DateTime preparedAtUtc,
-        string indexDigest, CancellationToken ct = default)
+        string indexDigest, string? degradedReasons = null, CancellationToken ct = default)
     {
         var (document, task) = await ValidateProofreadContextAsync(context, indexDigest, ct);
         ValidateProofreadTarget(target, document, context);
@@ -135,6 +137,7 @@ public sealed class AiKnowledgeIndexPublicationWriter(
         var affected = await fsql.Update<AiKnowledgeDocument>()
             .Set(a => a.ProofreadSyncStatus, document.ProofreadSyncStatus)
             .Set(a => a.ProofreadSyncError, document.ProofreadSyncError)
+            .Set(a => a.DegradedReasons, degradedReasons ?? document.DegradedReasons)
             .Set(a => a.Version, (document.Version ?? 1) + 1)
             .Set(a => a.UpdateTime, preparedAtUtc)
             .Where(a => a.Id == document.Id && a.Version == document.Version

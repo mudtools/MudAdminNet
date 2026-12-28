@@ -40,10 +40,11 @@ public interface IAiKnowledgeIndexPublicationStore
     /// <summary>内置向量校对发布：同事务替换分段并推进文档到新目标代次。</summary>
     Task ReplaceProofreadChunksAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, string runId,
-        DateTime completedAtUtc, string indexDigest, CancellationToken ct = default);
+        DateTime completedAtUtc, string indexDigest, string? degradedReasons = null,
+        CancellationToken ct = default);
 
     /// <summary>外部向量校对预写：插入分段与发件箱行，等待向量同步任务切换目标。</summary>
     Task<long> PrepareExternalProofreadAsync(AiKnowledgeProofreadPublishContext context,
         IReadOnlyList<AiKnowledgeChunk> chunks, AiVectorTargetSnapshot target, DateTime preparedAtUtc,
-        string indexDigest, CancellationToken ct = default);
+        string indexDigest, string? degradedReasons = null, CancellationToken ct = default);
 }

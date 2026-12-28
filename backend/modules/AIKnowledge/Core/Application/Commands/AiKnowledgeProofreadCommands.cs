@@ -89,7 +89,7 @@ public sealed class RestoreMachineProofreadCommandHandler(
 /// <summary>内置向量校对发布收口：同事务替换分段并推进文档目标代次。</summary>
 public sealed record CompleteAiKnowledgeProofreadCommand(AiKnowledgeProofreadPublishContext Context,
     IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target, string RunId,
-    DateTime CompletedAtUtc, string IndexDigest) : ICommand<bool>;
+    DateTime CompletedAtUtc, string IndexDigest, string? DegradedReasons = null) : ICommand<bool>;
 
 public sealed class CompleteAiKnowledgeProofreadCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore)
@@ -100,7 +100,7 @@ public sealed class CompleteAiKnowledgeProofreadCommandHandler(
     {
         await publicationStore.ReplaceProofreadChunksAsync(command.Context,
             ToChunks(command.Chunks, command.Target), command.Target, command.RunId,
-            command.CompletedAtUtc, command.IndexDigest, cancellationToken);
+            command.CompletedAtUtc, command.IndexDigest, command.DegradedReasons, cancellationToken);
         return true;
     }
 
@@ -120,7 +120,7 @@ public sealed class CompleteAiKnowledgeProofreadCommandHandler(
 /// <summary>外部向量校对预写：插入分段与发件箱行，交由向量同步任务切换目标。</summary>
 public sealed record PrepareExternalAiKnowledgeProofreadCommand(AiKnowledgeProofreadPublishContext Context,
     IReadOnlyList<AiKnowledgeIndexChunk> Chunks, AiVectorTargetSnapshot Target, DateTime PreparedAtUtc,
-    string IndexDigest) : ICommand<long>;
+    string IndexDigest, string? DegradedReasons = null) : ICommand<long>;
 
 public sealed class PrepareExternalAiKnowledgeProofreadCommandHandler(
     IAiKnowledgeIndexPublicationStore publicationStore)
@@ -139,7 +139,7 @@ public sealed class PrepareExternalAiKnowledgeProofreadCommandHandler(
                 sourceKind: chunk.SourceKind, pipelineVersionId: chunk.PipelineVersionId,
                 mediaRefsJson: chunk.MediaRefsJson, embeddingInputJson: chunk.EmbeddingInputJson)).ToArray(),
             command.Target, command.PreparedAtUtc,
-            command.IndexDigest, cancellationToken);
+            command.IndexDigest, command.DegradedReasons, cancellationToken);
 }
 
 /// <summary>标记/取消本页已核对：轻量进度标记，只更新 reviewed_pages 与版本号。</summary>
