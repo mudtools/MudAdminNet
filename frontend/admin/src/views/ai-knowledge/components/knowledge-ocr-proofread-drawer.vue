@@ -21,6 +21,15 @@ import {
   aiKnowledgeProofreadStatus,
   aiKnowledgeProofreadWorkspace,
 } from '@/api/ai/knowledge';
+import {
+  CloudUploadOutlined,
+  DeleteOutlined,
+  DragOutlined,
+  ExpandOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+  SaveOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -487,6 +496,7 @@ onBeforeUnmount(() => {
           :type="fitWidth ? 'primary' : 'default'"
           @click="fitWidth = !fitWidth"
         >
+          <template #icon><ExpandOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.fitWidth') }}
         </Button>
         <Button
@@ -494,6 +504,7 @@ onBeforeUnmount(() => {
           :type="drawMode ? 'primary' : 'default'"
           @click="drawMode = !drawMode"
         >
+          <template #icon><DragOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.drawBox') }}
         </Button>
       </div>
@@ -609,15 +620,19 @@ onBeforeUnmount(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button size="small" @click="restoreMachine">
+            <template #icon><RollbackOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.restoreMachine') }}
           </Button>
           <Button size="small" @click="resetPage">
+            <template #icon><ReloadOutlined /></template>
             {{ t('pages.common.reset') }}
           </Button>
-          <Button size="small" @click="discardDraft">
+          <Button size="small" danger @click="discardDraft">
+            <template #icon><DeleteOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.discardDraft') }}
           </Button>
           <Button size="small" :loading="sync.saving.value" @click="saveDraft">
+            <template #icon><SaveOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.saveDraft') }}
           </Button>
           <Button
@@ -627,6 +642,7 @@ onBeforeUnmount(() => {
             :loading="publishing"
             @click="publish"
           >
+            <template #icon><CloudUploadOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.publish') }}
           </Button>
         </div>
