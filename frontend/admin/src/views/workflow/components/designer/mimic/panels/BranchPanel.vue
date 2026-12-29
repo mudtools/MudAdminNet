@@ -367,8 +367,13 @@ function handleRemoveBlock() {
         }}
       </Tag>
     </div>
+    <!-- 默认分支（其他情况）/ else 规则不允许配置条件：
+         一旦填入真实条件就会变成普通分支，导致发布门禁必然拒绝。 -->
     <ConditionEditor
-      v-if="conditionRow.host.gateway !== 'parallel'"
+      v-if="
+        conditionRow.host.gateway !== 'parallel' &&
+        !isDefaultBranch(conditionRow.branch.condition)
+      "
       :model-value="conditionRow.branch.condition ?? ''"
       :field-descriptors="fieldDescriptors"
       :disabled="editor.disabled"
@@ -376,8 +381,18 @@ function handleRemoveBlock() {
         (value: string) => updateCondition(conditionRow!.branch.id, value)
       "
     />
-    <div v-else class="text-muted-foreground text-xs">
+    <div
+      v-else-if="conditionRow.host.gateway === 'parallel'"
+      class="text-muted-foreground text-xs"
+    >
       {{ $t('pages.workflow.mimic.branchPanel.parallelHint') }}
+    </div>
+    <div v-else class="text-muted-foreground text-xs">
+      {{
+        conditionRow.host.decision
+          ? $t('pages.workflow.mimic.branchPanel.elseNoConditionHint')
+          : $t('pages.workflow.mimic.branchPanel.defaultNoConditionHint')
+      }}
     </div>
     <div v-if="conditionIssues.length > 0" class="flex flex-col gap-1">
       <span

@@ -99,6 +99,7 @@ function handleSelect() {
     branchId: props.branch.id,
     branchIndex: props.index,
   });
+  editor.openPanelOnSelect?.();
 }
 
 function handleRemove() {

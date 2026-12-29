@@ -4,44 +4,24 @@ import type {
   DesignerSaveFormBo,
   DesignerSaveVo,
 } from '@/api/workflow/designer/model';
-import type {
-  WorkflowBusinessFormDescriptor,
-  WorkflowFormDesign,
-} from '@mud/contracts/workflow';
+import type { WorkflowBusinessFormDescriptor } from '@mud/contracts/workflow';
 import type { FlowDocument, FlowIssue } from '@mud/workflow/core';
 
 import type { ComputedRef, Ref } from 'vue';
 
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { saveDesignerJson } from '@/api/workflow/designer';
 import {
   emptyFormRule,
   mergeNodeEvents,
-  parseFormRule,
   serializeDocument,
   stringifyFormRule,
   toBusinessFormDescriptorInput,
 } from '@mud/workflow/core';
 
 import { flowFormDocumentErrors } from './flow-form-document-errors';
-
-/** 雪花 ID 保持字符串精度；非数字历史标识退回自然顺序。 */
-export function parseDesignSchema(value: WorkflowFormDesign['schema']) {
-  return parseFormRule(
-    value && typeof value === 'object' ? JSON.stringify(value) : value,
-  );
-}
-
-export function currentFormSchemaText(document: FlowDocument): string {
-  const schema = document.formDesign?.schema;
-  if (!schema) return '';
-  try {
-    return stringifyFormRule(parseDesignSchema(schema));
-  } catch {
-    return typeof schema === 'string' ? schema : JSON.stringify(schema);
-  }
-}
+import { currentFormSchemaText } from './flow-form-schema-text';
 
 export function businessFormDescriptor(
   document: FlowDocument,
@@ -77,10 +57,14 @@ export interface FlowPersistenceDeps {
     (event: 'saved', payload: { id: null | string }): void;
   };
   fieldCatalogLoading: Ref<boolean>;
-  formDesignTab: Ref<null | { validate: () => string[] }>;
+  formDesignTab: Ref<null | {
+    flush?: () => string[];
+    validate: () => string[];
+  }>;
   formSchemaBaseline: Ref<string>;
   isDesktop: Ref<boolean>;
   loading: Ref<boolean>;
+  markPersistedSnapshot: () => void;
   markSaved: () => void;
   mobilePanel: Ref<PanelInstance>;
   notify: (message: string) => void;
@@ -91,6 +75,7 @@ export interface FlowPersistenceDeps {
   t: (key: string, args?: Record<string, unknown>) => string;
   errorIssues: ComputedRef<FlowIssue[]>;
   blockingWarning: ComputedRef<FlowIssue | undefined>;
+  blockingWarnings: ComputedRef<FlowIssue[]>;
 }
 
 export function useFlowPersistence(deps: FlowPersistenceDeps) {
@@ -111,6 +96,7 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
     formSchemaBaseline,
     isDesktop,
     loading,
+    markPersistedSnapshot,
     markSaved,
     mobilePanel,
     notify,
@@ -121,10 +107,21 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
     t,
     errorIssues,
     blockingWarning,
+    blockingWarnings,
   } = deps;
 
   const saving = ref(false);
   const saveError = ref('');
+
+  // 保存失败后用户一旦继续编辑/撤销，旧错误横幅即失效：
+  // 否则「失败原因」会长期挂在顶栏，与当前文档状态不符（P5）。
+  watch(
+    document,
+    () => {
+      if (saveError.value) saveError.value = '';
+    },
+    { deep: true },
+  );
 
   function buildFormPayload(): DesignerSaveFormBo {
     const binding = document.value.formBinding;
@@ -236,6 +233,15 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
       notify(t('pages.workflow.mimic.designer.fieldCatalogLoadingSave'));
       return false;
     }
+    // 编辑态先落文档再构建载荷：业务描述符等输入若未提交，
+    // 保存会用旧快照，用户看到「保存成功」但配置丢失（P4）。
+    const flushErrors = formDesignTab.value?.flush?.() ?? [];
+    const firstFlushError = flushErrors[0];
+    if (firstFlushError) {
+      notify(firstFlushError);
+      activeTab.value = 'form';
+      return false;
+    }
     // 表单页签按需挂载，未打开时用文档级校验兜底（WP7）。
     const formErrors =
       formDesignTab.value?.validate() ??
@@ -280,6 +286,8 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
     try {
       const result = await saveDesignerJson(buildDesignerPayload());
       applySaveResult(result);
+      // 记录保存后的文档快照，抑制 revision 回写触发的草稿重写（否则会误报未保存修改）
+      markPersistedSnapshot();
       if (activeDraftKey.value) clearDraftKey(activeDraftKey.value);
       clearRestoredDraft();
       emit('saved', { id: currentId.value ?? null });
@@ -309,6 +317,17 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
     if (dirty) {
       const ok = await handleSave();
       if (!ok) return;
+    }
+    // 发布阻断级 warning（缺默认分支等）：保存草稿可以，发布会被后端门禁拒绝，
+    // 这里前置拦截并打开问题抽屉，避免用户填完发布设置才被拒。
+    if (blockingWarnings.value.length > 0) {
+      problemOpen.value = true;
+      notify(
+        t('pages.workflow.mimic.designer.publishBlockedWarnings', {
+          count: blockingWarnings.value.length,
+        }),
+      );
+      return;
     }
     activeTab.value = 'release';
     // 进入发布设置后若未预检/预检过期，自动补一次预检，避免静默禁用。

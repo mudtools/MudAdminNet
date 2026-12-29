@@ -82,6 +82,7 @@ const errorText = computed(() => errors.value.join('；'));
 
 function handleSelect() {
   editor.select({ type: 'step', id: props.step.id });
+  editor.openPanelOnSelect?.();
 }
 
 function startEdit() {

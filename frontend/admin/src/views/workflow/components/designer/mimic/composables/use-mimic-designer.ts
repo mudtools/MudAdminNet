@@ -158,6 +158,7 @@ export function useMimicDesigner(
     activeDraftKey: definition.activeDraftKey,
     activeTab: ui.activeTab,
     blockingWarning: derived.blockingWarning,
+    blockingWarnings: derived.blockingWarnings,
     canEditForm,
     clearDraftKey: (key) => {
       clearDraft(key);
@@ -175,6 +176,7 @@ export function useMimicDesigner(
     formSchemaBaseline: ui.formSchemaBaseline,
     isDesktop: ui.isDesktop,
     loading: definition.loading,
+    markPersistedSnapshot: lifecycle.markPersistedSnapshot,
     markSaved,
     mobilePanel: ui.mobilePanel,
     notify,
@@ -270,6 +272,11 @@ export function useMimicDesigner(
     openHandlerPicker: overlays.openHandlerPicker,
     openPanel: () => {
       ui.panelOpen.value = true;
+    },
+    openPanelOnSelect: () => {
+      // 桌面端右侧属性面板常驻；窄屏（<1280px）没有常驻面板，选中后必须弹出抽屉，
+      // 否则已配置节点无法再次进入编辑（仅靠问题定位可达）。
+      if (!ui.isDesktop.value) ui.panelOpen.value = true;
     },
     remove: structure.remove,
     removeCondition: structure.removeCondition,

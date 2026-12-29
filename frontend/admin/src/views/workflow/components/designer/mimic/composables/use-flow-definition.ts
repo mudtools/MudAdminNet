@@ -13,9 +13,9 @@ import { handlerFeedback, queryDefById } from '@/api/workflow/designer';
 import { FlowParseError, parseDefinition } from '@mud/workflow/core';
 import { Modal } from 'antdv-next';
 
+import { currentFormSchemaText } from './flow-form-schema-text';
 import { walkApprovals } from './flow-step-utils';
 import { clearDraft, draftKey, readDraft } from './use-flow-draft';
-import { currentFormSchemaText } from './use-flow-persistence';
 
 export interface FlowDefinitionDeps {
   baselineSet: (text: string) => void;

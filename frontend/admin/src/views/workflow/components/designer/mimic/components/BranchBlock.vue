@@ -89,6 +89,7 @@ const convergeHint = computed(() => {
 
 function handleSelect() {
   editor.select({ type: 'branch', id: props.step.id });
+  editor.openPanelOnSelect?.();
 }
 
 function handleAdd() {

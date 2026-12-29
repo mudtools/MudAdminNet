@@ -104,7 +104,23 @@ const TABS: { labelKey: string; value: DesignerTab }[] = [
 const errorCount = computed(
   () => props.issues.filter((issue) => issue.level === 'error').length,
 );
-const hasError = computed(() => errorCount.value > 0);
+const warningCount = computed(
+  () => props.issues.filter((issue) => issue.level === 'warning').length,
+);
+// 区分错误与警告：错误用红色计数提示，仅有警告时用 amber 提示，避免「问题」语义混淆。
+const issueTooltip = computed(() => {
+  if (errorCount.value > 0) {
+    return t('pages.workflow.mimic.designerHeader.issueTooltipError', {
+      count: errorCount.value,
+    });
+  }
+  if (warningCount.value > 0) {
+    return t('pages.workflow.mimic.designerHeader.issueTooltipWarning', {
+      count: warningCount.value,
+    });
+  }
+  return undefined;
+});
 // 存在 error 也不置灰——点击后由设计器打开问题抽屉/引导卡给出路
 const saveDisabled = computed(() => props.disabled);
 const showProblem = computed(() => props.issues.length > 0);
@@ -196,11 +212,7 @@ function formatTime(value: Date): string {
         <template v-if="!mobile">
           <Tooltip
             v-if="showProblem"
-            :title="
-              $t('pages.workflow.mimic.designerHeader.issueTooltip', {
-                count: errorCount,
-              })
-            "
+            :title="issueTooltip"
           >
             <Button
               type="text"
@@ -230,15 +242,7 @@ function formatTime(value: Date): string {
           >
             {{ $t('pages.workflow.mimic.designerHeader.publish') }}
           </Button>
-          <Tooltip
-            :title="
-              hasError
-                ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
-                    count: errorCount,
-                  })
-                : undefined
-            "
-          >
+          <Tooltip :title="issueTooltip">
             <Button
               class="primary-action"
               size="small"
@@ -252,16 +256,7 @@ function formatTime(value: Date): string {
           </Tooltip>
         </template>
 
-        <Tooltip
-          v-else
-          :title="
-            hasError
-              ? $t('pages.workflow.mimic.designerHeader.issueTooltip', {
-                  count: errorCount,
-                })
-              : undefined
-          "
-        >
+        <Tooltip v-else :title="issueTooltip">
           <Button
             class="primary-action"
             type="primary"

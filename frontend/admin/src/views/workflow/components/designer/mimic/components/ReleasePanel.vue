@@ -102,8 +102,17 @@ const errors = computed(() =>
 const warnings = computed(() =>
   allIssues.value.filter((issue) => issue.level === 'warning'),
 );
+/** 发布阻断级 warning：预检通过也必须拦住确认发布，避免提交后才被后端门禁拒绝 */
+const blockingWarnings = computed(() =>
+  allIssues.value.filter(
+    (issue) => issue.level === 'warning' && issue.blocking === true,
+  ),
+);
 const isValidated = computed(
-  () => validatedKey.value === payloadKey.value && errors.value.length === 0,
+  () =>
+    validatedKey.value === payloadKey.value &&
+    errors.value.length === 0 &&
+    blockingWarnings.value.length === 0,
 );
 const canPublishNow = computed(
   () =>
@@ -147,6 +156,7 @@ function toFlowIssue(issue: DesignerValidationIssue): FlowIssue {
     stepId: issue.stepId ?? undefined,
     branchId: issue.branchId ?? undefined,
     field: issue.field ?? undefined,
+    blocking: issue.blocking === true,
   };
 }
 
@@ -158,7 +168,11 @@ async function validate() {
   try {
     const result = await validateDesignerDefinition(props.payload);
     serverIssues.value = result.issues.map(toFlowIssue);
-    if (result.valid && errors.value.length === 0) {
+    if (
+      result.valid &&
+      errors.value.length === 0 &&
+      blockingWarnings.value.length === 0
+    ) {
       validatedKey.value = payloadKey.value;
       lastValidatedKey.value = payloadKey.value;
     }
@@ -285,6 +299,16 @@ defineExpose({ autoValidate });
       :message="
         $t('pages.workflow.mimic.releasePanel.blocked', {
           count: errors.length,
+        })
+      "
+    />
+    <Alert
+      v-else-if="blockingWarnings.length > 0"
+      type="warning"
+      show-icon
+      :message="
+        $t('pages.workflow.mimic.releasePanel.blockingWarnings', {
+          count: blockingWarnings.length,
         })
       "
     />

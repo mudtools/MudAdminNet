@@ -90,10 +90,25 @@ export function useFlowDerived(deps: FlowDerivedDeps) {
   const warningIssues = computed(() =>
     issues.value.filter((issue) => issue.level === 'warning'),
   );
-  /** 唯一允许触发保存软拦截 + 引导卡的级别（当前仅「缺描述符」） */
+  /**
+   * 所有发布阻断级 warning（如缺默认分支）：用于发布前拦截与发布页提示，
+   * 保存草稿不受影响——阻断只针对「发布」这个不可逆动作。
+   */
+  const blockingWarnings = computed(() =>
+    issues.value.filter(
+      (issue) => issue.level === 'warning' && issue.blocking === true,
+    ),
+  );
+  /**
+   * 触发保存软拦截 + 三动作引导卡的级别：仅「缺业务描述符」需要给出路，
+   * 其余阻断 warning（缺默认分支等）保存时可先存草稿，改由发布门禁拦截。
+   */
   const blockingWarning = computed<FlowIssue | undefined>(() =>
     issues.value.find(
-      (issue) => issue.level === 'warning' && issue.blocking === true,
+      (issue) =>
+        issue.level === 'warning' &&
+        issue.blocking === true &&
+        issue.anchor === 'form',
     ),
   );
   /** 顶部全局 error 横幅：校验错误优先，其次字段目录装载失败（唯一化） */
@@ -160,6 +175,7 @@ export function useFlowDerived(deps: FlowDerivedDeps) {
 
   return {
     blockingWarning,
+    blockingWarnings,
     currentId,
     errorBannerText,
     errorsByStep,

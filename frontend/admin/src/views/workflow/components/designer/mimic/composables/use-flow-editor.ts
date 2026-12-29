@@ -58,6 +58,11 @@ export interface FlowEditorContext {
   openPanel?: () => void;
   /** 关闭属性面板 */
   closePanel?: () => void;
+  /**
+   * 选中后按断点决定是否弹属性面板：窄屏自动打开抽屉，桌面端属性面板常驻右侧不处理。
+   * 画布卡片只负责选择时调用它，避免卡片内各自重复判断断点。
+   */
+  openPanelOnSelect?: () => void;
 }
 
 export const FLOW_EDITOR_KEY: InjectionKey<FlowEditorContext> =

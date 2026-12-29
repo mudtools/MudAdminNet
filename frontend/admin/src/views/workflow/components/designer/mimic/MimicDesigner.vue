@@ -201,8 +201,10 @@ const d = reactive(designer);
             </div>
           </div>
 
+          <!-- 表单页签保持挂载（v-show）：业务描述符按页签内编辑态持有，
+               切走再回来不应丢未提交内容。 -->
           <div
-            v-if="d.activeTab === 'form'"
+            v-show="d.activeTab === 'form'"
             class="min-h-0 flex-1 overflow-y-auto"
           >
             <FormDesignTab

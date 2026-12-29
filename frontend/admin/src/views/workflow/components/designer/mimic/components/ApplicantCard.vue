@@ -18,6 +18,7 @@ const summary = computed(() =>
 
 function handleSelect() {
   editor.select({ type: 'applicant' });
+  editor.openPanelOnSelect?.();
 }
 </script>
 
