@@ -20,7 +20,7 @@ import {
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
 import { $t } from '@/locales';
-import { addFullName, getPopupContainer } from '@/utils';
+import { addFullName, getBodyPopupContainer } from '@/utils';
 import { findDictOption, getDictOptions } from '@/utils/dict';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { DictEnum, FORM_LABEL_COL } from '@mud/foundation';
@@ -231,7 +231,7 @@ async function handleClosed() {
           v-model:value="formData.category"
           class="w-full"
           :field-names="{ label: 'label', value: 'id' }"
-          :get-popup-container="getPopupContainer"
+          :get-popup-container="getBodyPopupContainer"
           :list-height="300"
           show-search
           :tree-data="categoryTreeData"

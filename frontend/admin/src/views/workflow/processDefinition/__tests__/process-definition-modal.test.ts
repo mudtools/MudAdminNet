@@ -82,7 +82,7 @@ vi.mock('@/locales', () => ({
 }));
 vi.mock('@/utils', () => ({
   addFullName: vi.fn(),
-  getPopupContainer: () => document.body,
+  getBodyPopupContainer: () => document.body,
 }));
 vi.mock('@mud/foundation', () => ({
   DictEnum: { WF_FORM_PUBLISH_STATUS: 'wf_form_publish_status' },
