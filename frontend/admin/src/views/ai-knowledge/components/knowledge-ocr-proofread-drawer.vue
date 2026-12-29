@@ -28,6 +28,7 @@ import {
   DeleteOutlined,
   DragOutlined,
   ExpandOutlined,
+  MergeCellsOutlined,
   ReloadOutlined,
   RollbackOutlined,
   SaveOutlined,
@@ -536,14 +537,19 @@ onBeforeUnmount(() => {
     @close="handleClose"
   >
     <div class="flex h-full min-h-0 flex-col gap-2">
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <Tag v-if="statusTag" :color="statusTag.color">
+      <div class="proofread-topbar flex shrink-0 flex-wrap items-center gap-2">
+        <Tag
+          v-if="statusTag"
+          :color="statusTag.color"
+          class="proofread-status-tag"
+        >
           {{ t(statusTag.key) }}
         </Tag>
-        <span class="text-xs text-slate-500">
+        <span class="proofread-version-chip">
           {{ t('pages.ai.knowledge.proofread.version', { version }) }}
         </span>
         <Segmented
+          class="proofread-zoom-segmented"
           :model-value="fitWidth ? 'fit' : String(zoom)"
           :options="[
             { label: '50%', value: '0.5' },
@@ -558,30 +564,43 @@ onBeforeUnmount(() => {
             }
           "
         />
+        <div class="proofread-tool-group">
+          <Button
+            size="small"
+            class="proofread-tool-btn"
+            :class="{ 'is-active': fitWidth }"
+            :type="fitWidth ? 'primary' : 'default'"
+            @click="fitWidth = !fitWidth"
+          >
+            <template #icon><ExpandOutlined /></template>
+            {{ t('pages.ai.knowledge.proofread.fitWidth') }}
+          </Button>
+          <Button
+            size="small"
+            class="proofread-tool-btn"
+            :class="{ 'is-active': drawMode }"
+            :type="drawMode ? 'primary' : 'default'"
+            @click="drawMode = !drawMode"
+          >
+            <template #icon><DragOutlined /></template>
+            {{ t('pages.ai.knowledge.proofread.drawBox') }}
+          </Button>
+          <Button
+            size="small"
+            class="proofread-merge-btn"
+            :disabled="loading || currentItems.length < 2"
+            @click="autoMergePage"
+          >
+            <template #icon><MergeCellsOutlined /></template>
+            {{ t('pages.ai.knowledge.proofread.autoMerge') }}
+          </Button>
+        </div>
         <Button
+          v-if="canUndoMerge"
           size="small"
-          :type="fitWidth ? 'primary' : 'default'"
-          @click="fitWidth = !fitWidth"
+          class="proofread-undo-btn"
+          @click="undoAutoMerge"
         >
-          <template #icon><ExpandOutlined /></template>
-          {{ t('pages.ai.knowledge.proofread.fitWidth') }}
-        </Button>
-        <Button
-          size="small"
-          :type="drawMode ? 'primary' : 'default'"
-          @click="drawMode = !drawMode"
-        >
-          <template #icon><DragOutlined /></template>
-          {{ t('pages.ai.knowledge.proofread.drawBox') }}
-        </Button>
-        <Button
-          size="small"
-          :disabled="loading || currentItems.length < 2"
-          @click="autoMergePage"
-        >
-          {{ t('pages.ai.knowledge.proofread.autoMerge') }}
-        </Button>
-        <Button v-if="canUndoMerge" size="small" @click="undoAutoMerge">
           <template #icon><UndoOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.undoAutoMerge') }}
         </Button>
@@ -613,7 +632,7 @@ onBeforeUnmount(() => {
         <div class="flex h-full min-h-0 gap-3">
           <div
             ref="paneRef"
-            class="min-w-0 flex-1 overflow-auto rounded border border-slate-200"
+            class="proofread-pane min-w-0 flex-1 overflow-auto"
           >
             <ProofreadPageCanvas
               :draw-mode="drawMode"
@@ -639,7 +658,7 @@ onBeforeUnmount(() => {
             />
           </div>
           <div
-            class="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-slate-200"
+            class="proofread-list-pane flex min-h-0 flex-1 flex-col overflow-hidden"
           >
             <ProofreadLineList
               :items="currentItems"
@@ -670,6 +689,8 @@ onBeforeUnmount(() => {
               <template #headerActions>
                 <Button
                   size="small"
+                  class="proofread-review-btn"
+                  :class="{ 'is-reviewed': pageReviewed }"
                   :type="pageReviewed ? 'primary' : 'default'"
                   :disabled="loading"
                   @click="toggleReviewed(!pageReviewed)"
@@ -691,9 +712,12 @@ onBeforeUnmount(() => {
       </Spin>
 
       <div
-        class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2"
+        class="proofread-footer flex shrink-0 flex-wrap items-center justify-between gap-2"
       >
-        <div class="text-xs text-slate-500">
+        <div
+          class="proofread-save-state"
+          :class="saveError ? 'is-error' : lastSavedAt ? 'is-saved' : ''"
+        >
           <span v-if="saveError" class="text-red-500">{{ saveError }}</span>
           <span v-else-if="lastSavedAt">
             {{
@@ -712,26 +736,41 @@ onBeforeUnmount(() => {
             })
           }}
         </div>
-        <div class="flex flex-wrap gap-2">
-          <Button size="small" @click="restoreMachine">
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            size="small"
+            class="proofread-footer-btn"
+            @click="restoreMachine"
+          >
             <template #icon><RollbackOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.restoreMachine') }}
           </Button>
-          <Button size="small" @click="resetPage">
+          <Button size="small" class="proofread-footer-btn" @click="resetPage">
             <template #icon><ReloadOutlined /></template>
             {{ t('pages.common.reset') }}
           </Button>
-          <Button size="small" danger @click="discardDraft">
+          <Button
+            size="small"
+            danger
+            class="proofread-footer-btn is-danger"
+            @click="discardDraft"
+          >
             <template #icon><DeleteOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.discardDraft') }}
           </Button>
-          <Button size="small" :loading="sync.saving.value" @click="saveDraft">
+          <Button
+            size="small"
+            class="proofread-footer-btn is-save"
+            :loading="sync.saving.value"
+            @click="saveDraft"
+          >
             <template #icon><SaveOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.saveDraft') }}
           </Button>
           <Button
             size="small"
             type="primary"
+            class="proofread-footer-btn is-publish"
             :disabled="workspace?.hasActiveProofread || publishing"
             :loading="publishing"
             @click="publish"
@@ -755,3 +794,278 @@ onBeforeUnmount(() => {
     </Modal>
   </Drawer>
 </template>
+
+<style scoped>
+.proofread-tool-group {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 4%);
+}
+
+.proofread-tool-btn.ant-btn,
+.proofread-merge-btn.ant-btn,
+.proofread-undo-btn.ant-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 7px;
+  box-shadow: none;
+  transition: all 0.18s ease;
+}
+
+.proofread-tool-btn.ant-btn {
+  color: #475569;
+  background: transparent;
+  border-color: transparent;
+}
+
+.proofread-tool-btn.ant-btn:hover {
+  color: #2563eb;
+  background: #fff;
+  border-color: transparent;
+  box-shadow: 0 1px 4px rgb(37 99 235 / 15%);
+}
+
+.proofread-tool-btn.is-active.ant-btn,
+.proofread-tool-btn.is-active.ant-btn:hover {
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgb(59 130 246 / 35%);
+}
+
+.proofread-merge-btn.ant-btn {
+  color: #4f46e5;
+  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
+  border-color: #c7d2fe;
+}
+
+.proofread-merge-btn.ant-btn:hover:not(:disabled) {
+  color: #4338ca;
+  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 100%);
+  border-color: #818cf8;
+  box-shadow: 0 2px 8px rgb(99 102 241 / 22%);
+}
+
+.proofread-merge-btn.ant-btn:disabled {
+  color: #94a3b8;
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.proofread-undo-btn.ant-btn {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.proofread-undo-btn.ant-btn:hover:not(:disabled) {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fcd34d;
+  box-shadow: 0 2px 8px rgb(245 158 11 / 25%);
+}
+
+.proofread-footer-btn.ant-btn {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: all 0.18s ease;
+}
+
+.proofread-footer-btn.ant-btn:not(.is-save, .is-publish, .is-danger):hover:not(
+    :disabled
+  ) {
+  color: #1e293b;
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 10%);
+  transform: translateY(-1px);
+}
+
+.proofread-footer-btn.is-danger.ant-btn {
+  color: #dc2626;
+  background: #fff5f5;
+  border-color: #fecaca;
+}
+
+.proofread-footer-btn.is-danger.ant-btn:hover:not(:disabled) {
+  color: #b91c1c;
+  background: #fee2e2;
+  border-color: #fca5a5;
+  box-shadow: 0 2px 8px rgb(239 68 68 / 22%);
+  transform: translateY(-1px);
+}
+
+.proofread-footer-btn.is-save.ant-btn {
+  color: #1d4ed8;
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #bfdbfe;
+}
+
+.proofread-footer-btn.is-save.ant-btn:hover:not(:disabled) {
+  color: #1e40af;
+  background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
+  border-color: #93c5fd;
+  box-shadow: 0 2px 8px rgb(37 99 235 / 22%);
+  transform: translateY(-1px);
+}
+
+.proofread-footer-btn.is-publish.ant-btn {
+  color: #fff;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #7c3aed 100%);
+  border-color: transparent;
+  box-shadow:
+    0 6px 16px -6px rgb(37 99 235 / 60%),
+    inset 0 1px 0 rgb(255 255 255 / 25%);
+}
+
+.proofread-footer-btn.is-publish.ant-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 55%, #8b5cf6 100%);
+  border-color: transparent;
+  box-shadow:
+    0 10px 20px -6px rgb(37 99 235 / 65%),
+    inset 0 1px 0 rgb(255 255 255 / 30%);
+  transform: translateY(-1px);
+}
+
+.proofread-footer-btn.is-publish.ant-btn:disabled {
+  box-shadow: none;
+  opacity: 0.55;
+  transform: none;
+}
+
+.proofread-topbar {
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+}
+
+.proofread-status-tag {
+  margin-inline-end: 0;
+  border-radius: 999px;
+}
+
+.proofread-version-chip {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+}
+
+.proofread-zoom-segmented.ant-segmented {
+  padding: 2px;
+  background: #eef2f7;
+  border-radius: 8px;
+}
+
+.proofread-zoom-segmented :deep(.ant-segmented-item) {
+  color: #64748b;
+  border-radius: 6px;
+}
+
+.proofread-zoom-segmented :deep(.ant-segmented-item-selected) {
+  color: #2563eb;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 12%);
+}
+
+.proofread-pane {
+  background:
+    radial-gradient(circle at 1px 1px, #e2e8f0 1px, transparent 0) 0 0 / 16px
+      16px,
+    #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 3px rgb(15 23 42 / 4%);
+}
+
+.proofread-list-pane {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+}
+
+.proofread-review-btn.ant-btn {
+  height: 28px;
+  padding: 0 12px;
+  font-weight: 500;
+  border-radius: 7px;
+  transition: all 0.18s ease;
+}
+
+.proofread-review-btn.ant-btn:not(.is-reviewed) {
+  color: #16a34a;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.proofread-review-btn.ant-btn:not(.is-reviewed):hover:not(:disabled) {
+  color: #15803d;
+  background: #dcfce7;
+  border-color: #86efac;
+  box-shadow: 0 2px 8px rgb(22 163 74 / 20%);
+}
+
+.proofread-review-btn.is-reviewed.ant-btn {
+  color: #fff;
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  border-color: transparent;
+  box-shadow: 0 3px 10px -2px rgb(22 163 74 / 45%);
+}
+
+.proofread-save-state {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+}
+
+.proofread-save-state::before {
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: #cbd5e1;
+  border-radius: 50%;
+}
+
+.proofread-save-state.is-saved::before {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgb(34 197 94 / 15%);
+}
+
+.proofread-save-state.is-error {
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.proofread-save-state.is-error::before {
+  background: #ef4444;
+}
+
+.proofread-footer {
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+</style>
