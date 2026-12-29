@@ -11,7 +11,16 @@ import { aiKnowledgeWorkspace } from '@/api/ai/knowledge';
 import { Page, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTabs } from '@/hooks';
-import { ArrowLeftOutlined } from '@antdv-next/icons';
+import {
+  ApartmentOutlined,
+  ArrowLeftOutlined,
+  BookOutlined,
+  ExperimentOutlined,
+  FileTextOutlined,
+  PartitionOutlined,
+  RobotOutlined,
+  SafetyCertificateOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -263,6 +272,7 @@ onBeforeUnmount(() => {
             class="bg-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-4 py-2.5"
           >
             <div class="flex min-w-0 items-center gap-2">
+              <BookOutlined class="text-muted-foreground shrink-0 text-base" />
               <span class="truncate text-base font-semibold">
                 {{ knowledge.name }}
               </span>
@@ -377,6 +387,7 @@ onBeforeUnmount(() => {
                 key="documents"
                 :tab="$t('pages.ai.knowledge.tabDocuments')"
               >
+                <template #icon><FileTextOutlined /></template>
                 <DocumentsPanel
                   :knowledge="knowledge"
                   :knowledge-id="knowledgeId"
@@ -385,6 +396,7 @@ onBeforeUnmount(() => {
                 />
               </TabPane>
               <TabPane key="compile" :tab="$t('pages.ai.knowledge.tabCompile')">
+                <template #icon><ApartmentOutlined /></template>
                 <CompilePanel
                   :knowledge-id="knowledgeId"
                   :refresh-token="refreshing"
@@ -395,6 +407,7 @@ onBeforeUnmount(() => {
                 key="pipeline"
                 :tab="$t('pages.ai.knowledge.tabPipeline')"
               >
+                <template #icon><PartitionOutlined /></template>
                 <PipelinePanel
                   :knowledge="knowledge"
                   :refresh-token="refreshing"
@@ -405,12 +418,14 @@ onBeforeUnmount(() => {
                 key="references"
                 :tab="$t('pages.ai.knowledge.tabReferences')"
               >
+                <template #icon><RobotOutlined /></template>
                 <ReferencesPanel
                   :can-query="knowledge.canQuery"
                   :knowledge-id="knowledgeId"
                 />
               </TabPane>
               <TabPane key="verify" :tab="$t('pages.ai.knowledge.tabVerify')">
+                <template #icon><ExperimentOutlined /></template>
                 <VerifyPanel
                   :can-chat="canChat"
                   :can-preview="canPreview"
@@ -426,6 +441,7 @@ onBeforeUnmount(() => {
                 />
               </TabPane>
               <TabPane key="grants" :tab="$t('pages.ai.knowledge.tabGrants')">
+                <template #icon><SafetyCertificateOutlined /></template>
                 <GrantsPanel
                   ref="grantsPanelRef"
                   :can-manage="knowledge.canManage"
