@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace MudAdmin.Documents.Extraction;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// PDF 文字层乱码检测（纯算法无模型依赖）。两类乱码：
