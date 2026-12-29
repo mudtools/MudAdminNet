@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
 /// 评测执行端口的进程内兜底：模块只依赖契约，真实实现由 <c>MudAdmin.AI</c> 装配并覆盖本注册。

@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Replay;
 
 /// <summary>
 /// 回放状态重建：纯函数式地把执行事件折叠为冻结画布。

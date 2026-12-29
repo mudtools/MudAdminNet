@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiOrchestration.Runtime.Replay;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime;
 
@@ -77,7 +78,7 @@ internal static class AiEventRecordingPorts
                 break;
             }
 
-            builder.Append(rune.ToString());
+            builder.Append(rune.ToString().AsSpan());
             bytes += rune.Utf8SequenceLength;
         }
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Components;
+using MudAdmin.Modules.AiOrchestration.Compile.Rules;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.SharedKernel.Options;
 

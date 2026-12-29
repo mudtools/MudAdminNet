@@ -356,15 +356,15 @@ public sealed class OperLogPipelineController : ControllerBase, IOperLogFailureA
 
     [HttpPost("direct-fail")]
     [OperLog("管道测试", BusinessType.Insert, Action = "直返失败")]
-    public IActionResult DirectFail() => new ObjectResult(R.Fail("调度任务缺少必填参数")) { StatusCode = 200 };
+    public IActionResult DirectFail() => StatusCode(200, R.Fail("调度任务缺少必填参数"));
 
     [HttpPost("direct-fail-no-body")]
     [OperLog("管道测试", BusinessType.Insert, Action = "不保存响应失败", IsSaveResponseData = false)]
-    public IActionResult DirectFailNoBody() => new ObjectResult(R.Fail("状态已变更，请刷新后重试")) { StatusCode = 200 };
+    public IActionResult DirectFailNoBody() => StatusCode(200, R.Fail("状态已变更，请刷新后重试"));
 
     [HttpPost("warn")]
     [OperLog("管道测试", BusinessType.Insert, Action = "警告")]
-    public IActionResult Warn() => new ObjectResult(R.Warn<object?>("数据已过期，请刷新后重试")) { StatusCode = 200 };
+    public IActionResult Warn() => StatusCode(200, R.Warn<object?>("数据已过期，请刷新后重试"));
 
     [HttpPost("validation-fail")]
     [OperLog("管道测试", BusinessType.Insert, Action = "校验失败")]

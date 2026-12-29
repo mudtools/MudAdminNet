@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// inputMap 规则：全节点校验别名格式/保留根冲突与非直接上游引用（含单入边与非消费型节点）。

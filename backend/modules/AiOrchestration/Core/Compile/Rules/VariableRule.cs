@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>变量声明规则：变量名非空、类型合法、初始值类型与声明一致；产出 <see cref="CompileContext.Variables"/>。</summary>
 internal sealed class VariableRule : IAiCompileRule

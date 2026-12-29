@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// 作用域规则：parentId 合法性、宏嵌套禁止、跨作用域边禁止、子图结构（唯一入口/出口/入口可达）与 Loop 终止条件。

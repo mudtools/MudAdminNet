@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// 节点身份与参数规则：nodeId 合法性与唯一性、组件描述符存在性、沙箱总闸、paramSchema 校验；

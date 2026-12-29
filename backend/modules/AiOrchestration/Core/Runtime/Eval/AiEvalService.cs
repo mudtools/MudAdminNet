@@ -4,9 +4,8 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
-using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
 /// 回归评测服务：由生产轨迹转换评测集，多策略批量执行并用 LLM-as-judge 打分汇总为回归报告。

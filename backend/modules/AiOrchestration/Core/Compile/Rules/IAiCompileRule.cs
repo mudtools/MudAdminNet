@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// DSL 静态校验规则：按领域拆分（节点/边/变量/作用域/拓扑/分支/输入绑定/模板/重试），

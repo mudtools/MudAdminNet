@@ -3,7 +3,7 @@ using System.Text.Json;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// 模板引用规则：节点 params 内全部字符串的 <c>{{ ... }}</c> 占位闭合性、表达式语法与引用根校验。

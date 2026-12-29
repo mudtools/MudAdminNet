@@ -34,7 +34,7 @@ public sealed partial class KnowledgeGraphMergeJudge(
         new(compileCaches, ragOptions, timeProvider, loggerFactory.CreateLogger<KnowledgeGraphMergeJudge>());
 
     public async Task<AiKnowledgeGraphMergeJudgeResult> JudgeAsync(
-        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, CancellationToken ct = default, long userId = 0)
+        IReadOnlyList<AiKnowledgeGraphMergePairInput> pairs, long userId = 0, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(pairs);
         if (pairs.Count == 0)

@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Replay;
 
 /// <summary>
 /// 带可回放脱敏载荷的模型事件参数：Source 为 model / agent（区分模型直调与智能体调用），
