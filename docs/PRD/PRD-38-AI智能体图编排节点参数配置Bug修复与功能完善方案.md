@@ -277,7 +277,7 @@
 - `visibleWhen` 首期只服务 `toolMode → toolNames` 一处，但由 Schema 声明而非前端写死字段名；条件不满足时仅隐藏表单项，**不清空已存值**（避免用户来回切换丢失勾选）。
 - `widget` 闭集（前端 TS 联合类型 + 后端单测双向锚定）：`select`、`radio-group`、`model-select`、`tool-select`、`sub-agent-select`、`mcp-select`、`knowledge-select`、`variable-textarea`、`code-textarea`、`input-map-editor`、`json-schema-editor`、`json-text`、`form-field-select`、`assignments-editor`、`retry-policy`。后端在 `AiNodeComponentRegistry` 测试中遍历全部 16 类描述符断言每个 `x-ui.widget` 都在上述闭集内、`group` 合法、`visibleWhen.param` 指向同节点已声明字段且 `in` 值属于目标 `enum`。
 
-**后端集中常量**：为避免字符串散落拼错，在 `Core/Components` 新增内部静态常量类 `AiNodeUiWidgets`（PascalCase 常量名，字符串值为上述 kebab-case）与 `AiNodeToolModes`（`Whitelist = "whitelist"`、`All = "all"`）；JSON Schema 字符串拼装处可用 C# 插值或占位符替换写入常量值（保证 raw string 可读性，或在测试中断言 schema 中的值与常量一致）。`AiNodeToolModes` 放 `Api.Contracts.Ai`（因为 `AiWorkflowCompiler`、`OrchestrationPublishRule`（Application）与运行 Handler 都需要读 `toolMode` 判定口径，共享枚举值常量应放在可共同引用的契约层）。
+**后端集中常量**：为避免字符串散落拼错，在 `Core/Components` 新增内部静态常量类 `AiNodeUiWidgets`（PascalCase 常量名，字符串值为上述 kebab-case）与 `AiNodeToolModes`（`Whitelist = "whitelist"`、`All = "all"`）；JSON Schema 字符串拼装处可用 C# 插值或占位符替换写入常量值（保证 raw string 可读性，或在测试中断言 schema 中的值与常量一致）。`AiNodeToolModes` 放 `Api.Contracts.AI`（因为 `AiWorkflowCompiler`、`OrchestrationPublishRule`（Application）与运行 Handler 都需要读 `toolMode` 判定口径，共享枚举值常量应放在可共同引用的契约层）。
 
 ### 4.2 `AiNodeParamSchema` 校验器补齐（修 B-05、B-04、B-14）
 
@@ -340,7 +340,7 @@
 删除原混淆语义的 `BuildAsync`，拆成两个内部入口（`AiNodeToolsetBuilder` 本身 `internal sealed class`，无需改可见性），共用私有 `BuildCoreAsync` 完成 `AiTurnToolScope` 构造、`AiTurnAttemptScope` 组装、`middlewarePipeline.BuildToolInvoker` 与 `AiMiddlewareAIFunction` 包装：
 
 1. **构造函数追加依赖**（全部 Scoped，与现有 `AddScoped<AiNodeToolsetBuilder>()` 兼容）：
-   `IAiAgentRuntimeReader agentRuntimeReader`、`ICurrentClientDomain clientDomain`、`AiTurnEngine subAgentInvoker`（具体类，同程序集 `MudAdmin.AI.Chat.Turns.AiTurnEngine`，Scoped 注册，实现 `IAiSubAgentInvoker`；不注入未注册 DI 的 `IAiSubAgentInvoker` 接口）。同时 `using MudAdmin.Api.Contracts.Context;`、`MudAdmin.Api.Contracts.Ai;`、`MudAdmin.AI.Tools;`（注意现有 `AiNodeToolsetBuilder.cs` 顶部 `using` 现状，避免类型别名——禁用 `using X = Y` 别名门禁，同名类型用限定名）。
+   `IAiAgentRuntimeReader agentRuntimeReader`、`ICurrentClientDomain clientDomain`、`AiTurnEngine subAgentInvoker`（具体类，同程序集 `MudAdmin.AI.Chat.Turns.AiTurnEngine`，Scoped 注册，实现 `IAiSubAgentInvoker`；不注入未注册 DI 的 `IAiSubAgentInvoker` 接口）。同时 `using MudAdmin.Api.Contracts.Context;`、`MudAdmin.Api.Contracts.AI;`、`MudAdmin.AI.Tools;`（注意现有 `AiNodeToolsetBuilder.cs` 顶部 `using` 现状，避免类型别名——禁用 `using X = Y` 别名门禁，同名类型用限定名）。
 
 2. **`BuildForAgentAsync(AiNodeCallContext call, AiNodeAgentToolsetSpec spec, CancellationToken ct)`**
    - `internal sealed record AiNodeAgentToolsetSpec(string ToolMode, IReadOnlyList<string>? ToolNames, IReadOnlyList<long>? McpServerIds, IReadOnlyList<long>? SubAgentIds, bool AllowWriteTools)`（放 `AiNodeToolset.cs` 内）。
@@ -384,7 +384,7 @@
 
 #### 4.6.1 修正误判
 
-1. **构造函数端口追加（全部可选默认 `null` + `AiCapabilityResolver.SingleOrNone(port ?? [], "描述")`）**：保留原 3 个位置参数不动，末尾追加 `IEnumerable<IAiToolCatalog>? toolCatalogs = null`、`IEnumerable<IAiAgentRuntimeReader>? agentRuntimeReaders = null`、`IEnumerable<IAiMcpServerDirectory>? mcpServerDirectories = null`、`IEnumerable<IAiKnowledgeCatalog>? knowledgeCatalogs = null`（端口类型分别在 `Application.Ai.Ports` 与 `Api.Contracts.Ai`，Application 引用合规；既有测试 3 参 `new` 不炸，DI 下全部正常解析）。仅当 `_toolCatalog is not null` 时才在需要时调一次 `tools = await _toolCatalog.ListAsync(ct)`。
+1. **构造函数端口追加（全部可选默认 `null` + `AiCapabilityResolver.SingleOrNone(port ?? [], "描述")`）**：保留原 3 个位置参数不动，末尾追加 `IEnumerable<IAiToolCatalog>? toolCatalogs = null`、`IEnumerable<IAiAgentRuntimeReader>? agentRuntimeReaders = null`、`IEnumerable<IAiMcpServerDirectory>? mcpServerDirectories = null`、`IEnumerable<IAiKnowledgeCatalog>? knowledgeCatalogs = null`（端口类型分别在 `Application.AI.Ports` 与 `Api.Contracts.AI`，Application 引用合规；既有测试 3 参 `new` 不炸，DI 下全部正常解析）。仅当 `_toolCatalog is not null` 时才在需要时调一次 `tools = await _toolCatalog.ListAsync(ct)`。
 2. **Tool 节点与 `toolNames` 工具校验（修 B-01）**：
    - 普通工具候选集：`tools` 中按 `ToolKey` 剔除 `mcp:`/`agent:`/`skill:` 前缀后的普通工具，建 `byName`（`StringComparer.Ordinal`，同名取首个）与 `grantedToolKeys`（来自 `_toolGrantProvider?.ListAsync(ct)`，为 null 时授权检查降级跳过但存在性检查仍做）。
    - Tool 节点 `toolName`：找不到普通工具 → `node_tool_unavailable`（`field: "params.toolName"`）；找到且 `RequiresGrant && grantedToolKeys is not null && !grantedToolKeys.Contains(tool.ToolKey)` → `node_tool_not_granted`（文案显示 `DisplayName` 说明未授权给任何角色，`field: "params.toolName"`）。

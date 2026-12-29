@@ -108,7 +108,7 @@ flowchart LR
 | 向量同步 | `VectorSync/*`、`Persistence/VectorStores/*` | 保持；重试策略改为消费配置 |
 | 召回 | `Retrieval/Stages/*`、`AiKnowledgeRecallOrchestrator` | 分层候选池、KNN 两段融合、trace 扩展 |
 | 引用 | `AiCitationBinder`、`RetrievalCitationAssembler` | 句级自动归因（补充校验） |
-| 问答 | `MudAdmin.Ai` 的 `AiKnowledgeAugmenter` | 可选 Agentic 循环 + claim filter + compiled knowledge |
+| 问答 | `MudAdmin.AI` 的 `AiKnowledgeAugmenter` | 可选 Agentic 循环 + claim filter + compiled knowledge |
 | 配置 | `AiOptions.cs`（SharedKernel） | `AiRagOptions` 扩节 + manifest 同步 |
 
 ### 2.3 端口归属（评审新增）
@@ -173,7 +173,7 @@ flowchart LR
 | FR-D.3 | 词项相似度 | 移植 `TokenSimilarity`：查询词项对块内容的重合度，字段权重 content×1、title×2、important_kwd×5、question_tks×6（映射到本项目的 `keywords/questions` 与标题/坐标字段）；用于融合中的 `tsim`，不再另造关键词归一化口径。评审补充：`tsim` 只允许来自该静态件；现有关键词通道 `Rank` 的分数保持独立，不得混用 |
 | FR-D.4 | 保留既有长板 | MMR、LostInTheMiddle、RedundancyFilter、三级空结果降级、查询改写/多查询扩展、trace 全部保留；融合模式仍支持 `WeightedSum`/`Rrf`/`Knn` 显式切换，默认 `WeightedSum` |
 | FR-D.5 | trace 扩展 | trace 增字段：粗排池大小、二段 ID 数、词项权重明细（可 `includeTrace=true` 返回）；召回测试页对应展示 |
-| FR-D.6 | Agentic 检索（默认关） | 库级/智能体级开关 `Ai:Rag:AgenticRetrievalEnabled`（默认 false）。开启后允许最多 N 轮「检索→阅读命中块→追问子查询」循环（N 默认 3，库级可配），每轮候选与耗时计入预算；循环产物进入 `sys_ai_usage` 与 trace。评审补充：Agentic 编排放 `MudAdmin.Ai` 的对话链路（它持有 prompt/模型/用量），知识模块只提供「带预算的多轮检索会话」端口；每轮检索必须复用同一可见性目标集合，禁止跨轮扩大权限面 |
+| FR-D.6 | Agentic 检索（默认关） | 库级/智能体级开关 `Ai:Rag:AgenticRetrievalEnabled`（默认 false）。开启后允许最多 N 轮「检索→阅读命中块→追问子查询」循环（N 默认 3，库级可配），每轮候选与耗时计入预算；循环产物进入 `sys_ai_usage` 与 trace。评审补充：Agentic 编排放 `MudAdmin.AI` 的对话链路（它持有 prompt/模型/用量），知识模块只提供「带预算的多轮检索会话」端口；每轮检索必须复用同一可见性目标集合，禁止跨轮扩大权限面 |
 | FR-D.7 | Graph 召回 | **本期不实施**，设计保留于附录 C，后续评估后再立项 |
 
 **验收**：粗排池扩大后大库 TopK 命中率不下降（评测集回归）；`WeightedSum`/`Rrf`/`Knn` 两种（三种）模式结果可复算；Agentic 开启后 token/耗时增长在预算内且 trace 可见每一轮。
