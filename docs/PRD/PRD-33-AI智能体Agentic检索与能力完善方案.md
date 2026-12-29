@@ -71,7 +71,7 @@
 | 编号 | 原稿位置 | 问题 | 修订 |
 | --- | --- | --- | --- |
 | R-1 | §6.1/§7.3/§10 首条 | 误判 MAF 不循环，预留内层循环 | 明确默认自动循环，删除内层循环备选；P3 留自动化冒烟 |
-| R-2 | 全文 | `MudAdmin.Ai` 大小写、缺 `backend/` 前缀 | 统一为 `backend/framework/MudAdmin.AI/**` |
+| R-2 | 全文 | `MudAdmin.AI` 大小写、缺 `backend/` 前缀 | 统一为 `backend/framework/MudAdmin.AI/**` |
 | R-3 | §7.7 | 新建 `Ai:Retrieval`，违反 G-2 且重复 | 复用 `Ai:Rag:AgenticRetrievalEnabled/AgenticMaxRounds`；深度预算为内部常量 |
 | R-4 | §7.4/§8.2 | high=14 > MaxCallsPerTurn=8 | 档位改 4/6/8，三重取 min |
 | R-5 | FR-2.1/§7.2/§6.1 | 全部复用 `IKnowledgeRetriever` 不成立 | 新增只读端口 `IAiKnowledgeDocumentReader` |

@@ -114,6 +114,13 @@ function displayTitle(node: { displayName?: null | string; name: string }) {
   return node.displayName?.trim() || node.name;
 }
 
+/** 后端描述固定「前缀：细节」格式；副标题常显后，tooltip 只补细节约束 */
+function descriptionDetail(description?: null | string) {
+  const text = description?.trim() ?? '';
+  const index = text.indexOf('：');
+  return index > 0 ? text.slice(index + 1) : text;
+}
+
 function locateNode(nodeId: string) {
   props.editor.selectNode(nodeId);
   emit('focusNode', nodeId);
@@ -232,28 +239,52 @@ function locateNode(nodeId: string) {
               v-show="!isCategoryCollapsed(group.category)"
               class="space-y-1.5"
             >
-              <div
+              <Tooltip
                 v-for="item in group.items"
                 :key="item.type"
-                draggable="true"
-                class="group hover:border-primary/50 bg-card hover:bg-primary/5 flex cursor-grab items-center gap-2 rounded-md border px-2 py-1.5 transition-colors active:cursor-grabbing"
-                :title="item.description"
-                @dragstart="onDragStart($event, item.type)"
-                @click="editor.addNode(item.type)"
+                placement="right"
+                :mouse-enter-delay="0.3"
               >
-                <span
-                  class="flex size-7 shrink-0 items-center justify-center rounded-md text-sm text-white"
-                  :style="{ backgroundColor: nodeAccentColor(item.type) }"
+                <template #title>
+                  <div class="orch-palette-tip">
+                    <div class="orch-palette-tip-name">
+                      {{ item.displayName }}
+                    </div>
+                    <div
+                      v-if="descriptionDetail(item.description)"
+                      class="orch-palette-tip-detail"
+                    >
+                      {{ descriptionDetail(item.description) }}
+                    </div>
+                  </div>
+                </template>
+                <div
+                  draggable="true"
+                  class="group hover:border-primary/50 bg-card hover:bg-primary/5 flex cursor-grab items-center gap-2 rounded-md border px-2 py-1.5 transition-colors active:cursor-grabbing"
+                  @dragstart="onDragStart($event, item.type)"
+                  @click="editor.addNode(item.type)"
                 >
-                  <component :is="nodeTypeIcon(item.type)" />
-                </span>
-                <span class="min-w-0 flex-1 truncate text-xs font-medium">
-                  {{ item.displayName }}
-                </span>
-                <PlusOutlined
-                  class="text-muted-foreground text-[10px] opacity-0 group-hover:opacity-100"
-                />
-              </div>
+                  <span
+                    class="flex size-7 shrink-0 items-center justify-center rounded-md text-sm text-white"
+                    :style="{ backgroundColor: nodeAccentColor(item.type) }"
+                  >
+                    <component :is="nodeTypeIcon(item.type)" />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-xs font-medium">
+                      {{ item.displayName }}
+                    </span>
+                    <span
+                      class="text-muted-foreground block truncate text-[10px] leading-4"
+                    >
+                      {{ item.summary }}
+                    </span>
+                  </span>
+                  <PlusOutlined
+                    class="text-muted-foreground text-[10px] opacity-0 group-hover:opacity-100"
+                  />
+                </div>
+              </Tooltip>
             </div>
           </div>
           <div
@@ -309,3 +340,22 @@ function locateNode(nodeId: string) {
     </template>
   </aside>
 </template>
+
+<style scoped>
+.orch-palette-tip {
+  max-width: 260px;
+  white-space: normal;
+}
+
+.orch-palette-tip-name {
+  font-weight: 600;
+}
+
+.orch-palette-tip-detail {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  opacity: 0.78;
+}
+</style>

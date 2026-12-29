@@ -77,6 +77,8 @@ export interface AiNodeComponentDescriptor {
   type: string;
   displayName: string;
   category: string;
+  /** 不超过 8 字的常显语义副标题，调色板组件名下方灰显 */
+  summary: string;
   description: string;
   /** JSON Schema（后端下发，前端不得持有副本）；属性表单按该结构动态渲染 */
   paramSchema: Record<string, unknown>;

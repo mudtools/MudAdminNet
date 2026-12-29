@@ -8776,6 +8776,7 @@
       "type": "string",
       "displayName": "string",
       "category": "string",
+      "summary": "string",
       "description": "string",
       "paramSchema": "$ref:JsonElement",
       "requiredCapabilities": "array<string>",
