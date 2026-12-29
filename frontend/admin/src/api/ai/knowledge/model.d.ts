@@ -6,11 +6,15 @@ import type { AiChatId } from '@mud/contracts/ai';
  */
 export type {
   AiKnowledgeCompileArtifactCounts,
+  AiKnowledgeCompileArtifactsVo,
   AiKnowledgeCompileEnqueueResult,
   AiKnowledgeCompileHealthVo,
+  AiKnowledgeCompilePageIndexVo,
   AiKnowledgeCompileSettingsUpdatePayload,
   AiKnowledgeCompileSettingsVo,
   AiKnowledgeCompileStateVo,
+  AiKnowledgeCompileStructureNodeVo,
+  AiKnowledgeCompileWikiVo,
   AiKnowledgeGraphSummaryVo,
   AiKnowledgeLimits,
   AiKnowledgePreviewChannel,

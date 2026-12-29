@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import type {
-  AiKnowledgeCompileHealthVo,
-  AiKnowledgeCompileStateVo,
-} from '@/api/ai/knowledge/model';
+import type { AiKnowledgeCompileStateVo } from '@/api/ai/knowledge/model';
 import type { TableColumnsType } from 'antdv-next';
 
-import { computed, h, ref, watch } from 'vue';
+import { computed, h, ref } from 'vue';
 
 import {
-  aiKnowledgeCompileHealth,
   aiKnowledgeRecompile,
   aiKnowledgeRecompileDocument,
 } from '@/api/ai/knowledge';
@@ -20,13 +16,22 @@ import {
   Alert,
   Button,
   Empty,
+  message,
   Select,
   Spin,
   Tag,
   Tooltip,
 } from 'antdv-next';
 
+import CompileArtifactsDrawer from './compile-artifacts-drawer.vue';
 import CompileGraphPanel from './compile-graph-panel.vue';
+import { useCompileHealth } from './composables/use-compile-health';
+import {
+  formatCompileDuration,
+  formatCompileStage,
+  hasCompileArtifacts,
+  resolveCompileStatusMeta,
+} from './utils/compile-presenters';
 
 defineOptions({ name: 'AiKnowledgeCompilePanel' });
 
@@ -38,6 +43,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
+/** 存在编译中文档时的轮询间隔 */
+const POLL_INTERVAL = 5000;
+
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
@@ -47,38 +55,33 @@ const canReprocess = computed(() =>
   hasAccessByCodes(['ai:knowledge:document:reprocess']),
 );
 
-const health = ref<AiKnowledgeCompileHealthVo | null>(null);
-const loading = ref(false);
-const error = ref('');
 const statusFilter = ref('all');
 const busyDocumentId = ref<null | number | string>(null);
 const busyAll = ref(false);
 
-/** 编译状态 → 标签配色与文案键 */
-const STATUS_META: Record<string, { color: string; label: string }> = {
-  pending: {
-    color: 'default',
-    label: 'pages.ai.knowledge.compileStatusPending',
-  },
-  compiling: {
-    color: 'processing',
-    label: 'pages.ai.knowledge.compileStatusCompiling',
-  },
-  ready: { color: 'success', label: 'pages.ai.knowledge.compileStatusReady' },
-  failed: { color: 'error', label: 'pages.ai.knowledge.compileStatusFailed' },
-  skipped: {
-    color: 'warning',
-    label: 'pages.ai.knowledge.compileStatusSkipped',
-  },
-};
+const drawerOpen = ref(false);
+const drawerDocumentId = ref('');
+const drawerFileName = ref('');
 
-function statusMeta(status: string) {
-  return (
-    STATUS_META[status] ?? {
-      color: 'default',
-      label: 'pages.ai.knowledge.compileStatusPending',
-    }
-  );
+const {
+  health,
+  loading,
+  error,
+  compilingCount,
+  lastRefreshedAt,
+  lastRefreshedText,
+  load,
+} = useCompileHealth(
+  () => props.knowledgeId,
+  () => props.refreshToken,
+  t('pages.ai.knowledge.compileLoadFailed'),
+  POLL_INTERVAL,
+);
+
+function openArtifacts(row: AiKnowledgeCompileStateVo) {
+  drawerDocumentId.value = String(row.documentId);
+  drawerFileName.value = row.fileName;
+  drawerOpen.value = true;
 }
 
 const filteredDetails = computed(() => {
@@ -89,35 +92,30 @@ const filteredDetails = computed(() => {
   return details.filter((item) => item.status === statusFilter.value);
 });
 
-async function load(silent = false) {
-  if (!silent) {
-    loading.value = true;
-  }
-  error.value = '';
-  try {
-    health.value = await aiKnowledgeCompileHealth(props.knowledgeId);
-  } catch (caught) {
-    error.value =
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.compileLoadFailed');
-  } finally {
-    loading.value = false;
-  }
-}
-
-watch(
-  () => [props.knowledgeId, props.refreshToken],
-  () => void load(true),
-  { immediate: true },
-);
-
 async function runRecompile(row: AiKnowledgeCompileStateVo) {
   busyDocumentId.value = row.documentId;
   try {
-    await aiKnowledgeRecompileDocument(props.knowledgeId, row.documentId);
+    const result = await aiKnowledgeRecompileDocument(
+      props.knowledgeId,
+      row.documentId,
+    );
+    if (result.accepted) {
+      message.success(
+        result.message || t('pages.ai.knowledge.compileRebuildQueued'),
+      );
+    } else {
+      message.warning(
+        result.message || t('pages.ai.knowledge.compileRebuildSkipped'),
+      );
+    }
     await load(true);
     emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.compileRebuildFailed'),
+    );
   } finally {
     busyDocumentId.value = null;
   }
@@ -126,9 +124,24 @@ async function runRecompile(row: AiKnowledgeCompileStateVo) {
 async function runRecompileAll() {
   busyAll.value = true;
   try {
-    await aiKnowledgeRecompile(props.knowledgeId);
+    const result = await aiKnowledgeRecompile(props.knowledgeId);
+    if (result.accepted) {
+      message.success(
+        result.message || t('pages.ai.knowledge.compileRebuildQueued'),
+      );
+    } else {
+      message.warning(
+        result.message || t('pages.ai.knowledge.compileRebuildSkipped'),
+      );
+    }
     await load(true);
     emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.compileRebuildFailed'),
+    );
   } finally {
     busyAll.value = false;
   }
@@ -164,11 +177,9 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
     width: 190,
   },
   {
-    dataIndex: 'stage',
-    ellipsis: true,
     key: 'stage',
     title: t('pages.ai.knowledge.compileColumnStage'),
-    width: 140,
+    width: 190,
   },
   {
     ellipsis: true,
@@ -178,7 +189,7 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
   {
     key: 'action',
     title: t('pages.ai.knowledge.compileColumnAction'),
-    width: 110,
+    width: 170,
   },
 ]);
 </script>
@@ -284,6 +295,19 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
             })
           }}
         </span>
+        <span v-if="compilingCount > 0" class="text-blue-600">
+          {{
+            $t('pages.ai.knowledge.compileAutoRefreshing', {
+              seconds: POLL_INTERVAL / 1000,
+            })
+          }}
+          ·
+          {{
+            $t('pages.ai.knowledge.compileLastRefreshed', {
+              time: lastRefreshedText,
+            })
+          }}
+        </span>
         <Select v-model:value="statusFilter" class="ml-auto w-32" size="small">
           <a-select-option value="all">
             {{ $t('pages.ai.knowledge.compileFilterAll') }}
@@ -322,8 +346,8 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
       >
         <template #bodyCell="{ column, record, text }">
           <template v-if="column.key === 'status'">
-            <Tag :color="statusMeta(record.status).color">
-              {{ t(statusMeta(record.status).label) }}
+            <Tag :color="resolveCompileStatusMeta(record.status).color">
+              {{ t(resolveCompileStatusMeta(record.status).label) }}
             </Tag>
           </template>
           <template v-else-if="column.key === 'counts'">
@@ -336,7 +360,17 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
             }}
           </template>
           <template v-else-if="column.key === 'stage'">
-            {{ record.stage ?? '-' }}
+            <div>{{ formatCompileStage(record.stage, t) || '-' }}</div>
+            <div
+              v-if="formatCompileDuration(record, lastRefreshedAt)"
+              class="text-muted-foreground text-xs"
+            >
+              {{
+                $t('pages.ai.knowledge.compileDuration', {
+                  value: formatCompileDuration(record, lastRefreshedAt),
+                })
+              }}
+            </div>
           </template>
           <template v-else-if="column.key === 'error'">
             <Tooltip
@@ -348,14 +382,23 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
             <span v-else>-</span>
           </template>
           <template v-else-if="column.key === 'action'">
-            <Button
-              v-if="canRecompileRow(record)"
-              :loading="busyDocumentId === record.documentId"
-              size="small"
-              @click="() => void runRecompile(record)"
-            >
-              {{ $t('pages.ai.knowledge.compileRebuildRow') }}
-            </Button>
+            <div class="flex items-center gap-1">
+              <Button
+                v-if="hasCompileArtifacts(record)"
+                size="small"
+                @click="() => openArtifacts(record)"
+              >
+                {{ $t('pages.ai.knowledge.compileViewArtifacts') }}
+              </Button>
+              <Button
+                v-if="canRecompileRow(record)"
+                :loading="busyDocumentId === record.documentId"
+                size="small"
+                @click="() => void runRecompile(record)"
+              >
+                {{ $t('pages.ai.knowledge.compileRebuildRow') }}
+              </Button>
+            </div>
           </template>
           <template v-else>{{ text }}</template>
         </template>
@@ -365,6 +408,13 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
       </div>
     </div>
   </Spin>
+
+  <CompileArtifactsDrawer
+    v-model:open="drawerOpen"
+    :document-id="drawerDocumentId"
+    :file-name="drawerFileName"
+    :knowledge-id="knowledgeId"
+  />
 </template>
 
 <style scoped>
