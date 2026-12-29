@@ -16,6 +16,9 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
     /// <summary>已安装状态校正的"库是否存在"探活上限：网络不可达时不让启动流程与状态接口长时间挂住。</summary>
     private static readonly TimeSpan DatabaseExistsProbeTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>探活用连接超时：必须短于探活上限，让驱动先失败并给出明确超时，而不是被外层 CTS 中途取消。</summary>
+    private const int DatabaseExistsConnectTimeoutSeconds = 4;
+
     private readonly InstallOptions _options;
     private readonly ILogger _logger;
 
@@ -50,20 +53,57 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
         {
             // 连接维护库（不带目标库）：MySQL 目标库不存在时也能连上并读 information_schema
             using var fsql = BuildProbeSql(
-                InstallConnectionString.BuildDatabaseConnectionString(database, includeDatabase: false),
+                InstallConnectionString.BuildDatabaseConnectionString(
+                    database, includeDatabase: false,
+                    connectTimeoutSeconds: DatabaseExistsConnectTimeoutSeconds),
                 database.Provider);
             var value = await fsql.Ado.ExecuteScalarAsync(sql, cancellationToken: timeout.Token);
             return InstallProbeSql.ToInt32(value) > 0;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (cancellationToken.IsCancellationRequested
+                                   && ContainsException<OperationCanceledException>(ex))
         {
-            throw;
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (Exception ex) when (IsProbeTimeout(ex, timeout, cancellationToken))
+        {
+            // 超时按库仍存在处理，只记一句告警不打印堆栈，避免状态接口轮询时刷屏
+            Log.LogDatabaseExistsTimedOut(_logger, database.Provider, database.Host, database.Port);
+            return true;
         }
         catch (Exception ex)
         {
             Log.LogDatabaseExistsFailed(_logger, ex, database.Provider, database.Host, database.Port);
             return true;
         }
+    }
+
+    private static bool IsProbeTimeout(Exception ex, CancellationTokenSource timeout, CancellationToken caller)
+    {
+        if (caller.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        if (ContainsException<TimeoutException>(ex))
+        {
+            return true;
+        }
+
+        return timeout.IsCancellationRequested && ContainsException<OperationCanceledException>(ex);
+    }
+
+    private static bool ContainsException<TException>(Exception ex) where TException : Exception
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is TException)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -161,5 +201,8 @@ public abstract partial class DatabaseProbeBase : IDatabaseProbe
         [LoggerMessage(Level = LogLevel.Warning, Message = "已安装状态校正探活失败（按库仍存在处理）：{Provider} {Host}:{Port}")]
         public static partial void LogDatabaseExistsFailed(ILogger logger, Exception exception, string provider,
             string host, int port);
+
+        [LoggerMessage(Level = LogLevel.Warning, Message = "已安装状态校正探活超时（按库仍存在处理）：{Provider} {Host}:{Port}")]
+        public static partial void LogDatabaseExistsTimedOut(ILogger logger, string provider, string host, int port);
     }
 }

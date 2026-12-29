@@ -9,14 +9,19 @@ namespace MudAdmin.Install;
 /// </summary>
 public static partial class InstallConnectionString
 {
+    /// <summary>默认连接超时（秒），与常规安装期探测保持一致。</summary>
+    public const int DefaultConnectTimeoutSeconds = 10;
+
     /// <summary>按方言拼出 FreeSql 可识别的连接串；SQLite 的 Database 即文件绝对路径。</summary>
-    public static string BuildDatabaseConnectionString(DbSpec database, bool includeDatabase)
+    public static string BuildDatabaseConnectionString(DbSpec database, bool includeDatabase,
+        int? connectTimeoutSeconds = null)
     {
         if (database.IsSqlite)
         {
             return $"Data Source={database.Database};";
         }
 
+        var connectTimeout = connectTimeoutSeconds ?? DefaultConnectTimeoutSeconds;
         var builder = new StringBuilder();
         switch (database.Provider)
         {
@@ -29,7 +34,8 @@ public static partial class InstallConnectionString
 
                 builder.Append("User ID=").Append(database.UserName).Append(';');
                 builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
-                builder.Append("TrustServerCertificate=True;Encrypt=False;Connection Timeout=10;");
+                builder.Append("TrustServerCertificate=True;Encrypt=False;Connection Timeout=")
+                    .Append(connectTimeout).Append(';');
                 break;
 
             case "postgresql":
@@ -39,7 +45,7 @@ public static partial class InstallConnectionString
                 builder.Append("Database=").Append(includeDatabase ? database.Database : "postgres").Append(';');
                 builder.Append("Username=").Append(database.UserName).Append(';');
                 builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
-                builder.Append("Timeout=10;");
+                builder.Append("Timeout=").Append(connectTimeout).Append(';');
                 break;
 
             case "oracle":
@@ -48,7 +54,7 @@ public static partial class InstallConnectionString
                     .Append('/').Append(database.Database).Append(';');
                 builder.Append("User Id=").Append(database.UserName).Append(';');
                 builder.Append("Password=").Append(QuoteConnectionValue(database.Password)).Append(';');
-                builder.Append("Connection Timeout=10;");
+                builder.Append("Connection Timeout=").Append(connectTimeout).Append(';');
                 break;
 
             default:
@@ -56,7 +62,8 @@ public static partial class InstallConnectionString
                 builder.Append("Port=").Append(database.Port).Append(';');
                 builder.Append("Uid=").Append(database.UserName).Append(';');
                 builder.Append("Pwd=").Append(QuoteConnectionValue(database.Password)).Append(';');
-                builder.Append("SslMode=None;AllowPublicKeyRetrieval=True;Connection Timeout=10;Charset=utf8mb4;");
+                builder.Append("SslMode=None;AllowPublicKeyRetrieval=True;Connection Timeout=")
+                    .Append(connectTimeout).Append(";Charset=utf8mb4;");
                 if (includeDatabase)
                 {
                     builder.Append("Database=").Append(database.Database).Append(';');
