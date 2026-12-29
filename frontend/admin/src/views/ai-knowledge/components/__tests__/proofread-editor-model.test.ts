@@ -212,10 +212,17 @@ describe('proofread-editor-model', () => {
     });
     const state = createPageState([line('a', '正文行'), locked]);
 
-    const moved = reduceProofreadEditor(state, { delta: 1, key: 'b0', type: 'move' });
+    const moved = reduceProofreadEditor(state, {
+      delta: 1,
+      key: 'b0',
+      type: 'move',
+    });
     expect(moved).toBe(state);
 
-    const merged = reduceProofreadEditor(state, { key: 'b0', type: 'mergeNext' });
+    const merged = reduceProofreadEditor(state, {
+      key: 'b0',
+      type: 'mergeNext',
+    });
     expect(merged).toBe(state);
   });
 

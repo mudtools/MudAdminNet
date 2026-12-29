@@ -351,9 +351,7 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
             <Button
               size="small"
               type="link"
-              @click="
-                pipelineDetailApi.setData({ pipeline: record }).open()
-              "
+              @click="pipelineDetailApi.setData({ pipeline: record }).open()"
             >
               {{ $t('pages.ai.knowledge.pipelineDetailAction') }}
             </Button>

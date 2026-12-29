@@ -50,8 +50,8 @@ function pipeline(
     pipelineHash: 'hash-3',
     enabled: true,
     templateSnapshotJson:
-      '{"version":1,"preset":"paper","target_chars":800,"overlap_chars":100,'
-      + '"overlap_percent":10,"parent_child":true,"table_rows_per_chunk":4}',
+      '{"version":1,"preset":"paper","target_chars":800,"overlap_chars":100,' +
+      '"overlap_percent":10,"parent_child":true,"table_rows_per_chunk":4}',
     dslJson: null,
     createTime: null,
     updateTime: null,
@@ -135,9 +135,7 @@ describe('chunk-pipeline-modal', () => {
 
     const name = wrapper.find('input');
     expect((name.element as HTMLInputElement).value).toBe('底稿管线');
-    expect(wrapper.find('textarea').element.value).toContain(
-      '"op": "split"',
-    );
+    expect(wrapper.find('textarea').element.value).toContain('"op": "split"');
     const dslRadio = wrapper.findAll('input[type=radio]').at(1);
     expect((dslRadio?.element as HTMLInputElement | undefined)?.checked).toBe(
       true,
