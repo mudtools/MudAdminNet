@@ -587,7 +587,7 @@
   "pipelineTableRowsLabel": "表格行粒度（每块行数）",
   "pipelineTableRowsInvalid": "表格行粒度必须在 1~1000 之间",
   "pipelineDslLabel": "DSL 定义",
-  "pipelineDslPlaceholder": "{\"version\":1,\"operators\":[...]}",
+  "pipelineDslPlaceholder": "{'{'}\"version\":1,\"operators\":[...]{'}'}",
   "pipelineDslRequired": "请提供 DSL 定义",
   "pipelineDslInvalid": "DSL 不是合法 JSON",
   "pipelineDslPresetLabel": "快速填充：",

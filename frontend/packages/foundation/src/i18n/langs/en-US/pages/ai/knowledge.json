@@ -587,7 +587,7 @@
   "pipelineTableRowsLabel": "Table rows per chunk",
   "pipelineTableRowsInvalid": "Rows per chunk must be between 1 and 1000",
   "pipelineDslLabel": "DSL definition",
-  "pipelineDslPlaceholder": "{\"version\":1,\"operators\":[...]}",
+  "pipelineDslPlaceholder": "{'{'}\"version\":1,\"operators\":[...]{'}'}",
   "pipelineDslRequired": "Provide a DSL definition",
   "pipelineDslInvalid": "The DSL is not valid JSON",
   "pipelineDslPresetLabel": "Quick fill:",
