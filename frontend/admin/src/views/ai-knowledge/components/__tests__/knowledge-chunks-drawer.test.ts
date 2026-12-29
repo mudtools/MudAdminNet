@@ -43,7 +43,7 @@ vi.mock('@mud/ai/views', async () => {
 const tKey = vi.hoisted(() => (key: string) => key);
 vi.mock('@mud/ui/locales', () => ({ useMudI18n: () => ({ t: tKey }) }));
 
-const messageMock = vi.hoisted(() => ({ error: vi.fn() }));
+const messageMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
@@ -405,5 +405,34 @@ describe('知识分段抽屉', () => {
     await flushPromises();
 
     expect(wrapper.text()).not.toContain('旧结果');
+  });
+
+  it('chunkId 与关键词都未命中时按 focusPage 页码筛选回退定位', async () => {
+    api.aiKnowledgeChunks
+      .mockResolvedValueOnce({ rows: [], total: 0 })
+      .mockResolvedValueOnce({ rows: [], total: 0 })
+      .mockResolvedValueOnce({
+        rows: [{ chunkNo: 7, content: '第 3 页内容', id: 700 }],
+        total: 1,
+      });
+    const wrapper = mountDrawer({
+      focusChunkId: 500,
+      focusKeyword: '原引用片段',
+      focusPage: 3,
+    });
+    await flushPromises();
+
+    expect(api.aiKnowledgeChunks).toHaveBeenNthCalledWith(2, knowledgeId, 100, {
+      keyword: '原引用片段',
+      pageNum: 1,
+      pageSize: 20,
+    });
+    expect(api.aiKnowledgeChunks).toHaveBeenNthCalledWith(3, knowledgeId, 100, {
+      keyword: undefined,
+      pageNum: 1,
+      pageSize: 20,
+      pageNumber: 3,
+    });
+    expect(wrapper.text()).toContain('第 3 页内容');
   });
 });

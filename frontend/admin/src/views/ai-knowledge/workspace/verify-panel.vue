@@ -79,7 +79,11 @@ const recallTargets = computed(() => [
 const aiPlatform = useAdminAiPlatform();
 const panelPlatform = computed(() => ({
   ...aiPlatform,
-  openCitationSource: (citation: { chunkId: ID; documentId: ID }) => {
+  openCitationSource: (citation: {
+    chunkId: ID;
+    documentId: ID;
+    page?: null | number;
+  }) => {
     if (!props.canRead) {
       return;
     }
@@ -93,6 +97,7 @@ const panelPlatform = computed(() => ({
           (item) => String(item.documentId) === String(citation.documentId),
         )?.fileName ?? '',
       knowledgeId: props.knowledgeId,
+      page: citation.page ?? null,
     });
   },
 }));

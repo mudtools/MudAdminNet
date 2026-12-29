@@ -86,33 +86,50 @@ function scopeLabel(scope: string) {
     : t('pages.ai.knowledge.compileArtifactsScopeSection');
 }
 
+/** 请求令牌：关闭/切换文档时丢弃过期响应，避免旧文档产物覆盖当前抽屉 */
+let loadToken = 0;
+
 async function load() {
   if (!props.open) {
     return;
   }
+  const token = ++loadToken;
   loading.value = true;
   error.value = '';
+  artifacts.value = null;
   try {
-    artifacts.value = await aiKnowledgeCompileArtifacts(
+    const result = await aiKnowledgeCompileArtifacts(
       props.knowledgeId,
       props.documentId,
     );
+    if (token !== loadToken || !props.open) {
+      return;
+    }
+    artifacts.value = result;
   } catch (caught) {
+    if (token !== loadToken || !props.open) {
+      return;
+    }
     error.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.knowledge.compileArtifactsLoadFailed');
   } finally {
-    loading.value = false;
+    if (token === loadToken) {
+      loading.value = false;
+    }
   }
 }
 
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.documentId],
+  ([open]) => {
     if (open) {
       void load();
+      return;
     }
+    loadToken += 1;
+    loading.value = false;
   },
   { immediate: true },
 );

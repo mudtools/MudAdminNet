@@ -12,7 +12,7 @@ import type {
 } from '../utils/metadata-filter';
 import type { RecallTarget } from './recall-target';
 
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import {
   aiKnowledgeLimits,
@@ -23,7 +23,6 @@ import {
 import { ModelSelect } from '@/components/model-select';
 import { downloadFileFromBlob } from '@/utils/download';
 import { SearchOutlined } from '@antdv-next/icons';
-import { HighlightedSnippet } from '@mud/ai/views';
 import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -46,6 +45,7 @@ import {
   parseMetadataSchema,
 } from '../utils/metadata-filter';
 import KnowledgeChunksDrawer from './knowledge-chunks-drawer.vue';
+import RecallResultCard from './recall-result-card.vue';
 
 defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
 
@@ -239,6 +239,10 @@ onMounted(() => {
 /** 召回请求令牌：换库后丢弃仍在途的旧响应，避免旧结果写入新目标 */
 let previewRequestToken = 0;
 
+onBeforeUnmount(() => {
+  previewRequestToken += 1;
+});
+
 // 换库/增删库时清掉上一轮结果与筛选，避免把别的库的结果当成本轮命中。
 watch(
   () => props.targets.map((target) => target.id).join(','),
@@ -290,12 +294,6 @@ const groupedItems = computed(() => {
 const hasUnreadyLibrary = computed(() =>
   props.targets.some((target) => target.readyCount === 0),
 );
-
-/** 结果卡片外观：无原文查看权限时去掉手型与悬停反馈，避免"点了没反应"的误解。 */
-const resultCardClass = computed(() => [
-  'bg-muted/40 rounded-lg px-3 py-2 transition-colors',
-  props.canRead ? 'hover:bg-muted cursor-pointer' : 'cursor-default',
-]);
 
 /**
  * 提交前本地校验不可测库（停用 / 向量模型不可用）：后端对任一不可用库整批抛错，
@@ -442,6 +440,7 @@ const chunksDocumentId = ref<ID | null>(null);
 const chunksFileName = ref('');
 const chunksFocusId = ref<ID | null>(null);
 const chunksFocusKeyword = ref('');
+const chunksFocusPage = ref<null | number>(null);
 
 function openChunks(target: {
   chunkId?: ID | null;
@@ -449,12 +448,14 @@ function openChunks(target: {
   fileName: string;
   keyword?: string;
   knowledgeId: ID;
+  page?: null | number;
 }) {
   chunksKnowledgeId.value = String(target.knowledgeId);
   chunksDocumentId.value = target.documentId;
   chunksFileName.value = target.fileName;
   chunksFocusId.value = target.chunkId ?? null;
   chunksFocusKeyword.value = target.keyword ?? '';
+  chunksFocusPage.value = target.page ?? null;
   chunksOpen.value = true;
 }
 
@@ -473,6 +474,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
       .trim()
       .slice(0, 40),
     knowledgeId: item.knowledgeId,
+    page: item.page,
   });
 }
 </script>
@@ -780,151 +782,25 @@ function handlePick(item: AiKnowledgePreviewItem) {
           <span class="text-muted-foreground text-xs font-medium">
             {{ group.name }}
           </span>
-          <div
+          <RecallResultCard
             v-for="item in group.items"
             :key="item.chunkId"
-            :class="resultCardClass"
-            @click="handlePick(item)"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="min-w-0">
-                <span
-                  v-if="item.documentCode"
-                  class="text-muted-foreground block truncate font-mono text-xs"
-                >
-                  {{ item.documentCode }}
-                </span>
-                <span class="block truncate text-sm font-medium">
-                  {{ item.fileName }}
-                </span>
-              </span>
-              <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
-            </div>
-            <div
-              class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
-            >
-              <HighlightedSnippet
-                :ranges="item.highlightRanges"
-                :text="item.snippet"
-              />
-            </div>
-            <div
-              v-if="item.similarityBreakdown"
-              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-            >
-              <span>
-                {{ $t('pages.ai.knowledge.similarityTerm') }}
-                {{ item.similarityBreakdown.term.toFixed(3) }}
-              </span>
-              <span>
-                {{ $t('pages.ai.knowledge.similarityVector') }}
-                {{ item.similarityBreakdown.vector.toFixed(3) }}
-              </span>
-              <span>
-                {{ $t('pages.ai.knowledge.similarityHybrid') }}
-                {{ item.similarityBreakdown.hybrid.toFixed(3) }}
-              </span>
-            </div>
-            <div
-              v-if="
-                item.heading ||
-                item.endPosition > item.startPosition ||
-                item.page
-              "
-              class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-            >
-              <span v-if="item.heading">
-                {{ $t('pages.ai.knowledge.headingLabel') }}{{ item.heading }}
-              </span>
-              <span v-if="item.endPosition > item.startPosition">
-                {{
-                  $t('pages.ai.knowledge.positionLabel', {
-                    end: item.endPosition,
-                    start: item.startPosition,
-                  })
-                }}
-              </span>
-              <span v-if="item.page">
-                {{ $t('pages.ai.knowledge.pageLabel', { page: item.page }) }}
-              </span>
-            </div>
-          </div>
+            :can-read="canRead"
+            :item="item"
+            :show-knowledge-name="false"
+            @pick="handlePick"
+          />
         </div>
       </template>
       <template v-else>
-        <div
+        <RecallResultCard
           v-for="item in orderedItems"
           :key="item.chunkId"
-          :class="resultCardClass"
-          @click="handlePick(item)"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="min-w-0">
-              <span
-                v-if="!isSingle && item.knowledgeName"
-                class="text-muted-foreground block truncate text-xs"
-              >
-                {{ item.knowledgeName }}
-              </span>
-              <span
-                v-if="item.documentCode"
-                class="text-muted-foreground block truncate font-mono text-xs"
-              >
-                {{ item.documentCode }}
-              </span>
-              <span class="block truncate text-sm font-medium">
-                {{ item.fileName }}
-              </span>
-            </span>
-            <Tag color="blue">{{ item.score.toFixed(3) }}</Tag>
-          </div>
-          <div
-            class="text-muted-foreground mt-1 line-clamp-3 text-xs whitespace-pre-wrap"
-          >
-            <HighlightedSnippet
-              :ranges="item.highlightRanges"
-              :text="item.snippet"
-            />
-          </div>
-          <div
-            v-if="item.similarityBreakdown"
-            class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-          >
-            <span>
-              {{ $t('pages.ai.knowledge.similarityTerm') }}
-              {{ item.similarityBreakdown.term.toFixed(3) }}
-            </span>
-            <span>
-              {{ $t('pages.ai.knowledge.similarityVector') }}
-              {{ item.similarityBreakdown.vector.toFixed(3) }}
-            </span>
-            <span>
-              {{ $t('pages.ai.knowledge.similarityHybrid') }}
-              {{ item.similarityBreakdown.hybrid.toFixed(3) }}
-            </span>
-          </div>
-          <div
-            v-if="
-              item.heading || item.endPosition > item.startPosition || item.page
-            "
-            class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs"
-          >
-            <span v-if="item.heading">
-              {{ $t('pages.ai.knowledge.headingLabel') }}{{ item.heading }}
-            </span>
-            <span v-if="item.endPosition > item.startPosition">
-              {{
-                $t('pages.ai.knowledge.positionLabel', {
-                  end: item.endPosition,
-                  start: item.startPosition,
-                })
-              }}
-            </span>
-            <span v-if="item.page">
-              {{ $t('pages.ai.knowledge.pageLabel', { page: item.page }) }}
-            </span>
-          </div>
-        </div>
+          :can-read="canRead"
+          :item="item"
+          :show-knowledge-name="!isSingle"
+          @pick="handlePick"
+        />
       </template>
 
       <div
@@ -951,6 +827,7 @@ function handlePick(item: AiKnowledgePreviewItem) {
       :file-name="chunksFileName"
       :focus-chunk-id="chunksFocusId"
       :focus-keyword="chunksFocusKeyword"
+      :focus-page="chunksFocusPage"
       :knowledge-id="chunksKnowledgeId"
     />
   </div>

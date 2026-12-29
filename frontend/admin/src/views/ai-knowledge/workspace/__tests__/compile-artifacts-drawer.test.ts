@@ -210,4 +210,51 @@ describe('compile-artifacts-drawer', () => {
 
     expect(api.aiKnowledgeCompileArtifacts).not.toHaveBeenCalled();
   });
+
+  it('切换文档时丢弃过期响应，不展示上一文档产物', async () => {
+    let resolveFirst: ((value: unknown) => void) | undefined;
+    api.aiKnowledgeCompileArtifacts.mockReset();
+    api.aiKnowledgeCompileArtifacts
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        artifacts({
+          documentId: '2',
+          structureNodes: [
+            {
+              id: '20',
+              level: 0,
+              nodeType: 'chapter',
+              orderNo: 1,
+              pageNo: null,
+              parentId: null,
+              path: '新',
+              summary: '',
+              title: '新文档节点',
+            },
+          ],
+        }),
+      );
+    const wrapper = mount(CompileArtifactsDrawer, {
+      props: {
+        documentId: '1',
+        fileName: '制度原文.pdf',
+        knowledgeId: '77',
+        open: true,
+      },
+    });
+    await flushPromises();
+    await wrapper.setProps({ documentId: '2' });
+    await flushPromises();
+    expect(wrapper.text()).toContain('新文档节点');
+
+    resolveFirst?.(artifacts());
+    await flushPromises();
+    expect(wrapper.text()).toContain('新文档节点');
+    expect(wrapper.text()).not.toContain('第一章 总则');
+  });
 });

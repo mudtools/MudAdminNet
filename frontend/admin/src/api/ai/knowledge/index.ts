@@ -285,7 +285,11 @@ export function aiKnowledgeRecompile(id: ID, force = false) {
 export function aiKnowledgeChunks(
   id: ID,
   documentId: ID,
-  params?: PageQuery & { chunkId?: ID; keyword?: string },
+  params?: PageQuery & {
+    chunkId?: ID;
+    keyword?: string;
+    pageNumber?: number;
+  },
 ) {
   return runtime.http.get<PageResult<AiKnowledgeChunk>>(
     `${Api.root}/${id}/documents/${documentId}/chunks`,

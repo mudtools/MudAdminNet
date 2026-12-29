@@ -20,6 +20,7 @@
     "packages/workflow/src/core/model/validation",
     "app/src/services/start-form",
     "admin/src/views/ai-knowledge/library",
+    "admin/src/views/ai-knowledge/components",
     "admin/src/views/document/list"
   ],
   "entries": {
@@ -73,6 +74,10 @@
     "packages/ai/src/views/ai-knowledge-browser.vue": 921,
     "packages/ai/src/views/components/tool-action-card.vue": 419,
     "admin/src/views/ai-knowledge/workspace/components/chunk-pipeline-modal.vue": 447,
-    "admin/src/views/ai-knowledge/workspace/pipeline-panel.vue": 407
+    "admin/src/views/ai-knowledge/workspace/pipeline-panel.vue": 407,
+    "admin/src/views/ai-knowledge/components/knowledge-ocr-proofread-drawer.vue": 1137,
+    "admin/src/views/ai-knowledge/components/proofread-editor-model.ts": 536,
+    "admin/src/views/ai-knowledge/components/recall-workbench.vue": 834,
+    "admin/src/views/workflow/components/designer/mimic/panels/BranchPanel.vue": 525
   }
 }

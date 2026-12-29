@@ -3,14 +3,10 @@ import type { AiKnowledge } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { h, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
+import { h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
-import {
-  aiKnowledgeChangeStatus,
-  aiKnowledgeList,
-  aiKnowledgeRemove,
-} from '@/api/ai/knowledge';
+import { aiKnowledgeChangeStatus, aiKnowledgeRemove } from '@/api/ai/knowledge';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { resolveQueryFormValues, useTableQuery } from '@/components/vxe-table';
@@ -37,6 +33,7 @@ import {
 import { VxeGrid } from 'vxe-table';
 
 import KnowledgeGrantsModalComponent from '../components/knowledge-grants-modal.vue';
+import { useLibraryCards } from './composables/use-library-cards';
 import { isReferenceBlocked, referenceNames } from './data';
 import { createLibraryGridOptions } from './grid-options';
 import KnowledgeCard from './knowledge-card.vue';
@@ -65,16 +62,16 @@ const [KnowledgeFormDrawer, knowledgeFormApi] = useVbenDrawer({
   connectedComponent: KnowledgeFormDrawerComponent,
 });
 const tableLoading = ref(false);
-/** 卡片视图加载失败：与"暂无数据"区分，展示内联错误占位 + 重试 */
-const cardError = ref(false);
-
-/** 卡片视图（面板）：与表格视图共用同一份筛选条件 */
-const viewMode = ref<'card' | 'table'>('card');
-const cardRows = ref<AiKnowledge[]>([]);
-const cardLoading = ref(false);
-const cardPage = reactive({ pageNum: 1, pageSize: 20, total: 0 });
-/** 最近一次提交的筛选条件，卡片模式翻页时复用 */
-const currentValues = ref<Record<string, unknown>>({});
+const {
+  cardError,
+  cardLoading,
+  cardPage,
+  cardRows,
+  loadCards,
+  resetCards,
+  searchCards,
+  viewMode,
+} = useLibraryCards();
 
 const searchFormRef = ref<InstanceType<typeof KnowledgeSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiKnowledge>>('tableRef');
@@ -87,86 +84,20 @@ const gridOptions = createLibraryGridOptions({
 
 const { query, reload } = useTableQuery(searchFormRef, tableRef);
 
-/** 视图切换：表格由 VxeGrid 重建后 autoLoad，卡片视图需主动按当前筛选拉取 */
-watch(viewMode, async (mode) => {
-  if (mode === 'card') {
-    await loadCards();
-  }
-});
-
-onMounted(() => {
-  void loadCards();
-});
-
 async function handleSearchSubmit(data: Record<string, unknown>) {
-  currentValues.value = data;
   if (viewMode.value === 'table') {
     await reload(data);
     return;
   }
-  cardPage.pageNum = 1;
-  await loadCards();
+  await searchCards(data);
 }
 
 async function handleSearchReset() {
-  currentValues.value = {};
   if (viewMode.value === 'table') {
     await reload();
     return;
   }
-  cardPage.pageNum = 1;
-  await loadCards();
-}
-
-function buildCardQuery(
-  values: Record<string, unknown>,
-  pageNum: number,
-  pageSize: number,
-) {
-  const keyword = String(values.keyword ?? '').trim();
-  const name = String(values.name ?? '').trim();
-  return {
-    keyword: keyword || undefined,
-    name: name || undefined,
-    pageNum,
-    pageSize,
-    status: (values.status || undefined) as string | undefined,
-  };
-}
-
-/** 卡片视图请求令牌：筛选/翻页/切换视图后丢弃过期响应，避免旧页覆盖新条件 */
-let cardRequestToken = 0;
-
-async function loadCards() {
-  const token = ++cardRequestToken;
-  cardLoading.value = true;
-  cardError.value = false;
-  try {
-    const resp = await aiKnowledgeList(
-      buildCardQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
-    );
-    if (token !== cardRequestToken) {
-      return;
-    }
-    cardRows.value = resp?.rows ?? [];
-    cardPage.total = Number(resp?.total ?? 0);
-    // 删除末页最后一条时回退一页，避免停在空页
-    if (cardRows.value.length === 0 && cardPage.pageNum > 1) {
-      cardPage.pageNum -= 1;
-      await loadCards();
-    }
-  } catch {
-    if (token !== cardRequestToken) {
-      return;
-    }
-    cardError.value = true;
-    cardRows.value = [];
-    message.error(t('pages.ai.knowledge.listLoadFailed'));
-  } finally {
-    if (token === cardRequestToken) {
-      cardLoading.value = false;
-    }
-  }
+  await resetCards();
 }
 
 /** 列表刷新入口：表格走代理查询，卡片走分页加载 */

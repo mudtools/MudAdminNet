@@ -5,7 +5,7 @@ import type { SourceChunkFocus } from '@mud/ai/views';
 
 import { computed, ref, watch } from 'vue';
 
-import { aiKnowledgeChunks, aiKnowledgeDownload } from '@/api/ai/knowledge';
+import { aiKnowledgeDownload } from '@/api/ai/knowledge';
 import { downloadFileFromBlob } from '@/utils/download';
 import {
   DownloadOutlined,
@@ -27,6 +27,8 @@ import {
   Tooltip,
 } from 'antdv-next';
 
+import { useChunkBrowser } from './composables/use-chunk-browser';
+
 const props = defineProps<{
   /** 原文下载入口（缺省隐藏，与原文浏览独立） */
   canDownloadOriginal?: boolean;
@@ -47,6 +49,8 @@ const props = defineProps<{
   focusChunkId?: ID | null;
   /** chunkId 未命中时的搜索词回退（取引用片段文本），仅展示性定位不强行高亮 */
   focusKeyword?: string;
+  /** chunkId 与关键词都未命中时的 PDF 页码回退 */
+  focusPage?: null | number;
   knowledgeId: ID;
   open: boolean;
 }>();
@@ -54,16 +58,29 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
 const { t } = useMudI18n();
 
+const {
+  clearLocate,
+  error,
+  handleReset,
+  handleSearch,
+  highlightId,
+  keyword,
+  load,
+  loading,
+  pageNum,
+  pageSize,
+  rows,
+  total,
+} = useChunkBrowser({
+  documentId: () => props.documentId,
+  focusChunkId: () => props.focusChunkId,
+  focusKeyword: () => props.focusKeyword,
+  focusPage: () => props.focusPage,
+  knowledgeId: () => props.knowledgeId,
+  open: () => props.open,
+});
+
 const PAGE_SIZE = 20;
-const loading = ref(false);
-const error = ref('');
-const rows = ref<AiKnowledgeChunk[]>([]);
-const total = ref(0);
-const pageNum = ref(1);
-const pageSize = ref(PAGE_SIZE);
-const keyword = ref('');
-/** 高亮的目标分段 id；null 表示普通浏览 */
-const highlightId = ref<ID | null>(null);
 /** 抽屉内视图：分段 / 原文；原文按需挂载，切回分段保留已加载状态 */
 type DrawerView = 'chunks' | 'original';
 const viewMode = ref<DrawerView>('chunks');
@@ -107,149 +124,6 @@ const columns = computed(() => [
     width: 90,
   },
 ]);
-
-/** 请求令牌：搜索/翻页/定位/关闭时只接受最新一次响应，过期响应直接丢弃 */
-let requestSeq = 0;
-
-async function runLoad(token: number): Promise<boolean> {
-  if (!props.documentId) {
-    rows.value = [];
-    total.value = 0;
-    return false;
-  }
-  try {
-    const result = await aiKnowledgeChunks(
-      props.knowledgeId,
-      props.documentId,
-      {
-        pageNum: pageNum.value,
-        pageSize: pageSize.value,
-        keyword: keyword.value.trim() || undefined,
-      },
-    );
-    if (token !== requestSeq || !props.open) {
-      return false;
-    }
-    rows.value = result.rows;
-    total.value = result.total;
-    error.value = '';
-    return true;
-  } catch (caught) {
-    if (token !== requestSeq || !props.open) {
-      return false;
-    }
-    error.value =
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.chunksLoadFailed');
-    return false;
-  }
-}
-
-async function load() {
-  const token = ++requestSeq;
-  loading.value = true;
-  try {
-    await runLoad(token);
-  } finally {
-    if (token === requestSeq) {
-      loading.value = false;
-    }
-  }
-}
-
-/**
- * 引用定位：先用 chunkId 精确取目标分段拿到 chunkNo，据此估算所在页并加载上下文；
- * 若页码估算未命中（chunkNo 非连续等），兜底只展示该目标段。最后高亮目标行。
- */
-async function locate(focusId: ID) {
-  if (!props.documentId) {
-    return;
-  }
-  const token = ++requestSeq;
-  loading.value = true;
-  try {
-    const located = await aiKnowledgeChunks(
-      props.knowledgeId,
-      props.documentId,
-      { chunkId: focusId, pageNum: 1, pageSize: 1 },
-    );
-    if (token !== requestSeq || !props.open) {
-      return;
-    }
-    const target = located.rows[0];
-    if (!target) {
-      await fallbackLocate(token);
-      return;
-    }
-    keyword.value = '';
-    pageNum.value = Math.max(1, Math.ceil(target.chunkNo / pageSize.value));
-    await runLoad(token);
-    if (token !== requestSeq || !props.open) {
-      return;
-    }
-    if (!rows.value.some((row) => String(row.id) === String(focusId))) {
-      rows.value = [target];
-      total.value = 1;
-    }
-    highlightId.value = focusId;
-    error.value = '';
-  } catch (caught) {
-    if (token !== requestSeq || !props.open) {
-      return;
-    }
-    error.value =
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.chunksLoadFailed');
-    await runLoad(token);
-  } finally {
-    if (token === requestSeq) {
-      loading.value = false;
-    }
-  }
-}
-
-/** chunkId 已失效时按引用片段关键词回退搜索；仍无结果则回到全量列表并轻提示 */
-async function fallbackLocate(token: number) {
-  const fallback = props.focusKeyword?.trim();
-  if (!fallback || !props.documentId) {
-    await runLoad(token);
-    return;
-  }
-  keyword.value = fallback;
-  pageNum.value = 1;
-  highlightId.value = null;
-  await runLoad(token);
-  if (token !== requestSeq || !props.open) {
-    return;
-  }
-  if (rows.value.length > 0) {
-    message.info(t('pages.ai.knowledge.locateFallbackHint'));
-    return;
-  }
-  message.info(t('pages.ai.knowledge.locateMissing'));
-}
-
-function handleSearch() {
-  pageNum.value = 1;
-  highlightId.value = null;
-  void load();
-}
-
-function handleReset() {
-  keyword.value = '';
-  pageNum.value = 1;
-  highlightId.value = null;
-  void load();
-}
-
-/** 清除定位、回到普通全量浏览 */
-function clearLocate() {
-  highlightId.value = null;
-  pageNum.value = 1;
-  void load();
-}
 
 /** 定位原文：切到原文视图并按绝对字符区间 + 页码定位（复用共享原文内容区） */
 function openSource(record: AiKnowledgeChunk) {
@@ -311,28 +185,14 @@ watch(viewMode, (mode) => {
 });
 
 watch(
-  [() => props.open, () => props.documentId, () => props.focusChunkId],
-  ([open]) => {
-    if (!open) {
-      requestSeq += 1;
-      loading.value = false;
-      rows.value = [];
-      total.value = 0;
-      keyword.value = '';
-      pageNum.value = 1;
-      pageSize.value = PAGE_SIZE;
-      error.value = '';
-      highlightId.value = null;
-      viewMode.value = 'chunks';
-      originalMounted.value = false;
-      sourceFocus.value = null;
+  () => props.open,
+  (open) => {
+    if (open) {
       return;
     }
-    if (props.focusChunkId) {
-      void locate(props.focusChunkId);
-    } else {
-      void load();
-    }
+    viewMode.value = 'chunks';
+    originalMounted.value = false;
+    sourceFocus.value = null;
   },
   { immediate: true },
 );

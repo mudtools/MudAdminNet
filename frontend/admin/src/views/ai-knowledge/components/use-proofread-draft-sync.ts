@@ -40,6 +40,8 @@ export interface ProofreadDraftSyncOptions {
 export interface ProofreadDraftSync {
   clear: () => void;
   dirtyPages: () => number[];
+  /** 丢弃指定页的本地草稿与待保存任务（放弃草稿/恢复机器/冲突重载后调用） */
+  forgetPage: (page: number) => void;
   flush: () => Promise<void>;
   markDirty: (page: number) => void;
   rememberPage: (
@@ -122,7 +124,8 @@ export function useProofreadDraftSync(
         page,
         toProofreadSavePayload(options.getVersion(), toSaveItems(entry.state)),
       );
-      if (disposed) {
+      // 卸载或页面已被放弃：旧请求结果不得再回写版本或提示保存成功
+      if (disposed || !pages.has(page)) {
         return true;
       }
       const current = pages.get(page);
@@ -132,7 +135,10 @@ export function useProofreadDraftSync(
       }
       const version = result?.version ?? options.getVersion();
       options.setVersion(version);
-      options.onSaved?.(page, version);
+      // 只要仍有其他页未落盘，就不能触发保存成功回调（否则会清掉失败提示）
+      if ([...pages.values()].every((item) => !item.dirty)) {
+        options.onSaved?.(page, version);
+      }
       return true;
     } catch (caught) {
       if (!disposed) {
@@ -174,6 +180,15 @@ export function useProofreadDraftSync(
     );
   }
 
+  function forgetPage(page: number) {
+    const handle = timers.get(page);
+    if (handle) {
+      clearTimeout(handle);
+      timers.delete(page);
+    }
+    pages.delete(page);
+  }
+
   async function flush() {
     for (const handle of timers.values()) {
       clearTimeout(handle);
@@ -206,6 +221,7 @@ export function useProofreadDraftSync(
         .filter(([, entry]) => entry.dirty)
         .map(([page]) => page),
     flush,
+    forgetPage,
     markDirty,
     rememberPage,
     saving,

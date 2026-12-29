@@ -666,10 +666,9 @@ function syncCheckedRows() {
                       hasAccessByCodes(['workflow:definition:publish'])
                     "
                     :title="
-                      $t(
-                        'pages.workflow.processDefinition.unpublishConfirm',
-                        { name: row.flowName },
-                      )
+                      $t('pages.workflow.processDefinition.unpublishConfirm', {
+                        name: row.flowName,
+                      })
                     "
                     placement="left"
                     @confirm="handleUnPublish(row)"
@@ -684,7 +683,8 @@ function syncCheckedRows() {
                     placement="bottomRight"
                     :menu="{
                       items: buildRowMenuItems(row),
-                      onClick: (info) => handleRowMenuClick(String(info.key), row),
+                      onClick: (info) =>
+                        handleRowMenuClick(String(info.key), row),
                     }"
                   >
                     <a-button size="small" type="link">

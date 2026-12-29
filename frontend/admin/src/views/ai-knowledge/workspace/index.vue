@@ -217,6 +217,15 @@ function backToList() {
   void router.push('/ai-knowledge/library');
 }
 
+// 同一工作台路由切换 knowledgeId 时组件实例被复用：清空旧库状态并重新加载
+watch(knowledgeId, () => {
+  stopPolling();
+  knowledge.value = null;
+  loaded.value = false;
+  refreshing.value = 0;
+  void loadWorkspace().then(restartPolling);
+});
+
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   await loadWorkspace();
@@ -224,6 +233,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  workspaceToken += 1;
   stopPolling();
   document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
@@ -396,6 +406,7 @@ onBeforeUnmount(() => {
               >
                 <template #icon><FileTextOutlined /></template>
                 <DocumentsPanel
+                  :key="knowledgeId"
                   :knowledge="knowledge"
                   :knowledge-id="knowledgeId"
                   :refresh-token="refreshing"

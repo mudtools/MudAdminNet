@@ -766,4 +766,60 @@ describe('OCR 人工校对抽屉', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(api.aiKnowledgeProofreadStatus).toHaveBeenCalledTimes(1);
   });
+
+  it('多页保存部分失败时发布中止且保存按钮不提示成功', async () => {
+    api.aiKnowledgeProofreadSavePage.mockRejectedValueOnce(
+      new BusinessException(500, '服务暂不可用'),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '改动');
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.publish',
+    )?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeProofreadPublish).not.toHaveBeenCalled();
+    expect(messageMock.success).not.toHaveBeenCalled();
+    // 再次点击保存：重试仍失败时不能提示保存成功
+    api.aiKnowledgeProofreadSavePage.mockRejectedValueOnce(
+      new BusinessException(500, '服务暂不可用'),
+    );
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.saveDraft',
+    )?.trigger('click');
+    await flushPromises();
+    expect(messageMock.success).not.toHaveBeenCalled();
+  });
+
+  it('放弃草稿成功后清掉本地脏页，自动保存不再回写旧内容', async () => {
+    vi.useFakeTimers();
+    let onOk: (() => Promise<void>) | undefined;
+    modalConfirmMock.mockImplementation(
+      (options: { onOk: () => Promise<void> }) => {
+        onOk = options.onOk;
+      },
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '旧改动');
+
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.discardDraft',
+    )?.trigger('click');
+    await onOk?.();
+    await flushPromises();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.aiKnowledgeProofreadSavePage).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });

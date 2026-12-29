@@ -26,6 +26,8 @@ export function useCompileHealth(
   const loading = ref(false);
   const error = ref('');
   const lastRefreshedAt = ref<null | number>(null);
+  let active = true;
+  let loadToken = 0;
 
   const compilingCount = computed(
     () =>
@@ -41,19 +43,29 @@ export function useCompileHealth(
   );
 
   async function load(silent = false) {
+    const token = ++loadToken;
     if (!silent) {
       loading.value = true;
     }
     error.value = '';
     try {
-      health.value = await aiKnowledgeCompileHealth(getKnowledgeId());
+      const result = await aiKnowledgeCompileHealth(getKnowledgeId());
+      if (token !== loadToken) {
+        return;
+      }
+      health.value = result;
       lastRefreshedAt.value = Date.now();
     } catch (caught) {
+      if (token !== loadToken) {
+        return;
+      }
       // 瞬时失败保留上一次快照：轮询抖动不应把已加载的面板打成错误态
       error.value =
         caught instanceof Error ? caught.message : loadFailedMessage;
     } finally {
-      loading.value = false;
+      if (token === loadToken) {
+        loading.value = false;
+      }
     }
   }
 
@@ -67,7 +79,7 @@ export function useCompileHealth(
   }
 
   async function poll() {
-    if (document.visibilityState === 'hidden') {
+    if (!active || document.visibilityState === 'hidden') {
       return;
     }
     await load(true);
@@ -75,14 +87,14 @@ export function useCompileHealth(
 
   function restartPolling() {
     stopPolling();
-    if (compilingCount.value === 0) {
+    if (!active || compilingCount.value === 0) {
       return;
     }
     timer = window.setInterval(() => void poll(), pollInterval);
   }
 
   function handleVisibilityChange() {
-    if (document.visibilityState !== 'visible') {
+    if (!active || document.visibilityState !== 'visible') {
       return;
     }
     void poll();
@@ -92,6 +104,7 @@ export function useCompileHealth(
   watch(compilingCount, restartPolling);
 
   onMounted(() => {
+    active = true;
     window.addEventListener('visibilitychange', handleVisibilityChange);
   });
 
@@ -99,6 +112,7 @@ export function useCompileHealth(
   let activatedOnce = false;
 
   onActivated(() => {
+    active = true;
     if (!activatedOnce) {
       activatedOnce = true;
       return;
@@ -107,11 +121,22 @@ export function useCompileHealth(
     restartPolling();
   });
 
-  onDeactivated(stopPolling);
+  onDeactivated(() => {
+    active = false;
+    stopPolling();
+  });
 
   onUnmounted(() => {
+    active = false;
     stopPolling();
     window.removeEventListener('visibilitychange', handleVisibilityChange);
+  });
+
+  // 切换知识库时先清空旧库快照，避免新快照到达前短暂展示上一个库的健康数据
+  watch(getKnowledgeId, () => {
+    health.value = null;
+    error.value = '';
+    lastRefreshedAt.value = null;
   });
 
   watch(

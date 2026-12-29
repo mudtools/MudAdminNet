@@ -10,13 +10,24 @@ export function useOpsLifecycle(deps: {
   onVisibilityChange: () => void;
 }) {
   let activatedOnce = false;
+  let active = false;
+
+  /** 失活期间页面仍挂在文档上，可见性变化不能触发后台刷新 */
+  function handleVisibility() {
+    if (!active) {
+      return;
+    }
+    deps.onVisibilityChange();
+  }
 
   onMounted(() => {
-    document.addEventListener('visibilitychange', deps.onVisibilityChange);
+    active = true;
+    document.addEventListener('visibilitychange', handleVisibility);
     void deps.loadAll();
   });
 
   onActivated(() => {
+    active = true;
     if (!activatedOnce) {
       activatedOnce = true;
       return;
@@ -24,13 +35,14 @@ export function useOpsLifecycle(deps: {
     void deps.loadAll();
   });
 
-  onDeactivated(deps.disposePolling);
+  onDeactivated(() => {
+    active = false;
+    deps.disposePolling();
+  });
 
   onUnmounted(() => {
-    document.removeEventListener(
-      'visibilitychange',
-      deps.onVisibilityChange,
-    );
+    active = false;
+    document.removeEventListener('visibilitychange', handleVisibility);
     deps.disposePolling();
   });
 }

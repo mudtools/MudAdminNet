@@ -225,6 +225,9 @@ describe('useProofreadDraftSync', () => {
     sync.markDirty(1);
 
     const flushing = sync.flush();
+    // 让队列中的保存任务启动并拿到挂起的请求
+    await Promise.resolve();
+    await Promise.resolve();
     sync.clear();
     rejectSave?.(new Error('boom'));
     await flushing;
@@ -232,5 +235,72 @@ describe('useProofreadDraftSync', () => {
     expect(onSaveFailed).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
     expect(sync.saving.value).toBe(false);
+  });
+
+  it('多页保存部分失败时不清失败提示，全部落盘后才回调成功', async () => {
+    const onSaved = vi.fn();
+    const onSaveFailed = vi.fn();
+    const sync = useProofreadDraftSync({
+      documentId: ref('100') as Ref<string>,
+      getVersion: () => 5,
+      knowledgeId: ref('k1') as Ref<string>,
+      onSaveFailed,
+      onSaved,
+      setVersion: vi.fn(),
+    });
+    sync.rememberPage(1, { items: [], manualSeq: 0 } as never, [
+      item(1, '第一页'),
+    ]);
+    sync.rememberPage(2, { items: [], manualSeq: 0 } as never, [
+      item(2, '第二页'),
+    ]);
+    api.aiKnowledgeProofreadSavePage.mockRejectedValueOnce(new Error('boom'));
+    sync.markDirty(1);
+    sync.markDirty(2);
+
+    await sync.flush();
+    expect(onSaveFailed).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(sync.dirtyPages()).toEqual([1]);
+
+    await sync.flush();
+    expect(sync.dirtyPages()).toEqual([]);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgetPage 丢弃待保存页，在途保存响应不再回写', async () => {
+    const onSaved = vi.fn();
+    const version = ref(5);
+    const sync = useProofreadDraftSync({
+      documentId: ref('100') as Ref<string>,
+      getVersion: () => version.value,
+      knowledgeId: ref('k1') as Ref<string>,
+      onSaved,
+      setVersion: (next) => {
+        version.value = next;
+      },
+    });
+    let resolveSave: ((value: { version: number }) => void) | undefined;
+    api.aiKnowledgeProofreadSavePage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    sync.rememberPage(1, { items: [], manualSeq: 0 } as never, [
+      item(1, '原文'),
+    ]);
+    sync.markDirty(1);
+    const flushing = sync.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    sync.forgetPage(1);
+    expect(sync.dirtyPages()).toEqual([]);
+    resolveSave?.({ version: 9 });
+    await flushing;
+
+    expect(version.value).toBe(5);
+    expect(onSaved).not.toHaveBeenCalled();
   });
 });

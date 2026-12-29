@@ -298,11 +298,16 @@ async function loadStatus() {
   if (!props.open || document.hidden || !workspace.value) {
     return null;
   }
+  const targetDocumentId = props.documentId;
   try {
     const status = await aiKnowledgeProofreadStatus(
       props.knowledgeId,
-      props.documentId,
+      targetDocumentId,
     );
+    // 请求期间抽屉已关闭或切换了文档：丢弃过期状态，避免污染当前工作区
+    if (!props.open || props.documentId !== targetDocumentId) {
+      return null;
+    }
     workspace.value = { ...workspace.value, ...status };
     return status;
   } catch {
@@ -323,7 +328,12 @@ function scheduleStatusRefresh(delay: number) {
 }
 
 async function runStatusTick() {
-  if (!props.open || document.hidden || !workspace.value) {
+  if (!props.open || !workspace.value) {
+    return;
+  }
+  if (document.hidden) {
+    // 标签页隐藏时暂停请求但保持计时器存活，回到页面后能自动恢复轮询
+    scheduleStatusRefresh(15_000);
     return;
   }
   const status = await loadStatus();
@@ -389,6 +399,10 @@ async function changePage(next: number) {
     return;
   }
   await sync.flush();
+  // 有页落盘失败时留在当前页，避免用户带着未保存改动离开
+  if (sync.dirtyPages().length > 0 || saveError.value) {
+    return;
+  }
   selectedKey.value = null;
   await loadWorkspace(next);
 }
@@ -396,7 +410,7 @@ async function changePage(next: number) {
 async function saveDraft() {
   saveError.value = '';
   await sync.flush();
-  if (saveError.value) {
+  if (sync.dirtyPages().length > 0 || saveError.value) {
     return;
   }
   message.success(t('pages.ai.knowledge.proofread.saved'));
@@ -414,7 +428,7 @@ function handleClose() {
     onOk: async () => {
       await sync.flush();
       // 落盘失败（含版本冲突）时保持抽屉打开，避免改动随关闭丢失
-      if (saveError.value) {
+      if (sync.dirtyPages().length > 0 || saveError.value) {
         return;
       }
       emit('update:open', false);
@@ -461,7 +475,7 @@ async function publish() {
   try {
     await sync.flush();
     // 脏页落盘失败时中止发布：否则会把未保存的编辑发布出去
-    if (saveError.value) {
+    if (sync.dirtyPages().length > 0 || saveError.value) {
       return;
     }
     const result = await aiKnowledgeProofreadPublish(
@@ -499,6 +513,8 @@ async function discardDraft() {
           version.value,
         );
         setVersion(result?.version ?? version.value);
+        sync.forgetPage(page.value);
+        saveError.value = '';
         states.value.delete(page.value);
         clearUndo(page.value);
         await loadWorkspace(page.value);
@@ -530,6 +546,8 @@ function restoreMachine() {
         workspace.value = workspace.value
           ? { ...workspace.value, ...result }
           : workspace.value;
+        sync.forgetPage(page.value);
+        saveError.value = '';
         states.value.delete(page.value);
         clearUndo(page.value);
         await loadWorkspace(page.value);
@@ -557,6 +575,9 @@ function resetPage() {
 function resolveConflict(reload: boolean) {
   conflictOpen.value = false;
   if (reload) {
+    // 丢弃冲突页的本地草稿与待保存任务，避免重载后旧内容再次覆盖服务端
+    sync.forgetPage(page.value);
+    saveError.value = '';
     states.value.delete(page.value);
     clearUndo(page.value);
     originals.value = new Map();
