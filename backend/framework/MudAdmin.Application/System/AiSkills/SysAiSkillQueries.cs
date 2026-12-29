@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Querying;
 
 namespace MudAdmin.Application.System;

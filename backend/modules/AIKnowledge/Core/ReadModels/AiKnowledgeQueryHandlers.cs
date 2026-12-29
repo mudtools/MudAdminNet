@@ -3,7 +3,7 @@ using Mediator;
 
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;

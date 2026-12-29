@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 using Quartz;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;

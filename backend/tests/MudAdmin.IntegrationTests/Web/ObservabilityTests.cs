@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 using OpenTelemetry.Metrics;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Serialization.Translation;
 using MudAdmin.Hosting.Configuration;
 using MudAdmin.Hosting.Observability;

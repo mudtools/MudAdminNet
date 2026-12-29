@@ -4,13 +4,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Api.OperLog;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Security;

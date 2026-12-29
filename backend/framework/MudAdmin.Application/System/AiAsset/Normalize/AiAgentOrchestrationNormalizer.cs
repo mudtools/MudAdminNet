@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
 namespace MudAdmin.Application.System;

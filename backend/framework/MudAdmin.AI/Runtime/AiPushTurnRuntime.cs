@@ -4,10 +4,10 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;

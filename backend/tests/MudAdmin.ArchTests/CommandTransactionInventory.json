@@ -8,157 +8,157 @@
   ],
   "Commands": [
     {
-      "Command": "MudAdmin.Application.Ai.AppendAiChatTurnCommand",
+      "Command": "MudAdmin.Application.AI.AppendAiChatTurnCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.Automation.CancelAiAgentRunCommand",
+      "Command": "MudAdmin.Application.AI.Automation.CancelAiAgentRunCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.Automation.DeleteAiAgentRunCommand",
+      "Command": "MudAdmin.Application.AI.Automation.DeleteAiAgentRunCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.Automation.RedeliverAiAgentRunCommand",
+      "Command": "MudAdmin.Application.AI.Automation.RedeliverAiAgentRunCommand",
       "Module": "MudAdmin.Application",
       "Category": "ExternalIo",
       "Reason": "\u91CD\u65B0\u6295\u9012 AgentRun\uFF0C\u89E6\u53D1\u5916\u90E8\u6A21\u578B\u8C03\u7528\u94FE"
     },
     {
-      "Command": "MudAdmin.Application.Ai.Automation.RetryAiAgentRunCommand",
+      "Command": "MudAdmin.Application.AI.Automation.RetryAiAgentRunCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.BatchAiQuotaAssignmentCommand",
+      "Command": "MudAdmin.Application.AI.BatchAiQuotaAssignmentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.CancelAiToolActionCommand",
+      "Command": "MudAdmin.Application.AI.CancelAiToolActionCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.ClearAiTurnFeedbackCommand",
+      "Command": "MudAdmin.Application.AI.ClearAiTurnFeedbackCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.ConfirmAiToolActionCommand",
+      "Command": "MudAdmin.Application.AI.ConfirmAiToolActionCommand",
       "Module": "MudAdmin.Application",
       "Category": "ExternalIo",
       "Reason": "CAS \u786E\u8BA4\u540E\u8C03\u7528\u5916\u90E8\u5DE5\u5177\u6267\u884C\u5668\uFF08HTTP/SDK \u526F\u4F5C\u7528\uFF09"
     },
     {
-      "Command": "MudAdmin.Application.Ai.CreateAiMemoryCommand",
+      "Command": "MudAdmin.Application.AI.CreateAiMemoryCommand",
       "Module": "MudAdmin.Application",
       "Category": "ExternalIo",
       "Reason": "\u5199\u5165\u8BB0\u5FC6\u540E\u89E6\u53D1\u5D4C\u5165\u4E0E\u5411\u91CF\u540C\u6B65\u7AEF\u53E3\uFF08\u5916\u90E8\u6A21\u578B/\u5411\u91CF\u5E93 IO\uFF09"
     },
     {
-      "Command": "MudAdmin.Application.Ai.CreateAiQuotaAssignmentCommand",
+      "Command": "MudAdmin.Application.AI.CreateAiQuotaAssignmentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.CreateAiQuotaPolicyCommand",
+      "Command": "MudAdmin.Application.AI.CreateAiQuotaPolicyCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.DeleteAiMemoriesCommand",
+      "Command": "MudAdmin.Application.AI.DeleteAiMemoriesCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.DeleteAiMemoryCommand",
+      "Command": "MudAdmin.Application.AI.DeleteAiMemoryCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.DeleteAiQuotaAssignmentCommand",
+      "Command": "MudAdmin.Application.AI.DeleteAiQuotaAssignmentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.DeleteAiQuotaPolicyCommand",
+      "Command": "MudAdmin.Application.AI.DeleteAiQuotaPolicyCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.DeleteAiSessionCommand",
+      "Command": "MudAdmin.Application.AI.DeleteAiSessionCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.ResetAiChatContextCommand",
+      "Command": "MudAdmin.Application.AI.ResetAiChatContextCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.RollbackAiSessionTurnCommand",
+      "Command": "MudAdmin.Application.AI.RollbackAiSessionTurnCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.SaveAiToolGrantCommand",
+      "Command": "MudAdmin.Application.AI.SaveAiToolGrantCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.SetAiAttachmentConsentCommand",
+      "Command": "MudAdmin.Application.AI.SetAiAttachmentConsentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.SetAiTurnFeedbackCommand",
+      "Command": "MudAdmin.Application.AI.SetAiTurnFeedbackCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.SetAiUserPreferenceCommand",
+      "Command": "MudAdmin.Application.AI.SetAiUserPreferenceCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.UpdateAiMemoryCommand",
+      "Command": "MudAdmin.Application.AI.UpdateAiMemoryCommand",
       "Module": "MudAdmin.Application",
       "Category": "ExternalIo",
       "Reason": "\u66F4\u65B0\u8BB0\u5FC6\u540E\u89E6\u53D1\u5D4C\u5165\u4E0E\u5411\u91CF\u540C\u6B65\u7AEF\u53E3\uFF08\u5916\u90E8\u6A21\u578B/\u5411\u91CF\u5E93 IO\uFF09"
     },
     {
-      "Command": "MudAdmin.Application.Ai.UpdateAiQuotaAssignmentCommand",
+      "Command": "MudAdmin.Application.AI.UpdateAiQuotaAssignmentCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
-      "Command": "MudAdmin.Application.Ai.UpdateAiQuotaPolicyCommand",
+      "Command": "MudAdmin.Application.AI.UpdateAiQuotaPolicyCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"

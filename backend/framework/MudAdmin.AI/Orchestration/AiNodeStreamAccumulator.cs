@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.AI.Chat.Turns;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.AI.Orchestration;
 

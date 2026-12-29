@@ -1,7 +1,7 @@
 using System.Text;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.Api.Serialization.SensitiveTerms;
 

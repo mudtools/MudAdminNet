@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
@@ -17,7 +17,7 @@ using MudAdmin.Persistence.FreeSql.Persistence.Repositories;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Seeding;
 
 /// <summary>

@@ -12,10 +12,10 @@ internal static class AiGateConditions
     /// <summary>分支门类型集合（含既有 Condition）：调度器与编译器按此集合套用分支语义。</summary>
     public static readonly IReadOnlyList<string> GateTypes =
     [
-        Api.Contracts.Ai.AiNodeTypes.Condition,
-        Api.Contracts.Ai.AiNodeTypes.Switch,
-        Api.Contracts.Ai.AiNodeTypes.Categorize,
-        Api.Contracts.Ai.AiNodeTypes.Scored
+        Api.Contracts.AI.AiNodeTypes.Condition,
+        Api.Contracts.AI.AiNodeTypes.Switch,
+        Api.Contracts.AI.AiNodeTypes.Categorize,
+        Api.Contracts.AI.AiNodeTypes.Scored
     ];
 
     /// <summary>是否为分支门类型。</summary>

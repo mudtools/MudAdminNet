@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Install;
 using MudAdmin.SharedKernel.Constants;
 

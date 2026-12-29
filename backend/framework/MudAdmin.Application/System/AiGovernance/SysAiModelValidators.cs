@@ -1,6 +1,6 @@
 using FluentValidation;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Constants;

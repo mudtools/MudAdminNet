@@ -3,9 +3,9 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Caching;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Quota;

@@ -2,10 +2,10 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Workflow;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Tools;

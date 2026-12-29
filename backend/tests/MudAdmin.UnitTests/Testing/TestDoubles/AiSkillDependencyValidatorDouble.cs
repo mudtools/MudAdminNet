@@ -1,5 +1,5 @@
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 

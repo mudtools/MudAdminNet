@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Install;

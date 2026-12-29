@@ -1,6 +1,6 @@
 using MudAdmin.AI.Chat.Turns;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.AI.Orchestration;
 

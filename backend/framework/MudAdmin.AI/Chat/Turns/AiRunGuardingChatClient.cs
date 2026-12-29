@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.AI.Chat.Turns;
 

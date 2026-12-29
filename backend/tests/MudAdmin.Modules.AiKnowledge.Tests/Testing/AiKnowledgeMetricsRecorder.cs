@@ -1,6 +1,6 @@
 using System.Diagnostics.Metrics;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Diagnostics;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Testing;

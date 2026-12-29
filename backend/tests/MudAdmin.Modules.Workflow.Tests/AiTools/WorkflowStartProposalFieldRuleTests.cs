@@ -1,5 +1,5 @@
 ﻿using MudAdmin.Api.Contracts.Workflow;
-using MudAdmin.Modules.Workflow.Ai;
+using MudAdmin.Modules.Workflow.AI;
 using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application;
 

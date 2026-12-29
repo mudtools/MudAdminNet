@@ -3,12 +3,12 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Monitoring;
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Options;

@@ -1,13 +1,13 @@
 using FreeSql;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>MCP 服务分页与详情；仅返回 Header 名称，不返回 Header 明文字段。</summary>

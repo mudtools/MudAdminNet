@@ -11,7 +11,7 @@ using Mediator;
 using MudAdmin.Caching.Redis;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Application.Install.Ports;
 using MudAdmin.Http.Outbound;

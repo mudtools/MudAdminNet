@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;

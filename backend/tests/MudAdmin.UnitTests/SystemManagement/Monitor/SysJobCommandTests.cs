@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;

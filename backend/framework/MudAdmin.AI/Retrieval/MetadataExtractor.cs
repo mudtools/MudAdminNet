@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 
 using MudAdmin.AI.Serialization;
 using MudAdmin.AI.Usage;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Serialization;
 

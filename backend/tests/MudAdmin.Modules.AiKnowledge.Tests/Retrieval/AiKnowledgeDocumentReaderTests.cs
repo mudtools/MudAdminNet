@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using FreeSql;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;

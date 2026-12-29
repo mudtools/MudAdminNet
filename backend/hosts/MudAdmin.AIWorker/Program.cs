@@ -80,7 +80,7 @@ builder.Services.AddMudAdminExternalDocumentParsers(ExternalParserUsageBinder.Fr
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
 // AI 资产端口：AiKnowledge.Core 读模型依赖；执行端用空种子包
-builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
+builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.AI.AiAssetSeedBundle.Empty);
 
 builder.Services.AddMudAdminStorage(builder.Configuration);
 

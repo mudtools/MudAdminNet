@@ -7,8 +7,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;

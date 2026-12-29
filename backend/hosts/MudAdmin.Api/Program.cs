@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using MudAdmin.AI;
 using MudAdmin.Api;
-using MudAdmin.Api.Ai;
+using MudAdmin.Api.AI;
 using MudAdmin.Api.Authentication;
 using MudAdmin.Api.Captcha;
 using MudAdmin.Api.Filters;
@@ -43,7 +43,7 @@ using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
-using MudAdmin.Modules.Workflow.Ai;
+using MudAdmin.Modules.Workflow.AI;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.SharedKernel.Options;
 

@@ -62,7 +62,7 @@ public sealed class AiExpressionEvaluator(TimeProvider timeProvider)
         var implementation = AiExpressionFunctions.Find(call.Name);
         if (implementation is null)
         {
-            throw new AiExpressionException(Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionReferenceUnknown,
+            throw new AiExpressionException(Api.Contracts.AI.AiWorkflowCompileCodes.ConditionReferenceUnknown,
                 $"未声明的只读函数：{call.Name}");
         }
 
@@ -214,7 +214,7 @@ public sealed class AiExpressionEvaluator(TimeProvider timeProvider)
         var divisor = AiExpressionFunctions.AsNumber(right);
         if (divisor == 0)
         {
-            throw new AiExpressionException(Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionSyntax, "除数为 0");
+            throw new AiExpressionException(Api.Contracts.AI.AiWorkflowCompileCodes.ConditionSyntax, "除数为 0");
         }
 
         if (BothIntegral(left, right))
@@ -230,7 +230,7 @@ public sealed class AiExpressionEvaluator(TimeProvider timeProvider)
         var divisor = AiExpressionFunctions.AsNumber(right);
         if (divisor == 0)
         {
-            throw new AiExpressionException(Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionSyntax, "模运算除数为 0");
+            throw new AiExpressionException(Api.Contracts.AI.AiWorkflowCompileCodes.ConditionSyntax, "模运算除数为 0");
         }
 
         if (BothIntegral(left, right))

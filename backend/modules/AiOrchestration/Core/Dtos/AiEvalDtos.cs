@@ -45,7 +45,7 @@ public sealed record AiEvalSetCreateRequest(
 /// （按来源轨迹录制载荷确定性回放，绝不触达真实模型与工具）。
 /// </summary>
 public sealed record AiEvalStrategyRequest(string Label, string ModelKey,
-    string ReplayMode = MudAdmin.Api.Contracts.Ai.AiEvalReplayModes.Live, bool CitationFocused = false);
+    string ReplayMode = MudAdmin.Api.Contracts.AI.AiEvalReplayModes.Live, bool CitationFocused = false);
 
 /// <summary>批跑入参：至少一个策略；执行总数为「用例数 × 策略数」。</summary>
 public sealed record AiEvalBatchRunRequest(IReadOnlyList<AiEvalStrategyRequest> Strategies);

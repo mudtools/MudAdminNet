@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;

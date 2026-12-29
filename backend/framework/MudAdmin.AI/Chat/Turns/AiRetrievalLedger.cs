@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.AI.Chat.Turns;
 

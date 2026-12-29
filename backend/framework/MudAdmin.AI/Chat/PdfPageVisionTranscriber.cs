@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 using MudAdmin.AI.Models;
 using MudAdmin.AI.Retrieval;

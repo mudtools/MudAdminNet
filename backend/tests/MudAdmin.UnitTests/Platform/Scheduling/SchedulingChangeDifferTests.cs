@@ -1,5 +1,5 @@
 using MudAdmin.Api.Contracts.Dtos.Monitor;
-using MudAdmin.Platform.Scheduling.Ai;
+using MudAdmin.Platform.Scheduling.AI;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
 

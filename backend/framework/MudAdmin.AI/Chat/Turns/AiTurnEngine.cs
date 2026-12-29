@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.AI.Chat.Turns;
 

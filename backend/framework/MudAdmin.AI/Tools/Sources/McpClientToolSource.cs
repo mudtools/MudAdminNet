@@ -8,7 +8,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 using MudAdmin.AI.Runtime;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Domain.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;

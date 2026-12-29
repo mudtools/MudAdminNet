@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 

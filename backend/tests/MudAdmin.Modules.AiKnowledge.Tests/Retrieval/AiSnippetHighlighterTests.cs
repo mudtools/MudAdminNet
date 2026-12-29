@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;

@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.AI.Chat.Turns;
 

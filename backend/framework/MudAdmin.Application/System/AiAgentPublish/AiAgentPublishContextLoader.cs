@@ -4,7 +4,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>读取关系表引用并解析版本配置；MCP 关系由 McpPublishRule 在规则阶段读取。</summary>

@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Serialization;
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Options;
 
 using MudAdmin.AI.Models;

@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Runtime.Replay;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime;

@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 
 namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;

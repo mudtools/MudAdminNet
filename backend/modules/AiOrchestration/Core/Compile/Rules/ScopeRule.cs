@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 

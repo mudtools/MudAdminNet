@@ -1,7 +1,7 @@
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>技能版本活动引用（草稿 + 已发布）保护与计数。</summary>

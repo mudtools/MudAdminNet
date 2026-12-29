@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-using MudAdmin.Api.Ai.Automation;
+using MudAdmin.Api.AI.Automation;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Application.System;
 

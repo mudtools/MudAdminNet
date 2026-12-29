@@ -3,7 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.AI;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.AI.Chat.Turns;
 using MudAdmin.AI.Middleware;
 

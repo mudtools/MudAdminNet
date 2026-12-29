@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Memory;

@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 

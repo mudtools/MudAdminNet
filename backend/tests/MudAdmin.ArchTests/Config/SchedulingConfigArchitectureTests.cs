@@ -2,9 +2,9 @@ using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Filters;
-using MudAdmin.Application.Ai;
+using MudAdmin.Application.AI;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Platform.Scheduling.Execution;

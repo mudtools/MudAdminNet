@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.AI.Chat.Turns;
 
 namespace MudAdmin.AI.Middleware;

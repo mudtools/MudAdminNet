@@ -15,11 +15,11 @@ using MudAdmin.AI.Scheduling;
 using MudAdmin.AI.Tools;
 using MudAdmin.AI.Usage;
 using MudAdmin.AI.Workflow;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Workflow;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.AI.Middleware;
 

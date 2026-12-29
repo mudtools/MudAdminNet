@@ -2,8 +2,8 @@ using System.Globalization;
 using MudAdmin.Application.System;
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Domain.AI;
 
 namespace MudAdmin.Application.System;

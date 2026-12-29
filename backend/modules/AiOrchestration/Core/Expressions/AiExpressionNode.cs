@@ -21,6 +21,6 @@ public sealed record AiBinaryNode(string Operator, AiExpressionNode Left, AiExpr
 /// <summary>表达式编译失败（语法错误或未知引用）；中文消息供接口直接回显。</summary>
 public sealed class AiExpressionException(string code, string message) : Exception(message)
 {
-    /// <summary>问题码（<see cref="Api.Contracts.Ai.AiWorkflowCompileCodes"/>）。</summary>
+    /// <summary>问题码（<see cref="Api.Contracts.AI.AiWorkflowCompileCodes"/>）。</summary>
     public string Code { get; } = code;
 }

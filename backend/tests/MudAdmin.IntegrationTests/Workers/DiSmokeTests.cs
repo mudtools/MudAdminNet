@@ -13,7 +13,7 @@ using MudAdmin.Documents;
 using MudAdmin.Api.Composition;
 using MudAdmin.Platform.Storage;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.AI.Models;
 using MudAdmin.AI.Tools;
 namespace MudAdmin.IntegrationTests.Workers;
@@ -105,14 +105,14 @@ public class DiSmokeTests
         // Web 宿主装配 AI 时若用 TryAdd 而非 Replace，端口会一直解析到空实现，
         // /ai/config 恒为 enabled=false，对话页显示「当前没有可用的 AI 模型」。
         Assert.IsType<AiModelRegistry>(
-            sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiModelRegistry>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiModelProbe>());
+            sp.GetRequiredService<MudAdmin.Application.AI.Ports.IAiModelRegistry>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.AI.IAiModelProbe>());
         Assert.IsType<McpServerProbe>(
-            sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IMcpServerProbe>());
+            sp.GetRequiredService<MudAdmin.Application.AI.Ports.IMcpServerProbe>());
         // 治理链路：用量归因（sys_ai_usage）与用户默认偏好（sys_ai_user_pref）
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUsageStore>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiUserPreferenceStore>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiRuntimeInfoProvider>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.AI.Ports.IAiUsageStore>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.AI.Ports.IAiUserPreferenceStore>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.AI.IAiRuntimeInfoProvider>());
     }
 
     /// <summary>
@@ -216,12 +216,12 @@ public class DiSmokeTests
         using var scope = app.Services.CreateScope();
         var sp = scope.ServiceProvider;
 
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IAiQuotaReserver>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiKnowledgeChunkEnhancer>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IAiMetadataExtractor>());
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.Ai.IEmbeddingClient>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.AI.Ports.IAiQuotaReserver>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.AI.IAiKnowledgeChunkEnhancer>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.AI.IAiMetadataExtractor>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Api.Contracts.AI.IEmbeddingClient>());
         // Vision 档在索引期转录不可读页；执行端缺装配会整篇降级，必须可解析。
-        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.Ai.Ports.IPdfPageVisionTranscriber>());
+        Assert.NotNull(sp.GetRequiredService<MudAdmin.Application.AI.Ports.IPdfPageVisionTranscriber>());
     }
 
     [Fact]

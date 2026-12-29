@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 
-using MudAdmin.Api.Ai;
+using MudAdmin.Api.AI;
 
 namespace MudAdmin.ContractTests;
 

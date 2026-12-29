@@ -1,6 +1,6 @@
 using MudAdmin.Application.System.Ports;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>

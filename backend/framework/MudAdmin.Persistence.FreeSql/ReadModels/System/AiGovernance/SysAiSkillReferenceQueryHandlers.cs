@@ -1,10 +1,10 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.SharedKernel.Exceptions;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;
 
 /// <summary>引用影响面读模型：返回技能全部版本的全部引用（含归档）。</summary>

@@ -1,6 +1,6 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.Hosting.Observability;
 

@@ -9,7 +9,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Application.Monitor;
 using MudAdmin.Domain.System;
-using MudAdmin.Platform.Scheduling.Ai;
+using MudAdmin.Platform.Scheduling.AI;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 

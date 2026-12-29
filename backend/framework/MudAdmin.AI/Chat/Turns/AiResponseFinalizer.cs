@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Utils;
 
 namespace MudAdmin.AI.Chat.Turns;

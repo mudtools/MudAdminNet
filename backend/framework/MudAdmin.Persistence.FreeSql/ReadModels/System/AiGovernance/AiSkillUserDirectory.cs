@@ -1,4 +1,4 @@
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 
 namespace MudAdmin.Persistence.FreeSql.ReadModels.System;

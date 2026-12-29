@@ -1,7 +1,7 @@
 ﻿using Mediator;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Workflow;
-using MudAdmin.Modules.Workflow.Ai;
+using MudAdmin.Modules.Workflow.AI;
 using MudAdmin.Modules.Workflow.Application.Runtime;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;

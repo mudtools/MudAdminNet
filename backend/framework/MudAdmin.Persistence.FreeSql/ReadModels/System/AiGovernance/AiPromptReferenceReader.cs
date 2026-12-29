@@ -1,4 +1,4 @@
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;

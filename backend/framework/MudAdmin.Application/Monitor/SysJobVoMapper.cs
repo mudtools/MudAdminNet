@@ -2,13 +2,13 @@ using System.Globalization;
 
 using Mediator;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Dtos.Monitor;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Application.Ai.Automation;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Automation;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;

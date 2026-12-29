@@ -18,7 +18,7 @@ using MudAdmin.Api.Middleware;
 using MudAdmin.Api.OperLog;
 using MudAdmin.Api.Pipeline;
 using MudAdmin.Api.Serialization.SensitiveTerms;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.SharedKernel.Constants;
 using MudAdmin.SharedKernel.Log;

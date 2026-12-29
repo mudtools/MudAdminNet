@@ -3,8 +3,8 @@ using System.Text.Json;
 using Mediator;
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.AI.Orchestration;

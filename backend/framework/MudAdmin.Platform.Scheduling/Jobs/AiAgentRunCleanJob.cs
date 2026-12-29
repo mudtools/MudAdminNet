@@ -3,9 +3,9 @@ using Microsoft.Extensions.Options;
 
 using Quartz;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Scheduling;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.Platform.Scheduling.Jobs;
 

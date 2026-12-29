@@ -1,5 +1,5 @@
 ﻿using Microsoft.Extensions.Options;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.SharedKernel.Options;

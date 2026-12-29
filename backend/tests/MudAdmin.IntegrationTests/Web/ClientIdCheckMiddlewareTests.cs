@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Controllers.Ai;
+using MudAdmin.Api.Controllers.AI;
 using MudAdmin.Api.Controllers.Monitor;
 using MudAdmin.Api.Controllers.Push;
 using MudAdmin.Api.Controllers.System;

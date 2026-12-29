@@ -2,11 +2,11 @@ using FluentValidation;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
-using MudAdmin.Application.Ai;
+using MudAdmin.Application.AI;
 using MudAdmin.Application.Behaviors;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Application.System;
 
@@ -51,7 +51,7 @@ public static class ApplicationExtensions
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
         services.AddScoped<AiSkillPackageStore>();
         // AI 适配器只依赖端口，不直接依赖应用层具体类（DI 冒烟与授权页装配因此自洽）
-        services.AddScoped<Ai.Ports.IAiSkillPackageReader>(
+        services.AddScoped<AI.Ports.IAiSkillPackageReader>(
             provider => provider.GetRequiredService<AiSkillPackageStore>());
         services.AddScoped<AiSkillReferenceGuard>();
         services.AddScoped<AiSkillDependencyValidator>();
@@ -79,11 +79,11 @@ public static class ApplicationExtensions
         // 真实实现由 AddMudAdminAiAssets 以 RemoveAll 覆盖，保证单一有效描述符且不依赖注册顺序。
         services.TryAddScoped<IAiAgentSubAgentStore, NullAiAgentSubAgentStore>();
         services.TryAddScoped<IAiAgentSkillStore, NullAiAgentSkillStore>();
-        services.TryAddScoped<MudAdmin.Api.Contracts.Ai.IAiKnowledgeBindingAuthorizer,
+        services.TryAddScoped<IAiKnowledgeBindingAuthorizer,
             NullAiKnowledgeBindingAuthorizer>();
 
         // 自动运行结果投递：引擎终态路径与人工重投命令共用；各宿主经通用装配即可解析，避免漏注导致容器校验失败
-        services.TryAddScoped<Ai.Automation.AiAgentRunDeliverer>();
+        services.TryAddScoped<AI.Automation.AiAgentRunDeliverer>();
 
         // 事务管道：补偿（外层，回滚后执行）先于事务行为注册，注册顺序即执行顺序
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(CompensationBehavior<,>));

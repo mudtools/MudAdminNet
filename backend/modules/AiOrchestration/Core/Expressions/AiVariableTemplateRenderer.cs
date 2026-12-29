@@ -72,7 +72,7 @@ public sealed class AiVariableTemplateRenderer(TimeProvider timeProvider)
             return false;
         }
 
-        var node = AiExpressionParser.TryParse(inner, Api.Contracts.Ai.AiWorkflowCompileCodes.TemplateReferenceUnknown);
+        var node = AiExpressionParser.TryParse(inner, Api.Contracts.AI.AiWorkflowCompileCodes.TemplateReferenceUnknown);
         if (node is null)
         {
             warnings.Add($"模板表达式无法解析，已保留原占位：{inner}");

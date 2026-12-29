@@ -1,6 +1,6 @@
 using FreeSql;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;

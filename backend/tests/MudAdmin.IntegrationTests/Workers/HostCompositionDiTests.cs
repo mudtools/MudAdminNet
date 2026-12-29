@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Composition;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Events;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Application.Install.Ports;
 using MudAdmin.Documents;
@@ -89,10 +89,10 @@ public class HostCompositionDiTests
             typeof(MudAdmin.Api.Contracts.Push.IMessageService),
             typeof(MudAdmin.Api.Contracts.Security.IPasswordVerifier),
             typeof(MudAdmin.Api.Contracts.Push.INativePushSender),
-            typeof(MudAdmin.Application.Ai.Ports.IMcpServerProbe),
+            typeof(MudAdmin.Application.AI.Ports.IMcpServerProbe),
             typeof(MudAdmin.Api.Contracts.Workflow.IFormSchemaGenerator),
-            typeof(MudAdmin.Application.Ai.Ports.IAiMemoryEmbeddingProvider),
-            typeof(MudAdmin.Application.Ai.Ports.IAiContextUsageProvider),
+            typeof(MudAdmin.Application.AI.Ports.IAiMemoryEmbeddingProvider),
+            typeof(MudAdmin.Application.AI.Ports.IAiContextUsageProvider),
             typeof(MudAdmin.Api.Contracts.Documents.Excel.IExcelExporter),
             typeof(MudAdmin.Api.Contracts.Documents.Excel.IExcelImporter),
             typeof(MudAdmin.Api.Contracts.Documents.Print.IDocumentRenderer),
@@ -100,8 +100,8 @@ public class HostCompositionDiTests
             typeof(MudAdmin.Api.Contracts.Documents.IDocumentDocxGenerator),
             typeof(MudAdmin.Api.Contracts.Documents.IDocumentKnowledgeImportReader),
             typeof(MudAdmin.Api.Contracts.Documents.IDocumentKnowledgeReferenceReader),
-            typeof(MudAdmin.Application.Ai.Ports.IAiAgentSubAgentStore),
-            typeof(MudAdmin.Application.Ai.Ports.IAiAgentSkillStore)
+            typeof(MudAdmin.Application.AI.Ports.IAiAgentSubAgentStore),
+            typeof(MudAdmin.Application.AI.Ports.IAiAgentSkillStore)
         ];
 
         foreach (var port in singlePorts)

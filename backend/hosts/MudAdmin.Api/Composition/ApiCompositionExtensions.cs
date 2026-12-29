@@ -12,8 +12,8 @@ using Microsoft.Extensions.Hosting;
 
 using MudAdmin.AI;
 using MudAdmin.AI.Automation;
-using MudAdmin.Api.Ai;
-using MudAdmin.Api.Ai.Automation;
+using MudAdmin.Api.AI;
+using MudAdmin.Api.AI.Automation;
 using MudAdmin.Api.Contracts.Events;
 using MudAdmin.Api.Push;
 using MudAdmin.Api.OperLog;
@@ -30,7 +30,7 @@ using MudAdmin.Modules.Demo.Jobs;
 using MudAdmin.Modules.DocumentLibrary;
 using MudAdmin.Modules.DocumentLibrary.Jobs;
 using MudAdmin.Modules.Workflow;
-using MudAdmin.Modules.Workflow.Ai;
+using MudAdmin.Modules.Workflow.AI;
 using MudAdmin.Modules.Workflow.Jobs;
 using MudAdmin.Platform.Scheduling.Broadcast;
 using MudAdmin.Platform.Scheduling.Composition;
@@ -177,7 +177,7 @@ public static class ApiCompositionExtensions
             .Get<AiPushRuntimeOptions>() ?? new AiPushRuntimeOptions();
         if (pushRuntimeOptions.Enabled)
         {
-            services.AddHostedService<MudAdmin.Api.Ai.Runtime.AiPushTurnMaintenanceService>();
+            services.AddHostedService<MudAdmin.Api.AI.Runtime.AiPushTurnMaintenanceService>();
         }
 
         // 操作日志异步派发：中间件入队、后台服务在独立作用域落库，避免日志写库阻塞请求完成。

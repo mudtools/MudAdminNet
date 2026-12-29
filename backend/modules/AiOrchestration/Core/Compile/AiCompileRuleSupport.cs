@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.SharedKernel.Utils;

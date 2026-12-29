@@ -1,4 +1,4 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Runtime.Scheduling;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime.Macros;

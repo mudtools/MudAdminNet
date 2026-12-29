@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.AI.Tools.Sources;
 

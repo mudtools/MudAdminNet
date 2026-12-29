@@ -1,4 +1,4 @@
-﻿using MudAdmin.Api.Contracts.Ai;
+﻿using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Dtos;

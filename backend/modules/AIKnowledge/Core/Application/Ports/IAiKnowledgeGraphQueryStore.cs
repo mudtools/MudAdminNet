@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Ports;

@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge;
@@ -122,7 +122,7 @@ public sealed class AiKnowledgeCommandTests
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         documentStore.GetDocumentAsync(9001, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9001, Arg.Any<CancellationToken>()).Returns(true);
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>();
         var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
         var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
@@ -142,7 +142,7 @@ public sealed class AiKnowledgeCommandTests
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         documentStore.GetDocumentAsync(9002, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9002, Arg.Any<CancellationToken>()).Returns(true);
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>();
         var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
         var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
@@ -165,7 +165,7 @@ public sealed class AiKnowledgeCommandTests
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
         documentStore.GetDocumentAsync(9003, Arg.Any<CancellationToken>()).Returns(document);
         documentStore.DeleteDocumentAsync(100, 9003, Arg.Any<CancellationToken>()).Returns(true);
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>();
         var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
         var handler = new DeleteAiKnowledgeDocumentCommandHandler(documentStore, compileStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), fileStore,
@@ -270,7 +270,7 @@ public sealed class AiKnowledgeCommandTests
                 [100] = new(100, 0, 0, 1, [], [], [])
             });
         var grants = Substitute.For<IResourceGrantService>();
-        var fileStore = Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>();
+        var fileStore = Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>();
         var handler = new DeleteAiKnowledgeCommandHandler(store, documentStore, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), grants, fileStore,
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
@@ -302,7 +302,7 @@ public sealed class AiKnowledgeCommandTests
             });
         var handler = new DeleteAiKnowledgeCommandHandler(store, documentStore, references,
             Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
-            Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>(),
+            Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>(),
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
 
         Assert.False(await handler.Handle(new DeleteAiKnowledgeCommand(100, 1), default));
@@ -324,7 +324,7 @@ public sealed class AiKnowledgeCommandTests
             });
         var handler = new DeleteAiKnowledgeCommandHandler(store, Substitute.For<IAiKnowledgeDocumentStore>(),
             references, Substitute.For<IAiKnowledgeAccessGuard>(), Substitute.For<IResourceGrantService>(),
-            Substitute.For<MudAdmin.Api.Contracts.Ai.IKnowledgeFileStore>(),
+            Substitute.For<MudAdmin.Api.Contracts.AI.IKnowledgeFileStore>(),
             NullLogger<DeleteAiKnowledgeCommandHandler>.Instance);
 
         await Assert.ThrowsAsync<ServiceException>(async () =>

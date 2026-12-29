@@ -86,7 +86,7 @@ builder.Services.AddMudAdminAiKnowledgeDocumentReaders();
 builder.Services.AddMudAdminWorkerInfrastructure(builder.Configuration, moduleAssemblies);
 
 // AI 资产端口：技能回收任务依赖；执行端不参与安装期补种，用空种子包
-builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.Ai.AiAssetSeedBundle.Empty);
+builder.Services.AddMudAdminAiAssets(MudAdmin.Api.Contracts.AI.AiAssetSeedBundle.Empty);
 
 // 技能回收执行器直连回收服务（不经 Mediator）：依赖 AI 资产仓储与对象存储端口，须在本装配之后注册
 builder.Services.AddScoped<AiSkillStorageRecycler>();

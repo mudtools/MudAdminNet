@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Mediator;
 using Microsoft.Extensions.Logging;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Middleware;
 using MudAdmin.Api.Serialization.SensitiveTerms;
 using MudAdmin.Application.System;

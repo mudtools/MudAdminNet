@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.AI.Chat.Turns;

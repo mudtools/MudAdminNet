@@ -1,6 +1,6 @@
 ﻿using Mediator;
 using Microsoft.Extensions.Logging.Abstractions;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;

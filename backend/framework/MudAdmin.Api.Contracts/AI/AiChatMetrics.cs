@@ -1,0 +1,69 @@
+using System.Diagnostics.Metrics;
+
+using MudAdmin.SharedKernel.Diagnostics;
+
+namespace MudAdmin.Api.Contracts.AI;
+
+/// <summary>
+/// AI 对话运行时指标（docs/需求说明-05-AI.md）：记忆召回耗时/结果与流式首 token 时延。
+/// Meter 与平台业务挂载点一致（<c>MudAdmin</c>），由 <c>AddMudAdminObservability</c> 统一订阅；
+/// 标签仅含闭合结果集与模型键，不携带会话/智能体/用户输入等高基数值。
+/// </summary>
+public static class AiChatMetrics
+{
+    /// <summary>平台业务 Meter 名</summary>
+    public const string MeterName = TelemetryNames.PlatformMeter;
+
+    private static readonly Meter Meter = new(MeterName);
+
+    /// <summary>记忆召回耗时（毫秒，标签 result=hit/miss/failed）</summary>
+    public static readonly Histogram<double> MemoryRecallDuration =
+        Meter.CreateHistogram<double>("ai.memory.recall", "ms", "记忆召回耗时");
+
+    /// <summary>流式首 token 耗时（毫秒，标签 model / degraded）</summary>
+    public static readonly Histogram<double> FirstTokenDuration =
+        Meter.CreateHistogram<double>("ai.chat.first_token", "ms", "对话首 token 耗时");
+
+    /// <summary>模型调用耗时（毫秒，标签 model / success）</summary>
+    public static readonly Histogram<double> ModelCallDuration =
+        Meter.CreateHistogram<double>("ai.chat.model_call", "ms", "AI 模型调用耗时");
+
+    /// <summary>记录一次模型调用（success=false 表示失败并进入降级判定）。</summary>
+    public static void OnModelCall(double elapsedMs, string? modelKey, bool success)
+        => ModelCallDuration.Record(elapsedMs,
+            new KeyValuePair<string, object?>("model", string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey),
+            new KeyValuePair<string, object?>("success", success ? "true" : "false"));
+
+    /// <summary>记录一次记忆召回（result：hit 有命中 / miss 无命中 / failed 异常降级）</summary>
+    public static void OnMemoryRecall(double elapsedMs, string result)
+        => MemoryRecallDuration.Record(elapsedMs, new KeyValuePair<string, object?>("result", result));
+
+    /// <summary>记录一次流式首 token（model 为实际产出模型键，degraded 标识是否发生降级）</summary>
+    public static void OnFirstToken(double elapsedMs, string? modelKey, bool degraded)
+        => FirstTokenDuration.Record(elapsedMs,
+            new KeyValuePair<string, object?>("model", string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey),
+            new KeyValuePair<string, object?>("degraded", degraded ? "true" : "false"));
+
+    private static readonly Counter<long> ModelStepLimitCounter =
+        Meter.CreateCounter<long>("ai.agent.model_step_limit", "{time}", "达到模型步骤上限触发软收口次数");
+
+    private static readonly Counter<long> LlmRetryCounter =
+        Meter.CreateCounter<long>("ai.agent.llm_retry", "{time}", "模型瞬态重试次数（按结果分类）");
+
+    private static readonly Counter<long> FinalizeSynthCounter =
+        Meter.CreateCounter<long>("ai.agent.finalize_synth", "{time}", "终答合成兜底次数（按结果分类）");
+
+    public static void OnModelStepLimit(string? modelKey)
+        => ModelStepLimitCounter.Add(1, new KeyValuePair<string, object?>("model", SafeModel(modelKey)));
+
+    public static void OnLlmRetry(string? modelKey, string outcome)
+        => LlmRetryCounter.Add(1,
+            new KeyValuePair<string, object?>("model", SafeModel(modelKey)),
+            new KeyValuePair<string, object?>("outcome", outcome));
+
+    public static void OnFinalizeSynth(string result)
+        => FinalizeSynthCounter.Add(1, new KeyValuePair<string, object?>("result", result));
+
+    private static string SafeModel(string? modelKey)
+        => string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey;
+}

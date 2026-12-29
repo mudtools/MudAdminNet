@@ -1,5 +1,5 @@
-using MudAdmin.Application.Ai.Ports;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Application.AI.Ports;
+using MudAdmin.Api.Contracts.AI;
 
 namespace MudAdmin.AI.Chat;
 

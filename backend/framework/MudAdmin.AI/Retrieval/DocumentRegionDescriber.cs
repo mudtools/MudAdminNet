@@ -4,9 +4,9 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.AI.Usage;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 using MudAdmin.AI.Models;
 namespace MudAdmin.AI.Retrieval;

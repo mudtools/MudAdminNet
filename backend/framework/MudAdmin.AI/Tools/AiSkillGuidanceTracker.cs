@@ -1,4 +1,4 @@
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.Domain.AI;
 
 namespace MudAdmin.AI.Tools;

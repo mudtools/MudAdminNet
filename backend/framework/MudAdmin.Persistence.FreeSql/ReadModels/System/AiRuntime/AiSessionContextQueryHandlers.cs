@@ -1,9 +1,9 @@
 using Mediator;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 

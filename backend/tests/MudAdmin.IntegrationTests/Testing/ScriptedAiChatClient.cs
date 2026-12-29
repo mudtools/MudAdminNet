@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 
 using MudAdmin.AI;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 
 using MudAdmin.AI.Models;
 namespace MudAdmin.IntegrationTests.Testing;

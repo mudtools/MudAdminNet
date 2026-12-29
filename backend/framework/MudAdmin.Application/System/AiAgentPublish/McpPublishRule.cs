@@ -1,8 +1,8 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Application.System;
 using MudAdmin.Application.System.Ports;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>MCP 服务引用校验：模块目录缺失或引用了不存在/未启用的服务时阻断。</summary>

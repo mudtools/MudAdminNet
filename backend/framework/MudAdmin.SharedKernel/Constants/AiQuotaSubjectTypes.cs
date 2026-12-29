@@ -1,7 +1,7 @@
 ﻿namespace MudAdmin.SharedKernel.Constants;
 
 /// <summary>AI 额度主体类型（sys_ai_quota_assignment.subject_type 持久化取值；
-/// 与 MudAdmin.Api.Contracts.Ai.AiQuotaSubjectType 枚举成员同名同义）。</summary>
+/// 与 MudAdmin.Api.Contracts.AI.AiQuotaSubjectType 枚举成员同名同义）。</summary>
 public static class AiQuotaSubjectTypes
 {
     /// <summary>用户级（直配，永远优先）</summary>

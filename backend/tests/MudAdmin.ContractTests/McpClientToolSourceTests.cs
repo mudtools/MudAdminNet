@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.AI;
 using MudAdmin.AI.Runtime;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;

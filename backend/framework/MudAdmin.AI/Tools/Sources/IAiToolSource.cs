@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Application.AI.Ports;
 
 namespace MudAdmin.AI.Tools.Sources;
 
@@ -77,13 +77,13 @@ internal static class AiToolWriteNames
         AiToolCatalog.SaveMemoryToolName,
         AiToolCatalog.UpdateMemoryToolName,
         AiToolCatalog.DeleteMemoryToolName,
-        MudAdmin.Api.Contracts.Ai.AiWorkflowToolNames.StartProcessProposal,
-        MudAdmin.Api.Contracts.Ai.AiWorkflowToolNames.CompleteTaskProposal,
-        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeTriggerJob,
-        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposePauseJob,
-        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeResumeJob,
-        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeAddCustomJob,
-        MudAdmin.Api.Contracts.Ai.AiSchedulingToolNames.ProposeUpdateCustomJob
+        MudAdmin.Api.Contracts.AI.AiWorkflowToolNames.StartProcessProposal,
+        MudAdmin.Api.Contracts.AI.AiWorkflowToolNames.CompleteTaskProposal,
+        MudAdmin.Api.Contracts.AI.AiSchedulingToolNames.ProposeTriggerJob,
+        MudAdmin.Api.Contracts.AI.AiSchedulingToolNames.ProposePauseJob,
+        MudAdmin.Api.Contracts.AI.AiSchedulingToolNames.ProposeResumeJob,
+        MudAdmin.Api.Contracts.AI.AiSchedulingToolNames.ProposeAddCustomJob,
+        MudAdmin.Api.Contracts.AI.AiSchedulingToolNames.ProposeUpdateCustomJob
     };
 }
 

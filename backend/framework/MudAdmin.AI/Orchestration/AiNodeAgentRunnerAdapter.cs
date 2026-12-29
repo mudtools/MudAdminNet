@@ -2,9 +2,9 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.Extensions.Logging;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.AI.Chat.Turns;
 
 namespace MudAdmin.AI.Orchestration;

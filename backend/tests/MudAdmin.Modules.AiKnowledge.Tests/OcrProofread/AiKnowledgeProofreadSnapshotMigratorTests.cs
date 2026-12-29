@@ -1,6 +1,6 @@
 ﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;

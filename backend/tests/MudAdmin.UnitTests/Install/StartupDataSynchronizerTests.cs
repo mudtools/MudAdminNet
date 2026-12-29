@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Application.System.Ports;
@@ -20,7 +20,7 @@ using NSubstitute;
 
 using MudAdmin.UnitTests.Testing;
 using MudAdmin.Domain.AI;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.UnitTests.Install;
 
 public sealed class StartupDataSynchronizerTests : IDisposable

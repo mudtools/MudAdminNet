@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Compile.Rules;
 using MudAdmin.Modules.AiOrchestration.Dsl;

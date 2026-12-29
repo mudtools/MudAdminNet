@@ -1,9 +1,9 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
 
 /// <summary>发布校验只读上下文：一次校验一份，只作为方法参数传递，不跨请求复用。</summary>

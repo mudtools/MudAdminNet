@@ -59,11 +59,11 @@ public static class AiExpressionFunctions
 
     private static Func<IReadOnlyList<object?>, TimeProvider, object?> Args1(Func<object?, object?> transform)
         => (args, _) => args.Count == 1 ? transform(args[0]) : throw new AiExpressionException(
-            Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionSyntax, $"函数需要 1 个参数，实际 {args.Count} 个");
+            Api.Contracts.AI.AiWorkflowCompileCodes.ConditionSyntax, $"函数需要 1 个参数，实际 {args.Count} 个");
 
     private static Func<IReadOnlyList<object?>, TimeProvider, object?> Args2(Func<object?, object?, object?> transform)
         => (args, _) => args.Count == 2 ? transform(args[0], args[1]) : throw new AiExpressionException(
-            Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionSyntax, $"函数需要 2 个参数，实际 {args.Count} 个");
+            Api.Contracts.AI.AiWorkflowCompileCodes.ConditionSyntax, $"函数需要 2 个参数，实际 {args.Count} 个");
 
     internal static string AsString(object? value) => value switch
     {
@@ -81,7 +81,7 @@ public static class AiExpressionFunctions
         double real => real,
         string text when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) => parsed,
         bool flag => flag ? 1 : 0,
-        _ => throw new AiExpressionException(Api.Contracts.Ai.AiWorkflowCompileCodes.ConditionSyntax,
+        _ => throw new AiExpressionException(Api.Contracts.AI.AiWorkflowCompileCodes.ConditionSyntax,
             $"无法把 {Describe(value)} 当作数值参与运算")
     };
 

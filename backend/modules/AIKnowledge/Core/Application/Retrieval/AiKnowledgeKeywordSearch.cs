@@ -1,6 +1,6 @@
 using System.Text;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;

@@ -8,7 +8,7 @@ global using Microsoft.Extensions.Options;
 
 global using MudAdmin.AI.Tools;
 global using MudAdmin.AI.Tools.Sources;
-global using MudAdmin.Api.Contracts.Ai;
+global using MudAdmin.Api.Contracts.AI;
 global using MudAdmin.Domain.AI;
 global using MudAdmin.SharedKernel.Attributes;
 global using MudAdmin.SharedKernel.Exceptions;

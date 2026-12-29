@@ -1,11 +1,11 @@
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Documents.Excel;
 using MudAdmin.Api.Contracts.Documents.Print;
 using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Workflow;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.SharedKernel.Excel;
 using MudAdmin.SharedKernel.Exceptions;
 

@@ -1,8 +1,8 @@
 using Microsoft.Extensions.AI;
 
-using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Application.Ai.Ports;
+using MudAdmin.Application.AI.Ports;
 using MudAdmin.AI.Middleware;
 using MudAdmin.AI.Tools;
 using MudAdmin.SharedKernel.Options;
