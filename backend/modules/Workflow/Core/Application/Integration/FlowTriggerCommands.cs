@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>新增流程触发器（编码唯一；按来源类型做必填校验并预排定时触发时间）</summary>
 public sealed record AddFlowTriggerCommand(FlowTriggerBo Body) : ICommand<long>;

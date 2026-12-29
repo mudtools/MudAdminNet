@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 多模态引用端口兜底实现：执行端未装配文档适配器时注册，

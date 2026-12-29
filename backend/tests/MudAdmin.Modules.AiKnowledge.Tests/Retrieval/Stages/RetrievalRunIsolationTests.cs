@@ -1,15 +1,13 @@
-using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
+﻿using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.SharedKernel.Options;
-
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using MudAdmin.SharedKernel.Options;
+using NSubstitute;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval.Stages;
 

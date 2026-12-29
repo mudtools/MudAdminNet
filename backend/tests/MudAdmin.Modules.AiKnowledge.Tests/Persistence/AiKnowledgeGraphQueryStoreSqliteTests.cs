@@ -1,14 +1,13 @@
-using System.Linq.Expressions;
-
-using FreeSql;
-
+﻿using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
+using MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence;
-
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using System.Linq.Expressions;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 

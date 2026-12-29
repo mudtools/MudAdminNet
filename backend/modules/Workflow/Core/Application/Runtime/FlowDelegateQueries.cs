@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>委托代理分页（keyword 匹配备注；enabled/scopeType/delegatorId/delegateId 精确）</summary>
 public sealed record GetFlowDelegatePageQuery(

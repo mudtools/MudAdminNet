@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 
 /// <summary>
 /// Claim 只读查询：仅返回绑定集合内、库启用且有 ReadBit、文档就绪、分段当前代可见的 Claim 项。

@@ -1,7 +1,7 @@
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 
 /// <summary>
 /// 知识编译产物映射：结构树 / 页索引 / Wiki / 图谱实体 / 关系 / 本体断言 / 编译状态七张只读派生表。

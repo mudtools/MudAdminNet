@@ -12,7 +12,7 @@ using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 public sealed partial class IndexChunkBuilder(
     KnowledgeChunker chunker,

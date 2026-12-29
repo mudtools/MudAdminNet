@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>
 /// 在线表单单据编号填充：发起时取号覆盖客户端值，办理时沿用历史值。

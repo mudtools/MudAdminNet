@@ -1,6 +1,6 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
+using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application.Listeners;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;

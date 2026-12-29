@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 public sealed class AiVectorStoreResolver(
     IOptions<AiVectorStoreOptions> options,

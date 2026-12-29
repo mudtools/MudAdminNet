@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 /// <summary>融合纯计算：加权求和默认，RRF 可选，Knn 走两段式的第一段；复用既有算法 helper，不保存状态。</summary>
 public static class AiKnowledgeFusionProcessor

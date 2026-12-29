@@ -5,7 +5,7 @@ using FluentValidation;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Demo;
 
 /// <summary>请假单入参校验（@NotBlank/@NotNull 约束）</summary>
 public sealed class TestLeaveBoValidator : AbstractValidator<TestLeaveBo>

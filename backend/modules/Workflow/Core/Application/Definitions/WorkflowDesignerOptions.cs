@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>流程设计器部署配置。</summary>
 public sealed class WorkflowDesignerOptions

@@ -6,7 +6,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 视觉转录阶段：把增强档中未能识别文字的页交给视觉模型转录并拼回正文，

@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 // 表单库读侧：列表/详情/字段元数据/已发布下拉/可发起流程；运行时表单读取仍在 /workflow/designer/execute/*。
 

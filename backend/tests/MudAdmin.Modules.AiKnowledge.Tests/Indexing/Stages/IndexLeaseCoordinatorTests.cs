@@ -1,19 +1,16 @@
-using Mediator;
-
+﻿using Mediator;
 using Microsoft.Extensions.Logging.Abstractions;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using NSubstitute;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 

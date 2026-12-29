@@ -1,16 +1,14 @@
-using System.Buffers.Binary;
-using System.Globalization;
-
-using Microsoft.Extensions.Configuration;
+﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
+using NSubstitute;
+using System.Buffers.Binary;
+using System.Globalization;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.VectorStores;
 

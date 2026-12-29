@@ -2,7 +2,7 @@ using System.Globalization;
 
 using Npgsql;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 /// <summary>
 /// PgVector 直连执行器：知识库向量（<see cref="PgVectorVectorStore"/>）与记忆向量

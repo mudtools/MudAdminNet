@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>
 /// 附件归属兜底（发起/办理提交前）：

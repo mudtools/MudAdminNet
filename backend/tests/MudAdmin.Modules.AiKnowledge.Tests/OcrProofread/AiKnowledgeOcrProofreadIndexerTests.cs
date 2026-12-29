@@ -1,29 +1,24 @@
-using System.Text.Json;
-
-using Mediator;
-
+﻿using Mediator;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
-using MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
+using NSubstitute;
+using System.Text.Json;
 
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
-
-namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Proofread;
+namespace MudAdmin.Modules.AiKnowledge.Tests.OcrProofread;
 
 /// <summary>
 /// 校对增量索引器：跳 OCR 重放、失败隔离与摘要口径。

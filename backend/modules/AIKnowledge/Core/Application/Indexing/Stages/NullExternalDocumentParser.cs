@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 外部解析器兜底实现：执行端未装配 MinerU/Docling 适配器时注册，

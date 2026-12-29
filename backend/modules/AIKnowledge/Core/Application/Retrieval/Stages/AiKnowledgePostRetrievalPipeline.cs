@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 public sealed partial class AiKnowledgePostRetrievalPipeline(
     IAiKnowledgeRetrievalReadStore readStore,

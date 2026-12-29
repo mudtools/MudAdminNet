@@ -3,7 +3,7 @@ using FluentValidation;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>流程分类入参校验（jakarta.validation 约束）</summary>
 public sealed class FlowCategoryBoValidator : AbstractValidator<FlowCategoryBo>

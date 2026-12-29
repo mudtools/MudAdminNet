@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>
 /// 自动化节点配置解析（node.ext.AutomationEnum 为 JSON 数组字符串）。

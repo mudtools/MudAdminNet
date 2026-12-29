@@ -1,14 +1,13 @@
-using System.Globalization;
-
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
+using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Utils;
+using System.Globalization;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
 /// 启动事件等待行的定义侧维护

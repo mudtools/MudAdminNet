@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>
 /// 流程定义分页

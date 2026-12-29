@@ -2,7 +2,7 @@ using System.Text.Json;
 
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>
 /// 节点事件配置（源 warm-flow <c>NodeService.getExt</c>：node.ext 为 [{code,value}] 数组）：

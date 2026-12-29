@@ -1,5 +1,5 @@
-using Microsoft.Extensions.Logging;
-
+﻿using Microsoft.Extensions.Logging;
+using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Domain;
 
 namespace MudAdmin.Modules.Workflow.Application.Listeners;

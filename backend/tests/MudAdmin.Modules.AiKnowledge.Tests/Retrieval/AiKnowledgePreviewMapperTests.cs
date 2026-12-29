@@ -1,9 +1,9 @@
-using NSubstitute;
-
-using MudAdmin.Api.Contracts.Ai;
+﻿using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Dtos;
+using NSubstitute;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 

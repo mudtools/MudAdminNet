@@ -5,7 +5,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
 
 /// <summary>
 /// 校对增量向量同步：按文档与最新有效任务抢占发件箱，切换时代收口校对代次，失败只写校对子状态。

@@ -11,7 +11,7 @@ using MudAdmin.SharedKernel.Options;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 /// <summary>基于 PostgreSQL pgvector 扩展的外部向量存储适配器。</summary>
 public sealed partial class PgVectorVectorStore(

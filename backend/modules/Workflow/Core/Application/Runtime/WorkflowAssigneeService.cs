@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Domain.Conditions;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>
 /// 办理人解析

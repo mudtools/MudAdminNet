@@ -10,7 +10,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 public sealed partial class IndexLeaseCoordinator(
     IAiKnowledgeDocumentStore documentStore,

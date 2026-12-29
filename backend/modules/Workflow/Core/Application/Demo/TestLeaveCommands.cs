@@ -8,7 +8,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.Modules.Workflow.ReadModels;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Demo;
 
 /// <summary>新增请假单（返回落库后的请假单）</summary>
 public sealed record AddTestLeaveCommand(TestLeaveBo Body) : ICommand<TestLeaveVo>;

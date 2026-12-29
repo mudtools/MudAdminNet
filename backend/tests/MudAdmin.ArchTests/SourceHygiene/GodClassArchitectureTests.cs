@@ -2335,11 +2335,17 @@ public sealed class GodClassArchitectureTests
                 && type.Name.StartsWith("IAiKnowledge", StringComparison.Ordinal))
             .ToArray();
 
-    /// <summary>知识库持久化实现类型（含 Search 方言目录）。</summary>
+    /// <summary>知识库持久化实现类型（含各持久化子域与 Search 方言目录）。</summary>
     private static Type[] KnowledgePersistenceTypes()
         => typeof(AiKnowledgeModule).Assembly.GetTypes()
             .Where(type => type.Namespace is "MudAdmin.Modules.AiKnowledge.Persistence"
-                or "MudAdmin.Modules.AiKnowledge.Persistence.Search")
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Compile"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Indexing"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.MemoryStores"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Retrieval"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Search"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.Stores"
+                or "MudAdmin.Modules.AiKnowledge.Persistence.VectorStores")
             .Where(type => !type.IsInterface && !type.IsAbstract)
             .ToArray();
 

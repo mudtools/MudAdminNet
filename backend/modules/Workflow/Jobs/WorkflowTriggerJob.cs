@@ -1,10 +1,9 @@
-using Microsoft.Extensions.Logging;
-
-using Quartz;
-
+﻿using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application;
+using Quartz;
 
 namespace MudAdmin.Modules.Workflow.Jobs;
 
