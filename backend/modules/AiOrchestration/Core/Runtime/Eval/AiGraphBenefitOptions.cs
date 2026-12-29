@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiOrchestration;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
 /// 图谱收益评测阈值（<c>Ai:Replay:GraphBenefit</c>）：复用评测链量化图谱抽取的召回收益，

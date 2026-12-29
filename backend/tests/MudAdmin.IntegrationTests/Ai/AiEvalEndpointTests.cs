@@ -23,7 +23,7 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Controllers;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
-using MudAdmin.Modules.AiOrchestration.Models;
+using MudAdmin.Modules.AiOrchestration.Dtos;
 using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
