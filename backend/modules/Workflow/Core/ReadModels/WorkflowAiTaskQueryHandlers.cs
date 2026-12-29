@@ -1,7 +1,8 @@
-using MudAdmin.Api.Contracts.Context;
+﻿using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
+using MudAdmin.Modules.Workflow.Ai;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 

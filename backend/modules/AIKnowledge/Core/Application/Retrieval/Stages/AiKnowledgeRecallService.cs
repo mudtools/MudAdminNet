@@ -5,7 +5,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 public sealed partial class AiKnowledgeRecallService(
     IAiKnowledgeKeywordSearch keywordSearch,

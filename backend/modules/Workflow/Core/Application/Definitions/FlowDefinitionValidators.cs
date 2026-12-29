@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>流程定义入参校验（列长度）</summary>
 public sealed class FlowDefinitionBoValidator : AbstractValidator<FlowDefinitionBo>

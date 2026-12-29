@@ -1,13 +1,6 @@
-using System.Runtime.InteropServices;
-
-using FreeSql;
-using MudAdmin.Persistence.FreeSql.Persistence;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
@@ -17,12 +10,16 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Events;
+using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
-
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using NSubstitute;
+using System.Runtime.InteropServices;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 
 public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable

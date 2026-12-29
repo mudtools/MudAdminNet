@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>
 /// 投递消息事件（唤醒实例上的 MESSAGE_CATCH / MESSAGE_BOUNDARY 等待；

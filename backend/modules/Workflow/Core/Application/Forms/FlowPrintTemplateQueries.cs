@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 
 using MudAdmin.Api.Contracts.Commands;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>打印模板分页（keyword 匹配名称；formId/formVersionId/enabled 精确）</summary>
 public sealed record GetFlowPrintTemplatePageQuery(

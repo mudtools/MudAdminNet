@@ -1,16 +1,14 @@
-using System.Net;
-using System.Text;
-using System.Text.Json;
-
-using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
+﻿using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
+using NSubstitute;
+using System.Net;
+using System.Text.Json;
+using System.Text;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.VectorStores;
 

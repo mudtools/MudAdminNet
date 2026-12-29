@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 
 public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeRetrievalReadStore
 {

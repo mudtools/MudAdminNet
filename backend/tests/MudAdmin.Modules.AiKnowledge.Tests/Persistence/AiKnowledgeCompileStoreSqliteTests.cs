@@ -1,12 +1,11 @@
-using System.Globalization;
-
-using Microsoft.Extensions.Logging.Abstractions;
-
+﻿using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using System.Globalization;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 

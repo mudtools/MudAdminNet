@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Workflow;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Ai;
 
 /// <summary>当前用户可发起流程（AI 发现层）。</summary>
 public sealed record GetWorkflowStartableProcessesQuery(string? Keyword, int Limit)

@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 
 public sealed class AiKnowledgeOcrSnapshotStore(IFreeSql fsql, IIdGenerator idGenerator)
     : IAiKnowledgeOcrSnapshotStore

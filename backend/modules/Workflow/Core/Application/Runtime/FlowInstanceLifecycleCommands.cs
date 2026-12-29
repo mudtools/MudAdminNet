@@ -8,7 +8,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>终止流程</summary>
 public sealed record TerminateFlowTaskCommand(FlowTerminateBo Body) : ICommand<bool>;

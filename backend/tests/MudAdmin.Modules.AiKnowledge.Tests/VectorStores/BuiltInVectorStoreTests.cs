@@ -1,16 +1,14 @@
-using System.Runtime.InteropServices;
-
-using FreeSql;
-using MudAdmin.Persistence.FreeSql.Persistence;
-
-using Microsoft.Extensions.Logging;
+﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Options;
+using System.Runtime.InteropServices;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.VectorStores;
 

@@ -1,15 +1,15 @@
-using System.Text.Json;
-
-using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
+using System.Text.Json;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Modules.Workflow.Application.Integration;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>
 /// 扫描流程触发器（TIMER 到期、EVENT 持久化投递、PENDING 恢复与 FAILED 重试）；返回本轮处理条数。

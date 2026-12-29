@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>
 /// 事件等待记录查询范围与汇总口径（仅枚举值与解析，不承载展示文案）。

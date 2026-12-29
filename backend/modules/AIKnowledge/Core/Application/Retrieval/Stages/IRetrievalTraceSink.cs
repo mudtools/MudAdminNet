@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 /// <summary>检索链路追踪出口：采集器与空实现共同遵守，普通对话链路使用零分配空实现。</summary>
 public interface IRetrievalTraceSink

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-using MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
+using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 
 namespace MudAdmin.Modules.AiKnowledge.Jobs;
 

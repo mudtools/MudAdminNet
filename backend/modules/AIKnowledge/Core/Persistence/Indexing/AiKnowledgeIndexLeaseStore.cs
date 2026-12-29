@@ -1,14 +1,13 @@
-using FreeSql;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Logging;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
 
 public sealed partial class AiKnowledgeIndexLeaseStore(
     IFreeSql fsql,

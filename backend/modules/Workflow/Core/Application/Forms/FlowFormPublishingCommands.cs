@@ -12,7 +12,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>发布表单（PUT /workflow/form/publish/{id}；发布最新草稿版本）</summary>
 public sealed record PublishFlowFormCommand(long Id) : ICommand<bool>;

@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>分批清理过期的触发记录、EVENT 投递快照与完成态事件等待记录；重复执行天然幂等。</summary>
 public sealed record CleanupWorkflowHistoryCommand : ICommand<int>;

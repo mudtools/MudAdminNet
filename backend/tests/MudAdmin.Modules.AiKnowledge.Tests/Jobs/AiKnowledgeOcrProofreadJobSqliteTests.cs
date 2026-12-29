@@ -1,19 +1,8 @@
-using System.Runtime.InteropServices;
-using System.Text.Json;
-
-using FreeSql;
-using MudAdmin.Persistence.FreeSql.Persistence;
-
+﻿using FreeSql;
+using Mediator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
-using Quartz;
-
-using Mediator;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
@@ -23,18 +12,24 @@ using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
-using MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Jobs;
+using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
-
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using NSubstitute;
+using Quartz;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Jobs;
 

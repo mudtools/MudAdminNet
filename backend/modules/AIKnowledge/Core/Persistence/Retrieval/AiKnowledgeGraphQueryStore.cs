@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 
 /// <summary>
 /// 图谱产物只读持久化：摘要统计、逐跳邻接数据、断言与证据正文加载。

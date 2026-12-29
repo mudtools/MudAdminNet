@@ -1,22 +1,20 @@
-using FreeSql;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
+using MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence;
-using MudAdmin.SharedKernel.Exceptions;
-using MudAdmin.SharedKernel.Options;
-
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Options;
+using NSubstitute;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 

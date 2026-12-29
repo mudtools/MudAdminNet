@@ -1,21 +1,21 @@
+﻿using Mediator;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
-using Mediator;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
-using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
+namespace MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 
 /// <summary>
 /// 校对增量重分块编排器：跳过 OCR，从基线快照与人工载荷重建文本后复用主流水线的

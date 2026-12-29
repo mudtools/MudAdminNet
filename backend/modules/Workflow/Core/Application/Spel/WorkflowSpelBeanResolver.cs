@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Spel;
 
 /// <summary>
 /// 基于实例清单的 SpEL Bean 解析器（源端 <c>BeanResolver</c> / Spring 容器的等价物）：

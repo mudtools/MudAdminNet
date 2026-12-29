@@ -1,6 +1,8 @@
-using MudAdmin.Api.Contracts.Context;
+﻿using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Forms;
+using MudAdmin.Modules.Workflow.Application.Integration;
 using MudAdmin.Modules.Workflow.Application.Observability;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;

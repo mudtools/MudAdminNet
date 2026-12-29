@@ -9,7 +9,7 @@ using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 public sealed class QdrantVectorStore(
     IOptions<AiVectorStoreOptions> options,

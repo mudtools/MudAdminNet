@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Integration;
 
 /// <summary>流程触发器分页（keyword 匹配编码/名称/事件名；sourceType/enabled/definitionId 精确）</summary>
 public sealed record GetFlowTriggerPageQuery(

@@ -4,7 +4,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>新增流程连接器（编码唯一；地址/Header/凭据须校验）</summary>
 public sealed record AddFlowConnectorCommand(FlowConnectorBo Body) : ICommand<long>;

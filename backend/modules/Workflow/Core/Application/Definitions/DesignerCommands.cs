@@ -1,5 +1,6 @@
-using MudAdmin.Api.Contracts.Commands;
+﻿using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application.Forms;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -7,7 +8,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>流程工作台组合保存：定义、节点、跳转、描述符与表单草稿在同一事务提交。</summary>
 public sealed record SaveDesignerDefinitionCommand(DesignerSaveBo Body)

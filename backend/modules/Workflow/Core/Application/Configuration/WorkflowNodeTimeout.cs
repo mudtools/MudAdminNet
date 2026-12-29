@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>超时到点的处理策略（节点 ext 的 <c>timeoutAction</c>）</summary>
 public enum WorkflowTimeoutAction

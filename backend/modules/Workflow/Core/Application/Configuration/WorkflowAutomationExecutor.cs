@@ -10,7 +10,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Security;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>
 /// 自动化节点执行器：按 node.ext.AutomationEnum 依次执行 http / variable / message 三类动作。

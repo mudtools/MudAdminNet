@@ -1,11 +1,10 @@
-using FreeSql;
-
-using NSubstitute;
-
+﻿using FreeSql;
 using MudAdmin.Api.Contracts.Directory;
+using MudAdmin.Modules.Workflow.Application.Definitions;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.Modules.Workflow.ReadModels;
+using NSubstitute;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 

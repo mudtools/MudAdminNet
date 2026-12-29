@@ -5,7 +5,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 
 public sealed class AiKnowledgeOcrCorrectionStore(IFreeSql fsql, IIdGenerator idGenerator)
     : IAiKnowledgeOcrCorrectionStore

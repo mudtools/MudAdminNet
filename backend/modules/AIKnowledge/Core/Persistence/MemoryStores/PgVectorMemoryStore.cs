@@ -1,15 +1,13 @@
+﻿using Microsoft.Extensions.Options;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
+using MudAdmin.SharedKernel.Options;
+using Npgsql;
+using NpgsqlTypes;
 using System.Security.Cryptography;
 using System.Text;
 
-using Microsoft.Extensions.Options;
-
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.SharedKernel.Options;
-
-using Npgsql;
-using NpgsqlTypes;
-
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.MemoryStores;
 
 /// <summary>PgVector 记忆向量后端：独立表 + <c>vector</c> 列，按 user_id/agent_id 行级过滤。</summary>
 internal sealed class PgVectorMemoryStore(IOptions<AiVectorStoreOptions> options) : IAiMemoryVectorStore

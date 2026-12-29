@@ -1,7 +1,8 @@
+﻿using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>
 /// 流程定义版本复制（源 copyDef 语义）：生成同编码的下一版本草稿，节点/跳转整体复制；

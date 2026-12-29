@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 // 读侧（方案 B）：查询实现位于模块 ReadModels（FreeSql ISelect → DTO 直出），应用层只保留 Query 定义。
 

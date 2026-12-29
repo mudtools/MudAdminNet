@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 
 /// <summary>
 /// 知识库用户态可见性：无登录用户即系统任务（索引 Job、事件消费），保持系统级读写；

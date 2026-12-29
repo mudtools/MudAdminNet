@@ -1,6 +1,6 @@
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>节点业务种类常量（与领域层 <see cref="WorkflowNodeKind"/> 保持同一份取值）</summary>
 public static class WorkflowNodeKindConstants

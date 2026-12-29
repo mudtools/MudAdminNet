@@ -1,14 +1,9 @@
-using System.Reflection;
-
+﻿using FluentValidation;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-
 using Microsoft.Extensions.Options;
-
-using FluentValidation;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Infrastructure.Abstractions.Install;
@@ -17,19 +12,27 @@ using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Compile;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
-using MudAdmin.Modules.AiKnowledge.Application.Indexing.Proofread;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
-using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Application.VectorSync;
 using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Install;
-using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
+using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
+using MudAdmin.Modules.AiKnowledge.Persistence.MemoryStores;
+using MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
+using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.SharedKernel.Options;
+using System.Reflection;
 
 namespace MudAdmin.Modules.AiKnowledge;
 

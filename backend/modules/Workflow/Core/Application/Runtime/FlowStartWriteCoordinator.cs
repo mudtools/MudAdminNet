@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>发起写协调器：回执重放优先，回执与发起写入共享命令事务。</summary>
 public sealed class FlowStartWriteCoordinator(

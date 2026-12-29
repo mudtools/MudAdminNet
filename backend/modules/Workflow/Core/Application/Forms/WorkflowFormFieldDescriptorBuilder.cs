@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>在线 Schema 描述符构建；字段遍历只存在于规则器 Data 分块。</summary>
 public static partial class WorkflowFormFieldDescriptorBuilder

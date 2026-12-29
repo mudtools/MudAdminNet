@@ -20,7 +20,7 @@ public sealed class ServiceProviderInjectionArchitectureTests
         ("MudAdmin.Platform.Scheduling.Hosting.ManageOnlySchedulerLifecycle", "托管单例生命周期钩子，解析键控 ISchedulerFactory"),
         ("MudAdmin.Platform.Scheduling.Broadcast.MultiBroadcastSubscriptionService", "托管单例广播订阅，构造期创建 SchedulerLocator 解析键控 ISchedulerFactory"),
         ("MudAdmin.Persistence.FreeSql.Persistence.Inbox.IdempotentNotificationPublisher", "延迟解析作用域的 EventInbox/IUnitOfWork；生命周期绑定 Mediator Scoped，由宿主启动自检守护"),
-        ("MudAdmin.Modules.AiKnowledge.Persistence.AiVectorStoreResolver", "按配置动态选择键控 IVectorStore provider"),
+        ("MudAdmin.Modules.AiKnowledge.Persistence.VectorStores.AiVectorStoreResolver", "按配置动态选择键控 IVectorStore provider"),
         ("MudAdmin.Modules.Workflow.WorkflowModule+DeferredSubProcessLauncher", "解环：构造期持有作用域提供程序，调用期解析 WorkflowSubProcessService"),
         ("MudAdmin.Modules.AiKnowledge.ReadModels.GetAiKnowledgeOpsStatusQueryHandler", "作用域 Handler 的白名单定位：按配置选键控 IVectorStore"),
         ("MudAdmin.Persistence.FreeSql.Persistence.Outbox.OutboxDispatcher", "Scoped 派发前检查本进程是否注册了该通知类型的消费者")

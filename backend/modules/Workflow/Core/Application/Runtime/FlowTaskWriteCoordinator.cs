@@ -9,7 +9,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>移动办理写协调器：回执重放优先于版本校验，回执与业务写入共享命令事务。</summary>
 public sealed class FlowTaskWriteCoordinator(

@@ -3,7 +3,7 @@ using FreeSql;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 
 /// <summary>切块管线版本持久化实现：设置端写入、索引端读取与绑定展示共用。</summary>
 public sealed class AiKnowledgeChunkPipelineStore(IFreeSql fsql) : IAiKnowledgeChunkPipelineStore

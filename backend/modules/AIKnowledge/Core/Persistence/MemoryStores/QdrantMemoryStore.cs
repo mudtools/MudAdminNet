@@ -1,13 +1,12 @@
+﻿using Microsoft.Extensions.Options;
+using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Infrastructure.Abstractions.Http;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
+using MudAdmin.SharedKernel.Options;
 using System.Net;
 using System.Text.Json;
 
-using Microsoft.Extensions.Options;
-
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Infrastructure.Abstractions.Http;
-using MudAdmin.SharedKernel.Options;
-
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.MemoryStores;
 
 /// <summary>Qdrant 记忆向量后端：UUID 点 ID + payload 归属过滤。</summary>
 internal sealed class QdrantMemoryStore(

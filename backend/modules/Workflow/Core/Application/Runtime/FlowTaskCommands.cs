@@ -8,7 +8,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>办理任务（通过/退回/任意跳转）</summary>
 public sealed record CompleteFlowTaskCommand(FlowCompleteBo Body, int? ExpectedVersion = null,

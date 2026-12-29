@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Numbering;
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>发起时已经过表单管线处理的数据与固化版本。</summary>
 public sealed record WorkflowFormStartPreparation(

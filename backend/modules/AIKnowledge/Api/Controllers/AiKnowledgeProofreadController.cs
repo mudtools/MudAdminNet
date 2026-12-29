@@ -66,8 +66,12 @@ public sealed class AiKnowledgeProofreadController(IMediator mediator) : Control
     [OperLog("标记OCR校对页已核对", BusinessType.Update, Action = "标记已核对", Target = "知识文档校对")]
     public async Task<R<AiKnowledgeOcrProofreadSaveResultVo>> MarkReviewed(long id, long documentId, int page,
         [FromBody] MarkAiKnowledgeProofreadPageReviewedBo body, CancellationToken ct)
-        => R.Ok(await mediator.Send(
+    {
+        // 页码以路由为准，请求体只承载 reviewed/version，客户端传入的页码不得改变目标页
+        body.Page = page;
+        return R.Ok(await mediator.Send(
             new MarkAiKnowledgeProofreadPageReviewedCommand(id, documentId, body), ct));
+    }
 
     /// <summary>轮询校对发布进度：直读文档行与最新任务，不走缓存避免读到旧值。</summary>
     [HttpGet("{id:long}/documents/{documentId:long}/proofread/status")]

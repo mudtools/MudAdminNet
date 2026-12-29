@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Exceptions;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>办理前经过表单管线处理的数据与实例固化版本。</summary>
 public sealed record WorkflowFormSubmissionPreparation(

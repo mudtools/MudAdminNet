@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Spel;
 
 /// <summary>新增流程 SpEL 表达式（表达式唯一）</summary>
 public sealed record AddFlowSpelCommand(FlowSpelBo Body) : ICommand<object?>;

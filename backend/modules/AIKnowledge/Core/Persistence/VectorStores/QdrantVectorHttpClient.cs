@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 /// <summary>
 /// Qdrant HTTP 客户端装配：知识库向量（<see cref="QdrantVectorStore"/>）与记忆向量
