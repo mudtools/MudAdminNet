@@ -768,7 +768,7 @@ internal static class InstallSeedData
             "password", 7200, 604800),
         // APP：移动审批，版本协商从 1.0.0 起
         new(AppClientRowId, "app", AppClientId, "biz", "app", AppAccessPath,
-            "password,sms,email,social", 604800, 2592000, "1.0.0")
+            "password,sms,email,social", 7200, 2592000, "1.0.0")
     ];
 }
 

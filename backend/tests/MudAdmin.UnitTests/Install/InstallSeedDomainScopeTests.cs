@@ -39,7 +39,7 @@ public sealed class InstallSeedDomainScopeTests
         var app = Assert.Single(clients, client => client.ClientKey == "app");
         Assert.Equal("biz", app.Domain);
         Assert.Equal("app", app.DeviceType);
-        Assert.Equal((604800, 2592000), (app.ActiveTimeout, app.Timeout));
+        Assert.Equal((7200, 2592000), (app.ActiveTimeout, app.Timeout));
         Assert.Equal("1.0.0", app.MinClientVersion);
         Assert.Contains("/system/business-app/my", app.AccessPath);
         Assert.DoesNotContain("/system/business-app/**", app.AccessPath);
