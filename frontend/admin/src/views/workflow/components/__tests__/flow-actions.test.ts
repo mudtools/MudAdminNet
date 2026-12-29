@@ -135,10 +135,14 @@ vi.mock('antdv-next', async () => {
     },
   };
 });
-vi.mock('../index', () => ({
-  approvalModal: { name: 'ApprovalModalStub' },
-  approvalRejectionModal: { name: 'RejectionModalStub' },
-  flowInterfereModal: { name: 'FlowInterfereModalStub' },
+vi.mock('../approval-modal.vue', () => ({
+  default: { name: 'ApprovalModalStub' },
+}));
+vi.mock('../approval-rejection-modal.vue', () => ({
+  default: { name: 'RejectionModalStub' },
+}));
+vi.mock('../flow-interfere-modal.vue', () => ({
+  default: { name: 'FlowInterfereModalStub' },
 }));
 vi.mock('../helper', () => ({
   approveWithReasonModal: (options: any) => {

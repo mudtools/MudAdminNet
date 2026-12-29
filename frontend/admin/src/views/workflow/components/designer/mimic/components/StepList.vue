@@ -26,6 +26,7 @@ const props = withDefaults(
 const editor = useFlowEditor();
 const containerRef = ref<HTMLElement>();
 let sortable: null | Sortable = null;
+let disposed = false;
 
 onMounted(async () => {
   if (!containerRef.value) return;
@@ -46,10 +47,20 @@ onMounted(async () => {
       editor.move(props.parentId, event.oldIndex, event.newIndex);
     },
   });
-  sortable = await initializeSortable();
+  try {
+    const instance = await initializeSortable();
+    if (disposed) {
+      instance?.destroy();
+      return;
+    }
+    sortable = instance;
+  } catch {
+    // 容器在异步初始化完成前卸载时会失败，此时无需保留实例
+  }
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   sortable?.destroy();
   sortable = null;
 });

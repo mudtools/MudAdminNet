@@ -2,6 +2,7 @@
   "actions": "更多操作",
   "createChild": "新增子分类",
   "list": "流程分类列表",
+  "loadFailed": "分类信息加载失败",
   "name": "分类名称",
   "noMatch": "无匹配分类",
   "parent": "父级分类",
@@ -9,5 +10,6 @@
   "removeConfirm": "确定删除分类「{name}」？",
   "rename": "重命名",
   "startScope": "发起权限",
+  "submitFailed": "保存失败，请稍后重试",
   "title": "流程分类"
 }

@@ -77,6 +77,7 @@ export function useFlowStructure(deps: FlowStructureDeps) {
       if (!list) return;
       const index = list.findIndex((step) => step.id === id);
       if (index >= 0) list.splice(index, 1);
+      normalizeContinuation(draft.steps, draft.endCode || 'end');
     });
     select({ type: 'flow' });
   }
@@ -259,9 +260,11 @@ export function useFlowStructure(deps: FlowStructureDeps) {
         if (index < 0) return;
         parentList.splice(index, 1, ...remaining.steps);
         degraded = true;
+        normalizeContinuation(draft.steps, draft.endCode || 'end');
         return;
       }
       row.host.branches.splice(row.index, 1);
+      normalizeContinuation(draft.steps, draft.endCode || 'end');
     });
     if (degraded) {
       notify(t('pages.workflow.mimic.designer.branchDegraded'));

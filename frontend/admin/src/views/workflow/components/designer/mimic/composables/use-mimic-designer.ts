@@ -140,6 +140,7 @@ export function useMimicDesigner(
 
   const fieldReferences = useFlowFieldReferences({
     commit,
+    disabled,
     document,
     fieldDescriptors: lifecycle.fieldDescriptors,
   });

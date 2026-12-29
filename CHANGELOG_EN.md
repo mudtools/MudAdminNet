@@ -9,6 +9,113 @@ The version number is authoritative in `<Version>` of `backend/Directory.Build.p
 
 ## [Unreleased]
 
+> A major capability upgrade after `1.0.2`, covering commits from 2026-12-14 to 2026-12-29. The project is still unreleased and the entries below carry no external compatibility commitment; implementation details are governed by the actual code and gates.
+
+### Added
+
+**AI agent orchestration (new AiOrchestration module)**
+
+- Declarative DAG orchestration: a lightweight graph executor with nodes, edges, branch gates, subgraph macros and join barriers; single-agent `config` and graph `graph` modes are decided by the published snapshot's `OrchestrationMode`, where config is the degenerate special case of graph.
+- Visual orchestration canvas: topological layout, floating toolbar, in-place copy/delete for nodes and edges, delete undo toast, and streaming phase frames carrying `nodeId` to highlight the active node.
+- Step-level checkpoints and interruption recovery: suspended to-dos with a resume channel, HITL proposal confirmation, fork from any non-suspended checkpoint, and run-state snapshot reads with controlled overwrite.
+- Event sourcing and replay: append-only execution event log supporting replay timeline/diff and deterministic `recorded` replay (model/tool ports are replayable).
+- Regression evaluation loop: evaluation sets, batch strategies (including citation focus), LLM-as-judge scoring, reports and a graph-benefit gate (multi-hop ratio / answer-quality lift / citation accuracy thresholds); evaluation endpoints and contract baselines added to the gates.
+- Node components and parameters: basic / gate / human node families, grouped dynamic parameter forms with dedicated controls, parameter metadata contracts, and pre-publish checks over tool / model / knowledge assets.
+- Runtime guardrails: node retries, per-run limits on node count / concurrency / loop iterations / wall clock / tokens, single-flight leases with timeout release, and long-task correction with graded stopping.
+- Composable middlewares with ordered configuration; four built-in orchestration templates declared as seeds and applicable as drafts.
+
+**AI chat and agents**
+
+- Agentic multi-step retrieval: retrieval ledger, tiered depth budgets, forced first retrieval, intent judge (head exemption, per-call `intent`, model/tenant-isolated circuit breaking), evidence dedup, sentence-level citation attribution and Claim Filter (filtering/rewriting unsupported assertions).
+- Model runtime: transient-error classification and retry, hard model-step cap, final-answer synthesis fallback, structured-output and reasoning-capability contract extensions, OpenAI official presets and protocol-dialect guardrails (multi-protocol adaptation is now data-driven).
+- Answer feedback: backend contract / storage / query APIs, PC message action bar and feedback popover, mobile persistent action area, and admin feedback analysis tab.
+- Context usage: model context-window token configuration, categorized usage persistence with a detail panel, and a today's-quota label in the conversation header.
+- Citation experience: section citations `[ID:n]`, anchor jumps to source text, bidirectional navigation between the citation list and body, hover-card snippet copy; thinking rendered as Markdown (Mermaid toggleable).
+- Parsing and multimodality: PDF extraction core module (garbled-text detection, layout analysis), email / Epub / HTML / JSONL parsing, decoupled multimodal crop images and visual descriptions, audio/video rejection messages; historical sessions can replay persisted thinking content.
+- Skill system: two-layer skill/version model, metadata / resource tools / assembly budgets / dependency diagnostics (missing tools, permissions, MCP services); read-only and proposal tools for scheduling.
+- Agent assets: knowledge, MCP, memory and run-record storage, asset read models, validation and version lifecycle commands; AI chat feature parity across the three clients.
+
+**AI knowledge base**
+
+- Claim compilation with verbatim evidence gates: atomic claim rows, `soft` / `strict` EvidenceGate, compile cache; graph semantic merge (similarity candidates + LLM batch adjudication + alias write-back, preserving numbers / dates / units).
+- Compilation governance: per-library master switch (off by default) layered with global defaults and per-library overrides, compile health panel, aggregated read-only artifact endpoint with drill-down, and auto-refresh while compiling; settings support clearing per-library overrides and returning global defaults.
+- OCR manual proofreading: draft publish flow, pagination / read markers / locked-block protection, smart paragraph merging.
+- Chunking pipeline: deletion and detail drawer, overlap-length validation, unified effective source with placeholder-block guardrails, chunking presets; QA preset gated into blocks by content shape.
+- Retrieval algorithms: IDF weighting in the lexical channel, traditional/simplified Chinese synonym normalization at query time, configurable retrieval caps with observable LIKE-fallback timeouts; built-in vector store scale threshold; three index-degradation metrics wired into ops diagnostics.
+- Recall quality gate: `backend/tools/recall-eval.ps1` for offline evaluation with a ratcheting baseline (upward-only) and P95 scan noise tolerance; graph-benefit evaluation entry added to the knowledge workbench.
+
+**Workflow**
+
+- Field-mapping side panel and stale-field reference repair wizard; business-descriptor / shared-catalog reconciliation gate; pre-start preview query API.
+- Three-client initiation and form filling: idempotency key and start receipt, expected handling version passthrough, hidden-field stripping on submit, mobile local drafts with legacy-draft pick-one confirmation; initiation unified into a full-page form with a fixed bottom action bar.
+- Designer usability: simplified header/canvas, converged node palette, streamlined condition and approval configuration, missing-branch-node hints with canvas-visible errors, auto-opening the property panel on narrow screens, and runtime forms inheriting the host theme.
+
+**Document center**
+
+- Tree-structured bulk import across all three clients (departments / flow categories / document categories, etc.).
+- Per-page adaptive PDF dispatch, trusted-text preservation on mixed pages, layout analysis and cross-page chapter merging; new HTML / JSONL extraction.
+- Document preview component accepts injected custom raw-content readers; decoupled multimodal crop images and visual descriptions.
+
+**Platform and infrastructure**
+
+- `MudAdmin.Http.Outbound`: unified outbound port and single adapter shared by workflow connectors, form remote option sources, AI remote files, external parsers and web search under one policy.
+- Observability: Serilog logs exported via OTLP, access-log middleware, improved file rolling; consolidated telemetry registry; scheduling trace propagation; indexing / vector-sync, first-token and memory-recall metrics.
+- Messaging and transaction substrate: Inbox dedup key switched to stable handler keys plus startup self-checks and a one-shot migration tool; Outbox stable logical keys with tri-state relay roles; transactions now on by default with explicit opt-out via `INonTransactionalCommand` and a separate `ICompensatingCommand` behavior plus a full command-inventory gate; UoW rollback-only state machine and same-scope concurrency guard; explicit Mediator registration closure; entity-mapping registry moved to instance level and aggregated via DI.
+- Engineering foundation: regexes use `GeneratedRegex` source generation; zero type-alias gate; PowerShell deployment scripts (`run.workers` / `publish` / three-client packaging); added `THIRD-PARTY-NOTICES`.
+
+**Frontend and experience**
+
+- Login page language switching and locale-pack linking; automatic request replay after a successful 401 refresh with framework error text hidden; production builds enable API encryption with an injected RSA public key; user selector disables inactive users and clears cache on logout.
+- Online-user monitoring with auto-refresh, account-level force logout, current-session identification and local force-logout preemption.
+- Admin console adds the orchestration canvas and evaluation pages, knowledge compile/health panels, answer-feedback analysis tab, AI skill dependency diagnostics, dictionary batch fetching and change broadcasting.
+
+**Engineering and quality gates**
+
+- Test projects 8 → 9 (new AiOrchestration module tests).
+- Extended architecture gates: god-class and method-level budgets, complexity/line red lines, Turns dependencies, zero type aliases, full transaction-command inventory (`CommandTransactionInventory.json`), AI slices included.
+- New ADR records in `docs/adr/` (0000–0009); new recall-evaluation regression gate script.
+
+### Changed
+
+- Transaction model inverted: the `ITransactionalCommand` marker was replaced by transaction-on-by-default plus explicit opt-out via `INonTransactionalCommand`, and compensation was extracted from the pipeline into a separate `CompensationBehavior`; opt-out commands are classified (pure memory / external I/O / per-item transaction) with an exact-set gate.
+- The `Outbox:RelayEnabled` key was removed; relay roles became tri-state configuration with a new cross-host override gate.
+- Observability adds `LogsToOtlp` / `LogsMinimumLevel`; the OTLP endpoint is still injected only via `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- Outbound policy allow-lists extended to external parsers (`AiParser`) and web search (`AiWebSearch`), both `Disabled` by default and ANDed with existing capability switches.
+- AI domain entities moved to `MudAdmin.Domain.AI`; the `Ai` namespace segment normalized to `AI`; AIKnowledge / AiOrchestration split into function-oriented sub-namespaces.
+- Session validation moved down to `IRequestUserResolver`; authorization composition split; login pipeline reworked (client-disconnect cancellation, Query token removal).
+- Workflow initiation converged to a full-page form (a brief drawer experiment was reverted).
+- Knowledge compilation digests bumped several times; old artifacts are incompatible and require full recompilation.
+- Permission system review: role-menu grant dependency auto-completion; configuration-consistency startup validator.
+- Frontend gate baselines (dependency boundaries, component budgets, dictionary governance, bundle size and artifacts) refreshed alongside the implementation.
+
+### Removed
+
+- `ITransactionalCommand` marker interface (superseded by transaction-by-default + `INonTransactionalCommand`).
+- `Outbox:RelayEnabled` configuration key (relay roles are tri-state).
+- Tokens passed via URL query strings and legacy password query parameters.
+- Workflow draft invalidation field; right-side drawer initiation mode; debug login-user extension; code-generation usage button and dialog.
+- Repository-wide file-scoped `using` type aliases.
+
+### Security
+
+- Authentication no longer accepts query-string tokens; the request-decryption private key stays server-side and production builds enable API encryption with an injected RSA public key.
+- Department self-authorization hardening and selectable-scope corrections; install gating exempted only in `Development`, and business requests are short-circuited when not installed.
+- Outbound SSRF protection extended to external parsers and web search, both `Disabled` by default and ANDed with capability switches.
+- Mobile app session idle timeout tightened with fallback expiry checks; authentication handles client disconnects via cancellation.
+
+### Fixed
+
+- Operation-log capture surface and failure-determination criteria, async persistence and masking/truncation hardening; login-log usernames and account unlock; online users aggregated by account and device instance.
+- Graceful shutdown no longer releases the connection pool before the Outbox relay polling stops; scheduling background logs carry TraceId.
+- Grid last-page deletion now falls back to a re-query on empty pages; Quartz table-prefix case rewriting; SQLite full-text search table aliases.
+- Agent template prefill no longer triggers autosave; preview dialog scrolling layout; frontend packaging entry resolution and icon validation.
+- Dictionary dead-state fetching and registered-key protection, APP-side dictionary read allowance, cache cleanup after reseeding; hardcoded mobile copy moved to i18n keys.
+
+### Documentation
+
+- `docs/adr/` gains 10 architecture decision records (system overview / modular monolith layering / CQRS and transactions / contract ownership / persistence isolation / gate rewrite / platform adapters / AI subsystem migration / pilot validation and follow-up plan).
+- `docs/需求说明-01~06` synchronized with review conclusions, acceptance criteria and errata; `docs/PRD` and `docs/Question` process material continuously backfilled; README capability tables restructured with a new third-party notices file.
+
 ## [1.0.2] - 2026-12-13
 
 First formal release: a complete **.NET 10/11 + Vue 3** rewrite of [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x,

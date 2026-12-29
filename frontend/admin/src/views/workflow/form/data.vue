@@ -83,8 +83,11 @@ const statisticsCards = computed(() => {
   ];
 });
 
-async function loadStatistics(formId: string) {
-  if (!canQueryData.value || !formId || statisticsFormId === formId) {
+async function loadStatistics(formId: string, force = false) {
+  if (!canQueryData.value || !formId) {
+    return;
+  }
+  if (!force && statisticsFormId === formId) {
     return;
   }
   statisticsFormId = formId;
@@ -357,6 +360,15 @@ function handleReset() {
   reload();
 }
 
+async function handleRefresh() {
+  const values = searchFormRef.value?.getValues() ?? {};
+  const formId = String(values.formId ?? '');
+  await query();
+  if (formId) {
+    void loadStatistics(formId, true);
+  }
+}
+
 function openDetail(row: FlowFormDataVo) {
   dataDetailModalApi.setData({
     businessId: row.businessId,
@@ -367,13 +379,27 @@ function openDetail(row: FlowFormDataVo) {
 }
 
 onMounted(async () => {
-  publishedForms.value = await flowFormPublished();
+  try {
+    publishedForms.value = await flowFormPublished();
+  } catch (error) {
+    publishedForms.value = [];
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.dataLoadFailed'),
+    );
+    return;
+  }
   const first = publishedForms.value[0];
   if (!first) {
     return;
   }
   searchFormRef.value?.setValues({ formId: first.id });
-  await reload({ formId: first.id });
+  try {
+    await reload({ formId: first.id });
+  } catch {
+    // 列表请求失败由 runtime.http 统一提示
+  }
 });
 </script>
 
@@ -409,7 +435,7 @@ onMounted(async () => {
               :permission="['workflow:form:data:export']"
               :params="buildExportParams"
             />
-            <a-button @click="query">
+            <a-button @click="handleRefresh">
               {{ $t('pages.common.refresh') }}
             </a-button>
           </Space>

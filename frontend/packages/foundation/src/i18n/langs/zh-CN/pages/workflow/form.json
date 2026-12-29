@@ -242,5 +242,11 @@
     "generatedWithModel": "已生成（模型 {model}），请检查后应用",
     "generated": "已生成，请检查后应用",
     "failed": "AI 生成失败，请稍后重试"
-  }
+  },
+  "detailLoadFailed": "表单详情加载失败",
+  "copyFailed": "复制版本失败，请稍后重试",
+  "dataLoadFailed": "业务表单数据加载失败",
+  "categoryLoadFailed": "表单分类加载失败",
+  "categorySaveFailed": "表单分类保存失败，请稍后重试",
+  "categoryDeleteFailed": "表单分类删除失败，请稍后重试"
 }

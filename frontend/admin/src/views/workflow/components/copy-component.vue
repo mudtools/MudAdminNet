@@ -48,7 +48,9 @@ const initialKeys = ref<string[]>([]);
 /** 是否由「确定」触发关闭，决定关闭时是否派发 cancel */
 let confirmed = false;
 
-const userListModel = defineModel<User[]>('userList');
+const userListModel = defineModel<User[]>('userList', {
+  default: () => [],
+});
 
 const allowKeys = computed(() =>
   props.allowUserIds ? props.allowUserIds.split(',').filter(Boolean) : [],
@@ -67,10 +69,8 @@ function handleFinish(items: SelectorItem[]) {
     .filter((user): user is User => Boolean(user));
   confirmed = true;
   open.value = false;
-  // 清空 直接赋值[]会丢失响应性
-  const current = userListModel.value ?? [];
-  current.splice(0);
-  current.push(...list);
+  // 直接整体赋值，避免 model 尚未初始化时 splice 临时数组导致选择结果丢失
+  userListModel.value = list;
   emit('finish', list);
 }
 

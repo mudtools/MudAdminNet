@@ -16,6 +16,7 @@ import {
   FormTextArea as TextArea,
 } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { getPopupContainer } from '@/utils';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
@@ -73,19 +74,24 @@ const formRules = ref<AntdFormRules<FormData>>({
   ],
 });
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.approvalRejection.nodesLoadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.approvalRejection.title'),
   fullscreenButton: false,
   class: 'min-h-[365px]',
   onConfirm: handleSubmit,
   async onOpenChange(isOpen) {
-    if (!isOpen) {
-      handleReset();
-      return null;
-    }
     handleReset();
-    modalApi.modalLoading(true);
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       const {
         taskId,
         nodeCode,
@@ -96,6 +102,7 @@ const [BasicModal, modalApi] = useVbenModal({
       taskVersion.value = version;
       onlineForm.value = formHandle;
       const resp = await getBackTaskNode(taskId, nodeCode);
+      if (!isCurrent()) return;
       nodeOptions.value = resp.map((item) => ({
         label: item.nodeName,
         value: item.nodeCode,
@@ -103,14 +110,7 @@ const [BasicModal, modalApi] = useVbenModal({
       if (nodeOptions.value.length > 0) {
         formData.value.nodeCode = nodeOptions.value[0]?.value;
       }
-    } catch (error) {
-      openError.value =
-        error instanceof Error
-          ? error.message
-          : t('pages.workflow.components.approvalRejection.nodesLoadFailed');
-    } finally {
-      modalApi.modalLoading(false);
-    }
+    });
   },
 });
 

@@ -28,5 +28,6 @@
   "scopeRequired": "Select a delegation scope",
   "endAfterStart": "The end time must be later than the start time",
   "remarkPlaceholder": "Delegation reason (optional; searched by remark keyword)",
-  "keywordPlaceholder": "Enter a remark keyword"
+  "keywordPlaceholder": "Enter a remark keyword",
+  "submitFailed": "Failed to save delegation. Please try again later."
 }

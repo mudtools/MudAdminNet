@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Flow } from '@/api/workflow/instance/model';
 
-import { computed, h, onMounted, ref } from 'vue';
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue';
 
 import { ossInfo } from '@/api/system/oss';
 import { DictTag } from '@/components/dict';
@@ -26,16 +26,32 @@ interface AttachmentInfo {
  * 处理附件信息
  */
 const attachmentInfo = ref<AttachmentInfo[]>([]);
-onMounted(async () => {
-  if (!props.item.ext) {
-    return null;
+let loadSeq = 0;
+
+async function loadAttachments() {
+  const seq = ++loadSeq;
+  const ext = props.item.ext;
+  if (!ext) {
+    attachmentInfo.value = [];
+    return;
   }
-  const resp = await ossInfo(props.item.ext.split(','));
-  attachmentInfo.value = resp.map((item) => ({
-    ossId: item.ossId,
-    url: item.url,
-    name: item.originalName,
-  }));
+  try {
+    const resp = await ossInfo(ext.split(','));
+    if (seq !== loadSeq) return;
+    attachmentInfo.value = resp.map((item) => ({
+      ossId: item.ossId,
+      url: item.url,
+      name: item.originalName,
+    }));
+  } catch {
+    if (seq !== loadSeq) return;
+    attachmentInfo.value = [];
+  }
+}
+
+watch(() => props.item.ext, loadAttachments, { immediate: true });
+onBeforeUnmount(() => {
+  loadSeq++;
 });
 
 const approverNames = computed(() =>

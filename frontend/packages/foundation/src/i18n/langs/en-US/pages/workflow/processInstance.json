@@ -46,5 +46,7 @@
   "variableReadonlyHint": "Flow variables are read-only here. The \"Edit flow variable\" permission is required to modify them.",
   "searchNodeName": "Task name",
   "searchForm": "Form",
-  "searchFormPlaceholder": "Select a bound online form"
+  "searchFormPlaceholder": "Select a bound online form",
+  "saveFailed": "Submission failed. Please try again later",
+  "loadFailed": "Failed to load data. Please reopen and try again"
 }

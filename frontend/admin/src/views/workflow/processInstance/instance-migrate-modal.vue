@@ -16,8 +16,9 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem } from 'antdv-next';
+import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -44,8 +45,7 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const migrateInfo = ref<FlowMigrateInfo>();
-let loadRequestSeq = 0;
-
+const openError = ref('');
 const formRules = ref<AntdFormRules<FormData>>({
   targetDefinitionId: [
     {
@@ -92,39 +92,37 @@ watch(selectedVersion, (version) => {
   formData.value.nodeMapping = mapping;
 });
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.processInstance.loadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.processInstance.migrateTitle'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onCancel: handleCancel,
-  async onOpenChange(isOpen) {
-    if (!isOpen) {
-      ++loadRequestSeq;
-      return null;
-    }
-    const current = ++loadRequestSeq;
-    modalApi.modalLoading(true);
+  onOpenChange(isOpen) {
+    openError.value = '';
     migrateInfo.value = undefined;
     formData.value = getDefaultValues();
     formInstance.value?.resetFields();
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       const { id } = modalApi.getData() as { id: string };
       formData.value.instanceId = String(id);
       const result = await getMigrateInfo(String(id));
-      if (current === loadRequestSeq) {
-        migrateInfo.value = result;
-      }
-    } finally {
-      if (current === loadRequestSeq) {
-        modalApi.modalLoading(false);
-      }
-    }
-    return null;
+      if (!isCurrent()) return;
+      migrateInfo.value = result;
+    });
   },
 });
 
 function handleCancel() {
-  ++loadRequestSeq;
   modalApi.close();
   formData.value = getDefaultValues();
   migrateInfo.value = undefined;
@@ -134,7 +132,11 @@ function handleCancel() {
 async function handleSubmit() {
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const pendingNodes: FlowMigrateNode[] = migrateInfo.value?.nodes ?? [];
     if (
       pendingNodes.some((node) => !formData.value.nodeMapping[node.nodeCode])
@@ -144,17 +146,24 @@ async function handleSubmit() {
       );
       return;
     }
+    if (!formData.value.instanceId || !formData.value.targetDefinitionId) {
+      return;
+    }
     const data: FlowMigrateReqData = {
-      instanceId: formData.value.instanceId!,
+      instanceId: formData.value.instanceId,
       message: formData.value.message,
       nodeMapping: { ...formData.value.nodeMapping },
-      targetDefinitionId: formData.value.targetDefinitionId!,
+      targetDefinitionId: formData.value.targetDefinitionId,
     };
     await migrateInstance(data);
     emit('reload');
     handleCancel();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.processInstance.saveFailed'),
+    );
   } finally {
     modalApi.modalLoading(false);
   }
@@ -163,6 +172,13 @@ async function handleSubmit() {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form layout="vertical" ref="formInstance" :model="formData">
       <FormItem
         :label="$t('pages.workflow.processInstance.targetVersionLabel')"

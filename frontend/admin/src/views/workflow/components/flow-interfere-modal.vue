@@ -18,10 +18,11 @@ import {
   userSelectorLabels,
   userStatusOptions,
 } from '@/components/selectors';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { formatDateTime } from '@mud/foundation';
 import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
-import { Descriptions } from 'antdv-next';
+import { Alert, Descriptions } from 'antdv-next';
 
 import FlowJumpModal from './flow-jump-modal.vue';
 
@@ -32,6 +33,7 @@ const { t } = useI18n() as unknown as {
 };
 
 const taskInfo = ref<FlowTaskInfo>();
+const loadError = ref('');
 
 /** 一次选人请求：转办/加签/减签共用同一个弹窗 */
 interface UserPickRequest {
@@ -73,16 +75,31 @@ const showMultiActions = computed(() => {
   return false;
 });
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    loadError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.flowInterfere.loadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.flowInterfere.title'),
   width: 800,
   fullscreenButton: false,
-  async onOpenChange(isOpen) {
+  onOpenChange(isOpen) {
     if (!isOpen) {
-      return null;
+      taskInfo.value = undefined;
+      loadError.value = '';
     }
-    const { taskId } = modalApi.getData() as { taskId: string };
-    taskInfo.value = await getTaskByTaskId(taskId);
+    return openTask.run(isOpen, async (isCurrent) => {
+      const { taskId } = modalApi.getData() as { taskId: string };
+      const info = await getTaskByTaskId(taskId);
+      if (!isCurrent()) return;
+      taskInfo.value = info;
+    });
   },
 });
 
@@ -211,6 +228,13 @@ const items = computed<DescriptionsProps['items']>(() => {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="loadError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="loadError"
+    />
     <Descriptions
       v-if="taskInfo"
       :column="2"

@@ -69,9 +69,11 @@ const treeData = computed<FlowFormCategoryTreeVo[]>(() => {
   return [
     {
       id: ALL_KEY,
+      parentId: '',
       label: t('pages.workflow.form.allForms'),
+      weight: 0,
       children: filteredCategories.value,
-    } as unknown as FlowFormCategoryTreeVo,
+    },
   ];
 });
 
@@ -119,12 +121,29 @@ function findCategory(
   return undefined;
 }
 
+let loadSeq = 0;
+
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   try {
-    categories.value = await flowFormCategoryTree();
+    const result = await flowFormCategoryTree();
+    if (seq !== loadSeq) {
+      return;
+    }
+    categories.value = result;
+  } catch (error) {
+    if (seq === loadSeq) {
+      window.message.error(
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.form.categoryLoadFailed'),
+      );
+    }
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) {
+      loading.value = false;
+    }
   }
 }
 
@@ -207,7 +226,7 @@ const parentOptions = computed<FlowFormCategoryTreeVo[]>(() => {
       label: t('pages.workflow.form.topCategory'),
       weight: 0,
       children: nodes,
-    } as unknown as FlowFormCategoryTreeVo,
+    },
   ];
 });
 
@@ -232,6 +251,12 @@ async function submit() {
     modalOpen.value = false;
     await load();
     emit('changed');
+  } catch (error) {
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.categorySaveFailed'),
+    );
   } finally {
     saving.value = false;
   }
@@ -249,12 +274,20 @@ function handleDelete() {
     }),
     okButtonProps: { danger: true },
     onOk: async () => {
-      await flowFormCategoryRemove(current.id);
-      message.success(t('pages.workflow.form.deleteSuccess'));
-      selectedKeys.value = [ALL_KEY];
-      emit('select', undefined);
-      await load();
-      emit('changed');
+      try {
+        await flowFormCategoryRemove(current.id);
+        message.success(t('pages.workflow.form.deleteSuccess'));
+        selectedKeys.value = [ALL_KEY];
+        emit('select', undefined);
+        await load();
+        emit('changed');
+      } catch (error) {
+        window.message.error(
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.form.categoryDeleteFailed'),
+        );
+      }
     },
   });
 }

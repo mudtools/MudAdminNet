@@ -31,5 +31,7 @@
   "durationZero": "0 min",
   "durationMinutes": "{value} min",
   "durationHours": "{value} h",
-  "durationDays": "{value} d"
+  "durationDays": "{value} d",
+  "refreshInterval": "Auto refresh every {seconds}s",
+  "loadFailed": "Failed to load monitoring data; the previous snapshot is kept"
 }

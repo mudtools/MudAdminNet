@@ -7,7 +7,7 @@ import type {
   WorkflowFieldDescriptor,
 } from '@mud/workflow/core';
 
-import type { Ref } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
 
 import { computed, ref } from 'vue';
 
@@ -36,6 +36,7 @@ export interface FieldReferenceDeps {
     mutator: (draft: FlowDocument) => void,
     options?: { historyKey?: string },
   ) => void;
+  disabled?: ComputedRef<boolean>;
   document: Ref<FlowDocument>;
   fieldDescriptors: Ref<readonly WorkflowFieldDescriptor[] | undefined>;
 }
@@ -44,7 +45,7 @@ const HISTORY_KEY = 'flow.fieldRefs';
 
 /** 字段引用派生与修复动作：WP4 对照栏与 WP5 失效修复共用同一扫描结果。 */
 export function useFlowFieldReferences(deps: FieldReferenceDeps) {
-  const { commit, document, fieldDescriptors } = deps;
+  const { commit, disabled, document, fieldDescriptors } = deps;
 
   /** fieldPath -> 引用它的节点；同一节点多处引用只计一次。 */
   const fieldUsage = computed<Record<string, FieldUsageEntry>>(() => {
@@ -106,6 +107,7 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
   }
 
   function mapFieldReference(reference: FieldReference, target: string): void {
+    if (disabled?.value) return;
     if (!target || target === reference.field) return;
     commit(
       (draft) => {
@@ -116,6 +118,7 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
   }
 
   function removeFieldReference(reference: FieldReference): void {
+    if (disabled?.value) return;
     commit(
       (draft) => {
         mutateReference(draft, reference, null);
@@ -128,6 +131,7 @@ export function useFlowFieldReferences(deps: FieldReferenceDeps) {
   function removeAllFieldReferences(
     references: readonly FieldReference[],
   ): void {
+    if (disabled?.value) return;
     const snapshot = [...references];
     if (snapshot.length === 0) return;
     commit(

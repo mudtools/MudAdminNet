@@ -313,7 +313,12 @@ async function handleActive(row: any, checked: boolean) {
     await query();
   } catch (error) {
     row.activityStatus = lastStatus;
-    console.error(error);
+    if (error instanceof Error) {
+      window.message.error(
+        error.message ||
+          $t('pages.workflow.processDefinition.statusUpdateFailed'),
+      );
+    }
   }
 }
 
@@ -384,7 +389,11 @@ async function handleExportJson(row: any) {
     const blob = await workflowDefinitionExport(row.id);
     downloadByData(blob, `${row.flowName}-${Date.now()}.json`);
   } catch (error) {
-    console.error(error);
+    if (error instanceof Error) {
+      window.message.error(
+        error.message || $t('pages.workflow.processDefinition.exportFailed'),
+      );
+    }
   } finally {
     hideLoading();
   }

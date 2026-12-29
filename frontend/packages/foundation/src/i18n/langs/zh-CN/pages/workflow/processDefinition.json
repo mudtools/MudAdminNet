@@ -42,5 +42,8 @@
   "selectCategory": "请选择流程分类",
   "importFailed": "流程导入失败，请检查 JSON 文件后重试",
   "categoryPlaceholder": "请选择流程分类",
-  "uploadHint": "点击或者拖拽到此处上传[json]文件"
+  "uploadHint": "点击或者拖拽到此处上传[json]文件",
+  "saveFailed": "流程定义保存失败，请稍后重试",
+  "statusUpdateFailed": "流程状态更新失败，请稍后重试",
+  "exportFailed": "流程导出失败，请稍后重试"
 }

@@ -17,7 +17,7 @@ const emit = defineEmits<{ reload: [] }>();
 
 interface FormData {
   comment?: string;
-  id?: ID;
+  id?: string;
 }
 
 function getDefaultValues(): FormData {
@@ -50,14 +50,25 @@ async function handleCancel() {
 async function handleSubmit() {
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const data = cloneDeep(formData.value);
-    data.id = modalApi.getData().id;
-    await workflowInstanceInvalid(data as any);
+    const { id } = modalApi.getData() as { id: ID };
+    await workflowInstanceInvalid({
+      comment: data.comment,
+      id: String(id),
+    });
     emit('reload');
-    handleCancel();
+    await handleCancel();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : $t('pages.workflow.processInstance.saveFailed'),
+    );
   } finally {
     modalApi.modalLoading(false);
   }

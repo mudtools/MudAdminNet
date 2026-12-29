@@ -24,11 +24,11 @@ vi.mock(
     return {
       default: defineComponent({
         name: 'WorkflowFormDesigner',
-        emits: ['update:modelValue'],
         props: {
           modelValue: { default: null, type: Object },
           readonly: Boolean,
         },
+        emits: ['update:modelValue'],
         setup(props, { emit }) {
           return () =>
             h(

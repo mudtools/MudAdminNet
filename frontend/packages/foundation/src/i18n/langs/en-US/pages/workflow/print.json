@@ -43,5 +43,6 @@
   "renderSuccess": "The print file has been generated",
   "renderFailed": "Failed to generate the print file. Please try again later.",
   "recordsLoadFailed": "Failed to load printable documents",
-  "renderHint": "Only documents of the form version v{version} bound to the template are shown; placeholders read values through the field mapping, and built-in fields businessId / businessTitle / instanceId can be used directly."
+  "renderHint": "Only documents of the form version v{version} bound to the template are shown; placeholders read values through the field mapping, and built-in fields businessId / businessTitle / instanceId can be used directly.",
+  "deleteFailed": "Failed to delete the print template. Please try again later."
 }

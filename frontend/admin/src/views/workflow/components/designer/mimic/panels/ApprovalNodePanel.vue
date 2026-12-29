@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import type { ApprovalNodeContext } from '../composables/approval-node-context';
+import { computed, provide } from 'vue';
 
-import { computed, provide, reactive } from 'vue';
-
-import { permissionFlagLabel } from '@mud/workflow/core';
 import {
   Button,
   Checkbox,
@@ -16,7 +13,10 @@ import {
   Tag,
 } from 'antdv-next';
 
-import { APPROVAL_NODE_KEY } from '../composables/approval-node-context';
+import {
+  APPROVAL_NODE_KEY,
+  createApprovalNodeState,
+} from '../composables/approval-node-context';
 import { useApprovalNode } from '../composables/use-approval-node';
 import { useFlowEditor } from '../composables/use-flow-editor';
 import ApprovalAdvancedTab from './components/approval-advanced-tab.vue';
@@ -32,14 +32,12 @@ const api = useApprovalNode(editor);
 const { SelectModal, ...rest } = api;
 
 /** 壳负责把组合式状态铺平后注入给三个页签，避免逐层透传 */
-const state = reactive({
-  ...rest,
-  disabled: editor.disabled,
-  nameMap: editor.nameMap.value,
-  permissionLabel: (flag: string) =>
-    permissionFlagLabel(flag, editor.nameMap.value),
-});
-provide(APPROVAL_NODE_KEY, state as unknown as ApprovalNodeContext);
+const state = createApprovalNodeState(
+  rest,
+  () => editor.disabled,
+  () => editor.nameMap.value,
+);
+provide(APPROVAL_NODE_KEY, state);
 
 const step = computed(() => api.step.value);
 

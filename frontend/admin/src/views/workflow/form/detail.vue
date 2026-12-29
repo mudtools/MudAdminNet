@@ -9,7 +9,7 @@ import type {
 } from '@/api/workflow/form/model';
 import type { DescriptionsProps, TableProps } from 'antdv-next';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import {
@@ -50,12 +50,14 @@ const { t } = useI18n() as unknown as {
 const formId = computed(() => String(route.query.id ?? ''));
 
 const loading = ref(true);
+const loadError = ref('');
 const form = ref<FlowFormVo>();
 const fields = ref<FlowFormFieldVo[]>([]);
 const references = ref<FlowFormReferencesVo>();
 const versions = ref<FlowFormVersionVo[]>([]);
 const categoryName = ref('');
 const activeTab = ref('basic');
+let loadSeq = 0;
 
 const isDraft = computed(
   () => (form.value?.isPublish ?? 0) === 0 || !!form.value?.hasDraft,
@@ -226,31 +228,52 @@ function findCategoryName(
 }
 
 async function load() {
-  if (!formId.value) {
+  const current = ++loadSeq;
+  loadError.value = '';
+  const id = formId.value;
+  if (!id) {
     loading.value = false;
+    form.value = undefined;
+    fields.value = [];
+    references.value = undefined;
+    versions.value = [];
+    categoryName.value = '';
     return;
   }
   loading.value = true;
+  form.value = undefined;
+  fields.value = [];
+  references.value = undefined;
+  versions.value = [];
+  categoryName.value = '';
   try {
-    const detail = await flowFormInfo(formId.value);
-    form.value = detail;
+    const detail = await flowFormInfo(id);
+    if (current !== loadSeq) return;
     const [fieldRows, referenceRows, versionRows] = await Promise.all([
-      flowFormFields(formId.value),
-      flowFormReferences(formId.value),
-      flowFormVersions(formId.value),
+      flowFormFields(id),
+      flowFormReferences(id),
+      flowFormVersions(id),
     ]);
+    if (current !== loadSeq) return;
+    form.value = detail;
     fields.value = fieldRows;
     references.value = referenceRows;
     versions.value = versionRows;
-    categoryName.value = '';
     if (detail.categoryId) {
       const tree = await flowFormCategoryTree();
+      if (current !== loadSeq) return;
       categoryName.value =
         findCategoryName(tree, detail.categoryId) ??
         t('pages.workflow.form.uncategorized');
     }
+  } catch (error) {
+    if (current !== loadSeq) return;
+    loadError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.detailLoadFailed');
   } finally {
-    loading.value = false;
+    if (current === loadSeq) loading.value = false;
   }
 }
 
@@ -262,9 +285,17 @@ function openDesign(readonly: boolean) {
 }
 
 async function copyVersion() {
-  await flowFormCopy(formId.value);
-  message.success(t('pages.workflow.form.copySuccessHint'));
-  await load();
+  try {
+    await flowFormCopy(formId.value);
+    message.success(t('pages.workflow.form.copySuccessHint'));
+    await load();
+  } catch (error) {
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.form.copyFailed'),
+    );
+  }
 }
 
 function back() {
@@ -276,10 +307,14 @@ watch(
   () => load(),
 );
 onMounted(load);
+onBeforeUnmount(() => {
+  loadSeq++;
+});
 </script>
 
 <template>
   <div class="flex h-full flex-col gap-4 p-4">
+    <Alert v-if="loadError" type="error" show-icon :message="loadError" />
     <Card size="small">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Space align="center">

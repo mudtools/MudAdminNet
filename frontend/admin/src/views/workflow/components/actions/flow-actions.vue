@@ -48,11 +48,13 @@ import { SelectorDialog } from '@mud/ui/business/selector';
 import { useI18n } from '@mud/ui/locales';
 import { Dropdown, Space } from 'antdv-next';
 
-import { approvalModal, approvalRejectionModal, flowInterfereModal } from '..';
+import approvalModal from '../approval-modal.vue';
+import approvalRejectionModal from '../approval-rejection-modal.vue';
 import {
   completeApprovalWrite,
   createApprovalWriteMeta,
 } from '../approval-write';
+import flowInterfereModal from '../flow-interfere-modal.vue';
 import { approveWithReasonModal } from '../helper';
 
 interface Props {

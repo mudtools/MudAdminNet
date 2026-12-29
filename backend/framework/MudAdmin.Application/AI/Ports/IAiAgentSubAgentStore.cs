@@ -20,4 +20,17 @@ public interface IAiAgentSubAgentStore
     Task CopyRefsAsync(long sourceVersionId, long targetVersionId, CancellationToken ct = default);
 
     Task<bool> HasReferencesAsync(long subAgentId, CancellationToken ct = default);
+
+    /// <summary>子智能体被哪些活动版本（草稿 / 已发布）引用，供智能体删除保护与提示。</summary>
+    Task<IReadOnlyList<AiSubAgentReferenceItem>> ListActiveReferencesAsync(long subAgentId,
+        CancellationToken ct = default);
 }
+
+/// <summary>子智能体引用方条目：父智能体版本状态为草稿或已发布。</summary>
+public sealed record AiSubAgentReferenceItem(
+    long AgentId,
+    string AgentName,
+    string? AgentKey,
+    long AgentVersionId,
+    int VersionNo,
+    string Status);

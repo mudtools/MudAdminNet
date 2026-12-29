@@ -25,7 +25,7 @@ import {
 import { $t } from '@/locales';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem, RadioGroup } from 'antdv-next';
+import { Alert, Form, FormItem, RadioGroup } from 'antdv-next';
 
 import {
   enabledOptions,
@@ -92,6 +92,7 @@ const formInstance = ref<FormInstance>();
 const hasWebhookSecret = ref(false);
 const definitions = ref<ProcessDefinition[]>([]);
 const definitionsLoading = ref(false);
+const openError = ref('');
 let definitionsRequestSeq = 0;
 let openRequestSeq = 0;
 
@@ -192,9 +193,12 @@ const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleConfirm,
   async onOpenChange(isOpen) {
     if (!isOpen) {
+      ++openRequestSeq;
+      modalApi.modalLoading(false);
       return null;
     }
     const currentOpen = ++openRequestSeq;
+    openError.value = '';
     modalApi.modalLoading(true);
     try {
       await loadDefinitions();
@@ -214,12 +218,24 @@ const [BasicModal, modalApi] = useVbenModal({
           webhookSecret: '',
         };
         await ensureDefinitionVisible(formData.value.definitionId);
+        if (currentOpen !== openRequestSeq) {
+          return;
+        }
         hasWebhookSecret.value = !!record.hasWebhookSecret;
+      }
+    } catch (error) {
+      if (currentOpen === openRequestSeq) {
+        openError.value =
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.trigger.loadFailed');
       }
     } finally {
       if (currentOpen === openRequestSeq) {
         await markInitialized();
-        modalApi.modalLoading(false);
+        if (currentOpen === openRequestSeq) {
+          modalApi.modalLoading(false);
+        }
       }
     }
   },
@@ -346,7 +362,11 @@ async function handleConfirm() {
     emit('reload');
     await modalApi.close();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.trigger.saveFailed'),
+    );
   } finally {
     modalApi.lock(false);
   }
@@ -356,6 +376,7 @@ function handleClosed() {
   ++openRequestSeq;
   ++definitionsRequestSeq;
   definitionsLoading.value = false;
+  openError.value = '';
   formData.value = getDefaultValues();
   hasWebhookSecret.value = false;
   formInstance.value?.resetFields();
@@ -365,6 +386,13 @@ function handleClosed() {
 
 <template>
   <BasicModal :title="title" width="860">
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form
       ref="formInstance"
       :label-col="{ style: { width: '120px' } }"

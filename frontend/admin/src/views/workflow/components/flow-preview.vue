@@ -7,7 +7,7 @@ import type {
   HandlerNameResolver,
 } from '@mud/workflow/views';
 
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 
 import { ossInfo } from '@/api/system/oss';
 import { handlerFeedback, queryFlowChart } from '@/api/workflow/designer';
@@ -46,14 +46,17 @@ const loading = ref(true);
 const parseError = ref('');
 const mimicDocument = ref<FlowDocument | null>(null);
 const mimicRuntime = ref<PreviewRuntime>();
+let loadSeq = 0;
 
 async function load() {
+  const seq = ++loadSeq;
   loading.value = true;
   parseError.value = '';
   mimicDocument.value = null;
   mimicRuntime.value = undefined;
   try {
     const data = await queryFlowChart(props.instanceId);
+    if (seq !== loadSeq) return;
     if (!data) {
       return;
     }
@@ -61,6 +64,7 @@ async function load() {
     if (props.businessId) {
       try {
         const info = await flowInfo(props.businessId);
+        if (seq !== loadSeq) return;
         history = info.list ?? [];
       } catch {
         history = [];
@@ -70,6 +74,7 @@ async function load() {
     mimicDocument.value = parseDefinition(data);
     mimicRuntime.value = buildPreviewRuntime(data, history);
   } catch (error) {
+    if (seq !== loadSeq) return;
     parseError.value =
       error instanceof FlowParseError
         ? error.issues
@@ -82,12 +87,15 @@ async function load() {
         : ((error as { message?: string })?.message ??
           t('pages.workflow.components.flowPreview.parseFailed'));
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
 load();
-watch(() => props.instanceId, load);
+watch([() => props.instanceId, () => props.businessId], load);
+onBeforeUnmount(() => {
+  loadSeq++;
+});
 </script>
 
 <template>

@@ -14,6 +14,10 @@ public sealed class SysJobRepository(IFreeSql fsql) : ISysJobRepository
     public async Task<SysJob?> GetAsync(long jobId, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.JobId == jobId).FirstAsync(ct);
 
+    public async Task<IReadOnlyList<SysJob>> ListByExecutorNameAsync(string executorName,
+        CancellationToken ct = default)
+        => await ScopedSelect().Where(a => a.ExecutorName == executorName).ToListAsync(ct);
+
     public async Task<SysJob?> GetByKeyAsync(string jobKey, CancellationToken ct = default)
         => await ScopedSelect().Where(a => a.JobKey == jobKey).FirstAsync(ct);
 

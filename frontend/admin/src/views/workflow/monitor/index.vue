@@ -2,7 +2,16 @@
 import type { WorkflowMonitorOverview } from '@/api/workflow/monitor/model';
 import type { EChartsOption } from 'echarts';
 
-import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed,
+  h,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import { workflowMonitorOverview } from '@/api/workflow/monitor';
 import { Page } from '@/components';
@@ -11,7 +20,8 @@ import { ReloadOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
 import { brandTokens } from '@mud/styles/theme';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Card, Segmented, Spin } from 'antdv-next';
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core';
+import { Alert, Button, Card, Segmented, Spin } from 'antdv-next';
 import dayjs from 'dayjs';
 
 import BaseChart from './components/base-chart.vue';
@@ -22,10 +32,24 @@ const { t } = useI18n() as unknown as {
   t: (key: string, args?: Record<string, unknown>) => string;
 };
 
+/** 自动刷新间隔，与系统监控页保持一致的盯守节奏 */
+const refreshSeconds = 30;
+
 const loading = ref(false);
+const loadError = ref('');
 const trendDays = ref(14);
 const overview = ref<WorkflowMonitorOverview>();
 let loadRequestSeq = 0;
+const visibility = useDocumentVisibility();
+const { pause, resume } = useIntervalFn(
+  () => {
+    void load();
+  },
+  refreshSeconds * 1000,
+  { immediate: false },
+);
+// 首挂时 onMounted 与 onActivated 会连续触发，首激活只保留 onMounted 的请求
+let activatedOnce = false;
 
 const statCards = computed(() => {
   const data = overview.value;
@@ -205,6 +229,15 @@ async function load() {
     const result = await workflowMonitorOverview({ trendDays: days });
     if (current === loadRequestSeq) {
       overview.value = result;
+      loadError.value = '';
+    }
+  } catch (error) {
+    // 刷新失败保留上一次快照与自动刷新计时，仅提示错误
+    if (current === loadRequestSeq) {
+      loadError.value =
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.monitor.loadFailed');
     }
   } finally {
     if (current === loadRequestSeq) {
@@ -213,13 +246,50 @@ async function load() {
   }
 }
 
+function handleManualRefresh() {
+  void load();
+  if (visibility.value === 'visible') {
+    pause();
+    resume();
+  }
+}
+
 function handleTrendDaysChange(value: number | string) {
   trendDays.value = Number(value);
   void load();
 }
 
-onMounted(load);
+watch(visibility, (value) => {
+  if (value === 'visible') {
+    resume();
+    void load();
+  } else {
+    pause();
+  }
+});
+
+onMounted(() => {
+  void load();
+  if (visibility.value === 'visible') {
+    resume();
+  }
+});
+
+onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true;
+    return;
+  }
+  void load();
+  if (visibility.value === 'visible') {
+    resume();
+  }
+});
+
+onDeactivated(() => pause());
+
 onBeforeUnmount(() => {
+  pause();
   ++loadRequestSeq;
 });
 </script>
@@ -243,6 +313,12 @@ onBeforeUnmount(() => {
                     })
                   : $t('pages.workflow.monitor.loading')
               }}
+              ·
+              {{
+                $t('pages.workflow.monitor.refreshInterval', {
+                  seconds: refreshSeconds,
+                })
+              }}
             </div>
           </div>
           <div class="flex items-center gap-3">
@@ -255,11 +331,13 @@ onBeforeUnmount(() => {
               ]"
               @change="handleTrendDaysChange"
             />
-            <Button :icon="h(ReloadOutlined)" @click="load">
+            <Button :icon="h(ReloadOutlined)" @click="handleManualRefresh">
               {{ $t('pages.common.refresh') }}
             </Button>
           </div>
         </div>
+
+        <Alert v-if="loadError" type="error" show-icon :message="loadError" />
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div v-for="item in statCards" :key="item.title" class="card-box p-5">

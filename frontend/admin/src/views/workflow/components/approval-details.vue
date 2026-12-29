@@ -17,8 +17,8 @@ import { useI18n } from '@mud/ui/locales';
 import { FormRender } from '@mud/workflow/views/start';
 import { Divider, Spin } from 'antdv-next';
 
-import { ApprovalTimeline } from '.';
 import { flowComponentsMap } from '../register';
+import ApprovalTimeline from './approval-timeline.vue';
 
 defineOptions({
   name: 'ApprovalDetails',

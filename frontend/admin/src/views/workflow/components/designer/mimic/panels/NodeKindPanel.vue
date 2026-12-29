@@ -7,7 +7,14 @@ import type {
   ListenerRow,
 } from '@mud/workflow/core';
 
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import {
   handlerFeedback,
@@ -17,7 +24,6 @@ import {
 import { useI18n } from '@mud/ui/locales';
 import {
   buildFieldPermissionMap,
-  extText,
   FIELD_PERMISSION_EXT_CODE,
   firstFieldError,
   formBindingSummary,
@@ -34,10 +40,12 @@ import { Alert, Button, Input, Modal, Select, Tag } from 'antdv-next';
 import ListenerRows from '../../property/listener-rows.vue';
 import NodeExtList from '../../property/node-ext-list.vue';
 import PersonRuleMenu from '../components/PersonRuleMenu.vue';
+import { VERSION_POLICY_OPTIONS } from '../composables/node-kind-options';
 import {
   findApprovalStep,
   useFlowEditor,
 } from '../composables/use-flow-editor';
+import { useSubProcessFields } from '../composables/use-sub-process-fields';
 import AutomationActionEditor from './AutomationActionEditor.vue';
 import FieldPermissionEditor from './FieldPermissionEditor.vue';
 
@@ -136,21 +144,13 @@ function patchExt(code: string, value: string) {
   ext.value = next;
 }
 
-function subProcessField(code: string, fallback = '') {
-  return computed({
-    get: () => extText(ext.value, code) || fallback,
-    set: (value: string) => patchExt(code, value.trim()),
-  });
-}
-
-const subProcessCode = subProcessField('SubProcessCode');
-const subProcessVersionPolicy = subProcessField(
-  'SubProcessVersionPolicy',
-  'latest',
-);
-const subProcessVersion = subProcessField('SubProcessVersion');
-const subProcessInput = subProcessField('SubProcessInput');
-const subProcessOutput = subProcessField('SubProcessOutput');
+const {
+  subProcessCode,
+  subProcessVersionPolicy,
+  subProcessVersion,
+  subProcessInput,
+  subProcessOutput,
+} = useSubProcessFields(ext, patchExt);
 
 type FormMode = 'business' | 'follow' | 'none' | 'online';
 
@@ -224,17 +224,6 @@ function setFormMode(mode: FormMode) {
     };
   });
 }
-
-const VERSION_POLICY_OPTIONS: { labelKey: string; value: string }[] = [
-  {
-    labelKey: 'pages.workflow.mimic.nodeKindPanel.versionLatest',
-    value: 'latest',
-  },
-  {
-    labelKey: 'pages.workflow.mimic.nodeKindPanel.versionFixed',
-    value: 'fixed',
-  },
-];
 
 function changeVersionPolicy(value: unknown) {
   const policy = String(value ?? '');
@@ -399,8 +388,11 @@ watch(
   { deep: true },
 );
 
+let syncSeq = 0;
+
 async function syncStep() {
   const current = step.value;
+  const seq = ++syncSeq;
   if (!current) return;
   initialized = false;
   codeDraft.value = current.id;
@@ -416,6 +408,7 @@ async function syncStep() {
   if (selected.length > 0) {
     try {
       const feedback = await handlerFeedback(selected);
+      if (seq !== syncSeq) return;
       editor.nameMap.value = {
         ...editor.nameMap.value,
         ...Object.fromEntries(
@@ -429,11 +422,16 @@ async function syncStep() {
     }
   }
   await nextTick();
+  if (seq !== syncSeq) return;
   initialized = true;
 }
 
 watch(stepId, () => {
   void syncStep();
+});
+
+onBeforeUnmount(() => {
+  syncSeq++;
 });
 
 onMounted(async () => {

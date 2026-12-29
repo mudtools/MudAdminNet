@@ -242,5 +242,11 @@
     "generatedWithModel": "Generated (model {model}). Review before applying.",
     "generated": "Generated. Review before applying.",
     "failed": "AI generation failed. Please try again later."
-  }
+  },
+  "detailLoadFailed": "Failed to load form details",
+  "copyFailed": "Failed to copy version. Please try again later",
+  "dataLoadFailed": "Failed to load business form data",
+  "categoryLoadFailed": "Failed to load form categories",
+  "categorySaveFailed": "Failed to save form category. Please try again later",
+  "categoryDeleteFailed": "Failed to delete form category. Please try again later"
 }

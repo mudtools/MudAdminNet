@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ProcessDefinition } from '@/api/workflow/definition/model';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { getHisListByKey } from '@/api/workflow/definition';
 import { CheckOutlined, DownOutlined } from '@antdv-next/icons';
@@ -33,6 +33,7 @@ const { t } = useI18n() as unknown as {
 const versions = ref<ProcessDefinition[]>([]);
 const loading = ref(false);
 const open = ref(false);
+let loadSeq = 0;
 
 const disabled = computed(() => !props.flowCode);
 
@@ -53,17 +54,20 @@ function statusLabel(item: ProcessDefinition): string {
 }
 
 async function loadVersions() {
+  const current = ++loadSeq;
   if (!props.flowCode) {
     versions.value = [];
+    loading.value = false;
     return;
   }
   loading.value = true;
   try {
-    versions.value = (await getHisListByKey(props.flowCode)) ?? [];
+    const list = (await getHisListByKey(props.flowCode)) ?? [];
+    if (current === loadSeq) versions.value = list;
   } catch {
-    versions.value = [];
+    if (current === loadSeq) versions.value = [];
   } finally {
-    loading.value = false;
+    if (current === loadSeq) loading.value = false;
   }
 }
 
@@ -74,6 +78,10 @@ watch(
   },
   { immediate: true },
 );
+
+onBeforeUnmount(() => {
+  loadSeq++;
+});
 
 function handleSelect(item: ProcessDefinition) {
   open.value = false;

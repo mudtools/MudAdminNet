@@ -43,5 +43,6 @@
   "renderSuccess": "打印文件已生成",
   "renderFailed": "打印文件生成失败，请稍后重试",
   "recordsLoadFailed": "可打印单据加载失败",
-  "renderHint": "仅显示模板绑定表单版本 v{version} 的单据；模板占位符经字段映射从单据数据取值，内置字段 businessId / businessTitle / instanceId 可直接使用。"
+  "renderHint": "仅显示模板绑定表单版本 v{version} 的单据；模板占位符经字段映射从单据数据取值，内置字段 businessId / businessTitle / instanceId 可直接使用。",
+  "deleteFailed": "打印模板删除失败，请稍后重试"
 }

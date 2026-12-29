@@ -16,10 +16,13 @@ import type { InjectionKey } from 'vue';
 
 import type { FormMode } from './use-approval-step';
 
-import { inject } from 'vue';
+import { inject, reactive } from 'vue';
+
+import { permissionFlagLabel } from '@mud/workflow/core';
 
 /** 审批节点面板内部上下文（provide/inject，值已由壳 reactive 铺平） */
 export interface ApprovalNodeContext {
+  activeTab: string;
   addFlag: () => void;
   addRuleFlag: (flag: string) => void;
   allowSelf: boolean;
@@ -82,6 +85,24 @@ export interface ApprovalNodeContext {
   voteType: VoteType;
   voteTypeOptions: { label: string; value: VoteType }[];
   voteValue: string;
+}
+
+/** 将组合式状态铺平为可注入上下文，保留响应式读取 */
+export function createApprovalNodeState(
+  rest: object,
+  disabled: () => boolean,
+  nameMap: () => Record<string, string>,
+): ApprovalNodeContext {
+  return reactive({
+    ...rest,
+    get disabled() {
+      return disabled();
+    },
+    get nameMap() {
+      return nameMap();
+    },
+    permissionLabel: (flag: string) => permissionFlagLabel(flag, nameMap()),
+  }) as unknown as ApprovalNodeContext;
 }
 
 export const APPROVAL_NODE_KEY: InjectionKey<ApprovalNodeContext> =

@@ -7,7 +7,7 @@ import type { FlowDocument } from '@mud/workflow/core';
 
 import type { ComputedRef, Ref } from 'vue';
 
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { handlerFeedback, queryDefById } from '@/api/workflow/designer';
 import { FlowParseError, parseDefinition } from '@mud/workflow/core';
@@ -68,8 +68,12 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
   const activeDraftKey = ref('');
   /** 已恢复本地草稿的时间戳（毫秒）；非空时顶部展示提示条，保存/发布/手动清除后关闭 */
   const restoredDraftAt = ref<null | number>(null);
+  let refreshSeq = 0;
+  let documentLoadSeq = 0;
+  let versionSelectSeq = 0;
 
   async function refreshNameMap(source: FlowDocument = document.value) {
+    const current = ++refreshSeq;
     const flags = new Set<string>();
     for (const flag of source.applicant.permissionFlag ?? []) {
       if (flag) flags.add(flag);
@@ -80,11 +84,12 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
       }
     });
     if (flags.size === 0) {
-      nameMap.value = {};
+      if (current === refreshSeq) nameMap.value = {};
       return;
     }
     try {
       const feedback: HandlerAuthVo[] = await handlerFeedback([...flags]);
+      if (current !== refreshSeq) return;
       nameMap.value = Object.fromEntries(
         feedback
           .filter((item) => item.handlerName)
@@ -96,6 +101,7 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
   }
 
   async function loadDocument() {
+    const current = ++documentLoadSeq;
     loading.value = true;
     loadError.value = '';
     try {
@@ -103,6 +109,7 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
         throw new Error(t('pages.workflow.mimic.designer.missingId'));
       }
       const def = await queryDefById(definitionId.value);
+      if (current !== documentLoadSeq) return;
       originalDef.value = def;
       categoryList.value = def.categoryList ?? [];
       formPathList.value = def.formPathList ?? [];
@@ -110,14 +117,16 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
       load(doc);
       baselineSet(currentFormSchemaText(doc));
       await refreshNameMap();
+      if (current !== documentLoadSeq) return;
       initDraft();
     } catch (error) {
+      if (current !== documentLoadSeq) return;
       loadError.value =
         error instanceof FlowParseError
           ? error.message
           : t('pages.workflow.mimic.designer.loadFailed');
     } finally {
-      loading.value = false;
+      if (current === documentLoadSeq) loading.value = false;
     }
   }
 
@@ -159,16 +168,21 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
   }
 
   async function handleVersionSelect(id: string) {
+    const current = ++versionSelectSeq;
     try {
       const def = await queryDefById(id);
+      if (current !== versionSelectSeq) return;
       const historicalDocument = parseDefinition(def);
       await refreshNameMap(historicalDocument);
+      if (current !== versionSelectSeq) return;
       previewDocument.value = historicalDocument;
       previewStepId.value = null;
       previewStatusText.value = def.version ? `V${def.version}` : '';
       previewOpen.value = true;
     } catch {
-      notify(t('pages.workflow.mimic.designer.historyLoadFailed'));
+      if (current === versionSelectSeq) {
+        notify(t('pages.workflow.mimic.designer.historyLoadFailed'));
+      }
     }
   }
 
@@ -181,8 +195,11 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
   async function handlePublished() {
     const id = document.value.id;
     if (!id) return;
+    const current = ++documentLoadSeq;
+    loading.value = false;
     try {
       const def = await queryDefById(id);
+      if (current !== documentLoadSeq) return;
       originalDef.value = def;
       const doc = parseDefinition(def);
       load(doc);
@@ -191,12 +208,20 @@ export function useFlowDefinition(deps: FlowDefinitionDeps) {
       restoredDraftAt.value = null;
       await refreshNameMap();
     } catch {
-      notify(t('pages.workflow.mimic.designer.publishedRefreshFailed'));
+      if (current === documentLoadSeq) {
+        notify(t('pages.workflow.mimic.designer.publishedRefreshFailed'));
+      }
     }
   }
 
   onMounted(() => {
     void loadDocument();
+  });
+
+  onBeforeUnmount(() => {
+    refreshSeq++;
+    documentLoadSeq++;
+    versionSelectSeq++;
   });
 
   return {

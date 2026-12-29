@@ -7,7 +7,14 @@ import type { FieldPermissionRow, ListenerRow } from '@mud/workflow/core';
 
 import type { FlowEditorContext } from './use-flow-editor';
 
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 
 import {
   handlerFeedback,
@@ -129,6 +136,7 @@ export function useApprovalNode(editor: FlowEditorContext) {
   );
 
   let initialized = false;
+  let syncSeq = 0;
 
   watch(
     rows,
@@ -199,6 +207,7 @@ export function useApprovalNode(editor: FlowEditorContext) {
 
   async function syncStep(resetTab = false) {
     const current = api.step.value;
+    const seq = ++syncSeq;
     if (!current) return;
     initialized = false;
     if (resetTab) activeTab.value = 'approver';
@@ -215,6 +224,7 @@ export function useApprovalNode(editor: FlowEditorContext) {
     if (selected.length > 0) {
       try {
         const feedback = await handlerFeedback(selected);
+        if (seq !== syncSeq) return;
         editor.nameMap.value = {
           ...editor.nameMap.value,
           ...Object.fromEntries(
@@ -230,11 +240,16 @@ export function useApprovalNode(editor: FlowEditorContext) {
       }
     }
     await nextTick();
+    if (seq !== syncSeq) return;
     initialized = true;
   }
 
   watch(api.stepId, () => {
     void syncStep(true);
+  });
+
+  onBeforeUnmount(() => {
+    syncSeq++;
   });
 
   onMounted(async () => {

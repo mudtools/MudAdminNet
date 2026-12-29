@@ -49,7 +49,8 @@
     "noFormBound": "该流程未绑定表单",
     "timeline": "审批时间线",
     "changeRecordTip": "按节点展示办理留痕与字段变更；变更对比同一实例上一条带数据的办理记录。",
-    "noRecords": "暂无办理记录"
+    "noRecords": "暂无办理记录",
+    "printFailed": "打印内容生成失败，请稍后重试"
   },
   "flowActions": {
     "cancelConfirm": "确定要撤销该申请吗？",
@@ -142,10 +143,12 @@
     "selectCopyTo": "选择抄送人"
   },
   "flowInfo": {
-    "title": "流程信息"
+    "title": "流程信息",
+    "loadFailed": "流程信息加载失败"
   },
   "flowInterfere": {
     "title": "流程干预",
+    "loadFailed": "流程干预信息加载失败",
     "transferConfirm": "确定转办给{name}吗?",
     "taskName": "任务名称",
     "nodeCode": "节点编码",
@@ -159,7 +162,10 @@
     "title": "强制跳转",
     "targetNode": "目标节点",
     "reason": "跳转原因",
-    "nodeRequired": "请选择目标节点"
+    "nodeRequired": "请选择目标节点",
+    "loadFailed": "目标节点加载失败",
+    "loadFailedRetry": "目标节点加载失败，请重新打开后再提交",
+    "submitFailed": "跳转提交失败，请稍后重试"
   },
   "flowPreview": {
     "parseFailed": "流程结构解析失败",

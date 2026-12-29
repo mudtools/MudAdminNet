@@ -42,5 +42,8 @@
   "selectCategory": "Select a flow category",
   "importFailed": "Flow import failed. Check the JSON file and try again.",
   "categoryPlaceholder": "Select a flow category",
-  "uploadHint": "Click or drag a [json] file here to upload"
+  "uploadHint": "Click or drag a [json] file here to upload",
+  "saveFailed": "Failed to save process definition. Please try again later.",
+  "statusUpdateFailed": "Failed to update process status. Please try again later.",
+  "exportFailed": "Failed to export process. Please try again later."
 }

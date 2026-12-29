@@ -150,4 +150,16 @@ describe('表单分类树图标与搜索', () => {
     expect(wrapper.findComponent({ name: 'AntTree' }).exists()).toBe(false);
     expect(wrapper.text()).toContain('无匹配分类');
   });
+
+  it('分类加载失败时提示错误并结束骨架屏', async () => {
+    const error = vi.fn();
+    (window as unknown as { message: unknown }).message = { error };
+    api.flowFormCategoryTree.mockRejectedValueOnce(new Error('分类加载异常'));
+
+    const wrapper = await mountTree();
+
+    expect(error).toHaveBeenCalledWith('分类加载异常');
+    expect(wrapper.text()).toContain('全部表单');
+    wrapper.unmount();
+  });
 });
