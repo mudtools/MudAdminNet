@@ -6,7 +6,6 @@ import CompileGraphPanel from '../compile-graph-panel.vue';
 
 const state = vi.hoisted(() => ({
   allowed: new Set<string>(['ai:knowledge:edit']),
-  changed: 0,
 }));
 
 const api = vi.hoisted(() => ({
@@ -29,16 +28,10 @@ vi.mock('@mud/ui/locales', () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('@antdv-next/icons', () => {
-  const icon = { name: 'Icon', setup: () => () => null };
-  return { ReloadOutlined: icon };
-});
-
 vi.mock('antdv-next', async () => {
   const { h: vueH } = await import('vue');
-  const passthrough = (name: string, props: string[] = []) => ({
+  const passthrough = (name: string) => ({
     name,
-    props,
     setup(_: unknown, { slots }: any) {
       return () =>
         vueH('div', { class: name.toLowerCase() }, slots.default?.());
@@ -63,22 +56,37 @@ vi.mock('antdv-next', async () => {
       },
     },
     message: { error: vi.fn(), success: vi.fn() },
-    Spin: passthrough('Spin', ['spinning']),
-    Switch: {
-      name: 'Switch',
-      props: ['checked', 'disabled', 'size'],
-      emits: ['update:checked'],
+    Segmented: {
+      name: 'Segmented',
+      props: ['disabled', 'options', 'value'],
+      emits: ['update:value'],
       setup(props: any, { emit }: any) {
         return () =>
-          vueH('button', {
-            class: 'switch',
-            'data-checked': String(Boolean(props.checked)),
-            'data-disabled': String(Boolean(props.disabled)),
-            onClick: () => emit('update:checked', !props.checked),
-          });
+          vueH(
+            'div',
+            {
+              class: 'segmented',
+              'data-disabled': String(Boolean(props.disabled)),
+              'data-value': String(props.value),
+            },
+            (props.options ?? []).map((option: any) =>
+              vueH(
+                'button',
+                {
+                  class: 'seg-option',
+                  'data-selected': String(props.value === option.value),
+                  'data-value': option.value,
+                  disabled: props.disabled,
+                  onClick: () => emit('update:value', option.value),
+                },
+                option.label,
+              ),
+            ),
+          );
       },
     },
-    Tag: passthrough('Tag', ['color', 'size']),
+    Spin: passthrough('Spin'),
+    Tag: passthrough('Tag'),
     Tooltip: {
       name: 'Tooltip',
       props: ['title'],
@@ -93,11 +101,18 @@ vi.mock('antdv-next', async () => {
 function settings(overrides: Record<string, unknown> = {}) {
   return {
     claimsEnabled: false,
+    claimsOverridden: false,
     compileEnabled: false,
     compileOverridden: false,
-    graphEnabled: true,
+    globalClaimsEnabled: true,
+    globalCompileEnabled: false,
+    globalGraphEnabled: false,
+    globalOntologyEnabled: false,
+    graphEnabled: false,
+    graphOverridden: false,
     id: '77',
     ontologyEnabled: false,
+    ontologyOverridden: false,
     version: 3,
     ...overrides,
   } as any;
@@ -111,7 +126,7 @@ function summary() {
     extractionSkippedCount: 1,
     graphEnabled: true,
     ontologyEnabled: false,
-    readyDocumentCount: 1,
+    readyCount: 1,
     relationCount: 6,
   } as any;
 }
@@ -129,61 +144,126 @@ async function mountPanel(payload = settings()) {
   return wrapper;
 }
 
-function switches(wrapper: ReturnType<typeof mount>) {
-  return wrapper.findAll('button.switch');
-}
-
-/** 按下标取开关，缺失即失败，避免可选链断言 */
-function switchAt(wrapper: ReturnType<typeof mount>, index: number) {
-  const found = switches(wrapper)[index];
+/** 四个三态控件按「文档编译 / 知识图谱 / 知识本体 / 事实断言」顺序排列 */
+function segmentedAt(wrapper: ReturnType<typeof mount>, index: number) {
+  const found = wrapper.findAll('.segmented')[index];
   if (!found) {
-    throw new Error(`缺少第 ${index} 个开关`);
+    throw new Error(`缺少第 ${index} 个三态控件`);
   }
   return found;
 }
 
+async function choose(
+  segmented: ReturnType<typeof segmentedAt>,
+  value: string,
+) {
+  const option = segmented
+    .findAll('.seg-option')
+    .find((item) => item.attributes('data-value') === value);
+  if (!option) {
+    throw new Error(`三态控件缺少选项 ${value}`);
+  }
+  await option.trigger('click');
+}
+
+function saveButton(wrapper: ReturnType<typeof mount>) {
+  return wrapper
+    .findAll('button.btn')
+    .find((button) => button.text().trim() === '保存设置');
+}
+
 beforeEach(() => {
-  state.changed = 0;
+  state.allowed = new Set(['ai:knowledge:edit']);
   api.aiKnowledgeCompileSettings.mockReset();
   api.aiKnowledgeGraphSummary.mockReset();
   api.aiKnowledgeUpdateCompileSettings.mockReset();
 });
 
-describe('compile-graph-panel 库级总开关', () => {
-  it('总开关关闭时子开关禁用并给出提示', async () => {
+describe('compile-graph-panel 三态编译开关', () => {
+  it('未开启时收敛展示：子项禁用、提示不执行、摘要标注历史产物', async () => {
     const wrapper = await mountPanel();
 
-    expect(switchAt(wrapper, 0).attributes('data-disabled')).toBe('false');
-    expect(switchAt(wrapper, 1).attributes('data-disabled')).toBe('true');
-    expect(switchAt(wrapper, 2).attributes('data-disabled')).toBe('true');
-    expect(switchAt(wrapper, 3).attributes('data-disabled')).toBe('true');
-    expect(wrapper.text()).toContain('编译总开关已关闭');
+    expect(segmentedAt(wrapper, 0).attributes('data-disabled')).toBe('false');
+    expect(segmentedAt(wrapper, 1).attributes('data-disabled')).toBe('true');
+    expect(segmentedAt(wrapper, 2).attributes('data-disabled')).toBe('true');
+    expect(segmentedAt(wrapper, 3).attributes('data-disabled')).toBe('true');
+    // 全局默认关闭：状态条说明来源是全局而不是本库
+    expect(
+      segmentedAt(wrapper, 0).element.parentElement?.textContent,
+    ).toContain('pages.ai.knowledge.compileSourceGlobal');
+    expect(wrapper.text()).toContain('总开关当前关闭');
+    expect(wrapper.text()).toContain('总开关关闭：以上为历史产物计数');
   });
 
-  it('开启总开关后子开关可用，保存提交草稿值并通知上层', async () => {
+  it('本库显式关闭时状态来源显示为本库设置', async () => {
     const wrapper = await mountPanel(
       settings({ compileEnabled: false, compileOverridden: true }),
     );
-    const master = switchAt(wrapper, 0);
 
-    await master.trigger('click');
+    expect(
+      segmentedAt(wrapper, 0).element.parentElement?.textContent,
+    ).toContain('pages.ai.knowledge.compileSourceLibrary');
+  });
+
+  it('主开关切到开启后子项可用，保存提交显式值', async () => {
+    const wrapper = await mountPanel();
+
+    await choose(segmentedAt(wrapper, 0), 'on');
     await flushPromises();
 
-    expect(switchAt(wrapper, 1).attributes('data-disabled')).toBe('false');
+    expect(segmentedAt(wrapper, 1).attributes('data-disabled')).toBe('false');
 
-    const save = wrapper
-      .findAll('button.btn')
-      .find((button) => button.text().trim() === '保存设置');
+    const save = saveButton(wrapper);
     expect(save?.attributes('disabled')).toBeUndefined();
 
     await save?.trigger('click');
     await flushPromises();
 
     expect(api.aiKnowledgeUpdateCompileSettings).toHaveBeenCalledWith('77', {
-      claimsEnabled: false,
+      claimsEnabled: null,
       compileEnabled: true,
-      graphEnabled: true,
-      ontologyEnabled: false,
+      graphEnabled: null,
+      ontologyEnabled: null,
+      version: 3,
+    });
+  });
+
+  it('选择跟随全局即清除库级覆盖（提交 null）', async () => {
+    const wrapper = await mountPanel(
+      settings({
+        claimsEnabled: true,
+        claimsOverridden: true,
+        compileEnabled: false,
+        compileOverridden: true,
+        graphEnabled: true,
+        graphOverridden: true,
+        ontologyEnabled: false,
+        ontologyOverridden: true,
+      }),
+    );
+
+    // 初始草稿应还原为库级显式值
+    expect(segmentedAt(wrapper, 0).attributes('data-value')).toBe('off');
+    expect(segmentedAt(wrapper, 1).attributes('data-value')).toBe('on');
+    expect(segmentedAt(wrapper, 2).attributes('data-value')).toBe('off');
+    expect(segmentedAt(wrapper, 3).attributes('data-value')).toBe('on');
+
+    await choose(segmentedAt(wrapper, 0), 'on');
+    await choose(segmentedAt(wrapper, 1), 'inherit');
+    await choose(segmentedAt(wrapper, 2), 'inherit');
+    await choose(segmentedAt(wrapper, 3), 'inherit');
+    await choose(segmentedAt(wrapper, 0), 'inherit');
+    await flushPromises();
+
+    const save = saveButton(wrapper);
+    await save?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeUpdateCompileSettings).toHaveBeenCalledWith('77', {
+      claimsEnabled: null,
+      compileEnabled: null,
+      graphEnabled: null,
+      ontologyEnabled: null,
       version: 3,
     });
   });
@@ -192,10 +272,7 @@ describe('compile-graph-panel 库级总开关', () => {
     state.allowed = new Set();
     const wrapper = await mountPanel();
 
-    expect(switchAt(wrapper, 0).attributes('data-disabled')).toBe('true');
-    const save = wrapper
-      .findAll('button.btn')
-      .find((button) => button.text().trim() === '保存设置');
-    expect(save?.attributes('disabled')).toBeDefined();
+    expect(segmentedAt(wrapper, 0).attributes('data-disabled')).toBe('true');
+    expect(saveButton(wrapper)?.attributes('disabled')).toBeDefined();
   });
 });

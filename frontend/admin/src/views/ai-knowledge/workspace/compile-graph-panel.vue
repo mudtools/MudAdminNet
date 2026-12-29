@@ -4,7 +4,9 @@ import type {
   AiKnowledgeGraphSummaryVo,
 } from '@/api/ai/knowledge/model';
 
-import { computed, h, ref, watch } from 'vue';
+import type { CompileTriState } from './utils/compile-settings';
+
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -13,9 +15,13 @@ import {
   aiKnowledgeUpdateCompileSettings,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Button, message, Spin, Switch, Tag, Tooltip } from 'antdv-next';
+import { Button, message, Segmented, Spin, Tag, Tooltip } from 'antdv-next';
+
+import {
+  compileTriStatePayload,
+  resolveCompileTriState,
+} from './utils/compile-settings';
 
 defineOptions({ name: 'AiKnowledgeCompileGraphPanel' });
 
@@ -42,28 +48,88 @@ const canEdit = computed(() => hasAccessByCodes(['ai:knowledge:edit']));
 
 const settings = ref<AiKnowledgeCompileSettingsVo | null>(null);
 const summary = ref<AiKnowledgeGraphSummaryVo | null>(null);
-const draftCompile = ref(false);
-const draftGraph = ref(false);
-const draftOntology = ref(false);
-const draftClaims = ref(false);
+const draftCompile = ref<CompileTriState>('inherit');
+const draftGraph = ref<CompileTriState>('inherit');
+const draftOntology = ref<CompileTriState>('inherit');
+const draftClaims = ref<CompileTriState>('inherit');
 const loading = ref(false);
 const saving = ref(false);
 
-/** 开关草稿相对服务端有效值是否有未保存变化 */
+/** 三态文案选项：四个开关共用，保证「跟随全局」语义一致 */
+const triOptions = computed(() => [
+  { label: t('pages.ai.knowledge.compileOptionInherit'), value: 'inherit' },
+  { label: t('pages.ai.knowledge.compileOptionOn'), value: 'on' },
+  { label: t('pages.ai.knowledge.compileOptionOff'), value: 'off' },
+]);
+
+/** 草稿相对服务端状态是否有未保存变化 */
 const dirty = computed(
   () =>
     !!settings.value &&
-    (draftCompile.value !== (settings.value.compileEnabled ?? false) ||
-      draftGraph.value !== settings.value.graphEnabled ||
-      draftOntology.value !== settings.value.ontologyEnabled ||
-      draftClaims.value !== (settings.value.claimsEnabled ?? false)),
+    (draftCompile.value !==
+      resolveCompileTriState(
+        settings.value.compileOverridden,
+        settings.value.compileEnabled,
+      ) ||
+      draftGraph.value !==
+        resolveCompileTriState(
+          settings.value.graphOverridden,
+          settings.value.graphEnabled,
+        ) ||
+      draftOntology.value !==
+        resolveCompileTriState(
+          settings.value.ontologyOverridden,
+          settings.value.ontologyEnabled,
+        ) ||
+      draftClaims.value !==
+        resolveCompileTriState(
+          settings.value.claimsOverridden,
+          settings.value.claimsEnabled,
+        )),
 );
 
-const anyEnabled = computed(
+/** 主开关草稿对应的实时有效值，用于子开关禁用与摘要口径收敛 */
+const masterEffective = computed(() => {
+  if (!settings.value) {
+    return false;
+  }
+  if (draftCompile.value === 'inherit') {
+    return !!settings.value.globalCompileEnabled;
+  }
+  return draftCompile.value === 'on';
+});
+
+const masterOff = computed(() => !masterEffective.value);
+
+/** 摘要是否处于真实执行态：必须同时满足总开关有效开启 */
+const summaryActive = computed(
   () =>
     !!summary.value &&
+    masterEffective.value &&
     (summary.value.graphEnabled || summary.value.ontologyEnabled),
 );
+
+const summaryTagHint = computed(() => {
+  if (masterOff.value) {
+    return t('pages.ai.knowledge.compileSummaryBlockedHint');
+  }
+  return t('pages.ai.knowledge.compileGraphDisabledHint');
+});
+
+/** 主开关当前有效值与来源，回答「为什么是开/关」 */
+const masterStateText = computed(() => {
+  if (!settings.value) {
+    return '';
+  }
+  const state = masterEffective.value
+    ? t('pages.ai.knowledge.compileEnabled')
+    : t('pages.ai.knowledge.compileDisabled');
+  const source =
+    draftCompile.value === 'inherit'
+      ? t('pages.ai.knowledge.compileSourceGlobal')
+      : t('pages.ai.knowledge.compileSourceLibrary');
+  return `${state} · ${source}`;
+});
 
 async function load(silent = false) {
   if (!silent) {
@@ -75,10 +141,22 @@ async function load(silent = false) {
       aiKnowledgeGraphSummary(props.knowledgeId),
     ]);
     settings.value = currentSettings;
-    draftCompile.value = currentSettings.compileEnabled ?? false;
-    draftGraph.value = currentSettings.graphEnabled;
-    draftOntology.value = currentSettings.ontologyEnabled;
-    draftClaims.value = currentSettings.claimsEnabled ?? false;
+    draftCompile.value = resolveCompileTriState(
+      currentSettings.compileOverridden,
+      currentSettings.compileEnabled,
+    );
+    draftGraph.value = resolveCompileTriState(
+      currentSettings.graphOverridden,
+      currentSettings.graphEnabled,
+    );
+    draftOntology.value = resolveCompileTriState(
+      currentSettings.ontologyOverridden,
+      currentSettings.ontologyEnabled,
+    );
+    draftClaims.value = resolveCompileTriState(
+      currentSettings.claimsOverridden,
+      currentSettings.claimsEnabled,
+    );
     summary.value = currentSummary;
   } catch {
     // 瞬时失败保留上一次快照，避免轮询抖动清空已加载卡片
@@ -101,17 +179,29 @@ async function save() {
   saving.value = true;
   try {
     const next = await aiKnowledgeUpdateCompileSettings(props.knowledgeId, {
+      claimsEnabled: compileTriStatePayload(draftClaims.value),
+      compileEnabled: compileTriStatePayload(draftCompile.value),
+      graphEnabled: compileTriStatePayload(draftGraph.value),
+      ontologyEnabled: compileTriStatePayload(draftOntology.value),
       version: current.version,
-      compileEnabled: draftCompile.value,
-      graphEnabled: draftGraph.value,
-      ontologyEnabled: draftOntology.value,
-      claimsEnabled: draftClaims.value,
     });
     settings.value = next;
-    draftCompile.value = next.compileEnabled ?? false;
-    draftGraph.value = next.graphEnabled;
-    draftOntology.value = next.ontologyEnabled;
-    draftClaims.value = next.claimsEnabled ?? false;
+    draftCompile.value = resolveCompileTriState(
+      next.compileOverridden,
+      next.compileEnabled,
+    );
+    draftGraph.value = resolveCompileTriState(
+      next.graphOverridden,
+      next.graphEnabled,
+    );
+    draftOntology.value = resolveCompileTriState(
+      next.ontologyOverridden,
+      next.ontologyEnabled,
+    );
+    draftClaims.value = resolveCompileTriState(
+      next.claimsOverridden,
+      next.claimsEnabled,
+    );
     message.success(t('pages.ai.knowledge.compileSettingsSaved'));
     emit('changed');
   } catch (caught) {
@@ -128,60 +218,22 @@ async function save() {
 
 <template>
   <Spin :spinning="loading">
-    <div class="flex flex-col gap-3 rounded-lg border px-3 py-2.5">
-      <!-- 开关区：库级覆盖（保存即写库并触发整库重编） -->
-      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div class="min-w-0">
-          <div class="text-sm font-medium">
-            {{ $t('pages.ai.knowledge.compileSettingsTitle') }}
+    <div class="flex flex-col gap-3">
+      <!-- 开关区：库级覆盖（跟随全局 / 显式开启 / 显式关闭），保存即写库并触发整库重编 -->
+      <div class="rounded-lg border px-3 py-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="min-w-0">
+            <div class="text-sm font-medium">
+              {{ $t('pages.ai.knowledge.compileSettingsTitle') }}
+            </div>
+            <div class="text-muted-foreground mt-0.5 text-xs">
+              {{ $t('pages.ai.knowledge.compileSettingsHint') }}
+            </div>
           </div>
-          <div class="text-muted-foreground mt-0.5 text-xs">
-            {{ $t('pages.ai.knowledge.compileSettingsHint') }}
-          </div>
-        </div>
-        <div class="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
-          <label class="flex items-center gap-2 text-xs font-medium">
-            <Switch
-              v-model:checked="draftCompile"
-              :disabled="!canEdit || saving"
-              size="small"
-            />
-            {{ $t('pages.ai.knowledge.compileSwitchMaster') }}
-            <Tag
-              v-if="settings?.compileOverridden"
-              color="processing"
-              size="small"
-            >
-              {{ $t('pages.ai.knowledge.compileOverriddenTag') }}
-            </Tag>
-          </label>
-          <label class="flex items-center gap-2 text-xs">
-            <Switch
-              v-model:checked="draftGraph"
-              :disabled="!canEdit || saving || !draftCompile"
-              size="small"
-            />
-            {{ $t('pages.ai.knowledge.compileSwitchGraph') }}
-          </label>
-          <label class="flex items-center gap-2 text-xs">
-            <Switch
-              v-model:checked="draftOntology"
-              :disabled="!canEdit || saving || !draftCompile"
-              size="small"
-            />
-            {{ $t('pages.ai.knowledge.compileSwitchOntology') }}
-          </label>
-          <label class="flex items-center gap-2 text-xs">
-            <Switch
-              v-model:checked="draftClaims"
-              :disabled="!canEdit || saving || !draftCompile"
-              size="small"
-            />
-            {{ $t('pages.ai.knowledge.compileSwitchClaims') }}
-          </label>
           <Button
             :disabled="!canEdit || !dirty || saving"
             :loading="saving"
+            class="ml-auto"
             size="small"
             type="primary"
             @click="save"
@@ -189,27 +241,75 @@ async function save() {
             {{ $t('pages.ai.knowledge.compileSettingsSave') }}
           </Button>
         </div>
+
+        <div class="mt-3 flex flex-col gap-2.5">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="w-16 text-xs font-medium">
+              {{ $t('pages.ai.knowledge.compileSwitchMaster') }}
+            </span>
+            <Segmented
+              v-model:value="draftCompile"
+              :disabled="!canEdit || saving"
+              :options="triOptions"
+              size="small"
+            />
+            <span class="text-muted-foreground text-xs">
+              {{ masterStateText }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="w-16 text-xs">
+              {{ $t('pages.ai.knowledge.compileSwitchGraph') }}
+            </span>
+            <Segmented
+              v-model:value="draftGraph"
+              :disabled="!canEdit || saving || masterOff"
+              :options="triOptions"
+              size="small"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="w-16 text-xs">
+              {{ $t('pages.ai.knowledge.compileSwitchOntology') }}
+            </span>
+            <Segmented
+              v-model:value="draftOntology"
+              :disabled="!canEdit || saving || masterOff"
+              :options="triOptions"
+              size="small"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="w-16 text-xs">
+              {{ $t('pages.ai.knowledge.compileSwitchClaims') }}
+            </span>
+            <Segmented
+              v-model:value="draftClaims"
+              :disabled="!canEdit || saving || masterOff"
+              :options="triOptions"
+              size="small"
+            />
+          </div>
+        </div>
+
+        <div v-if="masterOff" class="mt-2 text-xs text-amber-600">
+          {{ $t('pages.ai.knowledge.compileMasterDisabledHint') }}
+        </div>
       </div>
 
-      <div v-if="!draftCompile" class="text-xs text-amber-600">
-        {{ $t('pages.ai.knowledge.compileMasterDisabledHint') }}
-      </div>
-
-      <!-- 摘要区：产物规模 + 就绪概况 + 抽取降级 -->
-      <div class="border-t pt-2.5">
-        <div class="mb-2 flex flex-wrap items-center gap-2">
+      <!-- 摘要区：独立卡片；总开关关闭时明确标注计数为历史产物 -->
+      <div class="rounded-lg border px-3 py-2.5">
+        <div class="flex flex-wrap items-center gap-2 border-b pb-2.5">
           <span class="text-sm font-medium">
             {{ $t('pages.ai.knowledge.compileGraphTitle') }}
           </span>
-          <Tag v-if="summary && anyEnabled" color="success">
-            {{ $t('pages.ai.knowledge.compileGraphEnabled') }}
-          </Tag>
-          <Tooltip
-            v-else
-            :title="$t('pages.ai.knowledge.compileGraphDisabledHint')"
-          >
-            <Tag color="default">
-              {{ $t('pages.ai.knowledge.compileGraphDisabled') }}
+          <Tooltip :title="summaryTagHint">
+            <Tag :color="summaryActive ? 'success' : 'default'">
+              {{
+                summaryActive
+                  ? $t('pages.ai.knowledge.compileGraphEnabled')
+                  : $t('pages.ai.knowledge.compileGraphDisabled')
+              }}
             </Tag>
           </Tooltip>
           <Tooltip :title="$t('pages.ai.knowledge.compileGraphBenefitHint')">
@@ -217,74 +317,69 @@ async function save() {
               {{ $t('pages.ai.knowledge.compileGraphBenefit') }}
             </Button>
           </Tooltip>
-          <Button
-            :icon="h(ReloadOutlined)"
-            size="small"
-            @click="() => void load()"
-          >
-            {{ $t('pages.ai.knowledge.compileRefresh') }}
-          </Button>
         </div>
 
-        <div
-          v-if="summary"
-          class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs"
-        >
-          <span class="text-muted-foreground">
-            {{
-              $t('pages.ai.knowledge.compileGraphDocuments', {
-                count: summary.documentCount,
-              })
-            }}
-          </span>
-          <span class="text-emerald-600">
-            {{
-              $t('pages.ai.knowledge.compileGraphReady', {
-                count: summary.readyCount,
-              })
-            }}
-          </span>
-          <span v-if="summary.failedCount > 0" class="text-red-500">
-            {{
-              $t('pages.ai.knowledge.compileGraphFailed', {
-                count: summary.failedCount,
-              })
-            }}
-          </span>
-          <span class="text-muted-foreground">·</span>
-          <span>
-            {{
-              $t('pages.ai.knowledge.compileGraphEntities', {
-                count: summary.entityCount,
-              })
-            }}
-          </span>
-          <span>
-            {{
-              $t('pages.ai.knowledge.compileGraphRelations', {
-                count: summary.relationCount,
-              })
-            }}
-          </span>
-          <span>
-            {{
-              $t('pages.ai.knowledge.compileGraphAssertions', {
-                count: summary.assertionCount,
-              })
-            }}
-          </span>
-          <span
-            v-if="summary.extractionSkippedCount > 0"
-            class="text-amber-600"
-          >
-            {{
-              $t('pages.ai.knowledge.compileGraphExtractionSkipped', {
-                count: summary.extractionSkippedCount,
-              })
-            }}
-          </span>
+        <div v-if="summary" class="pt-2.5">
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
+            <span class="text-muted-foreground">
+              {{
+                $t('pages.ai.knowledge.compileGraphDocuments', {
+                  count: summary.documentCount,
+                })
+              }}
+            </span>
+            <span class="text-emerald-600">
+              {{
+                $t('pages.ai.knowledge.compileGraphReady', {
+                  count: summary.readyCount,
+                })
+              }}
+            </span>
+            <span v-if="summary.failedCount > 0" class="text-red-500">
+              {{
+                $t('pages.ai.knowledge.compileGraphFailed', {
+                  count: summary.failedCount,
+                })
+              }}
+            </span>
+            <span class="text-muted-foreground">·</span>
+            <span>
+              {{
+                $t('pages.ai.knowledge.compileGraphEntities', {
+                  count: summary.entityCount,
+                })
+              }}
+            </span>
+            <span>
+              {{
+                $t('pages.ai.knowledge.compileGraphRelations', {
+                  count: summary.relationCount,
+                })
+              }}
+            </span>
+            <span>
+              {{
+                $t('pages.ai.knowledge.compileGraphAssertions', {
+                  count: summary.assertionCount,
+                })
+              }}
+            </span>
+            <span
+              v-if="summary.extractionSkippedCount > 0"
+              class="text-amber-600"
+            >
+              {{
+                $t('pages.ai.knowledge.compileGraphExtractionSkipped', {
+                  count: summary.extractionSkippedCount,
+                })
+              }}
+            </span>
+          </div>
+          <div v-if="masterOff" class="mt-2 text-xs text-amber-600">
+            {{ $t('pages.ai.knowledge.compileSummaryBlockedHint') }}
+          </div>
         </div>
-        <div v-else class="text-muted-foreground text-xs">
+        <div v-else class="text-muted-foreground pt-2.5 text-xs">
           {{ $t('pages.ai.knowledge.compileEmpty') }}
         </div>
       </div>
