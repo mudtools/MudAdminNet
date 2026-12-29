@@ -73,12 +73,12 @@ const [BasicModal, modalApi] = useVbenModal({
     :title="t('pages.ai.agent.previewTitle')"
     width="min(760px, 94vw)"
   >
-    <div class="flex h-full min-h-0 flex-col">
+    <div class="agent-preview-inner flex min-h-0 flex-col">
       <p class="text-muted-foreground shrink-0 pb-2 text-[11px] leading-4">
         {{ t('pages.ai.agent.previewHint') }}
       </p>
-      <!-- embedded 形态由外层给定高度，消息区自行滚动 -->
-      <div class="flex min-h-0 flex-1 flex-col">
+      <!-- 非全屏随内容自适应高度；超过弹窗上限后仅消息列表内部滚动 -->
+      <div class="agent-preview-chat-wrap flex min-h-0 flex-col">
         <AiDialog
           v-if="agentVersionId !== null"
           preview-compact
@@ -97,16 +97,88 @@ const [BasicModal, modalApi] = useVbenModal({
 
 <style>
 /* Modal 默认内容容器自带 overflow-y-auto 与 max-h，必须覆盖后才能避免双滚动条 */
-.agent-preview-modal-body {
+.vben-modal .agent-preview-modal-body {
   display: flex;
-  height: min(68vh, 720px);
-  max-height: calc(100vh - 160px);
+  height: auto;
+  max-height: min(68vh, 720px, calc(100vh - 160px));
+  min-height: 0;
   flex-direction: column;
   overflow: hidden !important;
 }
 
-.vben-modal-fullscreen .agent-preview-modal-body {
-  height: calc(100vh - 120px);
-  max-height: calc(100vh - 120px);
+/*
+ * 贯通真实 DOM 链路（Vben 的 .vben-modal-content 夹心与 antdv-next Spin 根节点 .ant-spin）：
+ * 统一设为纵向 flex + min-height: 0 + height: auto，主尺寸全部交给 flex 分配，不用百分比高度传递。
+ */
+.vben-modal .agent-preview-modal-body > .vben-modal-content,
+.vben-modal .agent-preview-modal-body .agent-preview-inner,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > .ant-spin,
+.vben-modal .agent-preview-modal-body .ant-spin-container,
+.vben-modal .agent-preview-modal-body .ant-spin-container > div,
+.vben-modal .agent-preview-modal-body .ant-spin-container > div > div,
+.vben-modal .agent-preview-modal-body .relative.min-h-0.flex-1,
+.vben-modal
+  .agent-preview-modal-body
+  .relative.min-h-0.flex-1
+  > .overflow-y-auto {
+  display: flex;
+  height: auto !important;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* 头部、提示、输入区等固定项不参与纵向压缩 */
+.vben-modal .agent-preview-modal-body .agent-preview-inner > :not(.agent-preview-chat-wrap),
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > :not(.ant-spin),
+.vben-modal .agent-preview-modal-body .ant-spin-container > div > div > :not(.relative) {
+  flex-shrink: 0;
+}
+
+/* 非全屏：flex-grow 全为 0，弹窗随内容收缩；触顶 max-height 后仅消息列表滚动框收缩并内部滚动 */
+.vben-modal .agent-preview-modal-body > .vben-modal-content,
+.vben-modal .agent-preview-modal-body .agent-preview-inner,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div,
+.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > .ant-spin,
+.vben-modal .agent-preview-modal-body .ant-spin-container,
+.vben-modal .agent-preview-modal-body .ant-spin-container > div,
+.vben-modal .agent-preview-modal-body .ant-spin-container > div > div,
+.vben-modal .agent-preview-modal-body .relative.min-h-0.flex-1,
+.vben-modal
+  .agent-preview-modal-body
+  .relative.min-h-0.flex-1
+  > .overflow-y-auto {
+  flex: 0 1 auto;
+}
+
+/* 全屏：按 Vben 自身 h-full 体系铺满 .ant-modal-body，消息列表 flex 1 占满剩余空间 */
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body {
+  height: 100% !important;
+  max-height: none;
+}
+
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body > .vben-modal-content,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-inner,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-chat-wrap,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-chat-wrap > div,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container > div,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container > div > div,
+.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .relative.min-h-0.flex-1,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .relative.min-h-0.flex-1
+  > .overflow-y-auto {
+  flex: 1 1 0%;
+}
+
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .agent-preview-chat-wrap
+  > div
+  > .ant-spin {
+  flex: 1 1 0%;
 }
 </style>
