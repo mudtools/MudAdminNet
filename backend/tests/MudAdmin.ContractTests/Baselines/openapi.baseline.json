@@ -1014,6 +1014,16 @@
         "200"
       ]
     },
+    "GET /ai/knowledge/{id}/documents/{documentId}/compile/artifacts": {
+      "parameters": [
+        "path:documentId",
+        "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/knowledge/{id}/documents/{documentId}/content": {
       "parameters": [
         "path:documentId",
@@ -8037,7 +8047,8 @@
       "claimFilterEnabled": "boolean?",
       "graphEnabled": "boolean?",
       "ontologyEnabled": "boolean?",
-      "claimsEnabled": "boolean?"
+      "claimsEnabled": "boolean?",
+      "compileEnabled": "boolean?"
     },
     "AiKnowledgeCatalogAgentVo": {
       "agentId": "any",
@@ -8137,6 +8148,15 @@
       "ontologySkipped": "boolean",
       "claims": "union(integer|string)"
     },
+    "AiKnowledgeCompileArtifactsVo": {
+      "documentId": "any",
+      "status": "string",
+      "counts": "oneOf($ref:AiKnowledgeCompileArtifactCounts|null)",
+      "structureNodes": "array<$ref:AiKnowledgeCompileStructureNodeVo>",
+      "pages": "array<$ref:AiKnowledgeCompilePageIndexVo>",
+      "wiki": "array<$ref:AiKnowledgeCompileWikiVo>",
+      "truncated": "boolean"
+    },
     "AiKnowledgeCompileEnqueueResult": {
       "accepted": "boolean",
       "status": "string",
@@ -8152,19 +8172,27 @@
       "skippedCount": "union(integer|string)",
       "details": "array<$ref:AiKnowledgeCompileStateVo>"
     },
+    "AiKnowledgeCompilePageIndexVo": {
+      "pageNo": "union(integer|string)",
+      "title": "string",
+      "summary": "string?"
+    },
     "AiKnowledgeCompileSettingsBo": {
       "id": "any",
       "version": "union(integer|string)",
       "graphEnabled": "boolean?",
       "ontologyEnabled": "boolean?",
-      "claimsEnabled": "boolean?"
+      "claimsEnabled": "boolean?",
+      "compileEnabled": "boolean?"
     },
     "AiKnowledgeCompileSettingsVo": {
       "knowledgeId": "any",
       "graphEnabled": "boolean",
       "ontologyEnabled": "boolean",
       "version": "union(integer|string)",
-      "claimsEnabled": "boolean"
+      "claimsEnabled": "boolean",
+      "compileEnabled": "boolean",
+      "compileOverridden": "boolean"
     },
     "AiKnowledgeCompileStateVo": {
       "documentId": "any",
@@ -8177,6 +8205,24 @@
       "counts": "$ref:AiKnowledgeCompileArtifactCounts",
       "startedAtUtc": "any",
       "finishedAtUtc": "any"
+    },
+    "AiKnowledgeCompileStructureNodeVo": {
+      "id": "string",
+      "parentId": "string?",
+      "nodeType": "string",
+      "title": "string",
+      "level": "union(integer|string)",
+      "orderNo": "union(integer|string)",
+      "path": "string",
+      "pageNo": "union(integer|string)?",
+      "summary": "string?"
+    },
+    "AiKnowledgeCompileWikiVo": {
+      "scope": "string",
+      "refId": "string",
+      "title": "string",
+      "summary": "string?",
+      "keywords": "array<string>"
     },
     "AiKnowledgeDocumentVo": {
       "id": "any",
@@ -8543,7 +8589,8 @@
       "claimFilterEnabled": "boolean?",
       "graphEnabled": "boolean?",
       "ontologyEnabled": "boolean?",
-      "claimsEnabled": "boolean?"
+      "claimsEnabled": "boolean?",
+      "compileEnabled": "boolean?"
     },
     "AiKnowledgeVectorDeleteVo": {
       "id": "any",
@@ -11129,6 +11176,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiKnowledgeChunkPipelineVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiKnowledgeCompileArtifactsVo": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiKnowledgeCompileArtifactsVo|null)",
       "errorCode": "string?"
     },
     "ROfAiKnowledgeCompileEnqueueResult": {
