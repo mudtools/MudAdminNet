@@ -13,6 +13,7 @@ import {
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { DataTable } from '@mud/ui/business/data-table';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -21,7 +22,6 @@ import {
   message,
   Modal,
   Spin,
-  Table,
   Tag,
   Tooltip,
 } from 'antdv-next';
@@ -248,7 +248,7 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
 </script>
 
 <template>
-  <Spin :spinning="loading">
+  <Spin :spinning="loading" class="pipeline-spin">
     <div class="flex h-full min-h-0 flex-col gap-3">
       <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
         <div class="min-w-0">
@@ -301,14 +301,12 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
       >
         <Empty :description="$t('pages.ai.knowledge.pipelineEmpty')" />
       </div>
-      <Table
+      <DataTable
         v-else-if="rows.length > 0"
         :columns="columns"
         :data-source="rows"
         :pagination="false"
         :row-key="(row: AiKnowledgeChunkPipeline) => row.id"
-        :scroll="{ y: 'max-content' }"
-        class="min-h-0 flex-1"
         size="small"
       />
 
@@ -316,3 +314,18 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
     </div>
   </Spin>
 </template>
+
+<style scoped>
+/*
+ * 外层 Spin 的 nested-loading 包装默认不承载高度，会截断 Tabs→面板的高度链，
+ * 导致面板与表格缩到内容高度；补齐两层让面板吃满页签内容区，
+ * DataTable(autoHeight) 的表体才能按剩余高度自适应。
+ */
+.pipeline-spin {
+  height: 100%;
+}
+
+.pipeline-spin :deep(.ant-spin-container) {
+  height: 100%;
+}
+</style>
