@@ -1,7 +1,7 @@
 <!-- eslint-disable no-use-before-define -->
 <script setup lang="ts">
 import type { Recordable } from '@/types';
-import type { RadioChangeEvent } from 'antdv-next';
+import type { MenuProps, RadioChangeEvent } from 'antdv-next';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import type { CategoryTreeAction } from './category-tree.types';
@@ -30,6 +30,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { $t } from '@/locales';
+import { getBodyPopupContainer } from '@/utils';
 import { downloadByData } from '@/utils/file/download';
 import {
   DeleteOutlined,
@@ -37,7 +38,7 @@ import {
   RocketOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
+import { Dropdown, Popconfirm, RadioGroup, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import categoryModal from '../category/category-modal.vue';
@@ -145,7 +146,7 @@ const gridOptions = withDefaultVxeGridOptions<Recordable<any>>({
     height: 44,
   },
   cellConfig: {
-    height: 100,
+    height: 56,
   },
   rowConfig: {
     keyField: 'id',
@@ -174,6 +175,89 @@ const checkedRows = ref<Recordable<any>[]>([]);
 async function handleStatusChange(e: RadioChangeEvent) {
   currentStatus.value = e.target.value as number;
   await reload();
+}
+
+/**
+ * 行内「更多」菜单：按行状态与权限码折叠次要动作
+ */
+function buildRowMenuItems(row: Recordable<any>): MenuProps['items'] {
+  const items: MenuProps['items'] = [];
+  if (
+    row.isPublish === PublishStatusEnum.Unpublished &&
+    hasAccessByCodes(['workflow:definition:edit'])
+  ) {
+    items.push({
+      key: 'edit',
+      label: $t('pages.workflow.processDefinition.editInfo'),
+    });
+  }
+  if (hasAccessByCodes(['workflow:definition:scope'])) {
+    items.push({
+      key: 'scope',
+      label: $t('pages.workflow.category.startScope'),
+    });
+  }
+  if (hasAccessByCodes(['workflow:definition:copy'])) {
+    items.push({
+      key: 'copy',
+      label: $t('pages.workflow.processDefinition.copy'),
+    });
+  }
+  if (hasAccessByCodes(['workflow:definition:export'])) {
+    items.push({
+      key: 'exportJson',
+      label: $t('pages.workflow.processDefinition.exportJson'),
+    });
+  }
+  if (hasAccessByCodes(['workflow:definition:remove'])) {
+    items.push({
+      danger: true,
+      key: 'delete',
+      label: $t('pages.workflow.processDefinition.deleteFlow'),
+    });
+  }
+  return items;
+}
+
+function handleRowMenuClick(key: string, row: Recordable<any>) {
+  switch (key) {
+    case 'copy': {
+      window.modal.confirm({
+        title: $t('pages.common.tip'),
+        content: $t('pages.workflow.processDefinition.copyConfirm', {
+          name: row.flowName,
+        }),
+        onOk: async () => {
+          await handleCopy(row);
+        },
+      });
+      break;
+    }
+    case 'delete': {
+      window.modal.confirm({
+        title: $t('pages.common.tip'),
+        content: $t('pages.common.deleteConfirm'),
+        centered: true,
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          await handleDelete(row);
+        },
+      });
+      break;
+    }
+    case 'edit': {
+      handleEdit(row);
+      break;
+    }
+    case 'exportJson': {
+      handleExportJson(row);
+      break;
+    }
+    case 'scope': {
+      handleStartScope(row);
+      break;
+    }
+  }
 }
 
 async function handleDelete(row: Recordable<any>) {
@@ -544,113 +628,69 @@ function syncCheckedRows() {
                   行内动作统一用 v-if + hasAccessByCodes（而非 v-access 指令）：
                   v-access 在 mounted 时 el.remove()，若落在 Popconfirm 的子元素上会留下空 trigger。
                 -->
-                <div class="flex flex-col gap-1">
-                  <div>
-                    <a-button
-                      v-if="
-                        row.isPublish === PublishStatusEnum.Unpublished &&
-                        hasAccessByCodes(['workflow:definition:edit'])
-                      "
-                      size="small"
-                      type="link"
-                      @click="handleEdit(row)"
-                    >
-                      {{ $t('pages.workflow.processDefinition.editInfo') }}
+                <div class="flex items-center gap-1 whitespace-nowrap">
+                  <a-button
+                    v-if="hasAccessByCodes(['workflow:definition:edit'])"
+                    size="small"
+                    type="link"
+                    @click="handleDesign(row)"
+                  >
+                    {{
+                      $t(
+                        row.isPublish
+                          ? 'pages.workflow.processDefinition.viewFlow'
+                          : 'pages.workflow.processDefinition.designFlow',
+                      )
+                    }}
+                  </a-button>
+                  <Popconfirm
+                    v-if="
+                      !row.isPublish &&
+                      hasAccessByCodes(['workflow:definition:publish'])
+                    "
+                    :title="
+                      $t('pages.workflow.processDefinition.publishConfirm', {
+                        name: row.flowName,
+                      })
+                    "
+                    placement="left"
+                    @confirm="handlePublish(row)"
+                  >
+                    <a-button size="small" type="link">
+                      {{ $t('pages.workflow.processDefinition.publish') }}
                     </a-button>
-                    <a-button
-                      v-if="hasAccessByCodes(['workflow:definition:scope'])"
-                      size="small"
-                      type="link"
-                      @click="handleStartScope(row)"
-                    >
-                      {{ $t('pages.workflow.category.startScope') }}
+                  </Popconfirm>
+                  <Popconfirm
+                    v-else-if="
+                      row.isPublish &&
+                      hasAccessByCodes(['workflow:definition:publish'])
+                    "
+                    :title="
+                      $t(
+                        'pages.workflow.processDefinition.unpublishConfirm',
+                        { name: row.flowName },
+                      )
+                    "
+                    placement="left"
+                    @confirm="handleUnPublish(row)"
+                  >
+                    <a-button size="small" type="link">
+                      {{ $t('pages.workflow.processDefinition.unpublish') }}
                     </a-button>
-                    <Popconfirm
-                      v-if="hasAccessByCodes(['workflow:definition:remove'])"
-                      placement="left"
-                      :title="$t('pages.common.deleteConfirm')"
-                      @confirm="handleDelete(row)"
-                    >
-                      <a-button danger size="small" type="link" @click.stop="">
-                        {{ $t('pages.workflow.processDefinition.deleteFlow') }}
-                      </a-button>
-                    </Popconfirm>
-                  </div>
-                  <div>
-                    <a-button
-                      v-if="hasAccessByCodes(['workflow:definition:edit'])"
-                      size="small"
-                      type="link"
-                      @click="handleDesign(row)"
-                    >
-                      {{
-                        $t(
-                          row.isPublish
-                            ? 'pages.workflow.processDefinition.viewFlow'
-                            : 'pages.workflow.processDefinition.designFlow',
-                        )
-                      }}
+                  </Popconfirm>
+                  <Dropdown
+                    v-if="buildRowMenuItems(row)?.length"
+                    :get-popup-container="getBodyPopupContainer"
+                    placement="bottomRight"
+                    :menu="{
+                      items: buildRowMenuItems(row),
+                      onClick: (info) => handleRowMenuClick(String(info.key), row),
+                    }"
+                  >
+                    <a-button size="small" type="link">
+                      {{ $t('pages.common.more') }}
                     </a-button>
-                    <Popconfirm
-                      v-if="
-                        !row.isPublish &&
-                        hasAccessByCodes(['workflow:definition:publish'])
-                      "
-                      :title="
-                        $t('pages.workflow.processDefinition.publishConfirm', {
-                          name: row.flowName,
-                        })
-                      "
-                      placement="left"
-                      @confirm="handlePublish(row)"
-                    >
-                      <a-button size="small" type="link">
-                        {{ $t('pages.workflow.processDefinition.publish') }}
-                      </a-button>
-                    </Popconfirm>
-                    <Popconfirm
-                      v-else-if="
-                        row.isPublish &&
-                        hasAccessByCodes(['workflow:definition:publish'])
-                      "
-                      :title="
-                        $t(
-                          'pages.workflow.processDefinition.unpublishConfirm',
-                          { name: row.flowName },
-                        )
-                      "
-                      placement="left"
-                      @confirm="handleUnPublish(row)"
-                    >
-                      <a-button size="small" type="link">
-                        {{ $t('pages.workflow.processDefinition.unpublish') }}
-                      </a-button>
-                    </Popconfirm>
-                  </div>
-                  <div>
-                    <Popconfirm
-                      v-if="hasAccessByCodes(['workflow:definition:copy'])"
-                      :title="
-                        $t('pages.workflow.processDefinition.copyConfirm', {
-                          name: row.flowName,
-                        })
-                      "
-                      placement="left"
-                      @confirm="handleCopy(row)"
-                    >
-                      <a-button size="small" type="link">
-                        {{ $t('pages.workflow.processDefinition.copy') }}
-                      </a-button>
-                    </Popconfirm>
-                    <a-button
-                      v-if="hasAccessByCodes(['workflow:definition:export'])"
-                      size="small"
-                      type="link"
-                      @click="handleExportJson(row)"
-                    >
-                      {{ $t('pages.workflow.processDefinition.exportJson') }}
-                    </a-button>
-                  </div>
+                  </Dropdown>
                 </div>
               </template>
               <template #loading>

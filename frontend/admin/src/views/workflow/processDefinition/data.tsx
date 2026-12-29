@@ -52,6 +52,6 @@ export const columns: VxeGridProps['columns'] = [
     slots: { default: 'action' },
     title: 'pages.common.action',
     resizable: false,
-    width: 'auto',
+    width: 220,
   },
 ];
