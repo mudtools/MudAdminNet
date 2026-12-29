@@ -3,7 +3,7 @@
 import type { FlowFormVo } from '@/api/workflow/form/model';
 import type { FormRuleSchema } from '@mud/workflow/core';
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
 import {
@@ -31,8 +31,8 @@ const { t } = useI18n() as unknown as {
 };
 
 /** 表单 id 为雪花 id，超出 Number 安全整数范围，必须保持字符串 */
-const formId = String(route.query.id ?? '');
-const forceReadonly = route.query.readonly === '1';
+const formId = computed(() => String(route.query.id ?? ''));
+const forceReadonly = computed(() => route.query.readonly === '1');
 
 const loading = ref(true);
 const loadError = ref('');
@@ -47,7 +47,7 @@ const formDesigner = ref<{
 const dirty = ref(false);
 
 const canEditForm = computed(
-  () => !forceReadonly && hasAccessByCodes(['workflow:form:edit']),
+  () => !forceReadonly.value && hasAccessByCodes(['workflow:form:edit']),
 );
 const canPublishForm = computed(
   () => canEditForm.value && hasAccessByCodes(['workflow:form:publish']),
@@ -58,25 +58,33 @@ const readonly = computed(
     ((form.value?.isPublish ?? 0) !== 0 && !form.value?.hasDraft),
 );
 
+let loadSeq = 0;
+
 async function load() {
+  const current = ++loadSeq;
+  const id = formId.value;
   loading.value = true;
   loadError.value = '';
   try {
-    const detail = await flowFormInfo(formId);
+    const detail = await flowFormInfo(id);
+    if (current !== loadSeq) return;
     form.value = detail;
     // 父层 Schema 是唯一真源；编辑器实例异步就绪后会回填该值。
     schema.value = parseFormRule(detail.formContent);
   } catch (error) {
-    loadError.value =
-      error instanceof Error
-        ? error.message
-        : t('pages.workflow.form.designerLoadFailed');
+    if (current === loadSeq) {
+      loadError.value =
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.form.designerLoadFailed');
+    }
   } finally {
-    loading.value = false;
+    if (current === loadSeq) loading.value = false;
   }
 }
 
 async function save(silent = false): Promise<boolean> {
+  if (saving.value) return false;
   if (!canEditForm.value) {
     message.warning(t('pages.workflow.form.noEditPermission'));
     return false;
@@ -93,7 +101,7 @@ async function save(silent = false): Promise<boolean> {
   }
   saving.value = true;
   try {
-    await flowFormSaveContent(formId, stringifyFormRule(next));
+    await flowFormSaveContent(formId.value, stringifyFormRule(next));
     schema.value = next;
     dirty.value = false;
     if (!silent) {
@@ -122,7 +130,7 @@ async function publish() {
     if (!(await save(true))) {
       return;
     }
-    await flowFormPublish(formId);
+    await flowFormPublish(formId.value);
     message.success(t('pages.workflow.form.publishSuccess'));
     await load();
   } catch (error) {
@@ -153,11 +161,20 @@ onBeforeRouteLeave(() => {
   return true;
 });
 
+watch(formId, (next, prev) => {
+  if (!next || next === prev) return;
+  dirty.value = false;
+  void load();
+});
+
 onMounted(async () => {
   window.addEventListener('beforeunload', beforeUnload);
   await load();
 });
-onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
+onBeforeUnmount(() => {
+  loadSeq++;
+  window.removeEventListener('beforeunload', beforeUnload);
+});
 </script>
 
 <template>

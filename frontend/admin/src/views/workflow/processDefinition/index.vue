@@ -313,7 +313,12 @@ async function handleActive(row: any, checked: boolean) {
     await query();
   } catch (error) {
     row.activityStatus = lastStatus;
-    console.error(error);
+    if (error instanceof Error) {
+      window.message.error(
+        error.message ||
+          $t('pages.workflow.processDefinition.statusUpdateFailed'),
+      );
+    }
   }
 }
 
@@ -384,7 +389,11 @@ async function handleExportJson(row: any) {
     const blob = await workflowDefinitionExport(row.id);
     downloadByData(blob, `${row.flowName}-${Date.now()}.json`);
   } catch (error) {
-    console.error(error);
+    if (error instanceof Error) {
+      window.message.error(
+        error.message || $t('pages.workflow.processDefinition.exportFailed'),
+      );
+    }
   } finally {
     hideLoading();
   }
@@ -666,10 +675,9 @@ function syncCheckedRows() {
                       hasAccessByCodes(['workflow:definition:publish'])
                     "
                     :title="
-                      $t(
-                        'pages.workflow.processDefinition.unpublishConfirm',
-                        { name: row.flowName },
-                      )
+                      $t('pages.workflow.processDefinition.unpublishConfirm', {
+                        name: row.flowName,
+                      })
                     "
                     placement="left"
                     @confirm="handleUnPublish(row)"
@@ -684,7 +692,8 @@ function syncCheckedRows() {
                     placement="bottomRight"
                     :menu="{
                       items: buildRowMenuItems(row),
-                      onClick: (info) => handleRowMenuClick(String(info.key), row),
+                      onClick: (info) =>
+                        handleRowMenuClick(String(info.key), row),
                     }"
                   >
                     <a-button size="small" type="link">

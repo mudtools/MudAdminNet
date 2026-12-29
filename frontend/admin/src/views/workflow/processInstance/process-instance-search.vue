@@ -38,9 +38,8 @@ onMounted(async () => {
         label: option.formName || option.formPath,
         value: option.formPath,
       }));
-  } catch (error) {
+  } catch {
     // 选项加载失败不阻断查询，表单筛选留空即可
-    console.error(error);
   }
 });
 

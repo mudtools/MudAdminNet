@@ -74,6 +74,7 @@ vi.mock('antdv-next', () => {
     },
   });
   return {
+    Alert: passthrough('AntAlert'),
     Button: passthrough('AntButton'),
     Form: {
       name: 'AntForm',
@@ -134,19 +135,18 @@ describe('流程变量弹窗', () => {
     ).toEqual({});
   });
 
-  it('加载失败时 finally 恢复内容加载与弹窗 loading', async () => {
+  it('加载失败时展示错误并恢复内容加载与弹窗 loading', async () => {
     api.instanceVariable.mockRejectedValueOnce(new Error('加载失败'));
     const wrapper = mount(InstanceVariableModal);
 
-    await expect(state.modalOptions.onOpenChange(true)).rejects.toThrow(
-      '加载失败',
-    );
+    await state.modalOptions.onOpenChange(true);
     await flushPromises();
 
     expect(state.modalLoading).toHaveBeenLastCalledWith(false);
     expect(wrapper.findComponent({ name: 'AntSpin' }).props('spinning')).toBe(
       false,
     );
+    expect(wrapper.findComponent({ name: 'AntAlert' }).exists()).toBe(true);
   });
 
   it('有修改权限时渲染表单，关闭时重置表单实例', async () => {

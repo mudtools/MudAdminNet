@@ -92,6 +92,9 @@ async function loadRecords(keyword?: string) {
       }),
       flowFormVersions(currentTemplate.formId),
     ]);
+    if (current !== recordsRequestSeq) {
+      return;
+    }
     const boundVersion = versions.find(
       (item) => String(item.id) === String(currentTemplate.formVersionId),
     )?.version;

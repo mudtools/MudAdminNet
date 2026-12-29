@@ -16,16 +16,17 @@ import { completeTask, getNextNodeList } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FormTextArea as TextArea } from '@/components/global/form';
 import { FileUpload } from '@/components/upload';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { cloneDeep } from '@/utils';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 
-import { CopyComponent } from '.';
 import {
   completeApprovalWrite,
   createApprovalWriteMeta,
 } from './approval-write';
+import CopyComponent from './copy-component.vue';
 
 const emit = defineEmits<{ complete: [] }>();
 
@@ -70,19 +71,24 @@ const openError = ref('');
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 const nextNodeInfo = ref<(NextNodeInfo & { selectUserList: User[] })[]>([]);
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.approvalModal.nextNodeLoadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.approvalModal.title'),
   fullscreenButton: false,
   class: 'min-h-[365px]',
   onConfirm: handleSubmit,
   async onOpenChange(isOpen) {
-    if (!isOpen) {
-      handleReset();
-      return null;
-    }
     handleReset();
-    modalApi.modalLoading(true);
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       const data = modalApi.getData() as ModalProps;
       const { taskId } = data;
       copyPermission.value = data.copyPermission;
@@ -93,19 +99,13 @@ const [BasicModal, modalApi] = useVbenModal({
 
       if (assignPermission.value) {
         const resp = await getNextNodeList({ taskId });
+        if (!isCurrent()) return;
         nextNodeInfo.value = resp.map((item) => ({
           ...item,
           selectUserList: [],
         }));
       }
-    } catch (error) {
-      openError.value =
-        error instanceof Error
-          ? error.message
-          : t('pages.workflow.components.approvalModal.nextNodeLoadFailed');
-    } finally {
-      modalApi.modalLoading(false);
-    }
+    });
   },
 });
 

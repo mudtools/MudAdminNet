@@ -10,7 +10,7 @@ import type { TabsProps } from 'antdv-next';
 
 import type { ApprovalType, OnlineFormHandle } from './type';
 
-import { computed, h, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
 import {
   executeHisLoad,
@@ -135,10 +135,10 @@ const onlineFormError = ref('');
  * 在线表单句柄：渲染器挂载后回填真实方法，审批弹窗据此校验/取数。
  * 使用可变对象透传，避免跨多级组件透传 ref。
  */
-const onlineFormHandle: OnlineFormHandle = {
+const onlineFormHandle = reactive<OnlineFormHandle>({
   validate: async () => false,
   getData: () => ({}),
-};
+});
 onlineFormHandle.bind = (renderer) => {
   // 解绑同样覆盖旧方法，防止任务切换后提交到上一个渲染器
   onlineFormHandle.validate = renderer

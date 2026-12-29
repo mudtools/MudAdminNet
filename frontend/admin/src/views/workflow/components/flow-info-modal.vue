@@ -6,10 +6,11 @@ import { ref } from 'vue';
 
 import { getTaskByBusinessId } from '@/api/workflow/instance';
 import { useVbenModal } from '@/components';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { useI18n } from '@mud/ui/locales';
-import { Spin } from 'antdv-next';
+import { Alert, Spin } from 'antdv-next';
 
-import { ApprovalPanel } from '.';
+import ApprovalPanel from './approval-panel.vue';
 
 interface ModalProps {
   businessId: string;
@@ -20,6 +21,17 @@ const { t } = useI18n() as unknown as {
 };
 
 const taskInfo = ref<FlowInstanceInfo>();
+const loadError = ref('');
+
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    loadError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.flowInfo.loadFailed');
+  },
+});
 
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.flowInfo.title'),
@@ -27,20 +39,32 @@ const [BasicModal, modalApi] = useVbenModal({
   footer: false,
   onClosed: () => {
     taskInfo.value = undefined;
+    loadError.value = '';
   },
-  onOpenChange: async (isOpen) => {
+  onOpenChange(isOpen) {
     if (!isOpen) {
-      return null;
+      taskInfo.value = undefined;
+      loadError.value = '';
     }
-    const { businessId } = modalApi.getData() as ModalProps;
-    const taskResp = await getTaskByBusinessId(businessId);
-    taskInfo.value = taskResp;
+    return openTask.run(isOpen, async (isCurrent) => {
+      const { businessId } = modalApi.getData() as ModalProps;
+      const taskResp = await getTaskByBusinessId(businessId);
+      if (!isCurrent()) return;
+      taskInfo.value = taskResp;
+    });
   },
 });
 </script>
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="loadError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="loadError"
+    />
     <ApprovalPanel :task="taskInfo" type="readonly">
       <template #empty>
         <Spin

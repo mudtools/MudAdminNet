@@ -87,18 +87,14 @@ vi.mock('@/utils', () => ({
 vi.mock('lodash-es', () => ({
   cloneDeep: <T>(value: T) => JSON.parse(JSON.stringify(value)) as T,
 }));
-vi.mock('../index', async () => {
+vi.mock('../copy-component.vue', async () => {
   const { h: build } = await import('vue');
-  const CopyComponent = {
-    name: 'CopyComponent',
-    props: ['userList', 'allowUserIds'],
-    setup: () => () => build('div', { class: 'copy-stub' }),
-  };
   return {
-    CopyComponent,
-    approvalModal: {},
-    approvalRejectionModal: {},
-    flowInterfereModal: {},
+    default: {
+      name: 'CopyComponent',
+      props: ['userList', 'allowUserIds'],
+      setup: () => () => build('div', { class: 'copy-stub' }),
+    },
   };
 });
 vi.mock('antdv-next', async () => {

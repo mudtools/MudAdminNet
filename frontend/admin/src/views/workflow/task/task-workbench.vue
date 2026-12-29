@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import type { PageQuery, PageResult } from '@/api/common';
 import type { User } from '@/api/system/user/model';
+import type { CategoryTree } from '@/api/workflow/category/model';
 import type {
   BatchApproveResult,
   WorkflowListItem,
@@ -14,7 +15,15 @@ import type {
 
 import type { ApprovalType } from '../components/type';
 
-import { computed, h, onMounted, ref, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 
 import { categoryTree } from '@/api/workflow/category';
 import { batchApprove, markCcRead } from '@/api/workflow/task';
@@ -302,6 +311,10 @@ const handleScroll = debounce((e: Event) => {
   }
 }, 200);
 
+onBeforeUnmount(() => {
+  handleScroll.cancel();
+});
+
 function retryList() {
   if (page.value > 1 && taskList.value.length > 0) {
     void loadNextPage();
@@ -351,12 +364,12 @@ function handleFinish(userList: User[]) {
   formData.value.createByIds = userList.map((item) => item.userId);
 }
 
-const treeData = ref<any[]>([]);
+const treeData = ref<CategoryTree[]>([]);
 async function loadCategories() {
   categoryError.value = '';
   try {
     const tree = await categoryTree();
-    const normalizeIds = (nodes: any[]): any[] =>
+    const normalizeIds = (nodes: CategoryTree[]): CategoryTree[] =>
       nodes.map((node) => ({
         ...node,
         id: String(node.id),

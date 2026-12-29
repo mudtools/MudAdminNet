@@ -9,7 +9,7 @@ import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, h, reactive, ref, useTemplateRef, watch } from 'vue';
+import { h, reactive, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -150,7 +150,6 @@ const rules: AntdFormRules<FlowFormBo> = {
     { max: 100, message: t('pages.workflow.form.pathMax'), trigger: 'blur' },
   ],
 };
-const formTypeSelectOptions = computed(() => formTypeOptions);
 const formModel = reactive<FlowFormBo>({
   formCode: '',
   formName: '',
@@ -159,9 +158,22 @@ const formModel = reactive<FlowFormBo>({
   ext: '',
   categoryId: null,
 });
+let categoryOptionsSeq = 0;
 
 async function loadCategoryOptions() {
-  categoryOptions.value = await flowFormCategoryTree();
+  const current = ++categoryOptionsSeq;
+  try {
+    const list = await flowFormCategoryTree();
+    if (current === categoryOptionsSeq) categoryOptions.value = list;
+  } catch (error) {
+    if (current === categoryOptionsSeq) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.form.categoryLoadFailed'),
+      );
+    }
+  }
 }
 
 async function openCreate() {
@@ -236,9 +248,13 @@ function openDesign(row: FlowFormVo, readonly = false) {
 }
 
 async function handlePublish(row: FlowFormVo) {
-  await flowFormPublish(row.id);
-  message.success(t('pages.workflow.form.publishSuccess'));
-  await query();
+  try {
+    await flowFormPublish(row.id);
+    message.success(t('pages.workflow.form.publishSuccess'));
+    await query();
+  } catch {
+    // 业务错误由 runtime.http 统一提示
+  }
 }
 
 function describeReferences(
@@ -268,7 +284,12 @@ function describeReferences(
 
 async function handleInvalid(row: FlowFormVo) {
   // 与后端 Has* 同口径：先拉清单，再决定是否允许失效
-  const references = await flowFormReferences(row.id);
+  let references: Awaited<ReturnType<typeof flowFormReferences>>;
+  try {
+    references = await flowFormReferences(row.id);
+  } catch {
+    return;
+  }
   if (references.hasPublishedReference || references.hasInstanceReference) {
     Modal.warning({
       title: t('pages.workflow.form.invalidBlockedTitle'),
@@ -295,9 +316,13 @@ async function handleInvalid(row: FlowFormVo) {
 }
 
 async function handleCopy(row: FlowFormVo) {
-  await flowFormCopy(row.id);
-  message.success(t('pages.workflow.form.copySuccess'));
-  await query();
+  try {
+    await flowFormCopy(row.id);
+    message.success(t('pages.workflow.form.copySuccess'));
+    await query();
+  } catch {
+    // 业务错误由 runtime.http 统一提示
+  }
 }
 
 /** 工作版本为草稿：表头从未发布，或已发布后复制出了新草稿 */
@@ -306,9 +331,13 @@ function isWorkingDraft(row: FlowFormVo) {
 }
 
 async function handleDelete(row: FlowFormVo) {
-  await flowFormRemove([row.id]);
-  message.success(t('pages.workflow.form.deleteSuccess'));
-  await query();
+  try {
+    await flowFormRemove([row.id]);
+    message.success(t('pages.workflow.form.deleteSuccess'));
+    await query();
+  } catch {
+    // 业务错误由 runtime.http 统一提示
+  }
 }
 </script>
 
@@ -482,7 +511,7 @@ async function handleDelete(row: FlowFormVo) {
         >
           <Select
             v-model:value="formModel.formType"
-            :options="formTypeSelectOptions"
+            :options="formTypeOptions"
           />
         </FormItem>
         <FormItem

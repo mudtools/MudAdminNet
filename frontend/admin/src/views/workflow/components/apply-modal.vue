@@ -9,16 +9,17 @@ import { ref } from 'vue';
 import { completeTask, getTaskByTaskId } from '@/api/workflow/task';
 import { useVbenModal } from '@/components';
 import { FileUpload } from '@/components/upload';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
-import { CopyComponent } from '.';
 import {
   completeApprovalWrite,
   createApprovalWriteMeta,
 } from './approval-write';
+import CopyComponent from './copy-component.vue';
 
 interface Emits {
   complete: [];
@@ -61,6 +62,16 @@ const openError = ref('');
 // 未接入前不展示选项，避免"选了没效果"。
 const uploadAccept = 'png, jpg, jpeg, doc, docx, xlsx, xls, ppt, pdf';
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.applyModal.openLoadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.applyModal.title'),
   fullscreenButton: false,
@@ -71,29 +82,18 @@ const [BasicModal, modalApi] = useVbenModal({
     handleReset();
   },
   async onOpenChange(isOpen) {
-    if (!isOpen) {
-      handleReset();
-      return null;
-    }
     handleReset();
-    modalApi.modalLoading(true);
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       const { taskId } = modalApi.getData() as ModalProps;
       const resp = await getTaskByTaskId(taskId);
+      if (!isCurrent()) return;
       const buttonPermissions = Object.fromEntries(
         (resp.buttonList ?? []).map((code) => [code, true]),
       );
       copyPermission.value = buttonPermissions.copy === true;
       defaultVariables.value = { ...(resp.varList ?? {}) };
       taskVersion.value = resp.taskVersion ?? undefined;
-    } catch (error) {
-      openError.value =
-        error instanceof Error
-          ? error.message
-          : t('pages.workflow.components.applyModal.openLoadFailed');
-    } finally {
-      modalApi.modalLoading(false);
-    }
+    });
   },
 });
 

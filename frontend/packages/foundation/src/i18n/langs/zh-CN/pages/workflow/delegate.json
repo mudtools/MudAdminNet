@@ -28,5 +28,6 @@
   "scopeRequired": "请选择委托范围",
   "endAfterStart": "结束时间必须晚于开始时间",
   "remarkPlaceholder": "委托事由（可选，搜索时按备注关键字匹配）",
-  "keywordPlaceholder": "请输入备注关键字"
+  "keywordPlaceholder": "请输入备注关键字",
+  "submitFailed": "委托保存失败，请稍后重试"
 }

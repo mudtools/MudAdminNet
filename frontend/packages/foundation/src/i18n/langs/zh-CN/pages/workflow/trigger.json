@@ -45,6 +45,8 @@
   "eventKeyPattern": "事件名只允许字母、数字、下划线、点、冒号与中划线",
   "cronInvalid": "请输入合法的 Quartz cron（6 段或 7 段）",
   "inputMappingInvalid": "入参映射必须是 JSON 对象，且每个值都必须为字符串模板",
+  "loadFailed": "触发器信息加载失败",
+  "saveFailed": "触发器保存失败，请稍后重试",
   "webhookSecretRequired": "请配置 Webhook 签名密钥",
   "webhookSecretTooShort": "Webhook 签名密钥长度不能少于 16 位",
   "recordsTitle": "触发记录 - {name}",

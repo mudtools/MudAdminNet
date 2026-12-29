@@ -164,7 +164,11 @@ async function handleConfirm() {
     emit('reload');
     await modalApi.close();
   } catch (error) {
-    console.error(error);
+    if (error instanceof Error) {
+      window.message.error(
+        error.message || $t('pages.workflow.connector.submitFailed'),
+      );
+    }
   } finally {
     modalApi.lock(false);
   }

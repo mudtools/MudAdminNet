@@ -15,7 +15,7 @@ import { $t } from '@/locales';
 import { getPopupContainer } from '@/utils';
 import { cn, FORM_LABEL_COL } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Form, FormItem, Spin, Tag } from 'antdv-next';
+import { Alert, Button, Form, FormItem, Spin, Tag } from 'antdv-next';
 
 interface ModalData {
   /**
@@ -36,6 +36,7 @@ const canEdit = computed(() =>
 const data = ref({});
 const loading = ref(false);
 const submitLoading = ref(false);
+const openError = ref('');
 let loadRequestSeq = 0;
 const formInstance = ref<FormInstance>();
 const [BasicModal, modalApi] = useVbenModal({
@@ -46,6 +47,7 @@ const [BasicModal, modalApi] = useVbenModal({
     if (!visible) {
       ++loadRequestSeq;
       loading.value = false;
+      openError.value = '';
       data.value = {};
       formData.value = getDefaultValues();
       variableOptions.value = [];
@@ -53,16 +55,25 @@ const [BasicModal, modalApi] = useVbenModal({
       return null;
     }
     const current = ++loadRequestSeq;
+    openError.value = '';
     modalApi.modalLoading(true);
     loading.value = true;
     try {
       await loadData(current);
+    } catch (error) {
+      if (current === loadRequestSeq) {
+        openError.value =
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.processInstance.loadFailed');
+      }
     } finally {
       if (current === loadRequestSeq) {
         loading.value = false;
         modalApi.modalLoading(false);
       }
     }
+    return null;
   },
 });
 
@@ -122,7 +133,15 @@ async function loadData(requestSeq = loadRequestSeq) {
   if (requestSeq !== loadRequestSeq) {
     return;
   }
-  const jsonObj = JSON.parse(resp.variable ?? '{}');
+  let jsonObj: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(resp.variable ?? '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      jsonObj = parsed as Record<string, unknown>;
+    }
+  } catch {
+    jsonObj = {};
+  }
   data.value = jsonObj;
 
   // 表单
@@ -136,7 +155,11 @@ async function loadData(requestSeq = loadRequestSeq) {
 }
 
 async function handleConfirmUpdate() {
-  await formInstance.value?.validate();
+  try {
+    await formInstance.value?.validate();
+  } catch {
+    return;
+  }
   const values = { ...formData.value };
   window.modal.confirm({
     title: t('pages.workflow.processInstance.editVariableTitle'),
@@ -151,43 +174,41 @@ async function handleConfirmUpdate() {
   });
 }
 
-async function handleSubmit(values: any) {
-  if (!canEdit.value) {
+async function handleSubmit(values: FormData) {
+  if (!canEdit.value || submitLoading.value) {
     return;
+  }
+  const key = values.key ?? '';
+  if (!key) return;
+  let transformValue: unknown = values.value;
+  if (values.valueType !== 'string') {
+    try {
+      transformValue = JSON.parse(values.value ?? '');
+    } catch (error) {
+      window.message.error(
+        error instanceof Error
+          ? error.message
+          : t('pages.workflow.processInstance.saveFailed'),
+      );
+      return;
+    }
   }
   try {
     modalApi.lock(true);
     submitLoading.value = true;
-
     const { instanceId } = modalApi.getData() as ModalData;
-
-    let transformValue = values.value;
-    if (values.valueType !== 'string') {
-      try {
-        transformValue = JSON.parse(values.value);
-      } catch (error) {
-        console.error(error);
-        if (error instanceof Error) {
-          window.message.error(error.message);
-        }
-        throw error;
-      }
-    }
-
-    // 修改
-    const requestData = {
+    await updateFlowVariable({
       instanceId,
-      key: values.key,
+      key,
       value: transformValue,
-    };
-    await updateFlowVariable(requestData);
+    });
     formData.value = getDefaultValues();
     formInstance.value?.resetFields();
 
     // 查询修改后的
     await loadData();
-  } catch (error) {
-    console.error(error);
+  } catch {
+    // 业务错误由 runtime.http 统一提示
   } finally {
     submitLoading.value = false;
     modalApi.lock(false);
@@ -197,6 +218,13 @@ async function handleSubmit(values: any) {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <div
       :class="cn('min-h-[400px] overflow-y-auto border', 'rounded-[4px] p-2')"
     >

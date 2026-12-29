@@ -40,5 +40,6 @@
   "bodyPlaceholder": "Ignored for GET; JSON example: {'{'} \"orderNo\": \"A001\" {'}'}",
   "runTest": "Run test",
   "callSuccess": "Call succeeded",
-  "callFailure": "Call failed"
+  "callFailure": "Call failed",
+  "submitFailed": "Failed to save connector. Please try again later."
 }

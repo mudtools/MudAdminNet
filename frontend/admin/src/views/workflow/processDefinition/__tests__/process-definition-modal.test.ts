@@ -127,7 +127,7 @@ vi.mock('antdv-next', async () => {
       },
     }),
     FormItem: passthrough('AntFormItem', ['label', 'name', 'rules']),
-    message: { warning: vi.fn() },
+    message: { error: vi.fn(), warning: vi.fn() },
   };
 });
 

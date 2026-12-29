@@ -40,5 +40,6 @@
   "bodyPlaceholder": "GET 忽略；JSON 示例：{'{'} \"orderNo\": \"A001\" {'}'}",
   "runTest": "运行测试",
   "callSuccess": "调用成功",
-  "callFailure": "调用失败"
+  "callFailure": "调用失败",
+  "submitFailed": "连接器保存失败，请稍后重试"
 }

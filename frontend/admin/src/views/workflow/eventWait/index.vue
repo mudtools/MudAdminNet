@@ -2,7 +2,14 @@
 import type { Recordable } from '@/types';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, h, onMounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 
 import {
   eventWaitList,
@@ -130,14 +137,23 @@ function reload() {
   tableRef.value?.commitProxy('query');
 }
 
+let summarySeq = 0;
+
 async function loadSummary() {
-  const data = await eventWaitSummary(buildQuery());
-  summary.value = Object.fromEntries(
-    Object.entries(data ?? {}).map(([key, value]) => [
-      key.toUpperCase(),
-      Number(value ?? 0),
-    ]),
-  );
+  const current = ++summarySeq;
+  const query = buildQuery();
+  try {
+    const data = await eventWaitSummary(query);
+    if (current !== summarySeq) return;
+    summary.value = Object.fromEntries(
+      Object.entries(data ?? {}).map(([key, value]) => [
+        key.toUpperCase(),
+        Number(value ?? 0),
+      ]),
+    );
+  } catch {
+    // 汇总失败保留上一次统计，不阻断列表
+  }
 }
 
 async function refreshAll() {
@@ -146,7 +162,7 @@ async function refreshAll() {
 
 function handleFilterChange() {
   reload();
-  loadSummary();
+  void loadSummary();
 }
 
 /** 手动补发：直接按等待行触发一次，不推进排期（后端 advanceWait=false） */
@@ -188,7 +204,13 @@ const canRevive = (row: Recordable<any>) => row.status === 'DEAD';
 const canTrigger = (row: Recordable<any>) =>
   ['MESSAGE_START', 'TIMER_START'].includes(row.eventType);
 
-onMounted(loadSummary);
+onMounted(() => {
+  void loadSummary();
+});
+
+onBeforeUnmount(() => {
+  summarySeq++;
+});
 </script>
 
 <template>

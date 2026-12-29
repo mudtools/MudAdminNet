@@ -140,7 +140,7 @@ function normalizeMapping(): null | string {
   if (!text) {
     return '{}';
   }
-  let parsed: any;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
@@ -219,8 +219,12 @@ const [BasicModal, modalApi] = useVbenModal({
             : t('pages.workflow.print.templateInfoLoadFailed');
       }
     } finally {
-      await markInitialized();
-      modalApi.modalLoading(false);
+      if (currentOpen === openRequestSeq) {
+        await markInitialized();
+        if (currentOpen === openRequestSeq) {
+          modalApi.modalLoading(false);
+        }
+      }
     }
   },
 });

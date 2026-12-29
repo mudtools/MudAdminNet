@@ -111,9 +111,17 @@ function handleRender(record: FlowPrintTemplate) {
 }
 
 async function handleDelete(row: FlowPrintTemplate) {
-  await flowPrintTemplateRemove([row.id]);
-  tableRef.value?.setCheckboxRow(row, false);
-  await query();
+  try {
+    await flowPrintTemplateRemove([row.id]);
+    tableRef.value?.setCheckboxRow(row, false);
+    await query();
+  } catch (error) {
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.print.deleteFailed'),
+    );
+  }
 }
 
 function handleMultiDelete() {
@@ -124,10 +132,18 @@ function handleMultiDelete() {
     okType: 'danger',
     content: t('pages.common.deleteSelected', { count: ids.length }),
     onOk: async () => {
-      await flowPrintTemplateRemove(ids);
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
-      await query();
+      try {
+        await flowPrintTemplateRemove(ids);
+        tableRef.value?.clearCheckboxRow();
+        tableRef.value?.clearCheckboxReserve();
+        await query();
+      } catch (error) {
+        window.message.error(
+          error instanceof Error
+            ? error.message
+            : t('pages.workflow.print.deleteFailed'),
+        );
+      }
     },
   });
 }

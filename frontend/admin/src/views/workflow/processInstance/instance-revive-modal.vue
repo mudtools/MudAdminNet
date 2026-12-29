@@ -12,8 +12,9 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem } from 'antdv-next';
+import { Alert, Form, FormItem } from 'antdv-next';
 import { cloneDeep } from 'lodash-es';
 
 const emit = defineEmits<{ reload: [] }>();
@@ -35,31 +36,40 @@ function getDefaultValues(): FormData {
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const nodeOptions = ref<{ label: string; value: string }[]>([]);
+const openError = ref('');
 
 const formRules = ref<AntdFormRules<FormData>>({});
+
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.processInstance.loadFailed');
+  },
+});
 
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.processInstance.revive'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
   onCancel: handleCancel,
-  async onOpenChange(isOpen) {
+  onOpenChange(isOpen) {
+    openError.value = '';
     if (!isOpen) {
-      return null;
+      nodeOptions.value = [];
     }
-    modalApi.modalLoading(true);
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       const { id } = modalApi.getData() as { id: ID };
       formData.value.instanceId = id;
       const nodes = await getReviveNode(id);
+      if (!isCurrent()) return;
       nodeOptions.value = nodes.map((node) => ({
         label: node.nodeName ?? node.nodeCode,
         value: node.nodeCode,
       }));
-    } finally {
-      modalApi.modalLoading(false);
-    }
-    return null;
+    });
   },
 });
 
@@ -73,13 +83,26 @@ async function handleCancel() {
 async function handleSubmit() {
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const data = cloneDeep(formData.value);
-    await reviveInstance(data as any);
+    if (!data.instanceId) return;
+    await reviveInstance({
+      instanceId: data.instanceId,
+      message: data.message,
+      nodeCode: data.nodeCode,
+    });
     emit('reload');
-    handleCancel();
+    await handleCancel();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.processInstance.saveFailed'),
+    );
   } finally {
     modalApi.modalLoading(false);
   }
@@ -88,6 +111,13 @@ async function handleSubmit() {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form layout="vertical" ref="formInstance" :model="formData">
       <FormItem
         :label="$t('pages.workflow.processInstance.reviveNodeLabel')"

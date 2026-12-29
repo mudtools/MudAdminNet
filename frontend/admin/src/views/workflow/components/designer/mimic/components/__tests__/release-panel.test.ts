@@ -134,6 +134,29 @@ describe('ReleasePanel', () => {
     wrapper.unmount();
   });
 
+  it('预检在途载荷变化时丢弃过期结果并恢复按钮状态', async () => {
+    let resolveValidate!: (value: { issues: []; valid: boolean }) => void;
+    vi.mocked(validateDesignerDefinition).mockReturnValue(
+      new Promise<{ issues: []; valid: boolean }>((resolve) => {
+        resolveValidate = resolve;
+      }) as never,
+    );
+    const wrapper = createWrapper();
+    await preflightButton(wrapper).trigger('click');
+    expect(validateDesignerDefinition).toHaveBeenCalledTimes(1);
+
+    await wrapper.setProps({
+      payload: { ...createPayload(), expectedRevision: '8' },
+    });
+    resolveValidate({ issues: [], valid: true });
+    await flushPromises();
+
+    expect(preflightButton(wrapper).attributes('disabled')).toBeUndefined();
+    expect(publishButton(wrapper).attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('请先执行发布预检');
+    wrapper.unmount();
+  });
+
   it('载荷不可构建时禁用预检并展示原因', () => {
     const wrapper = mount(ReleasePanel, {
       props: {

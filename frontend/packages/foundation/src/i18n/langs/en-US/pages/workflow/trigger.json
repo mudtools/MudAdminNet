@@ -45,6 +45,8 @@
   "eventKeyPattern": "Event names may only contain letters, digits, underscores, dots, colons and hyphens",
   "cronInvalid": "Enter a valid Quartz cron expression (6 or 7 fields)",
   "inputMappingInvalid": "The input mapping must be a JSON object and every value must be a string template",
+  "loadFailed": "Failed to load trigger information",
+  "saveFailed": "Failed to save the trigger. Please try again later",
   "webhookSecretRequired": "Configure the Webhook signing secret",
   "webhookSecretTooShort": "The Webhook signing secret must be at least 16 characters",
   "recordsTitle": "Trigger records - {name}",

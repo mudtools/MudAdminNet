@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ID } from '@/api/common';
+import type { CategoryTree } from '@/api/workflow/category/model';
 import type { ProcessDefinition } from '@/api/workflow/definition/model';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
@@ -80,7 +81,7 @@ function getDefaultValues(): ProcessDefinitionForm {
 
 const formData = ref<ProcessDefinitionForm>(getDefaultValues());
 const formInstance = ref<FormInstance>();
-const categoryTreeData = ref<any[]>([]);
+const categoryTreeData = ref<CategoryTree[]>([]);
 
 const formRules = ref<AntdFormRules<ProcessDefinitionForm>>({
   category: [{ required: true, message: $t('ui.formRules.selectRequired') }],
@@ -163,9 +164,8 @@ const [BasicModal, modalApi] = useVbenModal({
       }
 
       await markInitialized();
-    } catch (error) {
+    } catch {
       // 加载失败不额外 toast（HTTP 层已统一提示）：这里只保证 loading 复位、弹窗可关闭可重试
-      console.error(error);
     } finally {
       if (currentOpen === openRequestSeq) {
         modalApi.modalLoading(false);
@@ -199,7 +199,11 @@ async function handleConfirm() {
     resetInitialized();
     modalApi.close();
   } catch (error) {
-    console.error(error);
+    if (error instanceof Error) {
+      message.error(
+        error.message || $t('pages.workflow.processDefinition.saveFailed'),
+      );
+    }
   } finally {
     modalApi.lock(false);
   }

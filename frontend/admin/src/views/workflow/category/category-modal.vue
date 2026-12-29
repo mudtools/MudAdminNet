@@ -17,11 +17,12 @@ import {
   FormInputNumber as InputNumber,
   FormTreeSelect as TreeSelect,
 } from '@/components/global/form';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { $t } from '@/locales';
 import { addFullName, cloneDeep, getPopupContainer, listToTree } from '@/utils';
 import { useBeforeCloseDiff } from '@/utils/popup';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { Form, FormItem } from 'antdv-next';
+import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ reload: [] }>();
 
@@ -46,9 +47,17 @@ function getDefaultValues(): FormData {
   };
 }
 
+interface CategoryOption {
+  categoryId: ID;
+  categoryName: string;
+  children?: CategoryOption[];
+  fullName?: string;
+}
+
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
-const treeData = ref<any[]>([]);
+const treeData = ref<CategoryOption[]>([]);
+const openError = ref('');
 
 const formRules = ref<AntdFormRules<FormData>>({
   categoryName: [{ required: true, message: $t('ui.formRules.required') }],
@@ -59,9 +68,10 @@ function formValueGetter() {
   return JSON.stringify(formData.value);
 }
 
-async function setupCategorySelect() {
+async function setupCategorySelect(isCurrent?: () => boolean) {
   const listData = await categoryList();
-  treeData.value = listToTree(listData, {
+  if (isCurrent && !isCurrent()) return;
+  treeData.value = listToTree<CategoryOption>(listData, {
     id: 'categoryId',
     pid: 'parentId',
   });
@@ -75,37 +85,45 @@ const { onBeforeClose, markInitialized, resetInitialized } = useBeforeCloseDiff(
   },
 );
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : $t('pages.workflow.category.loadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   fullscreenButton: false,
   onBeforeClose,
   onClosed: handleClosed,
   onConfirm: handleConfirm,
-  onOpenChange: async (isOpen) => {
-    if (!isOpen) {
-      return null;
-    }
-    modalApi.modalLoading(true);
-
-    const { id, parentId } = modalApi.getData() as {
-      id?: ID;
-      parentId?: ID;
-    };
-    isUpdate.value = !!id;
-
-    if (isUpdate.value && id) {
-      const record = await categoryInfo(id);
-      formData.value = {
-        ...getDefaultValues(),
-        ...record,
+  onOpenChange(isOpen) {
+    openError.value = '';
+    return openTask.run(isOpen, async (isCurrent) => {
+      const { id, parentId } = modalApi.getData() as {
+        id?: ID;
+        parentId?: ID;
       };
-    }
-    if (parentId) {
-      formData.value.parentId = parentId;
-    }
-    await setupCategorySelect();
-    await markInitialized();
+      isUpdate.value = !!id;
 
-    modalApi.modalLoading(false);
+      if (isUpdate.value && id) {
+        const record = await categoryInfo(id);
+        if (!isCurrent()) return;
+        formData.value = {
+          ...getDefaultValues(),
+          ...record,
+        };
+      }
+      if (parentId) {
+        formData.value.parentId = parentId;
+      }
+      await setupCategorySelect(isCurrent);
+      if (!isCurrent()) return;
+      await markInitialized();
+    });
   },
 });
 
@@ -119,7 +137,11 @@ async function handleConfirm() {
     emit('reload');
     modalApi.close();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message || $t('pages.workflow.category.submitFailed')
+        : $t('pages.workflow.category.submitFailed'),
+    );
   } finally {
     modalApi.lock(false);
   }
@@ -134,6 +156,13 @@ async function handleClosed() {
 
 <template>
   <BasicModal :title="title" class="min-h-[500px]">
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form ref="formInstance" :model="formData" :label-col="FORM_LABEL_COL">
       <FormItem
         :label="$t('pages.workflow.category.parent')"

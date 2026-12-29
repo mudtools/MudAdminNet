@@ -58,6 +58,7 @@ const actionError = ref('');
 const payloadKey = computed(() =>
   props.payload ? JSON.stringify(props.payload) : '',
 );
+let validateSeq = 0;
 const descriptionItems = computed<DescriptionsProps['items']>(() => {
   const payload = props.payload;
   if (!payload) return [];
@@ -137,6 +138,9 @@ const needPrecheck = computed(
 );
 
 watch(payloadKey, () => {
+  // 载荷变化使在途预检结果失效，同时复位加载态避免按钮永久 loading
+  validateSeq++;
+  validating.value = false;
   // 曾预检通过而载荷又变化：保留旧键用于「预检过期」提示
   if (validatedKey.value !== '') {
     lastValidatedKey.value = validatedKey.value;
@@ -161,28 +165,33 @@ function toFlowIssue(issue: DesignerValidationIssue): FlowIssue {
 }
 
 async function validate() {
-  if (!props.payload) return;
+  const payload = props.payload;
+  if (!payload) return;
+  const checkKey = payloadKey.value;
+  const seq = ++validateSeq;
   validating.value = true;
   actionError.value = '';
   serverIssues.value = [];
   try {
-    const result = await validateDesignerDefinition(props.payload);
+    const result = await validateDesignerDefinition(payload);
+    if (seq !== validateSeq || checkKey !== payloadKey.value) return;
     serverIssues.value = result.issues.map(toFlowIssue);
     if (
       result.valid &&
       errors.value.length === 0 &&
       blockingWarnings.value.length === 0
     ) {
-      validatedKey.value = payloadKey.value;
-      lastValidatedKey.value = payloadKey.value;
+      validatedKey.value = checkKey;
+      lastValidatedKey.value = checkKey;
     }
   } catch (error) {
+    if (seq !== validateSeq || checkKey !== payloadKey.value) return;
     actionError.value =
       error instanceof Error
         ? error.message
         : t('pages.workflow.mimic.releasePanel.precheckFailed');
   } finally {
-    validating.value = false;
+    if (seq === validateSeq) validating.value = false;
   }
 }
 

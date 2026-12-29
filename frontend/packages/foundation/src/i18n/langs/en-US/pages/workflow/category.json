@@ -2,6 +2,7 @@
   "actions": "More actions",
   "createChild": "Add child category",
   "list": "Flow categories",
+  "loadFailed": "Failed to load category information",
   "name": "Category name",
   "noMatch": "No matching category",
   "parent": "Parent category",
@@ -9,5 +10,6 @@
   "removeConfirm": "Delete category \"{name}\"?",
   "rename": "Rename",
   "startScope": "Launch permission",
+  "submitFailed": "Failed to save, please try again later",
   "title": "Flow category"
 }

@@ -49,7 +49,8 @@
     "noFormBound": "No form is bound to this flow",
     "timeline": "Approval timeline",
     "changeRecordTip": "Shows handling records and field changes by node; changes are compared with the previous record that contains data in the same instance.",
-    "noRecords": "No handling records"
+    "noRecords": "No handling records",
+    "printFailed": "Failed to generate print content. Please try again later."
   },
   "flowActions": {
     "cancelConfirm": "Are you sure you want to cancel this request?",
@@ -142,10 +143,12 @@
     "selectCopyTo": "Select cc recipients"
   },
   "flowInfo": {
-    "title": "Flow information"
+    "title": "Flow information",
+    "loadFailed": "Failed to load flow information"
   },
   "flowInterfere": {
     "title": "Flow intervention",
+    "loadFailed": "Failed to load flow intervention information",
     "transferConfirm": "Are you sure you want to transfer to {name}?",
     "taskName": "Task name",
     "nodeCode": "Node code",
@@ -159,7 +162,10 @@
     "title": "Force jump",
     "targetNode": "Target node",
     "reason": "Jump reason",
-    "nodeRequired": "Please select the target node"
+    "nodeRequired": "Please select the target node",
+    "loadFailed": "Failed to load target nodes",
+    "loadFailedRetry": "Failed to load target nodes. Please reopen and submit again",
+    "submitFailed": "Failed to submit the jump. Please try again later"
   },
   "flowPreview": {
     "parseFailed": "Failed to parse the flow structure",

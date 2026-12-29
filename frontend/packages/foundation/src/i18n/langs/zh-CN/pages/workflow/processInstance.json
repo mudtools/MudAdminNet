@@ -46,5 +46,7 @@
   "variableReadonlyHint": "当前仅可查看流程变量，修改需要「流程变量修改」权限。",
   "searchNodeName": "任务名称",
   "searchForm": "表单",
-  "searchFormPlaceholder": "选择绑定的在线表单"
+  "searchFormPlaceholder": "选择绑定的在线表单",
+  "saveFailed": "提交失败，请稍后重试",
+  "loadFailed": "数据加载失败，请重新打开后重试"
 }

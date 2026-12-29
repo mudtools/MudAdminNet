@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import type { ID } from '@/api/common';
 import type { WorkflowSimulationResult } from '@/api/workflow/definition';
-import type { FlowDocument, FlowStep } from '@mud/workflow/core';
+import type { FlowDocument } from '@mud/workflow/core';
 
-import { computed, ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 
 import { workflowDefinitionSimulate } from '@/api/workflow/definition';
 import { useI18n } from '@mud/ui/locales';
-import {
-  decodeConditionAst,
-  SYSTEM_VARIABLES,
-  walkConditionAst,
-} from '@mud/workflow/core';
 import { Button, Drawer, Input, Spin, Tag } from 'antdv-next';
+
+import { collectSimulationKeys } from '../composables/simulate-keys';
 
 defineOptions({ name: 'SimulateDrawer' });
 
@@ -62,7 +59,7 @@ function actionLabel(action?: null | string): string {
   return key ? t(key) : (action ?? '');
 }
 
-const kindLabel = computed(() => (kind?: null | string) => {
+function kindLabel(kind?: null | string): string {
   switch (kind) {
     case 'automation': {
       return t('pages.workflow.mimic.nodeKinds.automation');
@@ -80,84 +77,12 @@ const kindLabel = computed(() => (kind?: null | string) => {
       return t('pages.workflow.mimic.nodeKinds.approval');
     }
   }
-});
-
-function collectExpressionKeys(expression: string, target: Set<string>) {
-  const keywords = new Set([
-    'and',
-    'default',
-    'eq',
-    'false',
-    'ge',
-    'gt',
-    'le',
-    'lt',
-    'ne',
-    'not',
-    'null',
-    'or',
-    'snel',
-    'spel',
-    'true',
-  ]);
-  const withoutStrings = expression.replace(
-    /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g,
-    ' ',
-  );
-  for (const match of withoutStrings.matchAll(
-    /[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/g,
-  )) {
-    const word = match[0];
-    const rest = withoutStrings.slice(match.index + word.length);
-    if (!keywords.has(word.toLowerCase()) && !/^\s*\(/.test(rest)) {
-      target.add(word);
-    }
-  }
-}
-
-function collectKeys(steps: FlowStep[], target: Set<string>) {
-  const scan = (condition?: string) => {
-    if (!condition) return;
-    const decoded = decodeConditionAst(condition);
-    if (decoded.ast) {
-      walkConditionAst(decoded.ast, (comparison) => {
-        target.add(comparison.field);
-      });
-      return;
-    }
-    const comparison = condition.match(/^(?:eq|ne|gt|ge|lt|le)@@([^|]+)\|/);
-    if (comparison) {
-      target.add(comparison[1]!.trim());
-      return;
-    }
-    if (condition.startsWith('default@@')) {
-      target.add(condition.slice('default@@'.length).trim());
-      return;
-    }
-    collectExpressionKeys(condition.replace(/^(?:spel|snel)@@/, ''), target);
-  };
-  for (const step of steps) {
-    if (step.kind === 'branch') {
-      for (const branch of step.branches) {
-        scan(branch.condition);
-        for (const assignment of branch.assignments ?? []) {
-          collectExpressionKeys(assignment.expression, target);
-        }
-        collectKeys(branch.steps, target);
-      }
-    }
-  }
 }
 
 function resetVariables() {
-  const keys = new Set<string>();
-  if (props.document) collectKeys(props.document.steps, keys);
-  const ordered = [
-    ...keys,
-    ...SYSTEM_VARIABLES.filter((item) => !keys.has(item.value)).map(
-      (item) => item.value,
-    ),
-  ];
+  const ordered = props.document
+    ? collectSimulationKeys(props.document.steps)
+    : collectSimulationKeys([]);
   variables.value = ordered.map((key) => ({ key, value: '' }));
 }
 
@@ -209,11 +134,15 @@ function assignPath(
   current[segments.at(-1) as string] = value;
 }
 
+let runSeq = 0;
+
 async function run() {
   if (!props.definitionId) {
     window.message?.warning(t('pages.workflow.mimic.simulate.needSave'));
     return;
   }
+  const definitionId = props.definitionId;
+  const seq = ++runSeq;
   const vars: Record<string, unknown> = {};
   const formData: Record<string, unknown> = {};
   for (const row of variables.value) {
@@ -228,17 +157,24 @@ async function run() {
   if (Object.keys(formData).length > 0) vars.formData = formData;
   loading.value = true;
   try {
-    result.value = await workflowDefinitionSimulate(props.definitionId, vars);
+    const data = await workflowDefinitionSimulate(definitionId, vars);
+    if (seq !== runSeq) return;
+    result.value = data;
   } catch (error) {
+    if (seq !== runSeq) return;
     window.message?.error(
       error instanceof Error
         ? error.message
         : t('pages.workflow.mimic.simulate.runFailed'),
     );
   } finally {
-    loading.value = false;
+    if (seq === runSeq) loading.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  runSeq++;
+});
 
 function approverText(step: {
   approvers?: { nickName?: null | string; userId: ID }[];

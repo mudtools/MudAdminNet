@@ -11,8 +11,9 @@ import {
   FormSelect as Select,
   FormTextArea as TextArea,
 } from '@/components/global/form';
+import { useModalOpenTask } from '@/hooks/use-modal-open-task';
 import { useI18n } from '@mud/ui/locales';
-import { Form, FormItem } from 'antdv-next';
+import { Alert, Form, FormItem } from 'antdv-next';
 
 const emit = defineEmits<{ complete: [] }>();
 
@@ -33,6 +34,8 @@ const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
 const nodeOptions = ref<{ label: string; value: string }[]>([]);
 const taskId = ref('');
+const openError = ref('');
+const submitting = ref(false);
 
 const formRules = ref<AntdFormRules<FormData>>({
   nodeCode: [
@@ -43,46 +46,69 @@ const formRules = ref<AntdFormRules<FormData>>({
   ],
 });
 
+const openTask = useModalOpenTask({
+  setLoading: (loading) => modalApi.modalLoading(loading),
+  onError: (error) => {
+    openError.value =
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.flowJump.loadFailed');
+  },
+});
+
 const [BasicModal, modalApi] = useVbenModal({
   title: t('pages.workflow.components.flowJump.title'),
   fullscreenButton: false,
   onConfirm: handleSubmit,
-  async onOpenChange(isOpen) {
+  onOpenChange(isOpen) {
+    openError.value = '';
     if (!isOpen) {
       formData.value = getDefaultValues();
       nodeOptions.value = [];
+      taskId.value = '';
       formInstance.value?.resetFields();
-      return null;
     }
-    modalApi.modalLoading(true);
-    try {
+    return openTask.run(isOpen, async (isCurrent) => {
       taskId.value = (modalApi.getData() as { taskId: string }).taskId;
       const nodes = await getJumpTaskNode(taskId.value);
+      if (!isCurrent()) return;
       nodeOptions.value = nodes.map((node) => ({
         label: node.nodeName ?? node.nodeCode,
         value: node.nodeCode,
       }));
-    } finally {
-      modalApi.modalLoading(false);
-    }
-    return null;
+    });
   },
 });
 
 async function handleSubmit() {
+  if (submitting.value) return;
+  if (openError.value) {
+    window.message.warning(
+      t('pages.workflow.components.flowJump.loadFailedRetry'),
+    );
+    return;
+  }
+  const nodeCode = formData.value.nodeCode;
+  if (!nodeCode) return;
+  submitting.value = true;
   try {
     modalApi.modalLoading(true);
     await formInstance.value?.validate();
     await jumpTask({
       message: formData.value.message,
-      nodeCode: formData.value.nodeCode!,
+      nodeCode,
       taskId: taskId.value,
     });
     emit('complete');
     modalApi.close();
   } catch (error) {
-    console.error(error);
+    window.message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.workflow.components.flowJump.submitFailed'),
+    );
   } finally {
+    submitting.value = false;
     modalApi.modalLoading(false);
   }
 }
@@ -90,6 +116,13 @@ async function handleSubmit() {
 
 <template>
   <BasicModal>
+    <Alert
+      v-if="openError"
+      class="mb-4"
+      type="error"
+      show-icon
+      :message="openError"
+    />
     <Form layout="vertical" ref="formInstance" :model="formData">
       <FormItem
         :label="$t('pages.workflow.components.flowJump.targetNode')"
