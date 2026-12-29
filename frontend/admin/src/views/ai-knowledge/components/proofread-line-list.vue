@@ -3,6 +3,13 @@ import type { ProofreadDraftLine } from './proofread-editor-model';
 
 import { computed, ref, watch } from 'vue';
 
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  DeleteOutlined,
+  MergeCellsOutlined,
+  PlusOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Input, Modal, Tag } from 'antdv-next';
 
@@ -176,6 +183,7 @@ function confirmPaste() {
             :disabled="editableIndexOf(item.clientKey) + 1 >= editableCount"
             @click.stop="emit('mergeNext', item.clientKey)"
           >
+            <template #icon><MergeCellsOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.mergeNext') }}
           </Button>
           <Button
@@ -184,6 +192,7 @@ function confirmPaste() {
             :disabled="editableIndexOf(item.clientKey) <= 0"
             @click.stop="emit('move', -1, item.clientKey)"
           >
+            <template #icon><ArrowUpOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.moveUp') }}
           </Button>
           <Button
@@ -192,6 +201,7 @@ function confirmPaste() {
             :disabled="editableIndexOf(item.clientKey) + 1 >= editableCount"
             @click.stop="emit('move', 1, item.clientKey)"
           >
+            <template #icon><ArrowDownOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.moveDown') }}
           </Button>
           <Button
@@ -199,6 +209,7 @@ function confirmPaste() {
             type="link"
             @click.stop="emit('insertBelow', item.clientKey)"
           >
+            <template #icon><PlusOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.insertBelow') }}
           </Button>
           <Button
@@ -207,6 +218,7 @@ function confirmPaste() {
             danger
             @click.stop="emit('remove', item.clientKey)"
           >
+            <template #icon><DeleteOutlined /></template>
             {{ t('pages.common.delete') }}
           </Button>
         </div>
