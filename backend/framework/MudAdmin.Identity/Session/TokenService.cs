@@ -150,8 +150,19 @@ public sealed class TokenService : ITokenService
     private async Task<LoginUser?> LoadSessionCoreAsync(string token, CancellationToken ct)
     {
         var session = await _cache.GetAsync<LoginUser>(SessionKey(token), ct);
-        if (session?.AbsoluteExpireTime is { } absolute
-            && _timeProvider.GetUtcNow().ToUnixTimeMilliseconds() >= absolute)
+        if (session is null)
+        {
+            return null;
+        }
+
+        // 会话失效以「活跃过期」与「固定绝对过期」中更早者为准：正常由 Redis TTL 兜底，
+        // 这里额外显式校验 ExpireTime，避免键因迁移或持久化丢失 TTL 时会话被永久视为在线。
+        var now = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        if (session.ExpireTime is { } activeExpire && now >= activeExpire)
+        {
+            return null;
+        }
+        if (session.AbsoluteExpireTime is { } absoluteExpire && now >= absoluteExpire)
         {
             return null;
         }

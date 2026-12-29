@@ -141,7 +141,10 @@ public sealed partial class StartupDataSynchronizer(
 
         try
         {
-            var changedClientIds = await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct);
+            var changedClientIds = new List<string>(
+                await BuiltInClientAccessPathSynchronizer.SyncAsync(fsql, ct));
+            changedClientIds.AddRange(
+                await BuiltInClientAccessPathSynchronizer.CorrectLegacyActiveTimeoutsAsync(fsql, ct));
             var cacheInvalidator = scope.ServiceProvider.GetRequiredService<IClientPolicyCacheInvalidator>();
             foreach (var clientId in changedClientIds)
             {

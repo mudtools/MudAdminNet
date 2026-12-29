@@ -7,6 +7,44 @@ namespace MudAdmin.Seeding;
 /// <summary>为内置客户端补齐必需路径，同时保留管理员已配置的扩展规则。</summary>
 internal static class BuiltInClientAccessPathSynchronizer
 {
+    // 内置客户端活跃超时的历史错配默认值（仅用于一次性订正，避免覆盖管理员显式配置）。
+    private static readonly Dictionary<long, int> LegacyActiveTimeoutSeconds = new()
+    {
+        [InstallSeedData.AppClientRowId] = 604800
+    };
+
+    /// <summary>
+    /// 订正内置客户端活跃超时的历史错配值：app 端早期默认 7 天（604800 秒）过长，
+    /// 会让长期未活动的会话一直显示在线。仅在当前值仍是该历史默认值时纠正为种子新值，
+    /// 管理员显式调整过的值保持不变；返回需要失效策略缓存的 clientId。
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> CorrectLegacyActiveTimeoutsAsync(IFreeSql fsql,
+        CancellationToken cancellationToken)
+    {
+        var corrected = new List<string>();
+        foreach (var seed in InstallSeedData.Clients)
+        {
+            if (!LegacyActiveTimeoutSeconds.TryGetValue(seed.Id, out var legacy)
+                || seed.ActiveTimeout == legacy)
+            {
+                continue;
+            }
+
+            var affected = await fsql.Update<SysClient>()
+                .Set(row => row.ActiveTimeout, seed.ActiveTimeout)
+                .Where(row => row.Id == seed.Id
+                              && row.ClientKey == seed.ClientKey
+                              && row.ActiveTimeout == legacy)
+                .ExecuteAffrowsAsync(cancellationToken);
+            if (affected > 0)
+            {
+                corrected.Add(seed.ClientId);
+            }
+        }
+
+        return corrected;
+    }
+
     public static async Task<IReadOnlyList<string>> SyncAsync(IFreeSql fsql,
         CancellationToken cancellationToken)
     {
