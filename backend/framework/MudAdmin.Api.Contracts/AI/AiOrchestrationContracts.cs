@@ -205,11 +205,15 @@ public sealed record AiWorkflowVariable(string Type = "string", JsonElement? Val
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AiWorkflowLayoutItem(int X = 0, int Y = 0);
 
-/// <summary>组件描述符：前端调色板、参数表单与后端编译参数校验的单一事实来源。</summary>
+/// <summary>
+/// 组件描述符：前端调色板、参数表单与后端编译参数校验的单一事实来源；
+/// <paramref name="Summary"/> 是不超过 8 字的常显语义副标题，调色板组件名下方灰显。
+/// </summary>
 public sealed record AiNodeComponentDescriptor(
     string Type,
     string DisplayName,
     string Category,
+    string Summary,
     string Description,
     JsonElement ParamSchema,
     IReadOnlyList<string> RequiredCapabilities,

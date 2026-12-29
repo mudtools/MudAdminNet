@@ -32,6 +32,7 @@ const components: AiNodeComponentDescriptor[] = [
     paramSchema: { properties: {}, type: 'object' },
     requiredCapabilities: [],
     supportsStreaming: false,
+    summary: '图唯一入口',
     type: 'Begin',
   },
   {
@@ -46,6 +47,7 @@ const components: AiNodeComponentDescriptor[] = [
     },
     requiredCapabilities: [],
     supportsStreaming: true,
+    summary: '单次模型调用',
     type: 'Llm',
   },
   {
@@ -56,6 +58,7 @@ const components: AiNodeComponentDescriptor[] = [
     paramSchema: { properties: {}, type: 'object' },
     requiredCapabilities: [],
     supportsStreaming: false,
+    summary: '出边条件互斥命中',
     type: 'Condition',
   },
   {
@@ -72,6 +75,7 @@ const components: AiNodeComponentDescriptor[] = [
     },
     requiredCapabilities: [],
     supportsStreaming: false,
+    summary: '多路召回与重排',
     type: 'Retrieval',
   },
 ];

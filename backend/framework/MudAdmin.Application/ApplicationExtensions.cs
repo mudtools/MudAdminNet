@@ -51,7 +51,7 @@ public static class ApplicationExtensions
         services.AddScoped<IDocumentFileStore, DocumentFileStore>();
         services.AddScoped<AiSkillPackageStore>();
         // AI 适配器只依赖端口，不直接依赖应用层具体类（DI 冒烟与授权页装配因此自洽）
-        services.AddScoped<AI.Ports.IAiSkillPackageReader>(
+        services.AddScoped<IAiSkillPackageReader>(
             provider => provider.GetRequiredService<AiSkillPackageStore>());
         services.AddScoped<AiSkillReferenceGuard>();
         services.AddScoped<AiSkillDependencyValidator>();
