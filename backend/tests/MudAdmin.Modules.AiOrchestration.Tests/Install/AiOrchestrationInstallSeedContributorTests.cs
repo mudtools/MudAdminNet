@@ -11,7 +11,7 @@ using MudAdmin.Seeding;
 namespace MudAdmin.Modules.AiOrchestration.Tests.Install;
 
 /// <summary>
-/// 内置模板种子用例：目录合规、五套 DSL 全量过编译、声明数据过校验、落库幂等与漂移回写。
+/// 内置模板种子用例：目录合规、九套 DSL 全量过编译、声明数据过校验、落库幂等与漂移回写。
 /// </summary>
 public sealed class AiOrchestrationInstallSeedContributorTests
 {
@@ -20,11 +20,11 @@ public sealed class AiOrchestrationInstallSeedContributorTests
     private readonly AiOrchestrationInstallSeedContributor _contributor = new();
 
     [Fact]
-    public void 内置模板应为五套且字段长度合规()
+    public void 内置模板应为九套且字段长度合规()
     {
         var templates = AiAgentTemplateSeeds.All;
 
-        Assert.Equal(5, templates.Count);
+        Assert.Equal(9, templates.Count);
         Assert.Equal(templates.Select(static template => template.Id).Distinct().Count(), templates.Count);
         Assert.All(templates, static template =>
         {
@@ -52,6 +52,35 @@ public sealed class AiOrchestrationInstallSeedContributorTests
     }
 
     [Fact]
+    public void 新增P0模板应挂载预期工具与并行子图()
+    {
+        var byKey = AiAgentTemplateSeeds.All.ToDictionary(static seed => seed.TemplateKey);
+
+        Assert.Equal(["web_search", "web_fetch"], ToolNamesOf(byKey["web-research"].Workflow, AiNodeTypes.Agent));
+        Assert.Equal(["query_sql", "execute_code"], ToolNamesOf(byKey["data-analyst"].Workflow, AiNodeTypes.Agent));
+
+        var batch = byKey["batch-analysis"].Workflow;
+        var parallel = Assert.Single(batch.Nodes, static node => node.Type == AiNodeTypes.Parallel);
+        Assert.Equal(2, batch.Nodes.Count(node => node.ParentId == parallel.NodeId));
+        var fetch = Assert.Single(batch.Nodes, static node => node.Type == AiNodeTypes.Tool);
+        Assert.Equal("web_fetch", fetch.Params!.Value.GetProperty("toolName").GetString());
+
+        var qa = byKey["agentic-qa"].Workflow;
+        Assert.Equal(["search_knowledge", "read_chunk", "grep_chunks", "search_metadata"],
+            ToolNamesOf(qa, AiNodeTypes.Agent));
+        var prefetch = Assert.Single(qa.Nodes, static node => node.Type == AiNodeTypes.Retrieval);
+        Assert.Equal([AiAgentTemplateSeeds.PlaceholderKnowledgeIdText],
+            prefetch.Params!.Value.GetProperty("knowledgeIds").EnumerateArray()
+                .Select(static element => element.GetString()!).ToArray());
+    }
+
+    private static string[] ToolNamesOf(AiWorkflowDsl workflow, string nodeType)
+        => workflow.Nodes.Where(node => node.Type == nodeType)
+            .SelectMany(static node => node.Params!.Value.GetProperty("toolNames").EnumerateArray()
+                .Select(static element => element.GetString()!))
+            .ToArray();
+
+    [Fact]
     public void 模块声明应通过安装种子校验并登记ID段()
     {
         var bundle = new SeedBundle(_contributor.ModuleName, _contributor.GetSeedData(), _contributor.IdRange);
@@ -66,14 +95,14 @@ public sealed class AiOrchestrationInstallSeedContributorTests
     }
 
     [Fact]
-    public async Task 首次落库应写入五套模板且可原样复编译()
+    public async Task 首次落库应写入九套模板且可原样复编译()
     {
         using var database = new AiOrchestrationSeedDatabase();
 
         var summary = await _contributor.SeedAsync(database.Seed, CancellationToken.None);
 
         Assert.NotNull(summary);
-        Assert.Contains("5 新增", summary);
+        Assert.Contains("9 新增", summary);
         var rows = await database.Seed.QueryAsync<SysAiAgentTemplate>(_ => true, ct: CancellationToken.None);
         Assert.Equal(AiAgentTemplateSeeds.All.Count, rows.Count);
 
@@ -164,6 +193,6 @@ public sealed class AiOrchestrationInstallSeedContributorTests
             _ => true, includeDeleted: true, ct: CancellationToken.None)).Single(row => row.TemplateKey == "custom-template");
         Assert.Equal("用户自建模板", stored.Name);
         var visible = await database.Seed.QueryAsync<SysAiAgentTemplate>(_ => true, ct: CancellationToken.None);
-        Assert.Equal(6, visible.Count);
+        Assert.Equal(10, visible.Count);
     }
 }

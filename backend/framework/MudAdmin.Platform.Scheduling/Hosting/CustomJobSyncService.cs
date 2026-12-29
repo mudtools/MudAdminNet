@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,6 +9,7 @@ using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Diagnostics;
 
 namespace MudAdmin.Platform.Scheduling.Hosting;
 
@@ -27,25 +30,22 @@ public sealed partial class CustomJobSyncService(
 {
     private bool _failureReported;
 
+    /// <summary>收敛链路源：为后台轮询建立 Activity，使收敛日志经 TraceIdEnricher 携带追踪 ID</summary>
+    private static readonly ActivitySource SyncActivitySource = new(TelemetryNames.PlatformActivitySource);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var interval = TimeSpan.FromSeconds(CustomJobConstants.SyncIntervalSeconds);
-        Log.Started(logger, schedulerName);
+        using (SyncActivitySource.StartActivity("custom.job.sync.start", ActivityKind.Internal))
+        {
+            Log.Started(logger, schedulerName);
+        }
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            try
-            {
-                await SyncOnceAsync(stoppingToken);
-                MarkRoundSucceeded();
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            if (!await ExecuteRoundAsync(stoppingToken))
             {
                 return;
-            }
-            catch (Exception ex)
-            {
-                MarkRoundFailed(ex);
             }
 
             try
@@ -57,6 +57,29 @@ public sealed partial class CustomJobSyncService(
                 return;
             }
         }
+    }
+
+    /// <summary>执行单轮收敛：Activity 覆盖成功与失败日志，两者共享同一 TraceId</summary>
+    internal async Task<bool> ExecuteRoundAsync(CancellationToken stoppingToken)
+    {
+        using var activity = SyncActivitySource.StartActivity("custom.job.sync", ActivityKind.Internal);
+        activity?.SetTag("scheduler.name", schedulerName);
+        try
+        {
+            await SyncOnceAsync(stoppingToken);
+            MarkRoundSucceeded();
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            MarkRoundFailed(ex);
+        }
+
+        return true;
     }
 
     /// <summary>单轮收敛：读取定义快照（失败即降级跳过），成功后在作用域内取调度器与注册表执行拓扑写入</summary>

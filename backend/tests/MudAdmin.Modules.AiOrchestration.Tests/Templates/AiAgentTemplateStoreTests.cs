@@ -30,9 +30,9 @@ public class AiAgentTemplateStoreTests : IDisposable
 
         var rows = await store.ListAsync(null, CancellationToken.None);
 
-        Assert.Equal(5, rows.Count);
+        Assert.Equal(9, rows.Count);
         Assert.True(rows.SequenceEqual(rows.OrderBy(static row => row.Id)));
-        Assert.Equal(["研究分析", "数据处理", "内容创作", "客户服务", "数据分析"],
+        Assert.Equal(["研究分析", "数据处理", "内容创作", "客户服务", "数据分析", "网页分析", "数据分析", "批量处理", "知识问答"],
             rows.Select(static row => row.CanvasCategory));
     }
 
