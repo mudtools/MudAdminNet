@@ -16,7 +16,7 @@ using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.Domain.AI;
 
-namespace MudAdmin.Api.Automation;
+namespace MudAdmin.Api.Ai.Automation;
 
 /// <summary>
 /// 一次自动运行的执行结果（供运行时记录与排查；终态已落库，这里只回传关键信息）。

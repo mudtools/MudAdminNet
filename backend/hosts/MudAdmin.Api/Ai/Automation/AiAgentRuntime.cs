@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using MudAdmin.Api.Automation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Application.Ai.Automation;
 using MudAdmin.Application.Ai.Ports;
@@ -12,7 +11,7 @@ using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Api.Automation;
+namespace MudAdmin.Api.Ai.Automation;
 
 /// <summary>
 /// AI 自动运行运行时（docs/需求说明-05-AI.md）：常驻宿主服务，轮询领取 Pending、

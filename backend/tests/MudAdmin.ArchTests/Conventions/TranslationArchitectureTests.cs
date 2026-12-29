@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 
 using MudAdmin.Api.Contracts.Translation;
-using MudAdmin.Api.Serialization;
+using MudAdmin.Api.Filters;
 using MudAdmin.Platform.Serialization.Translation.Providers;
 using MudAdmin.SharedKernel.Attributes;
 

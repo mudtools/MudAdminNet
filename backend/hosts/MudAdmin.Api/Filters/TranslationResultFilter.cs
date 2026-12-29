@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudAdmin.Api.Contracts.Translation;
 using MudAdmin.Api.Serialization.Translation;
 
-namespace MudAdmin.Api.Serialization;
+namespace MudAdmin.Api.Filters;
 
 /// <summary>
 /// 标记端点跳过响应翻译回填。用于安装向导等必须在不配置数据库的情况下可用的端点，

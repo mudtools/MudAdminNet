@@ -7,7 +7,7 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Api.Controllers;
+namespace MudAdmin.Api.Controllers.Auth;
 
 /// <summary>
 /// 验证码控制器（GET /auth/code）

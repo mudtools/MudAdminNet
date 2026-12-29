@@ -21,7 +21,7 @@ public sealed class EventOwnershipArchitectureTests
     /// <summary>执行端宿主目录（批次 4 落地 AiWorker 后自动纳入；缺失时不误报）</summary>
     private static readonly string[] ExecutionEndHosts = ["MudAdmin.JobWorker", "MudAdmin.AIWorker"];
 
-    private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
+    private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.Auth.AuthController).Assembly;
     private static readonly Assembly Infrastructure = typeof(MudAdmin.Install.InstallExtensions).Assembly;
     private static readonly Assembly Persistence =
         typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly;

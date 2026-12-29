@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using MudAdmin.Application.Auth;
 using MudAdmin.SharedKernel.Domain;
 
-namespace MudAdmin.Api.Controllers;
+namespace MudAdmin.Api.Controllers.Resource;
 
 /// <summary>
 /// 验证码发送控制器（/resource/sms|email/code）
