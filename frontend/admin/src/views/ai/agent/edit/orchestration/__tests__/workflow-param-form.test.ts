@@ -3,7 +3,7 @@ import type { WorkflowParamMeta } from '../../../composables/workflow-param-sche
 
 import { mount } from '@vue/test-utils';
 
-import { Collapse, RadioGroup, Select, Switch } from 'antdv-next';
+import { RadioGroup, Select, Switch } from 'antdv-next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AGENT_DRAFT_CONTEXT_KEY } from '../../../composables/agent-draft-context';
@@ -65,6 +65,18 @@ function mountForm(modelValue: Record<string, unknown> = {}) {
       provide: { [AGENT_DRAFT_CONTEXT_KEY as symbol]: context },
     },
   });
+}
+
+/** 取分组标题按钮对应的折叠体元素（header 的下一个兄弟节点） */
+function groupBodyOf(
+  wrapper: ReturnType<typeof mountForm>,
+  labelKey: string,
+) {
+  const header = wrapper
+    .findAll('section > button')
+    .find((button) => button.text().includes(labelKey));
+  expect(header).toBeTruthy();
+  return header!.element.nextElementSibling as HTMLElement;
 }
 
 describe('ParamFieldRenderer 与 WorkflowParamForm', () => {
@@ -131,8 +143,12 @@ describe('ParamFieldRenderer 与 WorkflowParamForm', () => {
       structuredOutput: { type: 'object' },
       retryPolicy: { maxAttempts: 2 },
     });
-    const collapse = wrapper.findComponent(Collapse);
-    expect(collapse.props('activeKey')).toEqual(['basic']);
+    expect(
+      groupBodyOf(wrapper, 'pages.ai.agent.paramGroupBasic').style.display,
+    ).not.toBe('none');
+    expect(
+      groupBodyOf(wrapper, 'pages.ai.agent.paramGroupSampling').style.display,
+    ).toBe('none');
     expect(wrapper.find('[data-param-key="modelKey"]').exists()).toBe(true);
 
     const clearSchema = mount(ParamJsonSchemaEditor, {
@@ -185,10 +201,12 @@ describe('ParamFieldRenderer 与 WorkflowParamForm', () => {
     expect(found).toBe(true);
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.findComponent(Collapse).props('activeKey')).toEqual([
-      'basic',
-      'retry',
-    ]);
+    expect(
+      groupBodyOf(wrapper, 'pages.ai.agent.paramGroupRetry').style.display,
+    ).not.toBe('none');
+    expect(
+      groupBodyOf(wrapper, 'pages.ai.agent.paramGroupSampling').style.display,
+    ).toBe('none');
     const target = wrapper.find('[data-param-key="retryPolicy"]');
     expect(target.classes()).toContain('ring-primary');
     expect(scrollSpy).toHaveBeenCalled();

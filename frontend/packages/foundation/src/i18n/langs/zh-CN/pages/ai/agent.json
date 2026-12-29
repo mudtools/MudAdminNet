@@ -504,5 +504,10 @@
   "paramFormatJson": "格式化",
   "paramJsonObjectRequired": "请输入合法的 JSON Schema 对象（非数组或 null）",
   "paramFormSchemaHint": "请先完善同节点的表单定义 JSON，当前保留已选字段",
-  "paramEnableRetry": "启用重试"
+  "paramEnableRetry": "启用重试",
+  "orchNodeIdCopy": "复制节点 ID",
+  "orchNodeIdCopied": "已复制节点 ID",
+  "orchEdgesCountSummary": "{count} 条连线",
+  "paramExpandEditor": "展开编辑",
+  "paramEditorEmptyPreview": "暂无内容"
 }

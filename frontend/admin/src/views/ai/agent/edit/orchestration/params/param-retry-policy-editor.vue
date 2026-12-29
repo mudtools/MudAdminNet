@@ -2,25 +2,27 @@
 import type { WorkflowParamMeta } from '../../../composables/workflow-param-schema';
 
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 
 import { FormInputNumber, FormSelect } from '@/components/global/form';
-import { Switch } from 'antdv-next';
+import { QuestionCircleOutlined } from '@antdv-next/icons';
+import { Switch, Tooltip } from 'antdv-next';
 
 import { readSchemaEnumOptions } from '../../../composables/workflow-param-schema';
 
 defineOptions({ name: 'ParamRetryPolicyEditor' });
 
-const props = defineProps<{
-  meta: WorkflowParamMeta;
-  params: Record<string, unknown>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    hint?: string;
+    meta: WorkflowParamMeta;
+    params: Record<string, unknown>;
+  }>(),
+  { hint: '' },
+);
 
 const emit = defineEmits<{
   'update:modelValue': [value: unknown];
 }>();
-
-const { t } = useI18n();
 
 const retryOnOptions = computed(() => {
   const propsRaw = props.meta.raw.properties;
@@ -42,6 +44,11 @@ const current = computed(() => {
 });
 
 const enabled = computed(() => current.value !== undefined);
+
+const label = computed(
+  () =>
+    `${props.meta.title || props.meta.key}${props.meta.required ? ' *' : ''}`,
+);
 
 function toggle(on: boolean) {
   if (!on) {
@@ -96,20 +103,26 @@ function updateRetryOn(value: unknown) {
 </script>
 
 <template>
-  <div class="border-border space-y-2 rounded border p-2">
-    <div class="flex items-center gap-2">
+  <div>
+    <div class="flex items-center gap-1 py-0.5">
+      <span class="min-w-0 flex-1 truncate text-xs">{{ label }}</span>
+      <Tooltip v-if="hint">
+        <template #title>{{ hint }}</template>
+        <QuestionCircleOutlined
+          class="text-muted-foreground shrink-0 text-[11px]"
+        />
+      </Tooltip>
       <Switch
-        :checked="enabled"
         size="small"
+        :checked="enabled"
         @update:checked="toggle(Boolean($event))"
       />
-      <span class="text-xs">{{ t('pages.ai.agent.paramEnableRetry') }}</span>
     </div>
-    <template v-if="enabled && current">
-      <div
-        v-for="field in ['maxAttempts', 'initialDelayMs', 'backoffFactor']"
-        :key="field"
-      >
+    <div
+      v-if="enabled && current"
+      class="border-border mt-1.5 space-y-2 rounded-md border p-2"
+    >
+      <div v-for="field in ['maxAttempts', 'initialDelayMs', 'backoffFactor']" :key="field">
         <div class="text-muted-foreground mb-1 text-xs">
           {{ numericField(field, current[field]).title }}
         </div>
@@ -137,6 +150,6 @@ function updateRetryOn(value: unknown) {
           @update:value="updateRetryOn"
         />
       </div>
-    </template>
+    </div>
   </div>
 </template>

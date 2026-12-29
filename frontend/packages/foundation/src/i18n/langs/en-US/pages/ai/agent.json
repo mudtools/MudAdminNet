@@ -504,5 +504,10 @@
   "paramFormatJson": "Format",
   "paramJsonObjectRequired": "Enter a valid JSON Schema object (not an array or null)",
   "paramFormSchemaHint": "Complete formSchemaJson on this node first; current selections are kept",
-  "paramEnableRetry": "Enable retry"
+  "paramEnableRetry": "Enable retry",
+  "orchNodeIdCopy": "Copy node ID",
+  "orchNodeIdCopied": "Node ID copied",
+  "orchEdgesCountSummary": "{count} edges",
+  "paramExpandEditor": "Expand editor",
+  "paramEditorEmptyPreview": "No content yet"
 }

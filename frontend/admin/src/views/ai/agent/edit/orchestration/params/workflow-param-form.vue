@@ -12,7 +12,7 @@ import type {
 
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 
-import { Collapse, CollapsePanel } from 'antdv-next';
+import { DownOutlined } from '@antdv-next/icons';
 
 import { useAgentDraftContext } from '../../../composables/agent-draft-context';
 import {
@@ -26,6 +26,7 @@ defineOptions({ name: 'WorkflowParamForm' });
 const props = withDefaults(
   defineProps<{
     edges?: AiWorkflowEdge[];
+    issueKeys?: string[];
     modelValue?: null | Record<string, unknown>;
     nodeId?: string;
     nodes?: AiWorkflowNode[];
@@ -39,6 +40,7 @@ const props = withDefaults(
     nodes: () => [],
     edges: () => [],
     variables: null,
+    issueKeys: () => [],
   },
 );
 
@@ -71,6 +73,26 @@ const grouped = computed(() =>
     items: metas.value.filter((meta) => meta.group === group.key),
   })).filter((group) => group.items.length > 0),
 );
+
+function toggleGroup(key: string) {
+  activeKeys.value = activeKeys.value.includes(key)
+    ? activeKeys.value.filter((item) => item !== key)
+    : [...activeKeys.value, key];
+}
+
+/** 组内有编译错误时显示红点，折叠状态下也能发现配置问题 */
+function groupHasIssue(key: string) {
+  return grouped.value
+    .find((group) => group.key === key)
+    ?.items.some((meta) => props.issueKeys.includes(meta.key));
+}
+
+/** 组内任一参数已显式配置时显示配置点 */
+function groupConfigured(key: string) {
+  return grouped.value
+    .find((group) => group.key === key)
+    ?.items.some((meta) => current.value[meta.key] !== undefined);
+}
 
 function updateParam(key: string, value: unknown) {
   const next: Record<string, unknown> = { ...current.value };
@@ -127,7 +149,7 @@ defineExpose({ focusParam });
 </script>
 
 <template>
-  <div ref="rootRef">
+  <div ref="rootRef" class="space-y-3">
     <div
       v-if="metas.length === 0"
       class="bg-muted/40 text-muted-foreground rounded-md px-3 py-2 text-xs"
@@ -139,7 +161,7 @@ defineExpose({ focusParam });
         v-for="meta in ungrouped"
         :key="meta.key"
         :data-param-key="meta.key"
-        class="mb-2 rounded-md transition-shadow"
+        class="rounded-md transition-shadow"
         :class="{ 'ring-primary ring-2': highlightedKey === meta.key }"
       >
         <ParamFieldRenderer
@@ -154,17 +176,43 @@ defineExpose({ focusParam });
         />
       </div>
 
-      <Collapse v-model:active-key="activeKeys" ghost class="mb-2">
-        <CollapsePanel
-          v-for="group in grouped"
-          :key="group.key"
-          :header="t(group.labelKey)"
+      <section
+        v-for="group in grouped"
+        :key="group.key"
+        class="border-border rounded-lg border"
+      >
+        <button
+          type="button"
+          class="hover:text-foreground flex w-full cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium"
+          @click="toggleGroup(group.key)"
+        >
+          <DownOutlined
+            class="text-muted-foreground text-[9px] transition-transform"
+            :class="
+              activeKeys.includes(group.key) ? '' : '-rotate-90'
+            "
+          />
+          <span class="min-w-0 flex-1 truncate">
+            {{ t(group.labelKey) }}
+          </span>
+          <span
+            v-if="groupHasIssue(group.key)"
+            class="size-1.5 shrink-0 rounded-full bg-red-500"
+          ></span>
+          <span
+            v-else-if="groupConfigured(group.key)"
+            class="bg-primary size-1.5 shrink-0 rounded-full opacity-60"
+          ></span>
+        </button>
+        <div
+          v-show="activeKeys.includes(group.key)"
+          class="border-border space-y-3 border-t px-2.5 py-3"
         >
           <div
             v-for="meta in group.items"
             :key="meta.key"
             :data-param-key="meta.key"
-            class="mb-2 rounded-md transition-shadow"
+            class="rounded-md transition-shadow"
             :class="{ 'ring-primary ring-2': highlightedKey === meta.key }"
           >
             <ParamFieldRenderer
@@ -178,8 +226,8 @@ defineExpose({ focusParam });
               @update:model-value="updateParam(meta.key, $event)"
             />
           </div>
-        </CollapsePanel>
-      </Collapse>
+        </div>
+      </section>
     </template>
   </div>
 </template>

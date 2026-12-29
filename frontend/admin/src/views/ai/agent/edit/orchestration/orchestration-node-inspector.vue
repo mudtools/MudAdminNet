@@ -4,7 +4,12 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { Alert, FormItem, Input, Select } from 'antdv-next';
+import {
+  CopyOutlined,
+  DownOutlined,
+} from '@antdv-next/icons';
+import { useClipboard } from '@vueuse/core';
+import { Alert, FormItem, Input, Select, Tooltip } from 'antdv-next';
 
 import WorkflowParamForm from './params/workflow-param-form.vue';
 import { nodeAccentColor, nodeTypeIcon } from './workflow-node-style';
@@ -64,6 +69,16 @@ const graphVariables = computed(
   () => props.editor.workflow.value?.variables ?? null,
 );
 
+const { copy, copied } = useClipboard({ legacy: true });
+const edgesExpanded = ref(false);
+
+/** 编译问题里的参数键（params.xxx），传给参数表单做分组错误标记与定位 */
+const paramIssueKeys = computed(() =>
+  nodeIssues.value
+    .map((issue) => /^params\.([^.\[]+)/.exec(issue.field ?? '')?.[1])
+    .filter((key): key is string => Boolean(key)),
+);
+
 function focusIssueParam(field: string) {
   const matched = /^params\.([^.\[]+)/.exec(field ?? '');
   if (matched?.[1]) {
@@ -94,6 +109,27 @@ function focusIssueParam(field: string) {
         >
           {{ descriptor.description }}
         </div>
+        <div class="mt-1.5 flex items-center gap-1">
+          <code
+            class="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[10px] leading-4"
+            >{{ node.nodeId }}</code
+          >
+          <Tooltip>
+            <template #title>{{
+              copied
+                ? t('pages.ai.agent.orchNodeIdCopied')
+                : t('pages.ai.agent.orchNodeIdCopy')
+            }}</template>
+            <a-button
+              size="small"
+              type="text"
+              class="!px-1"
+              @click="copy(node.nodeId)"
+            >
+              <CopyOutlined class="text-[10px]" />
+            </a-button>
+          </Tooltip>
+        </div>
       </div>
     </div>
 
@@ -122,15 +158,7 @@ function focusIssueParam(field: string) {
       </template>
     </Alert>
 
-    <FormItem
-      layout="vertical"
-      class="mb-0"
-      :label="t('pages.ai.agent.nodeId')"
-    >
-      <Input :value="node.nodeId" readonly />
-    </FormItem>
-
-    <div class="grid grid-cols-1 gap-3">
+    <div class="grid grid-cols-2 gap-2">
       <FormItem
         layout="vertical"
         class="mb-0"
@@ -154,23 +182,24 @@ function focusIssueParam(field: string) {
           @update:value="editor.setNodeDisplayName(String($event) || null)"
         />
       </FormItem>
-      <FormItem
-        layout="vertical"
-        class="mb-0"
-        :label="t('pages.ai.agent.orchParentNode')"
-        :tooltip="t('pages.ai.agent.orchParentNodeHint')"
-      >
-        <Select
-          :value="node.parentId || undefined"
-          allow-clear
-          :options="macroOptions"
-          :placeholder="t('pages.ai.agent.orchNone')"
-          @update:value="
-            editor.setNodeParent(node.nodeId, $event ? String($event) : null)
-          "
-        />
-      </FormItem>
     </div>
+
+    <FormItem
+      layout="vertical"
+      class="mb-0"
+      :label="t('pages.ai.agent.orchParentNode')"
+      :tooltip="t('pages.ai.agent.orchParentNodeHint')"
+    >
+      <Select
+        :value="node.parentId || undefined"
+        allow-clear
+        :options="macroOptions"
+        :placeholder="t('pages.ai.agent.orchNone')"
+        @update:value="
+          editor.setNodeParent(node.nodeId, $event ? String($event) : null)
+        "
+      />
+    </FormItem>
 
     <div class="border-border border-t pt-3">
       <div class="mb-2 text-xs font-semibold">
@@ -184,15 +213,29 @@ function focusIssueParam(field: string) {
         :nodes="graphNodes"
         :edges="graphEdges"
         :variables="graphVariables"
+        :issue-keys="paramIssueKeys"
         @update:model-value="editor.setNodeParams(node.nodeId, $event)"
       />
     </div>
 
     <div v-if="relatedEdges.length > 0" class="border-border border-t pt-3">
-      <div class="mb-2 text-xs font-semibold">
-        {{ t('pages.ai.agent.orchConnectedEdges') }}
-      </div>
-      <div class="space-y-1">
+      <button
+        type="button"
+        class="hover:text-foreground flex w-full cursor-pointer items-center justify-between rounded px-0.5 py-0.5 text-xs font-semibold"
+        @click="edgesExpanded = !edgesExpanded"
+      >
+        <span class="inline-flex items-center gap-1">
+          <DownOutlined
+            class="text-[9px] transition-transform"
+            :class="edgesExpanded ? '' : '-rotate-90'"
+          />
+          {{ t('pages.ai.agent.orchConnectedEdges') }}
+        </span>
+        <span class="text-[10px] font-normal">
+          {{ t('pages.ai.agent.orchEdgesCountSummary', { count: relatedEdges.length }) }}
+        </span>
+      </button>
+      <div v-show="edgesExpanded" class="mt-2 space-y-1">
         <button
           v-for="item in relatedEdges"
           :key="item.index"

@@ -9,13 +9,15 @@ import {
   FormSelect,
   FormTextArea,
 } from '@/components/global/form';
-import { RadioGroup, Switch } from 'antdv-next';
+import { RadioGroup } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../../composables/agent-draft-context';
 import {
   fromWorkflowArrayValue,
   toWorkflowArrayValue,
 } from '../../../composables/workflow-param-schema';
+import ParamLargeEditorDrawer from './param-large-editor-drawer.vue';
+import ParamTextPreview from './param-text-preview.vue';
 
 defineOptions({ name: 'ParamPrimitiveField' });
 
@@ -48,6 +50,7 @@ const enumValue = computed(() => {
 });
 
 const isCode = computed(() => props.meta.widget === 'code-textarea');
+const codeDrawerOpen = ref(false);
 const isRadio = computed(
   () =>
     props.meta.widget === 'radio-group' && props.meta.enumOptions.length > 0,
@@ -91,18 +94,6 @@ function commitJson() {
   } catch {
     jsonError.value = true;
   }
-}
-
-function onCodeTab(event: KeyboardEvent) {
-  const target = event.target as HTMLTextAreaElement;
-  const start = target.selectionStart;
-  const end = target.selectionEnd;
-  const next = `${stringValue.value.slice(0, start)}\t${stringValue.value.slice(end)}`;
-  emit('update:modelValue', next);
-}
-
-function onNativeInput(event: Event) {
-  emit('update:modelValue', (event.target as HTMLTextAreaElement).value);
 }
 
 function onTagsChange(values: unknown) {
@@ -153,15 +144,20 @@ function commitArrayJson() {
       :options="meta.enumOptions"
       @update:value="emit('update:modelValue', $event ?? undefined)"
     />
-    <textarea
-      v-else-if="isCode"
-      class="border-border bg-background w-full rounded-md border px-3 py-2 font-mono text-xs"
-      :rows="meta.rows ?? 8"
-      :value="stringValue"
-      spellcheck="false"
-      @keydown.tab.prevent="onCodeTab"
-      @input="onNativeInput"
-    />
+    <template v-else-if="isCode">
+      <ParamTextPreview
+        monospace
+        :value="stringValue"
+        @expand="codeDrawerOpen = true"
+      />
+      <ParamLargeEditorDrawer
+        v-model:open="codeDrawerOpen"
+        :title="meta.title || meta.key"
+        code
+        :value="stringValue"
+        @update:value="emit('update:modelValue', $event)"
+      />
+    </template>
     <FormTextArea
       v-else-if="meta.kind === 'string' && meta.multiline"
       :value="stringValue"
@@ -183,11 +179,6 @@ function commitArrayJson() {
       :step="meta.kind === 'integer' ? 1 : 0.1"
       :value="numericValue"
       @update:value="emit('update:modelValue', $event ?? undefined)"
-    />
-    <Switch
-      v-else-if="meta.kind === 'boolean'"
-      :checked="Boolean(value)"
-      @update:checked="emit('update:modelValue', $event)"
     />
     <template v-else-if="meta.kind === 'array'">
       <FormSelect

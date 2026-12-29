@@ -6,7 +6,8 @@ import type { WorkflowParamMeta } from '../../../composables/workflow-param-sche
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { Input, Select } from 'antdv-next';
+import { DeleteOutlined } from '@antdv-next/icons';
+import { Input, Select, Tooltip } from 'antdv-next';
 
 import { isValidInputAlias } from './param-variable-options';
 
@@ -133,10 +134,12 @@ function removeRow(id: number) {
       {{ t('pages.ai.agent.paramInputMapEmpty') }}
     </div>
     <div v-for="row in rows" :key="row.id" class="space-y-1">
-      <div class="flex items-start gap-2">
+      <div
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
+      >
         <Input
           :value="row.alias"
-          class="flex-1"
+          class="min-w-0"
           size="small"
           :placeholder="t('pages.ai.agent.paramAliasPlaceholder')"
           :status="aliasError(row) ? 'error' : undefined"
@@ -149,7 +152,7 @@ function removeRow(id: number) {
         />
         <Select
           :value="row.upstream || undefined"
-          class="flex-1"
+          class="min-w-0"
           size="small"
           show-search
           option-filter-prop="label"
@@ -162,9 +165,17 @@ function removeRow(id: number) {
             }
           "
         />
-        <a-button size="small" type="link" danger @click="removeRow(row.id)">
-          {{ t('pages.ai.agent.paramRemoveRow') }}
-        </a-button>
+        <Tooltip :title="t('pages.ai.agent.paramRemoveRow')">
+          <a-button
+            size="small"
+            type="text"
+            danger
+            class="!px-1.5"
+            @click="removeRow(row.id)"
+          >
+            <DeleteOutlined />
+          </a-button>
+        </Tooltip>
       </div>
       <div v-if="aliasError(row)" class="text-xs text-red-500">
         {{ aliasError(row) }}

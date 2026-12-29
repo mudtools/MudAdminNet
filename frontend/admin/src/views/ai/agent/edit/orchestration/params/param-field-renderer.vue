@@ -11,7 +11,8 @@ import type { WorkflowParamMeta } from '../../../composables/workflow-param-sche
 
 import { computed } from 'vue';
 
-import { FormItem } from 'antdv-next';
+import { QuestionCircleOutlined } from '@antdv-next/icons';
+import { Switch, Tooltip } from 'antdv-next';
 
 import { useAgentDraftContext } from '../../../composables/agent-draft-context';
 import {
@@ -58,26 +59,40 @@ const emit = defineEmits<{
 
 const { t } = useAgentDraftContext();
 
-const WIDGET_COMPONENTS: Record<string, Component> = {
-  select: ParamPrimitiveField,
-  'radio-group': ParamPrimitiveField,
-  'code-textarea': ParamPrimitiveField,
-  'model-select': ParamModelSelect,
-  'tool-select': ParamToolSelect,
-  'sub-agent-select': ParamAssetSelect,
-  'mcp-select': ParamAssetSelect,
-  'knowledge-select': ParamKnowledgeSelect,
-  'variable-textarea': ParamTemplateInput,
-  'input-map-editor': ParamInputMapEditor,
-  'json-schema-editor': ParamJsonSchemaEditor,
-  'json-text': ParamJsonText,
-  'form-field-select': ParamFormFieldSelect,
-  'assignments-editor': ParamAssignmentsEditor,
-  'retry-policy': ParamRetryPolicyEditor,
+interface WidgetEntry {
+  component: Component;
+  /** 自绘 label 行的复合编辑器（模板输入 / 重试策略），需要 hint 自行渲染 */
+  ownLabel?: boolean;
+}
+
+const WIDGET_COMPONENTS: Record<string, WidgetEntry> = {
+  select: { component: ParamPrimitiveField },
+  'radio-group': { component: ParamPrimitiveField },
+  'code-textarea': { component: ParamPrimitiveField },
+  'model-select': { component: ParamModelSelect },
+  'tool-select': { component: ParamToolSelect },
+  'sub-agent-select': { component: ParamAssetSelect },
+  'mcp-select': { component: ParamAssetSelect },
+  'knowledge-select': { component: ParamKnowledgeSelect },
+  'variable-textarea': { component: ParamTemplateInput, ownLabel: true },
+  'input-map-editor': { component: ParamInputMapEditor },
+  'json-schema-editor': { component: ParamJsonSchemaEditor },
+  'json-text': { component: ParamJsonText },
+  'form-field-select': { component: ParamFormFieldSelect },
+  'assignments-editor': { component: ParamAssignmentsEditor },
+  'retry-policy': { component: ParamRetryPolicyEditor, ownLabel: true },
 };
 
+const widgetEntry = computed(
+  () => WIDGET_COMPONENTS[props.meta.widget ?? ''],
+);
+
 const activeComponent = computed<Component>(
-  () => WIDGET_COMPONENTS[props.meta.widget ?? ''] ?? ParamPrimitiveField,
+  () => widgetEntry.value?.component ?? ParamPrimitiveField,
+);
+
+const ownLabel = computed(
+  () => widgetEntry.value?.ownLabel === true,
 );
 
 const visible = computed(() =>
@@ -91,6 +106,8 @@ const label = computed(
 
 const hint = computed(() => buildWorkflowParamHint(props.meta, t));
 
+const isBooleanField = computed(() => props.meta.kind === 'boolean');
+
 const showClear = computed(
   () =>
     !props.meta.required &&
@@ -101,7 +118,43 @@ const showClear = computed(
 
 <template>
   <div v-if="visible">
-    <FormItem layout="vertical" class="mb-1" :label="label" :tooltip="hint">
+    <div v-if="isBooleanField" class="flex items-center gap-1 py-0.5">
+      <span class="min-w-0 flex-1 truncate text-xs">{{ label }}</span>
+      <Tooltip v-if="hint">
+        <template #title>{{ hint }}</template>
+        <QuestionCircleOutlined
+          class="text-muted-foreground shrink-0 text-[11px]"
+        />
+      </Tooltip>
+      <Switch
+        size="small"
+        :checked="Boolean(params[meta.key])"
+        @update:checked="emit('update:modelValue', $event)"
+      />
+    </div>
+    <template v-else-if="ownLabel">
+      <component
+        :is="activeComponent"
+        :hint="hint"
+        :meta="meta"
+        :params="params"
+        :node-id="nodeId"
+        :nodes="nodes"
+        :edges="edges"
+        :variables="variables"
+        @update:model-value="emit('update:modelValue', $event)"
+      />
+    </template>
+    <template v-else>
+      <div class="mb-1 flex items-center gap-1">
+        <span class="min-w-0 flex-1 truncate text-xs">{{ label }}</span>
+        <Tooltip v-if="hint">
+          <template #title>{{ hint }}</template>
+          <QuestionCircleOutlined
+            class="text-muted-foreground shrink-0 text-[11px]"
+          />
+        </Tooltip>
+      </div>
       <component
         :is="activeComponent"
         :meta="meta"
@@ -112,8 +165,8 @@ const showClear = computed(
         :variables="variables"
         @update:model-value="emit('update:modelValue', $event)"
       />
-    </FormItem>
-    <div v-if="showClear" class="-mt-1 mb-2 flex justify-end">
+    </template>
+    <div v-if="showClear" class="mt-1 flex justify-end">
       <a-button
         size="small"
         type="link"
