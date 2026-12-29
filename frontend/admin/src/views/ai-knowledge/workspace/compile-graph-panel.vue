@@ -19,6 +19,7 @@ import { useI18n } from '@mud/ui/locales';
 import { Button, message, Segmented, Spin, Tag, Tooltip } from 'antdv-next';
 
 import {
+  compileSwitchSummaryItems,
   compileTriStatePayload,
   resolveCompileTriState,
 } from './utils/compile-settings';
@@ -54,6 +55,9 @@ const draftOntology = ref<CompileTriState>('inherit');
 const draftClaims = ref<CompileTriState>('inherit');
 const loading = ref(false);
 const saving = ref(false);
+/** 设置区默认折叠为一行摘要：低频写操作不占首屏高度，需要时再展开编辑 */
+const settingsOpen = ref(false);
+const summaryOpen = ref(false);
 
 /** 三态文案选项：四个开关共用，保证「跟随全局」语义一致 */
 const triOptions = computed(() => [
@@ -131,6 +135,11 @@ const masterStateText = computed(() => {
   return `${state} · ${source}`;
 });
 
+/** 折叠态摘要行：只报已保存设置的有效值，主开关附带来源，编辑未保存时不跳动 */
+const effectiveSwitches = computed(() =>
+  compileSwitchSummaryItems(settings.value),
+);
+
 async function load(silent = false) {
   if (!silent) {
     loading.value = true;
@@ -203,6 +212,7 @@ async function save() {
       next.claimsEnabled,
     );
     message.success(t('pages.ai.knowledge.compileSettingsSaved'));
+    settingsOpen.value = false;
     emit('changed');
   } catch (caught) {
     message.error(
@@ -222,27 +232,62 @@ async function save() {
       <!-- 开关区：库级覆盖（跟随全局 / 显式开启 / 显式关闭），保存即写库并触发整库重编 -->
       <div class="rounded-lg border px-3 py-2.5">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="min-w-0">
-            <div class="text-sm font-medium">
-              {{ $t('pages.ai.knowledge.compileSettingsTitle') }}
-            </div>
-            <div class="text-muted-foreground mt-0.5 text-xs">
-              {{ $t('pages.ai.knowledge.compileSettingsHint') }}
-            </div>
+          <div class="text-sm font-medium">
+            {{ $t('pages.ai.knowledge.compileSettingsTitle') }}
           </div>
           <Button
-            :disabled="!canEdit || !dirty || saving"
-            :loading="saving"
+            v-if="!settingsOpen"
+            :disabled="!canEdit"
             class="ml-auto"
             size="small"
-            type="primary"
-            @click="save"
+            @click="settingsOpen = true"
           >
-            {{ $t('pages.ai.knowledge.compileSettingsSave') }}
+            {{ $t('pages.ai.knowledge.compileSettingsAdjust') }}
           </Button>
+          <template v-else>
+            <Button
+              :disabled="!canEdit || !dirty || saving"
+              :loading="saving"
+              class="ml-auto"
+              size="small"
+              type="primary"
+              @click="save"
+            >
+              {{ $t('pages.ai.knowledge.compileSettingsSave') }}
+            </Button>
+            <Button
+              :disabled="saving"
+              size="small"
+              @click="settingsOpen = false"
+            >
+              {{ $t('pages.ai.knowledge.compileSettingsCollapse') }}
+            </Button>
+          </template>
         </div>
 
-        <div class="mt-3 flex flex-col gap-2.5">
+        <!--
+          折叠态只占一行：低频设置默认收起，把首屏高度让给文档表格；
+          有编辑权限时整行可点展开，省掉一次按钮点击。
+        -->
+        <button
+          v-if="!settingsOpen"
+          type="button"
+          class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-left text-xs"
+          :class="canEdit ? 'cursor-pointer' : 'cursor-default'"
+          @click="canEdit && (settingsOpen = true)"
+        >
+          <span v-for="item in effectiveSwitches" :key="item.key">
+            {{ $t(item.labelKey) }} {{ $t(item.stateKey) }}
+            <span v-if="item.sourceKey" class="text-muted-foreground">
+              （{{ $t(item.sourceKey) }}）
+            </span>
+          </span>
+        </button>
+
+        <div v-else class="mt-3 flex flex-col gap-2.5">
+          <div class="text-muted-foreground -mb-1 text-xs">
+            {{ $t('pages.ai.knowledge.compileSettingsHint') }}
+          </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span class="w-16 text-xs font-medium">
               {{ $t('pages.ai.knowledge.compileSwitchMaster') }}
@@ -312,14 +357,25 @@ async function save() {
               }}
             </Tag>
           </Tooltip>
+          <Button
+            class="ml-auto"
+            size="small"
+            @click="summaryOpen = !summaryOpen"
+          >
+            {{
+              summaryOpen
+                ? $t('pages.ai.knowledge.compileGraphCountsHide')
+                : $t('pages.ai.knowledge.compileGraphCountsToggle')
+            }}
+          </Button>
           <Tooltip :title="$t('pages.ai.knowledge.compileGraphBenefitHint')">
-            <Button class="ml-auto" size="small" @click="goBenefit">
+            <Button size="small" @click="goBenefit">
               {{ $t('pages.ai.knowledge.compileGraphBenefit') }}
             </Button>
           </Tooltip>
         </div>
 
-        <div v-if="summary" class="pt-2.5">
+        <div v-if="summaryOpen && summary" class="pt-2.5">
           <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
             <span class="text-muted-foreground">
               {{
@@ -379,7 +435,10 @@ async function save() {
             {{ $t('pages.ai.knowledge.compileSummaryBlockedHint') }}
           </div>
         </div>
-        <div v-else class="text-muted-foreground pt-2.5 text-xs">
+        <div
+          v-else-if="summaryOpen"
+          class="text-muted-foreground pt-2.5 text-xs"
+        >
           {{ $t('pages.ai.knowledge.compileEmpty') }}
         </div>
       </div>
