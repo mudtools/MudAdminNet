@@ -1,13 +1,23 @@
+using System.Diagnostics;
+using System.Globalization;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using Quartz;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
+using Serilog.Formatting.Display;
 
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.Hosting.Observability;
 using MudAdmin.Platform.Scheduling.Hosting;
 using MudAdmin.SharedKernel.Constants;
+using MudAdmin.SharedKernel.Diagnostics;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.UnitTests.Platform.Scheduling;
@@ -71,6 +81,89 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
             static message => message.Contains("自定义任务收敛失败", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task 后台收敛轮次应为收敛日志提供追踪ID()
+    {
+        var (provider, _) = await BuildProviderWithSchedulerAsync(new EmptyDefinitionSource());
+        var logger = new CapturingLogger();
+        var service = BuildService(provider, logger);
+        using var listener = ListenPlatformActivities(out var activities);
+
+        Assert.True(await service.ExecuteRoundAsync(CancellationToken.None));
+
+        var sync = Assert.Single(activities, static a => a.OperationName == "custom.job.sync");
+        Assert.NotEqual(default(ActivityTraceId), sync.TraceId);
+        var convergence = Assert.Single(logger.Entries,
+            static entry => entry.Message.Contains("自定义任务收敛完成", StringComparison.Ordinal));
+        Assert.Equal(sync.TraceId, convergence.TraceId);
+    }
+
+    [Fact]
+    public async Task 后台收敛失败日志也应携带同一追踪ID()
+    {
+        var (provider, _) = await BuildProviderWithSchedulerAsync(new ThrowingDefinitionSource());
+        var logger = new CapturingLogger();
+        var service = BuildService(provider, logger);
+        using var listener = ListenPlatformActivities(out var activities);
+
+        Assert.True(await service.ExecuteRoundAsync(CancellationToken.None));
+
+        var sync = Assert.Single(activities, static a => a.OperationName == "custom.job.sync");
+        var failure = Assert.Single(logger.Entries,
+            static entry => entry.Message.Contains("自定义任务收敛失败", StringComparison.Ordinal));
+        Assert.Equal(sync.TraceId, failure.TraceId);
+        Assert.NotEqual(default(ActivityTraceId), failure.TraceId);
+    }
+
+    [Fact]
+    public async Task Serilog输出模板应渲染收敛日志的追踪ID()
+    {
+        var (provider, _) = await BuildProviderWithSchedulerAsync(new EmptyDefinitionSource());
+        var rendered = new List<string>();
+        var formatter = new MessageTemplateTextFormatter(SerilogHostingExtensions.OutputTemplate,
+            CultureInfo.InvariantCulture);
+        using var serilog = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .Enrich.With<TraceIdEnricher>()
+            .WriteTo.Sink(new DelegateSink(evt =>
+            {
+                using var writer = new StringWriter();
+                formatter.Format(evt, writer);
+                rendered.Add(writer.ToString());
+            }))
+            .CreateLogger();
+        using var factory = new SerilogLoggerFactory(serilog, dispose: false);
+        var service = BuildService(provider, factory.CreateLogger<CustomJobSyncService>());
+        using var listener = ListenPlatformActivities(out var activities);
+
+        Assert.True(await service.ExecuteRoundAsync(CancellationToken.None));
+
+        var sync = Assert.Single(activities, static a => a.OperationName == "custom.job.sync");
+        Assert.Contains(rendered,
+            static line => line.Contains("自定义任务收敛完成", StringComparison.Ordinal)
+                && !line.Contains("[] 自定义任务收敛完成", StringComparison.Ordinal));
+        Assert.Contains(rendered,
+            line => line.Contains($"[{sync.TraceId}] 自定义任务收敛完成", StringComparison.Ordinal));
+    }
+
+    private static CustomJobSyncService BuildService(ServiceProvider provider, ILogger<CustomJobSyncService> logger)
+        => new(provider.GetRequiredService<IServiceScopeFactory>(), SchedulerName,
+            new MudAdmin.SharedKernel.Options.SchedulingOptions(), Registry(openExecutor: true),
+            ["unitCleanExecutor"], Options.Create(new DisplayOptions()), logger);
+
+    private static ActivityListener ListenPlatformActivities(out List<Activity> activities)
+    {
+        activities = [];
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == TelemetryNames.PlatformActivitySource,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activities.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = new ServiceCollection();
@@ -105,10 +198,12 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
         CustomSchedulable = openExecutor
     });
 
-    /// <summary>收集日志文本的测试 Logger（用于断言「首次失败 + 恢复」各一条）</summary>
+    /// <summary>收集日志文本与写入时 Activity 的测试 Logger</summary>
     private sealed class CapturingLogger : ILogger<CustomJobSyncService>
     {
         public List<string> Messages { get; } = [];
+
+        public List<(string Message, ActivityTraceId TraceId)> Entries { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -116,7 +211,18 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
-            => Messages.Add(formatter(state, exception));
+        {
+            var message = formatter(state, exception);
+            Messages.Add(message);
+            Entries.Add((message, Activity.Current?.TraceId ?? default));
+        }
+    }
+
+    /// <summary>空定义源：验证无自定义任务时的收敛日志仍具备追踪 ID</summary>
+    private sealed class EmptyDefinitionSource : ICustomJobDefinitionSource
+    {
+        public Task<IReadOnlyList<CustomJobDefinitionSnapshot>> LoadAllAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<CustomJobDefinitionSnapshot>>([]);
     }
 
     /// <summary>定义源整体不可用：模拟数据库/读模型故障</summary>
@@ -124,6 +230,11 @@ public sealed class CustomJobSyncServiceTests : IAsyncDisposable
     {
         public Task<IReadOnlyList<CustomJobDefinitionSnapshot>> LoadAllAsync(CancellationToken cancellationToken)
             => throw new InvalidOperationException("定义源不可用");
+    }
+
+    private sealed class DelegateSink(Action<LogEvent> onEvent) : ILogEventSink
+    {
+        public void Emit(LogEvent logEvent) => onEvent(logEvent);
     }
 
     private sealed class FakeRegistry(JobExecutorDescriptor descriptor) : IJobExecutorRegistry
