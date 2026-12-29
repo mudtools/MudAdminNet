@@ -31,6 +31,7 @@ import {
   ReloadOutlined,
   RollbackOutlined,
   SaveOutlined,
+  UndoOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -45,6 +46,7 @@ import {
 } from 'antdv-next';
 
 import {
+  autoMergeParagraphs,
   createPageState,
   reduceProofreadEditor,
 } from './proofread-editor-model';
@@ -88,6 +90,7 @@ const conflictOpen = ref(false);
 const publishing = ref(false);
 
 const states = ref(new Map<number, ProofreadEditorState>());
+const undoMergeStates = ref(new Map<number, ProofreadEditorState>());
 const baselines = ref(new Map<number, AiKnowledgeProofreadItem[]>());
 const originals = ref(new Map<string, string>());
 
@@ -166,6 +169,16 @@ const canvasZoom = computed(() =>
 );
 /** 当前页是否已标记核对：右栏标题行的状态开关 */
 const pageReviewed = computed(() => reviewedPages.value.has(page.value));
+const canUndoMerge = computed(() => undoMergeStates.value.has(page.value));
+
+function clearUndo(pageNumber: number) {
+  if (!undoMergeStates.value.has(pageNumber)) {
+    return;
+  }
+  const next = new Map(undoMergeStates.value);
+  next.delete(pageNumber);
+  undoMergeStates.value = next;
+}
 
 function remember(pageNumber: number, items: AiKnowledgeProofreadItem[]) {
   baselines.value.set(
@@ -186,10 +199,57 @@ function applyAction(action: ProofreadEditorAction) {
   if (!state) {
     return;
   }
+  // 任意手动编辑都会改变状态快照，撤销目标随之失效，避免回滚丢失后续改动
+  clearUndo(page.value);
   const next = reduceProofreadEditor(state, action);
   states.value = new Map(states.value).set(page.value, next);
   sync.rememberPage(page.value, next, baselines.value.get(page.value) ?? []);
   sync.markDirty(page.value);
+}
+
+/** 一键智能合并当前页折行；合并前保存该页快照供撤销 */
+function autoMergePage() {
+  const state = states.value.get(page.value);
+  if (!state || loading.value) {
+    return;
+  }
+  const result = autoMergeParagraphs(state);
+  if (result.mergedCount === 0) {
+    message.info(t('pages.ai.knowledge.proofread.autoMergeNone'));
+    return;
+  }
+  undoMergeStates.value = new Map(undoMergeStates.value).set(page.value, state);
+  states.value = new Map(states.value).set(page.value, result.state);
+  sync.rememberPage(
+    page.value,
+    result.state,
+    baselines.value.get(page.value) ?? [],
+  );
+  sync.markDirty(page.value);
+  selectedKey.value = null;
+  message.success(
+    t('pages.ai.knowledge.proofread.autoMergeDone', {
+      count: result.mergedCount,
+    }),
+  );
+}
+
+/** 撤销本页最近一次智能合并，恢复合并前状态并继续走自动保存 */
+function undoAutoMerge() {
+  const snapshot = undoMergeStates.value.get(page.value);
+  if (!snapshot) {
+    return;
+  }
+  clearUndo(page.value);
+  states.value = new Map(states.value).set(page.value, snapshot);
+  sync.rememberPage(
+    page.value,
+    snapshot,
+    baselines.value.get(page.value) ?? [],
+  );
+  sync.markDirty(page.value);
+  selectedKey.value = null;
+  message.success(t('pages.ai.knowledge.proofread.undoMergeDone'));
 }
 
 async function loadWorkspace(targetPage?: number) {
@@ -411,6 +471,7 @@ async function discardDraft() {
       );
       setVersion(result?.version ?? version.value);
       states.value.delete(page.value);
+      clearUndo(page.value);
       await loadWorkspace(page.value);
       scheduleStatusRefresh(3_000);
       emit('changed');
@@ -432,6 +493,7 @@ function restoreMachine() {
         ? { ...workspace.value, ...result }
         : workspace.value;
       states.value.delete(page.value);
+      clearUndo(page.value);
       await loadWorkspace(page.value);
       scheduleStatusRefresh(3_000);
       emit('changed');
@@ -450,6 +512,7 @@ function resolveConflict(reload: boolean) {
   conflictOpen.value = false;
   if (reload) {
     states.value.delete(page.value);
+    clearUndo(page.value);
     originals.value = new Map();
     void loadWorkspace(page.value);
   }
@@ -511,6 +574,17 @@ onBeforeUnmount(() => {
           <template #icon><DragOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.drawBox') }}
         </Button>
+        <Button
+          size="small"
+          :disabled="loading || currentItems.length < 2"
+          @click="autoMergePage"
+        >
+          {{ t('pages.ai.knowledge.proofread.autoMerge') }}
+        </Button>
+        <Button v-if="canUndoMerge" size="small" @click="undoAutoMerge">
+          <template #icon><UndoOutlined /></template>
+          {{ t('pages.ai.knowledge.proofread.undoAutoMerge') }}
+        </Button>
 
         <ProofreadPager
           :page="page"
@@ -565,7 +639,7 @@ onBeforeUnmount(() => {
             />
           </div>
           <div
-            class="min-h-0 flex-1 overflow-hidden rounded border border-slate-200"
+            class="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-slate-200"
           >
             <ProofreadLineList
               :items="currentItems"

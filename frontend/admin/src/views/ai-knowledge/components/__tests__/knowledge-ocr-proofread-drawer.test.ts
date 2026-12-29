@@ -26,7 +26,11 @@ const tKey = vi.hoisted(
 );
 vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
 
-const messageMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const messageMock = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+}));
 const modalConfirmMock = vi.hoisted(() => vi.fn());
 
 vi.mock('antdv-next', async () => {
@@ -525,6 +529,130 @@ describe('OCR 人工校对抽屉', () => {
 
     expect(modalConfirmMock).not.toHaveBeenCalled();
     expect(wrapper.emitted('update:open')).toEqual([[false]]);
+  });
+
+  it('智能合并当前页折行并支持撤销：合并后落草稿、撤销后恢复原行', async () => {
+    const wrappedItems = [
+      {
+        ...draftItem(
+          1,
+          '由于不能胜任本岗位工作或其他原因，部门填写《在职人员脱岗',
+        ),
+        bottom: 110,
+        left: 10,
+        originGroupKey: 'g0',
+        right: 200,
+        top: 90,
+      },
+      {
+        ...draftItem(2, '培训单》将不合格员工退回到人力资源部进行培训'),
+        bottom: 132,
+        left: 10,
+        originGroupKey: 'g0',
+        right: 200,
+        top: 112,
+      },
+    ];
+    api.aiKnowledgeProofreadWorkspace.mockResolvedValueOnce({
+      image: null,
+      workspace: workspace({ items: wrappedItems }),
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    expect(wrapper.findAll('.line-row')).toHaveLength(2);
+    const mergeButton = buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.autoMerge',
+    );
+    if (!mergeButton) {
+      throw new Error('未找到「智能合并段落」按钮');
+    }
+    await mergeButton.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.line-row')).toHaveLength(1);
+    expect(messageMock.success).toHaveBeenCalledWith(
+      expect.stringContaining('pages.ai.knowledge.proofread.autoMergeDone'),
+    );
+
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledTimes(1);
+    const savedItems = api.aiKnowledgeProofreadSavePage.mock.calls[0]?.[3]
+      .items as Array<{ text: string }>;
+    expect(savedItems).toHaveLength(1);
+    expect(savedItems[0]?.text).toBe(
+      '由于不能胜任本岗位工作或其他原因，部门填写《在职人员脱岗培训单》将不合格员工退回到人力资源部进行培训',
+    );
+
+    const undoButton = buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.undoAutoMerge',
+    );
+    if (!undoButton) {
+      throw new Error('未找到「撤销合并」按钮');
+    }
+    await undoButton.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.line-row')).toHaveLength(2);
+    expect(
+      buttonByText(wrapper, 'pages.ai.knowledge.proofread.undoAutoMerge'),
+    ).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledTimes(2);
+    const restoredItems = api.aiKnowledgeProofreadSavePage.mock.calls[1]?.[3]
+      .items as Array<{ text: string }>;
+    expect(restoredItems).toHaveLength(2);
+  });
+
+  it('手动编辑后撤销入口失效，避免回滚覆盖后续修改', async () => {
+    const wrappedItems = [
+      {
+        ...draftItem(
+          1,
+          '由于不能胜任本岗位工作或其他原因，部门填写《在职人员脱岗',
+        ),
+        bottom: 110,
+        left: 10,
+        originGroupKey: 'g0',
+        right: 200,
+        top: 90,
+      },
+      {
+        ...draftItem(2, '培训单》将不合格员工退回到人力资源部进行培训'),
+        bottom: 132,
+        left: 10,
+        originGroupKey: 'g0',
+        right: 200,
+        top: 112,
+      },
+    ];
+    api.aiKnowledgeProofreadWorkspace.mockResolvedValueOnce({
+      image: null,
+      workspace: workspace({ items: wrappedItems }),
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.autoMerge',
+    )?.trigger('click');
+    await flushPromises();
+    expect(
+      buttonByText(wrapper, 'pages.ai.knowledge.proofread.undoAutoMerge'),
+    ).toBeDefined();
+
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '合并后继续编辑');
+    await flushPromises();
+
+    expect(
+      buttonByText(wrapper, 'pages.ai.knowledge.proofread.undoAutoMerge'),
+    ).toBeUndefined();
   });
 
   it('标记本页已确认：调接口、回写版本并同步已阅集合', async () => {

@@ -163,6 +163,188 @@ function insertIndex(items: ProofreadDraftLine[], box: null | ProofreadBox) {
   return index < 0 ? items.length : index;
 }
 
+/** 句末标点收尾（含紧跟的右引号/右括号）；以此结尾的行视为段落结束 */
+const SentenceEndPattern =
+  /(?:[\u3002\uff01\uff1f\uff1b\uff1a!?;:\u2026]|\.)[\u201d\u2019\u300d\u300f\u300b\uff09\u3011\])"']*$/;
+
+/** 列表/编号/章节起始标记：以其开头的行视为新条目而非折行续文 */
+const ListStartPattern =
+  /^(?:\d+(?:[.\uff0e\u3001)\uff09]|[\uff0e]\d)|[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e]+[\u3001.\uff0e)\uff09]|[\uff08(]\d+[)\uff09]|[a-zA-Z][.)]|[\u2022\u00b7\u25aa\u25a0\u25c6\u25cf\u25cb*\-]|\u7b2c[\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341\u767e\d]+[\u7ae0\u8282\u6761\u6b3e\u7bc7])/;
+
+/** 合并可行性所需的页内几何基线：正文行高与行间距中位数 */
+interface MergeGeometryStats {
+  medianGap: null | number;
+  medianHeight: number;
+}
+
+function median(values: number[]): null | number {
+  if (values.length === 0) {
+    return null;
+  }
+  const sorted = [...values].sort((first, second) => first - second);
+  const middle = Math.floor(sorted.length / 2);
+  const left = sorted[middle - 1];
+  const right = sorted[middle];
+  if (sorted.length % 2 === 0 && left !== undefined && right !== undefined) {
+    return (left + right) / 2;
+  }
+  return sorted[middle] ?? null;
+}
+
+function isMergeableLine(item: ProofreadDraftLine) {
+  return item.itemType === 'line' && item.origin !== 'manual';
+}
+
+function geometryStats(items: ProofreadDraftLine[]): MergeGeometryStats {
+  const heights: number[] = [];
+  const gaps: number[] = [];
+  for (let index = 0; index < items.length - 1; index += 1) {
+    const head = items[index];
+    const tail = items[index + 1];
+    if (!head?.box || !tail?.box) {
+      continue;
+    }
+    if (
+      !isMergeableLine(head) ||
+      !isMergeableLine(tail) ||
+      !head.originGroupKey ||
+      head.originGroupKey !== tail.originGroupKey
+    ) {
+      continue;
+    }
+    const height = head.box.bottom - head.box.top;
+    const gap = tail.box.top - head.box.bottom;
+    if (height > 0) {
+      heights.push(height);
+    }
+    if (gap >= -2) {
+      gaps.push(gap);
+    }
+  }
+  return { medianGap: median(gaps), medianHeight: median(heights) ?? 0 };
+}
+
+function horizontalOverlapRatio(head: ProofreadBox, tail: ProofreadBox) {
+  const minWidth = Math.min(head.right - head.left, tail.right - tail.left);
+  if (!(minWidth > 0)) {
+    return 1;
+  }
+  const overlap =
+    Math.min(head.right, tail.right) - Math.max(head.left, tail.left);
+  return overlap / minWidth;
+}
+
+function isHeadingLike(text: string) {
+  return Array.from(text).length <= 16 && !/[\uff0c,\u3001\uff1b;]/.test(text);
+}
+
+/** 自动合并判定：同组、非补录、非标题、上一行未收句、下一行非新条目且几何连续 */
+function canAutoMerge(
+  head: ProofreadDraftLine,
+  tail: ProofreadDraftLine,
+  next: ProofreadDraftLine | undefined,
+  stats: MergeGeometryStats,
+) {
+  if (!isMergeableLine(head) || !isMergeableLine(tail)) {
+    return false;
+  }
+  if (!head.originGroupKey || head.originGroupKey !== tail.originGroupKey) {
+    return false;
+  }
+  const headText = head.text.trim();
+  const tailText = tail.text.trim();
+  if (!headText || !tailText) {
+    return false;
+  }
+  if (SentenceEndPattern.test(headText) || ListStartPattern.test(tailText)) {
+    return false;
+  }
+  if (isHeadingLike(headText)) {
+    return false;
+  }
+  if (!head.box || !tail.box) {
+    return true;
+  }
+  if (tail.box.top <= head.box.top) {
+    return false;
+  }
+  if (horizontalOverlapRatio(head.box, tail.box) < 0.2) {
+    return false;
+  }
+  const height = stats.medianHeight || head.box.bottom - head.box.top;
+  if (stats.medianGap !== null) {
+    const gap = tail.box.top - head.box.bottom;
+    if (gap > stats.medianGap + Math.max(6, height * 0.6)) {
+      return false;
+    }
+  }
+  // 首行缩进：下一行相对本行明显右缩且后续行回退到左边界，说明本行是新段落首行
+  const indentThreshold = Math.max(10, height * 0.8);
+  if (
+    tail.box.left - head.box.left >= indentThreshold &&
+    next?.box &&
+    next.box.left < tail.box.left - 4
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** 相邻两行合并为一行：文本拼接、框取并集、置信度按字符数加权 */
+function mergeLines(
+  head: ProofreadDraftLine,
+  tail: ProofreadDraftLine,
+): ProofreadDraftLine {
+  return {
+    ...head,
+    box: unionBox(head.box, tail.box),
+    modified: true,
+    needsReview: head.needsReview || tail.needsReview,
+    originLineIds: [...new Set([...head.originLineIds, ...tail.originLineIds])],
+    score: mergeScore(
+      head.score,
+      tail.score,
+      head.text.length,
+      tail.text.length,
+    ),
+    text: joinLineText(head.text, tail.text),
+  };
+}
+
+export interface ProofreadAutoMergeResult {
+  /** 实际发生的合并次数（每合并一条相邻行计 1） */
+  mergedCount: number;
+  state: ProofreadEditorState;
+}
+
+/** 一键智能合并当前页：保守启发式识别同组折行，无合并时原样返回 state */
+export function autoMergeParagraphs(
+  state: ProofreadEditorState,
+): ProofreadAutoMergeResult {
+  const stats = geometryStats(state.items);
+  const items: ProofreadDraftLine[] = [];
+  let mergedCount = 0;
+  for (let index = 0; index < state.items.length; index += 1) {
+    const current = state.items[index];
+    if (!current) {
+      continue;
+    }
+    const lastIndex = items.length - 1;
+    const last = lastIndex >= 0 ? items[lastIndex] : undefined;
+    const next = state.items[index + 1];
+    if (last && canAutoMerge(last, current, next, stats)) {
+      items[lastIndex] = mergeLines(last, current);
+      mergedCount += 1;
+      continue;
+    }
+    items.push(current);
+  }
+  if (mergedCount === 0) {
+    return { mergedCount: 0, state };
+  }
+  return { mergedCount, state: { ...state, items } };
+}
+
 function withInserted(
   items: ProofreadDraftLine[],
   line: ProofreadDraftLine,
@@ -286,22 +468,7 @@ export function reduceProofreadEditor(
       ) {
         return state;
       }
-      const merged: ProofreadDraftLine = {
-        ...head,
-        box: unionBox(head.box, tail.box),
-        modified: true,
-        needsReview: head.needsReview || tail.needsReview,
-        originLineIds: [
-          ...new Set([...head.originLineIds, ...tail.originLineIds]),
-        ],
-        score: mergeScore(
-          head.score,
-          tail.score,
-          head.text.length,
-          tail.text.length,
-        ),
-        text: joinLineText(head.text, tail.text),
-      };
+      const merged = mergeLines(head, tail);
       const items = [
         ...state.items.slice(0, index),
         merged,

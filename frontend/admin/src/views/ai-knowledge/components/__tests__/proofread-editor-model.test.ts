@@ -3,6 +3,7 @@ import type { AiKnowledgeProofreadItem } from '@/api/ai/knowledge/model';
 import { describe, expect, it } from 'vitest';
 
 import {
+  autoMergeParagraphs,
   createPageState,
   orderChanged,
   reduceProofreadEditor,
@@ -247,5 +248,115 @@ describe('proofread-editor-model', () => {
       type: 'reset',
     });
     expect(reset).toEqual(makeBaseState());
+  });
+});
+
+const atTop = (top: number) => ({ bottom: top + 20, top });
+
+function wrappedLine(id: string, text: string, top: number) {
+  return line(id, text, atTop(top));
+}
+
+describe('autoMergeParagraphs', () => {
+  it('同组连续折行合并为整段并累计合并次数', () => {
+    const state = createPageState([
+      wrappedLine(
+        'g0l0',
+        '由于不能胜任本岗位工作或其他原因，部门填写《在职人员脱岗',
+        90,
+      ),
+      wrappedLine(
+        'g0l1',
+        '培训单》将不合格员工退回到人力资源部进行脱岗培训，培训期',
+        112,
+      ),
+      wrappedLine('g0l2', '间按照本地最低工资标准发放。', 134),
+    ]);
+    const result = autoMergeParagraphs(state);
+    expect(result.mergedCount).toBe(2);
+    expect(result.state.items).toHaveLength(1);
+    expect(result.state.items[0]?.text).toBe(
+      '由于不能胜任本岗位工作或其他原因，部门填写《在职人员脱岗培训单》将不合格员工退回到人力资源部进行脱岗培训，培训期间按照本地最低工资标准发放。',
+    );
+    expect(result.state.items[0]?.originLineIds).toEqual([
+      'g0l0',
+      'g0l1',
+      'g0l2',
+    ]);
+    expect(result.state.items[0]?.modified).toBe(true);
+  });
+
+  it('上一行已收句或下一行以编号开头时不合并', () => {
+    const sentenceEnd = createPageState([
+      wrappedLine('a', '这是一段已经结束的完整句子。', 90),
+      wrappedLine('b', '这是紧随其后的另一段正文内容', 112),
+    ]);
+    const ended = autoMergeParagraphs(sentenceEnd);
+    expect(ended.mergedCount).toBe(0);
+    expect(ended.state).toBe(sentenceEnd);
+
+    const listStart = createPageState([
+      wrappedLine('a', '这是一段尚未结束的正文第一行内容', 90),
+      wrappedLine('b', '1、这是新开始的列表条目内容', 112),
+    ]);
+    expect(autoMergeParagraphs(listStart).mergedCount).toBe(0);
+  });
+
+  it('短标题行不会与正文合并', () => {
+    const state = createPageState([
+      wrappedLine('a', '第三节薪酬与福利', 90),
+      wrappedLine('b', '员工工资均以税前值计算并发放', 112),
+    ]);
+    expect(autoMergeParagraphs(state).mergedCount).toBe(0);
+  });
+
+  it('跨组、补录行与锁定块不参与自动合并', () => {
+    const crossGroup = createPageState([
+      wrappedLine('a', '这是一段尚未结束的正文第一行内容', 90),
+      line('b', '这是另一组尚未结束的正文第二行内容', {
+        ...atTop(112),
+        originGroupKey: 'g1',
+      }),
+    ]);
+    expect(autoMergeParagraphs(crossGroup).mergedCount).toBe(0);
+
+    const manual = createPageState([
+      wrappedLine('a', '这是一段尚未结束的正文第一行内容', 90),
+      line('b', '这是人工补录尚未结束的正文第二行', {
+        ...atTop(112),
+        origin: 'manual',
+      }),
+    ]);
+    expect(autoMergeParagraphs(manual).mergedCount).toBe(0);
+
+    const locked = createPageState([
+      wrappedLine('a', '这是一段尚未结束的正文第一行内容', 90),
+      line('', '', {
+        convertibleTable: false,
+        itemType: 'lockedSection',
+        originLineIds: [],
+      }),
+    ]);
+    expect(autoMergeParagraphs(locked).mergedCount).toBe(0);
+  });
+
+  it('行间距明显大于正文行距时不合并', () => {
+    const state = createPageState([
+      wrappedLine('a', '第一段结尾带句号的正文内容。', 90),
+      wrappedLine('b', '第二段结尾带句号的正文内容。', 112),
+      wrappedLine('c', '第三段结尾带句号的正文内容。', 134),
+      wrappedLine('d', '这是一段尚未结束的正文第一行内容', 156),
+      wrappedLine('e', '隔开较大行距后另起的正文第二行', 210),
+    ]);
+    expect(autoMergeParagraphs(state).mergedCount).toBe(0);
+  });
+
+  it('无可合并行时不产生新状态', () => {
+    const state = createPageState([
+      wrappedLine('a', '这是一段尚未结束的正文第一行内容', 90),
+      wrappedLine('b', '1、这是新开始的列表条目内容', 112),
+    ]);
+    const result = autoMergeParagraphs(state);
+    expect(result.state).toBe(state);
   });
 });
