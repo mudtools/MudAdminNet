@@ -18,6 +18,7 @@ const ctx = useDocumentsPanelContext();
 </script>
 
 <template>
+    <div>
   <Tooltip v-if="ctx.canUpload" :title="ctx.uploadDisabledReason">
     <span>
       <Button
@@ -71,4 +72,5 @@ const ctx = useDocumentsPanelContext();
   >
     {{ $t('pages.ai.knowledge.batchRemove') }}
   </Button>
+  </div>
 </template>
