@@ -7,6 +7,7 @@ import KnowledgeOcrProofreadDrawer from '../knowledge-ocr-proofread-drawer.vue';
 
 const api = vi.hoisted(() => ({
   aiKnowledgeProofreadDiscardDraft: vi.fn(),
+  aiKnowledgeProofreadMarkReviewed: vi.fn(),
   aiKnowledgeProofreadPublish: vi.fn(),
   aiKnowledgeProofreadRestoreMachine: vi.fn(),
   aiKnowledgeProofreadSavePage: vi.fn(),
@@ -136,6 +137,57 @@ vi.mock('../proofread-line-list.vue', async () => {
   };
 });
 
+vi.mock('../proofread-pager.vue', async () => {
+  const { h } = await import('vue');
+  return {
+    default: {
+      name: 'ProofreadPager',
+      props: [
+        'page',
+        'pageCount',
+        'lowConfidencePages',
+        'modifiedPages',
+        'reviewedPages',
+        'disabled',
+      ],
+      emits: ['change', 'toggleReviewed'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h('div', { class: 'pager' }, [
+            h(
+              'button',
+              {
+                class: 'pager-prev',
+                onClick: () => emit('change', props.page - 1),
+              },
+              ['pages.ai.knowledge.proofread.prevPage'],
+            ),
+            h(
+              'button',
+              {
+                class: 'pager-next',
+                onClick: () => emit('change', props.page + 1),
+              },
+              ['pages.ai.knowledge.proofread.nextPage'],
+            ),
+            h(
+              'button',
+              {
+                class: 'pager-review',
+                onClick: () =>
+                  emit(
+                    'toggleReviewed',
+                    !(props.reviewedPages ?? []).includes(props.page),
+                  ),
+              },
+              ['pages.ai.knowledge.proofread.markReviewed'],
+            ),
+          ]);
+      },
+    },
+  };
+});
+
 vi.mock('../proofread-page-canvas.vue', async () => {
   const { h } = await import('vue');
   return {
@@ -187,11 +239,15 @@ function workspace(overrides: Record<string, unknown> = {}) {
     currentPage: 1,
     hasActiveProofread: false,
     items: [draftItem(1, '第一行'), draftItem(2, '第二行')],
+    lowConfidencePages: [],
+    lowConfidenceThreshold: 0.6,
+    modifiedPages: [],
     pageCount: 3,
     pageHeight: 842,
     pageWidth: 595,
     proofreadStatus: 'draft',
     proofreadSyncStatus: 'idle',
+    reviewedPages: [],
     version: 5,
     ...overrides,
   };
@@ -229,6 +285,7 @@ beforeEach(() => {
     proofreadSyncStatus: 'idle',
   });
   api.aiKnowledgeProofreadSavePage.mockResolvedValue({ version: 6 });
+  api.aiKnowledgeProofreadMarkReviewed.mockResolvedValue({ version: 7 });
   api.aiKnowledgeProofreadPublish.mockResolvedValue({
     proofreadSyncStatus: 'syncing',
     taskId: 9,
@@ -442,5 +499,59 @@ describe('OCR 人工校对抽屉', () => {
         'disabled',
       ),
     ).toBeDefined();
+  });
+
+  it('有未保存改动时关闭抽屉先确认，确认后落盘并关闭', async () => {
+    let onOk: (() => Promise<void>) | undefined;
+    modalConfirmMock.mockImplementation(
+      (options: { onOk: () => Promise<void> }) => {
+        onOk = options.onOk;
+      },
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '改动');
+    wrapper.findComponent({ name: 'Drawer' }).vm.$emit('close');
+
+    expect(modalConfirmMock).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('update:open')).toBeUndefined();
+    expect(api.aiKnowledgeProofreadSavePage).not.toHaveBeenCalled();
+
+    await onOk?.();
+    await flushPromises();
+    expect(api.aiKnowledgeProofreadSavePage).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('update:open')).toEqual([[false]]);
+  });
+
+  it('无脏页时关闭抽屉直接发出关闭事件', async () => {
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    wrapper.findComponent({ name: 'Drawer' }).vm.$emit('close');
+
+    expect(modalConfirmMock).not.toHaveBeenCalled();
+    expect(wrapper.emitted('update:open')).toEqual([[false]]);
+  });
+
+  it('标记本页已确认：调接口、回写版本并同步已阅集合', async () => {
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    const pager = wrapper.findComponent({ name: 'ProofreadPager' });
+    pager.vm.$emit('toggleReviewed', true);
+    await flushPromises();
+
+    expect(api.aiKnowledgeProofreadMarkReviewed).toHaveBeenCalledWith(
+      knowledgeId,
+      documentId,
+      1,
+      true,
+      5,
+    );
+    expect(pager.props('reviewedPages')).toEqual([1]);
+    expect(wrapper.text()).toContain('7');
   });
 });

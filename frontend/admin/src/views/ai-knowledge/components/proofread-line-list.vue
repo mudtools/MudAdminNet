@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ProofreadDraftLine } from './proofread-editor-model';
 
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Input, Modal, Tag } from 'antdv-next';
@@ -32,10 +32,31 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
+const rootRef = ref<HTMLElement | null>(null);
 const pasteOpen = ref(false);
 const pasteText = ref('');
-const editableCount = computed(
-  () => props.items.filter((item) => item.itemType === 'line').length,
+const editableKeys = computed(() =>
+  props.items
+    .filter((item) => item.itemType === 'line')
+    .map((item) => item.clientKey),
+);
+const editableCount = computed(() => editableKeys.value.length);
+
+/** 可编辑行序号（锁定块不参与「合并 / 上移 / 下移」） */
+function editableIndexOf(key: string) {
+  return editableKeys.value.indexOf(key);
+}
+
+watch(
+  () => props.selectedKey,
+  (key) => {
+    if (!key) {
+      return;
+    }
+    rootRef.value
+      ?.querySelector(`[data-client-key="${CSS.escape(key)}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  },
 );
 
 function isLow(item: ProofreadDraftLine) {
@@ -59,7 +80,7 @@ function confirmPaste() {
 </script>
 
 <template>
-  <div class="proofread-line-list">
+  <div ref="rootRef" class="proofread-line-list">
     <div
       class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-slate-500"
     >
@@ -78,7 +99,7 @@ function confirmPaste() {
     </div>
 
     <div
-      v-for="(item, index) in items"
+      v-for="item in items"
       :key="item.clientKey"
       :data-client-key="item.clientKey"
       class="proofread-line-card"
@@ -89,7 +110,7 @@ function confirmPaste() {
       @click="emit('select', item.clientKey)"
     >
       <div class="flex items-center gap-2 text-xs text-slate-500">
-        <span>#{{ index + 1 }}</span>
+        <span>#{{ editableIndexOf(item.clientKey) + 1 }}</span>
         <Tag v-if="isLow(item)" color="red">
           {{
             t('pages.ai.knowledge.proofread.lowConfidence', {
@@ -149,7 +170,7 @@ function confirmPaste() {
           <Button
             size="small"
             type="link"
-            :disabled="index + 1 >= editableCount"
+            :disabled="editableIndexOf(item.clientKey) + 1 >= editableCount"
             @click.stop="emit('mergeNext', item.clientKey)"
           >
             {{ t('pages.ai.knowledge.proofread.mergeNext') }}
@@ -157,7 +178,7 @@ function confirmPaste() {
           <Button
             size="small"
             type="link"
-            :disabled="index === 0"
+            :disabled="editableIndexOf(item.clientKey) <= 0"
             @click.stop="emit('move', -1, item.clientKey)"
           >
             {{ t('pages.ai.knowledge.proofread.moveUp') }}
@@ -165,7 +186,7 @@ function confirmPaste() {
           <Button
             size="small"
             type="link"
-            :disabled="index + 1 >= editableCount"
+            :disabled="editableIndexOf(item.clientKey) + 1 >= editableCount"
             @click.stop="emit('move', 1, item.clientKey)"
           >
             {{ t('pages.ai.knowledge.proofread.moveDown') }}
@@ -205,6 +226,9 @@ function confirmPaste() {
       :title="t('pages.ai.knowledge.proofread.pastePage')"
       @ok="confirmPaste"
     >
+      <p class="text-xs text-slate-500">
+        {{ t('pages.ai.knowledge.proofread.pasteHint') }}
+      </p>
       <Input.TextArea
         v-model:value="pasteText"
         :placeholder="t('pages.ai.knowledge.proofread.pastePlaceholder')"
