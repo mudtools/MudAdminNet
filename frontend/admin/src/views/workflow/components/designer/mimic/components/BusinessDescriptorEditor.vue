@@ -375,7 +375,8 @@ function hasUserContent(): boolean {
   return fields.value.length > 0;
 }
 
-defineExpose({ hasUserContent, submit, validate: validateInput });
+// flush 与 submit 同义：保存前把编辑态校验并写入文档，返回校验错误。
+defineExpose({ flush: submit, hasUserContent, submit, validate: validateInput });
 </script>
 
 <template>

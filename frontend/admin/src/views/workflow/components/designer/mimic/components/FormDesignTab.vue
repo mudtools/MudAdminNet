@@ -18,6 +18,7 @@ import {
 import { Alert, Button, Input, Spin, Tag, TreeSelect } from 'antdv-next';
 
 import { flowFormDocumentErrors } from '../composables/flow-form-document-errors';
+import { useBusinessDescriptorFlush } from '../composables/use-business-descriptor-flush';
 import { useFlowEditor } from '../composables/use-flow-editor';
 import BusinessDescriptorEditor from './BusinessDescriptorEditor.vue';
 
@@ -267,7 +268,9 @@ function openFormDesign(formId?: string) {
   });
 }
 
-defineExpose({ validate });
+const { flush } = useBusinessDescriptorFlush(descriptorEditor);
+
+defineExpose({ flush, validate });
 
 onMounted(async () => {
   try {

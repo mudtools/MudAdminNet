@@ -61,7 +61,7 @@
   "exempt": {
     "admin/src/views/ai/agent/agent-version-modal.vue": 490,
     "admin/src/views/ai/agent/index.vue": 405,
-    "admin/src/views/workflow/components/designer/mimic/components/BusinessDescriptorEditor.vue": 646,
+    "admin/src/views/workflow/components/designer/mimic/components/BusinessDescriptorEditor.vue": 647,
     "admin/src/views/workflow/components/designer/mimic/components/SimulateDrawer.vue": 376,
     "admin/src/views/workflow/components/designer/mimic/panels/ConditionEditor.vue": 684,
     "admin/src/views/workflow/components/designer/mimic/panels/NodeKindPanel.vue": 774,
