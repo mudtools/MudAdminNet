@@ -318,7 +318,6 @@ describe('compile-panel 未开启状态联动', () => {
       .find((button) => button.text().includes('去开启'));
     expect(strip).toBeDefined();
     expect(strip?.text()).toContain('pages.ai.knowledge.compileSourceLibrary');
-    expect(wrapper.findAll('.alert').length).toBeGreaterThan(0);
 
     await strip?.trigger('click');
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();

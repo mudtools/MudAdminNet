@@ -172,6 +172,29 @@ function saveButton(wrapper: ReturnType<typeof mount>) {
     .find((button) => button.text().trim() === '保存设置');
 }
 
+function adjustButton(wrapper: ReturnType<typeof mount>) {
+  return wrapper
+    .findAll('button.btn')
+    .find((button) => button.text().trim() === '调整设置');
+}
+
+/** 设置区默认折叠，断言开关前先展开 */
+async function openSettings(wrapper: ReturnType<typeof mount>) {
+  await adjustButton(wrapper)?.trigger('click');
+  await flushPromises();
+}
+
+function countsToggle(wrapper: ReturnType<typeof mount>) {
+  return wrapper
+    .findAll('button.btn')
+    .find((button) => button.text().trim() === '查看计数');
+}
+
+async function toggleCounts(wrapper: ReturnType<typeof mount>) {
+  await countsToggle(wrapper)?.trigger('click');
+  await flushPromises();
+}
+
 beforeEach(() => {
   state.allowed = new Set(['ai:knowledge:edit']);
   api.aiKnowledgeCompileSettings.mockReset();
@@ -180,9 +203,14 @@ beforeEach(() => {
 });
 
 describe('compile-graph-panel 三态编译开关', () => {
-  it('未开启时收敛展示：子项禁用、提示不执行、摘要标注历史产物', async () => {
+  it('折叠态只占一行摘要，展开后收敛规则不变且计数标注历史产物', async () => {
     const wrapper = await mountPanel();
 
+    // 默认折叠：三态控件不占首屏，摘要行给出主开关有效值与来源
+    expect(wrapper.findAll('.segmented')).toHaveLength(0);
+    expect(wrapper.text()).toContain('文档编译 未开启');
+
+    await openSettings(wrapper);
     expect(segmentedAt(wrapper, 0).attributes('data-disabled')).toBe('false');
     expect(segmentedAt(wrapper, 1).attributes('data-disabled')).toBe('true');
     expect(segmentedAt(wrapper, 2).attributes('data-disabled')).toBe('true');
@@ -192,6 +220,10 @@ describe('compile-graph-panel 三态编译开关', () => {
       segmentedAt(wrapper, 0).element.parentElement?.textContent,
     ).toContain('pages.ai.knowledge.compileSourceGlobal');
     expect(wrapper.text()).toContain('总开关当前关闭');
+
+    // 计数默认收起，展开后明确标注历史产物口径
+    expect(wrapper.text()).not.toContain('总开关关闭：以上为历史产物计数');
+    await toggleCounts(wrapper);
     expect(wrapper.text()).toContain('总开关关闭：以上为历史产物计数');
   });
 
@@ -199,14 +231,16 @@ describe('compile-graph-panel 三态编译开关', () => {
     const wrapper = await mountPanel(
       settings({ compileEnabled: false, compileOverridden: true }),
     );
+    await openSettings(wrapper);
 
     expect(
       segmentedAt(wrapper, 0).element.parentElement?.textContent,
     ).toContain('pages.ai.knowledge.compileSourceLibrary');
   });
 
-  it('主开关切到开启后子项可用，保存提交显式值', async () => {
+  it('主开关切到开启后子项可用，保存提交显式值并自动收起', async () => {
     const wrapper = await mountPanel();
+    await openSettings(wrapper);
 
     await choose(segmentedAt(wrapper, 0), 'on');
     await flushPromises();
@@ -226,6 +260,9 @@ describe('compile-graph-panel 三态编译开关', () => {
       ontologyEnabled: null,
       version: 3,
     });
+    // 保存成功后回到一行摘要，摘要随新有效值更新
+    expect(wrapper.findAll('.segmented')).toHaveLength(0);
+    expect(wrapper.text()).toContain('文档编译 已开启');
   });
 
   it('选择跟随全局即清除库级覆盖（提交 null）', async () => {
@@ -241,6 +278,7 @@ describe('compile-graph-panel 三态编译开关', () => {
         ontologyOverridden: true,
       }),
     );
+    await openSettings(wrapper);
 
     // 初始草稿应还原为库级显式值
     expect(segmentedAt(wrapper, 0).attributes('data-value')).toBe('off');
@@ -268,11 +306,12 @@ describe('compile-graph-panel 三态编译开关', () => {
     });
   });
 
-  it('无编辑权限时不允许切换与保存', async () => {
+  it('无编辑权限时不允许展开设置区', async () => {
     state.allowed = new Set();
     const wrapper = await mountPanel();
 
-    expect(segmentedAt(wrapper, 0).attributes('data-disabled')).toBe('true');
-    expect(saveButton(wrapper)?.attributes('disabled')).toBeDefined();
+    expect(adjustButton(wrapper)?.attributes('disabled')).toBeDefined();
+    expect(wrapper.findAll('.segmented')).toHaveLength(0);
+    expect(saveButton(wrapper)).toBeUndefined();
   });
 });
