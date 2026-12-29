@@ -227,8 +227,9 @@ public sealed class AiEvalController(
         }
 
         var set = await sets.GetAsync(run.EvalSetId, ct).ConfigureAwait(false);
-        if (set is not null && !CanAccess(set))
+        if (set is null || !CanAccess(set))
         {
+            // 评测集缺失（悬垂运行）时同样拒绝：不得因短路跳过归属校验而泄露报告
             return R.Fail<AiEvalRunView>("无权查看该评测运行");
         }
 

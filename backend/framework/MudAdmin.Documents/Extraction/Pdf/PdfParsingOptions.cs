@@ -1,7 +1,7 @@
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Rendering.Skia;
 
-namespace MudAdmin.Documents.Extraction;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// PDF 解析选项单一来源（文本遍与渲染遍共用）：<see cref="Options"/> 复用 <see cref="SkiaRenderingParsingOptions.Instance"/>，

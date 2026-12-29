@@ -12,9 +12,8 @@ using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 
-using MudAdmin.UnitTests.Documents.Extraction;
 using MudAdmin.UnitTests.Testing.TestDoubles;
-namespace MudAdmin.UnitTests.Documents.Pdf;
+namespace MudAdmin.UnitTests.Documents.Extraction;
 
 /// <summary>
 /// 版面阅读顺序、类别映射与表格结构（docs/需求说明-06-AI知识库.md）：

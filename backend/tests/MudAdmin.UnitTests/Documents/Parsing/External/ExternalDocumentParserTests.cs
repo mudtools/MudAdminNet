@@ -9,7 +9,7 @@ using MudAdmin.Documents.Parsing.External;
 using MudAdmin.Infrastructure.Abstractions.Http;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.UnitTests.Documents.External;
+namespace MudAdmin.UnitTests.Documents.Parsing.External;
 
 /// <summary>
 /// 外部文档解析器（MinerU/Docling）契约测试：响应映射、失败回落口径、出站策略、超时/取消与成本归因事件。

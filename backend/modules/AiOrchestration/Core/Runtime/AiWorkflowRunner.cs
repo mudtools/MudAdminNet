@@ -58,7 +58,6 @@ public sealed class AiWorkflowRunner : IAiBranchRunner
             new LoopMacroExecutor(_options),
             new ParallelMacroExecutor(_options),
         }.ToDictionary(static executor => executor.NodeType, StringComparer.Ordinal);
-        _logger = logger;
     }
 
     /// <summary>

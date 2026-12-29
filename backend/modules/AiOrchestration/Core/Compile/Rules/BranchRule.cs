@@ -32,12 +32,6 @@ internal sealed class BranchRule : IAiCompileRule
             var branchEdges = group.Where(static edge => edge.Kind == AiEdgeKinds.Branch).ToArray();
             if (AiGateConditions.IsGate(node.Type))
             {
-                if (!group.Any())
-                {
-                    context.Issues.Add(context.Issue(node.NodeId, "edges", AiWorkflowCompileCodes.BranchGateInvalid,
-                        "分支门必须至少有一条出边"));
-                }
-
                 if (group.Any(static edge => edge.Kind != AiEdgeKinds.Branch))
                 {
                     context.Issues.Add(context.Issue(node.NodeId, "edges", AiWorkflowCompileCodes.BranchGateInvalid,

@@ -3,11 +3,10 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Documents.Extraction.Pdf;
 
 using UglyToad.PdfPig;
 
-namespace MudAdmin.Documents.Extraction.Formats;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// PDF 页级并发流水线：打开文档 → 页范围 → Channel 生产渲染页 → N worker 处理 → 主线程补齐未渲染页。

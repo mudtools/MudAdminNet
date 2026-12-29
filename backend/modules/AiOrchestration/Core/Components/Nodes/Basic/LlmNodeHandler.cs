@@ -41,7 +41,7 @@ public sealed class LlmNodeHandler : IAiNodeHandler
                 : null),
         };
 
-                var parameters = AiNodeModelParameters.Read(node);
+        var parameters = AiNodeModelParameters.Read(node);
         var maxOutputTokens = node.IntParam("maxOutputTokens") ?? 0;
         var structured = AiNodeParams.ObjectJsonParam(node, "structuredOutput");
 

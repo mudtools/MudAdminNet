@@ -33,17 +33,13 @@ public sealed partial class AiWorkflowCompiler
         var begin = nodes.FirstOrDefault(static node => node.Type == AiNodeTypes.Begin)
             ?? throw new InvalidOperationException("编排图缺少 Begin 节点");
 
-        var terminals = nodes
-            .Where(node => !normalized.Edges.Any(edge => edge.From == node.NodeId))
-            .ToList();
-
         var edges = new List<AiCompiledEdge>(normalized.Edges.Count);
         foreach (var edge in normalized.Edges)
         {
             edges.Add(new AiCompiledEdge(edge.From, edge.To, edge.Kind, edge.Condition, edge.DataFrom));
         }
 
-        return new AiCompiledWorkflow(normalized, nodes, edges, begin, terminals,
+        return new AiCompiledWorkflow(normalized, nodes, edges, begin,
             AiWorkflowDslCodec.SemanticHash(normalized));
     }
 }

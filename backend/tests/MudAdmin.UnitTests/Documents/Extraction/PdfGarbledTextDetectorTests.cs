@@ -1,4 +1,4 @@
-using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Pdf;
 
 namespace MudAdmin.UnitTests.Documents.Extraction;
 

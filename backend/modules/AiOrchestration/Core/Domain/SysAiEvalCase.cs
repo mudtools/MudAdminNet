@@ -12,9 +12,6 @@ public class SysAiEvalCase : AuditableEntity, IAggregateRoot
     /// <summary>标题列最大长度</summary>
     public const int TitleMaxLength = 200;
 
-    /// <summary>JSON 明细长度上限（超出截断；正常轨迹远小于该值）</summary>
-    public const int JsonMaxLength = 8_000;
-
     /// <summary>默认达标阈值：分数 ≥ 0.6 视为通过</summary>
     public const double DefaultThreshold = 0.6;
 

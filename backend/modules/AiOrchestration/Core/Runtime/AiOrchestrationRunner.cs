@@ -201,7 +201,7 @@ internal sealed partial class AiOrchestrationRunner(
         }
 
         return new AiOrchestrationPendingSnapshot(run.Id, run.RunKey, suspend.NodeId, suspend.NodeType,
-            suspend.ActionKind, suspend.FormSchemaJson, MapPendingAction(suspend), suspend.RequiredFields);
+            suspend.ActionKind, suspend.FormSchemaJson, suspend.ToStreamPendingAction(), suspend.RequiredFields);
     }
 
     /// <inheritdoc />
@@ -344,11 +344,6 @@ internal sealed partial class AiOrchestrationRunner(
 
         return canvas;
     }
-
-    private static AiPendingAction MapPendingAction(AiNodeSuspend suspend)
-        => new(suspend.RunId, suspend.NodeType, suspend.ActionKind, suspend.Summary, suspend.ActionKind,
-            RunId: suspend.RunId, NodeId: suspend.NodeId, FormSchemaJson: suspend.FormSchemaJson,
-            RequiredFields: suspend.RequiredFields);
 
     /// <summary>前置产物：AI 层装配结果 + 编译图 + 已开跑的运行行。</summary>
     private sealed record PreparedExecution(AiOrchestrationPreparedRun Prepared, AiCompiledWorkflow Compiled,

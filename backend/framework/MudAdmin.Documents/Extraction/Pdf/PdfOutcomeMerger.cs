@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Logging;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Documents.Extraction.Pdf;
 
-namespace MudAdmin.Documents.Extraction.Formats;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// PDF 抽取结果归并器：按页号有序归并 → 字符截断判定 → 可读页统计 → 跨页合并 → 诊断与结果构建。

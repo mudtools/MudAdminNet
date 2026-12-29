@@ -51,7 +51,7 @@ internal sealed class AiEvalBatchRunner(
         var run = await _runs.CreateAsync(new SysAiEvalRun
         {
             EvalSetId = evalSetId,
-            StrategyLabel = string.Join(" / ", strategies.Select(static strategy => strategy.Label)),
+            StrategyLabel = BuildStrategyLabel(string.Join(" / ", strategies.Select(static strategy => strategy.Label))),
             StrategyJson = JsonSerializer.Serialize(strategies, JsonDefaults.Storage),
             Status = AiEvalRunStatuses.Pending,
             TotalCases = evalCases.Count * strategies.Count,
@@ -114,7 +114,7 @@ internal sealed class AiEvalBatchRunner(
         var run = await _runs.CreateAsync(new SysAiEvalRun
         {
             EvalSetId = evalSetId,
-            StrategyLabel = $"{baseline.Label} / {graph.Label}",
+            StrategyLabel = BuildStrategyLabel($"{baseline.Label} / {graph.Label}"),
             StrategyJson = JsonSerializer.Serialize(new[] { baseline, graph }, JsonDefaults.Storage),
             Status = AiEvalRunStatuses.Pending,
             TotalCases = evalCases.Count * 2,
@@ -157,6 +157,9 @@ internal sealed class AiEvalBatchRunner(
         throw new InvalidOperationException(
             $"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，{operation}拒绝发起");
     }
+
+    /// <summary>策略标签拼接后按列长截断，避免超长标签写入 varchar(128) 时整单失败。</summary>
+    private static string BuildStrategyLabel(string label) => AiEvalJsonCodec.Truncate(label, SysAiEvalRun.StrategyLabelMaxLength);
 
     /// <summary>加载评测集与其用例并做存在性/非空校验，两个入口共用同一组前置条件。</summary>
     private async Task<(SysAiEvalSet Set, IReadOnlyList<SysAiEvalCase> Cases)> LoadSetWithCasesAsync(

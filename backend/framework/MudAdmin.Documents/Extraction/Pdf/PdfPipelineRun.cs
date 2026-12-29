@@ -1,6 +1,4 @@
-using MudAdmin.Documents.Extraction.Pdf;
-
-namespace MudAdmin.Documents.Extraction.Formats;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// 单篇 PDF 的页级流水线产物：按页号对齐的结果数组 + 实际渲染成功的页集合。
