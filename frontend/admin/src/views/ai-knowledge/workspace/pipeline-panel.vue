@@ -10,6 +10,7 @@ import {
   aiKnowledgeBindPipeline,
   aiKnowledgePipelines,
 } from '@/api/ai/knowledge';
+import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
@@ -25,7 +26,7 @@ import {
   Tooltip,
 } from 'antdv-next';
 
-import ChunkPipelineModal from './components/chunk-pipeline-modal.vue';
+import ChunkPipelineModalComponent from './components/chunk-pipeline-modal.vue';
 import { describePipeline, shortPipelineHash } from './utils/pipeline-utils';
 
 const props = defineProps<{
@@ -47,8 +48,11 @@ const canManage = computed(
 const rows = ref<AiKnowledgeChunkPipeline[]>([]);
 const loading = ref(false);
 const error = ref('');
-const createOpen = ref(false);
 const busyId = ref<null | string>(null);
+
+const [ChunkPipelineModal, chunkPipelineModalApi] = useVbenModal({
+  connectedComponent: ChunkPipelineModalComponent,
+});
 
 const activeId = computed(() =>
   props.knowledge.activePipelineVersionId == null
@@ -272,7 +276,11 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
             :icon="h(PlusOutlined)"
             size="small"
             type="primary"
-            @click="createOpen = true"
+            @click="
+              chunkPipelineModalApi
+                .setData({ knowledgeId: knowledge.id })
+                .open()
+            "
           >
             {{ $t('pages.ai.knowledge.pipelineCreateAction') }}
           </Button>
@@ -304,11 +312,7 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
         size="small"
       />
 
-      <ChunkPipelineModal
-        v-model:open="createOpen"
-        :knowledge-id="knowledge.id"
-        @created="emit('changed')"
-      />
+      <ChunkPipelineModal @created="emit('changed')" />
     </div>
   </Spin>
 </template>
