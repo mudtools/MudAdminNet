@@ -34,16 +34,16 @@ public sealed partial class AiKnowledgeCompiler(
     public async Task<AiKnowledgeCompileEnqueueResult> RecompileAsync(long knowledgeId, long? documentId, bool force,
         CancellationToken ct = default)
     {
-        if (!ragOptions.Value.Compile.Enabled)
-        {
-            Log.Disabled(logger, knowledgeId);
-            return new AiKnowledgeCompileEnqueueResult(false, StatusDisabled, "知识编译未启用");
-        }
-
         // 与上传/重跑同口径：编译写产物属于维护动作，按 EditBit 授权。
         await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.EditBit, ct);
         var knowledge = await store.GetAsync(knowledgeId, ct)
                         ?? throw new ServiceException("知识库不存在");
+        // 总开关按库级有效值判定：库级显式关闭或未覆盖且全局关闭时拒绝入队。
+        if (!(knowledge.CompileEnabled ?? ragOptions.Value.Compile.Enabled))
+        {
+            Log.Disabled(logger, knowledgeId);
+            return new AiKnowledgeCompileEnqueueResult(false, StatusDisabled, "知识编译未启用");
+        }
 
         if (documentId is null)
         {
@@ -72,7 +72,9 @@ public sealed partial class AiKnowledgeCompiler(
     {
         // 健康视图与文档清单同属查询面：QueryBit 可见即可读。
         await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.QueryBit, ct);
-        return await compileStore.LoadHealthAsync(knowledgeId, documentId, ragOptions.Value.Compile.Enabled, ct);
+        var knowledge = await store.GetAsync(knowledgeId, ct);
+        return await compileStore.LoadHealthAsync(knowledgeId, documentId,
+            knowledge?.CompileEnabled ?? ragOptions.Value.Compile.Enabled, ct);
     }
 
     private static partial class Log

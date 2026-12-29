@@ -88,7 +88,9 @@ public sealed partial class AiKnowledgeCompileExecutor(
         }
 
         var options = ragOptions.Value;
-        if (!options.Compile.Enabled)
+        // 总开关按库级有效值判定：关闭时入队即跳过，不调用任何模型也不写产物。
+        var knowledge = await knowledgeStore.GetAsync(request.KnowledgeId, ct);
+        if (!(knowledge?.CompileEnabled ?? options.Compile.Enabled))
         {
             await compileStore.SkipAsync(request.KnowledgeId, request.DocumentId,
                 AiKnowledgeCompileErrorCodes.CompileDisabled, "知识编译未启用", ct);
@@ -106,7 +108,6 @@ public sealed partial class AiKnowledgeCompileExecutor(
         }
 
         // 图谱/本体有效开关：库级显式覆盖优先，未设置时取全局默认；两者都进 digest，设置变更必然重编。
-        var knowledge = await knowledgeStore.GetAsync(request.KnowledgeId, ct);
         var graphEnabled = knowledge?.GraphEnabled ?? options.Compile.GraphEnabled;
         var ontologyEnabled = knowledge?.OntologyEnabled ?? options.Compile.OntologyEnabled;
         var claimsEnabled = knowledge?.ClaimsEnabled ?? options.Compile.Claims.Enabled;

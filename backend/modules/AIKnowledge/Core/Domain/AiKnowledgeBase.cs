@@ -100,6 +100,9 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// <summary>库级 Claim 编译开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:Claims:Enabled</c>；变更必须整库重编。</summary>
     public bool? ClaimsEnabled { get; set; }
 
+    /// <summary>库级编译总开关；<c>null</c>=沿用全局 <c>Ai:Rag:Compile:Enabled</c>；关闭后编译请求入队即跳过且不调用模型。</summary>
+    public bool? CompileEnabled { get; set; }
+
     /// <summary>上次全量重建索引时间（UTC）；仅由全量重建命令写入，用于运维诊断，不进 digest。</summary>
     public DateTime? LastFullRebuildAt { get; set; }
 
@@ -396,6 +399,18 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
         return true;
     }
 
+    /// <summary>设置库级编译总开关（<c>null</c>=清除覆盖、沿用全局）；返回是否变化——变化即编译行为改变，调用方须整库重编。</summary>
+    public bool ChangeCompileEnabled(bool? enabled)
+    {
+        if (enabled == CompileEnabled)
+        {
+            return false;
+        }
+
+        CompileEnabled = enabled;
+        return true;
+    }
+
     /// <summary>设置库级默认解析档位；未知取值直接拒绝。返回是否变化（变化不触发整库重索引）。</summary>
     public bool ChangeDefaultOcrMode(string? mode)
     {
@@ -463,6 +478,7 @@ public sealed class AiKnowledgeBase : ConcurrencyEntity, IAggregateRoot
     /// </summary>
     public void ApplyCompileSettings(IAiKnowledgeSettings settings)
     {
+        ChangeCompileEnabled(settings.CompileEnabled);
         ChangeGraphEnabled(settings.GraphEnabled);
         ChangeOntologyEnabled(settings.OntologyEnabled);
         ChangeClaimsEnabled(settings.ClaimsEnabled);

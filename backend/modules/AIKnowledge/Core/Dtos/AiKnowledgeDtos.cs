@@ -248,6 +248,9 @@ public sealed class AiKnowledgeBo : IAiKnowledgeSettings
 
     /// <summary>库级 Claim 编译开关；留空表示沿用全局默认，开启后编译期抽取 Claim。</summary>
     public bool? ClaimsEnabled { get; set; }
+
+    /// <summary>库级编译总开关；留空表示沿用全局默认。仅编译设置入口接受，通用创建/更新传入非空按请求体语义处理。</summary>
+    public bool? CompileEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
@@ -317,6 +320,9 @@ public sealed class AiKnowledgeUpdateBo : IAiKnowledgeSettings
 
     /// <summary>通用更新不接受 Claim 编译开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
     public bool? ClaimsEnabled { get; set; }
+
+    /// <summary>通用更新不接受编译总开关：字段仅保留请求兼容，传入非空一律拒绝，请走编译设置入口。</summary>
+    public bool? CompileEnabled { get; set; }
 }
 
 /// <summary>
@@ -330,6 +336,9 @@ public sealed class AiKnowledgeCompileSettingsBo
     public bool? GraphEnabled { get; set; }
     public bool? OntologyEnabled { get; set; }
     public bool? ClaimsEnabled { get; set; }
+
+    /// <summary>库级编译总开关；<c>null</c>=清除覆盖、回落全局。仅编译设置入口接受。</summary>
+    public bool? CompileEnabled { get; set; }
 }
 
 public sealed class AiKnowledgeStatusBo
