@@ -41,6 +41,7 @@ const selected = computed(() => {
 <template>
   <ModelSelect
     :value="selected"
+    style="width: 100%"
     source="system"
     :purpose="purpose"
     :options="modelOptions"

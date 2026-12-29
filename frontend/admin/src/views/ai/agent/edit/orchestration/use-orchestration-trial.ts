@@ -1,3 +1,5 @@
+import type { AiChatStreamChunk } from '@mud/contracts/ai';
+
 import type {
   AgentPreviewPayload,
   useAgentDraftContext,
@@ -35,6 +37,45 @@ export function useOrchestrationTrial(options: {
   const trialReloadKey = ref(0);
   const trialPayload = ref<AgentPreviewPayload | null>(null);
 
+  /** 画布节点试跑状态：running（运行中）/ done（已完成）/ failed（失败） */
+  const trialNodeStates = ref<
+    Record<string, 'done' | 'failed' | 'running'>
+  >({});
+  let runActive = false;
+
+  function handleTrialStreamChunk(chunk: AiChatStreamChunk) {
+    if (!runActive && chunk.phase === 'node_started') {
+      trialNodeStates.value = {};
+      runActive = true;
+    }
+    const nodeId = chunk.nodeId;
+    if (nodeId && chunk.phase === 'node_started') {
+      trialNodeStates.value = {
+        ...trialNodeStates.value,
+        [nodeId]: 'running',
+      };
+    } else if (nodeId && chunk.phase === 'node_finished') {
+      trialNodeStates.value = { ...trialNodeStates.value, [nodeId]: 'done' };
+    } else if (nodeId && chunk.phase === 'error') {
+      trialNodeStates.value = { ...trialNodeStates.value, [nodeId]: 'failed' };
+    }
+    if (chunk.done) {
+      const settled = { ...trialNodeStates.value };
+      for (const key of Object.keys(settled)) {
+        if (settled[key] === 'running') {
+          settled[key] = 'done';
+        }
+      }
+      trialNodeStates.value = settled;
+      runActive = false;
+    }
+  }
+
+  function resetTrialNodeStates() {
+    trialNodeStates.value = {};
+    runActive = false;
+  }
+
   async function reloadTrial() {
     await editor.compile();
     if (editor.issues.value.length > 0) {
@@ -46,6 +87,7 @@ export function useOrchestrationTrial(options: {
       return;
     }
     draft.openPreview((payload) => {
+      resetTrialNodeStates();
       trialPayload.value = payload;
       trialReloadKey.value += 1;
     });
@@ -69,15 +111,18 @@ export function useOrchestrationTrial(options: {
     sideTab.value = 'props';
     trialEverOpened.value = false;
     trialPayload.value = null;
+    resetTrialNodeStates();
   }
 
   return {
     activateTrialTab,
+    handleTrialStreamChunk,
     openTrial,
     reloadTrial,
     resetTrial,
     sideTab,
     trialEverOpened,
+    trialNodeStates,
     trialPayload,
     trialReloadKey,
   };

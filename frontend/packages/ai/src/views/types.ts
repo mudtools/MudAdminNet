@@ -1,4 +1,4 @@
-import type { AiMyQuotaVo } from '@mud/contracts/ai';
+import type { AiChatStreamChunk, AiMyQuotaVo } from '@mud/contracts/ai';
 import type { AiApi } from '@mud/core/ai';
 
 import type { VNode } from 'vue';
@@ -27,6 +27,8 @@ export interface AiDialogPlatform {
   getAccessToken(): null | string;
   getClientId(): null | string;
   onUnauthorized?(): void;
+  /** 原始 message 帧透传（供编排试跑画布节点高亮消费）；不改动对话状态机 */
+  onStreamChunk?(chunk: AiChatStreamChunk): void;
   /** 平台统一确认弹窗；缺省由视图用浏览器 confirm 兜底 */
   confirm?(options: AiConfirmOptions): Promise<boolean>;
   /**

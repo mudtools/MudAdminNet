@@ -26,6 +26,8 @@ export interface AiDialogProps {
   knowledgeBaseId?: ID | null;
   /** 锁定智能体切换：预览调试等场景下禁止在面板内换智能体，避免与预览作用域错配 */
   lockAgent?: boolean;
+  /** 预览紧凑模式：精简头部/空态/输入区提示，供窄侧栏或弹窗试跑使用 */
+  previewCompact?: boolean;
   platform: AiDialogPlatform;
   /**
    * 草稿预览时的基础交互配置（开场白/背景图/快捷指令/推荐问题）：

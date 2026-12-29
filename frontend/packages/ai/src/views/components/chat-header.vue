@@ -42,6 +42,8 @@ const props = withDefaults(
     agentOptions: AiAgentOption[];
     /** 是否有模型治理权限：工具数属运维信息，仅管理端可见 */
     canManageModels?: boolean;
+    /** 预览紧凑模式：单行弹性模型下拉，隐藏装饰光斑、详情/额度/参数调试入口 */
+    compact?: boolean;
     config?: AiRuntimeInfo;
     /** 参数调试仅管理端注入，默认不出现在头部 */
     debugSampling?: boolean;
@@ -68,6 +70,7 @@ const props = withDefaults(
   {
     agentModelKey: null,
     canManageModels: false,
+    compact: false,
     debugSampling: false,
     effectiveParameters: null,
     historyEnabled: false,
@@ -151,17 +154,25 @@ const clearDisabled = computed(
 </script>
 
 <template>
-  <div class="card-box relative shrink-0 overflow-hidden px-4 py-2">
+  <div
+    class="card-box relative shrink-0 overflow-hidden px-4 py-2"
+    :class="compact ? 'px-2.5 py-1.5' : ''"
+  >
     <!-- 背景装饰：与「AI 用量」页面板同一视觉语言，静态卡片上做轻量呼吸光斑 -->
     <div
+      v-if="!compact"
       class="bg-primary/5 pointer-events-none absolute -top-14 right-1/4 size-40 animate-pulse rounded-full blur-2xl"
     ></div>
     <span
+      v-if="!compact"
       class="icon-[lucide--sparkles] text-primary/5 pointer-events-none absolute -top-3 -right-2 size-24"
     ></span>
     <!-- 单行：作用域 + 标题 + 状态标签 + 智能体/模型下拉 + 低频入口；窄屏自动换行 -->
     <div class="relative flex min-w-0 flex-wrap items-center gap-2">
-      <span class="flex min-w-0 items-center gap-2 text-base font-medium">
+      <span
+        v-if="!compact"
+        class="flex min-w-0 items-center gap-2 text-base font-medium"
+      >
         <span
           class="bg-primary/10 text-primary flex-center size-7 shrink-0 rounded-md"
         >
@@ -200,7 +211,11 @@ const clearDisabled = computed(
         :options="modelOptions"
         :value="selectedModelKey"
         :aria-label="modelLocked ? '智能体已锁定模型' : '切换模型'"
-        class="chat-header__model w-56"
+        :class="
+          compact
+            ? 'chat-header__model min-w-0 flex-1'
+            : 'chat-header__model w-56'
+        "
         @change="(value) => emit('switchModel', value as string)"
       >
         <template #prefix>
@@ -228,14 +243,14 @@ const clearDisabled = computed(
           窄屏隐藏（额度在「详情」Popover 内仍完整可见），避免头部单行拥挤换行。
         -->
         <Tag
-          v-if="quotaHint"
+          v-if="quotaHint && !compact"
           class="m-0 hidden sm:inline-flex"
           :color="quotaLimited ? 'orange' : 'default'"
         >
           {{ quotaHint }}
         </Tag>
         <SamplingOverridePopover
-          v-if="debugSampling"
+          v-if="debugSampling && !compact"
           :disabled="streaming"
           :effective-parameters="effectiveParameters"
           @apply="(value) => emit('samplingApply', value)"
@@ -251,7 +266,7 @@ const clearDisabled = computed(
           <template #icon><HistoryOutlined /></template>
           历史
         </Button>
-        <Popover placement="bottomRight" trigger="click">
+        <Popover v-if="!compact" placement="bottomRight" trigger="click">
           <Button size="small" type="text" aria-label="对话详情">
             <template #icon><InfoCircleOutlined /></template>
             详情

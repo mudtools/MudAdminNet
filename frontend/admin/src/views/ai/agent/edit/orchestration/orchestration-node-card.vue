@@ -6,8 +6,11 @@ import { useI18n } from 'vue-i18n';
 
 import {
   ApartmentOutlined,
+  CheckCircleFilled,
+  CloseCircleFilled,
   CopyOutlined,
   DeleteOutlined,
+  LoadingOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { Tooltip } from 'antdv-next';
@@ -23,6 +26,8 @@ defineOptions({ name: 'OrchestrationNodeCard' });
 const props = defineProps<{
   issueCount?: number;
   node: AiWorkflowNode;
+  /** 试运行执行状态：running / done / failed，空值不展示标记 */
+  runStatus?: '' | 'done' | 'failed' | 'running';
   selected?: boolean;
 }>();
 
@@ -47,11 +52,15 @@ const title = computed(
   <div
     class="group bg-card relative w-full cursor-grab rounded-xl border text-left select-none active:cursor-grabbing"
     :class="[
-      issueCount
+      issueCount || runStatus === 'failed'
         ? 'border-red-500 shadow-[0_0_0_2px_rgba(239,68,68,0.14)]'
-        : selected
-          ? 'border-primary shadow-[0_0_0_3px_rgba(22,119,255,0.18)]'
-          : 'border-border hover:border-primary/60 shadow-xs hover:shadow-md',
+        : runStatus === 'running'
+          ? 'border-primary shadow-[0_0_0_4px_rgba(22,119,255,0.24)]'
+          : runStatus === 'done'
+            ? 'border-emerald-500 shadow-[0_0_0_2px_rgba(16,185,129,0.16)]'
+            : selected
+              ? 'border-primary shadow-[0_0_0_3px_rgba(22,119,255,0.18)]'
+              : 'border-border hover:border-primary/60 shadow-xs hover:shadow-md',
     ]"
     @click.stop="emit('select', node.nodeId)"
   >
@@ -70,6 +79,18 @@ const title = computed(
           {{ node.type }} · {{ node.nodeId }}
         </div>
       </div>
+      <LoadingOutlined
+        v-if="runStatus === 'running' && !issueCount"
+        class="text-primary shrink-0 text-sm"
+      />
+      <CheckCircleFilled
+        v-else-if="runStatus === 'done' && !issueCount"
+        class="shrink-0 text-sm text-emerald-500"
+      />
+      <CloseCircleFilled
+        v-else-if="runStatus === 'failed' && !issueCount"
+        class="shrink-0 text-sm text-red-500"
+      />
       <span
         v-if="issueCount"
         class="inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-semibold text-white"

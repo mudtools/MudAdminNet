@@ -40,6 +40,7 @@ const props = withDefaults(defineProps<AiDialogProps>(), {
   scopeName: '',
   showSessionSidebar: true,
   previewAgentVersionId: null,
+  previewCompact: false,
   lockAgent: false,
   previewAgentBasic: null,
 });
@@ -51,6 +52,7 @@ const chat = useAiChat({
   getAccessToken: props.platform.getAccessToken,
   getClientId: props.platform.getClientId,
   getPreviewAgentVersionId: () => props.previewAgentVersionId ?? null,
+  onStreamChunk: (chunk) => props.platform.onStreamChunk?.(chunk),
   onUnauthorized: props.platform.onUnauthorized,
 });
 const sessionsState = useAiSessions(props.platform.api);
@@ -227,6 +229,7 @@ onBeforeUnmount(chat.abort);
     <ChatHeader
       v-if="enabled"
       :active-model-key="activeModelKey"
+      :compact="previewCompact"
       :agent-model-key="agentBoundModelKey"
       :agent-options="agentOptions"
       :can-manage-models="canManageModels"
@@ -291,10 +294,7 @@ onBeforeUnmount(chat.abort);
       />
 
       <div v-else class="flex h-full min-h-0 flex-col gap-3 lg:flex-row">
-        <div
-          v-if="showSessionSidebar"
-          class="hidden min-h-0 shrink-0 lg:flex lg:w-[240px]"
-        >
+        <div v-if="showSessionSidebar" class="hidden min-h-0 shrink-0 lg:flex lg:w-[240px]">
           <SessionSidebar v-bind="sessionSidebarBindings" />
         </div>
 
@@ -331,6 +331,7 @@ onBeforeUnmount(chat.abort);
             :open-script="
               previewAgentBasic?.openScript ?? selectedAgentBasic?.openScript
             "
+            :preview-compact="previewCompact"
             :recommended-questions="recommendedQuestions"
             :resolve-model-name="modelNameOf"
             :streaming="streaming"
@@ -357,6 +358,7 @@ onBeforeUnmount(chat.abort);
             :attachments="pendingAttachments"
             :can-upload="canUpload"
             :preemptable="pushActive"
+            :preview-compact="previewCompact"
             :streaming="streaming"
             :uploading="attachmentsUploading"
             @files="handleFilesPicked"
@@ -366,10 +368,7 @@ onBeforeUnmount(chat.abort);
             @stop="stop"
           >
             <template #usage>
-              <ChatContextUsage
-                v-if="contextUsage && sessionId"
-                :usage="contextUsage"
-              />
+              <ChatContextUsage v-if="contextUsage && sessionId" :usage="contextUsage" />
             </template>
           </ChatComposer>
         </div>

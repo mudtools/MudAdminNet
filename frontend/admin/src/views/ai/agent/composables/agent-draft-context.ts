@@ -9,6 +9,7 @@ import type { ID } from '@/api/common';
 import type {
   AiAgentBasicConfig,
   AiChatMode,
+  AiChatStreamChunk,
   AiOrchestrationMode,
   AiWorkflowDsl,
 } from '@mud/contracts/ai';
@@ -128,6 +129,8 @@ export interface SkillToolItem {
 export interface AgentPreviewPayload {
   agentVersionId: ID;
   previewAgentBasic: AiAgentBasicConfig;
+  /** 编排试跑附加回调：把预览流式节点帧回传给画布做节点状态高亮 */
+  onTrialStream?: (chunk: AiChatStreamChunk) => void;
 }
 
 /** Schema 约束键：数值区间与数组长度统一从后端 Schema 读取 */

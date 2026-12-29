@@ -5,11 +5,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  CloseCircleFilled,
   CopyOutlined,
-  DownOutlined,
-} from '@antdv-next/icons';
+
+  DownOutlined} from '@antdv-next/icons';
 import { useClipboard } from '@vueuse/core';
-import { Alert, FormItem, Input, Select, Tooltip } from 'antdv-next';
+import { Tooltip } from 'antdv-next';
 
 import WorkflowParamForm from './params/workflow-param-form.vue';
 import { nodeAccentColor, nodeTypeIcon } from './workflow-node-style';
@@ -71,6 +72,7 @@ const graphVariables = computed(
 
 const { copy, copied } = useClipboard({ legacy: true });
 const edgesExpanded = ref(false);
+const issuesExpanded = ref(false);
 
 /** 编译问题里的参数键（params.xxx），传给参数表单做分组错误标记与定位 */
 const paramIssueKeys = computed(() =>
@@ -133,30 +135,44 @@ function focusIssueParam(field: string) {
       </div>
     </div>
 
-    <Alert
+    <div
       v-if="nodeIssues.length > 0"
-      :message="
-        t('pages.ai.agent.orchNodeIssuesTitle', { count: nodeIssues.length })
-      "
-      type="error"
-      show-icon
+      class="border-destructive/40 bg-destructive/10 rounded-md border px-2.5 py-1.5"
     >
-      <template #description>
-        <ul class="space-y-1 pl-0 text-xs">
-          <li v-for="(issue, i) in nodeIssues" :key="i">
-            <button
-              type="button"
-              class="hover:text-primary w-full rounded text-left"
-              :title="issue.field"
-              @click="focusIssueParam(issue.field)"
-            >
-              <code class="font-mono">{{ issue.field || '-' }}</code>
-              · {{ issue.message }}
-            </button>
-          </li>
-        </ul>
-      </template>
-    </Alert>
+      <button
+        type="button"
+        class="flex w-full cursor-pointer items-center gap-1.5 text-left"
+        @click="issuesExpanded = !issuesExpanded"
+      >
+        <CloseCircleFilled class="text-destructive shrink-0 text-sm" />
+        <span
+          class="text-destructive min-w-0 flex-1 truncate text-xs font-medium"
+        >
+          {{
+            t('pages.ai.agent.orchNodeIssuesTitle', {
+              count: nodeIssues.length,
+            })
+          }}
+        </span>
+        <DownOutlined
+          class="text-destructive text-[9px] transition-transform"
+          :class="issuesExpanded ? '' : '-rotate-90'"
+        />
+      </button>
+      <ul v-show="issuesExpanded" class="mt-1.5 space-y-0.5">
+        <li v-for="(issue, i) in nodeIssues" :key="i">
+          <button
+            type="button"
+            class="text-destructive/80 hover:text-destructive hover:bg-destructive/10 w-full truncate rounded px-1 py-0.5 text-left text-[11px]"
+            :title="issue.field"
+            @click="focusIssueParam(issue.field)"
+          >
+            <code class="font-mono">{{ issue.field || '-' }}</code>
+            · {{ issue.message }}
+          </button>
+        </li>
+      </ul>
+    </div>
 
     <div class="grid grid-cols-2 gap-2">
       <FormItem

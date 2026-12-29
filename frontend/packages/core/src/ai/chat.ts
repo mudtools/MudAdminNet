@@ -43,6 +43,8 @@ export interface AiChatDeps {
   getClientId(): null | string;
   /** 草稿预览通道：返回草稿版本 ID 时，本轮请求走不落库的预览端点 */
   getPreviewAgentVersionId?(): AiChatId | null;
+  /** 原始 message 帧透传（编排试跑画布高亮等扩展消费）；不参与对话正文与阶段状态机 */
+  onStreamChunk?(chunk: AiChatStreamChunk): void;
   onUnauthorized?(): void;
   /**
    * graceful 停止的本地看门狗毫秒数：服务端未在该时限内收口时中止本地流，
@@ -329,6 +331,7 @@ export function useAiChat(deps: AiChatDeps) {
           }
           if (event.event === 'message') {
             const chunk = JSON.parse(event.data) as AiChatStreamChunk;
+            deps.onStreamChunk?.(chunk);
             if (chunk.sessionId) {
               sessionId.value = chunk.sessionId;
             }

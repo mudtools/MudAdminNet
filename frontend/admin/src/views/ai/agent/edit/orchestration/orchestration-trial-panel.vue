@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { ID } from '@/api/common';
 import type { AiDialogPlatform } from '@mud/ai/views';
-import type { AiAgentBasicConfig } from '@mud/contracts/ai';
+import type { AiAgentBasicConfig, AiChatStreamChunk } from '@mud/contracts/ai';
 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -25,13 +25,18 @@ defineProps<{
   reloadKey?: number;
 }>();
 
-const emit = defineEmits<{ openModal: []; reload: [] }>();
+const emit = defineEmits<{
+  openModal: [];
+  reload: [];
+  streamChunk: [chunk: AiChatStreamChunk];
+}>();
 
 const { t } = useI18n();
 const basePlatform = useAdminAiPlatform();
 
 const previewPlatform = computed<AiDialogPlatform>(() => ({
   ...basePlatform,
+  onStreamChunk: (chunk) => emit('streamChunk', chunk),
   streamUrl: `${appConfig.apiURL}/ai/agent/preview-chat/stream`,
 }));
 </script>
@@ -65,10 +70,11 @@ const previewPlatform = computed<AiDialogPlatform>(() => ({
         </Tooltip>
       </div>
     </div>
-    <div class="min-h-0 flex-1 overflow-hidden p-2">
+    <div class="min-h-0 flex-1 overflow-hidden px-2 pt-1 pb-2">
       <AiDialog
         v-if="agentVersionId !== null && agentVersionId !== undefined"
         :key="reloadKey"
+        preview-compact
         embedded
         :enable-agent-picker="false"
         :lock-agent="true"

@@ -350,6 +350,8 @@ export interface AiChatStreamChunk {
   phase?: null | string;
   /** 阶段帧的展示文案（如"上下文已重置"） */
   phaseText?: null | string;
+  /** 编排节点 id（仅 graph 节点开始/完成/失败相位帧携带），供画布高亮定位 */
+  nodeId?: null | string;
   /** 首帧携带本轮引用；后续帧可能补充，前端需按 chunkId 去重。 */
   citations?: AiChatCitation[] | null;
   agentId?: AiChatId | null;

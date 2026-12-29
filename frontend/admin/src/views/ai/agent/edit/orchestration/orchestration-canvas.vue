@@ -5,14 +5,13 @@ import type { WorkflowEditorApi } from '../../composables/workflow-editor-types'
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { useI18n } from '@mud/ui/locales';
-
 import {
   DeleteOutlined,
   DownOutlined,
   PartitionOutlined,
   SearchOutlined,
 } from '@antdv-next/icons';
+import { useI18n } from '@mud/ui/locales';
 import { Input, Tooltip } from 'antdv-next';
 
 import OrchestrationNodeCard from './orchestration-node-card.vue';
@@ -38,10 +37,13 @@ const props = withDefaults(
     canRedo?: boolean;
     canUndo?: boolean;
     editor: WorkflowEditorApi;
+    /** 试运行节点执行状态（nodeId -> 状态），由预览流式节点帧驱动 */
+    runStates?: Record<string, 'done' | 'failed' | 'running'>;
   }>(),
   {
     canRedo: false,
     canUndo: false,
+    runStates: () => ({}),
   },
 );
 
@@ -393,6 +395,7 @@ defineExpose({
         <OrchestrationNodeCard
           :issue-count="issueCountByNode.get(node.nodeId) ?? 0"
           :node="node"
+          :run-status="runStates[node.nodeId]"
           :selected="
             editor.selectedNodeId.value === node.nodeId ||
             view.connectHoverId.value === node.nodeId

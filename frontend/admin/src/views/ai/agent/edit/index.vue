@@ -1,7 +1,10 @@
 <script lang="ts" setup>
 import type { AiAgent } from '@/api/ai/agent/model';
 
-import type { AgentDraftCallbacks } from '../composables/agent-draft-context';
+import type {
+  AgentDraftCallbacks,
+  AgentPreviewPayload,
+} from '../composables/agent-draft-context';
 
 import { computed, h, onMounted, provide, reactive, ref } from 'vue';
 
@@ -168,7 +171,9 @@ async function handleSave() {
   }
 }
 
-async function handlePreview() {
+async function handlePreview(options?: {
+  onTrialStream?: AgentPreviewPayload['onTrialStream'];
+}) {
   if (dirty.value && form.name.trim() && form.agentKey.trim()) {
     const outcome = await autosave.performSave(false);
     if (!outcome?.ok) {
@@ -176,7 +181,10 @@ async function handlePreview() {
     }
   }
   draft.openPreview((payload) => {
-    previewApi.setData(payload);
+    previewApi.setData({
+      ...payload,
+      onTrialStream: options?.onTrialStream,
+    });
     previewApi.open();
   });
 }

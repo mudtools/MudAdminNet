@@ -17,6 +17,8 @@ const props = defineProps<{
   modelValue: string;
   /** 本轮为 Push 运行：生成中可输入纠偏指令 */
   preemptable: boolean;
+  /** 预览紧凑模式：缩小内边距、精简提示文案 */
+  previewCompact?: boolean;
   streaming: boolean;
   uploading: boolean;
 }>();
@@ -91,7 +93,10 @@ defineExpose({ focus });
 </script>
 
 <template>
-  <div class="bg-card shrink-0 rounded-lg p-3">
+  <div
+    class="bg-card shrink-0 rounded-lg p-3"
+    :class="previewCompact ? 'p-2' : ''"
+  >
     <div v-if="attachments.length" class="mb-2 flex flex-wrap gap-1">
       <AttachmentChip
         v-for="item of attachments"
@@ -106,13 +111,17 @@ defineExpose({ focus });
       :auto-size="{ minRows: 2, maxRows: 6 }"
       :disabled="streaming && !preemptable"
       :value="modelValue"
-      placeholder="输入问题，Enter 发送，Shift+Enter 换行"
+      :placeholder="
+        previewCompact
+          ? '输入问题…'
+          : '输入问题，Enter 发送，Shift+Enter 换行'
+      "
       @keydown.enter.exact="handleEnter"
       @update:value="onValueChange"
     />
     <input
       ref="fileInputRef"
-      class="hidden"
+      style="display: none"
       multiple
       type="file"
       @change="handleFilesPicked"
@@ -129,7 +138,7 @@ defineExpose({ focus });
           <template v-else-if="streaming">
             正在生成回复，点击「停止生成」可中断
           </template>
-          <template v-else>Enter 发送，Shift+Enter 换行</template>
+          <template v-else-if="!previewCompact">Enter 发送，Shift+Enter 换行</template>
         </span>
         <!-- 上下文用量：并入输入区底栏，不再单占消息区一行 -->
         <slot name="usage"></slot>

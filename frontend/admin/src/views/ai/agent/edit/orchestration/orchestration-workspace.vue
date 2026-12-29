@@ -1,5 +1,8 @@
 <script lang="ts" setup>
-import type { AiWorkflowProjectionWarning } from '@mud/contracts/ai';
+import type {
+  AiChatStreamChunk,
+  AiWorkflowProjectionWarning,
+} from '@mud/contracts/ai';
 
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 
@@ -33,7 +36,9 @@ defineOptions({ name: 'AgentOrchestrationWorkspace' });
 const emit = defineEmits<{
   config: [];
   locate: [sectionKey: string];
-  preview: [];
+  preview: [
+    options?: { onTrialStream: (chunk: AiChatStreamChunk) => void },
+  ];
 }>();
 
 interface CanvasExpose {
@@ -71,11 +76,13 @@ useWorkflowShortcuts(editor, history);
 
 const {
   activateTrialTab,
+  handleTrialStreamChunk,
   openTrial,
   reloadTrial,
   resetTrial,
   sideTab,
   trialEverOpened,
+  trialNodeStates,
   trialPayload,
   trialReloadKey,
 } = useOrchestrationTrial({ draft, editor, t });
@@ -275,6 +282,7 @@ defineExpose({ openTrial, removeOrchestration });
           :can-redo="history.canRedo.value"
           :can-undo="history.canUndo.value"
           :editor="editor"
+          :run-states="trialNodeStates"
           @redo="history.redo()"
           @undo="history.undo()"
         />
@@ -329,8 +337,11 @@ defineExpose({ openTrial, removeOrchestration });
               :agent-version-id="trialPayload?.agentVersionId"
               :preview-agent-basic="trialPayload?.previewAgentBasic"
               :reload-key="trialReloadKey"
-              @open-modal="emit('preview')"
+              @open-modal="
+                emit('preview', { onTrialStream: handleTrialStreamChunk })
+              "
               @reload="reloadTrial()"
+              @stream-chunk="handleTrialStreamChunk"
             />
           </div>
         </div>

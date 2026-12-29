@@ -26,12 +26,14 @@ internal sealed class AiOrchestrationStreamObserver(
     public ValueTask NodeStartedAsync(AiCompiledNode node, CancellationToken ct = default)
         => Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,
             AgentId: agentId, AgentVersionId: agentVersionId,
-            Phase: AiExecutionEventTypes.NodeStarted, PhaseText: node.Name));
+            Phase: AiExecutionEventTypes.NodeStarted, PhaseText: node.Name, NodeId: node.NodeId));
 
-    /// <summary>节点完成：正文统一在终态帧一次性下发；流式节点不重复下发聚合正文。</summary>
+    /// <summary>节点完成：正文统一在终态帧一次性下发；流式节点不重复下发聚合正文，仅发无展示文案的完成相位供画布点亮节点。</summary>
     public ValueTask NodeFinishedAsync(AiCompiledNode node, AiNodeExecutionData data, int cursor,
         CancellationToken ct = default)
-        => ValueTask.CompletedTask;
+        => Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,
+            AgentId: agentId, AgentVersionId: agentVersionId,
+            Phase: AiExecutionEventTypes.NodeFinished, NodeId: node.NodeId));
 
     /// <summary>
     /// 节点增量帧：仅对符合「唯一直接下游均为 Message 终止节点」的顶层 Agent/LLM 节点转发，
@@ -62,7 +64,7 @@ internal sealed class AiOrchestrationStreamObserver(
         CancellationToken ct = default)
         => Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,
             AgentId: agentId, AgentVersionId: agentVersionId,
-            Phase: AiExecutionEventTypes.Error, PhaseText: $"{code}: {message}"));
+            Phase: AiExecutionEventTypes.Error, PhaseText: $"{code}: {message}", NodeId: node.NodeId));
 
     /// <summary>分支命中：相位文本为命中的后继节点。</summary>
     public ValueTask BranchMatchedAsync(AiCompiledNode node, string? nextNodeId, string? condition,

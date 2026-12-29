@@ -339,7 +339,9 @@ public sealed record AiChatStreamChunk(
     /// <summary>本轮耗时毫秒（done 帧携带）</summary>
     [property: JsonPropertyName("durationMs")] int? DurationMs = null,
     /// <summary>Push 运行标识（仅长任务/自动运行轮次携带）：供前端在纠偏/停止时定位 runId</summary>
-    [property: JsonPropertyName("pushRunId")] long? PushRunId = null);
+    [property: JsonPropertyName("pushRunId")] long? PushRunId = null,
+    /// <summary>编排节点 id（仅 graph 节点开始/完成/失败相位帧携带）：供前端画布定位执行节点</summary>
+    [property: JsonPropertyName("nodeId")] string? NodeId = null);
 
 /// <summary>
 /// 压缩记录来源：<paramref name="Trigger"/> = 达 token 阈值主动压缩；

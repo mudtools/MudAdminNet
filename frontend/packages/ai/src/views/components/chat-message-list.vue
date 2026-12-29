@@ -35,6 +35,8 @@ const props = defineProps<{
   messages: AiChatBubble[];
   openQuestions?: null | string[];
   openScript?: null | string;
+  /** 预览紧凑模式：空态只展示小图标与开场白，不展示「暂无数据」与模型配置按钮 */
+  previewCompact?: boolean;
   recommendedQuestions?: string[];
   /** modelKey → 展示名（缺省回退原文） */
   resolveModelName?: (modelKey?: null | string) => string;
@@ -200,8 +202,32 @@ defineExpose({ scrollToBottom });
       :style="backgroundStyle"
       @scroll.passive="handleScroll"
     >
-      <div v-if="messages.length === 0" class="py-16">
-        <Empty>
+      <div v-if="messages.length === 0" :class="previewCompact ? 'py-8' : 'py-16'">
+        <div
+          v-if="previewCompact"
+          class="flex flex-col items-center text-center"
+        >
+          <MessageOutlined class="text-muted-foreground text-3xl" />
+          <div
+            class="text-muted-foreground mt-2 text-xs leading-5 whitespace-pre-wrap"
+          >
+            {{ openScript?.trim() || '输入问题开始试运行' }}
+          </div>
+          <div
+            v-if="questions.length"
+            class="mt-3 flex flex-wrap justify-center gap-1.5"
+          >
+            <Button
+              v-for="question of questions"
+              :key="question"
+              size="small"
+              @click="emit('sendText', question)"
+            >
+              {{ question }}
+            </Button>
+          </div>
+        </div>
+        <Empty v-else>
           <template #image>
             <MessageOutlined class="text-muted-foreground text-6xl" />
           </template>
