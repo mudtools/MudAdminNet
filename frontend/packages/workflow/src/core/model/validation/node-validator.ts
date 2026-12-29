@@ -167,15 +167,18 @@ export function validateNodes(context: ValidationContext): void {
       const defaultCount = step.branches.filter(
         (branch) => !(branch.condition ?? '').trim(),
       ).length;
+      // 运行期只把首条空条件出线当兜底，缺失/重复都会在发布门禁抛错，
+      // 因此这里标记 blocking：设计器前置提示并在发布前拦截，避免用户白跑一趟。
       if (defaultCount === 0) {
         context.addWarning('条件分支未设置默认条件（其他情况），发布将被阻断', {
           stepId: step.id,
           field: 'branch',
+          blocking: true,
         });
       } else if (defaultCount > 1) {
         context.addWarning(
           `条件分支存在 ${defaultCount} 条默认条件（其他情况），只允许保留一条，发布将被阻断`,
-          { stepId: step.id, field: 'branch' },
+          { stepId: step.id, field: 'branch', blocking: true },
         );
       }
     }

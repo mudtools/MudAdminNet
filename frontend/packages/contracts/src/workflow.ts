@@ -212,6 +212,8 @@ export interface DesignerValidationIssue {
   level: string;
   message: string;
   stepId?: null | string;
+  /** 发布阻断级提示（如缺默认分支）：预检通过也不得发布 */
+  blocking?: boolean;
 }
 
 export interface DesignerValidationVo {
