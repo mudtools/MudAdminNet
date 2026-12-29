@@ -20,14 +20,22 @@ public sealed class GetAiKnowledgeCompileSettingsQueryHandler(
         CancellationToken cancellationToken)
     {
         await accessGuard.EnsureAsync(query.KnowledgeId, AiKnowledgeResourceAccess.QueryBit, cancellationToken);
+        var compile = ragOptions.Value.Compile;
         var knowledge = await store.GetAsync(query.KnowledgeId, cancellationToken);
         return new AiKnowledgeCompileSettingsVo(query.KnowledgeId,
-            knowledge?.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
-            knowledge?.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
+            knowledge?.GraphEnabled ?? compile.GraphEnabled,
+            knowledge?.OntologyEnabled ?? compile.OntologyEnabled,
             knowledge?.Version ?? 1,
-            knowledge?.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled,
-            knowledge?.CompileEnabled ?? ragOptions.Value.Compile.Enabled,
-            knowledge?.CompileEnabled is not null);
+            knowledge?.ClaimsEnabled ?? compile.Claims.Enabled,
+            knowledge?.CompileEnabled ?? compile.Enabled,
+            knowledge?.CompileEnabled is not null,
+            knowledge?.GraphEnabled is not null,
+            knowledge?.OntologyEnabled is not null,
+            knowledge?.ClaimsEnabled is not null,
+            compile.Enabled,
+            compile.GraphEnabled,
+            compile.OntologyEnabled,
+            compile.Claims.Enabled);
     }
 }
 

@@ -186,7 +186,8 @@ public sealed partial class AiKnowledgeCompileStore(
     }
 
     public async Task<AiKnowledgeCompileHealthVo> LoadHealthAsync(long knowledgeId, long? documentId,
-        bool compileEnabled, CancellationToken ct = default)
+        bool compileEnabled, bool globalCompileEnabled, bool compileOverridden,
+        CancellationToken ct = default)
     {
         var query = fsql.Select<AiKnowledgeDocument, AiKnowledgeCompileState>()
             .LeftJoin((document, state) => document.Id == state.DocumentId
@@ -222,6 +223,8 @@ public sealed partial class AiKnowledgeCompileStore(
         return new AiKnowledgeCompileHealthVo(
             knowledgeId,
             compileEnabled,
+            compileOverridden,
+            globalCompileEnabled,
             details.Count,
             details.Count(item => item.Status == AiKnowledgeCompileStatus.Ready),
             details.Count(item => item.Status == AiKnowledgeCompileStatus.Failed),

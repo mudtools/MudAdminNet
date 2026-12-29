@@ -74,7 +74,8 @@ public sealed partial class AiKnowledgeCompiler(
         await accessGuard.EnsureAsync(knowledgeId, AiKnowledgeResourceAccess.QueryBit, ct);
         var knowledge = await store.GetAsync(knowledgeId, ct);
         return await compileStore.LoadHealthAsync(knowledgeId, documentId,
-            knowledge?.CompileEnabled ?? ragOptions.Value.Compile.Enabled, ct);
+            knowledge?.CompileEnabled ?? ragOptions.Value.Compile.Enabled,
+            ragOptions.Value.Compile.Enabled, knowledge?.CompileEnabled is not null, ct);
     }
 
     private static partial class Log

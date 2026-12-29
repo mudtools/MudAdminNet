@@ -8165,6 +8165,8 @@
     "AiKnowledgeCompileHealthVo": {
       "knowledgeId": "any",
       "compileEnabled": "boolean",
+      "compileOverridden": "boolean",
+      "globalCompileEnabled": "boolean",
       "documentCount": "union(integer|string)",
       "readyCount": "union(integer|string)",
       "failedCount": "union(integer|string)",
@@ -8192,7 +8194,14 @@
       "version": "union(integer|string)",
       "claimsEnabled": "boolean",
       "compileEnabled": "boolean",
-      "compileOverridden": "boolean"
+      "compileOverridden": "boolean",
+      "graphOverridden": "boolean",
+      "ontologyOverridden": "boolean",
+      "claimsOverridden": "boolean",
+      "globalCompileEnabled": "boolean",
+      "globalGraphEnabled": "boolean",
+      "globalOntologyEnabled": "boolean",
+      "globalClaimsEnabled": "boolean"
     },
     "AiKnowledgeCompileStateVo": {
       "documentId": "any",

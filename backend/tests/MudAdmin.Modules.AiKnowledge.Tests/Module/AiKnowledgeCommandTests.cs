@@ -438,6 +438,53 @@ public sealed class AiKnowledgeCommandTests
         await compiler.DidNotReceiveWithAnyArgs().RecompileAsync(default, default, default);
     }
 
+    [Fact]
+    public async Task 编译设置传null应清除库级覆盖并回传全局默认()
+    {
+        var knowledge = AiKnowledgeBase.Create("测试知识库", null, "embedding", 1, $"T{Guid.NewGuid():N}");
+        knowledge.Id = 100;
+        knowledge.ChangeCompileEnabled(false);
+        knowledge.ChangeGraphEnabled(true);
+        knowledge.ChangeOntologyEnabled(true);
+        knowledge.ChangeClaimsEnabled(false);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
+        store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
+            .Returns(true);
+        var compiler = Substitute.For<IAiKnowledgeCompiler>();
+        compiler.RecompileAsync(Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeCompileEnqueueResult(true, "accepted", "已入队"));
+        var options = Options.Create(new AiRagOptions
+        {
+            Compile = new AiRagCompileOptions
+            {
+                Claims = new AiRagCompileClaimOptions { Enabled = true },
+                Enabled = true,
+                GraphEnabled = true,
+                OntologyEnabled = false,
+            },
+        });
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
+            Substitute.For<IAiKnowledgeAccessGuard>(), options, TimeProvider.System);
+
+        var vo = await handler.Handle(
+            new UpdateAiKnowledgeCompileSettingsCommand(100, 1,
+                GraphEnabled: null, OntologyEnabled: null, ClaimsEnabled: null, CompileEnabled: null),
+            default);
+
+        Assert.True(vo.CompileEnabled);
+        Assert.True(vo.GlobalCompileEnabled);
+        Assert.False(vo.CompileOverridden);
+        Assert.True(vo.GraphEnabled);
+        Assert.False(vo.GraphOverridden);
+        Assert.True(vo.GlobalGraphEnabled);
+        Assert.False(vo.OntologyEnabled);
+        Assert.False(vo.OntologyOverridden);
+        Assert.True(vo.ClaimsEnabled);
+        Assert.False(vo.ClaimsOverridden);
+        Assert.True(vo.GlobalClaimsEnabled);
+    }
+
     private static IBillCodeGenerator CreateCodeGenerator()
     {
         var generator = Substitute.For<IBillCodeGenerator>();

@@ -56,12 +56,20 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
         }
 
+        var compile = ragOptions.Value.Compile;
         return new AiKnowledgeCompileSettingsVo(command.KnowledgeId,
-            entity.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
-            entity.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
+            entity.GraphEnabled ?? compile.GraphEnabled,
+            entity.OntologyEnabled ?? compile.OntologyEnabled,
             entity.Version ?? command.Version,
-            entity.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled,
-            entity.CompileEnabled ?? ragOptions.Value.Compile.Enabled,
-            entity.CompileEnabled is not null);
+            entity.ClaimsEnabled ?? compile.Claims.Enabled,
+            entity.CompileEnabled ?? compile.Enabled,
+            entity.CompileEnabled is not null,
+            entity.GraphEnabled is not null,
+            entity.OntologyEnabled is not null,
+            entity.ClaimsEnabled is not null,
+            compile.Enabled,
+            compile.GraphEnabled,
+            compile.OntologyEnabled,
+            compile.Claims.Enabled);
     }
 }

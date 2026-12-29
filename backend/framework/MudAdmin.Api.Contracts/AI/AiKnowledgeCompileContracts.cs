@@ -75,6 +75,8 @@ public sealed record AiKnowledgeCompileStateVo(
 public sealed record AiKnowledgeCompileHealthVo(
     long KnowledgeId,
     bool CompileEnabled,
+    bool CompileOverridden,
+    bool GlobalCompileEnabled,
     int DocumentCount,
     int ReadyCount,
     int FailedCount,
@@ -84,6 +86,8 @@ public sealed record AiKnowledgeCompileHealthVo(
 
 /// <summary>
 /// 编译设置视图：图谱/本体开关按库生效，<see cref="Version"/> 为乐观并发版本。
+/// <c>*Overridden</c> 标记对应开关是否设置了库级覆盖；<c>Global*</c> 为全局默认，
+/// 供管理端渲染「跟随全局 / 显式开启 / 显式关闭」三态。
 /// </summary>
 public sealed record AiKnowledgeCompileSettingsVo(
     long KnowledgeId,
@@ -92,7 +96,14 @@ public sealed record AiKnowledgeCompileSettingsVo(
     int Version,
     bool ClaimsEnabled = false,
     bool CompileEnabled = false,
-    bool CompileOverridden = false);
+    bool CompileOverridden = false,
+    bool GraphOverridden = false,
+    bool OntologyOverridden = false,
+    bool ClaimsOverridden = false,
+    bool GlobalCompileEnabled = false,
+    bool GlobalGraphEnabled = false,
+    bool GlobalOntologyEnabled = false,
+    bool GlobalClaimsEnabled = false);
 
 /// <summary>
 /// 图谱摘要：产物规模与抽取降级概况；<see cref="ExtractionSkippedCount"/> 为图谱或本体

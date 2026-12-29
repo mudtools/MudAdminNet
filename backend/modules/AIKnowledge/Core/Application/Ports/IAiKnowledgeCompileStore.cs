@@ -62,9 +62,9 @@ public interface IAiKnowledgeCompileStore
     Task SkipAsync(long knowledgeId, long documentId, string errorCode, string? reason,
         CancellationToken ct = default);
 
-    /// <summary>库级编译健康：全部就绪文档 + 各自编译状态与产物计数。</summary>
+    /// <summary>库级编译健康：全部就绪文档 + 各自编译状态与产物计数；另带总开关覆盖来源与全局默认。</summary>
     Task<AiKnowledgeCompileHealthVo> LoadHealthAsync(long knowledgeId, long? documentId, bool compileEnabled,
-        CancellationToken ct = default);
+        bool globalCompileEnabled, bool compileOverridden, CancellationToken ct = default);
 
     /// <summary>级联清理某文档的全部编译产物与状态（文档删除时调用）。</summary>
     Task PurgeAsync(long knowledgeId, long documentId, CancellationToken ct = default);
