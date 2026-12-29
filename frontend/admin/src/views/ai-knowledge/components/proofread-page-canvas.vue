@@ -17,12 +17,14 @@ const props = withDefaults(
     pageHeight: number;
     pageWidth: number;
     selectedKey?: null | string;
+    zoom?: number;
   }>(),
   {
     drawMode: false,
     imageUrl: null,
     lowConfidenceThreshold: 0.6,
     selectedKey: null,
+    zoom: 1,
   },
 );
 
@@ -36,6 +38,7 @@ const { t } = useI18n() as unknown as {
   t: (key: string) => string;
 };
 
+const rootRef = ref<HTMLElement | null>(null);
 const imageRef = ref<HTMLImageElement | null>(null);
 const dragging = ref(false);
 const movingKey = ref<null | string>(null);
@@ -153,6 +156,12 @@ function startMove(event: MouseEvent, item: ProofreadDraftLine) {
   window.addEventListener('mouseup', onUp, { once: true });
 }
 
+/** 页图显示宽度 = 显示 pt 宽 × 缩放；高度由图片等比自适应 */
+function imageStyle() {
+  const width = Math.max(1, Math.round(props.pageWidth * props.zoom));
+  return { width: `${width}px` };
+}
+
 function styleOf(item: ProofreadDraftLine) {
   if (!item.box) {
     return null;
@@ -179,20 +188,22 @@ watch(
     if (!key) {
       return;
     }
-    document
-      .querySelector(`[data-client-key="${CSS.escape(key)}"]`)
+    // 仅在本画布内查找：右侧文本列表复用同一 data-client-key，全局查询会误命中
+    rootRef.value
+      ?.querySelector(`[data-client-key="${CSS.escape(key)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
   },
 );
 </script>
 
 <template>
-  <div class="proofread-canvas">
+  <div ref="rootRef" class="proofread-canvas">
     <div v-if="imageUrl" ref="imageRef" class="proofread-canvas-frame">
       <img
         :src="imageUrl"
         alt=""
         class="proofread-page-image"
+        :style="imageStyle()"
         @mousedown.prevent="startDraw"
       />
       <div
@@ -226,16 +237,15 @@ watch(
 
 <style scoped>
 .proofread-canvas {
-  display: flex;
-  flex: 1;
-  justify-content: center;
   min-height: 0;
+  padding: 8px;
   overflow: auto;
 }
 
 .proofread-canvas-frame {
   position: relative;
-  margin: auto;
+  width: fit-content;
+  margin: 0 auto;
 }
 
 .proofread-page-image {

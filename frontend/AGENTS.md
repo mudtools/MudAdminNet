@@ -59,7 +59,7 @@
 | `scripts/check-api-drift.mjs` | 静态 API 端点与后端 OpenAPI 基线比对 |
 | `scripts/check-permissions.mjs` / `gen-permissions.mjs` | 权限码引用、生成物漂移与基线一致性检查 / 生成权限常量 |
 | `scripts/check-dict-registry.mjs` / `check-dict-hardcode.mjs` | 种子字典与 `DictEnum` 双向校验 / views 硬编码枚举扫描 |
-| `scripts/check-i18n.mjs` / `check-i18n-namespaces.mjs` | 中文硬编码扫描 / 语言包命名空间归属校验 |
+| `scripts/check-i18n.mjs` / `check-i18n-namespaces.mjs` / `check-i18n-keys.mjs` | 中文硬编码扫描 / 语言包命名空间归属校验 / 变更代码新增 `t()` 字面量词条的存量存在性校验（diff 增量，无 git 环境跳过） |
 | `scripts/check-component-budgets.mjs` | 受控目录的组件结构预算检查 |
 | `scripts/check-duplicates.mjs` | 跨包 / 跨应用重复代码检查 |
 | `scripts/check-size.mjs` / `check-artifacts.mjs` | 构建物体积与部署产物串端/缺失检查 |
@@ -100,17 +100,17 @@ pnpm cap:sync
 
 > `pnpm gate` 包含 `build:app:native`，执行前必须先注入完整 HTTPS 地址的 `VITE_API_BASE_URL`；`build:app:native` 与 `cap:sync` 不等同于真机安装、签名、权限或端到端验收（人工检查）。
 
-`pnpm check` 实际聚合以下 10 项，任一失败即阻断：
+`pnpm check` 实际聚合以下 11 项，任一失败即阻断：
 
 ```text
 check:boundaries → check:dup → check:api-drift → check:permissions → check:secrets
-→ check:i18n → check:i18n-namespaces → check:component-budgets
+→ check:i18n → check:i18n-namespaces → check:i18n-keys → check:component-budgets
 → check:dict-hardcode → check:dict-registry
 ```
 
 | 命令 | 实际内容 |
 | --- | --- |
-| `pnpm check` | 上述 10 项检查 |
+| `pnpm check` | 上述 11 项检查 |
 | `pnpm lint` | `pnpm check` + `node scripts/lint.mjs`（Prettier、ESLint、Stylelint 并行检查） |
 | `pnpm format` | `stylelint --fix` → `prettier --write` → `eslint --fix`（不代替 `pnpm check`） |
 | `pnpm typecheck` | `pnpm -r --if-present typecheck`，三端与各包执行 `vue-tsc` / `tsc` |
@@ -141,7 +141,7 @@ check:boundaries → check:dup → check:api-drift → check:permissions → che
 - 接口模块、共享包源码中通过 `runtime.http.*`、`alovaInstance.*` / `client.*` 或 `commonExport` 写出的静态端点必须存在于 OpenAPI 基线，否则 `pnpm check:api-drift` 失败；动态路径无法静态判定，不要把真实端点拼成无法追踪的字符串。
 - 权限码只能在 `@mud/foundation` 生成常量/路由表中引用，源码（三端 + 共享包）中的静态权限码必须命中 `permissions.baseline.json`，否则 `pnpm check:permissions` 失败；**禁止手改** `packages/foundation/src/core/constants/permission-codes.ts` 与 `permission-dependencies.ts`，只通过 `pnpm gen:permissions` 生成。
 - `packages/foundation/src/core/constants/dict-enum.ts` 是前端字典类型唯一登记处；新增/删除后端种子字典类型必须同步登记（纯演示类型需 `Demo: true`，不强制）；业务枚举必须走字典渲染，views 下 `*Options` 选项数组与 `*Keys: Record<..., string>` 标签映射会被 `pnpm check:dict-hardcode` 拦截，确属 UI 偏好/协议常量的写入 `scripts/dict-hardcode-allowlist.json` 并写明原因。
-- 语言包位于 `packages/foundation/src/i18n/langs/{zh-CN,en-US}/`，命名空间登记在 `packages/foundation/src/i18n/namespaces.json`。三端源码用户可见中文走 vue-i18n（`pnpm check:i18n` 扫描 `admin/src/views`、`home/src`、`app/src`，注释不计；日志等特殊场景用 `i18n-ignore` 标注并人工复核）；共享包只能引用 `core` 命名空间，各端只能引用 `core` + 自身命名空间（`pnpm check:i18n-namespaces`）。种子菜单 `I18nKey` 与前端语言包双向一致由后端 `MenuI18nSeedArchitectureTests` 守护。
+- 语言包位于 `packages/foundation/src/i18n/langs/{zh-CN,en-US}/`，命名空间登记在 `packages/foundation/src/i18n/namespaces.json`。三端源码用户可见中文走 vue-i18n（`pnpm check:i18n` 扫描 `admin/src/views`、`home/src`、`app/src`，注释不计；日志等特殊场景用 `i18n-ignore` 标注并人工复核）；共享包只能引用 `core` 命名空间，各端只能引用 `core` + 自身命名空间（`pnpm check:i18n-namespaces`）。种子菜单 `I18nKey` 与前端语言包双向一致由后端 `MenuI18nSeedArchitectureTests` 守护；变更代码新增的 `t('...')` 字面量词条必须已存在于 zh-CN 语言包，由 `pnpm check:i18n-keys`（git diff 增量）拦截，无 git 环境自动跳过。
 
 ### 会话、错误与推送
 
