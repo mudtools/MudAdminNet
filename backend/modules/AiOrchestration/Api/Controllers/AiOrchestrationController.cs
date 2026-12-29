@@ -6,7 +6,7 @@ using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
-using MudAdmin.Modules.AiOrchestration.Models;
+using MudAdmin.Modules.AiOrchestration.Dtos;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
 

@@ -582,12 +582,12 @@ export function aiKnowledgePipelines(id: ID) {
   );
 }
 
-/** 新建切块管线版本；template/dsl 载荷互斥由服务端静态校验 */
+/** 新建切块管线版本；template/dsl 载荷互斥由服务端静态校验；成功提示由弹窗按业务文案给出 */
 export function aiKnowledgeCreatePipeline(
   id: ID,
   payload: AiKnowledgeChunkPipelinePayload,
 ) {
-  return runtime.http.postWithMsg<AiKnowledgeChunkPipeline>(
+  return runtime.http.post<AiKnowledgeChunkPipeline>(
     `${Api.root}/${id}/pipelines`,
     payload,
   );

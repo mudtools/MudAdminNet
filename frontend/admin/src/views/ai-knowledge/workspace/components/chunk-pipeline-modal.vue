@@ -4,10 +4,13 @@ import type {
   AiKnowledgeChunkPipelinePayload,
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
+import type { AntdFormRules } from '@/types/form';
+import type { FormInstance } from 'antdv-next';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { aiKnowledgeCreatePipeline } from '@/api/ai/knowledge';
+import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { useI18n } from '@mud/ui/locales';
 import {
@@ -18,7 +21,6 @@ import {
   Input,
   InputNumber,
   message,
-  Modal,
   RadioGroup,
   Select,
   TextArea,
@@ -27,20 +29,15 @@ import {
 import {
   CHUNK_TARGET_MAX,
   CHUNK_TARGET_MIN,
+  CHUNKING_PRESET_ITEMS,
 } from '../../library/knowledge-form/fields';
 import {
   normalizePipelinePayload,
   PIPELINE_DSL_PRESETS,
 } from '../utils/pipeline-utils';
 
-const props = defineProps<{
-  knowledgeId: ID;
-  open: boolean;
-}>();
-
 const emit = defineEmits<{
   created: [];
-  'update:open': [value: boolean];
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -77,18 +74,15 @@ function defaultState(): PipelineFormState {
   };
 }
 
-const formRef = ref();
-const submitting = ref(false);
+const formInstance = ref<FormInstance>();
 const state = reactive<PipelineFormState>(defaultState());
 
-const presetOptions = [
-  { label: t('pages.ai.knowledge.presetPaper'), value: 'paper' },
-  { label: t('pages.ai.knowledge.presetLaws'), value: 'laws' },
-  { label: t('pages.ai.knowledge.presetTable'), value: 'table' },
-  { label: t('pages.ai.knowledge.presetPresentation'), value: 'presentation' },
-  { label: t('pages.ai.knowledge.presetOne'), value: 'one' },
-  { label: t('pages.ai.knowledge.presetQa'), value: 'qa' },
-];
+const presetOptions = computed(() =>
+  // manual 是管线种类而非可固化模板，后端会拒绝；dsl 同理且不得加入 CHUNKING_PRESET_ITEMS
+  CHUNKING_PRESET_ITEMS.filter((item) => item.value !== 'manual').map(
+    (item) => ({ label: t(item.labelKey), value: item.value }),
+  ),
+);
 
 const dslPresetOptions = computed(() =>
   Object.entries(PIPELINE_DSL_PRESETS).map(([value, json]) => ({
@@ -98,69 +92,107 @@ const dslPresetOptions = computed(() =>
   })),
 );
 
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) {
+const formRules: AntdFormRules<PipelineFormState> = {
+  name: [
+    { required: true, message: t('pages.ai.knowledge.pipelineNameRequired') },
+    { max: 100, message: t('pages.ai.knowledge.pipelineNameMaxLength') },
+  ],
+  dslJson: [
+    { required: true, message: t('pages.ai.knowledge.pipelineDslRequired') },
+    {
+      validator: async (_rule, value: string) => {
+        try {
+          JSON.parse(value ?? '');
+        } catch (caught) {
+          throw new Error(
+            caught instanceof Error
+              ? caught.message
+              : t('pages.ai.knowledge.pipelineDslInvalid'),
+            { cause: caught },
+          );
+        }
+      },
+    },
+  ],
+  chunkTargetChars: [
+    {
+      validator: async (_rule, value: null | number) => {
+        if (value === null || value === undefined) {
+          return;
+        }
+        if (value < CHUNK_TARGET_MIN || value > CHUNK_TARGET_MAX) {
+          throw new Error(t('pages.ai.knowledge.chunkTargetExtra'));
+        }
+      },
+    },
+  ],
+  chunkOverlapChars: [
+    {
+      validator: async (_rule, value: null | number) => {
+        if (value === null || value === undefined) {
+          return;
+        }
+        // 与后端 AiKnowledgeChunkSizing 同口径：重叠 < 目标且不超过目标一半
+        if (value < 0) {
+          throw new Error(t('pages.ai.knowledge.chunkOverlapExtra'));
+        }
+        const target = state.chunkTargetChars;
+        if (target === null || target === undefined) {
+          return;
+        }
+        if (value >= target) {
+          throw new Error(t('pages.ai.knowledge.chunkOverlapExtra'));
+        }
+        if (value * 2 > target) {
+          throw new Error(t('pages.ai.knowledge.chunkOverlapHalfExtra'));
+        }
+      },
+    },
+  ],
+  chunkOverlapPercent: [
+    {
+      validator: async (_rule, value: null | number) => {
+        if (value === null || value === undefined) {
+          return;
+        }
+        if (value < 0 || value > 50) {
+          throw new Error(t('pages.ai.knowledge.chunkOverlapPercentExtra'));
+        }
+      },
+    },
+  ],
+  tableRowsPerChunk: [
+    {
+      validator: async (_rule, value: null | number) => {
+        if (value === null || value === undefined) {
+          return;
+        }
+        if (value < 1 || value > 1000) {
+          throw new Error(t('pages.ai.knowledge.pipelineTableRowsInvalid'));
+        }
+      },
+    },
+  ],
+};
+
+const [BasicModal, modalApi] = useVbenModal({
+  confirmDisabled: !canManage,
+  async onOpenChange(isOpen) {
+    if (!isOpen) {
       return;
     }
     Object.assign(state, defaultState());
-    formRef.value?.clearValidate?.();
+    formInstance.value?.clearValidate();
   },
-);
+  onConfirm: handleConfirm,
+});
 
 function fillDsl(json: string) {
   state.dslJson = json;
 }
 
-function validateLocally(): string {
-  if (!state.name.trim()) {
-    return t('pages.ai.knowledge.pipelineNameRequired');
-  }
-  if (state.name.trim().length > 100) {
-    return t('pages.ai.knowledge.pipelineNameMaxLength');
-  }
-  if (state.kind === 'dsl') {
-    if (!state.dslJson.trim()) {
-      return t('pages.ai.knowledge.pipelineDslRequired');
-    }
-    try {
-      JSON.parse(state.dslJson);
-    } catch (caught) {
-      return caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.pipelineDslInvalid');
-    }
-    return '';
-  }
-
-  if (
-    state.chunkTargetChars !== null &&
-    (state.chunkTargetChars < CHUNK_TARGET_MIN ||
-      state.chunkTargetChars > CHUNK_TARGET_MAX)
-  ) {
-    return t('pages.ai.knowledge.chunkTargetExtra');
-  }
-  if (state.chunkOverlapChars !== null && state.chunkOverlapChars < 0) {
-    return t('pages.ai.knowledge.chunkOverlapExtra');
-  }
-  if (
-    state.chunkOverlapPercent !== null &&
-    (state.chunkOverlapPercent < 0 || state.chunkOverlapPercent > 50)
-  ) {
-    return t('pages.ai.knowledge.chunkOverlapPercentExtra');
-  }
-  if (
-    state.tableRowsPerChunk !== null &&
-    (state.tableRowsPerChunk < 1 || state.tableRowsPerChunk > 1000)
-  ) {
-    return t('pages.ai.knowledge.pipelineTableRowsInvalid');
-  }
-  return '';
-}
-
 function toPayload(): AiKnowledgeChunkPipelinePayload {
-  const normalized = normalizePipelinePayload({
+  return normalizePipelinePayload({
     chunkOverlapChars: state.chunkOverlapChars,
     chunkOverlapPercent: state.chunkOverlapPercent,
     chunkTargetChars: state.chunkTargetChars,
@@ -172,48 +204,32 @@ function toPayload(): AiKnowledgeChunkPipelinePayload {
       state.parentChild === 'inherit' ? null : state.parentChild === 'on',
     tableRowsPerChunk: state.tableRowsPerChunk,
   });
-  return normalized;
 }
 
-async function handleOk() {
-  if (!canManage) {
-    return;
-  }
-  const invalid = validateLocally();
-  if (invalid) {
-    return;
-  }
-  submitting.value = true;
+async function handleConfirm() {
   try {
-    await aiKnowledgeCreatePipeline(props.knowledgeId, toPayload());
-    messageSuccess();
+    modalApi.lock(true);
+    await formInstance.value?.validate();
+    const { knowledgeId } = modalApi.getData<{ knowledgeId: ID }>();
+    await aiKnowledgeCreatePipeline(knowledgeId, toPayload());
+    message.success(t('pages.ai.knowledge.pipelineCreated'));
     emit('created');
-    emit('update:open', false);
+    modalApi.close();
   } catch (caught) {
-    // 服务端领域异常已带可读原因（如未知预设、非法 DSL），直接透传
-    message.error(
-      caught instanceof Error
-        ? caught.message
-        : t('pages.ai.knowledge.pipelineCreateFailed'),
-    );
+    // 表单校验失败已内联展示；服务端错误由请求层统一透出，这里只留排查日志
+    console.error(caught);
   } finally {
-    submitting.value = false;
+    modalApi.lock(false);
   }
-}
-
-function messageSuccess() {
-  message.success(t('pages.ai.knowledge.pipelineCreated'));
 }
 </script>
 
 <template>
-  <Modal
-    :open="open"
+  <BasicModal
     :title="$t('pages.ai.knowledge.pipelineCreateTitle')"
     :width="640"
-    @update:open="emit('update:open', $event)"
   >
-    <Form ref="formRef" :model="state" class="pt-2" layout="vertical">
+    <Form ref="formInstance" :model="state" class="pt-2" layout="vertical">
       <Alert
         class="mb-3"
         :message="$t('pages.ai.knowledge.pipelineCreateHint')"
@@ -223,7 +239,7 @@ function messageSuccess() {
       <FormItem
         :label="$t('pages.ai.knowledge.pipelineNameLabel')"
         name="name"
-        required
+        :rules="formRules.name"
       >
         <Input
           v-model:value="state.name"
@@ -282,6 +298,7 @@ function messageSuccess() {
           <FormItem
             :label="$t('pages.ai.knowledge.chunkTargetLabel')"
             name="chunkTargetChars"
+            :rules="formRules.chunkTargetChars"
           >
             <InputNumber
               v-model:value="state.chunkTargetChars"
@@ -294,6 +311,7 @@ function messageSuccess() {
           <FormItem
             :label="$t('pages.ai.knowledge.chunkOverlapLabel')"
             name="chunkOverlapChars"
+            :rules="formRules.chunkOverlapChars"
           >
             <InputNumber
               v-model:value="state.chunkOverlapChars"
@@ -307,6 +325,7 @@ function messageSuccess() {
           <FormItem
             :label="$t('pages.ai.knowledge.chunkOverlapPercentLabel')"
             name="chunkOverlapPercent"
+            :rules="formRules.chunkOverlapPercent"
           >
             <InputNumber
               v-model:value="state.chunkOverlapPercent"
@@ -319,6 +338,7 @@ function messageSuccess() {
           <FormItem
             :label="$t('pages.ai.knowledge.pipelineTableRowsLabel')"
             name="tableRowsPerChunk"
+            :rules="formRules.tableRowsPerChunk"
           >
             <InputNumber
               v-model:value="state.tableRowsPerChunk"
@@ -335,7 +355,7 @@ function messageSuccess() {
         <FormItem
           :label="$t('pages.ai.knowledge.pipelineDslLabel')"
           name="dslJson"
-          required
+          :rules="formRules.dslJson"
         >
           <TextArea
             v-model:value="state.dslJson"
@@ -359,19 +379,5 @@ function messageSuccess() {
         </div>
       </template>
     </Form>
-
-    <template #footer>
-      <Button @click="emit('update:open', false)">
-        {{ $t('pages.common.cancel') }}
-      </Button>
-      <Button
-        :disabled="!canManage"
-        :loading="submitting"
-        type="primary"
-        @click="handleOk"
-      >
-        {{ $t('pages.common.confirm') }}
-      </Button>
-    </template>
-  </Modal>
+  </BasicModal>
 </template>
