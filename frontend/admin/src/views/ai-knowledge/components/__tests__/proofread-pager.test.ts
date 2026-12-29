@@ -86,29 +86,21 @@ describe('ProofreadPager', () => {
     expect(last.findAll('button')[1]?.attributes('disabled')).toBeDefined();
   });
 
-  it('审阅按钮右置并随已阅集合切换图标与文案', async () => {
-    const wrapper = mount(ProofreadPager, pagerProps({ reviewedPages: [3] }));
-
-    const reviewButton = wrapper.find('button.ml-auto');
-    expect(reviewButton.exists()).toBe(true);
-    expect(reviewButton.text()).toContain(
-      'pages.ai.knowledge.proofread.reviewed',
-    );
-    expect(wrapper.findComponent({ name: 'CheckCircleFilled' }).exists()).toBe(
-      true,
+  it('页码圆点按已阅 / 已改 / 低置信着色，已阅优先', () => {
+    const wrapper = mount(
+      ProofreadPager,
+      pagerProps({
+        lowConfidencePages: [2],
+        modifiedPages: [3],
+        reviewedPages: [3, 4],
+      }),
     );
 
-    await reviewButton.trigger('click');
-    expect(wrapper.emitted('toggleReviewed')).toEqual([[false]]);
-
-    await wrapper.setProps({ reviewedPages: [] });
-    const idleButton = wrapper.find('button.ml-auto');
-    expect(idleButton.text()).toContain(
-      'pages.ai.knowledge.proofread.markReviewed',
-    );
-    expect(wrapper.findComponent({ name: 'CheckOutlined' }).exists()).toBe(
-      true,
-    );
+    const dots = wrapper.findAll('.proofread-page-dot');
+    expect(dots[1]?.classes()).toContain('is-red');
+    // 已修改与已阅重叠时，已阅优先
+    expect(dots[2]?.classes()).toContain('is-green');
+    expect(dots[3]?.classes()).toContain('is-green');
   });
 
   it('跳页输入越界值会被收敛到页码范围内', async () => {

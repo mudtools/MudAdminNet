@@ -119,19 +119,22 @@ vi.mock('../proofread-line-list.vue', async () => {
         'select',
         'update-text',
       ],
-      setup(props: any) {
+      setup(props: any, { slots }: any) {
         return () =>
-          h(
-            'div',
-            { class: 'line-list' },
-            (props.items ?? []).map((item: any) =>
+          h('div', { class: 'line-list' }, [
+            h(
+              'div',
+              { class: 'line-list-header' },
+              slots.headerActions?.() ?? [],
+            ),
+            ...(props.items ?? []).map((item: any) =>
               h(
                 'div',
                 { class: 'line-row', 'data-client-key': item.clientKey },
                 item.text,
               ),
             ),
-          );
+          ]);
       },
     },
   };
@@ -150,7 +153,7 @@ vi.mock('../proofread-pager.vue', async () => {
         'reviewedPages',
         'disabled',
       ],
-      emits: ['change', 'toggleReviewed'],
+      emits: ['change'],
       setup(props: any, { emit }: any) {
         return () =>
           h('div', { class: 'pager' }, [
@@ -169,18 +172,6 @@ vi.mock('../proofread-pager.vue', async () => {
                 onClick: () => emit('change', props.page + 1),
               },
               ['pages.ai.knowledge.proofread.nextPage'],
-            ),
-            h(
-              'button',
-              {
-                class: 'pager-review',
-                onClick: () =>
-                  emit(
-                    'toggleReviewed',
-                    !(props.reviewedPages ?? []).includes(props.page),
-                  ),
-              },
-              ['pages.ai.knowledge.proofread.markReviewed'],
             ),
           ]);
       },
@@ -540,8 +531,14 @@ describe('OCR 人工校对抽屉', () => {
     const wrapper = mountDrawer();
     await flushPromises();
 
-    const pager = wrapper.findComponent({ name: 'ProofreadPager' });
-    pager.vm.$emit('toggleReviewed', true);
+    const reviewButton = buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.markReviewed',
+    );
+    if (!reviewButton) {
+      throw new Error('未找到「标记本页已确认」按钮');
+    }
+    await reviewButton.trigger('click');
     await flushPromises();
 
     expect(api.aiKnowledgeProofreadMarkReviewed).toHaveBeenCalledWith(
@@ -551,7 +548,9 @@ describe('OCR 人工校对抽屉', () => {
       true,
       5,
     );
+    const pager = wrapper.findComponent({ name: 'ProofreadPager' });
     expect(pager.props('reviewedPages')).toEqual([1]);
+    expect(wrapper.text()).toContain('pages.ai.knowledge.proofread.reviewed');
     expect(wrapper.text()).toContain('7');
   });
 });
