@@ -3,7 +3,7 @@ using System.Text.Json;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// 重试策略规则：retryPolicy 适用节点类型、retryOn 条数（1~2）与错误码白名单。

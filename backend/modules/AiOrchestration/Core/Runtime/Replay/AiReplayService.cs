@@ -3,7 +3,7 @@ using System.Text.Json;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Compile;
 
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Replay;
 
 /// <summary>
 /// 回放服务：按运行 ID 读取事件时间线、重建冻结画布、对比两次运行的节点输出与路由。

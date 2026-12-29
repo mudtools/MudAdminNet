@@ -2,7 +2,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.Modules.AiOrchestration.Expressions;
 
-namespace MudAdmin.Modules.AiOrchestration.Compile;
+namespace MudAdmin.Modules.AiOrchestration.Compile.Rules;
 
 /// <summary>
 /// 分支门规则：门节点出边存在性、branch 语义排他、默认边唯一，以及各门型的条件表达式语法与引用校验。

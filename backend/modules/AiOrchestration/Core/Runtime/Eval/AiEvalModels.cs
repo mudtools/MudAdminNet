@@ -1,4 +1,4 @@
-namespace MudAdmin.Modules.AiOrchestration.Runtime;
+namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
 /// 一条「用例 × 策略」的评测评分：<paramref name="Passed"/> 按该用例阈值判定（分数 ≥ 阈值即达标）。
