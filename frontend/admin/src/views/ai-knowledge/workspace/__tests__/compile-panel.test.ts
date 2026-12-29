@@ -114,7 +114,6 @@ vi.mock('antdv-next', async () => {
     },
     Empty: passthrough('Empty'),
     message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
-    Select: passthrough('Select'),
     Spin: passthrough('Spin'),
     Tag: passthrough('Tag'),
     Tooltip: {
@@ -145,8 +144,10 @@ type CompileRow = {
 function health(overrides: Record<string, unknown> = {}) {
   return {
     compileEnabled: true,
+    compileOverridden: false,
     documentCount: 2,
     failedCount: 0,
+    globalCompileEnabled: true,
     knowledgeId: '77',
     pendingCount: 1,
     readyCount: 1,
@@ -175,14 +176,6 @@ async function mountPanel(rows = health().details) {
   state.health = health({ details: rows });
   api.aiKnowledgeCompileHealth.mockResolvedValue(state.health);
   const wrapper = mount(CompilePanel, {
-    global: {
-      directives: { access: {} },
-      stubs: {
-        'a-select-option': {
-          template: '<span class="select-option"><slot /></span>',
-        },
-      },
-    },
     props: { knowledgeId: '77', refreshToken: 0 },
   });
   await flushPromises();
@@ -197,7 +190,16 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
   return buttons(wrapper).find((button) => button.text().trim() === text);
 }
 
+/** 工具条内的统计 chip：原生 button，不含组件 mock 的 btn class */
+function statChips(wrapper: ReturnType<typeof mount>) {
+  return wrapper.findAll('button').filter((button) => !button.classes('btn'));
+}
+
 beforeEach(() => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: vi.fn(),
+    writable: true,
+  });
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-01T00:01:30Z'));
   state.drawer = null;
@@ -290,5 +292,93 @@ describe('compile-panel 进度与产物入口', () => {
     const wrapper = await mountPanel(rows);
 
     expect(buttonByText(wrapper, '查看产物')).toBeUndefined();
+  });
+
+  it('开启编译时展示行内重编入口', async () => {
+    const wrapper = await mountPanel();
+
+    expect(buttonByText(wrapper, '重新编译')).toBeDefined();
+  });
+});
+
+describe('compile-panel 未开启状态联动', () => {
+  it('未开启时展示成因状态条并可跳转到设置卡', async () => {
+    state.health = health({
+      compileEnabled: false,
+      compileOverridden: true,
+    });
+    api.aiKnowledgeCompileHealth.mockResolvedValue(state.health);
+    const wrapper = mount(CompilePanel, {
+      props: { knowledgeId: '77', refreshToken: 0 },
+    });
+    await flushPromises();
+
+    const strip = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('去开启'));
+    expect(strip).toBeDefined();
+    expect(strip?.text()).toContain('pages.ai.knowledge.compileSourceLibrary');
+    expect(wrapper.findAll('.alert').length).toBeGreaterThan(0);
+
+    await strip?.trigger('click');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('本库跟随全局且全局关闭时说明来源为全局默认', async () => {
+    state.health = health({
+      compileEnabled: false,
+      compileOverridden: false,
+      globalCompileEnabled: false,
+    });
+    api.aiKnowledgeCompileHealth.mockResolvedValue(state.health);
+    const wrapper = mount(CompilePanel, {
+      props: { knowledgeId: '77', refreshToken: 0 },
+    });
+    await flushPromises();
+
+    const strip = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('去开启'));
+    expect(strip?.text()).toContain('pages.ai.knowledge.compileSourceGlobal');
+  });
+
+  it('未开启时隐藏行内重编并禁用整库重编', async () => {
+    state.health = health({ compileEnabled: false });
+    api.aiKnowledgeCompileHealth.mockResolvedValue(state.health);
+    const wrapper = mount(CompilePanel, {
+      props: { knowledgeId: '77', refreshToken: 0 },
+    });
+    await flushPromises();
+
+    expect(buttonByText(wrapper, '重新编译')).toBeUndefined();
+    expect(
+      buttonByText(wrapper, '整库重新编译')?.attributes('disabled'),
+    ).toBeDefined();
+  });
+});
+
+describe('compile-panel 统计筛选', () => {
+  it('点击状态统计 chip 只保留对应状态', async () => {
+    const wrapper = await mountPanel();
+
+    const chips = statChips(wrapper);
+    await chips[1]?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.table-row')).toHaveLength(1);
+    expect(wrapper.find('[data-col="status"]').text()).toContain(
+      'pages.ai.knowledge.compileStatusPending',
+    );
+
+    await chips[0]?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('.table-row')).toHaveLength(2);
+  });
+
+  it('展示最后刷新时间', async () => {
+    const wrapper = await mountPanel();
+
+    expect(wrapper.text()).toContain('最后刷新');
   });
 });
