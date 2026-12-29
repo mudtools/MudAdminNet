@@ -604,6 +604,13 @@ export function aiKnowledgeBindPipeline(
   );
 }
 
+/** 删除库内未绑定的切块管线版本；生效中的版本由服务端拒绝并提示先解绑 */
+export function aiKnowledgeDeletePipeline(id: ID, pipelineVersionId: ID) {
+  return runtime.http.deleteWithMsg<boolean>(
+    `${Api.root}/${id}/pipelines/${pipelineVersionId}`,
+  );
+}
+
 /**
  * 提交人工切块边界（manual 预设）：结构在提交期预检，坐标越界/重叠在索引期复验。
  * boundariesJson 传空串表示清除人工边界并回到自动策略。

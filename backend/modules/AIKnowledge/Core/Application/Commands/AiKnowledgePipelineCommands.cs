@@ -114,6 +114,39 @@ public sealed class CreateAiKnowledgeChunkPipelineCommandHandler(
 }
 
 /// <summary>
+/// 删除库内未绑定的切块管线版本（硬删）。生效中的版本是库级唯一事实源，必须先解绑再删除；
+/// 误删对已生成索引无影响：分段只落版本号与哈希，不回链版本行。
+/// </summary>
+public sealed record DeleteAiKnowledgeChunkPipelineCommand(long KnowledgeId, long PipelineVersionId)
+    : ICommand<bool>;
+
+public sealed class DeleteAiKnowledgeChunkPipelineCommandHandler(
+    IAiKnowledgeStore store,
+    IAiKnowledgeChunkPipelineStore pipelineStore,
+    IAiKnowledgeAccessGuard accessGuard)
+    : ICommandHandler<DeleteAiKnowledgeChunkPipelineCommand, bool>
+{
+    public async ValueTask<bool> Handle(DeleteAiKnowledgeChunkPipelineCommand command,
+        CancellationToken cancellationToken)
+    {
+        await accessGuard.EnsureAsync(command.KnowledgeId, AiKnowledgeResourceAccess.ManageBit, cancellationToken);
+        var knowledge = await store.GetAsync(command.KnowledgeId, cancellationToken)
+                         ?? throw new ServiceException("知识库不存在");
+        if (knowledge.ActivePipelineVersionId == command.PipelineVersionId)
+        {
+            throw new ServiceException("生效中的切块管线需先解绑后再删除");
+        }
+
+        if (!await pipelineStore.DeleteAsync(command.KnowledgeId, command.PipelineVersionId, cancellationToken))
+        {
+            throw new ServiceException("切块管线版本不存在或已删除");
+        }
+
+        return true;
+    }
+}
+
+/// <summary>
 /// 绑定/解绑库级生效管线。<see cref="AiKnowledgePipelineBindingBo.PipelineVersionId"/> 为空即解绑。
 /// 绑定变化必然改变切块输入，因此整库重建（重置文档代次并打删除墓碑）。
 /// </summary>

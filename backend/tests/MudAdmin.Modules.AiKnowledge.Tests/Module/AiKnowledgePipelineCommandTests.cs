@@ -318,6 +318,47 @@ public sealed class AiKnowledgePipelineCommandTests
     }
 
     [Fact]
+    public async Task 删除未绑定版本应删除成功且生效版本应被拒绝()
+    {
+        var knowledge = Knowledge();
+        knowledge.BindActivePipeline(55);
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(knowledge.Id, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var pipelineStore = Substitute.For<IAiKnowledgeChunkPipelineStore>();
+        pipelineStore.DeleteAsync(knowledge.Id, 66, Arg.Any<CancellationToken>()).Returns(true);
+        var handler = new DeleteAiKnowledgeChunkPipelineCommandHandler(store, pipelineStore,
+            Substitute.For<IAiKnowledgeAccessGuard>());
+
+        Assert.True(await handler.Handle(new DeleteAiKnowledgeChunkPipelineCommand(knowledge.Id, 66), default));
+        await pipelineStore.Received(1).DeleteAsync(knowledge.Id, 66, Arg.Any<CancellationToken>());
+
+        // 生效中的版本是库级唯一事实源：必须先解绑再删除。
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new DeleteAiKnowledgeChunkPipelineCommand(knowledge.Id, 55), default).AsTask());
+        await pipelineStore.DidNotReceive().DeleteAsync(knowledge.Id, 55, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 删除不存在或跨库的版本应报错且不触达他库数据()
+    {
+        var knowledge = Knowledge();
+        var store = Substitute.For<IAiKnowledgeStore>();
+        store.GetAsync(knowledge.Id, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var pipelineStore = Substitute.For<IAiKnowledgeChunkPipelineStore>();
+        pipelineStore.DeleteAsync(knowledge.Id, 99, Arg.Any<CancellationToken>()).Returns(false);
+        var handler = new DeleteAiKnowledgeChunkPipelineCommandHandler(store, pipelineStore,
+            Substitute.For<IAiKnowledgeAccessGuard>());
+
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new DeleteAiKnowledgeChunkPipelineCommand(knowledge.Id, 99), default).AsTask());
+
+        // 存储层按 knowledge_id 过滤：他库版本行删除影响 0 行 → 报错而非误删。
+        pipelineStore.DeleteAsync(999, 99, Arg.Any<CancellationToken>()).Returns(false);
+        await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new DeleteAiKnowledgeChunkPipelineCommand(999, 99), default).AsTask());
+    }
+
+    [Fact]
     public async Task 提交人工边界应结构预检并调用文档重跑()
     {
         var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();

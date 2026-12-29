@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  AiKnowledgeChunkPipeline,
   AiKnowledgeChunkPipelineKind,
   AiKnowledgeChunkPipelinePayload,
 } from '@/api/ai/knowledge/model';
@@ -183,9 +184,72 @@ const [BasicModal, modalApi] = useVbenModal({
     }
     Object.assign(state, defaultState());
     formInstance.value?.clearValidate();
+    // 详情抽屉「复制为新版本」：以旧版本为底稿预填，提交后仍是新版本（版本不可变语义）
+    const { source } = modalApi.getData<{
+      knowledgeId: ID;
+      source?: AiKnowledgeChunkPipeline;
+    }>();
+    if (source) {
+      applySource(source);
+    }
   },
   onConfirm: handleConfirm,
 });
+
+/** 模板快照（固定键序 JSON）→ 表单字段的反解；坏快照保持默认值，创建期服务端会再校验 */
+function parseTemplateSnapshot(json: null | string | undefined) {
+  if (!json) {
+    return null;
+  }
+  try {
+    return JSON.parse(json) as {
+      overlap_chars?: number;
+      overlap_percent?: number;
+      parent_child?: boolean;
+      preset?: string;
+      table_rows_per_chunk?: number;
+      target_chars?: number;
+    };
+  } catch {
+    return null;
+  }
+}
+
+function prettyJson(raw: null | string | undefined): string {
+  if (!raw) {
+    return '';
+  }
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function applySource(source: AiKnowledgeChunkPipeline) {
+  state.name = source.name;
+  if (source.kind === 'dsl') {
+    state.kind = 'dsl';
+    state.dslJson = prettyJson(source.dslJson);
+    return;
+  }
+  state.kind = 'template';
+  const snapshot = parseTemplateSnapshot(source.templateSnapshotJson);
+  if (!snapshot) {
+    return;
+  }
+  state.chunkingPreset = snapshot.preset ?? null;
+  state.chunkTargetChars = snapshot.target_chars ?? null;
+  state.chunkOverlapChars = snapshot.overlap_chars ?? null;
+  state.chunkOverlapPercent = snapshot.overlap_percent ?? null;
+  state.parentChild =
+    snapshot.parent_child === undefined
+      ? 'inherit'
+      : snapshot.parent_child
+        ? 'on'
+        : 'off';
+  state.tableRowsPerChunk = snapshot.table_rows_per_chunk ?? null;
+}
 
 function fillDsl(json: string) {
   state.dslJson = json;

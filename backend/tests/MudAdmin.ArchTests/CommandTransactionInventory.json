@@ -1058,6 +1058,12 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeChunkPipelineCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.DeleteAiKnowledgeDocumentCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",

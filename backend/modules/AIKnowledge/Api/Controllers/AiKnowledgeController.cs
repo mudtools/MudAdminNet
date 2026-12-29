@@ -185,6 +185,13 @@ public sealed class AiKnowledgeController(
         [FromBody] AiKnowledgeChunkPipelineBo body, CancellationToken ct)
         => R.Ok(await mediator.Send(new CreateAiKnowledgeChunkPipelineCommand(id, body), ct));
 
+    /// <summary>删除库内未绑定的切块管线版本：生效中的版本需先解绑；按版本行硬删。</summary>
+    [HttpDelete("{id:long}/pipelines/{pipelineVersionId:long}")]
+    [RequirePermission("ai:knowledge:edit")]
+    [OperLog("删除切块管线", BusinessType.Delete, Action = "删除", Target = "切块管线")]
+    public async Task<R<bool>> DeletePipeline(long id, long pipelineVersionId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new DeleteAiKnowledgeChunkPipelineCommand(id, pipelineVersionId), ct));
+
     /// <summary>绑定/解绑库级生效管线：绑定变化触发整库重建；重复提交同一绑定为幂等。</summary>
     [HttpPut("{id:long}/pipeline-binding")]
     [RequirePermission("ai:knowledge:edit")]
