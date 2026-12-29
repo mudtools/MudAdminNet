@@ -1,13 +1,13 @@
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiOrchestration.Domain;
 
-namespace MudAdmin.Modules.AiOrchestration.Models;
+namespace MudAdmin.Modules.AiOrchestration.Dtos;
 
 /// <summary>
 /// 运行摘要映射的唯一事实来源：编排会话时间线与评测来源轨迹共用同一投影，
 /// 避免两个控制器各写一份导致字段漂移。
 /// </summary>
-internal static class AiWorkflowRunViews
+public static class AiWorkflowRunViews
 {
     public static AiWorkflowRunSummary ToSummary(SysAiWorkflowRun run) => new(
         run.Id,

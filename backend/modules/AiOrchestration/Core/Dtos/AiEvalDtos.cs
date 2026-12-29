@@ -1,7 +1,7 @@
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
-namespace MudAdmin.Modules.AiOrchestration.Models;
+namespace MudAdmin.Modules.AiOrchestration.Dtos;
 
 /// <summary>
 /// 评测集列表项：不含用例明细，列表页直接展示用例数。
