@@ -34,7 +34,7 @@ public sealed class AiOrchestrationOptions
     /// 运行租约时长（秒）：单飞与超时归位的共同时间基。
     /// 检查点边界自动续租；过期后允许其他执行体回收。必须大于单节点超时，避免长节点执行被误判接管。
     /// </summary>
-    public int LeaseSeconds { get; set; } = 120;
+    public int LeaseSeconds { get; set; } = 600;
 
     /// <summary>校验必填与非负区间；启动期 ValidateOnStart 调用。</summary>
     public string? GetValidationError()
@@ -56,19 +56,20 @@ public sealed class AiOrchestrationOptions
             return $"{SectionName}:NodeTimeoutSeconds 不能为负";
         }
 
-        if (MaxWallClockSeconds < 0)
+        if (MaxWallClockSeconds < 0 || MaxTokensPerRun < 0)
         {
-            return $"{SectionName}:MaxWallClockSeconds 不能为负";
-        }
-
-        if (MaxTokensPerRun < 0)
-        {
-            return $"{SectionName}:MaxTokensPerRun 不能为负";
+            return $"{SectionName}:MaxWallClockSeconds/MaxTokensPerRun 不能为负";
         }
 
         if (LeaseSeconds is <= 0 or > 3600)
         {
             return $"{SectionName}:LeaseSeconds 必须在 1~3600 之间";
+        }
+
+        // 租约必须长于单节点墙钟超时：执行期间只在检查点边界续租，短于节点超时的租约会把仍在执行的长节点误判为失联
+        if (NodeTimeoutSeconds > 0 && LeaseSeconds <= NodeTimeoutSeconds)
+        {
+            return $"{SectionName}:LeaseSeconds 必须大于 NodeTimeoutSeconds（当前 {LeaseSeconds} ≤ {NodeTimeoutSeconds}）";
         }
 
         return null;

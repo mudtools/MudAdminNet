@@ -89,9 +89,12 @@ function confirmPaste() {
           t('pages.ai.knowledge.proofread.lineCount', { count: editableCount })
         }}
       </span>
-      <Button size="small" type="link" @click="pasteOpen = true">
-        {{ t('pages.ai.knowledge.proofread.pastePage') }}
-      </Button>
+      <div class="flex items-center gap-2">
+        <slot name="headerActions" />
+        <Button size="small" type="link" @click="pasteOpen = true">
+          {{ t('pages.ai.knowledge.proofread.pastePage') }}
+        </Button>
+      </div>
     </div>
 
     <div v-if="items.length === 0" class="py-6">

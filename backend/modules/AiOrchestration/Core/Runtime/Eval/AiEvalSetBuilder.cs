@@ -96,11 +96,10 @@ internal sealed class AiEvalSetBuilder(
         }
 
         var singleLine = query.ReplaceLineEndings(" ").Replace('\n', ' ').Replace('\r', ' ');
-        return AiEvalJsonCodec.Truncate(
-            singleLine.Length <= SysAiEvalCase.TitleMaxLength
-                ? singleLine
-                : singleLine[..SysAiEvalCase.TitleMaxLength] + "…",
-            SysAiEvalCase.TitleMaxLength + 1);
+        // 省略号计入列长：超长时截到 TitleMaxLength-1 再补「…」，避免写出超过 varchar(200) 的标题
+        return singleLine.Length <= SysAiEvalCase.TitleMaxLength
+            ? singleLine
+            : singleLine[..(SysAiEvalCase.TitleMaxLength - 1)] + "…";
     }
 
     /// <summary>

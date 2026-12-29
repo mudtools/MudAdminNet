@@ -22,6 +22,8 @@ import {
   aiKnowledgeProofreadWorkspace,
 } from '@/api/ai/knowledge';
 import {
+  CheckCircleFilled,
+  CheckOutlined,
   CloudUploadOutlined,
   DeleteOutlined,
   DragOutlined,
@@ -162,6 +164,8 @@ const fitZoom = computed(() => {
 const canvasZoom = computed(() =>
   fitWidth.value ? fitZoom.value : zoom.value,
 );
+/** 当前页是否已标记核对：右栏标题行的状态开关 */
+const pageReviewed = computed(() => reviewedPages.value.has(page.value));
 
 function remember(pageNumber: number, items: AiKnowledgeProofreadItem[]) {
   baselines.value.set(
@@ -507,9 +511,7 @@ onBeforeUnmount(() => {
           <template #icon><DragOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.drawBox') }}
         </Button>
-      </div>
 
-      <div class="shrink-0">
         <ProofreadPager
           :page="page"
           :page-count="workspace?.pageCount ?? 1"
@@ -518,7 +520,6 @@ onBeforeUnmount(() => {
           :reviewed-pages="[...reviewedPages]"
           :disabled="loading"
           @change="changePage"
-          @toggle-reviewed="toggleReviewed"
         />
       </div>
 
@@ -591,7 +592,26 @@ onBeforeUnmount(() => {
               @update-text="
                 (key, text) => applyAction({ key, text, type: 'edit' })
               "
-            />
+            >
+              <template #headerActions>
+                <Button
+                  size="small"
+                  :type="pageReviewed ? 'primary' : 'default'"
+                  :disabled="loading"
+                  @click="toggleReviewed(!pageReviewed)"
+                >
+                  <template #icon>
+                    <CheckCircleFilled v-if="pageReviewed" />
+                    <CheckOutlined v-else />
+                  </template>
+                  {{
+                    pageReviewed
+                      ? t('pages.ai.knowledge.proofread.reviewed')
+                      : t('pages.ai.knowledge.proofread.markReviewed')
+                  }}
+                </Button>
+              </template>
+            </ProofreadLineList>
           </div>
         </div>
       </Spin>

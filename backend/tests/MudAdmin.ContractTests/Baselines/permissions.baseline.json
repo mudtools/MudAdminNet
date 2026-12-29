@@ -189,6 +189,9 @@
     "AiKnowledgeController.DeleteDocument": [
       "ai:knowledge:document:remove"
     ],
+    "AiKnowledgeController.DeletePipeline": [
+      "ai:knowledge:edit"
+    ],
     "AiKnowledgeController.Documents": [
       "ai:knowledge:document:list"
     ],

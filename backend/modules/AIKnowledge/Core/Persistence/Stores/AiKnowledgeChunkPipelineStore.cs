@@ -91,4 +91,17 @@ public sealed class AiKnowledgeChunkPipelineStore(IFreeSql fsql) : IAiKnowledgeC
 
     public async Task AddAsync(AiKnowledgeChunkPipeline entity, CancellationToken ct = default)
         => await fsql.Insert(entity).ExecuteAffrowsAsync(ct);
+
+    public async Task<bool> DeleteAsync(long knowledgeId, long pipelineVersionId, CancellationToken ct = default)
+    {
+        if (knowledgeId <= 0 || pipelineVersionId <= 0)
+        {
+            return false;
+        }
+
+        return await fsql.Delete<AiKnowledgeChunkPipeline>()
+                   .Where(a => a.Id == pipelineVersionId && a.KnowledgeId == knowledgeId)
+                   .ExecuteAffrowsAsync(ct)
+               > 0;
+    }
 }

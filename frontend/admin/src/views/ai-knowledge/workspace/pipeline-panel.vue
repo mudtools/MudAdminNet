@@ -9,9 +9,10 @@ import { computed, h, ref, watch } from 'vue';
 
 import {
   aiKnowledgeBindPipeline,
+  aiKnowledgeDeletePipeline,
   aiKnowledgePipelines,
 } from '@/api/ai/knowledge';
-import { useVbenModal } from '@/components';
+import { useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DataTable } from '@mud/ui/business/data-table';
@@ -28,6 +29,7 @@ import {
 } from 'antdv-next';
 
 import ChunkPipelineModalComponent from './components/chunk-pipeline-modal.vue';
+import PipelineDetailDrawerComponent from './components/pipeline-detail-drawer.vue';
 import { describePipeline, shortPipelineHash } from './utils/pipeline-utils';
 
 const props = defineProps<{
@@ -53,6 +55,10 @@ const busyId = ref<null | string>(null);
 
 const [ChunkPipelineModal, chunkPipelineModalApi] = useVbenModal({
   connectedComponent: ChunkPipelineModalComponent,
+});
+
+const [PipelineDetailDrawer, pipelineDetailApi] = useVbenDrawer({
+  connectedComponent: PipelineDetailDrawerComponent,
 });
 
 const activeId = computed(() =>
@@ -113,7 +119,7 @@ const columns = computed<TableColumnsType<AiKnowledgeChunkPipeline>>(() => [
   {
     key: 'action',
     title: t('pages.common.action'),
-    width: 130,
+    width: 190,
     align: 'center',
   },
 ]);
@@ -211,6 +217,45 @@ function confirmUnbind() {
   });
 }
 
+/** 删除未绑定版本：生效中的版本前端隐藏入口，服务端再兜底拒绝 */
+async function remove(row: AiKnowledgeChunkPipeline) {
+  busyId.value = String(row.id);
+  try {
+    await aiKnowledgeDeletePipeline(props.knowledge.id, row.id);
+    message.success(t('pages.ai.knowledge.pipelineDeleted'));
+    emit('changed');
+  } catch (caught) {
+    message.error(
+      caught instanceof Error
+        ? caught.message
+        : t('pages.ai.knowledge.pipelineDeleteFailed'),
+    );
+  } finally {
+    busyId.value = null;
+  }
+}
+
+function confirmRemove(row: AiKnowledgeChunkPipeline) {
+  Modal.confirm({
+    content: t('pages.ai.knowledge.pipelineDeleteConfirm', {
+      name: row.name,
+      version: row.pipelineVersion,
+    }),
+    okButtonProps: { danger: true },
+    okText: t('pages.common.delete'),
+    title: t('pages.ai.knowledge.pipelineDeleteTitle'),
+    onOk: () => remove(row),
+  });
+}
+
+/** 详情抽屉「复制为新版本」：关闭抽屉后以旧版本为底稿打开新建弹窗 */
+function handleCopyFromDrawer(row: AiKnowledgeChunkPipeline) {
+  pipelineDetailApi.close();
+  chunkPipelineModalApi
+    .setData({ knowledgeId: props.knowledge.id, source: row })
+    .open();
+}
+
 /** 触发绑定/解绑统一入口：模板按钮按当前态分发 */
 function handleAction(row: AiKnowledgeChunkPipeline) {
   if (String(row.id) === activeId.value) {
@@ -304,6 +349,15 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
           </template>
           <template v-else-if="column.key === 'action'">
             <Button
+              size="small"
+              type="link"
+              @click="
+                pipelineDetailApi.setData({ pipeline: record }).open()
+              "
+            >
+              {{ $t('pages.ai.knowledge.pipelineDetailAction') }}
+            </Button>
+            <Button
               v-if="canManage"
               :loading="busyId === String(record.id)"
               size="small"
@@ -316,11 +370,22 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
                   : $t('pages.ai.knowledge.pipelineBind')
               }}
             </Button>
+            <Button
+              v-if="canManage && String(record.id) !== activeId"
+              :loading="busyId === String(record.id)"
+              danger
+              size="small"
+              type="link"
+              @click="confirmRemove(record)"
+            >
+              {{ $t('pages.ai.knowledge.pipelineDelete') }}
+            </Button>
           </template>
           <template v-else>{{ text }}</template>
         </template>
       </DataTable>
 
+      <PipelineDetailDrawer @copy="handleCopyFromDrawer" />
       <ChunkPipelineModal @created="emit('changed')" />
     </div>
   </Spin>

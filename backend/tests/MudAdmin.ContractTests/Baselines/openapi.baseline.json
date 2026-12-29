@@ -62,6 +62,16 @@
         "200"
       ]
     },
+    "DELETE /ai/knowledge/{id}/pipelines/{pipelineVersionId}": {
+      "parameters": [
+        "path:id",
+        "path:pipelineVersionId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/mcp-server/{ids}": {
       "parameters": [
         "path:ids"

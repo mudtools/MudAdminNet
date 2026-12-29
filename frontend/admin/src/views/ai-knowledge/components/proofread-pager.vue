@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 
-import {
-  CheckCircleFilled,
-  CheckOutlined,
-  LeftOutlined,
-  RightOutlined,
-} from '@antdv-next/icons';
+import { LeftOutlined, RightOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, InputNumber } from 'antdv-next';
 
@@ -27,10 +22,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  change: [page: number];
-  toggleReviewed: [reviewed: boolean];
-}>();
+const emit = defineEmits<{ change: [page: number] }>();
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -73,73 +65,53 @@ function submitGoto() {
 
 <template>
   <div class="flex flex-wrap items-center gap-2">
-    <div class="flex flex-wrap items-center gap-2">
-      <Button
-        size="small"
-        :disabled="disabled || page <= 1"
-        @click="emit('change', page - 1)"
-      >
-        <template #icon><LeftOutlined /></template>
-        {{ t('pages.ai.knowledge.proofread.prevPage') }}
-      </Button>
-      <Button
-        size="small"
-        :disabled="disabled || page >= pageCount"
-        @click="emit('change', page + 1)"
-      >
-        <template #icon><RightOutlined /></template>
-        {{ t('pages.ai.knowledge.proofread.nextPage') }}
-      </Button>
-
-      <template v-if="showPageList">
-        <button
-          v-for="target in pageCount"
-          :key="target"
-          type="button"
-          class="proofread-page-dot"
-          :class="[
-            `is-${pageColor(target)}`,
-            target === page ? 'is-current' : '',
-          ]"
-          :disabled="disabled"
-          @click="emit('change', target)"
-        >
-          {{ target }}
-        </button>
-      </template>
-
-      <span class="flex items-center gap-1 text-xs text-slate-500">
-        {{ t('pages.ai.knowledge.proofread.gotoPage') }}
-        <InputNumber
-          v-model:value="gotoValue"
-          size="small"
-          class="w-20"
-          :min="1"
-          :max="pageCount"
-          :disabled="disabled"
-          @press-enter="submitGoto"
-        />
-        <span>/ {{ pageCount }}</span>
-      </span>
-    </div>
-
     <Button
-      class="ml-auto"
       size="small"
-      :type="reviewedSet.has(page) ? 'primary' : 'default'"
-      :disabled="disabled"
-      @click="emit('toggleReviewed', !reviewedSet.has(page))"
+      :disabled="disabled || page <= 1"
+      @click="emit('change', page - 1)"
     >
-      <template #icon>
-        <CheckCircleFilled v-if="reviewedSet.has(page)" />
-        <CheckOutlined v-else />
-      </template>
-      {{
-        reviewedSet.has(page)
-          ? t('pages.ai.knowledge.proofread.reviewed')
-          : t('pages.ai.knowledge.proofread.markReviewed')
-      }}
+      <template #icon><LeftOutlined /></template>
+      {{ t('pages.ai.knowledge.proofread.prevPage') }}
     </Button>
+    <Button
+      size="small"
+      :disabled="disabled || page >= pageCount"
+      @click="emit('change', page + 1)"
+    >
+      <template #icon><RightOutlined /></template>
+      {{ t('pages.ai.knowledge.proofread.nextPage') }}
+    </Button>
+
+    <template v-if="showPageList">
+      <button
+        v-for="target in pageCount"
+        :key="target"
+        type="button"
+        class="proofread-page-dot"
+        :class="[
+          `is-${pageColor(target)}`,
+          target === page ? 'is-current' : '',
+        ]"
+        :disabled="disabled"
+        @click="emit('change', target)"
+      >
+        {{ target }}
+      </button>
+    </template>
+
+    <span class="flex items-center gap-1 text-xs text-slate-500">
+      {{ t('pages.ai.knowledge.proofread.gotoPage') }}
+      <InputNumber
+        v-model:value="gotoValue"
+        size="small"
+        class="w-20"
+        :min="1"
+        :max="pageCount"
+        :disabled="disabled"
+        @press-enter="submitGoto"
+      />
+      <span>/ {{ pageCount }}</span>
+    </span>
   </div>
 </template>
 

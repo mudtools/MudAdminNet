@@ -23,4 +23,7 @@ public interface IAiKnowledgeChunkPipelineStore
 
     /// <summary>新增管线版本；同库版本号唯一索引兜底并发重复提交。</summary>
     Task AddAsync(AiKnowledgeChunkPipeline entity, CancellationToken ct = default);
+
+    /// <summary>删除本库指定管线版本行（硬删）；行不存在或属于其它库时返回 false。</summary>
+    Task<bool> DeleteAsync(long knowledgeId, long pipelineVersionId, CancellationToken ct = default);
 }
