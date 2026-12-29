@@ -250,6 +250,7 @@ export function useAgentDraft(
     isBuiltIn,
     isUpdate,
     loading,
+    markPristine,
     numericRules: rules.numericRules,
     open,
     openPreview,

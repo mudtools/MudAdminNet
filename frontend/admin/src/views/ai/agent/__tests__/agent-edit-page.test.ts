@@ -1376,7 +1376,7 @@ describe('智能体草稿编辑', () => {
 
     await settle();
 
-    expect(api.aiAgentTemplateApply).toHaveBeenCalledWith('knowledge-qa');
+    expect(api.aiAgentTemplateApply).toHaveBeenCalledTimes(1);
     expect(state.promptModalApi.open).not.toHaveBeenCalled();
     expect(harness(wrapper.vm).form).toMatchObject({
       agentKey: 'knowledge-qa-250101120000',
@@ -1385,12 +1385,62 @@ describe('智能体草稿编辑', () => {
       orchestrationMode: 'graph',
     });
     expect(harness(wrapper.vm).form.workflow?.nodes).toHaveLength(1);
+    // 模板预填是起点而非用户编辑：保持已保存态，避免自动保存立即落库创建草稿
+    expect(harness(wrapper.vm).dirty).toBe(false);
+    await (wrapper.vm as any).autosave.flushAutosave();
+    expect(api.aiAgentSaveDraft).not.toHaveBeenCalled();
+    expect(routeState.replace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.not.objectContaining({ templateKey: expect.anything() }),
+      }),
+    );
     expect(routeState.replace).toHaveBeenCalledWith(
       expect.objectContaining({
         query: expect.objectContaining({ view: 'graph' }),
       }),
     );
     expect(state.success).toHaveBeenCalled();
+  });
+
+  it('离开编辑页跳转到其他路由时，不重置缓存实例的表单', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    vm.form.name = '本地未保存修改';
+
+    routeState.route.params.agentId = undefined;
+    routeState.route.path = '/ai/agent';
+    routeState.route.query = {};
+    await settle();
+
+    expect(api.aiAgentInfo).toHaveBeenCalledTimes(1);
+    expect(vm.form.name).toBe('本地未保存修改');
+  });
+
+  it('缓存的新建标签再次进入同一模板时重新套用且不自动落库', async () => {
+    setRoute('new', { templateKey: 'knowledge-qa' });
+    api.aiAgentTemplateApply.mockResolvedValue({
+      agentKey: 'knowledge-qa-250101120000',
+      configJson: JSON.stringify({ modelKey: 'chat-main' }),
+      description: '模板说明',
+      name: '知识问答',
+    });
+    const wrapper = mountPage();
+    await settle();
+
+    // 模拟当前实例已创建草稿并切到正式主键，随后标签再次被复用进入同一模板
+    routeState.route.params.agentId = 'agent-9';
+    routeState.route.path = '/ai/agent-edit/index/agent-9';
+    routeState.route.query = {};
+    await settle();
+    setRoute('new', { templateKey: 'knowledge-qa' });
+    await settle();
+
+    expect(api.aiAgentTemplateApply).toHaveBeenCalledTimes(2);
+    expect(harness(wrapper.vm).form.agentKey).toBe('knowledge-qa-250101120000');
+    expect(harness(wrapper.vm).dirty).toBe(false);
+    await (wrapper.vm as any).autosave.flushAutosave();
+    expect(api.aiAgentSaveDraft).not.toHaveBeenCalled();
   });
 
   it('套用端点失败时保留空白表单并提示，不清空已加载草稿', async () => {
