@@ -80,6 +80,20 @@ public class AiAgentTemplateApplierTests : IDisposable
     }
 
     [Fact]
+    public async Task Agentic检索问答模板应替换预召回知识库占位()
+    {
+        var template = await SeedAsync("agentic-qa");
+
+        var draft = AiAgentTemplateApplier.BuildDraft(
+            template, new AiAgentTemplateApplyRequest(KnowledgeIds: [21, 20]), UtcNow);
+
+        Assert.Equal([20, 21], draft.KnowledgeIds);
+        var config = AiAgentConfigJson.Deserialize<AiAgentDraftConfig>(draft.ConfigJson!);
+        var prefetch = Assert.Single(RetrievalNodes(config.Workflow!).Values);
+        Assert.Equal(["20", "21"], KnowledgeIdsOf(prefetch));
+    }
+
+    [Fact]
     public async Task 显式覆盖名称标识描述并裁剪首尾空白()
     {
         var template = await SeedAsync("service-ticket");
