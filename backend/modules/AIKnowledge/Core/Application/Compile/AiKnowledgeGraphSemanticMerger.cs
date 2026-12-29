@@ -67,7 +67,7 @@ public static partial class AiKnowledgeGraphSemanticMerger
             AiKnowledgeGraphMergeJudgeResult result;
             try
             {
-                result = await judge.JudgeAsync(inputs, ct, userId).ConfigureAwait(false);
+                result = await judge.JudgeAsync(inputs, userId, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

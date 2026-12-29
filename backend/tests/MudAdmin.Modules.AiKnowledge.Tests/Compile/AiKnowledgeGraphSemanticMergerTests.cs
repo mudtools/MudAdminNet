@@ -67,8 +67,8 @@ public sealed class AiKnowledgeGraphSemanticMergerTests
             new AiKnowledgeExtractedRelation("碳中和", "concept", "碳中和目标", "concept", "相关", 1, [1])
         };
         var judge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        judge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
-                Arg.Any<long>())
+        judge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeGraphMergeJudgeResult(
                 [new AiKnowledgeGraphMergeJudgment(0, true, "碳中和")], Succeeded: true));
 
@@ -99,12 +99,12 @@ public sealed class AiKnowledgeGraphSemanticMergerTests
         var a = Entity("碳中和", "concept");
         var b = Entity("碳中和目标", "concept");
         var failedJudge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        failedJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
-                Arg.Any<long>())
+        failedJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeGraphMergeJudgeResult([], Succeeded: false, Error: "解析失败"));
         var throwingJudge = Substitute.For<IAiKnowledgeGraphMergeJudge>();
-        throwingJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<CancellationToken>(),
-                Arg.Any<long>())
+        throwingJudge.JudgeAsync(Arg.Any<IReadOnlyList<AiKnowledgeGraphMergePairInput>>(), Arg.Any<long>(),
+                Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException("网络中断"));
         var options = new AiRagCompileGraphMergeOptions { Enabled = true, CandidateThreshold = 0.6 };
 

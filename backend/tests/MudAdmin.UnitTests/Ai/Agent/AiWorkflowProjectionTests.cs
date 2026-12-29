@@ -2,7 +2,6 @@ using System.Text.Json;
 using MudAdmin.Application.System;
 
 using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Application.System;
 
 namespace MudAdmin.UnitTests.Ai.Agent;
 

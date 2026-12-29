@@ -231,6 +231,7 @@
   "chunkTargetExtra": "Target length per chunk, 100~8000",
   "chunkOverlapLabel": "Overlap Characters",
   "chunkOverlapExtra": "Overlap length between adjacent chunks; must be less than the target characters",
+  "chunkOverlapHalfExtra": "Overlap length must not exceed half of the target characters",
   "useGlobalPlaceholder": "Use global",
   "sectionBasic": "Basic Information",
   "sectionModel": "Embedding & Parsing",

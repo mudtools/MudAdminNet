@@ -31,6 +31,8 @@ namespace MudAdmin.IntegrationTests.Ai;
 [Trait("Category", "Integration")]
 public sealed class AiOrchestrationTemplateEndpointTests : IAsyncLifetime
 {
+    private static readonly string[] ExpectedKnowledgeIds = ["7", "42"];
+
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"mudadmin_orch_templates_{Guid.NewGuid():N}.db");
     private ServiceProvider? _provider;
@@ -140,7 +142,7 @@ public sealed class AiOrchestrationTemplateEndpointTests : IAsyncLifetime
                 .EnumerateArray()
                 .Select(element => element.GetString())
                 .ToArray();
-            Assert.Equal(new[] { "7", "42" }, knowledgeIds);
+            Assert.Equal(ExpectedKnowledgeIds, knowledgeIds);
         }
 
         var after = await _fsql.Select<SysAiAgentTemplate>().ToListAsync(CancellationToken.None);

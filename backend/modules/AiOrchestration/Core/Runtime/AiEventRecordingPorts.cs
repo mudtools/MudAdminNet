@@ -78,7 +78,7 @@ internal static class AiEventRecordingPorts
                 break;
             }
 
-            builder.Append(rune.ToString());
+            builder.Append(rune.ToString().AsSpan());
             bytes += rune.Utf8SequenceLength;
         }
 
