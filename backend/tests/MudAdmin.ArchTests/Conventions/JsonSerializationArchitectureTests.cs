@@ -31,13 +31,13 @@ public sealed class JsonSerializationArchitectureTests
         "/MudAdmin.SharedKernel/Serialization/JsonDefaults.cs",
         "/MudAdmin.Api/Serialization/Json/MudAdminJsonOptions.cs",
         // MCP 协议报文必须使用 MCP SDK 自己的序列化口径（McpJsonUtilities.DefaultOptions）
-        "/MudAdmin.Api/Ai/McpEndpoint.cs",
+        "/MudAdmin.Api/AI/McpEndpoint.cs",
         // 只做 JsonElement/JsonDocument 解析，不产生自定义序列化参数
         "/Workflow/Core/Domain/WorkflowJson.cs",
         // 使用 HTTP 管道注入的 JsonOptions（即 MudAdminJsonOptions.Apply 的产物）
-        "/MudAdmin.Api/Controllers/Ai/AiChatController.cs",
+        "/MudAdmin.Api/Controllers/AI/AiChatController.cs",
         // 草稿预览 SSE 与 /ai/chat/stream 同口径：同一份管道注入 JsonOptions
-        "/MudAdmin.Api/Controllers/Ai/AiAgentController.cs",
+        "/MudAdmin.Api/Controllers/AI/AiAgentController.cs",
         // 安装器读取外部写入的配置：边界解析，嗅探大小写/注释等宽松语义
         "/MudAdmin.Install/InstallConfigWriter.cs"
     ];
