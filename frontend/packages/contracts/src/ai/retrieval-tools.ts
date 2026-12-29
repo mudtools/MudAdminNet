@@ -1,7 +1,7 @@
 /**
  * Agentic 检索工具名契约（三端唯一常量来源）。
  *
- * 与后端 `MudAdmin.Api.Contracts.Ai.AiRetrievalToolNames` 对齐：
+ * 与后端 `MudAdmin.Api.Contracts.AI.AiRetrievalToolNames` 对齐：
  * 这些名字是智能体工具挂载值（`AiAgentSkillsConfig.ToolNames`）的一部分，
  * 运行期可见性仍由工具目录与授权决定，常量只用于预填、展示与轨迹聚合。
  */

@@ -8,7 +8,7 @@
  *   （POST sets/from-runs、sets/{setId}/runs）
  * - `AiEvalRunView/AiEvalReport/AiEvalStrategyReport/AiEvalCaseScore`
  *   → `AiEvalModels` / `AiEvalDtos`（GET runs/{runId}；report 为 camelCase 落库 JSON 的解析结果）
- * - `AiExecutionEventRow` → `MudAdmin.Api.Contracts.Ai`（GET replay/timeline）
+ * - `AiExecutionEventRow` → `MudAdmin.Api.Contracts.AI`（GET replay/timeline）
  * - `AiReplayDiffReport/AiReplayNodeDiff` → `AiReplayContracts`（GET replay/diff）
  * - `AiWorkflowRunSummary` → `AiOrchestrationContracts`（GET eval/source-runs，生产轨迹候选）
  *

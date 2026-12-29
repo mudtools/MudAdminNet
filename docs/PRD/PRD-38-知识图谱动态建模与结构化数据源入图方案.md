@@ -134,7 +134,7 @@
 | Core/Persistence | `Persistence/AiKnowledgeEntityMappings.cs`（扩展）、新增 struct 映射 | 显式映射，漏配启动失败 |
 | Jobs | `AIKnowledge/Jobs/AiKnowledgeStructIngestJob.cs` | Quartz 触发（复用 `Platform.Scheduling`），单飞 + 租约 |
 | MudAdmin.AI | `AI/...` | `IAiKnowledgeEntityAttributeExtractor`（属性抽取）、prompt 模板 |
-| Persistence.FreeSql | 无需改动（`IAiSqlQueryService` 已实现） | 如需批量读取优化，仅在 `MudAdmin.Application.Ai.Ports` 扩展契约，实现仍在 FreeSql |
+| Persistence.FreeSql | 无需改动（`IAiSqlQueryService` 已实现） | 如需批量读取优化，仅在 `MudAdmin.Application.AI.Ports` 扩展契约，实现仍在 FreeSql |
 | 宿主装配 | `hosts/MudAdmin.Worker/Composition/WorkerCompositionExtensions.cs`、`hosts/MudAdmin.Api/Composition/ApiCompositionExtensions.cs` | 端口→实现注册，Scoped/Singleton 语义遵守 `HostCompositionGuard` |
 
 > 硬约束复述：`AIKnowledge.Core` 不引用 `MudAdmin.AI`（端口在 Contracts，实现经 DI 注入）；模块间只经 Contracts 集成事件通信；不直写他模块表。

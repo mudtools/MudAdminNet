@@ -3,7 +3,7 @@
  *
  * 与后端对应关系：
  * - `AiKnowledgeCompileSettingsVo` / `AiKnowledgeGraphSummaryVo`
- *   → `MudAdmin.Api.Contracts.Ai`
+ *   → `MudAdmin.Api.Contracts.AI`
  * - `AiKnowledgeCompileSettingsBo` → `MudAdmin.Modules.AIKnowledge.Core.Dtos`
  *
  * 该文件禁止引入任何运行时依赖：只用 type/interface。

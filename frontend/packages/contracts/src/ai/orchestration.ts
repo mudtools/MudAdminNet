@@ -3,7 +3,7 @@
  *
  * 与后端对应关系：
  * - `AiWorkflowDsl/AiWorkflowNode/AiWorkflowEdge/AiWorkflowVariable/AiWorkflowLayoutItem`
- *   → `MudAdmin.Api.Contracts.Ai`（DSL 顶层带 schemaVersion，节点参数为可扩展 JSON）
+ *   → `MudAdmin.Api.Contracts.AI`（DSL 顶层带 schemaVersion，节点参数为可扩展 JSON）
  * - `AiNodeComponentDescriptor` → `IAiNodeComponentRegistry.List()`（GET /ai/orchestration/components）
  * - `AiOrchestrationCompileIssue/Result` → `POST /ai/orchestration/compile`
  * - `AiAgentTemplateDto/AiAgentTemplateApplyRequest` → `ai/orchestration/templates/**`

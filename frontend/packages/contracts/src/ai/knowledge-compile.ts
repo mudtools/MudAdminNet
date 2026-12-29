@@ -3,9 +3,9 @@
  *
  * 与后端对应关系：
  * - `AiKnowledgeCompileStatus/AiKnowledgeCompileErrorCodes`
- *   → `MudAdmin.Api.Contracts.Ai`（常量同名同值）
+ *   → `MudAdmin.Api.Contracts.AI`（常量同名同值）
  * - `AiKnowledgeCompileArtifactCounts/StateVo/HealthVo/EnqueueResult`
- *   → `MudAdmin.Api.Contracts.Ai.AiKnowledgeCompileContracts`
+ *   → `MudAdmin.Api.Contracts.AI.AiKnowledgeCompileContracts`
  *
  * 该文件禁止引入任何运行时依赖：只用 type/interface，供 admin / home / APP
  * 与 `@mud/core/ai`、`@mud/ai/views` 共同引用。

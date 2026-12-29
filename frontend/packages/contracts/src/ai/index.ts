@@ -2,7 +2,7 @@
  * AI 对话共享契约（三端唯一类型来源）。
  *
  * 与后端对应关系：
- * - `AiChatRequest/AiChatReply/AiChatStreamChunk` → `MudAdmin.Api.Contracts.Ai`（/ai/chat、/ai/chat/stream）
+ * - `AiChatRequest/AiChatReply/AiChatStreamChunk` → `MudAdmin.Api.Contracts.AI`（/ai/chat、/ai/chat/stream）
  * - `AiRuntimeInfo/AiModelOption/AiAgentOption` → `IAiRuntimeInfoProvider`（/ai/config）
  * - `AiSession*` → `AiSessionController`（/ai/session/**）
  * - `AiAgentBasicConfig/AiAgentQuestionRecommend` → `AiAgentContracts`（智能体基础交互配置）

@@ -2,7 +2,7 @@
  * Push 式运行契约（三端唯一类型来源）。
  *
  * 与后端对应关系：
- * - 状态 / 停止模式 / 错误码常量与 `MudAdmin.Api.Contracts.Ai.AiPushTurnStatuses`
+ * - 状态 / 停止模式 / 错误码常量与 `MudAdmin.Api.Contracts.AI.AiPushTurnStatuses`
  *   等同名同值；
  * - 请求 / 结果 / 状态 DTO → `AiPushTurnContracts`。
  *

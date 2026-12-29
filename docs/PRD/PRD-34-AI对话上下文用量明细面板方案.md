@@ -131,7 +131,7 @@
 **A. `backend/framework/MudAdmin.Api.Contracts/Ai/AiContextUsageDtos.cs`（新建）**
 
 ```csharp
-namespace MudAdmin.Api.Contracts.Ai;
+namespace MudAdmin.Api.Contracts.AI;
 
 /// <summary>上下文分类用量键：固定 6 类，前后端共享字符串值。</summary>
 public static class AiContextUsageCategoryKeys

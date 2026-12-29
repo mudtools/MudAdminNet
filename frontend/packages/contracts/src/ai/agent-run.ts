@@ -2,7 +2,7 @@
  * AI 智能体自动运行记录契约（三端唯一类型来源）。
  *
  * 与后端对应关系：
- * - `AiAgentRunListItem/AiAgentRunDetails/AiAgentRunListFilter` → `MudAdmin.Api.Contracts.Ai.AiAgentRunContracts`
+ * - `AiAgentRunListItem/AiAgentRunDetails/AiAgentRunListFilter` → `MudAdmin.Api.Contracts.AI.AiAgentRunContracts`
  * - 状态 / 投递状态 / 身份模式常量与 `SysAiAgentRun` 同名同值
  *
  * 该文件禁止引入任何运行时依赖：只用 type/interface。
