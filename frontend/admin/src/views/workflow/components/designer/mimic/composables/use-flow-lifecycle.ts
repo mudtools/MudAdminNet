@@ -11,8 +11,8 @@ import {
   parseStoredBusinessDescriptor,
 } from '@mud/workflow/core';
 
+import { parseDesignSchema } from './flow-form-schema-text';
 import { writeDraft } from './use-flow-draft';
-import { parseDesignSchema } from './use-flow-persistence';
 
 export interface FlowTrackingDeps {
   activeDraftKey: Ref<string>;
@@ -129,6 +129,9 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
   );
 
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  // 最近一次保存成功时的文档快照：保存回写 revision 会再次触发草稿监听，
+  // 内容与已保存一致时不再回写，避免下次进入页面把已保存内容误报为“未保存修改”。
+  let persistedSnapshot: null | string = null;
 
   watch(
     document,
@@ -136,11 +139,17 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
       if (!draftReady.value || disabled.value || !activeDraftKey.value) return;
       if (draftTimer) clearTimeout(draftTimer);
       draftTimer = setTimeout(() => {
-        writeDraft(activeDraftKey.value, snapshot());
+        const current = snapshot();
+        if (persistedSnapshot !== null && current === persistedSnapshot) return;
+        writeDraft(activeDraftKey.value, current);
       }, 1000);
     },
     { deep: true },
   );
+
+  function markPersistedSnapshot(): void {
+    persistedSnapshot = snapshot();
+  }
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
@@ -173,5 +182,10 @@ export function useFlowLifecycle(deps: FlowTrackingDeps) {
     if (draftTimer) clearTimeout(draftTimer);
   });
 
-  return { fieldCatalogError, fieldCatalogLoading, fieldDescriptors };
+  return {
+    fieldCatalogError,
+    fieldCatalogLoading,
+    fieldDescriptors,
+    markPersistedSnapshot,
+  };
 }

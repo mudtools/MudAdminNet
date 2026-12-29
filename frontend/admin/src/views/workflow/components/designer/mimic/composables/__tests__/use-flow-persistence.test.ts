@@ -29,6 +29,9 @@ function setup(options: SetupOptions = {}) {
     activeDraftKey: ref('draft-key'),
     activeTab,
     blockingWarning: computed(() => options.blockingWarning),
+    blockingWarnings: computed<FlowIssue[]>(() =>
+      options.blockingWarning?.blocking ? [options.blockingWarning] : [],
+    ),
     canEditForm: computed(() => true),
     clearDraftKey: vi.fn(),
     clearRestoredDraft: vi.fn(),
@@ -44,6 +47,7 @@ function setup(options: SetupOptions = {}) {
     formSchemaBaseline: ref(''),
     isDesktop: ref(true),
     loading: ref(false),
+    markPersistedSnapshot: vi.fn(),
     markSaved: flow.markSaved,
     mobilePanel: ref<null | { validate?: () => Promise<boolean> }>(null),
     notify: vi.fn(),

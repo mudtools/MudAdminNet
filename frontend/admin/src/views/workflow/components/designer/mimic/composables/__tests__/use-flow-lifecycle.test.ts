@@ -170,6 +170,30 @@ describe('流程生命周期：字段目录、草稿与离开确认', () => {
     expect(JSON.parse(raw).snapshot).toContain('草稿名');
   });
 
+  it('保存回写 revision 后不重写草稿，后续真实编辑仍会落草稿', async () => {
+    vi.useRealTimers();
+    const { api, flow, refs } = lifecycleSetup();
+    const storageKey = draftKey('def-1', 'demo');
+    refs.activeDraftKey.value = storageKey;
+
+    // 模拟保存成功：先回写 revision，再记录已持久化快照（watch 尚未 flush）
+    flow.commit((draft) => {
+      draft.designRevision = '8';
+    });
+    api.markPersistedSnapshot();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(localStorage.getItem(storageKey)).toBeNull();
+
+    // 之后的用户编辑内容与已保存不一致，草稿照常写入
+    flow.commit((draft) => {
+      draft.flowName = '新改动';
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) throw new Error('真实编辑未写入本地草稿');
+    expect(JSON.parse(raw).snapshot).toContain('新改动');
+  });
+
   it('脏文档触发 beforeunload 拦截，干净文档不拦截', async () => {
     vi.useRealTimers();
     const { flow } = lifecycleSetup();
