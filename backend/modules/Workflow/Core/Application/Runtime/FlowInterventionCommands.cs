@@ -8,7 +8,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>强制跳转（本端新增端点 POST /workflow/task/jump）：管理员把当前待办推到指定审批节点</summary>
 public sealed record JumpFlowTaskCommand(FlowJumpBo Body) : ICommand<bool>;

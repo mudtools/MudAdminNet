@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>
 /// 事件等待记录分页

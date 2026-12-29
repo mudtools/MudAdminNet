@@ -8,7 +8,7 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 单次嵌入调用的预算上限：块数或时长任一先耗尽即停止后续派发，已完成的向量保留。

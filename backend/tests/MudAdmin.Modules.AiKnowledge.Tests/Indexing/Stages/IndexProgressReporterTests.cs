@@ -1,14 +1,13 @@
-using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Push;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
+using NSubstitute;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 

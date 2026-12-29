@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 
 /// <summary>
 /// 编译 LLM 结果缓存持久化：按 cache_key 内容寻址 upsert，读取时校验 expires_at 未过期。

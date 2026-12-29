@@ -1,28 +1,25 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
-
-using FreeSql;
-using MudAdmin.Persistence.FreeSql.Persistence;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Persistence.Search;
-using MudAdmin.SharedKernel.Options;
-
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
+using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using MudAdmin.Persistence.FreeSql.Persistence;
+using MudAdmin.SharedKernel.Options;
+using NSubstitute;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 
 /// <summary>

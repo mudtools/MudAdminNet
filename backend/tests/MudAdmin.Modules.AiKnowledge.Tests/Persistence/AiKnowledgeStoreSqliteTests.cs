@@ -1,17 +1,13 @@
-using FreeSql;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Querying;
-using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
+using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
@@ -19,14 +15,16 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
+using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.ReadModels;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
+using NSubstitute;
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 
 public sealed class AiKnowledgeStoreSqliteTests : IDisposable

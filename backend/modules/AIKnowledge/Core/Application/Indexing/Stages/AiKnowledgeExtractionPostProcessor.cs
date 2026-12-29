@@ -3,7 +3,7 @@ using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 抽取后处理编排：先按视觉档补不可读页，再并入文本附件与媒体引用，

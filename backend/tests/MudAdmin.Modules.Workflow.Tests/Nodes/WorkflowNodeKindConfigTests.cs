@@ -1,8 +1,8 @@
-using System.Text.Json;
-
+﻿using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Application;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.SharedKernel.Exceptions;
+using System.Text.Json;
 
 namespace MudAdmin.Modules.Workflow.Tests;
 

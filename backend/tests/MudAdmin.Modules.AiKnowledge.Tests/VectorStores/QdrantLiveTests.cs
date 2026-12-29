@@ -1,11 +1,10 @@
-using System.Net.Http;
-
-using Microsoft.Extensions.Options;
-
+﻿using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Infrastructure.Abstractions.Http;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.SharedKernel.Options;
+using System.Net.Http;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.VectorStores;
 

@@ -1,8 +1,7 @@
-using FreeSql;
-
+﻿using FreeSql;
 using Microsoft.Data.Sqlite;
-
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;

@@ -7,7 +7,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 public sealed partial class IndexProgressReporter(
     IAiKnowledgeIndexLeaseStore leaseStore,

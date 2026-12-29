@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Workflow;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>
 /// 在线表单 rule JSON 校验器（唯一服务端入口）门面：公开签名与嵌套类型保持不变，

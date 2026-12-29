@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>新增打印模板（名称同表单版本内唯一；模板文件经存储端口校验扩展名与体积）</summary>
 public sealed record AddFlowPrintTemplateCommand(FlowPrintTemplateBo Body) : ICommand<long>;

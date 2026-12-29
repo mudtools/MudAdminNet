@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 using MudAdmin.Modules.AiKnowledge.Events;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
+namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 
 /// <summary>
 /// 索引完成编译钩子：向量发布成功后把文档投递到进程内编译队列（异步入队、不阻塞索引响应）。

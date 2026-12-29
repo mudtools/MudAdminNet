@@ -1,6 +1,7 @@
+﻿using MudAdmin.Modules.Workflow.Application.Configuration;
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>节点无人可审时的兜底方式（ext.ApproverFallback）</summary>
 public enum WorkflowFallbackMode

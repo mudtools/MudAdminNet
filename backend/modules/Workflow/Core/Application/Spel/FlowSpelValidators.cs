@@ -3,7 +3,7 @@ using FluentValidation;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Spel;
 
 /// <summary>流程 SpEL 表达式入参校验（@NotBlank 约束）</summary>
 public sealed class FlowSpelBoValidator : AbstractValidator<FlowSpelBo>

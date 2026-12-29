@@ -4,7 +4,7 @@ using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 public sealed class RetrievalCitationAssembler(
     IAiKnowledgeRetrievalReadStore readStore,

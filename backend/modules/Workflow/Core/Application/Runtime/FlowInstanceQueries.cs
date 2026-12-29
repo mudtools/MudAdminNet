@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>流程实例分页范围</summary>
 public enum FlowInstanceScope

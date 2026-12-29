@@ -1,13 +1,13 @@
-using System.Linq.Expressions;
-
-using FreeSql;
+﻿using FreeSql;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
+using System.Linq.Expressions;
 
 namespace MudAdmin.Modules.AiKnowledge.Persistence.Search;
 

@@ -1,8 +1,8 @@
-using System.Diagnostics;
-
-using MudAdmin.Api.Contracts.Ai;
+﻿using MudAdmin.Api.Contracts.Ai;
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.SharedKernel.Options;
+using System.Diagnostics;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 

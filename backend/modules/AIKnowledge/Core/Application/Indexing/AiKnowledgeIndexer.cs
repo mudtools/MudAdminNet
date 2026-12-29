@@ -1,3 +1,5 @@
+﻿using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
+
 namespace MudAdmin.Modules.AiKnowledge.Application.Indexing;
 
 public sealed partial class AiKnowledgeIndexer(

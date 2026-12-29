@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 
 using Mediator;
@@ -24,9 +24,9 @@ public class CommandTransactionInventoryTests
         "MudAdmin.Modules.AiKnowledge.Application.Commands.RebuildAllAiKnowledgeIndexesCommand",
         "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchReprocessCommand",
         "MudAdmin.Modules.AiKnowledge.Application.Commands.CrossKnowledgeBatchRemoveCommand",
-        "MudAdmin.Modules.Workflow.Application.ScanWorkflowTriggersCommand",
-        "MudAdmin.Modules.Workflow.Application.ScanEventTimersCommand",
-        "MudAdmin.Modules.Workflow.Application.BatchApproveFlowTasksCommand"
+        "MudAdmin.Modules.Workflow.Application.Integration.ScanWorkflowTriggersCommand",
+        "MudAdmin.Modules.Workflow.Application.Runtime.ScanEventTimersCommand",
+        "MudAdmin.Modules.Workflow.Application.Runtime.BatchApproveFlowTasksCommand"
     ];
 
     private static readonly Assembly[] Assemblies =

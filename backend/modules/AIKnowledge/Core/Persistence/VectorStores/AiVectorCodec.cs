@@ -5,7 +5,7 @@ using System.Text;
 
 using MudAdmin.Api.Contracts.Ai;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 
 internal static class AiVectorCodec
 {

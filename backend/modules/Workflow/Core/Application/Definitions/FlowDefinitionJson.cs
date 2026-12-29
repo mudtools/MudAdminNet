@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>
 /// 流程定义 JSON 编解码

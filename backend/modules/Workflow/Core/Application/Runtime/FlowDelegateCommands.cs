@@ -5,7 +5,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>新增委托代理（同一委托人时间窗不可重叠）</summary>
 public sealed record AddFlowDelegateCommand(FlowDelegateBo Body) : ICommand<long>;

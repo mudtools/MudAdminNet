@@ -8,7 +8,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
 
 /// <summary>
 /// 向量侧跨存储维护：删除墓碑、outbox 取代、向量记录读取与索引租约释放。

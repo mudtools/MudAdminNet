@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Runtime;
 
 /// <summary>待办任务分页（All=false 仅当前用户，All=true 全部）</summary>
 public sealed record GetFlowTaskWaitPageQuery(PageQuery Page, FlowTaskBo Filter, bool All)

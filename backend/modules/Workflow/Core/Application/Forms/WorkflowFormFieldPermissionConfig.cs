@@ -1,10 +1,9 @@
+﻿using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Modules.Workflow.Application.Configuration;
+using MudAdmin.Modules.Workflow.Domain;
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Workflow;
-
-using MudAdmin.Modules.Workflow.Domain;
-
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>
 /// 字段级表单权限（node.ext.FormFieldPermissionEnum）：JSON 对象 { "字段路径": "hidden|readonly|required|editable" }。

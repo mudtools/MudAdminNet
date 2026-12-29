@@ -1,15 +1,6 @@
-using System.Text.Json;
-
-using System.Runtime.InteropServices;
-
-using FreeSql;
-using MudAdmin.Persistence.FreeSql.Persistence;
-
+﻿using FreeSql;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-
-using NSubstitute;
-
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
@@ -18,9 +9,16 @@ using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
+using MudAdmin.Modules.AiKnowledge.Persistence.Retrieval;
+using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
+using NSubstitute;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 

@@ -3,7 +3,7 @@ using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Forms;
 
 /// <summary>新增表单分类（名称同父级唯一）</summary>
 public sealed record AddFlowFormCategoryCommand(FlowFormCategoryBo Body) : ICommand<object?>;

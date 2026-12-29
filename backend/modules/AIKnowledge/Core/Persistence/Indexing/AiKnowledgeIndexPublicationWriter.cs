@@ -8,7 +8,7 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
 
 /// <summary>
 /// 索引发布写入与人工校对代次切换：目标/分段落库、内置向量同事务替换、外部向量预写发件箱。

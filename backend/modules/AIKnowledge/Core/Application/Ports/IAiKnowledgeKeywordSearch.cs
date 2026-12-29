@@ -1,5 +1,6 @@
-namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
+﻿namespace MudAdmin.Modules.AiKnowledge.Application.Ports;
 
+using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>关键词召回端口：在可见且已发布的知识库分段中检索，返回候选（未打分）。</summary>

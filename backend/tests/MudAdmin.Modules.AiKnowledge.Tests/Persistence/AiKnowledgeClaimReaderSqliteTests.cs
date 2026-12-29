@@ -1,15 +1,15 @@
-using System.Runtime.InteropServices;
-
-using FreeSql;
+﻿using FreeSql;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 using MudAdmin.Modules.AiKnowledge.Persistence;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
+using System.Runtime.InteropServices;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 

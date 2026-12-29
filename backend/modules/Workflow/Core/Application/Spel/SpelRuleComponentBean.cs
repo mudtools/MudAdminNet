@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Directory;
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Spel;
 
 /// <summary>
 /// SpEL 内置 Bean：<c>spelRuleComponent</c>。

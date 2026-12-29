@@ -1,7 +1,7 @@
 using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.Workflow.Dtos;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Demo;
 
 /// <summary>请假单分页（请假类型等值 + 天数区间，创建时间倒序）</summary>
 public sealed record GetTestLeavePageQuery(PageQuery Page, TestLeaveBo Filter) : IQuery<PageResult<TestLeaveVo>>;

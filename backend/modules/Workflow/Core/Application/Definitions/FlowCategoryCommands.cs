@@ -6,7 +6,7 @@ using MudAdmin.Modules.Workflow.Dtos;
 using MudAdmin.SharedKernel.TreeImport;
 using MudAdmin.SharedKernel.Utils;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Definitions;
 
 /// <summary>新增流程分类（名称唯一 + 父分类必须存在）</summary>
 public sealed record AddFlowCategoryCommand(FlowCategoryBo Body) : ICommand<object?>;

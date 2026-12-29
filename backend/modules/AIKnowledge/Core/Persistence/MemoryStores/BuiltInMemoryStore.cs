@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.SharedKernel.Options;
 
-namespace MudAdmin.Modules.AiKnowledge.Persistence;
+namespace MudAdmin.Modules.AiKnowledge.Persistence.MemoryStores;
 
 /// <summary>内置进程内记忆向量：零依赖兜底，语义与其余后端一致（余弦）。</summary>
 internal sealed class BuiltInMemoryStore : IAiMemoryVectorStore

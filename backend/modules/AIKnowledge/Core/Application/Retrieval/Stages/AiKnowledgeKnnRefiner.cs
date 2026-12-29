@@ -2,7 +2,7 @@ using System.Globalization;
 
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 
-namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
+namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 
 /// <summary>
 /// Knn 两段融合的第二段：按第一段 ID 集合取精确余弦，与词项相似度按库级向量权重融合，

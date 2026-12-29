@@ -1,7 +1,7 @@
 using MudAdmin.Modules.Workflow.Application.Ports;
 using MudAdmin.Modules.Workflow.Domain;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Application.Configuration;
 
 /// <summary>
 /// 子流程引用图校验（保存/导入期）：配置合法性 + 引用存在性 + 递归深度 + 成环。

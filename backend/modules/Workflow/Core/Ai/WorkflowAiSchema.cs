@@ -1,6 +1,7 @@
-using MudAdmin.Api.Contracts.Workflow;
+﻿using MudAdmin.Api.Contracts.Workflow;
+using MudAdmin.Modules.Workflow.Application.Forms;
 
-namespace MudAdmin.Modules.Workflow.Application;
+namespace MudAdmin.Modules.Workflow.Ai;
 
 /// <summary>
 /// AI 工具字段结构投影：把统一描述符 <see cref="WorkflowFieldDescriptor"/> 叠加节点字段权限后
