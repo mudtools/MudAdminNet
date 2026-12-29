@@ -11,15 +11,25 @@ import type {
   ProofreadEditorState,
 } from './proofread-editor-model';
 
-import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue';
 
 import {
   aiKnowledgeProofreadDiscardDraft,
+  aiKnowledgeProofreadMarkReviewed,
   aiKnowledgeProofreadPublish,
   aiKnowledgeProofreadRestoreMachine,
   aiKnowledgeProofreadStatus,
   aiKnowledgeProofreadWorkspace,
 } from '@/api/ai/knowledge';
+import {
+  CloudUploadOutlined,
+  DeleteOutlined,
+  DragOutlined,
+  ExpandOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+  SaveOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -38,6 +48,7 @@ import {
 } from './proofread-editor-model';
 import ProofreadLineList from './proofread-line-list.vue';
 import ProofreadPageCanvas from './proofread-page-canvas.vue';
+import ProofreadPager from './proofread-pager.vue';
 import {
   isProofreadVersionConflict,
   useProofreadDraftSync,
@@ -65,6 +76,10 @@ const loadError = ref('');
 const drawMode = ref(false);
 const selectedKey = ref<null | string>(null);
 const zoom = ref(1);
+const fitWidth = ref(false);
+const paneRef = ref<HTMLElement | null>(null);
+const paneWidth = ref(0);
+const reviewedPages = ref(new Set<number>());
 const lastSavedAt = ref<Date | null>(null);
 const saveError = ref('');
 const conflictOpen = ref(false);
@@ -136,6 +151,18 @@ const statusTag = computed(() => {
   return null;
 });
 
+/** 适应宽度：按左栏可视宽折算缩放，使页图恰好铺满而不出现横向滚动 */
+const fitZoom = computed(() => {
+  const pageWidth = workspace.value?.pageWidth ?? 595;
+  if (!paneWidth.value) {
+    return 1;
+  }
+  return Math.min(1.5, Math.max(0.2, (paneWidth.value - 24) / pageWidth));
+});
+const canvasZoom = computed(() =>
+  fitWidth.value ? fitZoom.value : zoom.value,
+);
+
 function remember(pageNumber: number, items: AiKnowledgeProofreadItem[]) {
   baselines.value.set(
     pageNumber,
@@ -173,6 +200,7 @@ async function loadWorkspace(targetPage?: number) {
     workspace.value = result.workspace;
     page.value = result.workspace.currentPage;
     setVersion(result.workspace.version);
+    reviewedPages.value = new Set(result.workspace.reviewedPages ?? []);
     if (!states.value.has(page.value)) {
       remember(page.value, result.workspace.items);
     }
@@ -192,7 +220,7 @@ async function loadWorkspace(targetPage?: number) {
 
 async function loadStatus() {
   if (!props.open || document.hidden || !workspace.value) {
-    return;
+    return null;
   }
   try {
     const status = await aiKnowledgeProofreadStatus(
@@ -200,28 +228,72 @@ async function loadStatus() {
       props.documentId,
     );
     workspace.value = { ...workspace.value, ...status };
+    return status;
   } catch {
-    // 状态轮询失败不打断编辑，下次轮询自愈
+    // 状态轮询失败不打断编辑，退避后重试
+    return null;
   }
 }
 
-let statusTimer: null | ReturnType<typeof setInterval> = null;
+/** 轮询节奏：同步中 3s 紧跟；失败退避 15s； idle/failed 60s 一次心跳 */
+function scheduleStatusRefresh(delay: number) {
+  if (statusTimer) {
+    clearTimeout(statusTimer);
+  }
+  statusTimer = setTimeout(() => {
+    statusTimer = null;
+    void runStatusTick();
+  }, delay);
+}
+
+async function runStatusTick() {
+  if (!props.open || document.hidden || !workspace.value) {
+    return;
+  }
+  const status = await loadStatus();
+  if (status === null) {
+    scheduleStatusRefresh(15_000);
+    return;
+  }
+  const syncing =
+    status.proofreadSyncStatus === 'pending' ||
+    status.proofreadSyncStatus === 'processing' ||
+    status.proofreadSyncStatus === 'syncing';
+  scheduleStatusRefresh(syncing ? 3_000 : 60_000);
+}
+
+let statusTimer: null | ReturnType<typeof setTimeout> = null;
 watch(
   () => props.open,
   (open) => {
     if (!open) {
       revokeImage();
       if (statusTimer) {
-        clearInterval(statusTimer);
+        clearTimeout(statusTimer);
         statusTimer = null;
       }
       return;
     }
     void loadWorkspace();
-    statusTimer = setInterval(loadStatus, 3000);
+    scheduleStatusRefresh(3_000);
+    void observePane();
   },
   { immediate: true },
 );
+
+let paneObserver: null | ResizeObserver = null;
+/** 左栏宽度驱动「适应宽度」缩放；抽屉关闭期间元素不挂载，重新打开时重绑 */
+async function observePane() {
+  await nextTick();
+  const el = paneRef.value;
+  if (!el || paneObserver || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  paneObserver = new ResizeObserver((entries) => {
+    paneWidth.value = entries[0]?.contentRect.width ?? 0;
+  });
+  paneObserver.observe(el);
+}
 
 function revokeImage() {
   if (imageUrl.value) {
@@ -248,6 +320,53 @@ async function saveDraft() {
   message.success(t('pages.ai.knowledge.proofread.saved'));
 }
 
+/** 关闭前脏页兜底：先落盘再关；确认框取消则保持抽屉打开 */
+function handleClose() {
+  if (sync.dirtyPages().length === 0) {
+    emit('update:open', false);
+    return;
+  }
+  Modal.confirm({
+    title: t('pages.ai.knowledge.proofread.closeDirtyTitle'),
+    content: t('pages.ai.knowledge.proofread.closeDirtyTip'),
+    onOk: async () => {
+      await sync.flush();
+      // 落盘失败（含版本冲突）时保持抽屉打开，避免改动随关闭丢失
+      if (saveError.value) {
+        return;
+      }
+      emit('update:open', false);
+    },
+  });
+}
+
+async function toggleReviewed(reviewed: boolean) {
+  const target = page.value;
+  try {
+    const result = await aiKnowledgeProofreadMarkReviewed(
+      props.knowledgeId,
+      props.documentId,
+      target,
+      reviewed,
+      version.value,
+    );
+    const next = new Set(reviewedPages.value);
+    if (reviewed) {
+      next.add(target);
+    } else {
+      next.delete(target);
+    }
+    reviewedPages.value = next;
+    setVersion(result.version);
+  } catch (caught) {
+    const text = caught instanceof Error ? caught.message : String(caught);
+    if (isProofreadVersionConflict(caught)) {
+      conflictOpen.value = true;
+    }
+    message.error(text);
+  }
+}
+
 async function publish() {
   saveError.value = '';
   publishing.value = true;
@@ -263,6 +382,7 @@ async function publish() {
     }
     // 发布不返回新版本号：版本已在保存链路更新，直接沿用当前值
     setVersion(version.value);
+    scheduleStatusRefresh(3_000);
     message.success(t('pages.ai.knowledge.proofread.published'));
     emit('changed');
   } catch (caught) {
@@ -288,6 +408,7 @@ async function discardDraft() {
       setVersion(result?.version ?? version.value);
       states.value.delete(page.value);
       await loadWorkspace(page.value);
+      scheduleStatusRefresh(3_000);
       emit('changed');
     },
   });
@@ -308,6 +429,7 @@ function restoreMachine() {
         : workspace.value;
       states.value.delete(page.value);
       await loadWorkspace(page.value);
+      scheduleStatusRefresh(3_000);
       emit('changed');
     },
   });
@@ -332,8 +454,9 @@ function resolveConflict(reload: boolean) {
 onBeforeUnmount(() => {
   revokeImage();
   if (statusTimer) {
-    clearInterval(statusTimer);
+    clearTimeout(statusTimer);
   }
+  paneObserver?.disconnect();
   sync.clear();
 });
 </script>
@@ -343,7 +466,7 @@ onBeforeUnmount(() => {
     :open="open"
     :size="1440"
     :title="t('pages.ai.knowledge.proofread.title', { name: fileName ?? '' })"
-    @close="emit('update:open', false)"
+    @close="handleClose"
   >
     <div class="flex h-full min-h-0 flex-col gap-2">
       <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -354,44 +477,49 @@ onBeforeUnmount(() => {
           {{ t('pages.ai.knowledge.proofread.version', { version }) }}
         </span>
         <Segmented
-          :model-value="String(zoom)"
+          :model-value="fitWidth ? 'fit' : String(zoom)"
           :options="[
             { label: '50%', value: '0.5' },
             { label: '75%', value: '0.75' },
             { label: '100%', value: '1' },
             { label: '150%', value: '1.5' },
           ]"
-          @change="(value: string) => (zoom = Number(value))"
+          @change="
+            (value: string) => {
+              fitWidth = false;
+              zoom = Number(value);
+            }
+          "
         />
+        <Button
+          size="small"
+          :type="fitWidth ? 'primary' : 'default'"
+          @click="fitWidth = !fitWidth"
+        >
+          <template #icon><ExpandOutlined /></template>
+          {{ t('pages.ai.knowledge.proofread.fitWidth') }}
+        </Button>
         <Button
           size="small"
           :type="drawMode ? 'primary' : 'default'"
           @click="drawMode = !drawMode"
         >
+          <template #icon><DragOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.drawBox') }}
         </Button>
-        <span class="text-xs text-slate-500">
-          {{
-            t('pages.ai.knowledge.proofread.page', {
-              current: page,
-              total: workspace?.pageCount ?? 0,
-            })
-          }}
-        </span>
-        <Button
-          size="small"
-          :disabled="page <= 1"
-          @click="changePage(page - 1)"
-        >
-          {{ t('pages.ai.knowledge.proofread.prevPage') }}
-        </Button>
-        <Button
-          size="small"
-          :disabled="page >= (workspace?.pageCount ?? 1)"
-          @click="changePage(page + 1)"
-        >
-          {{ t('pages.ai.knowledge.proofread.nextPage') }}
-        </Button>
+      </div>
+
+      <div class="shrink-0">
+        <ProofreadPager
+          :page="page"
+          :page-count="workspace?.pageCount ?? 1"
+          :low-confidence-pages="workspace?.lowConfidencePages ?? []"
+          :modified-pages="workspace?.modifiedPages ?? []"
+          :reviewed-pages="[...reviewedPages]"
+          :disabled="loading"
+          @change="changePage"
+          @toggle-reviewed="toggleReviewed"
+        />
       </div>
 
       <Alert
@@ -402,21 +530,27 @@ onBeforeUnmount(() => {
         class="shrink-0"
       />
 
-      <Spin :spinning="loading" class="min-h-0 flex-1">
+      <Spin
+        :spinning="loading"
+        :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+        class="min-h-0 flex-1"
+      >
         <div class="flex h-full min-h-0 gap-3">
           <div
+            ref="paneRef"
             class="min-w-0 flex-1 overflow-auto rounded border border-slate-200"
           >
             <ProofreadPageCanvas
               :draw-mode="drawMode"
               :image-url="imageUrl"
               :items="currentItems"
+              :low-confidence-threshold="
+                workspace?.lowConfidenceThreshold ?? 0.6
+              "
               :page-height="workspace?.pageHeight ?? 842"
               :page-width="workspace?.pageWidth ?? 595"
               :selected-key="selectedKey"
-              :style="{
-                width: `${Math.round((workspace?.pageWidth ?? 595) * zoom)}px`,
-              }"
+              :zoom="canvasZoom"
               @draw-box="
                 (box) => {
                   applyAction({ box, type: 'drawInsert' });
@@ -434,11 +568,19 @@ onBeforeUnmount(() => {
           >
             <ProofreadLineList
               :items="currentItems"
+              :low-confidence-threshold="
+                workspace?.lowConfidenceThreshold ?? 0.6
+              "
               :original-text-of="(key) => originals.get(key) ?? ''"
               :saving="sync.saving.value"
               :selected-key="selectedKey"
               @convert-table="
-                (groupKey) => applyAction({ groupKey, type: 'convertTable' })
+                (groupKey) =>
+                  applyAction({
+                    groupKey,
+                    pageHeight: workspace?.pageHeight ?? 842,
+                    type: 'convertTable',
+                  })
               "
               @insert-below="(key) => applyAction({ key, type: 'insertBelow' })"
               @merge-next="(key) => applyAction({ key, type: 'mergeNext' })"
@@ -478,15 +620,19 @@ onBeforeUnmount(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button size="small" @click="restoreMachine">
+            <template #icon><RollbackOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.restoreMachine') }}
           </Button>
           <Button size="small" @click="resetPage">
+            <template #icon><ReloadOutlined /></template>
             {{ t('pages.common.reset') }}
           </Button>
-          <Button size="small" @click="discardDraft">
+          <Button size="small" danger @click="discardDraft">
+            <template #icon><DeleteOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.discardDraft') }}
           </Button>
           <Button size="small" :loading="sync.saving.value" @click="saveDraft">
+            <template #icon><SaveOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.saveDraft') }}
           </Button>
           <Button
@@ -496,6 +642,7 @@ onBeforeUnmount(() => {
             :loading="publishing"
             @click="publish"
           >
+            <template #icon><CloudUploadOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.publish') }}
           </Button>
         </div>

@@ -91,6 +91,26 @@ public sealed class ProofreadTextAssemblerTests
     }
 
     [Fact]
+    public void 人工补录行认领组后应覆盖该组且不得再重放基线()
+    {
+        // 前端「转为可编辑文本行」产生的展开行没有基线行号，只带 originGroupKey；
+        // 重建必须按组认领并抑制防御性基线兜底，否则该组文本会被重复输出。
+        var (pages, props, groups) = CreateTableBaseline();
+        AiKnowledgeOcrProofreadItem Expanded(string text, double top)
+            => new("line", "g0", [], text, 10, top, 210, top + 18, null, "manual", true, false, null, false);
+
+        var result = ProofreadTextAssembler.Build(pages, props, groups,
+        [
+            new AiKnowledgeOcrProofreadPagePayload(1, false,
+                [Expanded("表头", 60), Expanded("数据", 80)])
+        ], null, [1], [], MaxChars).Result;
+
+        var section = Assert.Single(result.Sections);
+        Assert.Equal("表头\n数据", section.Text);
+        Assert.DoesNotContain(result.Sections, item => item.Text.Contains("表格文本"));
+    }
+
+    [Fact]
     public void 空正文占位片段应原样保留()
     {
         var (pages, props, groups) = CreateBaseline();

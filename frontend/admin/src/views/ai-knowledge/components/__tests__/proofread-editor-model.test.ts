@@ -162,6 +162,7 @@ describe('proofread-editor-model', () => {
     });
     const state = reduceProofreadEditor(createPageState([locked]), {
       groupKey: 'g1',
+      pageHeight: 842,
       type: 'convertTable',
     });
     expect(state.items).toHaveLength(2);
@@ -169,6 +170,53 @@ describe('proofread-editor-model', () => {
     expect(state.items[0]?.itemType).toBe('line');
     expect(state.items[0]?.origin).toBe('manual');
     expect(state.items[0]?.modified).toBe(true);
+    // 展开行认领原锁定组，重放时按组归位，避免基线兜底重复输出该组文本
+    expect(state.items.map((item) => item.originGroupKey)).toEqual([
+      'g1',
+      'g1',
+    ]);
+  });
+
+  it('锁定表格展开行的框纵向收敛在页高范围内', () => {
+    const locked = line('', '', {
+      ...boxOf(830),
+      convertibleTable: true,
+      itemType: 'lockedSection',
+      originGroupKey: 'g1',
+      originLineIds: [],
+      tableLines: [
+        { bottom: 70, left: 10, score: null, right: 90, text: '一', top: 60 },
+        { bottom: 90, left: 10, score: null, right: 90, text: '二', top: 80 },
+        { bottom: 110, left: 10, score: null, right: 90, text: '三', top: 100 },
+      ],
+    });
+    const state = reduceProofreadEditor(createPageState([locked]), {
+      groupKey: 'g1',
+      pageHeight: 842,
+      type: 'convertTable',
+    });
+    expect(state.items).toHaveLength(3);
+    for (const item of state.items) {
+      expect(item.box).not.toBeNull();
+      expect(item.box?.top ?? 0).toBeLessThanOrEqual(842 - 24);
+      expect(item.box?.bottom ?? 0).toBeLessThanOrEqual(842);
+    }
+  });
+
+  it('移动与合并拒绝跨越锁定块', () => {
+    const locked = line('', '', {
+      convertibleTable: false,
+      itemType: 'lockedSection',
+      originGroupKey: 'g1',
+      originLineIds: [],
+    });
+    const state = createPageState([line('a', '正文行'), locked]);
+
+    const moved = reduceProofreadEditor(state, { delta: 1, key: 'b0', type: 'move' });
+    expect(moved).toBe(state);
+
+    const merged = reduceProofreadEditor(state, { key: 'b0', type: 'mergeNext' });
+    expect(merged).toBe(state);
   });
 
   it('整页粘贴按换行拆分多行补录', () => {

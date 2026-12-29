@@ -78,6 +78,7 @@ const formInstance = ref<FormInstance>();
 const state = reactive<PipelineFormState>(defaultState());
 
 const presetOptions = computed(() =>
+  // manual 是管线种类而非可固化模板，后端会拒绝；dsl 同理且不得加入 CHUNKING_PRESET_ITEMS
   CHUNKING_PRESET_ITEMS.filter((item) => item.value !== 'manual').map(
     (item) => ({ label: t(item.labelKey), value: item.value }),
   ),

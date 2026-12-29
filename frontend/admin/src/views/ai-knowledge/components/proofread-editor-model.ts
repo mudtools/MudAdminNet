@@ -49,7 +49,7 @@ export type ProofreadEditorAction =
   | { box?: null | ProofreadBox; key: string; type: 'insertBelow' }
   | { box?: null | ProofreadBox; type: 'append' }
   | { delta: -1 | 1; key: string; type: 'move' }
-  | { groupKey: string; type: 'convertTable' }
+  | { groupKey: string; pageHeight: number; type: 'convertTable' }
   | { key: string; text: string; type: 'edit' }
   | { key: string; type: 'mergeNext' }
   | { key: string; type: 'remove' }
@@ -130,6 +130,7 @@ function manualLine(
   key: string,
   box: null | ProofreadBox,
   text = '',
+  originGroupKey: null | string = null,
 ): ProofreadDraftLine {
   return {
     box,
@@ -140,7 +141,7 @@ function manualLine(
     modified: true,
     needsReview: false,
     origin: 'manual',
-    originGroupKey: null,
+    originGroupKey,
     originLineIds: [],
     score: null,
     text,
@@ -199,19 +200,31 @@ export function reduceProofreadEditor(
       const rows = source.length
         ? source.map((line) => ({ score: line.score ?? null, text: line.text }))
         : locked.text.split('\n').map((text) => ({ score: null, text }));
-      const box = toBox(locked);
-      const expanded: ProofreadDraftLine[] = rows.map((row, offset) => ({
-        ...manualLine(`m${state.manualSeq + 1 + offset}`, null, row.text),
-        box: box
-          ? {
-              bottom: (box.bottom ?? 0) + offset * 24,
-              left: box.left ?? 0,
-              right: box.right ?? 0,
-              top: (box.top ?? 0) + offset * 24,
-            }
-          : null,
-        score: row.score,
-      }));
+      // 草稿行只保留归一化后的 box，不能按接口顶层坐标再取一次（否则恒为空、框全部丢失）
+      const box = locked.box;
+      // 展开行认领原锁定组：重放时按组归位，避免基线兜底把该组文本再输出一遍
+      const rowOriginGroupKey = locked.originGroupKey ?? null;
+      const maxTop = Math.max(0, action.pageHeight - 24);
+      const expanded: ProofreadDraftLine[] = rows.map((row, offset) => {
+        const top = Math.min((box?.top ?? 0) + offset * 24, maxTop);
+        return {
+          ...manualLine(
+            `m${state.manualSeq + 1 + offset}`,
+            null,
+            row.text,
+            rowOriginGroupKey,
+          ),
+          box: box
+            ? {
+                bottom: top + 24,
+                left: box.left ?? 0,
+                right: box.right ?? 0,
+                top,
+              }
+            : null,
+          score: row.score,
+        };
+      });
       const items = state.items.flatMap((item) =>
         item.clientKey === locked.clientKey ? expanded : [item],
       );
@@ -266,6 +279,13 @@ export function reduceProofreadEditor(
       if (!head || !tail) {
         return state;
       }
+      // 锁定块是不可编辑单元：只读卡片不得被合并、吸收或拆散
+      if (
+        head.itemType === 'lockedSection' ||
+        tail.itemType === 'lockedSection'
+      ) {
+        return state;
+      }
       const merged: ProofreadDraftLine = {
         ...head,
         box: unionBox(head.box, tail.box),
@@ -301,6 +321,13 @@ export function reduceProofreadEditor(
       const source = items[index];
       const destination = items[target];
       if (!source || !destination) {
+        return state;
+      }
+      // 锁定块位置固定：可编辑行只能在同区段内换序，禁止跨越锁定块
+      if (
+        source.itemType === 'lockedSection' ||
+        destination.itemType === 'lockedSection'
+      ) {
         return state;
       }
       items[index] = destination;

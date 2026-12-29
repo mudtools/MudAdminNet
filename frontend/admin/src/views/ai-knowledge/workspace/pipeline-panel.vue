@@ -3,6 +3,7 @@ import type {
   AiKnowledgeChunkPipeline,
   AiKnowledgeWorkspace,
 } from '@/api/ai/knowledge/model';
+import type { TableColumnsType } from 'antdv-next';
 
 import { computed, h, ref, watch } from 'vue';
 
@@ -13,6 +14,7 @@ import {
 import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
+import { DataTable } from '@mud/ui/business/data-table';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -21,7 +23,6 @@ import {
   message,
   Modal,
   Spin,
-  Table,
   Tag,
   Tooltip,
 } from 'antdv-next';
@@ -77,7 +78,7 @@ const effectiveText = computed(() => {
   });
 });
 
-const columns = computed(() => [
+const columns = computed<TableColumnsType<AiKnowledgeChunkPipeline>>(() => [
   {
     dataIndex: 'name',
     ellipsis: true,
@@ -86,61 +87,34 @@ const columns = computed(() => [
   },
   {
     dataIndex: 'kind',
+    key: 'kind',
     title: t('pages.ai.knowledge.pipelineColumnKind'),
     width: 90,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tag, { color: record.kind === 'dsl' ? 'purple' : 'blue' }, () =>
-        pipelineKindLabel(record.kind),
-      ),
+    align: 'center',
   },
   {
     dataIndex: 'pipelineVersion',
+    key: 'pipelineVersion',
     title: t('pages.ai.knowledge.pipelineColumnVersion'),
     width: 90,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      `v${record.pipelineVersion}`,
+    align: 'center',
   },
   {
+    ellipsis: true,
     key: 'description',
     title: t('pages.ai.knowledge.pipelineColumnDescription'),
-    ellipsis: true,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tooltip, { title: describePipeline(record) }, () =>
-        describePipeline(record),
-      ),
   },
   {
     key: 'hash',
     title: t('pages.ai.knowledge.pipelineColumnHash'),
     width: 150,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tooltip, { title: record.pipelineHash }, () =>
-        shortPipelineHash(record.pipelineHash),
-      ),
+    align: 'center',
   },
   {
     key: 'action',
     title: t('pages.common.action'),
     width: 130,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) => {
-      if (!canManage.value) {
-        return null;
-      }
-      const isActive = String(record.id) === activeId.value;
-      return h(
-        Button,
-        {
-          loading: busyId.value === String(record.id),
-          size: 'small',
-          type: isActive ? 'default' : 'link',
-          onClick: () => handleAction(record),
-        },
-        () =>
-          isActive
-            ? t('pages.ai.knowledge.pipelineUnbind')
-            : t('pages.ai.knowledge.pipelineBind'),
-      );
-    },
+    align: 'center',
   },
 ]);
 
@@ -248,7 +222,7 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
 </script>
 
 <template>
-  <Spin :spinning="loading">
+  <Spin :spinning="loading" class="pipeline-spin">
     <div class="flex h-full min-h-0 flex-col gap-3">
       <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
         <div class="min-w-0">
@@ -301,18 +275,68 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
       >
         <Empty :description="$t('pages.ai.knowledge.pipelineEmpty')" />
       </div>
-      <Table
+      <DataTable
         v-else-if="rows.length > 0"
         :columns="columns"
         :data-source="rows"
         :pagination="false"
         :row-key="(row: AiKnowledgeChunkPipeline) => row.id"
-        :scroll="{ y: 'max-content' }"
-        class="min-h-0 flex-1"
         size="small"
-      />
+      >
+        <template #bodyCell="{ column, record, text }">
+          <template v-if="column.key === 'kind'">
+            <Tag :color="record.kind === 'dsl' ? 'purple' : 'blue'">
+              {{ pipelineKindLabel(record.kind) }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'pipelineVersion'">
+            v{{ record.pipelineVersion }}
+          </template>
+          <template v-else-if="column.key === 'description'">
+            <Tooltip :title="describePipeline(record)">
+              {{ describePipeline(record) }}
+            </Tooltip>
+          </template>
+          <template v-else-if="column.key === 'hash'">
+            <Tooltip :title="record.pipelineHash">
+              {{ shortPipelineHash(record.pipelineHash) }}
+            </Tooltip>
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <Button
+              v-if="canManage"
+              :loading="busyId === String(record.id)"
+              size="small"
+              :type="String(record.id) === activeId ? 'default' : 'link'"
+              @click="handleAction(record)"
+            >
+              {{
+                String(record.id) === activeId
+                  ? $t('pages.ai.knowledge.pipelineUnbind')
+                  : $t('pages.ai.knowledge.pipelineBind')
+              }}
+            </Button>
+          </template>
+          <template v-else>{{ text }}</template>
+        </template>
+      </DataTable>
 
       <ChunkPipelineModal @created="emit('changed')" />
     </div>
   </Spin>
 </template>
+
+<style scoped>
+/*
+ * 外层 Spin 的 nested-loading 包装默认不承载高度，会截断 Tabs→面板的高度链，
+ * 导致面板与表格缩到内容高度；补齐两层让面板吃满页签内容区，
+ * DataTable(autoHeight) 的表体才能按剩余高度自适应。
+ */
+.pipeline-spin {
+  height: 100%;
+}
+
+.pipeline-spin :deep(.ant-spin-container) {
+  height: 100%;
+}
+</style>
