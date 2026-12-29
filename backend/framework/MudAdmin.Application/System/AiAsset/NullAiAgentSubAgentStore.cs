@@ -26,4 +26,8 @@ internal sealed class NullAiAgentSubAgentStore : IAiAgentSubAgentStore
 
     public Task<bool> HasReferencesAsync(long subAgentId, CancellationToken ct = default)
         => Task.FromResult(false);
+
+    public Task<IReadOnlyList<AiSubAgentReferenceItem>> ListActiveReferencesAsync(long subAgentId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<AiSubAgentReferenceItem>>([]);
 }

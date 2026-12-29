@@ -18,7 +18,10 @@ public sealed record AddSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>
 /// <summary>修改智能体展示信息与启停状态（强 Version CAS）。</summary>
 public sealed record UpdateSysAiAgentCommand(SysAiAgentBo Body) : ICommand<object?>;
 
-/// <summary>逻辑删除智能体；内置不可删，存在 Draft/Published 版本时拒绝。</summary>
+/// <summary>
+/// 删除智能体：非内置资产自动下线，丢弃草稿并清理其引用、已发布版本归档保留快照；
+/// 被其它智能体已发布版本引用为子智能体或存在启用中的自动运行任务引用时拒绝。
+/// </summary>
 public sealed record DeleteSysAiAgentCommand(long[] Ids, int[] Versions)
     : ICommand<object?>;
 
@@ -88,8 +91,12 @@ public sealed class UpdateSysAiAgentCommandHandler(ISysAiAgentRepository reposit
     }
 }
 
-public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository repository,
-    IAiAgentSubAgentStore subAgentStore)
+public sealed class DeleteSysAiAgentCommandHandler(
+    ISysAiAgentRepository repository,
+    IAiAgentMcpStore mcpStore,
+    IAiAgentSubAgentStore subAgentStore,
+    IAiAgentSkillStore skillStore,
+    ISysJobRepository jobRepository)
     : ICommandHandler<DeleteSysAiAgentCommand, object?>
 {
     public async ValueTask<object?> Handle(DeleteSysAiAgentCommand command, CancellationToken cancellationToken)
@@ -106,22 +113,102 @@ public sealed class DeleteSysAiAgentCommandHandler(ISysAiAgentRepository reposit
                 continue;
             }
             entity.EnsureCanDelete();
-            if (await repository.HasReferencingVersionsAsync(entity.Id, cancellationToken))
-            {
-                throw new ServiceException("智能体存在草稿或已发布版本，不能删除");
-            }
-            // 被其它智能体引用为子智能体时先解引用，否则父运行时会指向已删资产
-            if (await subAgentStore.HasReferencesAsync(entity.Id, cancellationToken))
-            {
-                throw new ServiceException("智能体已被其它智能体引用为子智能体，不能删除");
-            }
             entity.MarkExpectedVersion(command.Versions[i]);
+            var activeReferences = await subAgentStore.ListActiveReferencesAsync(entity.Id, cancellationToken) ?? [];
+            EnsureNoPublishedSubAgentReferences(activeReferences);
+            await UnbindDraftSubAgentReferencesAsync(entity, activeReferences, cancellationToken);
+            await EnsureNoActiveAutomationJobsAsync(entity, cancellationToken);
+
+            var published = await repository.GetPublishedAsync(entity.Id, cancellationToken);
+            if (published is not null)
+            {
+                published.Archive();
+                if (!await repository.ArchiveAsync(entity, published, cancellationToken))
+                {
+                    throw new ConcurrencyConflictException();
+                }
+            }
+            var draft = await repository.GetDraftAsync(entity.Id, cancellationToken);
+            if (draft is not null)
+            {
+                await mcpStore.ReplaceServerRefsAsync(draft.Id, [], cancellationToken);
+                await subAgentStore.ReplaceRefsAsync(draft.Id, [], cancellationToken);
+                await skillStore.ReplaceRefsAsync(draft.Id, [], cancellationToken);
+                if (!await repository.DiscardDraftAsync(entity, draft, cancellationToken))
+                {
+                    throw new ConcurrencyConflictException();
+                }
+            }
             if (!await repository.DeleteAsync(entity, cancellationToken))
             {
                 throw new ConcurrencyConflictException();
             }
         }
         return null;
+    }
+
+    /// <summary>已发布父版本引用的快照不可改写，直接阻断并列出影响面（归档引用不阻断）</summary>
+    private static void EnsureNoPublishedSubAgentReferences(IReadOnlyList<AiSubAgentReferenceItem> references)
+    {
+        var published = references
+            .Where(item => item.Status == SysAiAgentVersion.Published)
+            .ToList();
+        if (published.Count == 0)
+        {
+            return;
+        }
+        var preview = string.Join("、", published
+            .Select(item => $"{item.AgentName} v{item.VersionNo}")
+            .Distinct(StringComparer.Ordinal)
+            .Take(3));
+        if (published.Count > 3)
+        {
+            preview += " 等";
+        }
+        throw new ServiceException(
+            $"智能体已被 {published.Count} 个已发布版本引用为子智能体（{preview}），不能删除；请先修改对应智能体并重新发布");
+    }
+
+    /// <summary>仅草稿引用时自动解除关系，避免父草稿继续持有已删除子智能体</summary>
+    private async Task UnbindDraftSubAgentReferencesAsync(SysAiAgent entity,
+        IReadOnlyList<AiSubAgentReferenceItem> references, CancellationToken cancellationToken)
+    {
+        foreach (var reference in references
+                     .Where(item => item.Status == SysAiAgentVersion.Draft)
+                     .GroupBy(item => item.AgentVersionId)
+                     .Select(group => group.First()))
+        {
+            var current = await subAgentStore.GetSubAgentIdsAsync(reference.AgentVersionId, cancellationToken);
+            if (!current.Contains(entity.Id))
+            {
+                continue;
+            }
+            await subAgentStore.ReplaceRefsAsync(reference.AgentVersionId,
+                current.Where(id => id != entity.Id), cancellationToken);
+        }
+    }
+
+    private async Task EnsureNoActiveAutomationJobsAsync(SysAiAgent entity, CancellationToken cancellationToken)
+    {
+        var jobs = await jobRepository.ListByExecutorNameAsync(AiAgentRunTaskOptions.ExecutorName,
+            cancellationToken) ?? [];
+        var active = jobs
+            .Where(job => !job.Paused && AiAgentRunTaskOptions.Parse(job.JobParams)?.AgentId == entity.Id)
+            .Select(job => job.JobName)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+        if (active.Count == 0)
+        {
+            return;
+        }
+        var preview = string.Join("、", active.Take(3));
+        if (active.Count > 3)
+        {
+            preview += " 等";
+        }
+        throw new ServiceException(
+            $"智能体存在启用中的自动运行任务引用（{preview}），请先停用或解绑任务后再删除");
     }
 }
 

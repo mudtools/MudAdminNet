@@ -78,6 +78,50 @@ public sealed class AiAgentSubAgentStore(IFreeSql fsql) : IAiAgentSubAgentStore
     public Task<bool> HasReferencesAsync(long subAgentId, CancellationToken ct = default)
         => fsql.Select<AgentSubAgentRef>().Where(a => a.SubAgentId == subAgentId).AnyAsync(ct);
 
+    public async Task<IReadOnlyList<AiSubAgentReferenceItem>> ListActiveReferencesAsync(long subAgentId,
+        CancellationToken ct = default)
+    {
+        if (subAgentId <= 0)
+        {
+            return [];
+        }
+        var refs = await fsql.Select<AgentSubAgentRef>()
+            .Where(a => a.SubAgentId == subAgentId)
+            .ToListAsync(ct);
+        var versionIds = refs.Select(a => a.AgentVersionId).Distinct().ToArray();
+        if (versionIds.Length == 0)
+        {
+            return [];
+        }
+        var versions = await fsql.Select<SysAiAgentVersion>()
+            .Where(v => versionIds.Contains(v.Id)
+                        && (v.Status == SysAiAgentVersion.Draft || v.Status == SysAiAgentVersion.Published))
+            .ToListAsync(ct);
+        var agentIds = versions.Select(v => v.AgentId).Distinct().ToArray();
+        var agents = agentIds.Length == 0
+            ? []
+            : await fsql.Select<SysAiAgent>()
+                .Where(a => agentIds.Contains(a.Id) && a.DelFlag == "0")
+                .ToListAsync(a => new { a.Id, a.Name, a.AgentKey }, ct);
+        var versionMap = versions.ToDictionary(v => v.Id);
+        var agentMap = agents.ToDictionary(a => a.Id);
+        var result = new List<AiSubAgentReferenceItem>();
+        foreach (var reference in refs)
+        {
+            if (!versionMap.TryGetValue(reference.AgentVersionId, out var version)
+                || !agentMap.TryGetValue(version.AgentId, out var agent))
+            {
+                continue;
+            }
+            result.Add(new AiSubAgentReferenceItem(version.AgentId, agent.Name, agent.AgentKey,
+                version.Id, version.VersionNo, version.Status));
+        }
+        return result
+            .OrderBy(item => item.AgentId)
+            .ThenBy(item => item.VersionNo)
+            .ToList();
+    }
+
     private async Task EnsureDraftAndTargetsAsync(long versionId, IReadOnlyList<long> subAgentIds,
         CancellationToken ct)
     {

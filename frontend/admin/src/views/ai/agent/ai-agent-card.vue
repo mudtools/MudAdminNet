@@ -30,19 +30,11 @@ const { t } = useI18n() as unknown as {
 };
 
 const statusEnabled = computed(() => props.record.status === '0');
-/** 删除预检：与列表页同口径，内置/已有版本记录不可删（后端同样拒绝） */
-const canDelete = computed(
-  () =>
-    !props.record.isBuiltIn &&
-    !props.record.draftVersionId &&
-    !props.record.publishedVersionId,
-);
+/** 删除预检：仅内置不可删；草稿/发布版本由后端删除时自动清理并归档，外部强引用由后端兜底 */
+const canDelete = computed(() => !props.record.isBuiltIn);
 const deleteBlockReason = computed(() => {
   if (props.record.isBuiltIn) {
     return t('pages.ai.agent.deleteBlockedBuiltIn');
-  }
-  if (props.record.draftVersionId || props.record.publishedVersionId) {
-    return t('pages.ai.agent.deleteBlockedVersions');
   }
   return undefined;
 });

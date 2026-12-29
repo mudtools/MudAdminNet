@@ -109,6 +109,9 @@ public sealed record AiAgentRunTaskOptions(
     /// <summary>续跑来源运行主键：非空时本次运行复用该运行的会话（多轮累积），不存在或不可见则拒绝投递</summary>
     long? ResumeRunId = null)
 {
+    /// <summary>自动运行执行器名（与 MudAdmin.AI.Automation.AiAgentRunExecutor.ExecutorName 同值）</summary>
+    public const string ExecutorName = "aiAgentRun";
+
     /// <summary>任务提示词长度上限（Schema 不支持长度约束，由应用层校验兜底）</summary>
     public const int MaxTaskPromptChars = 2_000;
 

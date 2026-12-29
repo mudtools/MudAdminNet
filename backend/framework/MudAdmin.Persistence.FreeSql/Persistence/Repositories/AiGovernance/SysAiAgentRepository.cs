@@ -90,12 +90,6 @@ public sealed class SysAiAgentRepository(
         return true;
     }
 
-    public async Task<bool> HasReferencingVersionsAsync(long agentId, CancellationToken ct = default)
-        => await fsql.Select<SysAiAgentVersion>()
-            .Where(a => a.AgentId == agentId && (a.Status == SysAiAgentVersion.Draft
-                                               || a.Status == SysAiAgentVersion.Published))
-            .AnyAsync(ct);
-
     public async Task<SysAiAgentVersion?> GetVersionAsync(long id, CancellationToken ct = default)
         => await fsql.Select<SysAiAgentVersion>().Where(a => a.Id == id).FirstAsync(ct);
 

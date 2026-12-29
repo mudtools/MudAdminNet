@@ -15,7 +15,6 @@ public interface ISysAiAgentRepository
     Task AddAsync(SysAiAgent entity, CancellationToken ct = default);
     Task<bool> UpdateAsync(SysAiAgent entity, CancellationToken ct = default);
     Task<bool> DeleteAsync(SysAiAgent entity, CancellationToken ct = default);
-    Task<bool> HasReferencingVersionsAsync(long agentId, CancellationToken ct = default);
 
     Task<SysAiAgentVersion?> GetVersionAsync(long id, CancellationToken ct = default);
     Task<SysAiAgentVersion?> GetDraftAsync(long agentId, CancellationToken ct = default);

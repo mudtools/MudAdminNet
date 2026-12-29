@@ -262,7 +262,7 @@ internal static class SysJobCommandRules
         IAiAgentRuntimeReader? agentReader, ISysUserRepository? userRepository, IAiToolCatalog? toolCatalog,
         CancellationToken ct)
     {
-        if (!string.Equals(descriptor.Name, AiAgentRunExecutorName, StringComparison.Ordinal))
+        if (!string.Equals(descriptor.Name, AiAgentRunTaskOptions.ExecutorName, StringComparison.Ordinal))
         {
             return;
         }
@@ -330,6 +330,4 @@ internal static class SysJobCommandRules
         }
     }
 
-    /// <summary>自动运行执行器名（与 MudAdmin.AI.Automation.AiAgentRunExecutor.ExecutorName 同值）</summary>
-    private const string AiAgentRunExecutorName = "aiAgentRun";
 }

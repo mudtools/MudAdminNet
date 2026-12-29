@@ -198,15 +198,12 @@ async function handlePublish(row: AiAgent) {
 }
 
 /**
- * 删除预检：内置资产与已有草稿/已发布版本的资产不允许删除（后端同样拒绝）；
- * 「已被其它智能体引用为子智能体」无法从列表行得知，由后端报错兜底。
+ * 删除预检：仅内置资产不可删除；草稿与已发布版本由后端删除时自动清理/归档，
+ * 子智能体引用与自动运行任务引用等外部强引用由后端报错兜底。
  */
 function deleteBlockReason(row: AiAgent): null | string {
   if (row.isBuiltIn) {
     return t('pages.ai.agent.deleteBlockedBuiltIn');
-  }
-  if (row.draftVersionId || row.publishedVersionId) {
-    return t('pages.ai.agent.deleteBlockedVersions');
   }
   return null;
 }
