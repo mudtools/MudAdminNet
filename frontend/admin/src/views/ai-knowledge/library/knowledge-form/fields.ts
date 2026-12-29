@@ -4,7 +4,7 @@ import type { KnowledgeFieldDescriptor } from './types';
 export const CHUNK_TARGET_MIN = 100;
 export const CHUNK_TARGET_MAX = 8000;
 
-/** 分块预设选项：清空表示沿用全局策略 */
+/** 分块预设选项：与后端 AiKnowledgeChunkingPresets 的可固化值对齐（dsl 是管线种类，不作库级预设） */
 export const CHUNKING_PRESET_ITEMS = [
   { labelKey: 'pages.ai.knowledge.presetPaper', value: 'paper' },
   { labelKey: 'pages.ai.knowledge.presetLaws', value: 'laws' },
@@ -15,6 +15,11 @@ export const CHUNKING_PRESET_ITEMS = [
   },
   { labelKey: 'pages.ai.knowledge.presetOne', value: 'one' },
   { labelKey: 'pages.ai.knowledge.presetQa', value: 'qa' },
+  { labelKey: 'pages.ai.knowledge.presetOutline', value: 'outline' },
+  { labelKey: 'pages.ai.knowledge.presetSummary', value: 'summary' },
+  { labelKey: 'pages.ai.knowledge.presetEnriched', value: 'enriched' },
+  { labelKey: 'pages.ai.knowledge.presetPicture', value: 'picture' },
+  { labelKey: 'pages.ai.knowledge.presetEmail', value: 'email' },
   { labelKey: 'pages.ai.knowledge.presetManual', value: 'manual' },
 ] as const;
 
