@@ -83,17 +83,13 @@ const WIDGET_COMPONENTS: Record<string, WidgetEntry> = {
   'retry-policy': { component: ParamRetryPolicyEditor, ownLabel: true },
 };
 
-const widgetEntry = computed(
-  () => WIDGET_COMPONENTS[props.meta.widget ?? ''],
-);
+const widgetEntry = computed(() => WIDGET_COMPONENTS[props.meta.widget ?? '']);
 
 const activeComponent = computed<Component>(
   () => widgetEntry.value?.component ?? ParamPrimitiveField,
 );
 
-const ownLabel = computed(
-  () => widgetEntry.value?.ownLabel === true,
-);
+const ownLabel = computed(() => widgetEntry.value?.ownLabel === true);
 
 const visible = computed(() =>
   isParamVisible(props.meta, props.params, props.defaults),

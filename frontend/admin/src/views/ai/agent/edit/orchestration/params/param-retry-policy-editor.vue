@@ -122,7 +122,10 @@ function updateRetryOn(value: unknown) {
       v-if="enabled && current"
       class="border-border mt-1.5 space-y-2 rounded-md border p-2"
     >
-      <div v-for="field in ['maxAttempts', 'initialDelayMs', 'backoffFactor']" :key="field">
+      <div
+        v-for="field in ['maxAttempts', 'initialDelayMs', 'backoffFactor']"
+        :key="field"
+      >
         <div class="text-muted-foreground mb-1 text-xs">
           {{ numericField(field, current[field]).title }}
         </div>

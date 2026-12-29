@@ -336,7 +336,9 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
             {{ displayTime(null, version.createTime) }}
           </span>
         </div>
-        <div class="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        <div
+          class="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs"
+        >
           <span>{{ version.description }}</span>
           <span v-if="version.remark">
             {{ $t('pages.ai.skill.overviewRemark') }}：{{ version.remark }}
@@ -436,7 +438,10 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
           <span class="flex-1" />
           <Button
             size="small"
-            @click="versionViewMode = versionViewMode === 'preview' ? 'raw' : 'preview'"
+            @click="
+              versionViewMode =
+                versionViewMode === 'preview' ? 'raw' : 'preview'
+            "
           >
             {{
               versionViewMode === 'preview'
@@ -462,7 +467,9 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
             {{ $t('pages.ai.skill.dependencyMissingTitle') }}
           </span>
           <span
-            v-for="(issue, index) in dependencyIssues(viewingVersion.dependency)"
+            v-for="(issue, index) in dependencyIssues(
+              viewingVersion.dependency,
+            )"
             :key="index"
           >
             · {{ issue }}
@@ -480,8 +487,7 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
         <pre
           v-else
           class="version-raw max-h-[40vh] overflow-auto rounded border p-3 font-mono text-xs whitespace-pre-wrap"
-          >{{ viewingVersion.content }}</pre
-        >
+          >{{ viewingVersion.content }}</pre>
 
         <div class="flex flex-col gap-2">
           <div class="font-medium">
@@ -542,10 +548,7 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
               </tr>
             </tbody>
           </table>
-          <Empty
-            v-else
-            :description="$t('pages.ai.skill.resourcesEmpty')"
-          />
+          <Empty v-else :description="$t('pages.ai.skill.resourcesEmpty')" />
           <div
             v-if="resourcePreview"
             class="resource-preview rounded border p-3"
@@ -561,8 +564,7 @@ function confirmDeleteVersion(versionId: ID, versionNo: number) {
             </div>
             <pre
               class="max-h-[30vh] overflow-auto font-mono text-xs whitespace-pre-wrap"
-              >{{ resourcePreview.content }}</pre
-            >
+              >{{ resourcePreview.content }}</pre>
           </div>
         </div>
       </div>

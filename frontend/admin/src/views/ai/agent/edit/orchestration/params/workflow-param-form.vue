@@ -188,9 +188,7 @@ defineExpose({ focusParam });
         >
           <DownOutlined
             class="text-muted-foreground text-[9px] transition-transform"
-            :class="
-              activeKeys.includes(group.key) ? '' : '-rotate-90'
-            "
+            :class="activeKeys.includes(group.key) ? '' : '-rotate-90'"
           />
           <span class="min-w-0 flex-1 truncate">
             {{ t(group.labelKey) }}

@@ -27,7 +27,7 @@ const display = computed(() => props.value.trim());
       class="text-muted-foreground overflow-hidden px-2.5 py-2 text-[11px] leading-4"
       :class="[
         monospace ? 'font-mono' : '',
-        display ? 'whitespace-pre-wrap break-all line-clamp-3' : '',
+        display ? 'line-clamp-3 break-all whitespace-pre-wrap' : '',
       ]"
     >
       {{ display || t('pages.ai.agent.paramEditorEmptyPreview') }}

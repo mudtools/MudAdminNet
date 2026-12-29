@@ -3,6 +3,7 @@ import type { AiPrompt, AiPromptSlot } from '@/api/ai/prompt/model';
 import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
+
 import type { ComponentPublicInstance } from 'vue';
 
 import { computed, ref, shallowRef } from 'vue';

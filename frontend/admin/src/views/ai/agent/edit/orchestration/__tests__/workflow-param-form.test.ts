@@ -68,15 +68,16 @@ function mountForm(modelValue: Record<string, unknown> = {}) {
 }
 
 /** 取分组标题按钮对应的折叠体元素（header 的下一个兄弟节点） */
-function groupBodyOf(
-  wrapper: ReturnType<typeof mountForm>,
-  labelKey: string,
-) {
+function groupBodyOf(wrapper: ReturnType<typeof mountForm>, labelKey: string) {
   const header = wrapper
     .findAll('section > button')
     .find((button) => button.text().includes(labelKey));
   expect(header).toBeTruthy();
-  return header!.element.nextElementSibling as HTMLElement;
+  const sibling = header?.element.nextElementSibling;
+  if (!sibling) {
+    throw new Error(`未找到「${labelKey}」对应的参数面板`);
+  }
+  return sibling as HTMLElement;
 }
 
 describe('ParamFieldRenderer 与 WorkflowParamForm', () => {

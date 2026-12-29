@@ -29,11 +29,7 @@ const label = computed(() => props.meta.title || props.meta.key);
 
 <template>
   <div>
-    <ParamTextPreview
-      monospace
-      :value="current"
-      @expand="drawerOpen = true"
-    />
+    <ParamTextPreview monospace :value="current" @expand="drawerOpen = true" />
     <ParamLargeEditorDrawer
       v-model:open="drawerOpen"
       :title="label"

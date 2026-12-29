@@ -7,8 +7,8 @@ import { useI18n } from 'vue-i18n';
 import {
   CloseCircleFilled,
   CopyOutlined,
-
-  DownOutlined} from '@antdv-next/icons';
+  DownOutlined,
+} from '@antdv-next/icons';
 import { useClipboard } from '@vueuse/core';
 import { Tooltip } from 'antdv-next';
 
@@ -248,7 +248,11 @@ function focusIssueParam(field: string) {
           {{ t('pages.ai.agent.orchConnectedEdges') }}
         </span>
         <span class="text-[10px] font-normal">
-          {{ t('pages.ai.agent.orchEdgesCountSummary', { count: relatedEdges.length }) }}
+          {{
+            t('pages.ai.agent.orchEdgesCountSummary', {
+              count: relatedEdges.length,
+            })
+          }}
         </span>
       </button>
       <div v-show="edgesExpanded" class="mt-2 space-y-1">

@@ -24,8 +24,8 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
 };
 
-const hasOverviewMetadata = computed(() =>
-  !isEmptyMetadata(props.overviewMetadata),
+const hasOverviewMetadata = computed(
+  () => !isEmptyMetadata(props.overviewMetadata),
 );
 
 /** 元数据数组展示：空数组显示 '-' */
