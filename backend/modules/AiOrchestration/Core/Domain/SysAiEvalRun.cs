@@ -12,9 +12,6 @@ public class SysAiEvalRun : AuditableEntity, IAggregateRoot
     /// <summary>策略标签列最大长度</summary>
     public const int StrategyLabelMaxLength = 128;
 
-    /// <summary>模型键列最大长度</summary>
-    public const int ModelKeyMaxLength = 64;
-
     /// <summary>错误码列最大长度</summary>
     public const int ErrorCodeMaxLength = 64;
 
