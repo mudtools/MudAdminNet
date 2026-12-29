@@ -277,14 +277,10 @@ internal static class AiEventRecordingPorts
         }
     }
 
-    private sealed class ModelRecorder : CallRecorder<AiNodeModelRequest, AiNodeModelResult>
+    private sealed class ModelRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
+        ReplayCallCounter counters, int maxBytes)
+        : CallRecorder<AiNodeModelRequest, AiNodeModelResult>(mask, sink, counters, maxBytes)
     {
-        public ModelRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink, ReplayCallCounter counters,
-            int maxBytes)
-            : base(mask, sink, counters, maxBytes)
-        {
-        }
-
         protected override string Kind => AiReplayCallKinds.Model;
         protected override AiNodeCallContext CallOf(AiNodeModelRequest request) => request.Call;
         protected override string SystemInstructionOf(AiNodeModelRequest request) => request.SystemInstruction;
@@ -298,14 +294,10 @@ internal static class AiEventRecordingPorts
         protected override int ToolCallsOf(AiNodeModelResult result) => 0;
     }
 
-    private sealed class AgentRecorder : CallRecorder<AiNodeAgentRequest, AiNodeAgentResult>
+    private sealed class AgentRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink,
+        ReplayCallCounter counters, int maxBytes)
+        : CallRecorder<AiNodeAgentRequest, AiNodeAgentResult>(mask, sink, counters, maxBytes)
     {
-        public AgentRecorder(IAiNodeContentMaskPort mask, IAiExecutionEventSink sink, ReplayCallCounter counters,
-            int maxBytes)
-            : base(mask, sink, counters, maxBytes)
-        {
-        }
-
         protected override string Kind => AiReplayCallKinds.Agent;
         protected override AiNodeCallContext CallOf(AiNodeAgentRequest request) => request.Call;
         protected override string SystemInstructionOf(AiNodeAgentRequest request) => request.SystemInstruction;
@@ -417,6 +409,12 @@ internal static class AiEventRecordingPorts
             try
             {
                 result = await inner.ConfirmAsync(proposalId, nodeCall, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // 消费端取消不是确认失败：不落 ProposalConfirmed(Success:false)，与工具调用口径一致
+                watch.Stop();
+                throw;
             }
             catch
             {
