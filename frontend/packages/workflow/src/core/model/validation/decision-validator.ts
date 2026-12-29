@@ -99,11 +99,15 @@ export function validateBranchRule(
   context: ValidationContext,
 ): void {
   if (branch.steps.length === 0) {
-    context.addError(`第 ${branchIndex + 1} 条分支不能为空`, {
-      stepId: step.id,
-      branchId: branch.id,
-      field: 'branch',
-    });
+    // 「不能为空」易被误读为分支条件未填，实际约束是分支体内必须有节点
+    context.addError(
+      `第 ${branchIndex + 1} 条分支还没有添加节点：请在该分支内拖入审批或办理节点`,
+      {
+        stepId: step.id,
+        branchId: branch.id,
+        field: 'branch',
+      },
+    );
   }
   const conditionError = validateConditionDsl(branch.condition);
   if (conditionError) {

@@ -48,16 +48,13 @@ export function firstFieldError(
   return matched?.message ?? '';
 }
 
-/** 取某分支条件字段的首条错误 */
+/** 取某分支的首条错误（不限字段）：分支体内无节点等错误也要在画布行可见 */
 export function firstBranchError(
   issues: FlowIssue[],
   branchId: string,
 ): string {
   const matched = issues.find(
-    (issue) =>
-      issue.level === 'error' &&
-      issue.branchId === branchId &&
-      issue.field === 'condition',
+    (issue) => issue.level === 'error' && issue.branchId === branchId,
   );
   return matched?.message ?? '';
 }

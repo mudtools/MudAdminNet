@@ -49,6 +49,18 @@ describe('issues', () => {
     ];
     expect(firstFieldError(issues, 'n1', 'condition')).toBe('条件一');
     expect(firstBranchError(issues, 'b2')).toBe('条件二');
+    expect(
+      firstBranchError(
+        [
+          issue({
+            field: 'branch',
+            message: '分支内还没有节点',
+            branchId: 'b3',
+          }),
+        ],
+        'b3',
+      ),
+    ).toBe('分支内还没有节点');
     expect(firstFieldError(issues, 'n9', 'condition')).toBe('');
   });
 
