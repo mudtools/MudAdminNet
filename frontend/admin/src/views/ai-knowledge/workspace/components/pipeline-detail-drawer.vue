@@ -7,13 +7,11 @@ import { computed, ref } from 'vue';
 import { useVbenDrawer } from '@/components';
 import { useAccess } from '@/components/access';
 import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Descriptions, Empty } from 'antdv-next';
 
 const emit = defineEmits<{ copy: [row: AiKnowledgeChunkPipeline] }>();
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 const canManage = hasAccessByCodes(['ai:knowledge:edit']);
 

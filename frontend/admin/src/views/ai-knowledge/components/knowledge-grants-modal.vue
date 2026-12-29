@@ -9,22 +9,26 @@ import { useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
+/** 授权弹窗只消费 id 与名称：列表行与工作台摘要都能直接传入，无需伪造完整记录 */
+interface GrantsTarget {
+  id: AiKnowledge['id'];
+  name: string;
+}
+
 interface GrantsPayload {
-  record?: AiKnowledge | null;
+  record?: GrantsTarget | null;
 }
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['ai:knowledge:permission:set']);
-const record = ref<AiKnowledge | null>(null);
+const record = ref<GrantsTarget | null>(null);
 const config = ref<null | ResourceGrantConfig>(null);
 const loading = ref(false);
 const error = ref('');

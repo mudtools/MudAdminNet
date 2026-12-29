@@ -8,7 +8,7 @@ import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { SafetyCertificateOutlined } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Button, Empty } from 'antdv-next';
 
 defineOptions({ name: 'AiKnowledgeGrantsPanel' });
@@ -17,9 +17,7 @@ const props = defineProps<{ canManage: boolean; knowledgeId: string }>();
 
 const emit = defineEmits<{ manage: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 
 const canSetPermission = computed(

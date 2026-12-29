@@ -41,7 +41,7 @@ vi.mock('@mud/ai/views', async () => {
 });
 
 const tKey = vi.hoisted(() => (key: string) => key);
-vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
+vi.mock('@mud/ui/locales', () => ({ useMudI18n: () => ({ t: tKey }) }));
 
 const messageMock = vi.hoisted(() => ({ error: vi.fn() }));
 
@@ -382,5 +382,28 @@ describe('知识分段抽屉', () => {
     expect(content.attributes('data-file')).toBe('a.txt');
     expect(content.attributes('data-focus')).toBe('4');
     expect(content.attributes('data-download')).toBe('false');
+  });
+
+  it('关闭抽屉后在途分段请求不回写旧结果', async () => {
+    let resolveFirst: ((value: any) => void) | undefined;
+    api.aiKnowledgeChunks.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await wrapper.setProps({ open: false });
+    resolveFirst?.({
+      rows: [{ chunkNo: 1, content: '旧结果', id: 1 }],
+      total: 1,
+    });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('旧结果');
   });
 });

@@ -87,7 +87,7 @@ vi.mock('@mud/foundation', async (importOriginal) => ({
 }));
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useMudI18n: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock('@antdv-next/icons', () => {
@@ -789,5 +789,19 @@ describe('知识库文档面板入口与来源', () => {
       undefined,
       true,
     );
+  });
+
+  it('上下文保持响应式：库停用后上传按钮即时禁用', async () => {
+    const wrapper = await mountPanel(workspace({ status: '0' }));
+    expect(
+      buttonByText(wrapper, '上传文档')?.attributes('disabled'),
+    ).toBeUndefined();
+
+    await wrapper.setProps({ knowledge: workspace({ status: '1' }) });
+    await flushPromises();
+
+    expect(
+      buttonByText(wrapper, '上传文档')?.attributes('disabled'),
+    ).toBeDefined();
   });
 });

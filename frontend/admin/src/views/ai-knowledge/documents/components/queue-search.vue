@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { SearchForm } from '@/components/table';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Checkbox } from 'antdv-next';
 
 const props = defineProps<{
@@ -25,9 +25,7 @@ const onlyUnreadable = defineModel<boolean>('onlyUnreadable', {
   default: false,
 });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /** 高级筛选字段：结构化枚举选项一律取自字典，避免与后端契约各维护一份。 */
 const fields = computed<SearchField[]>(() => [

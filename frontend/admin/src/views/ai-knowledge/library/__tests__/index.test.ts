@@ -43,7 +43,7 @@ vi.mock('@antdv-next/icons', () => {
 });
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useMudI18n: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock('../knowledge-search.vue', () => ({
@@ -193,6 +193,39 @@ describe('知识库列表主页', () => {
 
     expect(wrapper.text()).toContain('加载失败，请重试');
     expect(wrapper.text()).not.toContain('暂无知识库');
+    wrapper.unmount();
+  });
+
+  it('筛选后较早的列表响应晚到不覆盖最新结果', async () => {
+    let resolveFirst: ((value: any) => void) | undefined;
+    api.aiKnowledgeList.mockReset();
+    api.aiKnowledgeList
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        rows: [{ description: null, id: 2, name: '新结果' }],
+        total: 1,
+      });
+    const wrapper = mountPage();
+    await flushPromises();
+
+    wrapper
+      .findComponent({ name: 'KnowledgeSearchForm' })
+      .vm.$emit('submit', { name: '新' });
+    await flushPromises();
+    expect(wrapper.text()).toContain('新结果');
+
+    resolveFirst?.({
+      rows: [{ description: null, id: 1, name: '旧结果' }],
+      total: 1,
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain('新结果');
+    expect(wrapper.text()).not.toContain('旧结果');
     wrapper.unmount();
   });
 });

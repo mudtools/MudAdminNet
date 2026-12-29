@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
+import type { FormInstance } from 'antdv-next';
 
-import { computed, ref } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 
 import { useVbenDrawer } from '@/components';
 import { formLabelCol } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Collapse, CollapsePanel, Form } from 'antdv-next';
 
 import KnowledgeBasicFields from './components/knowledge-basic-fields.vue';
@@ -16,9 +17,7 @@ import { useKnowledgeForm } from './knowledge-form/use-knowledge-form';
 
 const emit = defineEmits<{ created: [id: ID]; reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /**
  * 标签列要容纳「Embedding 模型」这类中英混排 + 必填星号 + 问号图标，
@@ -26,8 +25,8 @@ const { t } = useI18n() as unknown as {
  */
 const LABEL_COL = formLabelCol(148);
 
-const formRef = ref();
-const formBodyRef = ref<HTMLElement>();
+const formRef = useTemplateRef<FormInstance>('formRef');
+const formBodyRef = useTemplateRef<HTMLElement>('formBodyRef');
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
   // 16 个字段误触遮罩即丢失，代价过高：只允许显式关闭
@@ -51,7 +50,7 @@ const form = useKnowledgeForm({
   lockDrawer: (locked) => drawerApi.lock(locked),
   notifyCreated: (id) => emit('created', id),
   notifyReload: () => emit('reload'),
-  validateForm: () => formRef.value?.validate(),
+  validateForm: async () => await formRef.value?.validate(),
 });
 
 const {

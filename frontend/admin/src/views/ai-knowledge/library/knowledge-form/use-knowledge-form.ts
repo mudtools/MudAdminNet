@@ -5,13 +5,12 @@ import type {
 } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import type { KnowledgeTranslator } from './model';
 import type { ChangeSummary, KnowledgeFocusGroup } from './types';
 
 import { computed, h, nextTick, ref } from 'vue';
 
 import { aiKnowledgeAdd, aiKnowledgeUpdate } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 import {
@@ -47,7 +46,7 @@ type TriStateKey =
  * 本函数只负责状态、校验聚焦、保存与关闭拦截。
  */
 export function useKnowledgeForm(options: UseKnowledgeFormOptions) {
-  const { t } = useI18n() as unknown as { t: KnowledgeTranslator };
+  const { t } = useMudI18n();
 
   const loading = ref(false);
   const currentRecord = ref<AiKnowledge | null>(null);

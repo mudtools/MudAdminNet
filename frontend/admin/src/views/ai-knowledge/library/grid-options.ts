@@ -9,7 +9,7 @@ import { columns } from './data';
 
 export interface LibraryGridOptionsDeps {
   /** 代理查询时把表单原始值解析为接口参数 */
-  resolveValues: (formValues: unknown) => Promise<Record<string, any>>;
+  resolveValues: (formValues: unknown) => Promise<Record<string, unknown>>;
   tableLoading: Ref<boolean>;
 }
 

@@ -5,13 +5,11 @@ import type { Ref } from 'vue';
 import { computed } from 'vue';
 
 import { useAccess } from '@/components/access';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 
 /** 权限与库启停派生：入口显隐、禁用原因都在这里，壳与表格只消费 */
 export function useDocumentPermissions(knowledge: Ref<AiKnowledgeWorkspace>) {
-  const { t } = useI18n() as unknown as {
-    t: (key: string, params?: Record<string, unknown>) => string;
-  };
+  const { t } = useMudI18n();
   const { hasAccessByCodes } = useAccess();
 
   /** 知识库启停：停用后上传/导入由后端拒绝，前端同步禁用入口 */

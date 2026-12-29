@@ -12,7 +12,7 @@ import { UploadQueueModal } from '@/components/upload-queue';
 import { useAiKnowledgeUploadStore } from '@/stores';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Modal, Select, Tooltip } from 'antdv-next';
 
 const props = defineProps<{
@@ -25,9 +25,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const uploadStore = useAiKnowledgeUploadStore();
 
@@ -45,17 +43,6 @@ watch(
     ocrMode.value = props.defaultOcrMode;
   },
 );
-/** 重新打开弹窗时清掉上次已结束的记录，尚未完成的任务仍保留在后台队列中 */
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      uploadStore.clear(props.knowledgeId);
-    }
-  },
-  { immediate: true },
-);
-
 const ocrModeOptions = computed(() =>
   getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE),
 );
@@ -67,15 +54,27 @@ const limits = ref<null | {
 }>(null);
 /** 上传限制拉取失败时提示「将由服务端校验」，避免用户传完才被拒 */
 const limitsFailed = ref(false);
-void aiKnowledgeLimits()
-  .then((value) => {
-    limits.value = value;
+async function loadLimits() {
+  try {
+    limits.value = await aiKnowledgeLimits();
     limitsFailed.value = false;
-  })
-  .catch(() => {
+  } catch {
     limits.value = null;
     limitsFailed.value = true;
-  });
+  }
+}
+
+/** 重新打开弹窗时清掉上次已结束的记录，并在打开时按需拉取上传限制 */
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      uploadStore.clear(props.knowledgeId);
+      void loadLimits();
+    }
+  },
+  { immediate: true },
+);
 
 const limitsHint = computed(() => {
   const current = limits.value;

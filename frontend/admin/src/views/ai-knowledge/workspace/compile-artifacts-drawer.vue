@@ -5,7 +5,7 @@ import type { TableColumnsType } from 'antdv-next';
 import { computed, ref, watch } from 'vue';
 
 import { aiKnowledgeCompileArtifacts } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Drawer, Empty, Segmented, Spin, Table, Tag } from 'antdv-next';
 
 defineOptions({ name: 'AiKnowledgeCompileArtifactsDrawer' });
@@ -19,9 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 type Section = 'pages' | 'tree' | 'wiki';
 
@@ -116,6 +114,7 @@ watch(
       void load();
     }
   },
+  { immediate: true },
 );
 </script>
 

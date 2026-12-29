@@ -34,7 +34,7 @@ import {
   SaveOutlined,
   UndoOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -69,9 +69,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: []; 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const workspace = ref<AiKnowledgeProofreadWorkspace | null>(null);
 const page = ref(1);
@@ -89,6 +87,7 @@ const lastSavedAt = ref<Date | null>(null);
 const saveError = ref('');
 const conflictOpen = ref(false);
 const publishing = ref(false);
+const reviewing = ref(false);
 
 const states = ref(new Map<number, ProofreadEditorState>());
 const undoMergeStates = ref(new Map<number, ProofreadEditorState>());
@@ -253,7 +252,11 @@ function undoAutoMerge() {
   message.success(t('pages.ai.knowledge.proofread.undoMergeDone'));
 }
 
+/** 工作区请求令牌：翻页/重载/关闭时丢弃过期响应，避免旧结果覆盖新页或关闭后仍赋值 */
+let workspaceToken = 0;
+
 async function loadWorkspace(targetPage?: number) {
+  const token = ++workspaceToken;
   loading.value = true;
   loadError.value = '';
   try {
@@ -262,6 +265,9 @@ async function loadWorkspace(targetPage?: number) {
       props.documentId,
       targetPage ?? props.initialPage,
     );
+    if (token !== workspaceToken || !props.open) {
+      return;
+    }
     workspace.value = result.workspace;
     page.value = result.workspace.currentPage;
     setVersion(result.workspace.version);
@@ -274,12 +280,17 @@ async function loadWorkspace(targetPage?: number) {
       imageUrl.value = URL.createObjectURL(result.image);
     }
   } catch (caught) {
+    if (token !== workspaceToken || !props.open) {
+      return;
+    }
     loadError.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.knowledge.proofread.loadFailed');
   } finally {
-    loading.value = false;
+    if (token === workspaceToken) {
+      loading.value = false;
+    }
   }
 }
 
@@ -316,6 +327,10 @@ async function runStatusTick() {
     return;
   }
   const status = await loadStatus();
+  // 请求期间抽屉已关闭：不再续期计时器，避免关闭后仍在轮询
+  if (!props.open) {
+    return;
+  }
   if (status === null) {
     scheduleStatusRefresh(15_000);
     return;
@@ -333,6 +348,8 @@ watch(
   (open) => {
     if (!open) {
       revokeImage();
+      workspaceToken += 1;
+      loading.value = false;
       if (statusTimer) {
         clearTimeout(statusTimer);
         statusTimer = null;
@@ -406,7 +423,11 @@ function handleClose() {
 }
 
 async function toggleReviewed(reviewed: boolean) {
+  if (reviewing.value) {
+    return;
+  }
   const target = page.value;
+  reviewing.value = true;
   try {
     const result = await aiKnowledgeProofreadMarkReviewed(
       props.knowledgeId,
@@ -429,6 +450,8 @@ async function toggleReviewed(reviewed: boolean) {
       conflictOpen.value = true;
     }
     message.error(text);
+  } finally {
+    reviewing.value = false;
   }
 }
 
@@ -437,6 +460,10 @@ async function publish() {
   publishing.value = true;
   try {
     await sync.flush();
+    // 脏页落盘失败时中止发布：否则会把未保存的编辑发布出去
+    if (saveError.value) {
+      return;
+    }
     const result = await aiKnowledgeProofreadPublish(
       props.knowledgeId,
       props.documentId,
@@ -465,17 +492,26 @@ async function discardDraft() {
   Modal.confirm({
     title: t('pages.ai.knowledge.proofread.discardConfirm'),
     onOk: async () => {
-      const result = await aiKnowledgeProofreadDiscardDraft(
-        props.knowledgeId,
-        props.documentId,
-        version.value,
-      );
-      setVersion(result?.version ?? version.value);
-      states.value.delete(page.value);
-      clearUndo(page.value);
-      await loadWorkspace(page.value);
-      scheduleStatusRefresh(3_000);
-      emit('changed');
+      try {
+        const result = await aiKnowledgeProofreadDiscardDraft(
+          props.knowledgeId,
+          props.documentId,
+          version.value,
+        );
+        setVersion(result?.version ?? version.value);
+        states.value.delete(page.value);
+        clearUndo(page.value);
+        await loadWorkspace(page.value);
+        scheduleStatusRefresh(3_000);
+        emit('changed');
+      } catch (caught) {
+        const text = caught instanceof Error ? caught.message : String(caught);
+        if (isProofreadVersionConflict(caught)) {
+          conflictOpen.value = true;
+        }
+        message.error(text);
+        throw caught;
+      }
     },
   });
 }
@@ -485,19 +521,28 @@ function restoreMachine() {
     okType: 'danger',
     title: t('pages.ai.knowledge.proofread.restoreConfirm'),
     onOk: async () => {
-      const result = await aiKnowledgeProofreadRestoreMachine(
-        props.knowledgeId,
-        props.documentId,
-        version.value,
-      );
-      workspace.value = workspace.value
-        ? { ...workspace.value, ...result }
-        : workspace.value;
-      states.value.delete(page.value);
-      clearUndo(page.value);
-      await loadWorkspace(page.value);
-      scheduleStatusRefresh(3_000);
-      emit('changed');
+      try {
+        const result = await aiKnowledgeProofreadRestoreMachine(
+          props.knowledgeId,
+          props.documentId,
+          version.value,
+        );
+        workspace.value = workspace.value
+          ? { ...workspace.value, ...result }
+          : workspace.value;
+        states.value.delete(page.value);
+        clearUndo(page.value);
+        await loadWorkspace(page.value);
+        scheduleStatusRefresh(3_000);
+        emit('changed');
+      } catch (caught) {
+        const text = caught instanceof Error ? caught.message : String(caught);
+        if (isProofreadVersionConflict(caught)) {
+          conflictOpen.value = true;
+        }
+        message.error(text);
+        throw caught;
+      }
     },
   });
 }
@@ -692,7 +737,7 @@ onBeforeUnmount(() => {
                   class="proofread-review-btn"
                   :class="{ 'is-reviewed': pageReviewed }"
                   :type="pageReviewed ? 'primary' : 'default'"
-                  :disabled="loading"
+                  :disabled="loading || reviewing"
                   @click="toggleReviewed(!pageReviewed)"
                 >
                   <template #icon>

@@ -4,7 +4,7 @@ import type { AiKnowledgeVectorDelete } from '@/api/ai/knowledge/model';
 import { computed } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Empty, Table, Tooltip } from 'antdv-next';
 
 defineProps<{
@@ -20,9 +20,7 @@ const emit = defineEmits<{
   reset: [row: AiKnowledgeVectorDelete];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const columns = computed(() => [
   {

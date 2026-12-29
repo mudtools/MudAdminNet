@@ -95,7 +95,14 @@ export function useCompileHealth(
     window.addEventListener('visibilitychange', handleVisibilityChange);
   });
 
+  /** 首挂时 onMounted 的立即加载已取过快照，首激活只登记标记，避免双请求 */
+  let activatedOnce = false;
+
   onActivated(() => {
+    if (!activatedOnce) {
+      activatedOnce = true;
+      return;
+    }
     void poll();
     restartPolling();
   });

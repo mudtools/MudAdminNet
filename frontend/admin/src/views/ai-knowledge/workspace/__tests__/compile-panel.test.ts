@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent, h, KeepAlive, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +30,7 @@ vi.mock('@/components/access', () => ({
 }));
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useMudI18n: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock('@antdv-next/icons', () => {
@@ -379,5 +380,30 @@ describe('compile-panel 统计筛选', () => {
     const wrapper = await mountPanel();
 
     expect(wrapper.text()).toContain('最后刷新');
+  });
+});
+
+describe('compile-panel 激活生命周期', () => {
+  it('KeepAlive 首次挂载只请求一次健康数据', async () => {
+    state.health = health();
+    api.aiKnowledgeCompileHealth.mockResolvedValue(state.health);
+    const Host = defineComponent({
+      setup() {
+        const active = ref(true);
+        return () =>
+          h(
+            KeepAlive,
+            null,
+            active.value
+              ? [h(CompilePanel, { knowledgeId: '77', refreshToken: 0 })]
+              : [],
+          );
+      },
+    });
+    const wrapper = mount(Host);
+    await flushPromises();
+
+    expect(api.aiKnowledgeCompileHealth).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
   });
 });

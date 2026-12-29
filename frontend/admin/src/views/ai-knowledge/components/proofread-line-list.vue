@@ -12,7 +12,7 @@ import {
   PlusOutlined,
   TableOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Empty, Input, Modal, Tag } from 'antdv-next';
 
 const props = withDefaults(
@@ -37,9 +37,7 @@ const emit = defineEmits<{
   updateText: [key: string, text: string];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const rootRef = ref<HTMLElement | null>(null);
 const pasteOpen = ref(false);

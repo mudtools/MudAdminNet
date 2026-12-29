@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import type {
-  AiKnowledge,
-  AiKnowledgeWorkspace,
-} from '@/api/ai/knowledge/model';
+import type { AiKnowledgeWorkspace } from '@/api/ai/knowledge/model';
 
 import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -21,7 +18,7 @@ import {
   RobotOutlined,
   SafetyCertificateOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -48,9 +45,7 @@ const POLL_INTERVAL = 5000;
 
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 const { setTabTitle } = useTabs();
 
@@ -95,8 +90,8 @@ function handleManageGrants() {
   if (!current) {
     return;
   }
-  // 授权弹窗只需要 id / name / version 三字段（其余字段不参与渲染）
-  grantsModalApi.setData({ record: current as unknown as AiKnowledge }).open();
+  // 授权弹窗只消费 id 与名称，直接传入当前摘要
+  grantsModalApi.setData({ record: current }).open();
 }
 
 function summarySignature(value: AiKnowledgeWorkspace | null) {
@@ -115,6 +110,9 @@ function summarySignature(value: AiKnowledgeWorkspace | null) {
   return `${value.documentCount}/${value.readyDocumentCount}/${value.failedDocumentCount}/${value.syncingDocumentCount}|${indexing}`;
 }
 
+/** 摘要请求令牌：路由切换或重复加载时丢弃过期响应，避免旧库摘要覆盖新库 */
+let workspaceToken = 0;
+
 /**
  * 拉摘要。
  * - `silent`：不打开首屏 Spin（轮询与操作后同步都用它，避免每 5 秒整页闪烁）
@@ -127,24 +125,33 @@ async function loadWorkspace(
     loaded.value = true;
     return;
   }
+  const token = ++workspaceToken;
   if (!options.silent) {
     loading.value = true;
   }
   const previous = summarySignature(knowledge.value);
   try {
     const next = await aiKnowledgeWorkspace(knowledgeId.value);
+    if (token !== workspaceToken) {
+      return;
+    }
     knowledge.value = next;
     if (options.notifyPanels && previous !== summarySignature(next)) {
       refreshing.value += 1;
     }
   } catch {
+    if (token !== workspaceToken) {
+      return;
+    }
     // 瞬时失败保留上一次快照：轮询抖动不应把已加载的页面打成"不存在"空态
     if (!loaded.value) {
       knowledge.value = null;
     }
   } finally {
-    loading.value = false;
-    loaded.value = true;
+    if (token === workspaceToken) {
+      loading.value = false;
+      loaded.value = true;
+    }
   }
 }
 

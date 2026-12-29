@@ -13,7 +13,7 @@ import {
   ProfileOutlined,
 } from '@antdv-next/icons';
 import { CitationSourceContent } from '@mud/ai/views';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -52,9 +52,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const PAGE_SIZE = 20;
 const loading = ref(false);
@@ -110,13 +108,15 @@ const columns = computed(() => [
   },
 ]);
 
-async function load() {
+/** 请求令牌：搜索/翻页/定位/关闭时只接受最新一次响应，过期响应直接丢弃 */
+let requestSeq = 0;
+
+async function runLoad(token: number): Promise<boolean> {
   if (!props.documentId) {
     rows.value = [];
     total.value = 0;
-    return;
+    return false;
   }
-  loading.value = true;
   try {
     const result = await aiKnowledgeChunks(
       props.knowledgeId,
@@ -127,16 +127,34 @@ async function load() {
         keyword: keyword.value.trim() || undefined,
       },
     );
+    if (token !== requestSeq || !props.open) {
+      return false;
+    }
     rows.value = result.rows;
     total.value = result.total;
     error.value = '';
+    return true;
   } catch (caught) {
+    if (token !== requestSeq || !props.open) {
+      return false;
+    }
     error.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.knowledge.chunksLoadFailed');
+    return false;
+  }
+}
+
+async function load() {
+  const token = ++requestSeq;
+  loading.value = true;
+  try {
+    await runLoad(token);
   } finally {
-    loading.value = false;
+    if (token === requestSeq) {
+      loading.value = false;
+    }
   }
 }
 
@@ -148,6 +166,7 @@ async function locate(focusId: ID) {
   if (!props.documentId) {
     return;
   }
+  const token = ++requestSeq;
   loading.value = true;
   try {
     const located = await aiKnowledgeChunks(
@@ -155,14 +174,20 @@ async function locate(focusId: ID) {
       props.documentId,
       { chunkId: focusId, pageNum: 1, pageSize: 1 },
     );
+    if (token !== requestSeq || !props.open) {
+      return;
+    }
     const target = located.rows[0];
     if (!target) {
-      await fallbackLocate();
+      await fallbackLocate(token);
       return;
     }
     keyword.value = '';
     pageNum.value = Math.max(1, Math.ceil(target.chunkNo / pageSize.value));
-    await load();
+    await runLoad(token);
+    if (token !== requestSeq || !props.open) {
+      return;
+    }
     if (!rows.value.some((row) => String(row.id) === String(focusId))) {
       rows.value = [target];
       total.value = 1;
@@ -170,27 +195,35 @@ async function locate(focusId: ID) {
     highlightId.value = focusId;
     error.value = '';
   } catch (caught) {
+    if (token !== requestSeq || !props.open) {
+      return;
+    }
     error.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.knowledge.chunksLoadFailed');
-    await load();
+    await runLoad(token);
   } finally {
-    loading.value = false;
+    if (token === requestSeq) {
+      loading.value = false;
+    }
   }
 }
 
 /** chunkId 已失效时按引用片段关键词回退搜索；仍无结果则回到全量列表并轻提示 */
-async function fallbackLocate() {
+async function fallbackLocate(token: number) {
   const fallback = props.focusKeyword?.trim();
   if (!fallback || !props.documentId) {
-    await load();
+    await runLoad(token);
     return;
   }
   keyword.value = fallback;
   pageNum.value = 1;
   highlightId.value = null;
-  await load();
+  await runLoad(token);
+  if (token !== requestSeq || !props.open) {
+    return;
+  }
   if (rows.value.length > 0) {
     message.info(t('pages.ai.knowledge.locateFallbackHint'));
     return;
@@ -281,6 +314,8 @@ watch(
   [() => props.open, () => props.documentId, () => props.focusChunkId],
   ([open]) => {
     if (!open) {
+      requestSeq += 1;
+      loading.value = false;
       rows.value = [];
       total.value = 0;
       keyword.value = '';

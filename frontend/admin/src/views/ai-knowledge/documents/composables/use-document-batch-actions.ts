@@ -11,7 +11,7 @@ import {
   aiKnowledgeCrossBatchRemove,
   aiKnowledgeCrossBatchReprocess,
 } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 /** 单次批量重跑上限，与后端 AiKnowledgeBatchGuards.MaxBatchSize 对齐。 */
@@ -21,8 +21,6 @@ export const MaxBatchSize = 100;
  * 「库默认」用显式哨兵值，避免用空值表达语义（用户无法区分「未选」与「选了库默认」）。
  */
 export const BatchOcrModeDefault = 'LibraryDefault';
-
-type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 export interface DocumentBatchActionsDeps {
   batchOcrMode: Ref<string>;
@@ -43,7 +41,7 @@ export interface DocumentBatchActionsDeps {
 
 /** 跨库批量重跑 / 删除：仅提交具备能力位的行，忽略项明确提示 */
 export function useDocumentBatchActions(deps: DocumentBatchActionsDeps) {
-  const { t } = useI18n() as unknown as { t: Translate };
+  const { t } = useMudI18n();
   const {
     batchOcrMode,
     batchResult,

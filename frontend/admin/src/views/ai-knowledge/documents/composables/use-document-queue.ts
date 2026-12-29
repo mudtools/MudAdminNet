@@ -17,7 +17,7 @@ import {
 } from '@/api/ai/knowledge';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 import { isReprocessableStatus } from '../../utils/helpers';
@@ -27,8 +27,6 @@ import {
   useDocumentBatchActions,
 } from './use-document-batch-actions';
 import { useQueuePolling } from './use-queue-polling';
-
-type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 const DefaultPageSize = 20;
 
@@ -41,7 +39,7 @@ export interface DocumentQueueDeps {
 
 /** 跨库文档队列：查询条件、列表加载与行操作，批量操作委托独立组合式函数 */
 export function useDocumentQueue(deps: DocumentQueueDeps) {
-  const { t } = useI18n() as unknown as { t: Translate };
+  const { t } = useMudI18n();
   const { hasRemoveAccess, hasReprocessAccess, refreshSummary } = deps;
 
   /** 批量重跑的档位候选取自解析档位字典 */
@@ -100,7 +98,11 @@ export function useDocumentQueue(deps: DocumentQueueDeps) {
       ),
   );
 
+  /** 列表请求令牌：连续筛选/翻页/轮询时只接受最新一次响应 */
+  let loadToken = 0;
+
   async function loadDocuments() {
+    const token = ++loadToken;
     loading.value = true;
     try {
       const result = await aiKnowledgeOpsDocuments({
@@ -115,17 +117,25 @@ export function useDocumentQueue(deps: DocumentQueueDeps) {
         status: docQuery.status,
         vectorSyncStatus: docQuery.vectorSyncStatus,
       });
+      if (token !== loadToken) {
+        return;
+      }
       rows.value = result.rows ?? [];
       pager.total = Number(result.total ?? 0);
       polling.refreshPollingState();
     } catch (caught) {
+      if (token !== loadToken) {
+        return;
+      }
       message.error(
         caught instanceof Error
           ? caught.message
           : t('pages.ai.knowledge.opsDocsLoadFailed'),
       );
     } finally {
-      loading.value = false;
+      if (token === loadToken) {
+        loading.value = false;
+      }
     }
   }
 

@@ -26,7 +26,7 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Checkbox, message, Modal } from 'antdv-next';
 
 import { canDownloadOriginal } from '../../utils/helpers';
@@ -47,9 +47,7 @@ export interface DocumentRowActionsDeps {
 
 /** 行内操作与「更多」菜单：下载 / 各档位重跑 / 取消索引 / 删除 */
 export function useDocumentRowActions(deps: DocumentRowActionsDeps) {
-  const { t } = useI18n() as unknown as {
-    t: (key: string, params?: Record<string, unknown>) => string;
-  };
+  const { t } = useMudI18n();
   const {
     canRead,
     canRemoveDocument,

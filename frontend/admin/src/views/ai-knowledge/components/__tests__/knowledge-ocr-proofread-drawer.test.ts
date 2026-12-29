@@ -24,7 +24,7 @@ const tKey = vi.hoisted(
   () => (key: string, params?: Record<string, unknown>) =>
     params ? `${key}:${JSON.stringify(params)}` : key,
 );
-vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
+vi.mock('@mud/ui/locales', () => ({ useMudI18n: () => ({ t: tKey }) }));
 
 const messageMock = vi.hoisted(() => ({
   error: vi.fn(),
@@ -680,5 +680,90 @@ describe('OCR 人工校对抽屉', () => {
     expect(pager.props('reviewedPages')).toEqual([1]);
     expect(wrapper.text()).toContain('pages.ai.knowledge.proofread.reviewed');
     expect(wrapper.text()).toContain('7');
+  });
+
+  it('脏页保存失败时发布中止，不调用发布接口', async () => {
+    api.aiKnowledgeProofreadSavePage.mockRejectedValueOnce(
+      new BusinessException(500, '服务暂不可用'),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '改动');
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.publish',
+    )?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeProofreadPublish).not.toHaveBeenCalled();
+    expect(messageMock.success).not.toHaveBeenCalled();
+  });
+
+  it('丢弃草稿失败时提示错误且不抛给调用方', async () => {
+    let onOk: (() => Promise<void>) | undefined;
+    modalConfirmMock.mockImplementation(
+      (options: { onOk: () => Promise<void> }) => {
+        onOk = options.onOk;
+      },
+    );
+    api.aiKnowledgeProofreadDiscardDraft.mockRejectedValueOnce(
+      new BusinessException(500, '服务暂不可用'),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.discardDraft',
+    )?.trigger('click');
+    await expect(onOk?.()).rejects.toThrow('服务暂不可用');
+    expect(messageMock.error).toHaveBeenCalledWith('服务暂不可用');
+  });
+
+  it('关闭抽屉后过期的工作区响应被丢弃', async () => {
+    let resolveFirst: ((value: any) => void) | undefined;
+    api.aiKnowledgeProofreadWorkspace.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await wrapper.setProps({ open: false });
+    resolveFirst?.({ image: null, workspace: workspace() });
+    await flushPromises();
+
+    expect(wrapper.find('.line-list').text()).not.toContain('第一行');
+  });
+
+  it('关闭抽屉后在途状态轮询不再续期计时器', async () => {
+    let resolveStatus: ((value: any) => void) | undefined;
+    api.aiKnowledgeProofreadStatus.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStatus = resolve;
+        }),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.aiKnowledgeProofreadStatus).toHaveBeenCalledTimes(1);
+
+    await wrapper.setProps({ open: false });
+    resolveStatus?.({
+      hasActiveProofread: false,
+      proofreadStatus: 'draft',
+      proofreadSyncStatus: 'idle',
+    });
+    await flushPromises();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.aiKnowledgeProofreadStatus).toHaveBeenCalledTimes(1);
   });
 });

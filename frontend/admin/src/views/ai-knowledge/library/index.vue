@@ -20,7 +20,7 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Button,
   Empty,
@@ -45,9 +45,7 @@ import KnowledgeSearchForm from './knowledge-search.vue';
 
 defineOptions({ name: 'AiKnowledgeLibrary' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canChangeStatus = hasAccessByCodes(['ai:knowledge:status']);
@@ -76,7 +74,7 @@ const cardRows = ref<AiKnowledge[]>([]);
 const cardLoading = ref(false);
 const cardPage = reactive({ pageNum: 1, pageSize: 20, total: 0 });
 /** 最近一次提交的筛选条件，卡片模式翻页时复用 */
-const currentValues = ref<Record<string, any>>({});
+const currentValues = ref<Record<string, unknown>>({});
 
 const searchFormRef = ref<InstanceType<typeof KnowledgeSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiKnowledge>>('tableRef');
@@ -100,7 +98,7 @@ onMounted(() => {
   void loadCards();
 });
 
-async function handleSearchSubmit(data: Record<string, any>) {
+async function handleSearchSubmit(data: Record<string, unknown>) {
   currentValues.value = data;
   if (viewMode.value === 'table') {
     await reload(data);
@@ -121,7 +119,7 @@ async function handleSearchReset() {
 }
 
 function buildCardQuery(
-  values: Record<string, any>,
+  values: Record<string, unknown>,
   pageNum: number,
   pageSize: number,
 ) {
@@ -136,13 +134,20 @@ function buildCardQuery(
   };
 }
 
+/** 卡片视图请求令牌：筛选/翻页/切换视图后丢弃过期响应，避免旧页覆盖新条件 */
+let cardRequestToken = 0;
+
 async function loadCards() {
+  const token = ++cardRequestToken;
   cardLoading.value = true;
   cardError.value = false;
   try {
     const resp = await aiKnowledgeList(
       buildCardQuery(currentValues.value, cardPage.pageNum, cardPage.pageSize),
     );
+    if (token !== cardRequestToken) {
+      return;
+    }
     cardRows.value = resp?.rows ?? [];
     cardPage.total = Number(resp?.total ?? 0);
     // 删除末页最后一条时回退一页，避免停在空页
@@ -151,11 +156,16 @@ async function loadCards() {
       await loadCards();
     }
   } catch {
+    if (token !== cardRequestToken) {
+      return;
+    }
     cardError.value = true;
     cardRows.value = [];
     message.error(t('pages.ai.knowledge.listLoadFailed'));
   } finally {
-    cardLoading.value = false;
+    if (token === cardRequestToken) {
+      cardLoading.value = false;
+    }
   }
 }
 

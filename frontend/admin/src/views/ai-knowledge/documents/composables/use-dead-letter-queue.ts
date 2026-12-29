@@ -6,12 +6,10 @@ import {
   aiKnowledgeOpsVectorDeletes,
   aiKnowledgeResetVectorDelete,
 } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 const DefaultPageSize = 20;
-
-type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 export interface DeadLetterQueueDeps {
   hasReprocessAccess: boolean;
@@ -21,7 +19,7 @@ export interface DeadLetterQueueDeps {
 
 /** 向量删除死信队列：独立查询条件与分页，重置复用单库端点 */
 export function useDeadLetterQueue(deps: DeadLetterQueueDeps) {
-  const { t } = useI18n() as unknown as { t: Translate };
+  const { t } = useMudI18n();
   const { hasReprocessAccess, refreshSummary } = deps;
 
   const deadLoading = ref(false);

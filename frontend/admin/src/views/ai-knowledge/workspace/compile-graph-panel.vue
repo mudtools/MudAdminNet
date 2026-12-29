@@ -15,7 +15,7 @@ import {
   aiKnowledgeUpdateCompileSettings,
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, message, Segmented, Spin, Tag, Tooltip } from 'antdv-next';
 
 import {
@@ -34,9 +34,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 const router = useRouter();
 

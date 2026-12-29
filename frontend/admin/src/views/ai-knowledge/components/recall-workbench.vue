@@ -10,6 +10,7 @@ import type {
   MetadataFilterDraft,
   MetadataFilterError,
 } from '../utils/metadata-filter';
+import type { RecallTarget } from './recall-target';
 
 import { computed, h, onMounted, ref, watch } from 'vue';
 
@@ -23,7 +24,7 @@ import { ModelSelect } from '@/components/model-select';
 import { downloadFileFromBlob } from '@/utils/download';
 import { SearchOutlined } from '@antdv-next/icons';
 import { HighlightedSnippet } from '@mud/ai/views';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -46,21 +47,6 @@ import {
 } from '../utils/metadata-filter';
 import KnowledgeChunksDrawer from './knowledge-chunks-drawer.vue';
 
-/** 召回目标库：单元素为单库模式（可用元数据过滤/库级重排默认值），多元素为跨库对比模式。 */
-export interface RecallTarget {
-  id: string;
-  name: string;
-  readyCount: number;
-  /** 停用库禁选；缺省视为启用（工作台摘要路径不带该字段） */
-  enabled?: boolean;
-  /** 向量模型不可用（如模型被删）：禁选并在提交前拦截；缺省视为可用 */
-  embeddingModelUnavailable?: boolean;
-  rerankModelKey?: null | string;
-  metadataSchemaJson?: null | string;
-  /** 库级查询增强开关；开启后召回测试可选启用多查询扩展 */
-  queryExpansionEnabled?: boolean;
-}
-
 defineOptions({ name: 'AiKnowledgeRecallWorkbench' });
 
 const props = defineProps<{
@@ -77,9 +63,7 @@ defineExpose({
   openChunks,
 });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const isSingle = computed(() => props.targets.length === 1);
 const knowledgeIds = computed(() => props.targets.map((target) => target.id));
@@ -252,10 +236,15 @@ onMounted(() => {
   void loadPreviewDefaults();
 });
 
+/** 召回请求令牌：换库后丢弃仍在途的旧响应，避免旧结果写入新目标 */
+let previewRequestToken = 0;
+
 // 换库/增删库时清掉上一轮结果与筛选，避免把别的库的结果当成本轮命中。
 watch(
   () => props.targets.map((target) => target.id).join(','),
   () => {
+    previewRequestToken += 1;
+    previewLoading.value = false;
     previewItems.value = [];
     previewElapsed.value = 0;
     previewTrace.value = null;
@@ -351,6 +340,7 @@ async function runPreview() {
   const metadataFilter: AiMetadataFilter | undefined = isSingle.value
     ? (built.filter ?? undefined)
     : undefined;
+  const token = ++previewRequestToken;
   previewLoading.value = true;
   try {
     const result = await aiKnowledgePreview({
@@ -365,10 +355,16 @@ async function runPreview() {
       topK: previewTopK.value,
       metadataFilter,
     });
+    if (token !== previewRequestToken) {
+      return;
+    }
     previewItems.value = result.items;
     previewElapsed.value = result.elapsedMilliseconds;
     previewTrace.value = result.trace ?? null;
   } catch (caught) {
+    if (token !== previewRequestToken) {
+      return;
+    }
     // 失败即清空上一轮结果与耗时，避免把旧结果误当本轮命中（与换库必清空对称）。
     previewItems.value = [];
     previewElapsed.value = 0;
@@ -379,7 +375,9 @@ async function runPreview() {
         : t('pages.ai.knowledge.previewFailed'),
     );
   } finally {
-    previewLoading.value = false;
+    if (token === previewRequestToken) {
+      previewLoading.value = false;
+    }
   }
 }
 

@@ -11,7 +11,7 @@ import {
 import { useAccess } from "@/components/access"
 import { ReloadOutlined, SyncOutlined } from "@antdv-next/icons"
 import { DataTable } from "@mud/ui/business/data-table"
-import { useI18n } from "@mud/ui/locales"
+import { useMudI18n } from "@mud/ui/locales"
 import { Alert, Button, Empty, message, Spin, Tag, Tooltip } from "antdv-next"
 
 import CompileArtifactsDrawer from "./compile-artifacts-drawer.vue"
@@ -37,9 +37,7 @@ const emit = defineEmits<{ changed: [] }>()
 /** 存在编译中文档时的轮询间隔 */
 const POLL_INTERVAL = 5000
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string
-}
+const { t } = useMudI18n()
 const { hasAccessByCodes } = useAccess()
 
 const canReprocess = computed(() =>

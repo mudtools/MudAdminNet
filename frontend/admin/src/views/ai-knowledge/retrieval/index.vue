@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiKnowledgePreviewTarget } from '@/api/ai/knowledge/model';
 
-import type { RecallTarget } from '../components/recall-workbench.vue';
+import type { RecallTarget } from '../components/recall-target';
 
 import { computed, onMounted, ref, watch } from 'vue';
 
@@ -12,7 +12,7 @@ import {
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { SyncOutlined } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -29,9 +29,7 @@ import RecallWorkbench from '../components/recall-workbench.vue';
 
 defineOptions({ name: 'AiKnowledgeRetrieval' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 
 /** 同查库数上限的本地兜底：/limits 拉取失败时保守取值，与后端校验口径一致。 */
@@ -85,7 +83,7 @@ const filteredTargets = computed(() => {
 
 /** 停用库与向量模型不可用的库都禁选：后者提交后必然检索失败，选择阶段即拦截。 */
 function isDisabled(target: AiKnowledgePreviewTarget): boolean {
-  return !target.enabled || target.embeddingModelUnavailable;
+  return target.enabled === false || target.embeddingModelUnavailable;
 }
 
 function isSelected(target: AiKnowledgePreviewTarget): boolean {
@@ -94,7 +92,7 @@ function isSelected(target: AiKnowledgePreviewTarget): boolean {
 
 /** 禁选原因：仅用于悬停提示，不改变禁选判定。 */
 function disabledReason(target: AiKnowledgePreviewTarget): string | undefined {
-  if (!target.enabled) {
+  if (target.enabled === false) {
     return t('pages.ai.knowledge.previewTargetDisabled', { name: target.name });
   }
   if (target.embeddingModelUnavailable) {
@@ -261,7 +259,7 @@ onMounted(() => {
                   </span>
                 </div>
                 <div class="mt-1 flex flex-wrap items-center gap-1">
-                  <Tag v-if="!target.enabled">
+                  <Tag v-if="target.enabled === false">
                     {{ $t('pages.ai.knowledge.disabled') }}
                   </Tag>
                   <Tag v-if="target.embeddingModelUnavailable" color="red">

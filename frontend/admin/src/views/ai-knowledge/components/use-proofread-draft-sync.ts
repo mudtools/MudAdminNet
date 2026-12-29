@@ -21,6 +21,8 @@ import { BusinessException } from '@mud/contracts/http';
 interface PageEntry {
   baseline: AiKnowledgeProofreadItem[];
   dirty: boolean;
+  /** 每次标脏自增：保存返回时版本未变才允许清脏，避免覆盖保存期间的再次编辑 */
+  revision: number;
   state: ProofreadEditorState;
 }
 
@@ -90,6 +92,8 @@ export function useProofreadDraftSync(
   const saving = ref(false);
   const timers = new Map<number, TimerHandle>();
   let queue: Promise<unknown> = Promise.resolve();
+  let inFlight = 0;
+  let disposed = false;
 
   function rememberPage(
     page: number,
@@ -100,6 +104,7 @@ export function useProofreadDraftSync(
     pages.set(page, {
       baseline,
       dirty: existing?.dirty ?? false,
+      revision: existing?.revision ?? 0,
       state,
     });
   }
@@ -109,6 +114,7 @@ export function useProofreadDraftSync(
     if (!entry || !entry.dirty) {
       return true;
     }
+    const revision = entry.revision;
     try {
       const result = await aiKnowledgeProofreadSavePage(
         options.knowledgeId.value,
@@ -116,25 +122,34 @@ export function useProofreadDraftSync(
         page,
         toProofreadSavePayload(options.getVersion(), toSaveItems(entry.state)),
       );
-      entry.dirty = false;
+      if (disposed) {
+        return true;
+      }
+      const current = pages.get(page);
+      // 保存期间再次编辑：保留脏标记并等待下一轮保存，不能用旧请求清脏
+      if (current && current.revision === revision) {
+        current.dirty = false;
+      }
       const version = result?.version ?? options.getVersion();
       options.setVersion(version);
       options.onSaved?.(page, version);
       return true;
     } catch (caught) {
-      options.onSaveFailed?.(caught);
+      if (!disposed) {
+        options.onSaveFailed?.(caught);
+      }
       return false;
     }
   }
 
   function enqueueSave(page: number) {
-    if (!saving.value) {
-      saving.value = true;
-    }
+    inFlight += 1;
+    saving.value = true;
     queue = queue
       .then(() => savePage(page))
       .finally(() => {
-        if ([...pages.values()].every((entry) => !entry.dirty)) {
+        inFlight -= 1;
+        if (disposed || inFlight === 0) {
           saving.value = false;
         }
       });
@@ -144,6 +159,7 @@ export function useProofreadDraftSync(
     const entry = pages.get(page);
     if (entry) {
       entry.dirty = true;
+      entry.revision += 1;
     }
     const previous = timers.get(page);
     if (previous) {
@@ -173,11 +189,14 @@ export function useProofreadDraftSync(
   }
 
   function clear() {
+    disposed = true;
     for (const handle of timers.values()) {
       clearTimeout(handle);
     }
     timers.clear();
     pages.clear();
+    inFlight = 0;
+    saving.value = false;
   }
 
   return {

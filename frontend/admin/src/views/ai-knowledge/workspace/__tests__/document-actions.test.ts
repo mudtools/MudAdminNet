@@ -34,7 +34,7 @@ vi.mock('@/api/ai/knowledge', () => api);
 vi.mock('@/utils/download', () => ({ downloadFileFromBlob: vi.fn() }));
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({
+  useMudI18n: () => ({
     t: (key: string, params?: Record<string, unknown>) =>
       params ? `${key}:${JSON.stringify(params)}` : key,
   }),

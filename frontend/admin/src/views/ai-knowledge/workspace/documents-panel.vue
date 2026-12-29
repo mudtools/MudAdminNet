@@ -11,7 +11,7 @@ import type { DocumentSearchFormInstance } from './composables/use-document-quer
 
 import { computed, provide, reactive, ref, watch } from 'vue';
 
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 
 import KnowledgeChunksDrawer from '../components/knowledge-chunks-drawer.vue';
 import KnowledgeOcrProofreadDrawer from '../components/knowledge-ocr-proofread-drawer.vue';
@@ -42,9 +42,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const knowledgeId = computed(() => props.knowledgeId);
 const permissions = useDocumentPermissions(computed(() => props.knowledge));
@@ -176,19 +174,31 @@ function openChunks(document: {
   chunksOpen.value = true;
 }
 
-// 权限与查询的 ref/计算属性铺平进响应式上下文，表格分区按普通值消费
-const permissionState = reactive({ ...permissions });
-const queryState = reactive({ ...query });
-
+// 权限与查询的 ref/计算属性直接挂到响应式上下文：reactive 读取时才解包并持续追踪，
+// 展开 reactive 会把解包后的快照值固化，权限与勾选变化不再驱动表格分区。
 provide(
   DOCUMENTS_PANEL_KEY,
   reactive({
-    ...permissionState,
-    ...queryState,
     batch: batchActions,
+    bindTable: query.bindTable,
+    canExportDocuments: permissions.canExportDocuments,
+    canImportFromCenter: permissions.canImportFromCenter,
+    canRead: permissions.canRead,
+    canRemoveDocument: permissions.canRemoveDocument,
+    canReprocess: permissions.canReprocess,
+    canUpload: permissions.canUpload,
     chunksDocumentId,
     chunksFileName,
     chunksOpen,
+    clearFilter: query.clearFilter,
+    exportingDocuments,
+    filtersActive: query.filtersActive,
+    gridOptions: query.gridOptions,
+    handleExportDocuments,
+    handlePageChange: query.handlePageChange,
+    handleSelectionChange: query.handleSelectionChange,
+    importDisabledReason: permissions.importDisabledReason,
+    knowledgeEnabled: permissions.knowledgeEnabled,
     openChunks,
     openManualBoundaries,
     openPicker,
@@ -197,13 +207,12 @@ provide(
     pickerOpen,
     presenters,
     rowActions,
+    selectedRows: query.selectedRows,
     uploadActiveCount,
     uploadDisabled,
     uploadDisabledReason,
     uploadOpen,
-    exportingDocuments,
-    handleExportDocuments,
-  }) as unknown as DocumentsPanelContext,
+  }) satisfies DocumentsPanelContext,
 );
 
 watch(

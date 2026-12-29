@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 
 import { useAdminAiPlatform } from '@/views/ai/assistant/platform';
 import { AiDialog } from '@mud/ai/views';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Empty, Segmented } from 'antdv-next';
 
 import RecallWorkbench from '../components/recall-workbench.vue';
@@ -30,9 +30,7 @@ const props = defineProps<{
   rerankModelKey?: null | string;
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const verifyTab = ref(props.canPreview ? 'preview' : 'chat');
 

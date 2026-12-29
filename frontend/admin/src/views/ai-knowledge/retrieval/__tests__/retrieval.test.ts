@@ -319,4 +319,26 @@ describe('召回测试页', () => {
     expect(wrapper.text()).not.toContain('暂无可测试的知识库');
     expect(wrapper.text()).toContain('重新加载');
   });
+
+  it('缺少 enabled 字段的库按启用处理，可正常选中', async () => {
+    api.aiKnowledgePreviewTargets.mockResolvedValueOnce([
+      {
+        code: 'KB010',
+        embeddingModelUnavailable: false,
+        id: '10',
+        metadataSchemaJson: null,
+        name: '兼容库',
+        readyCount: 2,
+        rerankModelKey: null,
+      },
+    ]);
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const card = cardByName(wrapper, '兼容库');
+    expect(card.classes()).not.toContain('cursor-not-allowed');
+    await card.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.workbench').exists()).toBe(true);
+  });
 });
