@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 
-namespace MudAdmin.Documents.Extraction.Formats;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// 可读页统计：把“该页没有产出任何非空片段”的页列入不可读清单，供失败分类与诊断文案使用。

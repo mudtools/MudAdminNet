@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Documents.Extraction;
+using MudAdmin.Documents.Extraction.Pdf;
 
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;

@@ -9,7 +9,7 @@ using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Rendering.Skia;
 
-namespace MudAdmin.Documents.Extraction;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// PDF 整页渲染（PdfPig.Rendering.Skia）：把指定页渲染为 PNG + 页面几何，供页面归一化、版面分析与 OCR 共用。

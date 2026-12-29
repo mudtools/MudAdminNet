@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Documents.Extraction;
 using MudAdmin.Documents.Extraction.Layout;
+using MudAdmin.Documents.Extraction.Pdf;
 using MudAdmin.Documents.Extraction.Tables;
 using MudAdmin.SharedKernel.Options;
 

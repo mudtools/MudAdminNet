@@ -338,7 +338,7 @@ public sealed class PdfPageProcessorTests
     private static byte[] EmbeddedFont()
     {
         const string resource = "MudAdmin.Documents.Pdf.Fonts.NotoSansSC-VF.ttf";
-        using var stream = typeof(MudAdmin.Documents.Extraction.PdfPageRenderer).Assembly
+        using var stream = typeof(MudAdmin.Documents.Extraction.Pdf.PdfPageRenderer).Assembly
             .GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException($"未找到内置字体资源：{resource}");
         using var memory = new MemoryStream();

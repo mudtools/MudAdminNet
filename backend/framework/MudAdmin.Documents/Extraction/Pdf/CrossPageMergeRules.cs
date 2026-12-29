@@ -1,6 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 
-namespace MudAdmin.Documents.Extraction;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// 跨页续接判定纯函数：表格身份、表头一致性与断词/标点续接形态；供跨页合并器与测试直调复用。

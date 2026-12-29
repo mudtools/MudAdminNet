@@ -2,9 +2,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using MudAdmin.Api.Contracts.Documents;
-using MudAdmin.Documents.Extraction.Pdf;
 
-namespace MudAdmin.Documents.Extraction;
+namespace MudAdmin.Documents.Extraction.Pdf;
 
 /// <summary>
 /// 跨页元素合并，只作用于相邻页边界；<code>Text</code> 保持各原文切片拼接，不改写坐标契约。
