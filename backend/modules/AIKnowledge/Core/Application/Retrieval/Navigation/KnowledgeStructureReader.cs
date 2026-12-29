@@ -18,6 +18,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval.Navigation;
 /// </summary>
 public sealed class KnowledgeStructureReader(
     IAiKnowledgeCompileStore compileStore,
+    IAiKnowledgeCompileArtifactReader artifactReader,
     IAiKnowledgeDocumentStore documentStore,
     IAiKnowledgeStore knowledgeStore,
     IAiKnowledgeAccessGuard accessGuard,
@@ -59,7 +60,7 @@ public sealed class KnowledgeStructureReader(
             return Forbidden();
         }
 
-        var tree = await compileStore.LoadTreeAsync(knowledgeId.Value, documentId.Value, ct);
+        var tree = await artifactReader.LoadTreeAsync(knowledgeId.Value, documentId.Value, ct);
         if (tree.Count == 0)
         {
             return NotCompiled("该文档尚未编译结构树");

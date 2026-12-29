@@ -89,6 +89,8 @@ public sealed class AiKnowledgeRetrievalSettingDomainTests
 
     private sealed class TestSettings : IAiKnowledgeSettings
     {
+        public bool? CompileEnabled { get; set; }
+
         public bool? ClaimsEnabled { get; set; }
 
         public int? ChunkTargetChars { get; set; }

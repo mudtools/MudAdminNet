@@ -111,6 +111,7 @@ public static class AiKnowledgeModule
         // 编译请求通道同为单例：索引完成钩子与管理端重编入队、编译派发服务消费。
         services.AddSingleton<AiKnowledgeCompileRequestChannel>();
         services.AddScoped<IAiKnowledgeCompileStore, AiKnowledgeCompileStore>();
+        services.AddScoped<IAiKnowledgeCompileArtifactReader, AiKnowledgeCompileArtifactReader>();
         services.AddScoped<IAiKnowledgeCompileCache, AiKnowledgeCompileCacheStore>();
         services.AddScoped<IAiKnowledgeClaimReader, AiKnowledgeClaimReader>();
         services.AddScoped<IAiKnowledgeGraphQueryStore, AiKnowledgeGraphQueryStore>();

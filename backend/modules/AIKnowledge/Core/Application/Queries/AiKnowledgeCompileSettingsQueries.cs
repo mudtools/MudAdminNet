@@ -8,3 +8,7 @@ public sealed record GetAiKnowledgeCompileSettingsQuery(long KnowledgeId)
 
 /// <summary>图谱摘要读取：产物规模、就绪概况与抽取降级计数（运维最小面）。</summary>
 public sealed record GetAiKnowledgeGraphSummaryQuery(long KnowledgeId) : IQuery<AiKnowledgeGraphSummaryVo>;
+
+/// <summary>编译产物读取：单篇文档的结构树 / 页索引 / Wiki 词条聚合，供管理端下钻核验。</summary>
+public sealed record GetAiKnowledgeCompileArtifactsQuery(long KnowledgeId, long DocumentId)
+    : IQuery<AiKnowledgeCompileArtifactsVo>;

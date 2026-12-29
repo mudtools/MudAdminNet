@@ -66,14 +66,6 @@ public interface IAiKnowledgeCompileStore
     Task<AiKnowledgeCompileHealthVo> LoadHealthAsync(long knowledgeId, long? documentId, bool compileEnabled,
         CancellationToken ct = default);
 
-    /// <summary>读取整棵结构树（按层级与顺序）；未编译返回空集合。</summary>
-    Task<IReadOnlyList<AiKnowledgeStructureNode>> LoadTreeAsync(long knowledgeId, long documentId,
-        CancellationToken ct = default);
-
-    /// <summary>读取页面索引行（按页码升序）；未编译返回空集合。</summary>
-    Task<IReadOnlyList<AiKnowledgePageIndex>> LoadPagesAsync(long knowledgeId, long documentId,
-        CancellationToken ct = default);
-
     /// <summary>级联清理某文档的全部编译产物与状态（文档删除时调用）。</summary>
     Task PurgeAsync(long knowledgeId, long documentId, CancellationToken ct = default);
 }

@@ -231,43 +231,6 @@ public sealed partial class AiKnowledgeCompileStore(
             details);
     }
 
-    public async Task<IReadOnlyList<AiKnowledgeStructureNode>> LoadTreeAsync(long knowledgeId, long documentId,
-        CancellationToken ct = default)
-    {
-        if (knowledgeId <= 0 || documentId <= 0)
-        {
-            return [];
-        }
-        var state = await LoadStateAsync(knowledgeId, documentId, ct);
-        if (state is not { Status: AiKnowledgeCompileStatus.Ready })
-        {
-            return [];
-        }
-        // FreeSql 的 ISelect 不暴露稳定的多列 ThenBy 链式 API，此处取数后在内存内排序（单文档节点规模可控）。
-        var nodes = await fsql.Select<AiKnowledgeStructureNode>()
-            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId)
-            .ToListAsync(ct);
-        return [.. nodes.OrderBy(a => a.Level).ThenBy(a => a.OrderNo)];
-    }
-
-    public async Task<IReadOnlyList<AiKnowledgePageIndex>> LoadPagesAsync(long knowledgeId, long documentId,
-        CancellationToken ct = default)
-    {
-        if (knowledgeId <= 0 || documentId <= 0)
-        {
-            return [];
-        }
-        var state = await LoadStateAsync(knowledgeId, documentId, ct);
-        if (state is not { Status: AiKnowledgeCompileStatus.Ready })
-        {
-            return [];
-        }
-        return await fsql.Select<AiKnowledgePageIndex>()
-            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId)
-            .OrderBy(a => a.PageNo)
-            .ToListAsync(ct);
-    }
-
     public async Task PurgeAsync(long knowledgeId, long documentId, CancellationToken ct = default)
     {
         await fsql.Delete<AiKnowledgeStructureNode>()
