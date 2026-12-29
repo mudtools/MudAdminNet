@@ -3,6 +3,7 @@ import type {
   AiKnowledgeCompileHealthVo,
   AiKnowledgeCompileStateVo,
 } from '@/api/ai/knowledge/model';
+import type { TableColumnsType } from 'antdv-next';
 
 import { computed, h, ref, watch } from 'vue';
 
@@ -13,6 +14,7 @@ import {
 } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 import { ReloadOutlined, SyncOutlined } from '@antdv-next/icons';
+import { DataTable } from '@mud/ui/business/data-table';
 import { useI18n } from '@mud/ui/locales';
 import {
   Alert,
@@ -20,7 +22,6 @@ import {
   Empty,
   Select,
   Spin,
-  Table,
   Tag,
   Tooltip,
 } from 'antdv-next';
@@ -144,75 +145,46 @@ function canRecompileRow(row: AiKnowledgeCompileStateVo) {
   return canReprocess.value && row.status !== 'compiling';
 }
 
-const columns = computed(() => [
+const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
   {
-    title: t('pages.ai.knowledge.compileColumnDocument'),
     dataIndex: 'fileName',
     ellipsis: true,
+    title: t('pages.ai.knowledge.compileColumnDocument'),
     width: 200,
   },
   {
-    title: t('pages.ai.knowledge.compileColumnStatus'),
     dataIndex: 'status',
+    key: 'status',
+    title: t('pages.ai.knowledge.compileColumnStatus'),
     width: 100,
-    customRender: ({ record }: { record: AiKnowledgeCompileStateVo }) => {
-      const meta = statusMeta(record.status);
-      return h(Tag, { color: meta.color }, () => t(meta.label));
-    },
   },
   {
-    title: t('pages.ai.knowledge.compileColumnArtifacts'),
     key: 'counts',
+    title: t('pages.ai.knowledge.compileColumnArtifacts'),
     width: 190,
-    customRender: ({ record }: { record: AiKnowledgeCompileStateVo }) =>
-      t('pages.ai.knowledge.compileArtifacts', {
-        nodes: record.counts.structureNodes,
-        pages: record.counts.pageIndexRows,
-        wiki: record.counts.wikiEntries,
-      }),
   },
   {
-    title: t('pages.ai.knowledge.compileColumnStage'),
     dataIndex: 'stage',
     ellipsis: true,
+    key: 'stage',
+    title: t('pages.ai.knowledge.compileColumnStage'),
     width: 140,
-    customRender: ({ record }: { record: AiKnowledgeCompileStateVo }) =>
-      record.stage ?? '-',
   },
   {
-    title: t('pages.ai.knowledge.compileColumnError'),
-    key: 'error',
     ellipsis: true,
-    customRender: ({ record }: { record: AiKnowledgeCompileStateVo }) => {
-      if (!record.errorCode) {
-        return '-';
-      }
-      const text = record.errorMessage || record.errorCode;
-      return h(Tooltip, { title: text }, () => record.errorCode || '-');
-    },
+    key: 'error',
+    title: t('pages.ai.knowledge.compileColumnError'),
   },
   {
-    title: t('pages.ai.knowledge.compileColumnAction'),
     key: 'action',
+    title: t('pages.ai.knowledge.compileColumnAction'),
     width: 110,
-    customRender: ({ record }: { record: AiKnowledgeCompileStateVo }) =>
-      canRecompileRow(record)
-        ? h(
-            Button,
-            {
-              size: 'small',
-              loading: busyDocumentId.value === record.documentId,
-              onClick: () => void runRecompile(record),
-            },
-            () => t('pages.ai.knowledge.compileRebuildRow'),
-          )
-        : null,
   },
 ]);
 </script>
 
 <template>
-  <Spin :spinning="loading">
+  <Spin :spinning="loading" class="compile-spin">
     <div class="flex h-full min-h-0 flex-col gap-3">
       <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
         <div class="min-w-0">
@@ -340,19 +312,72 @@ const columns = computed(() => [
       >
         <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
       </div>
-      <Table
+      <DataTable
         v-else-if="health"
         :columns="columns"
         :data-source="filteredDetails"
         :pagination="false"
         :row-key="(row: AiKnowledgeCompileStateVo) => row.documentId"
-        :scroll="{ y: 'max-content' }"
-        class="min-h-0 flex-1"
         size="small"
-      />
+      >
+        <template #bodyCell="{ column, record, text }">
+          <template v-if="column.key === 'status'">
+            <Tag :color="statusMeta(record.status).color">
+              {{ t(statusMeta(record.status).label) }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'counts'">
+            {{
+              t('pages.ai.knowledge.compileArtifacts', {
+                nodes: record.counts.structureNodes,
+                pages: record.counts.pageIndexRows,
+                wiki: record.counts.wikiEntries,
+              })
+            }}
+          </template>
+          <template v-else-if="column.key === 'stage'">
+            {{ record.stage ?? '-' }}
+          </template>
+          <template v-else-if="column.key === 'error'">
+            <Tooltip
+              v-if="record.errorCode"
+              :title="record.errorMessage || record.errorCode"
+            >
+              {{ record.errorCode }}
+            </Tooltip>
+            <span v-else>-</span>
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <Button
+              v-if="canRecompileRow(record)"
+              :loading="busyDocumentId === record.documentId"
+              size="small"
+              @click="() => void runRecompile(record)"
+            >
+              {{ $t('pages.ai.knowledge.compileRebuildRow') }}
+            </Button>
+          </template>
+          <template v-else>{{ text }}</template>
+        </template>
+      </DataTable>
       <div v-else-if="!error" class="flex flex-1 items-center justify-center">
         <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
       </div>
     </div>
   </Spin>
 </template>
+
+<style scoped>
+/*
+ * 外层 Spin 的 nested-loading 包装默认不承载高度，会截断 Tabs→面板的高度链，
+ * 导致面板与表格缩到内容高度；补齐两层让面板吃满页签内容区，
+ * DataTable(autoHeight) 的表体才能按剩余高度自适应。
+ */
+.compile-spin {
+  height: 100%;
+}
+
+.compile-spin :deep(.ant-spin-container) {
+  height: 100%;
+}
+</style>
