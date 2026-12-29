@@ -1,17 +1,8 @@
 using System.Text.Json;
 
-using MudAdmin.Api.Contracts.Ai;
-using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Runtime.Scheduling;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime.Macros;
-
-/// <summary>Loop/Parallel 宏类型判定。</summary>
-internal static class AiMacroSupport
-{
-    public static bool IsMacro(string type) => string.Equals(type, AiNodeTypes.Loop, StringComparison.Ordinal)
-                                                || string.Equals(type, AiNodeTypes.Parallel, StringComparison.Ordinal);
-}
 
 /// <summary>子图一轮（Loop 的一次迭代 / Parallel 的一个数组项）的执行结果。</summary>
 internal readonly record struct PassOutcome(
