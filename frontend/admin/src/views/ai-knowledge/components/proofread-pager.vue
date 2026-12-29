@@ -67,6 +67,81 @@ function renderPager(target: number, type: string, element: any) {
 </template>
 
 <style scoped>
+.proofread-pager {
+  padding: 0 2px;
+}
+
+.proofread-pager :deep(.ant-pagination-item) {
+  border-color: #e2e8f0;
+  border-radius: 8px;
+  transition: all 0.16s ease;
+}
+
+.proofread-pager :deep(.ant-pagination-item a) {
+  font-weight: 500;
+  color: #475569;
+}
+
+.proofread-pager :deep(.ant-pagination-item:hover) {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.proofread-pager :deep(.ant-pagination-item:hover a) {
+  color: #2563eb;
+}
+
+.proofread-pager :deep(.ant-pagination-item-active) {
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgb(59 130 246 / 35%);
+}
+
+.proofread-pager :deep(.ant-pagination-item-active a) {
+  color: #fff;
+}
+
+.proofread-pager :deep(.ant-pagination-prev .ant-pagination-item-link),
+.proofread-pager :deep(.ant-pagination-next .ant-pagination-item-link) {
+  border-color: #e2e8f0;
+  border-radius: 8px;
+  transition: all 0.16s ease;
+}
+
+.proofread-pager
+  :deep(
+    .ant-pagination-prev:not(.ant-pagination-disabled):hover
+      .ant-pagination-item-link
+  ),
+.proofread-pager
+  :deep(
+    .ant-pagination-next:not(.ant-pagination-disabled):hover
+      .ant-pagination-item-link
+  ) {
+  color: #2563eb;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.proofread-pager :deep(.ant-pagination-options-quick-jumper) {
+  color: #64748b;
+}
+
+.proofread-pager :deep(.ant-pagination-options-quick-jumper input) {
+  border-color: #e2e8f0;
+  border-radius: 8px;
+  transition: all 0.16s ease;
+}
+
+.proofread-pager :deep(.ant-pagination-options-quick-jumper input:hover) {
+  border-color: #93c5fd;
+}
+
+.proofread-pager :deep(.ant-pagination-options-quick-jumper input:focus) {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 15%);
+}
+
 .proofread-pager :deep(.ant-pagination-item:has(.is-red)) {
   border-color: #ef4444;
 }

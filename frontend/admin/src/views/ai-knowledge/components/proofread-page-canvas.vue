@@ -238,7 +238,7 @@ watch(
 <style scoped>
 .proofread-canvas {
   min-height: 0;
-  padding: 8px;
+  padding: 12px;
   overflow: auto;
 }
 
@@ -252,23 +252,42 @@ watch(
   display: block;
   max-width: none;
   user-select: none;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow:
+    0 10px 28px rgb(15 23 42 / 12%),
+    0 1px 4px rgb(15 23 42 / 8%);
 }
 
 .proofread-line-box {
   position: absolute;
   cursor: pointer;
+  background: rgb(148 163 184 / 6%);
   border: 1px solid rgb(148 163 184 / 60%);
+  border-radius: 2px;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.proofread-line-box:hover {
+  background: rgb(59 130 246 / 10%);
+  border-color: rgb(59 130 246 / 70%);
 }
 
 .proofread-line-box.is-low {
+  background: rgb(245 158 11 / 8%);
   border: 1px dashed #f59e0b;
 }
 
 .proofread-line-box.is-modified {
-  border-color: #16a34a;
+  background: rgb(34 197 94 / 8%);
+  border-color: #22c55e;
 }
 
 .proofread-line-box.is-manual {
+  background: rgb(147 51 234 / 8%);
   border-color: #9333ea;
 }
 
@@ -277,7 +296,9 @@ watch(
 }
 
 .proofread-line-box.is-selected {
+  background: rgb(37 99 235 / 12%);
   border: 2px solid #2563eb;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 18%);
 }
 
 .proofread-line-box.is-temp {
@@ -287,28 +308,44 @@ watch(
 
 .proofread-line-index {
   position: absolute;
-  top: -14px;
+  top: -18px;
   right: 0;
+  padding: 0 4px;
   font-size: 10px;
-  opacity: 0.75;
+  line-height: 15px;
+  color: #475569;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
 }
 
 .proofread-draw-hint {
   position: absolute;
-  top: 8px;
+  top: 10px;
   left: 50%;
-  padding: 2px 8px;
+  padding: 4px 12px;
   font-size: 12px;
+  font-weight: 500;
   color: #fff;
   pointer-events: none;
-  background: rgb(37 99 235 / 90%);
-  border-radius: 4px;
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgb(59 130 246 / 35%);
   transform: translateX(-50%);
 }
 
 .proofread-canvas-empty {
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 160px;
+  margin: 12px;
   font-size: 13px;
   color: #94a3b8;
+  background: #fff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
 }
 </style>
