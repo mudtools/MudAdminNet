@@ -137,7 +137,7 @@ public sealed class InboxHandlerArchitectureTests
             typeof(MudAdmin.Install.InstallExtensions).Assembly,
             typeof(MudAdmin.Persistence.FreeSql.Persistence.FreeSqlConfigurator).Assembly,
             typeof(MudAdmin.Application.ApplicationExtensions).Assembly,
-            typeof(MudAdmin.Api.Controllers.AuthController).Assembly
+            typeof(MudAdmin.Api.Controllers.Auth.AuthController).Assembly
         }.Concat(DependencyTests.ModuleAssemblies)
             .DistinctBy(static assembly => assembly.GetName().Name);
 

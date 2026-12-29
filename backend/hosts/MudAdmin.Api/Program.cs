@@ -85,7 +85,7 @@ builder.Services.AddControllers(options =>
 {
     options.Filters.Add<GlobalExceptionFilter>();
     options.Filters.Add<PermissionAuthorizationFilter>();
-    options.Filters.Add<MudAdmin.Api.Serialization.TranslationResultFilter>();
+    options.Filters.Add<TranslationResultFilter>();
     options.Filters.Add<OperLogOutcomeResultFilter>();
 }).AddApplicationPart(MudAdmin.Modules.AiKnowledge.AiKnowledgeApiModule.Assembly)
     .AddApplicationPart(MudAdmin.Modules.AiOrchestration.AiOrchestrationApiModule.Assembly)

@@ -260,7 +260,7 @@ ForwardedHeaders → GlobalExceptionHandler → AccessLog → HttpsRedirection �
 → Controllers（MapControllers）
 ```
 
-控制器过滤器：`PermissionAuthorizationFilter` + `TranslationResultFilter`；MVC action/result 阶段异常由 `GlobalExceptionFilter`（`Filters/ResultFilters.cs`）转 `R` 错误体，中间件/授权阶段异常由 `Filters/GlobalExceptionHandler`（`UseExceptionHandler`）兜底。MCP 端点在 `MapControllers` 之后单独映射并强制认证。
+控制器过滤器：`PermissionAuthorizationFilter` + `TranslationResultFilter`；MVC action/result 阶段异常由 `GlobalExceptionFilter`（`Filters/GlobalExceptionFilter.cs`）转 `R` 错误体，中间件/授权阶段异常由 `Filters/GlobalExceptionHandler`（`UseExceptionHandler`）兜底。MCP 端点在 `MapControllers` 之后单独映射并强制认证。
 
 | 横切能力   | 入口                                                                     | 要点                                                                               |
 | ---------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -271,7 +271,7 @@ ForwardedHeaders → GlobalExceptionHandler → AccessLog → HttpsRedirection �
 | 限流       | `Middleware/RateLimitMiddleware.cs`                                      | 自研 Redis 固定窗口，按用户 / IP / 集群分区，`[RateLimit]` 标注端点                |
 | 防重复提交 | `Middleware/RepeatSubmitMiddleware.cs`                                   | Redis `SetIfNotExists` 去重；支持 `Idempotency-Key`，空体 / multipart 退化为路径键 |
 | 操作日志   | `Middleware/OperLogMiddleware.cs`                                        | 结构化参数、脱敏、业务操作标识                                                     |
-| 结果翻译   | ResultFilters `TranslationResultFilter`                                  | 消息键对齐源端翻译键                                                               |
+| 结果翻译   | Filters `TranslationResultFilter`                                        | 消息键对齐源端翻译键                                                               |
 | 权限校验   | Filters `PermissionAuthorizationFilter`                                  | `[RequirePermission]` / `[RequireRole]`（超管自动全通）                            |
 | 乐观锁     | `Persistence.FreeSql/Persistence/Repositories/`                          | 按 `Version` 做 CAS 更新，0 行转 `ConcurrencyConflictException`                    |
 | 领域事件   | `Persistence.FreeSql/Persistence/Outbox`、`Persistence/Inbox`            | 提交前入队，事务提交后发布；Inbox 去重                                             |

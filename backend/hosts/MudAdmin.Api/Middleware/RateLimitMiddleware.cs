@@ -8,8 +8,6 @@ using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Options;
 
-using MudAdmin.Api.Helpers;
-
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>

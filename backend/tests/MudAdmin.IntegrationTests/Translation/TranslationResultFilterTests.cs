@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using MudAdmin.Api.Contracts.Translation;
-using MudAdmin.Api.Serialization;
+using MudAdmin.Api.Filters;
 using MudAdmin.SharedKernel.Attributes;
 using MudAdmin.SharedKernel.Domain;
 

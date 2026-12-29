@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
+using MudAdmin.Api.Filters;
 using MudAdmin.Api.Serialization.Json;
 
 namespace MudAdmin.Api.Serialization;

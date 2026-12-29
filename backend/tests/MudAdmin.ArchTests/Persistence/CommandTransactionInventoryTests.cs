@@ -37,7 +37,7 @@ public class CommandTransactionInventoryTests
         typeof(MudAdmin.Seeding.InstallSeedCatalog).Assembly,
         typeof(MudAdmin.Domain.System.SysUser).Assembly,
         typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly,
-        typeof(MudAdmin.Api.Controllers.AuthController).Assembly,
+        typeof(MudAdmin.Api.Controllers.Auth.AuthController).Assembly,
         Assembly.Load("MudAdmin.JobWorker"),
         Assembly.Load("MudAdmin.AIWorker"),
         .. DependencyTests.ModuleAssemblies

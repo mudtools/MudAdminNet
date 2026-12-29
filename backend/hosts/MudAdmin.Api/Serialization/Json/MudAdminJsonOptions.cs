@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
+using MudAdmin.Api.Filters;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Api.Serialization.Json;

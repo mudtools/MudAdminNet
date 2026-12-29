@@ -16,7 +16,7 @@ public class AuthorizationArchitectureTests
 {
     private static readonly Assembly[] ControllerAssemblies =
     [
-        typeof(MudAdmin.Api.Controllers.AuthController).Assembly,
+        typeof(MudAdmin.Api.Controllers.Auth.AuthController).Assembly,
         MudAdmin.Modules.Demo.DemoApiModule.Assembly,
         MudAdmin.Modules.DocumentLibrary.DocumentLibraryApiModule.Assembly,
         MudAdmin.Modules.Workflow.WorkflowApiModule.Assembly

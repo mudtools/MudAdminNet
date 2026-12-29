@@ -6,7 +6,7 @@ using MudAdmin.Application.Auth;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 
-namespace MudAdmin.Api.Controllers;
+namespace MudAdmin.Api.Controllers.Auth;
 
 /// <summary>
 /// 认证控制器（/auth/login、/auth/logout）。

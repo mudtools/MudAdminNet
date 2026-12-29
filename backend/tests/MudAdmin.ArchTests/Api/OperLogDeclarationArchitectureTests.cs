@@ -94,7 +94,7 @@ public class OperLogDeclarationArchitectureTests
     [InlineData("EntryExchange")]
     public void 入口票据审计不得采集票据或令牌(string action)
     {
-        var method = typeof(MudAdmin.Api.Controllers.AuthController).GetMethod(action)!;
+        var method = typeof(MudAdmin.Api.Controllers.Auth.AuthController).GetMethod(action)!;
         var attribute = method.GetCustomAttributes<OperLogAttribute>(true).Single();
 
         Assert.False(attribute.IsSaveRequestData);

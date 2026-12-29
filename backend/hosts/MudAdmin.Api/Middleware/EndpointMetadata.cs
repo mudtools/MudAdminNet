@@ -2,7 +2,7 @@ using System.Reflection;
 
 using Microsoft.AspNetCore.Mvc.Controllers;
 
-namespace MudAdmin.Api.Helpers;
+namespace MudAdmin.Api.Middleware;
 
 /// <summary>
 /// 端点特性解析：Action 级优先，其次 Controller 级；非 MVC 端点直接取端点元数据。

@@ -31,7 +31,7 @@ public class DependencyTests
     private static readonly Assembly Platform = typeof(MudAdmin.Platform.Serialization.Translation.TranslationService).Assembly;
     private static readonly Assembly Domain = typeof(MudAdmin.Domain.System.SysUser).Assembly;
     private static readonly Assembly SharedKernel = typeof(MudAdmin.SharedKernel.Domain.R<>).Assembly;
-    private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.AuthController).Assembly;
+    private static readonly Assembly Api = typeof(MudAdmin.Api.Controllers.Auth.AuthController).Assembly;
     private static readonly Assembly JobWorker = Assembly.Load("MudAdmin.JobWorker");
     private static readonly Assembly AiWorker = Assembly.Load("MudAdmin.AIWorker");
 

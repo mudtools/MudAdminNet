@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
-using MudAdmin.Api.Automation;
+using MudAdmin.Api.Ai.Automation;
 using MudAdmin.Api.Contracts.Ai;
 using MudAdmin.Api.Contracts.Auth;
 using MudAdmin.Api.Contracts.Dictionaries;

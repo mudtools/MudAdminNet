@@ -9,8 +9,6 @@ using MudAdmin.Api.Contracts.Caching;
 using MudAdmin.Api.OperLog;
 using MudAdmin.SharedKernel.Domain;
 
-using MudAdmin.Api.Helpers;
-
 namespace MudAdmin.Api.Middleware;
 
 /// <summary>
