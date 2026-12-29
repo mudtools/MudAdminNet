@@ -11,7 +11,7 @@ import type {
   AgentDraftTranslate,
 } from './agent-draft-context';
 
-import { computed, watch } from 'vue';
+import { computed, onActivated, onDeactivated, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { aiAgentTemplateApply } from '@/api/ai/orchestration';
@@ -135,62 +135,112 @@ export function useAgentEditPage(
     );
   }
 
+  let loadedRouteId: string | undefined;
+  let loadedTemplateKey = '';
+
+  function routeTemplateKey() {
+    return typeof route.query.templateKey === 'string'
+      ? route.query.templateKey
+      : '';
+  }
+
   async function syncRouteAfterCreate(agentId: ID) {
     const query = { ...route.query };
     delete query.templateKey;
     await router.replace({ path: `/ai/agent-edit/index/${agentId}`, query });
+    loadedRouteId = String(agentId);
+    loadedTemplateKey = '';
   }
 
+  let applyingTemplateKey: string | undefined;
   async function applyTemplate(templateKey: string) {
+    if (applyingTemplateKey === templateKey) {
+      return;
+    }
+    applyingTemplateKey = templateKey;
     try {
       const prefill = await aiAgentTemplateApply(templateKey);
       form.agentKey = prefill.agentKey ?? form.agentKey;
       form.name = prefill.name ?? form.name;
       form.description = prefill.description ?? form.description;
       draft.applyConfig(prefill.configJson, prefill.knowledgeIds ?? undefined);
+      // 预填只是起点而非用户编辑：重置脏基线，避免自动保存把未保存的新草稿直接落库
+      draft.markPristine();
+      // 套用成功即消费模板参数，避免标签复用/重新激活时再次套用并生成新标识
+      loadedTemplateKey = '';
       // graph 模板直接进入编排视图，避免用户找不到刚套用的图
-      if (form.orchestrationMode === 'graph') {
-        setView('graph');
-      }
+      await replaceQuery({
+        templateKey: undefined,
+        ...(form.orchestrationMode === 'graph' ? { view: 'graph' } : {}),
+      });
       window.message.success(
         t('pages.ai.agent.templateApplied', { name: prefill.name ?? '' }),
       );
     } catch (error) {
       console.error(error);
       window.message.error(t('pages.ai.agent.templateApplyFailed'));
+    } finally {
+      applyingTemplateKey = undefined;
     }
   }
 
-  let loadedRouteId: string | undefined;
   async function openFromRoute() {
     const routeId = agentIdParam.value;
+    const templateKey = routeTemplateKey();
     loadedRouteId = routeId;
+    loadedTemplateKey = isNewRoute.value ? templateKey : '';
     await draft.open(
       isNewRoute.value ? undefined : (routeId as ID),
       callbacks.close,
     );
-    const templateKey =
-      typeof route.query.templateKey === 'string'
-        ? route.query.templateKey
-        : '';
     if (isNewRoute.value && templateKey) {
       await applyTemplate(templateKey);
     }
     updateTabTitle();
   }
 
-  watch(
-    () => route.params.agentId,
-    async () => {
-      const next = agentIdParam.value;
-      const current = draft.currentAgentId.value
-        ? String(draft.currentAgentId.value)
-        : 'new';
-      if (next === current || next === loadedRouteId) {
-        return;
-      }
+  /**
+   * 按当前地址校正本实例草稿：KeepAlive 按路径缓存实例，后台实例被停用时
+   * 不应响应其他路由；重新激活或参数/模板变化时再按需重载。
+   */
+  let active = true;
+  let reconcileRunning = false;
+
+  async function reconcileRoute() {
+    if (!active || reconcileRunning) {
+      return;
+    }
+    const rawAgentId = route.params.agentId;
+    if (typeof rawAgentId !== 'string' || rawAgentId.length === 0) {
+      return;
+    }
+    const templateKey = routeTemplateKey();
+    const nextIdentity = `${rawAgentId}|${templateKey}`;
+    if (nextIdentity === `${loadedRouteId ?? ''}|${loadedTemplateKey}`) {
+      return;
+    }
+    reconcileRunning = true;
+    try {
       await openFromRoute();
+    } finally {
+      reconcileRunning = false;
+    }
+  }
+
+  onActivated(() => {
+    active = true;
+    void reconcileRoute();
+  });
+  onDeactivated(() => {
+    active = false;
+  });
+
+  watch(
+    () => [route.params.agentId, route.query.templateKey] as const,
+    () => {
+      void reconcileRoute();
     },
+    { flush: 'post' },
   );
 
   return {

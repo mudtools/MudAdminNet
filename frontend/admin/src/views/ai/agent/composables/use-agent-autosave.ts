@@ -121,6 +121,18 @@ export function useAgentAutosave(
     }, 1500);
   }
 
+  // 重新打开/切换草稿时丢弃旧防抖并复位保存状态，避免上一实体的冲突态阻塞新草稿保存
+  watch(
+    () => draft.loading.value,
+    (loading) => {
+      if (!loading) {
+        return;
+      }
+      clearTimer();
+      saveState.value = 'saved';
+    },
+  );
+
   watch(
     form,
     () => {

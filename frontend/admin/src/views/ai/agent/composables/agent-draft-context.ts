@@ -266,6 +266,8 @@ export interface AgentDraftApi {
   readonly isBuiltIn: Ref<boolean>;
   readonly isUpdate: Ref<boolean>;
   readonly loading: Ref<boolean>;
+  /** 把当前表单视为已保存基线：模板预填等程序写入不应触发自动保存 */
+  readonly markPristine: () => void;
   readonly numericRules: ComputedRef<Record<string, Rule[]>>;
   readonly open: (
     agentId: ID | undefined,
