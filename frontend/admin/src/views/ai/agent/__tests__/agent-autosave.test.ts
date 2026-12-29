@@ -126,4 +126,17 @@ describe('智能体编辑页自动保存', () => {
     expect(draft.saving.value).toBe(false);
     expect(api.saveState.value).toBe('saved');
   });
+
+  it('保存返回失败（非冲突）时进入 failed 状态且不提示冲突', async () => {
+    const { api, form, saveDraft, wrapper } = createHarness();
+    saveDraft.mockResolvedValue({ conflict: false, created: false, ok: false });
+
+    form.name = '客服助手2';
+    await wrapper.vm.$nextTick();
+    await vi.advanceTimersByTimeAsync(1500);
+
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(api.saveState.value).toBe('failed');
+    expect(warning).not.toHaveBeenCalled();
+  });
 });

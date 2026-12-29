@@ -38,3 +38,41 @@ export function formatDurationMs(value: number) {
   }
   return `${Number(display.value.toFixed(1))}${display.suffix}`;
 }
+/** 场景标签配色：未知场景退化为中性灰，避免各页面各写一份映射产生口径漂移 */
+export const SCENE_COLORS: Record<string, string> = {
+  chat: 'blue',
+  index: 'orange',
+  memory: 'purple',
+  retrieval: 'cyan',
+};
+
+/** 场景配色：已知场景取色，未知/空场景回退中性灰 default */
+export function usageSceneColor(scene?: null | string): string {
+  return (scene ? SCENE_COLORS[scene] : undefined) ?? 'default';
+}
+
+/** 场景文案键：未知场景返回 undefined，由调用方原样展示原始值 */
+export function usageSceneLabelKey(scene?: null | string): string | undefined {
+  switch (scene) {
+    case 'chat':
+      return 'pages.ai.usage.scenes.chat';
+    case 'index':
+      return 'pages.ai.usage.scenes.index';
+    case 'memory':
+      return 'pages.ai.usage.scenes.memory';
+    case 'retrieval':
+      return 'pages.ai.usage.scenes.retrieval';
+    default:
+      return undefined;
+  }
+}
+
+/** 成功率：调用数为 0 时按 0 处理，整体与单行共用同一口径 */
+export function usageRate(calls: number, failures: number): number {
+  return calls === 0 ? 0 : (calls - failures) / calls;
+}
+
+/** 比例转百分比文案（0~1 → 一位小数百分比） */
+export function formatRatePercent(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}

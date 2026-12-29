@@ -272,19 +272,32 @@ const gridOptions = computed(() =>
   }),
 );
 
+/** 指标卡请求序号：快速切换窗口天数时丢弃过期响应，避免旧结果覆盖新结果 */
+let overviewRequestSeq = 0;
+
 async function loadOverview() {
+  const seq = ++overviewRequestSeq;
   overviewLoading.value = true;
   try {
-    overview.value = await aiFeedbackOverview(props.days);
+    const result = await aiFeedbackOverview(props.days);
+    if (seq !== overviewRequestSeq) {
+      return;
+    }
+    overview.value = result;
     overviewError.value = '';
   } catch (caught) {
+    if (seq !== overviewRequestSeq) {
+      return;
+    }
     overview.value = undefined;
     overviewError.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.usage.fbLoadFailed');
   } finally {
-    overviewLoading.value = false;
+    if (seq === overviewRequestSeq) {
+      overviewLoading.value = false;
+    }
   }
 }
 

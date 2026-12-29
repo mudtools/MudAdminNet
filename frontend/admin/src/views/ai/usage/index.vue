@@ -27,6 +27,10 @@ import {
   formatCompactNumber,
   formatDurationMs,
   formatExactNumber,
+  formatRatePercent,
+  usageRate,
+  usageSceneColor,
+  usageSceneLabelKey,
 } from './format';
 
 const { t } = useI18n() as unknown as {
@@ -108,20 +112,6 @@ const gridEvents: VxeGridListeners = {
   },
 };
 
-const SCENE_COLORS = {
-  chat: 'blue',
-  index: 'orange',
-  retrieval: 'cyan',
-  memory: 'purple',
-} as const;
-
-const SCENE_LABELS = {
-  chat: () => t('pages.ai.usage.scenes.chat'),
-  index: () => t('pages.ai.usage.scenes.index'),
-  retrieval: () => t('pages.ai.usage.scenes.retrieval'),
-  memory: () => t('pages.ai.usage.scenes.memory'),
-} as const;
-
 /** 当前维度下的目标名称：优先展示名，缺失时退回主键 */
 function targetLabel(row: AiUsageItem) {
   if (row.dimension === 'user') {
@@ -144,22 +134,23 @@ const summaryTitle = computed(() => {
   return t(key);
 });
 
-/** 场景标签：未知场景原样展示，颜色退化为中性灰 */
+/** 场景标签：未知场景原样展示，颜色退化为中性灰（映射统一下沉到 format.ts） */
 function sceneLabel(row: AiUsageItem) {
-  return SCENE_LABELS[row.scene as keyof typeof SCENE_LABELS]?.() ?? row.scene;
+  const key = usageSceneLabelKey(row.scene);
+  return key ? t(key) : row.scene;
 }
 
 function sceneColor(row: AiUsageItem) {
-  return SCENE_COLORS[row.scene as keyof typeof SCENE_COLORS] ?? 'default';
+  return usageSceneColor(row.scene);
 }
 
 /** 成功率：后端给 0~1 的比例，这里转百分比（整体与单模型同一口径） */
 function percent(value: number) {
-  return `${(value * 100).toFixed(1)}%`;
+  return formatRatePercent(value);
 }
 
 function itemRate(row: AiUsageItem) {
-  return row.calls === 0 ? 0 : (row.calls - row.failures) / row.calls;
+  return usageRate(row.calls, row.failures);
 }
 
 /** 成功率进度条配色：与指标卡口径保持一致（90% / 70% 分档） */
@@ -244,16 +235,26 @@ function openDetail(row: UsageRow) {
   detailOpen.value = true;
 }
 
+/** 请求序号：快速切换维度/天数时丢弃过期响应，避免旧结果覆盖新结果 */
+let loadRequestSeq = 0;
+
 async function load() {
+  const seq = ++loadRequestSeq;
   loading.value = true;
   try {
-    overview.value = await aiUsageOverview({
+    const result = await aiUsageOverview({
       days: days.value,
       dimension: dimension.value,
     });
+    if (seq !== loadRequestSeq) {
+      return;
+    }
+    overview.value = result;
     await tableRef.value?.loadData(rows.value);
   } finally {
-    loading.value = false;
+    if (seq === loadRequestSeq) {
+      loading.value = false;
+    }
   }
 }
 

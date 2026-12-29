@@ -113,5 +113,7 @@
   "forkNewRunId": "New Run ID",
   "checkpointForkedHint": "After forking, switch to the new run in source-run candidates to watch progress",
   "replayToolSeqDiff": "Tool Sequence Diff",
-  "replayErrorCode": "Error Code (Left / Right)"
+  "replayErrorCode": "Error Code (Left / Right)",
+  "replayLastUpdated": "Last updated: {time}",
+  "replayLoadFailed": "Failed to load replay data, please retry"
 }
