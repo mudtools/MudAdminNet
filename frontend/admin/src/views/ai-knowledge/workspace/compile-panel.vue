@@ -1,59 +1,59 @@
 <script setup lang="ts">
-import type { AiKnowledgeCompileStateVo } from '@/api/ai/knowledge/model';
-import type { TableColumnsType } from 'antdv-next';
+import type { AiKnowledgeCompileStateVo } from "@/api/ai/knowledge/model"
+import type { TableColumnsType } from "antdv-next"
 
-import { computed, h, ref } from 'vue';
+import { computed, h, ref } from "vue"
 
 import {
   aiKnowledgeRecompile,
   aiKnowledgeRecompileDocument,
-} from '@/api/ai/knowledge';
-import { useAccess } from '@/components/access';
-import { ReloadOutlined, SyncOutlined } from '@antdv-next/icons';
-import { DataTable } from '@mud/ui/business/data-table';
-import { useI18n } from '@mud/ui/locales';
-import { Alert, Button, Empty, message, Spin, Tag, Tooltip } from 'antdv-next';
+} from "@/api/ai/knowledge"
+import { useAccess } from "@/components/access"
+import { ReloadOutlined, SyncOutlined } from "@antdv-next/icons"
+import { DataTable } from "@mud/ui/business/data-table"
+import { useI18n } from "@mud/ui/locales"
+import { Alert, Button, Empty, message, Spin, Tag, Tooltip } from "antdv-next"
 
-import CompileArtifactsDrawer from './compile-artifacts-drawer.vue';
-import CompileGraphPanel from './compile-graph-panel.vue';
-import { useCompileHealth } from './composables/use-compile-health';
+import CompileArtifactsDrawer from "./compile-artifacts-drawer.vue"
+import CompileGraphPanel from "./compile-graph-panel.vue"
+import { useCompileHealth } from "./composables/use-compile-health"
 import {
   formatCompileDuration,
   formatCompileStage,
   hasCompileArtifacts,
   resolveCompileStatusMeta,
-} from './utils/compile-presenters';
+} from "./utils/compile-presenters"
 
-defineOptions({ name: 'AiKnowledgeCompilePanel' });
+defineOptions({ name: "AiKnowledgeCompilePanel" })
 
 const props = defineProps<{
-  knowledgeId: string;
+  knowledgeId: string
   /** 摘要计数变化时自增，驱动面板跟随轮询刷新 */
-  refreshToken: number;
-}>();
+  refreshToken: number
+}>()
 
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: [] }>()
 
 /** 存在编译中文档时的轮询间隔 */
-const POLL_INTERVAL = 5000;
+const POLL_INTERVAL = 5000
 
 const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
-const { hasAccessByCodes } = useAccess();
+  t: (key: string, params?: Record<string, unknown>) => string
+}
+const { hasAccessByCodes } = useAccess()
 
 const canReprocess = computed(() =>
-  hasAccessByCodes(['ai:knowledge:document:reprocess']),
-);
+  hasAccessByCodes(["ai:knowledge:document:reprocess"])
+)
 
-const statusFilter = ref('all');
-const busyDocumentId = ref<null | number | string>(null);
-const busyAll = ref(false);
-const settingsAnchor = ref<HTMLElement | null>(null);
+const statusFilter = ref("all")
+const busyDocumentId = ref<null | number | string>(null)
+const busyAll = ref(false)
+const settingsAnchor = ref<HTMLElement | null>(null)
 
-const drawerOpen = ref(false);
-const drawerDocumentId = ref('');
-const drawerFileName = ref('');
+const drawerOpen = ref(false)
+const drawerDocumentId = ref("")
+const drawerFileName = ref("")
 
 const {
   health,
@@ -66,123 +66,123 @@ const {
 } = useCompileHealth(
   () => props.knowledgeId,
   () => props.refreshToken,
-  t('pages.ai.knowledge.compileLoadFailed'),
-  POLL_INTERVAL,
-);
+  t("pages.ai.knowledge.compileLoadFailed"),
+  POLL_INTERVAL
+)
 
 /** 「未开启」的成因：本库显式关闭，或跟随全局默认（全局为关） */
 const compileDisabledSource = computed(() => {
   if (!health.value?.compileEnabled && health.value?.compileOverridden) {
-    return t('pages.ai.knowledge.compileSourceLibrary');
+    return t("pages.ai.knowledge.compileSourceLibrary")
   }
-  return t('pages.ai.knowledge.compileSourceGlobal');
-});
+  return t("pages.ai.knowledge.compileSourceGlobal")
+})
 
 function scrollToSettings() {
-  settingsAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  settingsAnchor.value?.scrollIntoView({ behavior: "smooth", block: "start" })
 }
 
 function openArtifacts(row: AiKnowledgeCompileStateVo) {
-  drawerDocumentId.value = String(row.documentId);
-  drawerFileName.value = row.fileName;
-  drawerOpen.value = true;
+  drawerDocumentId.value = String(row.documentId)
+  drawerFileName.value = row.fileName
+  drawerOpen.value = true
 }
 
 const filteredDetails = computed(() => {
-  const details = health.value?.details ?? [];
-  if (statusFilter.value === 'all') {
-    return details;
+  const details = health.value?.details ?? []
+  if (statusFilter.value === "all") {
+    return details
   }
-  return details.filter((item) => item.status === statusFilter.value);
-});
+  return details.filter((item) => item.status === statusFilter.value)
+})
 
 /** 状态统计 chip：点击即筛选，重复点击回到全部 */
 const statusStats = computed(() => {
-  const current = health.value;
+  const current = health.value
   if (!current) {
-    return [];
+    return []
   }
   return [
     {
-      key: 'failed',
+      key: "failed",
       count: current.failedCount,
-      label: t('pages.ai.knowledge.compileSummaryFailed', {
+      label: t("pages.ai.knowledge.compileSummaryFailed", {
         count: current.failedCount,
       }),
-      className: 'text-red-500',
+      className: "text-red-500",
     },
     {
-      key: 'pending',
+      key: "pending",
       count: current.pendingCount,
-      label: t('pages.ai.knowledge.compileSummaryPending', {
+      label: t("pages.ai.knowledge.compileSummaryPending", {
         count: current.pendingCount,
       }),
-      className: '',
+      className: "",
     },
     {
-      key: 'ready',
+      key: "ready",
       count: current.readyCount,
-      label: t('pages.ai.knowledge.compileSummaryReady', {
+      label: t("pages.ai.knowledge.compileSummaryReady", {
         count: current.readyCount,
       }),
-      className: 'text-emerald-600',
+      className: "text-emerald-600",
     },
     {
-      key: 'skipped',
+      key: "skipped",
       count: current.skippedCount,
-      label: t('pages.ai.knowledge.compileSummarySkipped', {
+      label: t("pages.ai.knowledge.compileSummarySkipped", {
         count: current.skippedCount,
       }),
-      className: 'text-amber-600',
+      className: "text-amber-600",
     },
-  ].filter((item) => item.count > 0);
-});
+  ].filter((item) => item.count > 0)
+})
 
 function toggleFilter(key: string) {
-  statusFilter.value = statusFilter.value === key ? 'all' : key;
+  statusFilter.value = statusFilter.value === key ? "all" : key
 }
 
 /** 行级/整库重编共用：结果文案以后端为准，成功后刷新健康并通知上层摘要 */
-async function runRecompile(target: 'all' | AiKnowledgeCompileStateVo) {
-  if (target === 'all') {
-    busyAll.value = true;
+async function runRecompile(target: "all" | AiKnowledgeCompileStateVo) {
+  if (target === "all") {
+    busyAll.value = true
   } else {
-    busyDocumentId.value = target.documentId;
+    busyDocumentId.value = target.documentId
   }
   try {
     const result =
-      target === 'all'
+      target === "all"
         ? await aiKnowledgeRecompile(props.knowledgeId)
         : await aiKnowledgeRecompileDocument(
             props.knowledgeId,
-            target.documentId,
-          );
-    message[result.accepted ? 'success' : 'warning'](
+            target.documentId
+          )
+    message[result.accepted ? "success" : "warning"](
       result.message ||
         t(
           result.accepted
-            ? 'pages.ai.knowledge.compileRebuildQueued'
-            : 'pages.ai.knowledge.compileRebuildSkipped',
-        ),
-    );
-    await load(true);
-    emit('changed');
+            ? "pages.ai.knowledge.compileRebuildQueued"
+            : "pages.ai.knowledge.compileRebuildSkipped"
+        )
+    )
+    await load(true)
+    emit("changed")
   } catch (caught) {
     message.error(
       caught instanceof Error
         ? caught.message
-        : t('pages.ai.knowledge.compileRebuildFailed'),
-    );
+        : t("pages.ai.knowledge.compileRebuildFailed")
+    )
   } finally {
-    busyDocumentId.value = null;
-    busyAll.value = false;
+    busyDocumentId.value = null
+    busyAll.value = false
   }
 }
 
 /** 图谱/本体开关保存后整库重编已入队：同步刷新编译健康并通知上层摘要 */
 function handleGraphChanged() {
-  void load(true);
-  emit('changed');
+  void load(true)
+  emit("changed")
 }
 
 /** 行级重编：编译中不再重复入队；总开关关闭时不展示入口，避免点了才被后端拒绝 */
@@ -190,261 +190,196 @@ function canRecompileRow(row: AiKnowledgeCompileStateVo) {
   return (
     canReprocess.value &&
     !!health.value?.compileEnabled &&
-    row.status !== 'compiling'
-  );
+    row.status !== "compiling"
+  )
 }
 
 const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
   {
-    dataIndex: 'fileName',
+    dataIndex: "fileName",
     ellipsis: true,
-    title: t('pages.ai.knowledge.compileColumnDocument'),
+    title: t("pages.ai.knowledge.compileColumnDocument"),
     width: 220,
   },
   {
-    dataIndex: 'status',
-    key: 'status',
-    title: t('pages.ai.knowledge.compileColumnStatus'),
+    dataIndex: "status",
+    key: "status",
+    title: t("pages.ai.knowledge.compileColumnStatus"),
     width: 100,
   },
   {
-    key: 'counts',
-    title: t('pages.ai.knowledge.compileColumnArtifacts'),
+    key: "counts",
+    title: t("pages.ai.knowledge.compileColumnArtifacts"),
     width: 200,
   },
   {
-    key: 'stage',
-    title: t('pages.ai.knowledge.compileColumnStage'),
+    key: "stage",
+    title: t("pages.ai.knowledge.compileColumnStage"),
     width: 210,
   },
   {
     ellipsis: true,
-    key: 'error',
-    title: t('pages.ai.knowledge.compileColumnError'),
+    key: "error",
+    title: t("pages.ai.knowledge.compileColumnError"),
     width: 140,
   },
   {
-    fixed: 'right',
-    key: 'action',
-    title: t('pages.ai.knowledge.compileColumnAction'),
+    fixed: "right",
+    key: "action",
+    title: t("pages.ai.knowledge.compileColumnAction"),
     width: 170,
   },
-]);
+])
 </script>
 
 <template>
-  <Spin :spinning="loading" class="compile-spin">
-    <div class="flex h-full min-h-0 flex-col gap-3">
-      <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
-        <div class="min-w-0">
-          <div class="text-sm font-medium">
-            {{ $t('pages.ai.knowledge.compileTitle') }}
+  <div>
+    <Spin :spinning="loading" class="compile-spin">
+      <div class="flex h-full min-h-0 flex-col gap-3">
+        <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
+          <div class="min-w-0">
+            <div class="text-sm font-medium">
+              {{ $t('pages.ai.knowledge.compileTitle') }}
+            </div>
+            <div class="text-muted-foreground mt-0.5 text-xs">
+              {{ $t('pages.ai.knowledge.compileHint') }}
+            </div>
           </div>
-          <div class="text-muted-foreground mt-0.5 text-xs">
-            {{ $t('pages.ai.knowledge.compileHint') }}
-          </div>
-        </div>
-        <div class="ml-auto flex items-center gap-2">
-          <!--
+          <div class="ml-auto flex items-center gap-2">
+            <!--
             未开启时把状态做成可行动入口：说明成因并跳转到设置卡，
             替代原来与开关各说一遍的静态 Tag。
           -->
-          <button
-            v-if="health && !health.compileEnabled"
-            type="button"
-            class="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-700 hover:bg-amber-100"
-            @click="scrollToSettings"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            {{ $t('pages.ai.knowledge.compileDisabled') }} ·
-            {{ compileDisabledSource }}
-            <span class="text-primary font-medium">
-              {{ $t('pages.ai.knowledge.compileGoEnable') }}
-            </span>
-          </button>
-          <Tag v-else-if="health" color="success">
-            {{ $t('pages.ai.knowledge.compileEnabled') }}
-          </Tag>
-          <Button
-            :icon="h(ReloadOutlined)"
-            size="small"
-            @click="() => void load()"
-          >
-            {{ $t('pages.ai.knowledge.compileRefresh') }}
-          </Button>
-          <Tooltip
-            :title="
+            <button v-if="health && !health.compileEnabled" type="button" class="flex items-center gap-1.5 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-700 hover:bg-amber-100" @click="scrollToSettings">
+              <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              {{ $t('pages.ai.knowledge.compileDisabled') }} ·
+              {{ compileDisabledSource }}
+              <span class="text-primary font-medium">
+                {{ $t('pages.ai.knowledge.compileGoEnable') }}
+              </span>
+            </button>
+            <Tag v-else-if="health" color="success">
+              {{ $t('pages.ai.knowledge.compileEnabled') }}
+            </Tag>
+            <Button :icon="h(ReloadOutlined)" size="small" @click="() => void load()">
+              {{ $t('pages.ai.knowledge.compileRefresh') }}
+            </Button>
+            <Tooltip :title="
               health && !health.compileEnabled
                 ? $t('pages.ai.knowledge.compileRebuildDisabledHint')
                 : ''
-            "
-          >
-            <span>
-              <Button
-                :disabled="
+            ">
+              <span>
+                <Button :disabled="
                   !canReprocess ||
                   !health?.compileEnabled ||
                   !health?.documentCount ||
                   busyAll
-                "
-                :icon="h(SyncOutlined)"
-                size="small"
-                type="primary"
-                @click="() => void runRecompile('all')"
-              >
-                {{ $t('pages.ai.knowledge.compileRebuildAll') }}
-              </Button>
-            </span>
-          </Tooltip>
+                " :icon="h(SyncOutlined)" size="small" type="primary" @click="() => void runRecompile('all')">
+                  {{ $t('pages.ai.knowledge.compileRebuildAll') }}
+                </Button>
+              </span>
+            </Tooltip>
+          </div>
         </div>
-      </div>
 
-      <div ref="settingsAnchor" class="scroll-mt-3">
-        <!-- 图谱/本体/Claim 开关与摘要：编译阶段抽取，开关变化触发整库重编 -->
-        <CompileGraphPanel
-          :knowledge-id="knowledgeId"
-          :refresh-token="refreshToken"
-          @changed="handleGraphChanged"
-        />
-      </div>
+        <div ref="settingsAnchor" class="scroll-mt-3">
+          <!-- 图谱/本体/Claim 开关与摘要：编译阶段抽取，开关变化触发整库重编 -->
+          <CompileGraphPanel :knowledge-id="knowledgeId" :refresh-token="refreshToken" @changed="handleGraphChanged" />
+        </div>
 
-      <!--
+        <!--
         未开启的成因与行动已由页头状态条承载，这里不再重复挂一条横幅挤占表格高度。
       -->
-      <Alert v-if="error" :message="error" show-icon type="error" />
+        <Alert v-if="error" :message="error" show-icon type="error" />
 
-      <div
-        v-if="health"
-        class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
-      >
-        <button
-          type="button"
-          class="hover:bg-muted rounded px-1.5 py-0.5"
-          :class="{ 'bg-muted': statusFilter === 'all' }"
-          @click="statusFilter = 'all'"
-        >
-          {{
+        <div v-if="health" class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <button type="button" class="hover:bg-muted rounded px-1.5 py-0.5" :class="{ 'bg-muted': statusFilter === 'all' }" @click="statusFilter = 'all'">
+            {{
             $t('pages.ai.knowledge.compileSummaryDocuments', {
               count: health.documentCount,
             })
           }}
-        </button>
-        <button
-          v-for="item in statusStats"
-          :key="item.key"
-          type="button"
-          class="hover:bg-muted rounded px-1.5 py-0.5"
-          :class="[item.className, { 'bg-muted': statusFilter === item.key }]"
-          @click="toggleFilter(item.key)"
-        >
-          {{ item.label }}
-        </button>
-        <span class="ml-auto">
-          <span v-if="compilingCount > 0" class="text-blue-600">
-            {{
+          </button>
+          <button v-for="item in statusStats" :key="item.key" type="button" class="hover:bg-muted rounded px-1.5 py-0.5" :class="[item.className, { 'bg-muted': statusFilter === item.key }]" @click="toggleFilter(item.key)">
+            {{ item.label }}
+          </button>
+          <span class="ml-auto">
+            <span v-if="compilingCount > 0" class="text-blue-600">
+              {{
               $t('pages.ai.knowledge.compileAutoRefreshing', {
                 seconds: POLL_INTERVAL / 1000,
               })
             }}
-            ·
-          </span>
-          {{
+              ·
+            </span>
+            {{
             $t('pages.ai.knowledge.compileLastRefreshed', {
               time: lastRefreshedText,
             })
           }}
-        </span>
-      </div>
+          </span>
+        </div>
 
-      <div
-        v-if="health && filteredDetails.length === 0"
-        class="flex flex-1 items-center justify-center"
-      >
-        <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
-      </div>
-      <DataTable
-        v-else-if="health"
-        :columns="columns"
-        :data-source="filteredDetails"
-        :pagination="false"
-        :row-key="(row: AiKnowledgeCompileStateVo) => row.documentId"
-        :scroll="{ x: 1040 }"
-        size="small"
-      >
-        <template #bodyCell="{ column, record, text }">
-          <template v-if="column.key === 'status'">
-            <Tag :color="resolveCompileStatusMeta(record.status).color">
-              {{ t(resolveCompileStatusMeta(record.status).label) }}
-            </Tag>
-          </template>
-          <template v-else-if="column.key === 'counts'">
-            {{
+        <div v-if="health && filteredDetails.length === 0" class="flex flex-1 items-center justify-center">
+          <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
+        </div>
+        <DataTable v-else-if="health" :columns="columns" :data-source="filteredDetails" :pagination="false" :row-key="(row: AiKnowledgeCompileStateVo) => row.documentId" :scroll="{ x: 1040 }" size="small">
+          <template #bodyCell="{ column, record, text }">
+            <template v-if="column.key === 'status'">
+              <Tag :color="resolveCompileStatusMeta(record.status).color">
+                {{ t(resolveCompileStatusMeta(record.status).label) }}
+              </Tag>
+            </template>
+            <template v-else-if="column.key === 'counts'">
+              {{
               t('pages.ai.knowledge.compileArtifacts', {
                 nodes: record.counts.structureNodes,
                 pages: record.counts.pageIndexRows,
                 wiki: record.counts.wikiEntries,
               })
             }}
-          </template>
-          <template v-else-if="column.key === 'stage'">
-            <div>
-              {{ formatCompileStage(record.stage, t) || '-' }}
-              <span
-                v-if="formatCompileDuration(record, lastRefreshedAt)"
-                class="text-muted-foreground"
-              >
-                ·
-                {{
+            </template>
+            <template v-else-if="column.key === 'stage'">
+              <div>
+                {{ formatCompileStage(record.stage, t) || '-' }}
+                <span v-if="formatCompileDuration(record, lastRefreshedAt)" class="text-muted-foreground">
+                  ·
+                  {{
                   $t('pages.ai.knowledge.compileDuration', {
                     value: formatCompileDuration(record, lastRefreshedAt),
                   })
                 }}
-              </span>
-            </div>
+                </span>
+              </div>
+            </template>
+            <template v-else-if="column.key === 'error'">
+              <Tooltip v-if="record.errorCode" :title="record.errorMessage || record.errorCode">
+                {{ record.errorCode }}
+              </Tooltip>
+              <span v-else>-</span>
+            </template>
+            <template v-else-if="column.key === 'action'">
+              <div class="flex items-center gap-1">
+                <Button v-if="hasCompileArtifacts(record)" size="small" @click="() => openArtifacts(record)">
+                  {{ $t('pages.ai.knowledge.compileViewArtifacts') }}
+                </Button>
+                <Button v-if="canRecompileRow(record)" :loading="busyDocumentId === record.documentId" size="small" @click="() => void runRecompile(record)">
+                  {{ $t('pages.ai.knowledge.compileRebuildRow') }}
+                </Button>
+              </div>
+            </template>
+            <template v-else>{{ text }}</template>
           </template>
-          <template v-else-if="column.key === 'error'">
-            <Tooltip
-              v-if="record.errorCode"
-              :title="record.errorMessage || record.errorCode"
-            >
-              {{ record.errorCode }}
-            </Tooltip>
-            <span v-else>-</span>
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <div class="flex items-center gap-1">
-              <Button
-                v-if="hasCompileArtifacts(record)"
-                size="small"
-                @click="() => openArtifacts(record)"
-              >
-                {{ $t('pages.ai.knowledge.compileViewArtifacts') }}
-              </Button>
-              <Button
-                v-if="canRecompileRow(record)"
-                :loading="busyDocumentId === record.documentId"
-                size="small"
-                @click="() => void runRecompile(record)"
-              >
-                {{ $t('pages.ai.knowledge.compileRebuildRow') }}
-              </Button>
-            </div>
-          </template>
-          <template v-else>{{ text }}</template>
-        </template>
-      </DataTable>
-      <div v-else-if="!error" class="flex flex-1 items-center justify-center">
-        <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
+        </DataTable>
+        <div v-else-if="!error" class="flex flex-1 items-center justify-center">
+          <Empty :description="$t('pages.ai.knowledge.compileEmpty')" />
+        </div>
       </div>
-    </div>
-  </Spin>
+    </Spin>
 
-  <CompileArtifactsDrawer
-    v-model:open="drawerOpen"
-    :document-id="drawerDocumentId"
-    :file-name="drawerFileName"
-    :knowledge-id="knowledgeId"
-  />
+    <CompileArtifactsDrawer v-model:open="drawerOpen" :document-id="drawerDocumentId" :file-name="drawerFileName" :knowledge-id="knowledgeId" />
+  </div>
 </template>
 
 <style scoped>
