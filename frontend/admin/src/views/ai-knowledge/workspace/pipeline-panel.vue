@@ -3,6 +3,7 @@ import type {
   AiKnowledgeChunkPipeline,
   AiKnowledgeWorkspace,
 } from '@/api/ai/knowledge/model';
+import type { TableColumnsType } from 'antdv-next';
 
 import { computed, h, ref, watch } from 'vue';
 
@@ -77,7 +78,7 @@ const effectiveText = computed(() => {
   });
 });
 
-const columns = computed(() => [
+const columns = computed<TableColumnsType<AiKnowledgeChunkPipeline>>(() => [
   {
     dataIndex: 'name',
     ellipsis: true,
@@ -86,61 +87,34 @@ const columns = computed(() => [
   },
   {
     dataIndex: 'kind',
+    key: 'kind',
     title: t('pages.ai.knowledge.pipelineColumnKind'),
     width: 90,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tag, { color: record.kind === 'dsl' ? 'purple' : 'blue' }, () =>
-        pipelineKindLabel(record.kind),
-      ),
+    align: 'center',
   },
   {
     dataIndex: 'pipelineVersion',
+    key: 'pipelineVersion',
     title: t('pages.ai.knowledge.pipelineColumnVersion'),
     width: 90,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      `v${record.pipelineVersion}`,
+    align: 'center',
   },
   {
+    ellipsis: true,
     key: 'description',
     title: t('pages.ai.knowledge.pipelineColumnDescription'),
-    ellipsis: true,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tooltip, { title: describePipeline(record) }, () =>
-        describePipeline(record),
-      ),
   },
   {
     key: 'hash',
     title: t('pages.ai.knowledge.pipelineColumnHash'),
     width: 150,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) =>
-      h(Tooltip, { title: record.pipelineHash }, () =>
-        shortPipelineHash(record.pipelineHash),
-      ),
+    align: 'center',
   },
   {
     key: 'action',
     title: t('pages.common.action'),
     width: 130,
-    customRender: ({ record }: { record: AiKnowledgeChunkPipeline }) => {
-      if (!canManage.value) {
-        return null;
-      }
-      const isActive = String(record.id) === activeId.value;
-      return h(
-        Button,
-        {
-          loading: busyId.value === String(record.id),
-          size: 'small',
-          type: isActive ? 'default' : 'link',
-          onClick: () => handleAction(record),
-        },
-        () =>
-          isActive
-            ? t('pages.ai.knowledge.pipelineUnbind')
-            : t('pages.ai.knowledge.pipelineBind'),
-      );
-    },
+    align: 'center',
   },
 ]);
 
@@ -308,7 +282,44 @@ function handleAction(row: AiKnowledgeChunkPipeline) {
         :pagination="false"
         :row-key="(row: AiKnowledgeChunkPipeline) => row.id"
         size="small"
-      />
+      >
+        <template #bodyCell="{ column, record, text }">
+          <template v-if="column.key === 'kind'">
+            <Tag :color="record.kind === 'dsl' ? 'purple' : 'blue'">
+              {{ pipelineKindLabel(record.kind) }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'pipelineVersion'">
+            v{{ record.pipelineVersion }}
+          </template>
+          <template v-else-if="column.key === 'description'">
+            <Tooltip :title="describePipeline(record)">
+              {{ describePipeline(record) }}
+            </Tooltip>
+          </template>
+          <template v-else-if="column.key === 'hash'">
+            <Tooltip :title="record.pipelineHash">
+              {{ shortPipelineHash(record.pipelineHash) }}
+            </Tooltip>
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <Button
+              v-if="canManage"
+              :loading="busyId === String(record.id)"
+              size="small"
+              :type="String(record.id) === activeId ? 'default' : 'link'"
+              @click="handleAction(record)"
+            >
+              {{
+                String(record.id) === activeId
+                  ? $t('pages.ai.knowledge.pipelineUnbind')
+                  : $t('pages.ai.knowledge.pipelineBind')
+              }}
+            </Button>
+          </template>
+          <template v-else>{{ text }}</template>
+        </template>
+      </DataTable>
 
       <ChunkPipelineModal @created="emit('changed')" />
     </div>

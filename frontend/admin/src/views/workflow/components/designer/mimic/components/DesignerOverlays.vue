@@ -53,7 +53,6 @@ function removeAll() {
 </script>
 
 <template>
-  <!-- 页面外层 transition 要求单根：容器不参与布局（display: contents） -->
   <div class="overlays">
     <ProblemDrawer
       :issues="issues"
