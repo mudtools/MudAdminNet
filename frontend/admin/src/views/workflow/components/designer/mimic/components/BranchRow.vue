@@ -12,8 +12,9 @@ import {
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { conditionSummary, firstBranchError } from '@mud/workflow/core';
-import { Button, Modal, Tooltip } from 'antdv-next';
+import { Button, Tooltip } from 'antdv-next';
 
+import { isDefaultBranch } from '../composables/flow-step-utils';
 import { useFlowEditor } from '../composables/use-flow-editor';
 
 defineOptions({ name: 'BranchRow' });
@@ -32,6 +33,11 @@ const props = withDefaults(
   { decision: false, mode: 'row', nextDefault: false },
 );
 
+const emit = defineEmits<{
+  move: [branchId: string, delta: number];
+  remove: [branchId: string];
+}>();
+
 const { t } = useI18n() as unknown as {
   t: (key: string, args?: Record<string, unknown>) => string;
 };
@@ -47,9 +53,7 @@ const selected = computed(() => {
 });
 
 const isParallel = computed(() => props.branch.condition === undefined);
-const isDefault = computed(
-  () => props.branch.condition !== undefined && !props.branch.condition.trim(),
-);
+const isDefault = computed(() => isDefaultBranch(props.branch));
 const title = computed(() => {
   if (props.decision) {
     return isDefault.value
@@ -102,29 +106,15 @@ function handleSelect() {
   editor.openPanelOnSelect?.();
 }
 
+// 删除确认与默认分支判定由父级统一处理（与属性面板共用同一套交互）
 function handleRemove() {
   if (editor.disabled) return;
-  if (isDefault.value) {
-    Modal.confirm({
-      title: props.decision
-        ? t('pages.workflow.mimic.branchRow.deleteElseRule')
-        : t('pages.workflow.mimic.branchRow.deleteDefault'),
-      content: props.decision
-        ? t('pages.workflow.mimic.branchRow.deleteElseContent')
-        : t('pages.workflow.mimic.branchRow.deleteDefaultContent'),
-      okText: t('pages.common.delete'),
-      okType: 'danger',
-      cancelText: t('pages.common.cancel'),
-      onOk: () => editor.removeCondition(props.branch.id),
-    });
-    return;
-  }
-  editor.removeCondition(props.branch.id);
+  emit('remove', props.branch.id);
 }
 
 function handleMove(delta: number) {
   if (editor.disabled) return;
-  editor.moveBranch(props.branch.id, delta);
+  emit('move', props.branch.id, delta);
 }
 </script>
 

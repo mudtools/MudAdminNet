@@ -9,6 +9,7 @@ import { branchEndCode, branchTypeLabel } from '@mud/workflow/core';
 import { useMediaQuery } from '@vueuse/core';
 import { Button } from 'antdv-next';
 
+import { useBranchCollection } from '../composables/use-branch-collection';
 import { useFlowEditor } from '../composables/use-flow-editor';
 import BranchRow from './BranchRow.vue';
 import NodeCardShell from './NodeCardShell.vue';
@@ -32,6 +33,16 @@ const editor = useFlowEditor();
 const isWide = useMediaQuery('(min-width: 1024px)');
 const lane = computed(() => isWide.value && props.depth === 0);
 
+const {
+  add,
+  isDefaultBranch,
+  move: moveBranch,
+  remove: removeBranch,
+} = useBranchCollection(() => props.step);
+const hasDefault = computed(() =>
+  props.step.branches.some((branch) => isDefaultBranch(branch)),
+);
+
 const selected = computed(
   () =>
     editor.selection.value.type === 'branch' &&
@@ -39,11 +50,6 @@ const selected = computed(
 );
 const errors = computed(() => editor.errors.value.get(props.step.id) ?? []);
 const errorText = computed(() => errors.value.join('；'));
-const isDefaultBranch = (branch?: Branch) =>
-  Boolean(branch && branch.condition !== undefined && !branch.condition.trim());
-const hasDefault = computed(() =>
-  props.step.branches.some((branch) => isDefaultBranch(branch)),
-);
 const badge = computed(() => {
   if (props.step.decision) {
     return t('pages.workflow.mimic.branchBlock.badgeRules', {
@@ -92,9 +98,12 @@ function handleSelect() {
   editor.openPanelOnSelect?.();
 }
 
-function handleAdd() {
-  if (editor.disabled) return;
-  editor.addBranch(props.step.id);
+function onRowMove(branchId: string, delta: number) {
+  moveBranch(branchId, delta);
+}
+
+function onRowRemove(branchId: string) {
+  removeBranch(branchId);
 }
 
 function branchSlotProps(branch: Branch, index: number) {
@@ -121,7 +130,7 @@ function branchSlotProps(branch: Branch, index: number) {
         size="small"
         class="!h-5 !px-1 !text-white/90 hover:!bg-white/15 hover:!text-white"
         :aria-label="addLabel"
-        @click.stop="handleAdd"
+        @click.stop="add"
       >
         <template #icon><PlusOutlined /></template>
         <span v-if="depth === 0">{{ addLabel }}</span>
@@ -161,6 +170,8 @@ function branchSlotProps(branch: Branch, index: number) {
               :index="index"
               :length="step.branches.length"
               :next-default="isDefaultBranch(step.branches[index + 1])"
+              @move="onRowMove"
+              @remove="onRowRemove"
             >
               <slot name="branch" v-bind="branchSlotProps(branch, index)" />
             </BranchRow>
@@ -189,6 +200,8 @@ function branchSlotProps(branch: Branch, index: number) {
         :index="index"
         :length="step.branches.length"
         :next-default="isDefaultBranch(step.branches[index + 1])"
+        @move="onRowMove"
+        @remove="onRowRemove"
       >
         <slot name="branch" v-bind="branchSlotProps(branch, index)" />
       </BranchRow>

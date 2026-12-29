@@ -3,14 +3,16 @@ import type { BranchStep, DecisionAssignment } from '@mud/workflow/core';
 
 import { computed } from 'vue';
 
+import { DeleteOutlined, DownOutlined, UpOutlined } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import {
   conditionSummary,
   gatewayLabel,
   SYSTEM_VARIABLES,
 } from '@mud/workflow/core';
-import { Button, Input, Modal, Select, Tag } from 'antdv-next';
+import { Button, Input, Select, Tag } from 'antdv-next';
 
+import { useBranchCollection } from '../composables/use-branch-collection';
 import {
   findBranchParent,
   findStep,
@@ -39,6 +41,35 @@ const conditionRow = computed(() => {
   if (selection.value.type !== 'condition') return null;
   return findBranchParent(document.value.steps, selection.value.branchId);
 });
+
+// 分支增删、默认判定、删除确认统一走同一套实现，与画布行保持一致
+const {
+  add,
+  addDefault,
+  isDefaultBranch,
+  missingDefault,
+  move: moveBranch,
+  remove,
+  select,
+} = useBranchCollection(() => block.value);
+
+/** 排序能力与画布行一致：默认分支（其他情况）不参与上下移动 */
+function canMoveUp(index: number, branchId: string): boolean {
+  if (!block.value || editor.disabled) return false;
+  const branch = block.value.branches.find((item) => item.id === branchId);
+  return Boolean(branch && !isDefaultBranch(branch) && index > 0);
+}
+
+function canMoveDown(index: number, branchId: string): boolean {
+  if (!block.value || editor.disabled) return false;
+  const branch = block.value.branches.find((item) => item.id === branchId);
+  return Boolean(
+    branch &&
+    !isDefaultBranch(branch) &&
+    index < block.value!.branches.length - 1 &&
+    !isDefaultBranch(block.value!.branches[index + 1]!),
+  );
+}
 
 const branchIssues = computed(() => {
   const branchId = conditionRow.value?.branch.id;
@@ -137,51 +168,11 @@ function updateName(branchId: string, name: string) {
   );
 }
 
-function handleSelectCondition(branchId: string, index: number) {
-  editor.select({ type: 'condition', branchId, branchIndex: index });
+function branchErrors(branchId: string): string[] {
+  return editor.issues.value
+    .filter((issue) => issue.level === 'error' && issue.branchId === branchId)
+    .map((issue) => issue.message);
 }
-
-function handleAdd() {
-  if (block.value) editor.addBranch(block.value.id);
-}
-
-function handleAddDefault() {
-  if (block.value) editor.addDefaultBranch(block.value.id);
-}
-
-function handleRemove(branchId: string) {
-  const branch = block.value?.branches.find((item) => item.id === branchId);
-  const isDefault = branch?.condition !== undefined && !branch.condition.trim();
-  if (isDefault) {
-    const decision = Boolean(block.value?.decision);
-    Modal.confirm({
-      title: decision
-        ? t('pages.workflow.mimic.branchPanel.deleteElseRule')
-        : t('pages.workflow.mimic.branchPanel.deleteDefault'),
-      content: decision
-        ? t('pages.workflow.mimic.branchPanel.deleteElseContent')
-        : t('pages.workflow.mimic.branchPanel.deleteDefaultContent'),
-      okText: t('pages.common.delete'),
-      okType: 'danger',
-      cancelText: t('pages.common.cancel'),
-      onOk: () => editor.removeCondition(branchId),
-    });
-    return;
-  }
-  editor.removeCondition(branchId);
-}
-
-function isDefaultBranch(condition?: string): boolean {
-  return condition !== undefined && !condition.trim();
-}
-
-const missingDefault = computed(
-  () =>
-    Boolean(block.value) &&
-    block.value?.gateway === 'serial' &&
-    !block.value.decision &&
-    !block.value.branches.some((branch) => isDefaultBranch(branch.condition)),
-);
 
 function handleRemoveBlock() {
   if (block.value) editor.remove(block.value.id);
@@ -228,32 +219,32 @@ function handleRemoveBlock() {
       />
     </div>
     <div class="flex flex-col gap-2">
-      <button
+      <div
         v-for="(branch, index) in block.branches"
         :key="branch.id"
-        type="button"
+        role="button"
+        tabindex="0"
         class="border-border hover:bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-2 text-left"
-        :class="
-          isDefaultBranch(branch.condition) ? 'bg-muted/40 border-dashed' : ''
-        "
-        @click="handleSelectCondition(branch.id, index)"
+        :class="isDefaultBranch(branch) ? 'bg-muted/40 border-dashed' : ''"
+        @click="select(branch.id, index)"
+        @keydown.enter="select(branch.id, index)"
       >
         <span class="text-xs font-medium">
           {{
             block.decision
-              ? isDefaultBranch(branch.condition)
+              ? isDefaultBranch(branch)
                 ? $t('pages.workflow.mimic.branchPanel.elseRule')
                 : $t('pages.workflow.mimic.branchPanel.rule', {
                     index: index + 1,
                   })
-              : isDefaultBranch(branch.condition)
+              : isDefaultBranch(branch)
                 ? $t('pages.workflow.mimic.branchPanel.defaultCondition')
                 : $t('pages.workflow.mimic.branchPanel.condition', {
                     index: index + 1,
                   })
           }}
         </span>
-        <Tag v-if="isDefaultBranch(branch.condition)" color="blue">
+        <Tag v-if="isDefaultBranch(branch)" color="blue">
           {{ $t('pages.workflow.mimic.branchPanel.otherCase') }}
         </Tag>
         <span class="bg-muted text-muted-foreground rounded px-1 text-[11px]">
@@ -269,7 +260,7 @@ function handleRemoveBlock() {
         </span>
         <span class="text-muted-foreground min-w-0 flex-1 truncate text-xs">
           {{
-            isDefaultBranch(branch.condition)
+            isDefaultBranch(branch)
               ? block.decision
                 ? $t('pages.workflow.mimic.branchPanel.summaryDecisionDefault')
                 : $t('pages.workflow.mimic.branchPanel.summaryDefault')
@@ -283,9 +274,47 @@ function handleRemoveBlock() {
             })
           }}
         </span>
-      </button>
+        <span
+          v-if="branchErrors(branch.id).length > 0"
+          class="shrink-0 text-xs text-red-500"
+        >
+          {{ branchErrors(branch.id)[0] }}
+        </span>
+        <div v-if="!editor.disabled" class="flex shrink-0 items-center">
+          <Button
+            type="text"
+            size="small"
+            class="!size-6 !p-0"
+            :disabled="!canMoveUp(index, branch.id)"
+            :aria-label="$t('pages.workflow.mimic.branchRow.moveUp')"
+            @click.stop="moveBranch(branch.id, -1)"
+          >
+            <template #icon><UpOutlined class="text-xs" /></template>
+          </Button>
+          <Button
+            type="text"
+            size="small"
+            class="!size-6 !p-0"
+            :disabled="!canMoveDown(index, branch.id)"
+            :aria-label="$t('pages.workflow.mimic.branchRow.moveDown')"
+            @click.stop="moveBranch(branch.id, 1)"
+          >
+            <template #icon><DownOutlined class="text-xs" /></template>
+          </Button>
+          <Button
+            type="text"
+            size="small"
+            danger
+            class="!size-6 !p-0"
+            :aria-label="$t('pages.workflow.mimic.branchRow.deleteBranch')"
+            @click.stop="remove(branch.id)"
+          >
+            <template #icon><DeleteOutlined class="text-xs" /></template>
+          </Button>
+        </div>
+      </div>
     </div>
-    <Button v-if="!editor.disabled" dashed block @click="handleAdd">
+    <Button v-if="!editor.disabled" dashed block @click="add">
       {{
         block.decision
           ? $t('pages.workflow.mimic.branchPanel.addRule')
@@ -296,7 +325,7 @@ function handleRemoveBlock() {
       v-if="!editor.disabled && missingDefault"
       type="dashed"
       block
-      @click="handleAddDefault"
+      @click="addDefault"
     >
       {{ $t('pages.workflow.mimic.branchPanel.addOtherCase') }}
     </Button>
@@ -325,7 +354,7 @@ function handleRemoveBlock() {
               })
         }}
       </Tag>
-      <Tag v-if="isDefaultBranch(conditionRow.branch.condition)">
+      <Tag v-if="isDefaultBranch(conditionRow.branch)">
         {{
           conditionRow.host.decision
             ? $t('pages.workflow.mimic.branchPanel.elseRule')
@@ -333,7 +362,7 @@ function handleRemoveBlock() {
         }}
       </Tag>
       <span
-        v-if="isDefaultBranch(conditionRow.branch.condition)"
+        v-if="isDefaultBranch(conditionRow.branch)"
         class="text-muted-foreground text-xs"
       >
         {{
@@ -372,7 +401,7 @@ function handleRemoveBlock() {
     <ConditionEditor
       v-if="
         conditionRow.host.gateway !== 'parallel' &&
-        !isDefaultBranch(conditionRow.branch.condition)
+        !isDefaultBranch(conditionRow.branch)
       "
       :model-value="conditionRow.branch.condition ?? ''"
       :field-descriptors="fieldDescriptors"
@@ -484,7 +513,7 @@ function handleRemoveBlock() {
       v-if="!editor.disabled"
       danger
       block
-      @click="handleRemove(conditionRow.branch.id)"
+      @click="remove(conditionRow.branch.id)"
     >
       {{
         conditionRow.host.decision
