@@ -9,7 +9,7 @@ public static class TelemetryNames
     /// <summary>平台业务 Meter（操作日志 / AI 工具 / AI 对话 / 翻译等）</summary>
     public const string PlatformMeter = "MudAdmin";
 
-    /// <summary>平台预留 ActivitySource（当前无生产者，保留挂载点）</summary>
+    /// <summary>平台 ActivitySource（调度任务执行链路）</summary>
     public const string PlatformActivitySource = "MudAdmin";
 
     /// <summary>持久化域 Meter（聚合事件 / Outbox）</summary>

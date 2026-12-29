@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using MudAdmin.Infrastructure.Abstractions.Scheduling;
 using FreeSql;
 
@@ -20,6 +22,7 @@ using MudAdmin.Platform.Scheduling.Instances;
 using MudAdmin.Platform.Scheduling.Jobs;
 using MudAdmin.Platform.Scheduling.Management;
 using MudAdmin.Platform.Scheduling.Persistence;
+using MudAdmin.SharedKernel.Diagnostics;
 
 using MudAdmin.UnitTests.Testing;
 namespace MudAdmin.UnitTests.Platform.Scheduling;
@@ -148,6 +151,57 @@ public sealed class MudAdminJobTests : IDisposable
 
         Assert.Contains("连接超时", ex.Message);
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task 执行期间应创建Activity并携带任务标签()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == TelemetryNames.PlatformActivitySource,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        Activity? observed = null;
+        var job = Job((_, _) =>
+        {
+            observed = Activity.Current;
+            return Task.FromResult(JobExecutionResult.Success());
+        });
+
+        await job.Execute(Context());
+
+        Assert.NotNull(observed);
+        Assert.NotEqual(default(ActivityTraceId), observed.TraceId);
+        Assert.Equal("test", observed.GetTagItem("job.name"));
+        Assert.Equal("group", observed.GetTagItem("job.group"));
+        Assert.Null(Activity.Current);
+    }
+
+    [Fact]
+    public async Task 执行失败应将Activity标记为Error()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == TelemetryNames.PlatformActivitySource,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        Activity? observed = null;
+        var core = Job((_, _) =>
+        {
+            observed = Activity.Current;
+            return Task.FromResult(JobExecutionResult.Failure("数据库不可用"));
+        });
+
+        await Assert.ThrowsAsync<JobExecutionException>(async () => await core.Execute(Context()));
+
+        Assert.NotNull(observed);
+        Assert.Equal(ActivityStatusCode.Error, observed.Status);
     }
 
     [Fact]

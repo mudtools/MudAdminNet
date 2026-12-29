@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Quartz;
 
 using MudAdmin.Api.Contracts.Scheduling;
+using MudAdmin.SharedKernel.Diagnostics;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -55,12 +57,23 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
     /// <summary>wfContext 序列化选项（camelCase + 保留 null，JobDataMap 持久化往返一致）</summary>
     private static readonly JsonSerializerOptions JsonOptions = JsonDefaults.Storage;
 
+    /// <summary>调度任务链路源：为每次触发创建 Activity，使任务日志经 TraceIdEnricher 携带追踪 ID</summary>
+    private static readonly ActivitySource JobActivitySource = new(TelemetryNames.PlatformActivitySource);
+
     /// <summary>执行入口（IJob）：日志包装 + 重试策略 + 终态落库（成功/失败/取消均记录）</summary>
     public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
     {
         var key = context.JobDetail.Key;
         var executorName = context.MergedJobDataMap.GetString(ExecutorNameKey) ?? key.Name;
         var startedAt = DateTimeOffset.UtcNow;
+
+        using var activity = JobActivitySource.StartActivity("schedule.job.execute", ActivityKind.Internal);
+        if (activity is not null)
+        {
+            activity.SetTag("job.name", key.Name);
+            activity.SetTag("job.group", key.Group);
+            activity.SetTag("job.executor", executorName);
+        }
 
         Log.LogInformation1(Logger, executorName, key, context.FireInstanceId);
 
@@ -114,6 +127,11 @@ public abstract partial class MudAdminJob(ILogger logger, IJobRetryPolicy retryP
         }
         finally
         {
+            if (status == "1")
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, message ?? "任务执行失败");
+            }
+
             // 失败/取消恒留痕（可审计）；成功且任务自判跳过时不写库，避免空转放大 sys_job_log
             if (!skipped)
             {
