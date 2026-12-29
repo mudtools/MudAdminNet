@@ -144,6 +144,14 @@ vi.mock('../grants-panel.vue', () => ({
 vi.mock('../pipeline-panel.vue', () => ({
   default: { name: 'PipelinePanel', setup: () => () => null },
 }));
+// 编译面板自带独立轮询，本用例只关心索引进度驱动的刷新令牌，避免跨功能耦合
+vi.mock('../compile-panel.vue', () => ({
+  default: {
+    name: 'CompilePanel',
+    props: ['knowledgeId', 'refreshToken'],
+    setup: () => () => null,
+  },
+}));
 vi.mock('../../components/knowledge-grants-modal.vue', () => ({
   default: { name: 'KnowledgeGrantsModal', setup: () => () => null },
 }));

@@ -18,6 +18,7 @@ namespace MudAdmin.Modules.AiKnowledge.Tests.Retrieval;
 public sealed class KnowledgeStructureReaderTests
 {
     private readonly IAiKnowledgeCompileStore compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+    private readonly IAiKnowledgeCompileArtifactReader artifactReader = Substitute.For<IAiKnowledgeCompileArtifactReader>();
     private readonly IAiKnowledgeDocumentStore documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
     private readonly IAiKnowledgeStore knowledgeStore = Substitute.For<IAiKnowledgeStore>();
     private readonly IAiKnowledgeAccessGuard accessGuard = Substitute.For<IAiKnowledgeAccessGuard>();
@@ -34,7 +35,7 @@ public sealed class KnowledgeStructureReaderTests
 
         Assert.False(slice.Compiled);
         Assert.Equal("not_compiled", slice.Status);
-        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await artifactReader.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -52,7 +53,7 @@ public sealed class KnowledgeStructureReaderTests
         Assert.False(slice.Compiled);
         Assert.Equal(KnowledgeStructureReader.StatusForbidden, slice.Status);
         Assert.Empty(slice.Nodes);
-        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await artifactReader.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -86,7 +87,7 @@ public sealed class KnowledgeStructureReaderTests
         Assert.Equal(KnowledgeStructureReader.StatusForbidden, slice.Status);
         Assert.Empty(slice.Nodes);
         await knowledgeStore.DidNotReceive().GetAsync(Arg.Any<long>(), Arg.Any<CancellationToken>());
-        await compileStore.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
+        await artifactReader.DidNotReceive().LoadTreeAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -98,7 +99,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
-        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1")
         ]);
@@ -119,7 +120,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
-        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1"),
             Node(2, 1, "section", "第一章", 1, 1, "1.1"),
@@ -143,7 +144,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
-        compileStore.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
+        artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1"),
             Node(2, 1, "section", "第一章", 1, 1, "1.1")
@@ -166,8 +167,8 @@ public sealed class KnowledgeStructureReaderTests
     }
 
     private KnowledgeStructureReader Builder()
-        => new KnowledgeStructureReader(compileStore, documentStore, knowledgeStore, accessGuard,
-            retrievalReadStore, Options.Create(new AiRagOptions()));
+        => new KnowledgeStructureReader(compileStore, artifactReader, documentStore, knowledgeStore,
+            accessGuard, retrievalReadStore, Options.Create(new AiRagOptions()));
 
     private static AiKnowledgeStructureNode Node(long id, long? parentId, string type, string title,
         int level, int orderNo, string path)

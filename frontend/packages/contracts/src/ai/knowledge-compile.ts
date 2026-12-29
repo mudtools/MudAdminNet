@@ -67,3 +67,47 @@ export interface AiKnowledgeCompileEnqueueResult {
   status: AiKnowledgeCompileStatus;
   message: string;
 }
+
+/**
+ * 结构树节点（只读派生物）；主键统一字符串输出，避免超出 JS 安全整数。
+ * parentId 为 null 表示根节点。
+ */
+export interface AiKnowledgeCompileStructureNodeVo {
+  id: string;
+  parentId: null | string;
+  nodeType: string;
+  title: string;
+  level: number;
+  orderNo: number;
+  path: string;
+  pageNo?: null | number;
+  summary?: null | string;
+}
+
+/** 页码索引行 */
+export interface AiKnowledgeCompilePageIndexVo {
+  pageNo: number;
+  title?: null | string;
+  summary?: null | string;
+}
+
+/** Wiki 词条行；refId 为章节级结构节点主键字符串 */
+export interface AiKnowledgeCompileWikiVo {
+  scope: string;
+  refId: string;
+  title: string;
+  summary?: null | string;
+  keywords?: string[];
+}
+
+/** 单篇文档的编译产物聚合视图；未编译返回空集合与当前状态 */
+export interface AiKnowledgeCompileArtifactsVo {
+  documentId: AiKnowledgeCompileId;
+  status: AiKnowledgeCompileStatus;
+  counts?: AiKnowledgeCompileArtifactCounts;
+  structureNodes: AiKnowledgeCompileStructureNodeVo[];
+  pages: AiKnowledgeCompilePageIndexVo[];
+  wiki: AiKnowledgeCompileWikiVo[];
+  /** 任一分区触顶被截断 */
+  truncated: boolean;
+}

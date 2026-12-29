@@ -17,6 +17,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
 {
     private readonly TestSqliteDatabase _database;
     private readonly AiKnowledgeCompileStore _store;
+    private readonly AiKnowledgeCompileArtifactReader _artifactReader;
 
     public AiKnowledgeCompileStoreSqliteTests()
     {
@@ -32,6 +33,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeClaim>();
         _store = new AiKnowledgeCompileStore(_database.Fsql, TimeProvider.System,
             NullLogger<AiKnowledgeCompileStore>.Instance);
+        _artifactReader = new AiKnowledgeCompileArtifactReader(_database.Fsql);
     }
 
     public void Dispose() => _database.Dispose();
@@ -56,7 +58,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
             new AiKnowledgeCompileArtifactCounts(201, 0, 0), nodes, [], [], null,
             new DateTime(2026, 12, 25, 0, 1, 0, DateTimeKind.Utc));
 
-        var tree = await _store.LoadTreeAsync(100, 200);
+        var tree = await _artifactReader.LoadTreeAsync(100, 200);
         Assert.Equal(201, tree.Count);
         var state = await _store.LoadStateAsync(100, 200);
         Assert.Equal(AiKnowledgeCompileStatus.Ready, state!.Status);

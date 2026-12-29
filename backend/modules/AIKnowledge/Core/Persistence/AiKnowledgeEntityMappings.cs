@@ -63,6 +63,8 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.ClaimsEnabled).Name("claims_enabled").IsNullable(true).Position(35);
             // 库级生效切块管线版本；NULL = 未绑定，沿用库级切块字段。
             a.Property(p => p.ActivePipelineVersionId).Name("active_pipeline_version_id").IsNullable(true).Position(36);
+            // 库级编译总开关；NULL = 沿用全局 Ai:Rag:Compile:Enabled，变更必须整库重编。
+            a.Property(p => p.CompileEnabled).Name("compile_enabled").IsNullable(true).Position(37);
             a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(1).Position(5);
             a.Property(p => p.OwnerId).Name("owner_id").IsNullable(false).Position(6);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(7);

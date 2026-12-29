@@ -19,7 +19,8 @@ public sealed record UpdateAiKnowledgeCompileSettingsCommand(
     int Version,
     bool? GraphEnabled,
     bool? OntologyEnabled,
-    bool? ClaimsEnabled = null)
+    bool? ClaimsEnabled = null,
+    bool? CompileEnabled = null)
     : ICommand<AiKnowledgeCompileSettingsVo>;
 
 public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
@@ -37,6 +38,7 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
         var entity = await store.GetAsync(command.KnowledgeId, cancellationToken)
                      ?? throw new ServiceException("知识库不存在");
         entity.MarkExpectedVersion(command.Version);
+        var compileChanged = entity.ChangeCompileEnabled(command.CompileEnabled);
         var graphChanged = entity.ChangeGraphEnabled(command.GraphEnabled);
         var ontologyChanged = entity.ChangeOntologyEnabled(command.OntologyEnabled);
         var claimsChanged = entity.ChangeClaimsEnabled(command.ClaimsEnabled);
@@ -48,9 +50,9 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             throw new ConcurrencyConflictException();
         }
 
-        if (graphChanged || ontologyChanged || claimsChanged)
+        if (compileChanged || graphChanged || ontologyChanged || claimsChanged)
         {
-            // 抽取开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
+            // 任一编译输入开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
             await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
         }
 
@@ -58,6 +60,8 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             entity.GraphEnabled ?? ragOptions.Value.Compile.GraphEnabled,
             entity.OntologyEnabled ?? ragOptions.Value.Compile.OntologyEnabled,
             entity.Version ?? command.Version,
-            entity.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled);
+            entity.ClaimsEnabled ?? ragOptions.Value.Compile.Claims.Enabled,
+            entity.CompileEnabled ?? ragOptions.Value.Compile.Enabled,
+            entity.CompileEnabled is not null);
     }
 }

@@ -71,6 +71,8 @@
     "app/src/views/ai/KnowledgeView.vue": 538,
     "admin/src/views/ai-knowledge/library/index.vue": 575,
     "packages/ai/src/views/ai-knowledge-browser.vue": 921,
-    "packages/ai/src/views/components/tool-action-card.vue": 419
+    "packages/ai/src/views/components/tool-action-card.vue": 419,
+    "admin/src/views/ai-knowledge/workspace/components/chunk-pipeline-modal.vue": 447,
+    "admin/src/views/ai-knowledge/workspace/pipeline-panel.vue": 407
   }
 }

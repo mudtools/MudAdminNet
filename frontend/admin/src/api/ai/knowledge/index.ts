@@ -11,6 +11,7 @@ import type {
   AiKnowledgeChunk,
   AiKnowledgeChunkPipeline,
   AiKnowledgeChunkPipelinePayload,
+  AiKnowledgeCompileArtifactsVo,
   AiKnowledgeCompileEnqueueResult,
   AiKnowledgeCompileHealthVo,
   AiKnowledgeCompileSettingsUpdatePayload,
@@ -239,6 +240,13 @@ export function aiKnowledgeGraphSummary(id: ID) {
   );
 }
 
+/** 编译产物：单篇文档的结构树 / 页索引 / Wiki 词条聚合，供下钻核验，只读 */
+export function aiKnowledgeCompileArtifacts(id: ID, documentId: ID) {
+  return runtime.http.get<AiKnowledgeCompileArtifactsVo>(
+    `${Api.root}/${id}/documents/${documentId}/compile/artifacts`,
+  );
+}
+
 /** 编译健康：库级汇总计数与逐文档编译状态（可按文档过滤），只读 */
 export function aiKnowledgeCompileHealth(id: ID, documentId?: ID) {
   return runtime.http.get<AiKnowledgeCompileHealthVo>(
@@ -250,11 +258,12 @@ export function aiKnowledgeCompileHealth(id: ID, documentId?: ID) {
 /**
  * 重新编译单篇文档：force 为 true 时忽略 digest 复用，立即入队；
  * 端点无请求体，force 走查询参数。返回是否被接受与当前状态。
+ * 默认 force=false：内容未变化时复用本代产物，避免重复调用模型。
  */
 export function aiKnowledgeRecompileDocument(
   id: ID,
   documentId: ID,
-  force = true,
+  force = false,
 ) {
   return runtime.http.postWithMsg<AiKnowledgeCompileEnqueueResult>(
     `${Api.root}/${id}/documents/${documentId}/recompile`,
@@ -263,8 +272,8 @@ export function aiKnowledgeRecompileDocument(
   );
 }
 
-/** 整库重新编译：口径与单篇一致，documentId 为空表示全部就绪文档 */
-export function aiKnowledgeRecompile(id: ID, force = true) {
+/** 整库重新编译：口径与单篇一致，documentId 为空表示全部就绪文档；默认跳过内容未变的文档 */
+export function aiKnowledgeRecompile(id: ID, force = false) {
   return runtime.http.postWithMsg<AiKnowledgeCompileEnqueueResult>(
     `${Api.root}/${id}/recompile`,
     {},

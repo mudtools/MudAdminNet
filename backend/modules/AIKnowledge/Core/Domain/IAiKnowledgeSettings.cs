@@ -61,4 +61,7 @@ public interface IAiKnowledgeSettings
     bool? OntologyEnabled { get; set; }
 
     bool? ClaimsEnabled { get; set; }
+
+    /// <summary>库级编译总开关；<c>null</c>=清除覆盖、运行时沿用全局；变更后由设置端点主动触发整库重编。</summary>
+    bool? CompileEnabled { get; set; }
 }

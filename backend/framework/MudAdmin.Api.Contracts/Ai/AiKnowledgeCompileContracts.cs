@@ -90,7 +90,9 @@ public sealed record AiKnowledgeCompileSettingsVo(
     bool GraphEnabled,
     bool OntologyEnabled,
     int Version,
-    bool ClaimsEnabled = false);
+    bool ClaimsEnabled = false,
+    bool CompileEnabled = false,
+    bool CompileOverridden = false);
 
 /// <summary>
 /// 图谱摘要：产物规模与抽取降级概况；<see cref="ExtractionSkippedCount"/> 为图谱或本体
@@ -113,6 +115,47 @@ public sealed record AiKnowledgeCompileEnqueueResult(
     bool Accepted,
     string Status,
     string Message);
+
+/// <summary>
+/// 编译产物结构树节点（只读派生物）；主键统一字符串输出，避免超出 JS 安全整数。
+/// </summary>
+public sealed record AiKnowledgeCompileStructureNodeVo(
+    string Id,
+    string? ParentId,
+    string NodeType,
+    string Title,
+    int Level,
+    int OrderNo,
+    string Path,
+    int? PageNo,
+    string? Summary);
+
+/// <summary>编译产物页码索引行。</summary>
+public sealed record AiKnowledgeCompilePageIndexVo(
+    int PageNo,
+    string Title,
+    string? Summary);
+
+/// <summary>编译产物 Wiki 词条行；<paramref name="RefId"/> 为章节级结构节点主键字符串。</summary>
+public sealed record AiKnowledgeCompileWikiVo(
+    string Scope,
+    string RefId,
+    string Title,
+    string? Summary,
+    IReadOnlyList<string> Keywords);
+
+/// <summary>
+/// 单篇文档的编译产物聚合视图；未编译返回空集合与当前状态。
+/// <see cref="Truncated"/> 表示任一分区触及展示上限被截断。
+/// </summary>
+public sealed record AiKnowledgeCompileArtifactsVo(
+    long DocumentId,
+    string Status,
+    AiKnowledgeCompileArtifactCounts? Counts,
+    IReadOnlyList<AiKnowledgeCompileStructureNodeVo> StructureNodes,
+    IReadOnlyList<AiKnowledgeCompilePageIndexVo> Pages,
+    IReadOnlyList<AiKnowledgeCompileWikiVo> Wiki,
+    bool Truncated);
 
 /// <summary>
 /// 知识编译端口：索引完成钩子与管理端重编入口共用；实现位于知识模块，

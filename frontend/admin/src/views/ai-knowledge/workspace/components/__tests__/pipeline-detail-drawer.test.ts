@@ -25,7 +25,10 @@ vi.mock('@/components', () => ({
       {
         name: 'BasicDrawer',
         props: ['title', 'width'],
-        setup: (_: unknown, { slots }: any) => () => slots.default?.(),
+        setup:
+          (_: unknown, { slots }: any) =>
+          () =>
+            slots.default?.(),
       },
       drawerApi,
     ];
@@ -47,7 +50,8 @@ function pipeline(
     pipelineVersion: 1,
     pipelineHash: 'a8d71710b005',
     enabled: true,
-    templateSnapshotJson: '{"chunkingPreset":"enriched","chunkTargetChars":800}',
+    templateSnapshotJson:
+      '{"chunkingPreset":"enriched","chunkTargetChars":800}',
     dslJson: null,
     createTime: '2026-01-02 03:04:05',
     updateTime: null,
@@ -88,7 +92,8 @@ describe('pipeline-detail-drawer', () => {
       pipeline: pipeline({
         kind: 'dsl',
         templateSnapshotJson: null,
-        dslJson: '{"version":1,"operators":[{"type":"split","mode":"paragraph"}]}',
+        dslJson:
+          '{"version":1,"operators":[{"type":"split","mode":"paragraph"}]}',
       }),
     });
 

@@ -91,15 +91,19 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
       pipeline.value = null;
       return null;
     }
-    pipeline.value = (drawerApi.getData() as { pipeline: AiKnowledgeChunkPipeline })
-      .pipeline;
+    pipeline.value = (
+      drawerApi.getData() as { pipeline: AiKnowledgeChunkPipeline }
+    ).pipeline;
     return null;
   },
 });
 </script>
 
 <template>
-  <BasicDrawer :title="$t('pages.ai.knowledge.pipelineDetailTitle')" :width="640">
+  <BasicDrawer
+    :title="$t('pages.ai.knowledge.pipelineDetailTitle')"
+    :width="640"
+  >
     <div v-if="pipeline" class="flex flex-col gap-4">
       <Descriptions :column="1" bordered size="small" :items="detailItems" />
       <div class="min-w-0">
@@ -107,8 +111,7 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
         <pre
           v-if="configJson"
           class="m-0 max-h-[420px] overflow-auto rounded border border-slate-200 bg-slate-50 p-3 font-mono text-xs break-all whitespace-pre-wrap"
-          >{{ configJson }}</pre
-        >
+          >{{ configJson }}</pre>
         <Empty
           v-else
           :description="$t('pages.ai.knowledge.pipelineDetailConfigMissing')"

@@ -42,6 +42,7 @@ const canEdit = computed(() => hasAccessByCodes(['ai:knowledge:edit']));
 
 const settings = ref<AiKnowledgeCompileSettingsVo | null>(null);
 const summary = ref<AiKnowledgeGraphSummaryVo | null>(null);
+const draftCompile = ref(false);
 const draftGraph = ref(false);
 const draftOntology = ref(false);
 const draftClaims = ref(false);
@@ -52,7 +53,8 @@ const saving = ref(false);
 const dirty = computed(
   () =>
     !!settings.value &&
-    (draftGraph.value !== settings.value.graphEnabled ||
+    (draftCompile.value !== (settings.value.compileEnabled ?? false) ||
+      draftGraph.value !== settings.value.graphEnabled ||
       draftOntology.value !== settings.value.ontologyEnabled ||
       draftClaims.value !== (settings.value.claimsEnabled ?? false)),
 );
@@ -73,6 +75,7 @@ async function load(silent = false) {
       aiKnowledgeGraphSummary(props.knowledgeId),
     ]);
     settings.value = currentSettings;
+    draftCompile.value = currentSettings.compileEnabled ?? false;
     draftGraph.value = currentSettings.graphEnabled;
     draftOntology.value = currentSettings.ontologyEnabled;
     draftClaims.value = currentSettings.claimsEnabled ?? false;
@@ -99,11 +102,13 @@ async function save() {
   try {
     const next = await aiKnowledgeUpdateCompileSettings(props.knowledgeId, {
       version: current.version,
+      compileEnabled: draftCompile.value,
       graphEnabled: draftGraph.value,
       ontologyEnabled: draftOntology.value,
       claimsEnabled: draftClaims.value,
     });
     settings.value = next;
+    draftCompile.value = next.compileEnabled ?? false;
     draftGraph.value = next.graphEnabled;
     draftOntology.value = next.ontologyEnabled;
     draftClaims.value = next.claimsEnabled ?? false;
@@ -135,10 +140,25 @@ async function save() {
           </div>
         </div>
         <div class="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
+          <label class="flex items-center gap-2 text-xs font-medium">
+            <Switch
+              v-model:checked="draftCompile"
+              :disabled="!canEdit || saving"
+              size="small"
+            />
+            {{ $t('pages.ai.knowledge.compileSwitchMaster') }}
+            <Tag
+              v-if="settings?.compileOverridden"
+              color="processing"
+              size="small"
+            >
+              {{ $t('pages.ai.knowledge.compileOverriddenTag') }}
+            </Tag>
+          </label>
           <label class="flex items-center gap-2 text-xs">
             <Switch
               v-model:checked="draftGraph"
-              :disabled="!canEdit || saving"
+              :disabled="!canEdit || saving || !draftCompile"
               size="small"
             />
             {{ $t('pages.ai.knowledge.compileSwitchGraph') }}
@@ -146,7 +166,7 @@ async function save() {
           <label class="flex items-center gap-2 text-xs">
             <Switch
               v-model:checked="draftOntology"
-              :disabled="!canEdit || saving"
+              :disabled="!canEdit || saving || !draftCompile"
               size="small"
             />
             {{ $t('pages.ai.knowledge.compileSwitchOntology') }}
@@ -154,7 +174,7 @@ async function save() {
           <label class="flex items-center gap-2 text-xs">
             <Switch
               v-model:checked="draftClaims"
-              :disabled="!canEdit || saving"
+              :disabled="!canEdit || saving || !draftCompile"
               size="small"
             />
             {{ $t('pages.ai.knowledge.compileSwitchClaims') }}
@@ -169,6 +189,10 @@ async function save() {
             {{ $t('pages.ai.knowledge.compileSettingsSave') }}
           </Button>
         </div>
+      </div>
+
+      <div v-if="!draftCompile" class="text-xs text-amber-600">
+        {{ $t('pages.ai.knowledge.compileMasterDisabledHint') }}
       </div>
 
       <!-- 摘要区：产物规模 + 就绪概况 + 抽取降级 -->

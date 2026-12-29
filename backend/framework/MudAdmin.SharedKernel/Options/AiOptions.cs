@@ -876,8 +876,8 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 /// <summary>知识编译底座护栏（Ai:Rag:Compile）。</summary>
 public sealed class AiRagCompileOptions
 {
-    /// <summary>编译总开关（Tree/PageIndex/Wiki）；关闭后不写产物、状态置 Skipped。</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>编译总开关（Tree/PageIndex/Wiki）；关闭后不写产物、状态置 Skipped。默认关闭，按库显式开启。</summary>
+    public bool Enabled { get; set; }
 
     /// <summary>Wiki 摘要总开关；关闭后只产出结构树与页索引，不调用模型。</summary>
     public bool WikiSummaryEnabled { get; set; } = true;
