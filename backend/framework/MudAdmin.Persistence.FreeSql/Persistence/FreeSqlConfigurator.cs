@@ -216,7 +216,9 @@ public static class AuditAop
                     {
                         e.Value = now;
                     }
-                    if (e.Property.Name == nameof(AuditableEntity.UpdateBy))
+                    // 仅补空：仓储显式赋值（如设计器保存链路写入操作人）不被环境值覆盖
+                    if (e.Property.Name == nameof(AuditableEntity.UpdateBy)
+                        && e.Value is null or 0L or 0)
                     {
                         e.Value = userId;
                     }

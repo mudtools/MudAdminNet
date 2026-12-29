@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Ports;
@@ -11,7 +12,7 @@ namespace MudAdmin.Modules.Workflow.Persistence;
 /// 因此所有读写显式过滤 del_flag（等价 warm-flow 的 @TableLogic 语义）。
 /// </summary>
 public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timeProvider,
-    ITransactionState transactionState) : IFlowDefinitionRepository
+    ITransactionState transactionState, ICurrentUser currentUser) : IFlowDefinitionRepository
 {
     public async Task<FlowDefinition?> GetAsync(long id, CancellationToken ct = default)
         => await Alive<FlowDefinition>().Where(a => a.Id == id).FirstAsync(ct);
@@ -160,6 +161,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Set(a => a.ListenerPath, definition.ListenerPath)
             .Set(a => a.Ext, definition.Ext)
             .Set(a => a.UpdateTime, updateTime)
+            .Set(a => a.UpdateBy, currentUser.UserId)
             .Where(a => a.Id == definition.Id
                         && a.DesignRevision == expectedRevision
                         && (a.DelFlag == null || a.DelFlag != "1"))
@@ -189,6 +191,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             .Set(a => a.IsPublish, publishStatus)
             .SetRaw("design_revision = design_revision + 1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Set(a => a.UpdateBy, currentUser.UserId)
             .Where(a => idArray.Contains(a.Id) && a.IsPublish != publishStatus)
             .ExecuteAffrowsAsync(ct);
     }
@@ -225,6 +228,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
             affected += await fsql.Update<FlowNode>()
                 .Set(a => a.FormBinding, node.FormBinding)
                 .Set(a => a.UpdateTime, now)
+                .Set(a => a.UpdateBy, currentUser.UserId)
                 .Where(a => a.Id == node.Id && (a.DelFlag == null || a.DelFlag != "1"))
                 .ExecuteAffrowsAsync(ct);
         }
@@ -235,6 +239,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
         => await fsql.Update<FlowNode>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Set(a => a.UpdateBy, currentUser.UserId)
             .Where(a => a.DefinitionId == definitionId)
             .ExecuteAffrowsAsync(ct);
 
@@ -242,6 +247,7 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
         => await fsql.Update<FlowSkip>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Set(a => a.UpdateBy, currentUser.UserId)
             .Where(a => a.DefinitionId == definitionId)
             .ExecuteAffrowsAsync(ct);
 
@@ -256,9 +262,279 @@ public sealed class FlowDefinitionRepository(IFreeSql fsql, TimeProvider timePro
         return await fsql.Update<FlowDefinition>()
             .Set(a => a.DelFlag, "1")
             .Set(a => a.UpdateTime, timeProvider.GetUtcNow().UtcDateTime)
+            .Set(a => a.UpdateBy, currentUser.UserId)
             .Where(a => idArray.Contains(a.Id))
             .ExecuteAffrowsAsync(ct);
     }
+
+    /// <summary>
+    /// 设计器保存的差异同步：按节点编码、跳转边键把提交结构与库内行配对，复用未变行主键，
+    /// 仅更新变化行、插入新增、软删移除；被移除后再次提交的编码/边键优先复活旧行，
+    /// 避免"全删重插"造成的主键漂移与 del_flag=1 累积。
+    /// </summary>
+    public async Task SyncGraphAsync(long definitionId, IReadOnlyList<FlowNode> nodes,
+        IReadOnlyList<FlowSkip> skips, CancellationToken ct = default)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var updateBy = currentUser.UserId;
+
+        var nodeRows = await fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == definitionId)
+            .ToListAsync(ct);
+        await SyncNodesAsync(nodes, nodeRows, now, updateBy, ct);
+
+        var skipRows = await fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == definitionId)
+            .ToListAsync(ct);
+        await SyncSkipsAsync(skips, skipRows, now, updateBy, ct);
+    }
+
+    private async Task SyncNodesAsync(IReadOnlyList<FlowNode> incoming, List<FlowNode> rows,
+        DateTime now, long? updateBy, CancellationToken ct)
+    {
+        var aliveByCode = rows.Where(IsAliveRow)
+            .GroupBy(row => row.NodeCode, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => new Queue<FlowNode>(group.OrderBy(row => row.Id)),
+                StringComparer.Ordinal);
+        var deletedByCode = rows.Where(row => !IsAliveRow(row))
+            .GroupBy(row => row.NodeCode, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => new Queue<FlowNode>(group.OrderBy(row => row.Id)),
+                StringComparer.Ordinal);
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var updates = new List<(long Id, FlowNode Node, bool Revive)>();
+        var inserted = new List<FlowNode>();
+
+        foreach (var node in incoming)
+        {
+            if (!seen.Add(node.NodeCode))
+            {
+                throw new DomainException($"节点编码重复，无法同步：{node.NodeCode}");
+            }
+
+            var match = TakeNodeMatch(aliveByCode, deletedByCode, node.NodeCode, out var revive);
+            if (match is null)
+            {
+                inserted.Add(node);
+            }
+            else if (revive || !NodeEquals(match, node))
+            {
+                updates.Add((match.Id, node, revive));
+            }
+        }
+
+        // 未被提交结构匹配到的存活行即本次移除的节点
+        var removedIds = new List<long>();
+        foreach (var queue in aliveByCode.Values)
+        {
+            while (queue.Count > 0)
+            {
+                removedIds.Add(queue.Dequeue().Id);
+            }
+        }
+
+        await ApplyNodeSoftDeleteAsync(removedIds, now, updateBy, ct);
+
+        foreach (var (id, node, revive) in updates)
+        {
+            var update = fsql.Update<FlowNode>()
+                .Set(a => a.NodeType, node.NodeType)
+                .Set(a => a.NodeName, node.NodeName)
+                .Set(a => a.PermissionFlag, node.PermissionFlag)
+                .Set(a => a.NodeRatio, node.NodeRatio)
+                .Set(a => a.Coordinate, node.Coordinate)
+                .Set(a => a.AnyNodeSkip, node.AnyNodeSkip)
+                .Set(a => a.ListenerType, node.ListenerType)
+                .Set(a => a.ListenerPath, node.ListenerPath)
+                .Set(a => a.FormBinding, node.FormBinding)
+                .Set(a => a.Ext, node.Ext)
+                .Set(a => a.EventType, node.EventType)
+                .Set(a => a.EventName, node.EventName)
+                .Set(a => a.AttachedToNodeCode, node.AttachedToNodeCode)
+                .Set(a => a.Interrupting, node.Interrupting)
+                .Set(a => a.UpdateTime, now)
+                .Set(a => a.UpdateBy, updateBy)
+                .Where(a => a.Id == id);
+            if (revive)
+            {
+                update = update.Set(a => a.DelFlag, "0");
+            }
+
+            await update.ExecuteAffrowsAsync(ct);
+        }
+
+        if (inserted.Count > 0)
+        {
+            await fsql.Insert(inserted).ExecuteAffrowsAsync(ct);
+        }
+    }
+
+    private async Task SyncSkipsAsync(IReadOnlyList<FlowSkip> incoming, List<FlowSkip> rows,
+        DateTime now, long? updateBy, CancellationToken ct)
+    {
+        var aliveByEdge = rows.Where(IsAliveRow)
+            .GroupBy(row => EdgeKey(row.NowNodeCode, row.NextNodeCode))
+            .ToDictionary(group => group.Key, group => new Queue<FlowSkip>(group.OrderBy(row => row.Id)));
+        var deletedByEdge = rows.Where(row => !IsAliveRow(row))
+            .GroupBy(row => EdgeKey(row.NowNodeCode, row.NextNodeCode))
+            .ToDictionary(group => group.Key, group => new Queue<FlowSkip>(group.OrderBy(row => row.Id)));
+
+        var updates = new List<(long Id, FlowSkip Skip, bool Revive)>();
+        var inserted = new List<FlowSkip>();
+
+        foreach (var group in incoming.GroupBy(skip => EdgeKey(skip.NowNodeCode, skip.NextNodeCode)))
+        {
+            var hasAlive = aliveByEdge.TryGetValue(group.Key, out var alive);
+            var hasDeleted = deletedByEdge.TryGetValue(group.Key, out var deleted);
+            foreach (var skip in group)
+            {
+                FlowSkip? match = null;
+                var revive = false;
+                if (hasAlive && alive!.Count > 0)
+                {
+                    match = alive.Dequeue();
+                }
+                else if (hasDeleted && deleted!.Count > 0)
+                {
+                    match = deleted.Dequeue();
+                    revive = true;
+                }
+
+                if (match is null)
+                {
+                    inserted.Add(skip);
+                }
+                else if (revive || !SkipEquals(match, skip))
+                {
+                    updates.Add((match.Id, skip, revive));
+                }
+            }
+        }
+
+        var removedIds = new List<long>();
+        foreach (var queue in aliveByEdge.Values)
+        {
+            while (queue.Count > 0)
+            {
+                removedIds.Add(queue.Dequeue().Id);
+            }
+        }
+
+        await ApplySkipSoftDeleteAsync(removedIds, now, updateBy, ct);
+
+        foreach (var (id, skip, revive) in updates)
+        {
+            var update = fsql.Update<FlowSkip>()
+                .Set(a => a.NowNodeType, skip.NowNodeType)
+                .Set(a => a.NextNodeType, skip.NextNodeType)
+                .Set(a => a.SkipName, skip.SkipName)
+                .Set(a => a.SkipType, skip.SkipType)
+                .Set(a => a.SkipCondition, skip.SkipCondition)
+                .Set(a => a.Coordinate, skip.Coordinate)
+                .Set(a => a.UpdateTime, now)
+                .Set(a => a.UpdateBy, updateBy)
+                .Where(a => a.Id == id);
+            if (revive)
+            {
+                update = update.Set(a => a.DelFlag, "0");
+            }
+
+            await update.ExecuteAffrowsAsync(ct);
+        }
+
+        if (inserted.Count > 0)
+        {
+            await fsql.Insert(inserted).ExecuteAffrowsAsync(ct);
+        }
+    }
+
+    private static FlowNode? TakeNodeMatch(
+        Dictionary<string, Queue<FlowNode>> aliveByCode,
+        Dictionary<string, Queue<FlowNode>> deletedByCode,
+        string nodeCode,
+        out bool revive)
+    {
+        if (aliveByCode.TryGetValue(nodeCode, out var alive) && alive.Count > 0)
+        {
+            revive = false;
+            return alive.Dequeue();
+        }
+
+        if (deletedByCode.TryGetValue(nodeCode, out var deleted) && deleted.Count > 0)
+        {
+            revive = true;
+            return deleted.Dequeue();
+        }
+
+        revive = false;
+        return null;
+    }
+
+    private async Task ApplyNodeSoftDeleteAsync(List<long> ids, DateTime now, long? updateBy,
+        CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await fsql.Update<FlowNode>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Set(a => a.UpdateBy, updateBy)
+            .Where(a => ids.Contains(a.Id))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    private async Task ApplySkipSoftDeleteAsync(List<long> ids, DateTime now, long? updateBy,
+        CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        await fsql.Update<FlowSkip>()
+            .Set(a => a.DelFlag, "1")
+            .Set(a => a.UpdateTime, now)
+            .Set(a => a.UpdateBy, updateBy)
+            .Where(a => ids.Contains(a.Id))
+            .ExecuteAffrowsAsync(ct);
+    }
+
+    private static (string Now, string Next) EdgeKey(string nowNodeCode, string nextNodeCode)
+        => (nowNodeCode, nextNodeCode);
+
+    private static bool IsAliveRow(LogicalDeleteEntity row)
+        => row.DelFlag == null || row.DelFlag != "1";
+
+    private static bool NodeEquals(FlowNode row, FlowNode node)
+        => row.NodeType == node.NodeType
+           && string.Equals(row.NodeName, node.NodeName, StringComparison.Ordinal)
+           && string.Equals(row.PermissionFlag, node.PermissionFlag, StringComparison.Ordinal)
+           && string.Equals(row.NodeRatio, node.NodeRatio, StringComparison.Ordinal)
+           && string.Equals(row.Coordinate, node.Coordinate, StringComparison.Ordinal)
+           && string.Equals(row.AnyNodeSkip, node.AnyNodeSkip, StringComparison.Ordinal)
+           && string.Equals(row.ListenerType, node.ListenerType, StringComparison.Ordinal)
+           && string.Equals(row.ListenerPath, node.ListenerPath, StringComparison.Ordinal)
+           && string.Equals(row.FormBinding, node.FormBinding, StringComparison.Ordinal)
+           && string.Equals(row.Ext, node.Ext, StringComparison.Ordinal)
+           && string.Equals(row.EventType, node.EventType, StringComparison.Ordinal)
+           && string.Equals(row.EventName, node.EventName, StringComparison.Ordinal)
+           && string.Equals(row.AttachedToNodeCode, node.AttachedToNodeCode, StringComparison.Ordinal)
+           && string.Equals(row.Interrupting, node.Interrupting, StringComparison.Ordinal);
+
+    private static bool SkipEquals(FlowSkip row, FlowSkip skip)
+        => row.NowNodeType == skip.NowNodeType
+           && row.NextNodeType == skip.NextNodeType
+           && string.Equals(row.SkipName, skip.SkipName, StringComparison.Ordinal)
+           && string.Equals(row.SkipType, skip.SkipType, StringComparison.Ordinal)
+           && string.Equals(row.SkipCondition, skip.SkipCondition, StringComparison.Ordinal)
+           && string.Equals(row.Coordinate, skip.Coordinate, StringComparison.Ordinal);
 
     /// <summary>定义写入与版本族切换必须在同一事务内，避免校验和写入之间被并发插入</summary>
     private void EnsureTransaction()

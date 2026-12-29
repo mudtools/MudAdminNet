@@ -266,7 +266,8 @@ public class TestLeaveTests
         var timeProvider = TimeProvider.System;
         var displayOptions = Options.Create(new DisplayOptions());
         var runtime = new FlowEngineRepository(fsql, timeProvider);
-        var definitions = new FlowDefinitionRepository(fsql, timeProvider, Substitute.For<ITransactionState>());
+        var definitions = new FlowDefinitionRepository(fsql, timeProvider,
+            Substitute.For<ITransactionState>(), user);
         var taskWriter = new WorkflowTaskWriter(runtime, timeProvider, user);
         var notifier = new WorkflowNotifier(runtime, [], null!, user, timeProvider);
         var planner = new WorkflowNextTaskPlanner(runtime, taskWriter, null!, null!, null!, null!, user,

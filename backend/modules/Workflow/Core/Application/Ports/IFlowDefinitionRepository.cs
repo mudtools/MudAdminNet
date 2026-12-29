@@ -64,6 +64,13 @@ public interface IFlowDefinitionRepository
     /// <summary>批量新增跳转</summary>
     Task AddSkipsAsync(IReadOnlyList<FlowSkip> skips, CancellationToken ct = default);
 
+    /// <summary>
+    /// 设计器保存的差异同步：复用未变行主键，仅更新变化行、插入新增、软删移除。
+    /// 与"全删重插"相比保持 flow_node/flow_skip 主键稳定且不累积 del_flag=1 行。
+    /// </summary>
+    Task SyncGraphAsync(long definitionId, IReadOnlyList<FlowNode> nodes,
+        IReadOnlyList<FlowSkip> skips, CancellationToken ct = default);
+
     /// <summary>批量改写节点表单绑定（定义级默认绑定落在开始节点）</summary>
     Task<int> UpdateNodeFormBindingAsync(IReadOnlyList<FlowNode> nodes, CancellationToken ct = default);
 

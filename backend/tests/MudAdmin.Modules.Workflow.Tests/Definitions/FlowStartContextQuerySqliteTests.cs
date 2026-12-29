@@ -1,4 +1,5 @@
 ﻿using FreeSql;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.Workflow.Application.Runtime;
 using MudAdmin.Modules.Workflow.Application;
@@ -35,7 +36,8 @@ _fsql = new FreeSqlBuilder()
 .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
 .Build();
 new WorkflowEntityMappings().Apply(_fsql);
-_repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
+_repository = new FlowDefinitionRepository(_fsql, TimeProvider.System,
+    Substitute.For<ITransactionState>(), Substitute.For<ICurrentUser>());
 return Task.CompletedTask;
 }
 

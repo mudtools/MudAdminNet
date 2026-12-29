@@ -231,7 +231,8 @@ public sealed class WorkflowReleaseValidationTests
     {
         var save = CreateFixture();
         IReadOnlyList<FlowNode>? savedNodes = null;
-        save.Repository.AddNodesAsync(Arg.Any<IReadOnlyList<FlowNode>>(), Arg.Any<CancellationToken>())
+        save.Repository.SyncGraphAsync(DefinitionId, Arg.Any<IReadOnlyList<FlowNode>>(),
+            Arg.Any<IReadOnlyList<FlowSkip>>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
                 savedNodes = callInfo.Arg<IReadOnlyList<FlowNode>>();
@@ -359,6 +360,7 @@ public sealed class WorkflowReleaseValidationTests
 
     private static DefJson ToJson(IReadOnlyList<FlowNode> nodes, IReadOnlyList<FlowSkip> skips) => new()
     {
+        Id = DefinitionId,
         FlowCode = "release-validation",
         FlowName = "发布校验",
         NodeList = nodes.Select(node => new NodeJson
@@ -428,6 +430,9 @@ public sealed class WorkflowReleaseValidationTests
             .Returns(Task.FromResult<FlowDefinition?>(definition));
         repository.GetForUpdateAsync(DefinitionId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<FlowDefinition?>(definition));
+        // 保存路径按乐观锁更新定义头；未显式配置时 NSubstitute 返回 false 会误触发并发冲突
+        repository.UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
+            .Returns(true);
         forms.GetAsync(FormId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<FlowForm?>(form));
         forms.GetForUpdateAsync(FormId, Arg.Any<CancellationToken>()).Returns(Task.FromResult<FlowForm?>(form));
         forms.GetVersionAsync(7101, Arg.Any<CancellationToken>())

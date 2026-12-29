@@ -1,4 +1,5 @@
 using FreeSql;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using NSubstitute;
 
@@ -24,6 +25,8 @@ fsql =>
 {
 new WorkflowEntityMappings().Apply(fsql);
 fsql.CodeFirst.SyncStructure<FlowDefinition>();
+fsql.CodeFirst.SyncStructure<FlowNode>();
+fsql.CodeFirst.SyncStructure<FlowSkip>();
 }));
 
 public Task InitializeAsync()
@@ -33,7 +36,10 @@ _fsql = new FreeSqlBuilder()
 .UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
 .Build();
 new WorkflowEntityMappings().Apply(_fsql);
-_repository = new FlowDefinitionRepository(_fsql, TimeProvider.System, Substitute.For<ITransactionState>());
+var user = (ICurrentUser)CurrentUser();
+Assert.Equal(1L, user.UserId);
+_repository = new FlowDefinitionRepository(_fsql, TimeProvider.System,
+    Substitute.For<ITransactionState>(), user);
 return Task.CompletedTask;
 }
 
@@ -93,13 +99,76 @@ return Task.CompletedTask;
         using var uowManager = new UnitOfWorkManager(_fsql);
         using var uow = uowManager.Begin(Propagation.Required);
         uow.GetOrBeginTransaction();
-        var transactional = new FlowDefinitionRepository(uowManager.Orm, TimeProvider.System, ActiveTransactionState());
+        var transactional = new FlowDefinitionRepository(uowManager.Orm, TimeProvider.System,
+            ActiveTransactionState(), CurrentUser());
         var locked = await transactional.GetForUpdateAsync(definition.Id);
         await transactional.LockFlowCodeAsync(definition.FlowCode);
 
         Assert.NotNull(locked);
         Assert.Equal(definition.Id, locked.Id);
         uow.Commit();
+    }
+
+    [Fact]
+    public async Task 差异同步_未变行保留主键且仅变化行写审计()
+    {
+        var definition = await InsertAsync(4, "sync");
+
+        var start = new FlowNode
+        {
+            Id = 9001, DefinitionId = definition.Id, NodeType = WorkflowNodeType.Start,
+            NodeCode = "start", NodeName = "开始"
+        };
+        var end = new FlowNode
+        {
+            Id = 9002, DefinitionId = definition.Id, NodeType = WorkflowNodeType.End,
+            NodeCode = "end", NodeName = "结束"
+        };
+        await _repository.AddNodesAsync([start, end]);
+        var skip = new FlowSkip
+        {
+            Id = 9101, DefinitionId = definition.Id, NowNodeCode = "start",
+            NextNodeCode = "end", SkipType = WorkflowSkipType.Pass
+        };
+        await _repository.AddSkipsAsync([skip]);
+
+        end.NodeName = "结束（改）";
+        var next = new FlowNode
+        {
+            Id = 9003, DefinitionId = definition.Id, NodeType = WorkflowNodeType.Between,
+            NodeCode = "next", NodeName = "审批"
+        };
+        await _repository.SyncGraphAsync(definition.Id, [start, next, end], [skip]);
+
+        var nodes = await _fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == definition.Id)
+            .ToListAsync();
+        Assert.Equal(3, nodes.Count);
+        Assert.DoesNotContain(nodes, row => row.DelFlag == "1");
+
+        var startRow = nodes.Single(row => row.NodeCode == "start");
+        Assert.Equal(9001L, startRow.Id);
+        Assert.Null(startRow.UpdateBy);
+
+        var endRow = nodes.Single(row => row.NodeCode == "end");
+        Assert.Equal(9002L, endRow.Id);
+        Assert.Equal("结束（改）", endRow.NodeName);
+        Assert.Equal(1L, endRow.UpdateBy);
+        Assert.NotNull(endRow.UpdateTime);
+
+        var skips = await _fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == definition.Id)
+            .ToListAsync();
+        var skipRow = Assert.Single(skips);
+        Assert.Equal(9101L, skipRow.Id);
+        Assert.Null(skipRow.UpdateBy);
+
+        // 再次以同一结构同步：不产生新行、不产生软删累积
+        await _repository.SyncGraphAsync(definition.Id, [start, next, end], [skip]);
+        Assert.Equal(3, await _fsql.Select<FlowNode>()
+            .Where(a => a.DefinitionId == definition.Id).CountAsync());
+        Assert.Equal(1, await _fsql.Select<FlowSkip>()
+            .Where(a => a.DefinitionId == definition.Id).CountAsync());
     }
 
     private async Task<FlowDefinition> InsertAsync(long id, string flowCode)
@@ -122,5 +191,14 @@ return Task.CompletedTask;
         var state = Substitute.For<ITransactionState>();
         state.IsActive.Returns(true);
         return state;
+    }
+
+    private static FakeCurrentUser CurrentUser()
+        => new FakeCurrentUser { LoginUser = new LoginUser { UserId = 1 } };
+
+    // NSubstitute 未路由默认接口属性（UserId 返回 null），仓储测试改用显式假实现
+    private sealed class FakeCurrentUser : ICurrentUser
+    {
+        public LoginUser? LoginUser { get; set; }
     }
 }

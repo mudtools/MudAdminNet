@@ -78,20 +78,6 @@ public sealed class SaveDesignerDefinitionCommandHandler(
         await subProcessGraph.ValidateAsync(definition, nodes, cancellationToken);
         await semanticValidator.EnsureValidAsync(nodes, skips, cancellationToken);
 
-        if (isNew)
-        {
-            await repository.AddAsync(definition, cancellationToken);
-        }
-        else
-        {
-            if (!await repository.UpdateAsync(definition, cancellationToken))
-            {
-                throw new ConcurrencyConflictException("流程定义已被其他操作修改，请刷新后重试");
-            }
-            await repository.DeleteNodesAsync(definition.Id, cancellationToken);
-            await repository.DeleteSkipsAsync(definition.Id, cancellationToken);
-        }
-
         foreach (var node in nodes)
         {
             node.DefinitionId = definition.Id;
@@ -104,8 +90,22 @@ public sealed class SaveDesignerDefinitionCommandHandler(
         {
             skip.DefinitionId = definition.Id;
         }
-        await repository.AddNodesAsync(nodes, cancellationToken);
-        await repository.AddSkipsAsync(skips, cancellationToken);
+
+        if (isNew)
+        {
+            await repository.AddAsync(definition, cancellationToken);
+            await repository.AddNodesAsync(nodes, cancellationToken);
+            await repository.AddSkipsAsync(skips, cancellationToken);
+        }
+        else
+        {
+            if (!await repository.UpdateAsync(definition, cancellationToken))
+            {
+                throw new ConcurrencyConflictException("流程定义已被其他操作修改，请刷新后重试");
+            }
+            // 增量同步替代"全删重插"：未变节点/跳转保留原主键，只有真正移除的行才软删
+            await repository.SyncGraphAsync(definition.Id, nodes, skips, cancellationToken);
+        }
 
         return new DesignerSaveVo
         {

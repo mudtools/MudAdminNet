@@ -247,7 +247,8 @@ public sealed class FlowDefinitionCommandRevisionTests
         repository.UpdateAsync(Arg.Any<FlowDefinition>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(true));
         IReadOnlyList<FlowNode>? savedNodes = null;
-        repository.AddNodesAsync(Arg.Any<IReadOnlyList<FlowNode>>(), Arg.Any<CancellationToken>())
+        repository.SyncGraphAsync(DefinitionId, Arg.Any<IReadOnlyList<FlowNode>>(),
+            Arg.Any<IReadOnlyList<FlowSkip>>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 savedNodes = call.Arg<IReadOnlyList<FlowNode>>();
