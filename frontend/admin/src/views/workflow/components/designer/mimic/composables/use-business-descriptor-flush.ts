@@ -20,10 +20,7 @@ export function useBusinessDescriptorFlush(
 
   function flush(): string[] {
     const businessEditor = descriptorEditor.value;
-    if (
-      document.value.formBinding?.kind !== 'BUSINESS' ||
-      !businessEditor
-    ) {
+    if (document.value.formBinding?.kind !== 'BUSINESS' || !businessEditor) {
       return [];
     }
     // 无快照且无编辑内容不拦：缺描述符交给保存引导卡。

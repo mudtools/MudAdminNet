@@ -36,9 +36,7 @@ defineOptions({ name: 'AgentOrchestrationWorkspace' });
 const emit = defineEmits<{
   config: [];
   locate: [sectionKey: string];
-  preview: [
-    options?: { onTrialStream: (chunk: AiChatStreamChunk) => void },
-  ];
+  preview: [options?: { onTrialStream: (chunk: AiChatStreamChunk) => void }];
 }>();
 
 interface CanvasExpose {

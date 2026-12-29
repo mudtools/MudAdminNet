@@ -38,9 +38,9 @@ export function useOrchestrationTrial(options: {
   const trialPayload = ref<AgentPreviewPayload | null>(null);
 
   /** 画布节点试跑状态：running（运行中）/ done（已完成）/ failed（失败） */
-  const trialNodeStates = ref<
-    Record<string, 'done' | 'failed' | 'running'>
-  >({});
+  const trialNodeStates = ref<Record<string, 'done' | 'failed' | 'running'>>(
+    {},
+  );
   let runActive = false;
 
   function handleTrialStreamChunk(chunk: AiChatStreamChunk) {

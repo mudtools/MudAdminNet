@@ -210,10 +210,7 @@ function formatTime(value: Date): string {
         class="designer-header-actions flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto"
       >
         <template v-if="!mobile">
-          <Tooltip
-            v-if="showProblem"
-            :title="issueTooltip"
-          >
+          <Tooltip v-if="showProblem" :title="issueTooltip">
             <Button
               type="text"
               size="small"

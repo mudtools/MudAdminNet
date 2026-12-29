@@ -202,7 +202,10 @@ defineExpose({ scrollToBottom });
       :style="backgroundStyle"
       @scroll.passive="handleScroll"
     >
-      <div v-if="messages.length === 0" :class="previewCompact ? 'py-8' : 'py-16'">
+      <div
+        v-if="messages.length === 0"
+        :class="previewCompact ? 'py-8' : 'py-16'"
+      >
         <div
           v-if="previewCompact"
           class="flex flex-col items-center text-center"

@@ -112,9 +112,7 @@ defineExpose({ focus });
       :disabled="streaming && !preemptable"
       :value="modelValue"
       :placeholder="
-        previewCompact
-          ? '输入问题…'
-          : '输入问题，Enter 发送，Shift+Enter 换行'
+        previewCompact ? '输入问题…' : '输入问题，Enter 发送，Shift+Enter 换行'
       "
       @keydown.enter.exact="handleEnter"
       @update:value="onValueChange"
@@ -138,7 +136,9 @@ defineExpose({ focus });
           <template v-else-if="streaming">
             正在生成回复，点击「停止生成」可中断
           </template>
-          <template v-else-if="!previewCompact">Enter 发送，Shift+Enter 换行</template>
+          <template v-else-if="!previewCompact"
+            >Enter 发送，Shift+Enter 换行</template
+          >
         </span>
         <!-- 上下文用量：并入输入区底栏，不再单占消息区一行 -->
         <slot name="usage"></slot>

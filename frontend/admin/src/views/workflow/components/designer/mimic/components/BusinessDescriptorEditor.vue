@@ -376,7 +376,12 @@ function hasUserContent(): boolean {
 }
 
 // flush 与 submit 同义：保存前把编辑态校验并写入文档，返回校验错误。
-defineExpose({ flush: submit, hasUserContent, submit, validate: validateInput });
+defineExpose({
+  flush: submit,
+  hasUserContent,
+  submit,
+  validate: validateInput,
+});
 </script>
 
 <template>

@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import type { ID } from '@/api/common';
 import type { AiDialogPlatform } from '@mud/ai/views';
-import type {
-  AiAgentBasicConfig,
-  AiChatStreamChunk,
-} from '@mud/contracts/ai';
+import type { AiAgentBasicConfig, AiChatStreamChunk } from '@mud/contracts/ai';
 
 import { computed, ref } from 'vue';
 
@@ -99,10 +96,10 @@ const [BasicModal, modalApi] = useVbenModal({
 /* Modal 默认内容容器自带 overflow-y-auto 与 max-h，必须覆盖后才能避免双滚动条 */
 .vben-modal .agent-preview-modal-body {
   display: flex;
-  height: auto;
-  max-height: min(68vh, 720px, calc(100vh - 160px));
-  min-height: 0;
   flex-direction: column;
+  height: auto;
+  min-height: 0;
+  max-height: min(68vh, 720px, calc(100vh - 160px));
   overflow: hidden !important;
 }
 
@@ -114,7 +111,11 @@ const [BasicModal, modalApi] = useVbenModal({
 .vben-modal .agent-preview-modal-body .agent-preview-inner,
 .vben-modal .agent-preview-modal-body .agent-preview-chat-wrap,
 .vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div,
-.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > .ant-spin,
+.vben-modal
+  .agent-preview-modal-body
+  .agent-preview-chat-wrap
+  > div
+  > .ant-spin,
 .vben-modal .agent-preview-modal-body .ant-spin-container,
 .vben-modal .agent-preview-modal-body .ant-spin-container > div,
 .vben-modal .agent-preview-modal-body .ant-spin-container > div > div,
@@ -124,33 +125,31 @@ const [BasicModal, modalApi] = useVbenModal({
   .relative.min-h-0.flex-1
   > .overflow-y-auto {
   display: flex;
+
+  /* 非全屏：flex-grow 全为 0，弹窗随内容收缩；触顶 max-height 后仅消息列表滚动框收缩并内部滚动 */
+  flex: 0 1 auto;
+  flex-direction: column;
   height: auto !important;
   min-height: 0;
-  flex-direction: column;
 }
 
 /* 头部、提示、输入区等固定项不参与纵向压缩 */
-.vben-modal .agent-preview-modal-body .agent-preview-inner > :not(.agent-preview-chat-wrap),
-.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > :not(.ant-spin),
-.vben-modal .agent-preview-modal-body .ant-spin-container > div > div > :not(.relative) {
-  flex-shrink: 0;
-}
-
-/* 非全屏：flex-grow 全为 0，弹窗随内容收缩；触顶 max-height 后仅消息列表滚动框收缩并内部滚动 */
-.vben-modal .agent-preview-modal-body > .vben-modal-content,
-.vben-modal .agent-preview-modal-body .agent-preview-inner,
-.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap,
-.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div,
-.vben-modal .agent-preview-modal-body .agent-preview-chat-wrap > div > .ant-spin,
-.vben-modal .agent-preview-modal-body .ant-spin-container,
-.vben-modal .agent-preview-modal-body .ant-spin-container > div,
-.vben-modal .agent-preview-modal-body .ant-spin-container > div > div,
-.vben-modal .agent-preview-modal-body .relative.min-h-0.flex-1,
 .vben-modal
   .agent-preview-modal-body
-  .relative.min-h-0.flex-1
-  > .overflow-y-auto {
-  flex: 0 1 auto;
+  .agent-preview-inner
+  > :not(.agent-preview-chat-wrap),
+.vben-modal
+  .agent-preview-modal-body
+  .agent-preview-chat-wrap
+  > div
+  > :not(.ant-spin),
+.vben-modal
+  .agent-preview-modal-body
+  .ant-spin-container
+  > div
+  > div
+  > :not(.relative) {
+  flex-shrink: 0;
 }
 
 /* 全屏：按 Vben 自身 h-full 体系铺满 .ant-modal-body，消息列表 flex 1 占满剩余空间 */
@@ -159,14 +158,32 @@ const [BasicModal, modalApi] = useVbenModal({
   max-height: none;
 }
 
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body > .vben-modal-content,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-inner,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-chat-wrap,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .agent-preview-chat-wrap > div,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  > .vben-modal-content,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .agent-preview-inner,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .agent-preview-chat-wrap,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .agent-preview-chat-wrap
+  > div,
 .vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container > div,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .ant-spin-container > div > div,
-.vben-modal.vben-modal-fullscreen .agent-preview-modal-body .relative.min-h-0.flex-1,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .ant-spin-container
+  > div,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .ant-spin-container
+  > div
+  > div,
+.vben-modal.vben-modal-fullscreen
+  .agent-preview-modal-body
+  .relative.min-h-0.flex-1,
 .vben-modal.vben-modal-fullscreen
   .agent-preview-modal-body
   .relative.min-h-0.flex-1

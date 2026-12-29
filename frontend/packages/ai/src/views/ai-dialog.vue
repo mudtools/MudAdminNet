@@ -294,7 +294,10 @@ onBeforeUnmount(chat.abort);
       />
 
       <div v-else class="flex h-full min-h-0 flex-col gap-3 lg:flex-row">
-        <div v-if="showSessionSidebar" class="hidden min-h-0 shrink-0 lg:flex lg:w-[240px]">
+        <div
+          v-if="showSessionSidebar"
+          class="hidden min-h-0 shrink-0 lg:flex lg:w-[240px]"
+        >
           <SessionSidebar v-bind="sessionSidebarBindings" />
         </div>
 
@@ -368,7 +371,10 @@ onBeforeUnmount(chat.abort);
             @stop="stop"
           >
             <template #usage>
-              <ChatContextUsage v-if="contextUsage && sessionId" :usage="contextUsage" />
+              <ChatContextUsage
+                v-if="contextUsage && sessionId"
+                :usage="contextUsage"
+              />
             </template>
           </ChatComposer>
         </div>
