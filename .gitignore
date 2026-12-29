@@ -9,6 +9,7 @@ bin-check/
 .idea/
 .tmp/
 .config/
+.tools/
 *.user
 *.suo
 *.binlog
