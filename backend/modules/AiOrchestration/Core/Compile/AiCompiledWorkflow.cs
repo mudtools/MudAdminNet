@@ -24,14 +24,13 @@ public sealed record AiCompiledNode(
 public sealed record AiCompiledEdge(string From, string To, string Kind, string? Condition, string? DataFrom);
 
 /// <summary>
-/// 编译产物：拓扑 + 唯一 Begin + 终态集合 + 语义哈希。执行器只依赖本对象，不重新解析 DSL。
+/// 编译产物：拓扑 + 唯一 Begin + 语义哈希。执行器只依赖本对象，不重新解析 DSL。
 /// </summary>
 public sealed record AiCompiledWorkflow(
     AiWorkflowDsl Dsl,
     IReadOnlyList<AiCompiledNode> Nodes,
     IReadOnlyList<AiCompiledEdge> Edges,
     AiCompiledNode Begin,
-    IReadOnlyList<AiCompiledNode> Terminals,
     string SemanticHash)
 {
     private readonly Lazy<IReadOnlyDictionary<string, AiCompiledNode>> _nodesById =

@@ -19,7 +19,6 @@ public sealed class AiVariableTemplateRenderer(TimeProvider timeProvider)
     private const string Open = "{{";
     private const string Close = "}}";
 
-    private readonly TimeProvider _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     private readonly AiExpressionEvaluator _evaluator = new(timeProvider);
 
     /// <summary>渲染模板；<paramref name="resolve"/> 返回 null 视为未知引用。</summary>

@@ -284,3 +284,47 @@ AiOrchestration/Core 的算法内核（DSL 编译、DAG 调度、检查点续跑
 - 长参数：`AiWorkflowRunner.cs:499-511`、`Macros.cs:63-73/142-152/242-252/386-396`、`Retry.cs:16-28/35-47/117-128`、`AiWorkflowCompiler.cs:199-200`
 - 代码膨胀：`AiWorkflowRunner.cs:180-496,620-655`、`Macros.cs:495-521,668-689`、`AiEvalService.cs:109-245`、`AiOrchestrationRunner.cs:53-177`
 - 架构腐化：`GodClassArchitectureTests.cs:19-185`（无 AiOrchestration）、`AiOrchestrationRunner.cs:44,50`、`AiCheckpointForkService.cs:60,141-143,211-212`、`AiOrchestrationRunner.cs:440-442` vs `AiCheckpointForkService.cs:225-226`、`需求说明-05-AI.md:657`
+---
+
+## 八、2026-12-29 实施状态与复验记录
+
+> 实施与复验时间：2026-12-29。§七 中「编排用例 277/277、GodClass 切片 87/87」为 2026-12-28 评审时点快照；P0/P1/P2 落地后编排用例已增至 283，本轮再补 4 例配置回归（见 8.4）；GodClass 切片当前为 97 个用例。
+
+### 8.1 文档任务完成度核对
+
+- P0 门禁：`GodClassArchitectureTests` 的 AiOrchestration 切片已生效，覆盖模块全部 `.cs`（类型行预算、构造依赖预算、单方法 ≤120 行、超长方法白名单只减不增、新增文件未登记即红的金丝雀）。
+- P1-a / P1-b / P1-c：编译器规则链 + `CompileContext`、调度器 `BranchExecution`/宏/重试/分支门拆分、评测协作者拆分均已实施；未发布约束下未保留过渡/兼容方案。
+- P2：流管道、录制装饰器、参数解析、生命周期去重与可空依赖收口完成。
+- 前后端闭环：契约层 `framework/MudAdmin.Api.Contracts/Ai/*` 与前端 `packages/ai/src/views/components/orchestration-pending-card.vue`、`pending-action-card.vue` 的字段口径一致（`title`/`summary`/`formSchemaJson`/`requiredFields`，按 `runId` 分流恢复卡片），未发现后端断链。
+
+### 8.2 当前基线（2026-12-29）
+
+| 验证项 | 结果 |
+|---|---|
+| `dotnet test MudAdmin.Modules.AiOrchestration.Tests` | 287/287 全绿（net10.0 与 net11.0 双目标） |
+| `dotnet test MudAdmin.ArchTests`（全量） | 329/329 全绿（其中 GodClass 切片 97/97） |
+| `dotnet build backend/MudAdmin.slnx` | 0 错误（构建输出 26 条存量警告） |
+
+### 8.3 本轮代码审查发现与修复清单
+
+**功能缺陷（7 项）**
+
+1. `AiEventRecordingPorts.ConfirmAsync` 把消费端取消当确认失败，误落 `ProposalConfirmed(Success:false)`：新增带过滤的 `catch`，与工具调用口径一致。
+2. 挂起 SSE 帧与待办快照丢失提案明细（Id/Title/Format/DetailsJson/ToolKey）：`AiNodeSuspend` 增加单一转换方法 `ToStreamPendingAction()`，供 `AiOrchestrationStreamObserver.SuspendedAsync` 与 `AiOrchestrationRunner.GetPendingSnapshotAsync` 共用，并删除原有重复的 `MapPendingAction`。
+3. `LeaseSeconds` 默认值（120）小于 `NodeTimeoutSeconds`（300）：执行期只在检查点边界续租，长节点会被宿主按失联回收。默认值与 `appsettings.Shared.json` 同步改为 600，并在 `GetValidationError` 增加「租约必须大于节点超时」的启动校验。
+4. 评测标题截断 off-by-one：`AiEvalSetBuilder.BuildTitle` 先截到列长再补省略号会写出 201 字符；改为截到 `TitleMaxLength-1` 再补「…」。
+5. 策略标签拼接后可能超过 `varchar(128)`：`AiEvalBatchRunner` 两个入口统一经 `BuildStrategyLabel` 截断。
+6. `AiEvalController.RunDetail` 在评测集缺失时短路跳过归属校验：改为 `set is null || !CanAccess(set)`，悬垂运行同样拒绝。
+7. `AiCompiledWorkflow.Terminals` 无消费者且原口径把宏子节点计入终态，与「顶层无出边」口径不一致：移除该属性及编译器内两处配套死局部。
+
+**冗余与死代码（7 项）**：`AiWorkflowRunner` 构造末尾重复 `_logger = logger;`；`AiVariableTemplateRenderer` 从未读取的 `_timeProvider` 字段；`IAiMacroExecutor.cs` 中无人调用的 `AiMacroSupport.IsMacro` 及连带 using；`SysAiEvalCase.JsonMaxLength`、`SysAiEvalRun.ModelKeyMaxLength` 两个无引用常量；`BranchRule` 中永假的 `!group.Any()` 分支（GroupBy 组恒非空）。
+
+**代码卫生（2 项）**：`AiWorkflowRunSession` 同行双语句拆分；`LlmNodeHandler` 多余缩进一级。
+
+**明确保留**：`TryStartAsync` 等 CAS-miss 分支在生产装配下不可达，但含日志与返回语义，删除会改变对外行为，予以保留；两份前后端核查报告中的其余条目（admin 图谱收益接线、部分字段口径）属前端或低风险项，本轮未改动。
+
+### 8.4 门禁适配与新增强化
+
+本轮功能修复需要新增有效代码行，而 GodClass 切片对五个文件设有行预算且预算只减不增，因此做了等量回收、未调整任何预算：`AiWorkflowRunSession` 取消批处理中间局部；`AiEvalBatchRunner` 的标签截断收成单行表达式；`AiEventRecordingPorts` 的两个 Recorder 改为主构造函数；`AiWorkflowRunModels` 压缩转换方法与若干接口声明；`AiOrchestrationOptions` 合并同组非负校验。最终 GodClass 97/97 全绿，超长方法白名单仍为空。
+
+另新增 `backend/tests/MudAdmin.Modules.AiOrchestration.Tests/Runtime/AiOrchestrationOptionsTests.cs`（4 例）：锁定默认租约大于节点超时、租约不大于节点超时的启动拒绝、非负预算项校验，防止该缺陷复发。

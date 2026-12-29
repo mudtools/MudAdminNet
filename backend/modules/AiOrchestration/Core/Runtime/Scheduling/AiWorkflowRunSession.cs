@@ -166,7 +166,8 @@ internal sealed class AiWorkflowRunSession
                     break;
                 }
 
-                var outcomes = await RunBatchAsync(branches, DequeueBatch()).ConfigureAwait(false);                foreach (var outcome in outcomes.OrderBy(static outcome => outcome.Cursor))
+                var outcomes = await RunBatchAsync(branches, DequeueBatch()).ConfigureAwait(false);
+                foreach (var outcome in outcomes.OrderBy(static outcome => outcome.Cursor))
                 {
                     if (_cancelled || _terminated || _pendingSuspend is not null)
                     {
@@ -234,8 +235,7 @@ internal sealed class AiWorkflowRunSession
             return [await branches.RunAsync(batch[0]).ConfigureAwait(false)];
         }
 
-        var results = await Task.WhenAll(batch.Select(execution => branches.RunAsync(execution))).ConfigureAwait(false);
-        return results.ToList();
+        return (await Task.WhenAll(batch.Select(execution => branches.RunAsync(execution))).ConfigureAwait(false)).ToList();
     }
 
     /// <summary>收敛单条分支结果；返回 false 表示调度器已终止/挂起，调用方停止本轮后续收敛。</summary>

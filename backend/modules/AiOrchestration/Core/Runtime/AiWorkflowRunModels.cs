@@ -74,8 +74,7 @@ public static class AiOrchestrationRunCodes
     /// <summary>预算越限类错误码：这些错误保留已完成节点输出并收敛为 NeedsAttention。</summary>
     public static readonly IReadOnlyList<string> AttentionCodes =
     [
-        AiChatErrorCodes.QuotaExceeded, MaxNodesExceeded, TokenBudgetExceeded, WallClockExceeded,
-        LoopMaxIterations
+        AiChatErrorCodes.QuotaExceeded, MaxNodesExceeded, TokenBudgetExceeded, WallClockExceeded, LoopMaxIterations
     ];
 }
 
@@ -113,7 +112,17 @@ public sealed record AiNodeSuspend(
     string? FormSchemaJson,
     AiPendingAction? PendingAction,
     IReadOnlyList<string> RequiredFields,
-    string Summary);
+    string Summary)
+{
+    /// <summary>
+    /// 挂起明细 → 待办卡片动作：保留提案明细（Id/Title/Format/DetailsJson/ToolKey），
+    /// 仅补齐图运行定位字段与人工填表专属字段；无提案明细时按挂起自带信息兜底。
+    /// </summary>
+    internal AiPendingAction ToStreamPendingAction() => PendingAction is { } action
+        ? action with { RunId = RunId, NodeId = NodeId, FormSchemaJson = FormSchemaJson, RequiredFields = RequiredFields }
+        : new(RunId, NodeType, ActionKind, Summary, ActionKind,
+            RunId: RunId, NodeId: NodeId, FormSchemaJson: FormSchemaJson, RequiredFields: RequiredFields);
+}
 
 /// <summary>
 /// 一次图运行的输入：运行标识 + 会话历史 + 预算。历史与知识配置由调用方装配，
@@ -234,31 +243,26 @@ public interface IAiRunObserver
     ValueTask NodeStartedAsync(AiCompiledNode node, CancellationToken ct = default);
 
     /// <summary>节点完整成功（含副作用提交）；<paramref name="cursor"/> 为编译顺序游标。</summary>
-    ValueTask NodeFinishedAsync(AiCompiledNode node, AiNodeExecutionData data, int cursor,
-        CancellationToken ct = default);
+    ValueTask NodeFinishedAsync(AiCompiledNode node, AiNodeExecutionData data, int cursor, CancellationToken ct = default);
 
     /// <summary>
     /// 节点增量帧（延迟流式）：仅当调度器判定该节点符合「唯一直接下游均为 Message 终止节点」时转发。
     /// 默认空实现：非展示型观察者（事件落库/离线评测）无需感知增量，避免破坏既有实现。
     /// </summary>
-    ValueTask NodeStreamingAsync(AiCompiledNode node, AiNodeStreamFrame frame,
-        CancellationToken ct = default) => ValueTask.CompletedTask;
+    ValueTask NodeStreamingAsync(AiCompiledNode node, AiNodeStreamFrame frame, CancellationToken ct = default) => ValueTask.CompletedTask;
 
     /// <summary>节点失败：<paramref name="failFast"/> 为 true 表示本次运行随即终止。</summary>
-    ValueTask NodeFailedAsync(AiCompiledNode node, string code, string message, bool failFast,
-        CancellationToken ct = default);
+    ValueTask NodeFailedAsync(AiCompiledNode node, string code, string message, bool failFast, CancellationToken ct = default);
 
     /// <summary>节点失败后即将重试：默认空实现，既有 fake/展示型观察者无需实现。</summary>
-    ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default)
-        => ValueTask.CompletedTask;
+    ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default) => ValueTask.CompletedTask;
 
     /// <summary>分支门命中或未命中某条出边（<paramref name="nextNodeId"/> 为命中的后继）。</summary>
     ValueTask BranchMatchedAsync(AiCompiledNode node, string? nextNodeId, string? condition,
         CancellationToken ct = default);
 
     /// <summary>变量赋值完成。</summary>
-    ValueTask VariablesAssignedAsync(AiCompiledNode node, IReadOnlyList<AiVariableAssignment> assignments,
-        CancellationToken ct = default);
+    ValueTask VariablesAssignedAsync(AiCompiledNode node, IReadOnlyList<AiVariableAssignment> assignments, CancellationToken ct = default);
 
     /// <summary>
     /// 节点完整成功后的检查点写入，返回已持久化的检查点主键，供挂起时回填运行记录。

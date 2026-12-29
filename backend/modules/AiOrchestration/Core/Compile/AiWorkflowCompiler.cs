@@ -81,12 +81,6 @@ public sealed partial class AiWorkflowCompiler : IAiWorkflowCompilePort
             return Failure(context.Issues, normalized.SchemaVersion);
         }
 
-        var begin = context.Nodes.Values.First(static node => node.Type == AiNodeTypes.Begin
-                                                         && node.ParentId is null);
-        var terminals = context.Nodes.Values
-            .Where(node => node.ParentId is null && !context.Edges.Any(edge => edge.From == node.NodeId))
-            .OrderBy(static node => node.NodeId, StringComparer.Ordinal)
-            .ToList();
         var semanticHash = AiWorkflowDslCodec.SemanticHash(normalized);
 
         return new AiOrchestrationCompileResult(

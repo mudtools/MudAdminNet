@@ -85,17 +85,15 @@ internal sealed class AiOrchestrationStreamObserver(
 
     /// <summary>
     /// 挂起帧：<c>phase=waiting_user</c> + <see cref="AiChatStreamChunk.PendingAction"/>，
-    /// 携带 runId/节点 id/表单 schema，断线重连可按 runId 拉取同一待办快照。
+    /// 携带 runId/节点 id、表单 schema 与提案明细（标题/格式/详情），断线重连可按 runId 拉取同一待办快照。
     /// </summary>
     public ValueTask SuspendedAsync(AiNodeSuspend suspend, AiRunCheckpoint checkpoint,
         CancellationToken ct = default)
     {
-        var action = new AiPendingAction(suspend.RunId, suspend.NodeType, suspend.ActionKind, suspend.Summary,
-            suspend.ActionKind, RunId: suspend.RunId, NodeId: suspend.NodeId,
-            FormSchemaJson: suspend.FormSchemaJson, RequiredFields: suspend.RequiredFields);
         return Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,
             AgentId: agentId, AgentVersionId: agentVersionId,
-            Phase: AiChatStreamPhases.WaitingUser, PhaseText: suspend.Summary, PendingAction: action));
+            Phase: AiChatStreamPhases.WaitingUser, PhaseText: suspend.Summary,
+            PendingAction: suspend.ToStreamPendingAction()));
     }
 
     /// <summary>运行级错误：错误相位帧（终态帧仍由调用方收口）。</summary>
