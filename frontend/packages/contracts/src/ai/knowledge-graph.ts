@@ -26,6 +26,14 @@ export interface AiKnowledgeCompileSettingsVo {
   compileEnabled?: boolean;
   /** 是否已设置库级覆盖：true 表示当前生效值来自库级而非全局默认 */
   compileOverridden?: boolean;
+  graphOverridden?: boolean;
+  ontologyOverridden?: boolean;
+  claimsOverridden?: boolean;
+  /** 四个开关的全局默认值，供设置卡渲染「跟随全局 / 开启 / 关闭」三态 */
+  globalCompileEnabled?: boolean;
+  globalGraphEnabled?: boolean;
+  globalOntologyEnabled?: boolean;
+  globalClaimsEnabled?: boolean;
   /** 乐观锁版本；修改设置必须回传 */
   version: number;
 }

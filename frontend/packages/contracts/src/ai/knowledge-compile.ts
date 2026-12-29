@@ -52,7 +52,12 @@ export interface AiKnowledgeCompileStateVo {
 /** 库级编译健康视图：汇总状态分布与逐文档明细 */
 export interface AiKnowledgeCompileHealthVo {
   knowledgeId: AiKnowledgeCompileId;
+  /** 总开关有效值（库级覆盖已解析） */
   compileEnabled: boolean;
+  /** 是否设置了库级覆盖：true 表示当前生效值来自本库而非全局默认 */
+  compileOverridden?: boolean;
+  /** 全局默认的总开关取值，用于区分「本库关闭」与「跟随全局关闭」 */
+  globalCompileEnabled?: boolean;
   documentCount: number;
   readyCount: number;
   failedCount: number;
