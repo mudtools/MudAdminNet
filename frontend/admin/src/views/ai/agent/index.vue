@@ -133,7 +133,16 @@ onMounted(() => {
   });
 });
 
+/**
+ * KeepAlive 下首挂会紧跟 onMounted 触发一次 onActivated，首次进入由表格自动加载，
+ * 这里跳过首激活，避免与首屏代理查询重复请求；仅在切回时刷新。
+ */
+let activatedOnce = false;
 onActivated(() => {
+  if (!activatedOnce) {
+    activatedOnce = true;
+    return;
+  }
   void refresh();
 });
 

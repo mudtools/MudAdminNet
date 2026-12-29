@@ -22,7 +22,7 @@ const emit = defineEmits<{
   submit: [record: Record<string, any>];
 }>();
 
-const policyOptions = ref<{ label: string; value: any }[]>([]);
+const policyOptions = ref<{ label: string; value: string }[]>([]);
 const subjectTypeOptions = computed(() =>
   getDictOptions(DictEnum.AI_QUOTA_SUBJECT_TYPE),
 );

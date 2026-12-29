@@ -113,5 +113,7 @@
   "forkNewRunId": "新运行标识",
   "checkpointForkedHint": "分叉后可在生产运行候选中切换到新运行查看进度",
   "replayToolSeqDiff": "工具序列差异",
-  "replayErrorCode": "错误码（基准 / 对照）"
+  "replayErrorCode": "错误码（基准 / 对照）",
+  "replayLastUpdated": "最后更新：{time}",
+  "replayLoadFailed": "回放数据加载失败，请稍后重试"
 }

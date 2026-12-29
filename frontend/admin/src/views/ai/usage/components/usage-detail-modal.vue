@@ -21,6 +21,9 @@ import {
   formatCompactNumber,
   formatDurationMs,
   formatExactNumber,
+  formatRatePercent,
+  usageSceneColor,
+  usageSceneLabelKey,
 } from '../format';
 
 defineOptions({ name: 'AiUsageDetailModal' });
@@ -75,28 +78,12 @@ watch(
   { immediate: true },
 );
 
-const SCENE_COLORS = {
-  chat: 'blue',
-  index: 'orange',
-  retrieval: 'cyan',
-  memory: 'purple',
-} as const;
+const sceneLabel = computed(() => {
+  const key = usageSceneLabelKey(props.scene);
+  return key ? t(key) : (props.scene ?? '');
+});
 
-const SCENE_LABELS = {
-  chat: () => t('pages.ai.usage.scenes.chat'),
-  index: () => t('pages.ai.usage.scenes.index'),
-  retrieval: () => t('pages.ai.usage.scenes.retrieval'),
-  memory: () => t('pages.ai.usage.scenes.memory'),
-} as const;
-
-const sceneLabel = computed(
-  () =>
-    SCENE_LABELS[props.scene as keyof typeof SCENE_LABELS]?.() ?? props.scene,
-);
-
-const sceneColor = computed(
-  () => SCENE_COLORS[props.scene as keyof typeof SCENE_COLORS] ?? 'default',
-);
+const sceneColor = computed(() => usageSceneColor(props.scene));
 
 /** 下钻目标名称：三种维度统一取展示名，缺失时退回主键 */
 const targetName = computed(() => {
@@ -136,7 +123,7 @@ const windowLabel = computed(() => {
 });
 
 function percent(value: number) {
-  return `${(value * 100).toFixed(1)}%`;
+  return formatRatePercent(value);
 }
 
 /** 汇总条：紧凑口径给屏幕看，精确口径放悬浮提示里对账 */

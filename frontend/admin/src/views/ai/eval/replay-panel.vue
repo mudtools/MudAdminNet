@@ -31,6 +31,8 @@ const selectedAgentId = ref<string>();
 const runs = ref<AiWorkflowRunSummary[]>([]);
 const loadingRuns = ref(false);
 const loadingTimeline = ref(false);
+/** 最近一次成功拉取/增量更新时间的展示值，满足实时刷新页面的最后更新提示 */
+const lastUpdatedLabel = ref('');
 
 const leftRunId = ref<string>();
 const rightRunId = ref<string>();
@@ -38,6 +40,9 @@ const timeline = ref<AiExecutionEventRow[]>([]);
 const diff = ref<AiReplayDiffReport>();
 
 let pollTimer: ReturnType<typeof setInterval> | undefined;
+/** 请求序号：快速切换 Agent/运行或重复点查询时，丢弃过期响应避免旧数据覆盖新结果 */
+let runsRequestSeq = 0;
+let timelineRequestSeq = 0;
 
 const agentOptions = computed(() =>
   agents.value.map((agent) => ({
@@ -122,11 +127,13 @@ async function loadAgents() {
     agents.value = result?.rows ?? [];
   } catch (error) {
     console.error(error);
+    window.message.error(t('pages.ai.eval.replayLoadFailed'));
     agents.value = [];
   }
 }
 
 async function loadRuns(agentId: string) {
+  const seq = ++runsRequestSeq;
   stopPolling();
   loadingRuns.value = true;
   timeline.value = [];
@@ -139,15 +146,23 @@ async function loadRuns(agentId: string) {
       agentId,
       limit: AI_EVAL_SET_LIMIT,
     });
+    if (seq !== runsRequestSeq) {
+      return;
+    }
     // 只有工作流模式的运行才有节点级事件时间线
     runs.value = (list ?? []).filter(
       (run) => run.orchestrationMode === 'graph',
     );
   } catch (error) {
     console.error(error);
-    runs.value = [];
+    if (seq === runsRequestSeq) {
+      window.message.error(t('pages.ai.eval.replayLoadFailed'));
+      runs.value = [];
+    }
   } finally {
-    loadingRuns.value = false;
+    if (seq === runsRequestSeq) {
+      loadingRuns.value = false;
+    }
   }
 }
 
@@ -173,15 +188,25 @@ async function loadTimeline() {
   if (!leftRunId.value) {
     return;
   }
+  const seq = ++timelineRequestSeq;
   loadingTimeline.value = true;
   try {
     const rows = await aiEvalTimeline(leftRunId.value as ID);
+    if (seq !== timelineRequestSeq) {
+      return;
+    }
     timeline.value = rows ?? [];
+    lastUpdatedLabel.value = formatDateTime(new Date().toISOString());
     startPollingIfNeeded();
   } catch (error) {
     console.error(error);
+    if (seq === timelineRequestSeq) {
+      window.message.error(t('pages.ai.eval.replayLoadFailed'));
+    }
   } finally {
-    loadingTimeline.value = false;
+    if (seq === timelineRequestSeq) {
+      loadingTimeline.value = false;
+    }
   }
 }
 
@@ -202,10 +227,11 @@ function startPollingIfNeeded() {
       );
       if (rows && rows.length > 0) {
         timeline.value.push(...rows);
+        lastUpdatedLabel.value = formatDateTime(new Date().toISOString());
       }
     } catch (error) {
+      // 轮询失败保留当前快照并继续下一轮，不中断盯守
       console.error(error);
-      stopPolling();
     }
   }, 3000);
 }
@@ -221,6 +247,7 @@ async function loadDiff() {
     );
   } catch (error) {
     console.error(error);
+    window.message.error(t('pages.ai.eval.replayLoadFailed'));
     diff.value = undefined;
   }
 }
@@ -271,6 +298,13 @@ void loadAgents();
       <Button :disabled="!leftRunId || !rightRunId" @click="loadDiff">
         {{ $t('pages.ai.eval.diffAction') }}
       </Button>
+      <span
+        v-if="lastUpdatedLabel"
+        class="text-muted-foreground text-xs"
+        data-testid="replay-last-updated"
+      >
+        {{ $t('pages.ai.eval.replayLastUpdated', { time: lastUpdatedLabel }) }}
+      </span>
     </Space>
 
     <ReplayCheckpointPanel :run-id="leftRunId" @forked="onForked" />

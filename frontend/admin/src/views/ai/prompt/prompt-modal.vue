@@ -3,6 +3,7 @@ import type { AiPrompt, AiPromptSlot } from '@/api/ai/prompt/model';
 import type { ID } from '@/api/common';
 import type { AntdFormRules } from '@/types/form';
 import type { FormInstance } from 'antdv-next';
+import type { ComponentPublicInstance } from 'vue';
 
 import { computed, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -59,7 +60,7 @@ const title = computed(() =>
 );
 const formData = ref<FormData>(getDefaultValues());
 const formInstance = ref<FormInstance>();
-const contentRef = ref<any>();
+const contentRef = ref<ComponentPublicInstance>();
 
 /** 编辑中的提示词详情：槽位判定与「改版会影响谁」都来自它 */
 const current = shallowRef<AiPrompt>();

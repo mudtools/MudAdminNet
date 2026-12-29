@@ -4,7 +4,8 @@ import type { AiWorkflowNode } from '@mud/contracts/ai';
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
+
+import { useI18n } from '@mud/ui/locales';
 
 import {
   DeleteOutlined,
