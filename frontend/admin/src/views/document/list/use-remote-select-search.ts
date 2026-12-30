@@ -5,9 +5,7 @@ import { ref } from 'vue';
 export interface UseRemoteSelectSearchOptions<T> {
   /** 空关键字：搜索栏需要清空远端候选，弹框内搜索保持既有选项 */
   onEmptyKeyword?: () => void;
-  /** 请求失败：默认不再提示，错误反馈由请求层统一给出 */
-  onError?: (error: unknown) => void;
-  /** 按关键字拉取候选行 */
+  /** 按关键字拉取候选行；失败提示由请求层统一给出 */
   fetchRows: (keyword: string) => Promise<null | readonly T[] | undefined>;
   /** 只有最后一次请求的结果会被采纳 */
   onRows: (rows: T[]) => void;
@@ -40,10 +38,8 @@ export function useRemoteSelectSearch<T>(
         return;
       }
       options.onRows([...(rows ?? [])]);
-    } catch (caught) {
-      if (requestId === latestId) {
-        options.onError?.(caught);
-      }
+    } catch {
+      // 仅最后一次请求的失败无需额外处理，提示已由请求层统一给出
     } finally {
       if (requestId === latestId) {
         loading.value = false;

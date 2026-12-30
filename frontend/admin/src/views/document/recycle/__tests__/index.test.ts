@@ -329,7 +329,7 @@ describe('文档回收站页', () => {
     vi.doUnmock('@/components/access');
   });
 
-  it('知识库引用阻断彻底删除时提供知识库深链', async () => {
+  it('普通清理失败只提示，不错误跳转到知识库', async () => {
     api.documentRecyclePurge.mockRejectedValueOnce(
       new Error('文档仍被知识库引用，请先移除引用'),
     );
@@ -341,13 +341,12 @@ describe('文档回收站页', () => {
     ).trigger('click');
     await flushPromises();
 
-    expect(modalError).toHaveBeenCalled();
-    const options = modalError.mock.calls[0]?.[0] as { onOk?: () => void };
-    options.onOk?.();
-    expect(routerPush).toHaveBeenCalledWith({ path: '/ai-knowledge/library' });
+    expect(messageMock.error).toHaveBeenCalled();
+    expect(modalError).not.toHaveBeenCalled();
+    expect(routerPush).not.toHaveBeenCalled();
   });
 
-  it('带知识库引用错误码的清理失败同样提供深链', async () => {
+  it('带知识库引用错误码的清理失败提供深链', async () => {
     api.documentRecyclePurge.mockRejectedValueOnce(
       new BusinessException(
         500,
@@ -364,5 +363,8 @@ describe('文档回收站页', () => {
     await flushPromises();
 
     expect(modalError).toHaveBeenCalled();
+    const options = modalError.mock.calls[0]?.[0] as { onOk?: () => void };
+    options.onOk?.();
+    expect(routerPush).toHaveBeenCalledWith({ path: '/ai-knowledge/library' });
   });
 });

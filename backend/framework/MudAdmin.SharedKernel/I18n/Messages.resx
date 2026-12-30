@@ -88,6 +88,9 @@
   <data name="error.WORKFLOW_REVISION_CONFLICT" xml:space="preserve">
     <value>流程设计已被其他用户修改，请刷新后重试</value>
   </data>
+  <data name="error.DOCUMENT_KNOWLEDGE_REFERENCE" xml:space="preserve">
+    <value>文档仍被知识库引用，请先移除知识库导入</value>
+  </data>
   <data name="validation.failed" xml:space="preserve">
     <value>请求参数校验失败</value>
   </data>

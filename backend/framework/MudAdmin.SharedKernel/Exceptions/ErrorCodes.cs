@@ -20,4 +20,7 @@ public static class ErrorCodes
 
     /// <summary>校对草稿版本冲突（前端据此弹冲突确认并重新拉取工作区）</summary>
     public const string ProofreadVersionConflict = "PROOFREAD_VERSION_CONFLICT";
+
+    /// <summary>文档仍被知识库引用，禁止彻底删除（前端据此提供知识库深链）</summary>
+    public const string DocumentKnowledgeReference = "DOCUMENT_KNOWLEDGE_REFERENCE";
 }

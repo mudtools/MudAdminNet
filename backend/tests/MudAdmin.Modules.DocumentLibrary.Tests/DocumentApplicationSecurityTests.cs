@@ -256,6 +256,7 @@ public sealed class DocumentApplicationSecurityTests : IAsyncLifetime
         var error = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new PurgeDocumentsCommand(new DocumentBatchBo { Ids = [120] }), CancellationToken.None));
         Assert.Contains("知识库引用", error.Message, StringComparison.Ordinal);
+        Assert.Equal(ErrorCodes.DocumentKnowledgeReference, error.ErrorCode);
         Assert.NotNull(await Repository().GetAsync(120, true));
 
         references.HasReferenceAsync(120, Arg.Any<CancellationToken>()).Returns(false);

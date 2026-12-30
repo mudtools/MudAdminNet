@@ -74,8 +74,9 @@ describe('文档列表表格勾选配置', () => {
     vi.mocked(documentList).mockRejectedValueOnce(new Error('boom'));
 
     const options = createDocumentListGridOptions(source as any);
-    const query = options.proxyConfig?.ajax
-      ?.query as unknown as (params?: unknown) => Promise<unknown>;
+    const query = options.proxyConfig?.ajax?.query as unknown as (
+      params?: unknown,
+    ) => Promise<unknown>;
     await expect(
       query({ page: { currentPage: 1, pageSize: 10 } }),
     ).resolves.toEqual({ rows: [], total: 0 });
