@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiPushStopMode } from '@mud/contracts/ai';
+
 import { computed, ref } from 'vue';
 
 import { Icon } from '@/adapters/mobile-ui';
@@ -23,7 +25,7 @@ const emit = defineEmits<{
   append: [];
   picked: [files: File[]];
   send: [];
-  stop: [];
+  stop: [mode?: AiPushStopMode];
 }>();
 
 const draft = defineModel<string>({ required: true });
@@ -52,6 +54,54 @@ function onFileInputChange(event: Event) {
   // 清空 value：否则连续选择同一文件不触发 change
   input.value = '';
   emit('picked', files);
+}
+
+/**
+ * 停止按钮长按阈值：短按走 graceful（下一模型步收口），长按走 immediate（立即断流）。
+ */
+const longPressStopMs = 600;
+let stopPressTimer: ReturnType<typeof setTimeout> | undefined;
+let stopPressFired = false;
+let suppressStopClick = false;
+
+function clearStopPressTimer() {
+  if (stopPressTimer !== undefined) {
+    clearTimeout(stopPressTimer);
+    stopPressTimer = undefined;
+  }
+}
+
+function onStopPointerDown() {
+  stopPressFired = false;
+  clearStopPressTimer();
+  stopPressTimer = setTimeout(() => {
+    stopPressTimer = undefined;
+    stopPressFired = true;
+    emit('stop', 'immediate');
+  }, longPressStopMs);
+}
+
+function onStopPointerUp() {
+  const fired = stopPressFired;
+  clearStopPressTimer();
+  // 无论是否长按，pointerup 后的 click 都需要抑制，避免同一手势重复下发停止信号
+  suppressStopClick = true;
+  if (!fired) {
+    emit('stop');
+  }
+}
+
+function onStopPointerLeave() {
+  clearStopPressTimer();
+}
+
+function onStopClick() {
+  if (suppressStopClick) {
+    suppressStopClick = false;
+    return;
+  }
+  // 键盘可达性：Enter/Space 只触发 click（无 pointerdown/up）
+  emit('stop');
 }
 
 defineExpose({ field, pickFile });
@@ -106,10 +156,14 @@ defineExpose({ field, pickFile });
       {{ t('pages.app.ai.composer.append') }}
     </button>
     <button
-      v-else-if="streaming"
+      v-if="streaming"
       class="ai-composer__btn"
       type="button"
-      @click="emit('stop')"
+      :title="t('pages.app.ai.composer.stopLongPress')"
+      @pointerdown="onStopPointerDown"
+      @pointerup="onStopPointerUp"
+      @pointerleave="onStopPointerLeave"
+      @click="onStopClick"
     >
       {{ t('pages.app.ai.composer.stop') }}
     </button>

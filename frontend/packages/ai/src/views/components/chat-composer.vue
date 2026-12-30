@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AiPushStopMode } from '@mud/contracts/ai';
 import type { AiPendingAttachment } from '@mud/core/ai';
 
 import { computed, ref } from 'vue';
@@ -7,6 +8,7 @@ import { PaperClipOutlined, SendOutlined } from '@antdv-next/icons';
 import { TextArea, Tooltip } from 'antdv-next';
 
 import AttachmentChip from './attachment-chip.vue';
+import { useLongPressStop } from './use-long-press-stop';
 
 const props = defineProps<{
   /**
@@ -34,9 +36,13 @@ const emit = defineEmits<{
   removeAttachment: [uid: string];
   retryAttachment: [uid: string];
   send: [];
-  stop: [];
+  stop: [mode?: AiPushStopMode];
   'update:modelValue': [value: string];
 }>();
+
+// 停止按钮手势：短按 graceful、长按 immediate（与移动端同语义）
+const { onStopClick, onStopPointerDown, onStopPointerLeave, onStopPointerUp } =
+  useLongPressStop((mode) => emit('stop', mode));
 
 const textareaRef = ref<{ focus: () => void }>();
 const fileInputRef = ref<HTMLInputElement>();
@@ -216,14 +222,17 @@ defineExpose({ focus });
           <span>追加</span>
         </button>
 
-        <!-- 发送 / 停止生成合并为同一位置的互斥开关按钮 -->
+        <!-- 发送 / 停止生成合并为同一位置的互斥开关按钮；长按停止按钮立即断流 -->
         <button
           v-if="streaming"
           class="action-btn stop-btn"
           type="button"
           aria-label="停止生成"
           title="停止生成"
-          @click="emit('stop')"
+          @pointerdown="onStopPointerDown"
+          @pointerup="onStopPointerUp"
+          @pointerleave="onStopPointerLeave"
+          @click="onStopClick"
         >
           <span class="stop-indicator" aria-hidden="true">
             <span class="stop-square"></span>

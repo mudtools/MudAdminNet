@@ -1,4 +1,5 @@
 import type { ID } from '@mud/contracts';
+import type { AiPushStopMode } from '@mud/contracts/ai';
 import type { AiChatBubble, useAiSessions } from '@mud/core/ai';
 
 import type { AiChatUiDeps } from './chat-ui-deps';
@@ -178,8 +179,8 @@ export function useAiChatUi(
     await scrollToBottom(true);
   }
 
-  function stop() {
-    chat.stop();
+  function stop(mode: AiPushStopMode = 'graceful') {
+    chat.stop(mode);
   }
 
   const actions = useAiChatActions(chat, sessions, attachmentsFlow, {

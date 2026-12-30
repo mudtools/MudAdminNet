@@ -616,6 +616,11 @@ export function useAiChat(deps: AiChatDeps) {
         ) {
           void restoreWaitingAction();
         }
+        // 断线后回源交互运行快照：服务端可能仍在生成，避免把「传输失败」当成运行结束
+        const disconnectedRunId = chatRunId.value;
+        if (disconnectedRunId !== null) {
+          void refreshChatRunState(disconnectedRunId);
+        }
       }
     } finally {
       if (generation === requestGeneration) {
@@ -1229,6 +1234,30 @@ export function useAiChat(deps: AiChatDeps) {
     }
   }
 
+  /**
+   * 回源交互运行快照（GET /ai/chat/runs/{runId}）：断线重连/刷新后恢复控件状态。
+   * 仅当运行仍处于 running/stopping 时回填本轮 runId 与状态；已结束或不存在返回 null。
+   */
+  async function refreshChatRunState(runId: number | string) {
+    const key = String(runId);
+    try {
+      const snapshot = await api.chatRunState(key);
+      if (!snapshot || String(snapshot.runId) !== key) {
+        return null;
+      }
+      if (snapshot.status === 'running' || snapshot.status === 'stopping') {
+        chatRunId.value = key;
+        chatRunStatus.value = snapshot.status;
+      }
+      if (typeof snapshot.appendedCount === 'number') {
+        chatAppendedCount.value = snapshot.appendedCount;
+      }
+      return snapshot;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     messages,
     streaming,
@@ -1259,6 +1288,7 @@ export function useAiChat(deps: AiChatDeps) {
     setWaitingDraft,
     loadContextUsage,
     restoreWaitingAction,
+    refreshChatRunState,
     submitWaitingAction,
     confirmPendingAction,
     cancelPendingAction,

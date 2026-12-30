@@ -112,7 +112,10 @@ const citationAudit = computed(() => {
       unverified > 0
         ? `引用 ${audit.total} 条 · ${unverified} 条待核实`
         : `引用 ${audit.total} 条 · 已核实 ${audit.verified} 条`,
-    title: '回答期引用审计（warn）：存在尚未核实的引用，请谨慎采信',
+    title:
+      unverified > 0
+        ? '回答期引用审计（warn）：存在尚未核实的引用，请谨慎采信'
+        : '回答期引用审计（warn）：本回答引用均已逐字核实',
     warn: unverified > 0,
   };
 });
