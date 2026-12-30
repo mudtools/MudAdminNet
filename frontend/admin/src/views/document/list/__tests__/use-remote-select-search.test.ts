@@ -40,17 +40,16 @@ describe('远程下拉搜索竞态收口', () => {
     expect(loading.value).toBe(false);
   });
 
-  it('较早请求失败不打断后续搜索，也不触发失败回调', async () => {
+  it('较早请求失败不打断后续搜索，后续结果正常采纳', async () => {
     const failing = deferred<readonly string[]>();
     const ok = deferred<readonly string[]>();
-    const onError = vi.fn();
+    const onRows = vi.fn();
     const { search } = useRemoteSelectSearch<string>({
       fetchRows: vi
         .fn()
         .mockReturnValueOnce(failing.promise)
         .mockReturnValueOnce(ok.promise),
-      onError,
-      onRows: vi.fn(),
+      onRows,
     });
 
     const first = search('甲');
@@ -62,7 +61,8 @@ describe('远程下拉搜索竞态收口', () => {
     ok.resolve(['乙结果']);
     await second;
 
-    expect(onError).not.toHaveBeenCalled();
+    expect(onRows).toHaveBeenCalledTimes(1);
+    expect(onRows).toHaveBeenCalledWith(['乙结果']);
   });
 
   it('空关键字只清空候选，不发起请求', async () => {

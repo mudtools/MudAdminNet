@@ -11,7 +11,7 @@ interface GrantsDelay {
 
 const state = vi.hoisted(() => ({
   accessCodes: ['document:permission:set'],
-  grantsDelay: null as null | GrantsDelay,
+  grantsDelay: null as GrantsDelay | null,
   modalOptions: null as any,
   modalApi: {
     close: vi.fn(),

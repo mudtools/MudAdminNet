@@ -223,7 +223,7 @@ JobWorker 与 AiWorker 只执行任务，不提供 `/install` 入口，也不创
 其他约束：
 
 - 本地磁盘对象存储是**共享目录契约**：`Oss:RootPath` 的相对路径按各宿主内容根解析，只适用于仓库内的宿主布局；Api 与执行端分目录部署时必须注入相同的**绝对路径**（`Oss__RootPath`，Windows 盘符/UNC 或 Linux 挂载点），跨机部署改用 S3。否则知识索引 Job 会读不到 Api 上传的原文件（启动日志会输出解析后的绝对根目录，便于比对）。
-- 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`（判定口径与加密数据防线见 [../docs/install-key-provisioning-plan.md](../docs/install-key-provisioning-plan.md)）。该文件即密钥载体，必须随库备份并限制文件权限；开发环境由 `appsettings.Shared.Development.json` 的示例值优先，不依赖生成密钥。
+- 全新安装时安装程序自动生成 `Jwt:IssuerSigningKey` 与 `Encryption:Password` 并写入 `appsettings.Install.json`：配置文件已有该键则沿用，运行配置（环境变量 / 开发覆盖文件）已提供则不落盘；库中已有加密数据时拒绝重新生成字段加密口令。该文件即密钥载体，必须随库备份并限制文件权限；开发环境由 `appsettings.Shared.Development.json` 的示例值优先，不依赖生成密钥。
 - `appsettings.Shared.json` 全局开启 `Encryption`，各宿主都必须有 `Encryption:Password`；缺失会被 `ConfigConsistencyValidator` 拒绝启动。本地用开发示例口令，生产由 `Encryption__Password` 注入非示例值（16/24/32 字节）。
 - 执行端不签发令牌，因此**不需要** `Jwt:IssuerSigningKey`；JWT 签名密钥只提供给 Api。
 - 执行端使用互不相同且与建表脚本一致的 `Scheduling:SchedulerName`/`TablePrefix`（JobWorker=`mudadmin`/`QRTZ_`，AiWorker=`mudadmin-ai`/`QRTZ_AI_`）；AiWorker 额外需要与 Api/JobWorker 相同的 `Oss:RootPath` 绝对路径（知识索引读原文件）。
