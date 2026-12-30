@@ -145,14 +145,13 @@ async function loadSummary() {
   }
 
   const messageResults = [notices, systemMessages, workflowMessages];
-  unreadTotal.value = messageResults.reduce(
-    (total, result) =>
-      total +
-      (result.status === 'fulfilled'
-        ? Number(result.value.unreadCount ?? 0)
-        : 0),
-    0,
-  );
+  // 任一分类失败时保留上次未读数，避免部分失败被当作全量清零
+  if (messageResults.every((result) => result.status === 'fulfilled')) {
+    unreadTotal.value = messageResults.reduce(
+      (total, result) => total + Number(result.value.unreadCount ?? 0),
+      0,
+    );
+  }
   summaryError.value =
     tasks.status === 'rejected' ||
     messageResults.some((result) => result.status === 'rejected')

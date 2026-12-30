@@ -25,10 +25,15 @@ onMounted(async () => {
     return;
   }
 
-  await router.replace({
-    path: '/auth/entry',
-    query: typeof redirect === 'string' ? { redirect } : {},
-  });
+  // 导航可能被守卫取消/重定向，失败不应中断换票
+  try {
+    await router.replace({
+      path: '/auth/entry',
+      query: typeof redirect === 'string' ? { redirect } : {},
+    });
+  } catch (cause) {
+    console.error(cause);
+  }
   if (disposed) {
     return;
   }
