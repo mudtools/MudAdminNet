@@ -26,11 +26,11 @@ public static class CaptchaImageGenerator
     /// <summary>字号下限：配置允许超长文本时的兜底，避免字号趋零不可辨认</summary>
     private const float MinFontSize = 14f;
 
-    /// <summary>左右安全边距：容纳字符旋转后的外接盒扩展</summary>
-    private const float PaddingX = 8f;
-
-    /// <summary>上下安全边距：容纳基线偏移与字符旋转后的外接盒扩展</summary>
-    private const float PaddingY = 3f;
+    /// <summary>
+    /// 字形外接盒必须与画布边缘保持的最小间距：贴边即视觉上的裁切。
+    /// 除测试要求的 2px 外再留 3px，吸收抗锯齿边缘与轮廓控制点边界相对实际栅格的溢出。
+    /// </summary>
+    private const float SafeInset = 5f;
 
     /// <summary>单字符随机旋转幅度（度），过大时外接盒会顶出画布且字形易粘连</summary>
     private const int RotationDegrees = 12;
@@ -63,7 +63,23 @@ public static class CaptchaImageGenerator
         new(0x79, 0x55, 0x48)  // 棕
     ];
 
-    private static readonly SKTypeface Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
+    private static readonly SKTypeface Typeface = ResolveTypeface();
+
+    /// <summary>
+    /// CI/容器环境可能没有 Arial（Linux 由 fontconfig 回退到度量不同的字体）：
+    /// 取不到 Arial 时退回任意可用粗体，避免空字面导致渲染失败；
+    /// 字体度量差异不再影响布局正确性（字形按精确外接盒校验，见 <see cref="DrawText"/>）。
+    /// </summary>
+    private static SKTypeface ResolveTypeface()
+    {
+        var arial = SKTypeface.FromFamilyName("Arial", SKFontStyle.Bold);
+        if (arial is not null)
+        {
+            return arial;
+        }
+
+        return SKTypeface.FromFamilyName(null, SKFontStyle.Bold) ?? SKTypeface.Default;
+    }
 
     /// <summary>渲染验证码文本为 PNG 字节</summary>
     public static byte[] RenderPng(string display)
@@ -87,28 +103,73 @@ public static class CaptchaImageGenerator
         return data.ToArray();
     }
 
-    /// <summary>按实际字形宽度排版并绘制文本（字形轮廓先做正弦波浪位移，再叠加旋转/伸缩）</summary>
+    /// <summary>
+    /// 按实际字形宽度排版并绘制文本（字形轮廓先做正弦波浪位移，再叠加旋转/伸缩）。
+    /// 随机参数先在布局阶段一次性确定，按每个字形变换后的精确外接盒校验是否落在安全区内：
+    /// 全部通过才落笔，否则缩小字号重掷随机量。不依赖字体度量估算，任何回退字体下字形都不会贴边被裁。
+    /// </summary>
     private static void DrawText(SKCanvas canvas, string text)
     {
-        using var font = CreateFittedFont(text);
-        var advances = MeasureAdvances(font, text);
+        var size = FontSize;
+        while (true)
+        {
+            using var font = new SKFont(Typeface, size);
+            var layout = BuildGlyphLayout(font, text);
+            if (!layout.Fits && size > MinFontSize)
+            {
+                foreach (var plan in layout.Plans)
+                {
+                    plan.Dispose();
+                }
+
+                size = MathF.Max(MinFontSize, size * 0.92f);
+                continue;
+            }
+
+            foreach (var plan in layout.Plans)
+            {
+                canvas.Save();
+                // 直接使用布局阶段校验过的矩阵：渲染结果与外接盒校验严格一致，
+                // 不受画布 Translate/Rotate/Scale 复合顺序语义的影响
+                canvas.SetMatrix(plan.Matrix);
+                canvas.DrawPath(plan.WarpedPath, plan.Paint);
+                canvas.Restore();
+                plan.Dispose();
+            }
+
+            return;
+        }
+    }
+
+    /// <summary>单次布局结果：字形绘制计划与是否全部落在安全区内</summary>
+    private sealed record GlyphLayout(List<GlyphPlan> Plans, bool Fits);
+
+    /// <summary>
+    /// 布局单次尝试：逐字选定随机相位/角度/伸缩/错落，构造与绘制完全一致的复合矩阵并映射
+    /// 波浪后的字形外接盒，任一字形越出安全区则整批标记为放不下。
+    /// </summary>
+    private static GlyphLayout BuildGlyphLayout(SKFont font, string text)
+    {
         var glyphs = font.GetGlyphs(text);
+        var advances = MeasureAdvances(font, text);
         var spacing = CharSpacing(font.Size);
         var totalAdvance = Sum(advances) + spacing * (advances.Length - 1);
 
         // 基线而非行框中心：按字形墨迹上下沿把内容视觉居中到画布中线
         font.MeasureText(text, out var inkBounds);
         var baselineY = Height / 2f - (inkBounds.Top + inkBounds.Bottom) / 2f;
-        var penX = (Width - totalAdvance) / 2f;
         var colorStart = RandomNumberGenerator.GetInt32(0, TextPalette.Length);
+        var penX = (Width - totalAdvance) / 2f;
 
+        var plans = new List<GlyphPlan>(text.Length);
+        var fits = true;
         for (var i = 0; i < text.Length; i++)
         {
             // 波浪：每个字符独立相位，轮廓本身起伏成曲线，整图无统一模板可匹配
             var phase = RandomNumberGenerator.GetInt32(0, 628) / 100f;
             using var glyphPath = font.GetGlyphPath(glyphs[i]);
-            using var warpedPath = WarpPath(glyphPath, phase);
             var ink = glyphPath.Bounds;
+            var warpedPath = WarpPath(glyphPath, phase);
 
             // 相邻字符上下错落，仍围绕中线对称
             var offsetY = (float)(WaveAmplitude * Math.Sin(2 * Math.PI * i / 4));
@@ -116,30 +177,51 @@ public static class CaptchaImageGenerator
             // 随机横向伸缩 0.9~1.1：字宽不再规整，抗模板匹配
             var stretch = 0.9f + RandomNumberGenerator.GetInt32(0, 21) / 100f;
 
-            using var paint = new SKPaint
+            // 与画布 Translate→Rotate(pivot)→Scale(pivot) 完全一致的复合矩阵（已实测验证）：
+            // pivot 旋转/伸缩在已平移的局部坐标系中生效，字形绕自身墨迹中心变换、无位置漂移
+            var matrix = SKMatrix.Concat(
+                SKMatrix.Concat(
+                    SKMatrix.CreateTranslation(penX, baselineY + offsetY),
+                    SKMatrix.CreateRotationDegrees(angle, ink.MidX, ink.MidY)),
+                SKMatrix.CreateScale(stretch, 1f, ink.MidX, ink.MidY));
+            var bounds = matrix.MapRect(warpedPath.Bounds);
+            if (bounds.Left < SafeInset || bounds.Top < SafeInset
+                || bounds.Right > Width - SafeInset || bounds.Bottom > Height - SafeInset)
             {
-                Color = TextPalette[(colorStart + i) % TextPalette.Length],
-                IsAntialias = true,
-                Style = SKPaintStyle.Fill
-            };
-
-            canvas.Save();
-            canvas.Translate(penX, baselineY + offsetY);
-            // 绕字形墨迹中心旋转/伸缩，避免位置随变换漂移
-            if (angle != 0)
-            {
-                canvas.RotateDegrees(angle, ink.MidX, ink.MidY);
+                fits = false;
             }
 
-            if (MathF.Abs(stretch - 1f) > float.Epsilon)
+            plans.Add(new GlyphPlan
             {
-                canvas.Scale(stretch, 1f, ink.MidX, ink.MidY);
-            }
-
-            canvas.DrawPath(warpedPath, paint);
-            canvas.Restore();
+                WarpedPath = warpedPath,
+                Paint = new SKPaint
+                {
+                    Color = TextPalette[(colorStart + i) % TextPalette.Length],
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Fill
+                },
+                Matrix = matrix
+            });
 
             penX += advances[i] + spacing;
+        }
+
+        return new GlyphLayout(plans, fits);
+    }
+
+    /// <summary>单个字形的绘制计划：布局阶段一次性确定矩阵、路径与颜色，通过校验后交由绘制阶段呈现</summary>
+    private sealed class GlyphPlan : IDisposable
+    {
+        public required SKPath WarpedPath { get; init; }
+
+        public required SKPaint Paint { get; init; }
+
+        public required SKMatrix Matrix { get; init; }
+
+        public void Dispose()
+        {
+            WarpedPath.Dispose();
+            Paint.Dispose();
         }
     }
 
@@ -192,48 +274,6 @@ public static class CaptchaImageGenerator
         var dx = WarpAmplitudeX * MathF.Sin(k * point.Y + phase);
         var dy = WarpAmplitudeY * MathF.Sin(k * point.X * 1.3f + phase * 1.7f);
         return new SKPoint(point.X + dx, point.Y + dy);
-    }
-
-    /// <summary>按画布可用宽高选出能把整段文本完整容纳的字号</summary>
-    private static SKFont CreateFittedFont(string text)
-    {
-        var limitWidth = Width - PaddingX * 2f;
-        var limitHeight = Height - PaddingY * 2f;
-        var sin = MathF.Sin(RotationDegrees * MathF.PI / 180f);
-        var cos = MathF.Cos(RotationDegrees * MathF.PI / 180f);
-        var size = FontSize;
-
-        while (true)
-        {
-            var font = new SKFont(Typeface, size);
-            var advances = MeasureAdvances(font, text);
-            var totalAdvance = Sum(advances) + CharSpacing(size) * (advances.Length - 1);
-            var glyphMaxAdvance = 0f;
-            foreach (var advance in advances)
-            {
-                glyphMaxAdvance = MathF.Max(glyphMaxAdvance, advance);
-            }
-
-            // 逐字旋转/伸缩与轮廓波浪会让外接盒变宽变高，按墨迹高度、字宽与波浪幅度估算增量
-            font.MeasureText(text, out var inkBounds);
-            var needWidth = totalAdvance + inkBounds.Height * sin + glyphMaxAdvance * 0.1f + WarpAmplitudeX * 2f;
-            var needHeight = inkBounds.Height * cos + glyphMaxAdvance * sin
-                + WaveAmplitude * 2f + WarpAmplitudeY * 2f;
-
-            if (needWidth <= limitWidth && needHeight <= limitHeight)
-            {
-                return font;
-            }
-
-            font.Dispose();
-            if (size <= MinFontSize)
-            {
-                // 触底仍放不下（极端超长文本）：用最小字号渲染，靠居中排版兜底
-                return new SKFont(Typeface, MinFontSize);
-            }
-
-            size = MathF.Max(MinFontSize, size * 0.92f);
-        }
     }
 
     /// <summary>字间距：随字号缩放，避免旋转后的字形彼此粘连</summary>
@@ -325,7 +365,7 @@ public static class CaptchaImageGenerator
             for (var s = 0; s < segments; s++)
             {
                 x = Math.Clamp(x + RandomNumberGenerator.GetInt32(-14, 15), inset, Width - inset);
-                y = Math.Clamp(y + RandomNumberGenerator.GetInt32(-14, 15), inset, Width - inset);
+                y = Math.Clamp(y + RandomNumberGenerator.GetInt32(-14, 15), inset, Height - inset);
                 path.LineTo(x, y);
             }
 
