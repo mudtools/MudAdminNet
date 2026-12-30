@@ -16,7 +16,7 @@
 $ErrorActionPreference = 'Stop'
 
 # Publish output is layered by TFM (publish\<Config>\<TFM>\...), net10.0 required.
-$PublishRoot = Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0'
+$PublishRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0'))
 $ApiDir      = Join-Path $PublishRoot 'api'
 $MergedDir   = Join-Path $PublishRoot 'mergedworker'
 $JobDir      = Join-Path $PublishRoot 'jobworker'

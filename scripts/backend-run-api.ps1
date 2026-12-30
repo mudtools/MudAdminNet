@@ -2,7 +2,7 @@
 # 由 backend-run-api.bat 转写；backend-run-api.bat 保留为单行启动器。
 
 # Publish output is layered by TFM (publish\<Config>\<TFM>\api), so net10.0 is required.
-$ApiDir = Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0\api'
+$ApiDir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0\api'))
 
 # Dev-only field-encryption key (UTF-8 32 bytes), same value as
 # appsettings.Shared.Development.json. Published output never ships dev config,

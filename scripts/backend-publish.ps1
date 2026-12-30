@@ -27,8 +27,8 @@
 
 $ErrorActionPreference = 'Continue'
 $ScriptDir = $PSScriptRoot
-$BackendRoot = Join-Path $ScriptDir '..\backend'
-$FrontendRoot = Join-Path $ScriptDir '..\frontend'
+$BackendRoot = [IO.Path]::GetFullPath((Join-Path $ScriptDir '..\backend'))
+$FrontendRoot = [IO.Path]::GetFullPath((Join-Path $ScriptDir '..\frontend'))
 
 # dotnet / pnpm 的中文输出经管道转发时按 UTF-8 解码与显示，避免在 cmd 控制台变成乱码
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)

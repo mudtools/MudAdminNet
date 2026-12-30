@@ -21,7 +21,7 @@ $scriptRoot = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($scriptRoot)) {
     $scriptRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
 }
-$frontendRoot = Join-Path $scriptRoot '..\frontend'
+$frontendRoot = [IO.Path]::GetFullPath((Join-Path $scriptRoot '..\frontend'))
 if ([string]::IsNullOrWhiteSpace($OutputZip)) {
     $OutputZip = Join-Path $frontendRoot 'site-archive.zip'
 }

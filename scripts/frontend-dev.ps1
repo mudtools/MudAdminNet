@@ -16,7 +16,7 @@ $scriptRoot = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($scriptRoot)) {
     $scriptRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
 }
-$frontendRoot = Join-Path $scriptRoot '..\frontend'
+$frontendRoot = [IO.Path]::GetFullPath((Join-Path $scriptRoot '..\frontend'))
 
 if (-not (Test-Path -LiteralPath (Join-Path $frontendRoot 'package.json'))) {
     throw "未找到前端工程根目录：$frontendRoot"
