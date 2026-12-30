@@ -26,10 +26,15 @@ vi.mock('@/components/access', () => ({
 vi.mock('@/utils/render', () => ({
   renderDict: (value?: null | string) => value ?? '',
 }));
-vi.mock('@/views/document/shared', () => ({
-  errorMessage: (error: unknown, fallback: string) =>
-    error instanceof Error && error.message ? error.message : fallback,
-}));
+vi.mock('@/views/document/shared', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/views/document/shared')>();
+  return {
+    ...actual,
+    errorMessage: (error: unknown, fallback: string) =>
+      error instanceof Error && error.message ? error.message : fallback,
+  };
+});
 vi.mock('@/components/vxe-table', () => ({
   resolveQueryFormValues: async (_ref: unknown, values: unknown) =>
     values ?? {},
@@ -193,6 +198,15 @@ describe('文档标签页', () => {
     await flushPromises();
 
     expect(api.documentTagRemove).toHaveBeenCalledWith(tagRow.id);
+    wrapper.unmount();
+  });
+
+  it('列表查询失败时清空旧行且不抛出', async () => {
+    api.documentTagList.mockRejectedValueOnce(new Error('boom'));
+    const wrapper = mount(TagPage);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('合同');
     wrapper.unmount();
   });
 

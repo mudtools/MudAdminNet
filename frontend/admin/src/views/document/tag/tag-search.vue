@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import { useTemplateRef } from 'vue';
 
@@ -7,7 +8,7 @@ import { SearchForm } from '@/components/table';
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: DocumentSearchValues];
 }>();
 
 const fields: SearchField[] = [];

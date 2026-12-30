@@ -22,7 +22,11 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { buildCategoryTree, errorMessage } from '@/views/document/shared';
+import {
+  buildCategoryTree,
+  errorMessage,
+  formatDocumentTime,
+} from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import {
   ImportOutlined,
@@ -30,9 +34,8 @@ import {
   NodeExpandOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
 import { IconifyIcon } from '@mud/ui/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, message, Popconfirm, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -41,9 +44,7 @@ import { columns } from './data';
 
 defineOptions({ name: 'DocumentCategory' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canAdd = hasAccessByCodes(['document:category:add']);
@@ -71,6 +72,10 @@ const gridOptions = withDefaultVxeGridOptions<DocumentCategory>({
           // 本页拿到的是最新树，直接回填共享缓存，其它页面无需再请求。
           setCategories(rows.value);
           return { rows: rows.value };
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧树
+          rows.value = [];
+          return { rows: [] };
         } finally {
           tableLoading.value = false;
         }
@@ -171,10 +176,6 @@ function expandAll() {
 function collapseAll() {
   tableRef.value?.setAllTreeExpand(false);
 }
-
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
-}
 </script>
 
 <template>
@@ -250,7 +251,7 @@ function formatTime(value?: null | string) {
             </span>
           </template>
           <template #updateTime="{ row }">
-            {{ formatTime(row.updateTime) }}
+            {{ formatDocumentTime(row.updateTime) }}
           </template>
           <template #action="{ row }">
             <Space size="small">

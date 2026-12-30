@@ -231,7 +231,8 @@ describe('文档分类管理页', () => {
     expect(wrapper.findAll('.row')).toHaveLength(2);
     expect(wrapper.text()).toContain('内置');
     expect(wrapper.text()).toContain('只读');
-    expect(wrapper.text()).toContain('2026-01-01T00:00:00Z');
+    // 时间统一经 formatDocumentTime 格式化，断言到日期粒度避免绑定展示格式
+    expect(wrapper.text()).toContain('2026-01-01');
   });
 
   it('分类以 children 嵌套树渲染，不再开启扁平转树', async () => {
@@ -262,5 +263,13 @@ describe('文档分类管理页', () => {
     await flushPromises();
 
     expect(api.documentCategoryRemove).toHaveBeenCalledWith('20');
+  });
+
+  it('列表查询失败时清空旧树且不抛出', async () => {
+    api.documentCategoryTree.mockRejectedValue(new Error('boom'));
+    const wrapper = mount(CategoryPage);
+    await flushPromises();
+
+    expect(wrapper.findAll('.row')).toHaveLength(0);
   });
 });

@@ -12,7 +12,7 @@ import { documentTagCreate, documentTagUpdate } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { ColorPicker, Form, FormItem, Input, message } from 'antdv-next';
 
 interface DocumentTagPayloadData {
@@ -21,9 +21,7 @@ interface DocumentTagPayloadData {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const editing = ref<DocumentTag | null>(null);
 const formInstance = ref<FormInstance>();
