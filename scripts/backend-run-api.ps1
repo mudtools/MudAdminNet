@@ -1,8 +1,8 @@
 ﻿# MudAdmin Api 本地运行脚本（Windows PowerShell 5.1+ / PowerShell 7+）
-# 由 run.bat 转写；run.bat 保留为单行启动器。
+# 由 backend-run-api.bat 转写；backend-run-api.bat 保留为单行启动器。
 
 # Publish output is layered by TFM (publish\<Config>\<TFM>\api), so net10.0 is required.
-$ApiDir = Join-Path $PSScriptRoot 'publish\Debug\net10.0\api'
+$ApiDir = Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0\api'
 
 # Dev-only field-encryption key (UTF-8 32 bytes), same value as
 # appsettings.Shared.Development.json. Published output never ships dev config,
@@ -24,7 +24,7 @@ $env:ApiDecrypt__PrivateKey = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBA
 
 if (-not (Test-Path (Join-Path $ApiDir 'MudAdmin.Api.exe'))) {
     Write-Host "[ERROR] Publish output not found: $ApiDir\MudAdmin.Api.exe" -ForegroundColor Red
-    Write-Host 'Please run publish.bat (or publish.ps1) first.'
+    Write-Host 'Please run backend-publish.bat (or backend-publish.ps1) first.'
     exit 1
 }
 

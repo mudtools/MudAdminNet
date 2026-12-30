@@ -1,14 +1,14 @@
 ﻿# MudAdmin 发布脚本（Windows PowerShell 5.1+ / PowerShell 7+）
-# 由 publish.bat 转写；publish.bat 保留为单行启动器，参数语义保持一致。
+# 由 backend-publish.bat 转写；backend-publish.bat 保留为单行启动器，参数语义保持一致。
 #
 # 用法：
-#   publish.ps1                                   发布 Debug（默认），一次发布 net10.0 与 net11.0 两个目标框架
-#   publish.ps1 Debug                             指定配置
-#   publish.ps1 Release win-x64                   指定运行时标识发布（仍为框架依赖）
-#   publish.ps1 Release win-x64 -SelfContained    自包含发布（目标机无需装 .NET）
-#   publish.ps1 Release -Clean                    先清空输出目录再发布
-#   publish.ps1 Release -Frontend                 同时构建后台前端到 publish\<配置>\<目标框架>\web
-#   publish.ps1 -Help                             查看帮助
+#   backend-publish.ps1                                   发布 Debug（默认），一次发布 net10.0 与 net11.0 两个目标框架
+#   backend-publish.ps1 Debug                             指定配置
+#   backend-publish.ps1 Release win-x64                   指定运行时标识发布（仍为框架依赖）
+#   backend-publish.ps1 Release win-x64 -SelfContained    自包含发布（目标机无需装 .NET）
+#   backend-publish.ps1 Release -Clean                    先清空输出目录再发布
+#   backend-publish.ps1 Release -Frontend                 同时构建后台前端到 publish\<配置>\<目标框架>\web
+#   backend-publish.ps1 -Help                             查看帮助
 #   兼容旧 bat 开关写法：/clean /self-contained /frontend /help 同样识别
 #
 # 输出目录按 配置\目标框架[\运行时标识] 分层（如 publish\Release\net10.0\win-x64），
@@ -27,6 +27,8 @@
 
 $ErrorActionPreference = 'Continue'
 $ScriptDir = $PSScriptRoot
+$BackendRoot = Join-Path $ScriptDir '..\backend'
+$FrontendRoot = Join-Path $ScriptDir '..\frontend'
 
 # dotnet / pnpm 的中文输出经管道转发时按 UTF-8 解码与显示，避免在 cmd 控制台变成乱码
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -53,7 +55,7 @@ $Rid    = if ($positional.Count -ge 2) { $positional[1] } else { $null }
 function Show-Usage {
     Write-Host 'MudAdmin 发布脚本'
     Write-Host ''
-    Write-Host '  publish.ps1 [配置] [运行时标识] [开关]'
+    Write-Host '  backend-publish.ps1 [配置] [运行时标识] [开关]'
     Write-Host ''
     Write-Host '  配置           Debug（默认）/ Release'
     Write-Host '  运行时标识     省略为便携版；或 win-x64 / linux-x64 / osx-arm64'
@@ -65,16 +67,16 @@ function Show-Usage {
     Write-Host '                 -Help             显示本帮助'
     Write-Host ''
     Write-Host '  示例：'
-    Write-Host '    publish.ps1'
-    Write-Host '    publish.ps1 Release win-x64'
-    Write-Host '    publish.ps1 Release linux-x64 -SelfContained -Clean'
-    Write-Host '    publish.ps1 Release -Frontend'
+    Write-Host '    backend-publish.ps1'
+    Write-Host '    backend-publish.ps1 Release win-x64'
+    Write-Host '    backend-publish.ps1 Release linux-x64 -SelfContained -Clean'
+    Write-Host '    backend-publish.ps1 Release -Frontend'
 }
 
 if ($Help) { Show-Usage; exit 0 }
 
 if ($SelfContained -and -not $Rid) {
-    Write-Host '[错误] -SelfContained 必须同时指定运行时标识，例如：publish.ps1 Release win-x64 -SelfContained' -ForegroundColor Red
+    Write-Host '[错误] -SelfContained 必须同时指定运行时标识，例如：backend-publish.ps1 Release win-x64 -SelfContained' -ForegroundColor Red
     exit 1
 }
 
@@ -101,7 +103,7 @@ else {
 }
 
 # ── 输出目录：publish\配置\目标框架[\运行时标识] 分层 ──
-$outBase = Join-Path $ScriptDir "publish\$Config"
+$outBase = Join-Path $BackendRoot "publish\$Config"
 if ($Rid) { $outBase = Join-Path $outBase $Rid }
 
 Write-Host '============================================================'
@@ -164,7 +166,7 @@ function Publish-Host {
 
 function Build-Frontend {
     # 构建 frontend\admin 并拷贝产物到各已发布目标框架的 web 目录。
-    $feDir = Join-Path $ScriptDir '..\frontend\admin'
+    $feDir = Join-Path $FrontendRoot 'admin'
 
     Write-Host ''
     Write-Host '------------------------------------------------------------'
@@ -247,7 +249,7 @@ foreach ($tfm in $tfmList) {
         @{ Name = 'mergedworker'; Project = 'hosts\MudAdmin.Worker\MudAdmin.Worker.csproj' }
     )
     foreach ($h in $hostProjects) {
-        $ok = Publish-Host -Name $h.Name -Project (Join-Path $ScriptDir $h.Project) -Tfm $tfm -OutRoot $outRoot
+        $ok = Publish-Host -Name $h.Name -Project (Join-Path $BackendRoot $h.Project) -Tfm $tfm -OutRoot $outRoot
         if (-not $ok) { exit 1 }
     }
     $publishedTfms += $tfm

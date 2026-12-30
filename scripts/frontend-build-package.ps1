@@ -17,10 +17,11 @@ param(
 # -UseViteDirect 保留为兼容参数：脚本始终直接调用 vite CLI，不依赖 pnpm 生成的 .bin 软链
 
 $ErrorActionPreference = 'Stop'
-$frontendRoot = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($frontendRoot)) {
-    $frontendRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
+$scriptRoot = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($scriptRoot)) {
+    $scriptRoot = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
 }
+$frontendRoot = Join-Path $scriptRoot '..\frontend'
 if ([string]::IsNullOrWhiteSpace($OutputZip)) {
     $OutputZip = Join-Path $frontendRoot 'site-archive.zip'
 }

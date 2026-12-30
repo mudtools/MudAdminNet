@@ -1,6 +1,6 @@
 # MudAdmin worker host launcher (Windows PowerShell 5.1+ / PowerShell 7+)
 #
-# Usage: run.workers.ps1 - choose one worker deployment shape:
+# Usage: backend-run-workers.ps1 - choose one worker deployment shape:
 #   [1] Merged:  mergedworker\MudAdmin.Worker.exe (Job + AI combined executor)
 #   [2] Split:   jobworker\MudAdmin.JobWorker.exe + aiworker\MudAdmin.AIWorker.exe
 # Both shapes share the same scheduling semantics; run only ONE of them,
@@ -16,13 +16,13 @@
 $ErrorActionPreference = 'Stop'
 
 # Publish output is layered by TFM (publish\<Config>\<TFM>\...), net10.0 required.
-$PublishRoot = Join-Path $PSScriptRoot 'publish\Debug\net10.0'
+$PublishRoot = Join-Path $PSScriptRoot '..\backend\publish\Debug\net10.0'
 $ApiDir      = Join-Path $PublishRoot 'api'
 $MergedDir   = Join-Path $PublishRoot 'mergedworker'
 $JobDir      = Join-Path $PublishRoot 'jobworker'
 $AiDir       = Join-Path $PublishRoot 'aiworker'
 
-# Dev-only keys, same values as run.bat / appsettings.Shared.Development.json.
+# Dev-only keys, same values as backend-run-api.bat / appsettings.Shared.Development.json.
 # Workers read encrypted columns and validate tokens; startup self-check aborts
 # without them.
 $env:Encryption__Password  = 'mudadmin-encrypt-key-0123456789a'
@@ -37,7 +37,7 @@ $missing = @($targets | Where-Object { -not (Test-Path $_.Exe) })
 if ($missing.Count -gt 0) {
     Write-Host '[ERROR] Publish output incomplete, the following executables are missing:' -ForegroundColor Red
     $missing | ForEach-Object { Write-Host ('  ' + $_.Name) }
-    Write-Host 'Run publish.bat first to generate the publish output.'
+    Write-Host 'Run backend-publish.bat first to generate the publish output.'
     exit 1
 }
 
