@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { BIZ_APP_VERSION } from '@/config';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   authEntryConfig,
