@@ -122,7 +122,11 @@ async function handleSubmit() {
   submitting.value = true;
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const data = cloneDeep(formData.value);
     const flowCopyList = data.flowCopyList.map((item) => ({
       userId: item.userId,

@@ -3,9 +3,11 @@ import type { MaybePromise } from '@/types';
 import { getCurrentInstance, onBeforeUnmount } from 'vue';
 
 export interface ModalOpenTaskOptions {
-  /** 关闭后是否仍调用 finally 回调，默认仅当前打开有效 */
+  /** 打开任务失败时的错误收口（仅当前打开有效） */
   onError?: (error: unknown) => void;
+  /** 当前打开任务收尾（过期或已关闭时不再调用） */
   onFinally?: () => MaybePromise<void>;
+  /** 同步弹窗 loading 状态 */
   setLoading?: (loading: boolean) => void;
 }
 

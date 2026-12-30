@@ -168,6 +168,29 @@ describe('流程持久化载荷与保存', () => {
     expect(persistence.saveError.value).toBe('');
   });
 
+  it('保存进行中重复触发保存只发起一次请求', async () => {
+    const { deps, document, persistence } = setup();
+    document.value = seedDocument();
+    deps.originalDef.value = serializeDocument(document.value);
+    let resolveSave!: (value: unknown) => void;
+    vi.mocked(saveDesignerJson).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }) as never,
+    );
+
+    const first = persistence.handleSave();
+    await expect(persistence.handleSave()).resolves.toBe(false);
+    resolveSave({
+      definitionId: 'def-1',
+      formBinding: null,
+      revision: '4',
+      savedAt: '',
+    });
+    await expect(first).resolves.toBe(true);
+    expect(vi.mocked(saveDesignerJson)).toHaveBeenCalledTimes(1);
+  });
+
   it('保存失败保留错误且不清除草稿', async () => {
     const { deps, document, persistence } = setup();
     document.value = seedDocument();

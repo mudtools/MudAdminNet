@@ -177,7 +177,11 @@ const [BasicModal, modalApi] = useVbenModal({
 async function handleConfirm() {
   try {
     modalApi.lock(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const payload = toSavePayload(formData.value);
     if (isUpdate.value) {
       const id = formData.value.id;

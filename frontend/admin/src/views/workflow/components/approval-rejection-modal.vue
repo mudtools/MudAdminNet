@@ -127,7 +127,11 @@ async function handleSubmit() {
   submitting.value = true;
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const data = formData.value;
     const meta = createApprovalWriteMeta(
       data.taskId,

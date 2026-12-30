@@ -139,7 +139,11 @@ const [BasicModal, modalApi] = useVbenModal({
 async function handleConfirm() {
   try {
     modalApi.lock(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const source = formData.value;
     const payload: Partial<FlowConnector> = {
       baseUrl: source.baseUrl?.trim(),

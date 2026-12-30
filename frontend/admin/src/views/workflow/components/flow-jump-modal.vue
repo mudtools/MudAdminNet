@@ -88,12 +88,16 @@ async function handleSubmit() {
     );
     return;
   }
-  const nodeCode = formData.value.nodeCode;
-  if (!nodeCode) return;
   submitting.value = true;
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
+    const nodeCode = formData.value.nodeCode;
+    if (!nodeCode) return;
     await jumpTask({
       message: formData.value.message,
       nodeCode,

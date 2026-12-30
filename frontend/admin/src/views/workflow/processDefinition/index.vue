@@ -307,19 +307,8 @@ const activeStatus = {
  * @param row row
  */
 async function handleActive(row: any, checked: boolean) {
-  const lastStatus = checked ? activeStatus.Enable : activeStatus.Disable;
-  try {
-    await workflowDefinitionActive(row.id, !!checked);
-    await query();
-  } catch (error) {
-    row.activityStatus = lastStatus;
-    if (error instanceof Error) {
-      window.message.error(
-        error.message ||
-          $t('pages.workflow.processDefinition.statusUpdateFailed'),
-      );
-    }
-  }
+  // 失败时由 ApiSwitch 回滚开关并保持异常上抛，错误提示由 runtime.http 统一给出；成功后 ApiSwitch 派发 reload 刷新列表
+  await workflowDefinitionActive(row.id, !!checked);
 }
 
 /**

@@ -308,9 +308,13 @@ async function handleInvalid(row: FlowFormVo) {
     width: 560,
     okButtonProps: { danger: true },
     onOk: async () => {
-      await flowFormInvalid(row.id);
-      message.success(t('pages.workflow.form.publishInvalid'));
-      await query();
+      try {
+        await flowFormInvalid(row.id);
+        message.success(t('pages.workflow.form.publishInvalid'));
+        await query();
+      } catch {
+        // 业务错误由 runtime.http 统一提示
+      }
     },
   });
 }

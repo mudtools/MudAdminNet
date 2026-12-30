@@ -174,8 +174,12 @@ function handleTrigger(row: Recordable<any>) {
     }),
     centered: true,
     onOk: async () => {
-      await eventWaitTrigger({ waitId: row.id });
-      await refreshAll();
+      try {
+        await eventWaitTrigger({ waitId: row.id });
+        await refreshAll();
+      } catch {
+        // 业务错误由 runtime.http 统一提示
+      }
     },
   });
 }
@@ -187,16 +191,24 @@ function handleRevive(row: Recordable<any>) {
     content: t('pages.workflow.eventWait.reviveConfirm'),
     centered: true,
     onOk: async () => {
-      await eventWaitRevive(row.id);
-      await refreshAll();
+      try {
+        await eventWaitRevive(row.id);
+        await refreshAll();
+      } catch {
+        // 业务错误由 runtime.http 统一提示
+      }
     },
   });
 }
 
 async function handleScan() {
-  const count = await eventWaitScanTimers();
-  window.message.success(t('pages.workflow.eventWait.scanResult', { count }));
-  await refreshAll();
+  try {
+    const count = await eventWaitScanTimers();
+    window.message.success(t('pages.workflow.eventWait.scanResult', { count }));
+    await refreshAll();
+  } catch {
+    // 业务错误由 runtime.http 统一提示
+  }
 }
 
 const canRevive = (row: Recordable<any>) => row.status === 'DEAD';

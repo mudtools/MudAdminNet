@@ -8,6 +8,7 @@ import ApprovalRejectionModal from '../approval-rejection-modal.vue';
 import { resetApprovalWriteKeys } from '../approval-write';
 
 const state = vi.hoisted(() => ({
+  formValidate: vi.fn(),
   message: {
     error: vi.fn(),
     info: vi.fn(),
@@ -102,7 +103,10 @@ vi.mock('antdv-next', async () => {
   const Form = defineComponent({
     name: 'AntForm',
     setup(_: unknown, { expose, slots }: any) {
-      expose({ resetFields: vi.fn(), validate: async () => undefined });
+      expose({
+        resetFields: vi.fn(),
+        validate: () => state.formValidate(),
+      });
       return () => build('form', slots.default?.());
     },
   });
@@ -136,6 +140,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetApprovalWriteKeys();
   (window as any).message = state.message;
+  state.formValidate.mockReset();
+  state.formValidate.mockResolvedValue(undefined);
   api.backProcess.mockResolvedValue(undefined);
   api.completeTask.mockResolvedValue(undefined);
   api.executeHandle.mockResolvedValue(undefined);
@@ -221,6 +227,27 @@ describe('审批同意弹窗写入元数据', () => {
     expect(api.completeTask).not.toHaveBeenCalled();
     expect(state.modalApi.close).not.toHaveBeenCalled();
     expect(state.message.warning).toHaveBeenCalled();
+  });
+
+  it('表单校验失败时不提交也不弹出提交失败提示', async () => {
+    state.formValidate.mockRejectedValueOnce({
+      errorFields: [{ name: ['message'], errors: ['必填'] }],
+    });
+    state.modalApi.getData.mockReturnValue({
+      assignPermission: false,
+      copyPermission: false,
+      taskId: 't1',
+      taskVersion: 2,
+    });
+    mount(ApprovalModal);
+
+    await state.modalOptions.onOpenChange(true);
+    await state.modalOptions.onConfirm();
+
+    expect(api.executeHandle).not.toHaveBeenCalled();
+    expect(api.completeTask).not.toHaveBeenCalled();
+    expect(state.message.error).not.toHaveBeenCalled();
+    expect(state.modalApi.close).not.toHaveBeenCalled();
   });
 
   it('提交未完成时重复确认只发起一次请求', async () => {

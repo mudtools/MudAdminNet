@@ -228,7 +228,7 @@ export function useFlowPersistence(deps: FlowPersistenceDeps) {
   }
 
   async function handleSave(): Promise<boolean> {
-    if (disabled.value || loading.value) return false;
+    if (disabled.value || loading.value || saving.value) return false;
     if (fieldCatalogLoading.value) {
       notify(t('pages.workflow.mimic.designer.fieldCatalogLoadingSave'));
       return false;

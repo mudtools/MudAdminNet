@@ -110,7 +110,11 @@ async function handleSubmit() {
   submitting.value = true;
   try {
     modalApi.modalLoading(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const { flowCopyList, attachment } = cloneDeep(formData.value);
     const { taskId, variables } = modalApi.getData() as ModalProps;
     const requestData: CompleteTaskReqData = {

@@ -178,6 +178,8 @@ const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleConfirm,
   async onOpenChange(isOpen) {
     if (!isOpen) {
+      ++openRequestSeq;
+      modalApi.modalLoading(false);
       return null;
     }
     const currentOpen = ++openRequestSeq;
@@ -311,7 +313,11 @@ function handleEngineChange(engine: unknown) {
 async function handleConfirm() {
   try {
     modalApi.lock(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const mapping = normalizeMapping();
     if (mapping === null) {
       window.message.error(t('pages.workflow.print.mappingInvalid'));

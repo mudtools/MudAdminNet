@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,11 +135,12 @@ describe('流程监控页', () => {
     wrapper.unmount();
   });
 
-  it('手动刷新立即重新加载', async () => {
+  it('手动刷新立即重新加载并重置自动刷新计时', async () => {
     api.overview.mockResolvedValue(createOverview());
     const wrapper = mount(WorkflowMonitor);
     await flushPromises();
 
+    await vi.advanceTimersByTimeAsync(20_000);
     const button = wrapper
       .findAll('[data-stub="Button"]')
       .find((item) => item.text().includes('刷新'));
@@ -148,6 +149,59 @@ describe('流程监控页', () => {
     await flushPromises();
 
     expect(api.overview).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(api.overview).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(api.overview).toHaveBeenCalledTimes(3);
+    wrapper.unmount();
+  });
+
+  it('轮询失败后保留快照且下一轮仍继续轮询', async () => {
+    api.overview.mockResolvedValueOnce(createOverview({ activeInstances: 7 }));
+    const wrapper = mount(WorkflowMonitor);
+    await flushPromises();
+
+    api.overview.mockRejectedValueOnce(new Error('网络异常'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushPromises();
+    expect(api.overview).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('7');
+
+    api.overview.mockResolvedValueOnce(createOverview({ activeInstances: 8 }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await flushPromises();
+    expect(api.overview).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain('8');
+    expect(wrapper.find('[data-stub="Alert"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('KeepAlive 切走暂停轮询，切回立即刷新并恢复轮询', async () => {
+    api.overview.mockResolvedValue(createOverview());
+    const show = ref(true);
+    const Other = defineComponent({
+      name: 'MonitorOther',
+      setup: () => () => h('div', 'other'),
+    });
+    const Host = defineComponent({
+      name: 'MonitorHost',
+      setup: () => () =>
+        h(KeepAlive, null, () => (show.value ? h(WorkflowMonitor) : h(Other))),
+    });
+    const wrapper = mount(Host);
+    await flushPromises();
+    expect(api.overview).toHaveBeenCalledTimes(1);
+
+    show.value = false;
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.overview).toHaveBeenCalledTimes(1);
+
+    show.value = true;
+    await flushPromises();
+    expect(api.overview).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(api.overview).toHaveBeenCalledTimes(3);
     wrapper.unmount();
   });
 });

@@ -49,6 +49,7 @@ The version number is authoritative in `<Version>` of `backend/Directory.Build.p
 - Field-mapping side panel and stale-field reference repair wizard; business-descriptor / shared-catalog reconciliation gate; pre-start preview query API.
 - Three-client initiation and form filling: idempotency key and start receipt, expected handling version passthrough, hidden-field stripping on submit, mobile local drafts with legacy-draft pick-one confirmation; initiation unified into a full-page form with a fixed bottom action bar.
 - Designer usability: simplified header/canvas, converged node palette, streamlined condition and approval configuration, missing-branch-node hints with canvas-visible errors, auto-opening the property panel on narrow screens, and runtime forms inheriting the host theme.
+- Admin workflow UX fixes: request-sequence guards for modal and list loading so rapid open/switch actions are not overwritten by stale responses; inline errors when a modal fails to open and no false submit-failed toast on form validation failure; correct switch rollback when activating or suspending a definition fails; workflow monitoring dashboard with 30-second auto-refresh, pause on hidden page and snapshot retention after failures; fixed loss of selected copy recipients.
 
 **Document center**
 

@@ -306,7 +306,11 @@ watch(
 async function handleConfirm() {
   try {
     modalApi.lock(true);
-    await formInstance.value?.validate();
+    try {
+      await formInstance.value?.validate();
+    } catch {
+      return;
+    }
     const source = formData.value;
     if (source.sourceType === 'WEBHOOK') {
       const secret = source.webhookSecret?.trim() ?? '';
