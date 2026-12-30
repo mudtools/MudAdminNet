@@ -22,7 +22,18 @@ vi.mock('antdv-next', async () => {
     },
   });
   return {
-    Alert: passthrough('Alert', ['message', 'type', 'showIcon']),
+    Alert: {
+      name: 'Alert',
+      props: ['message', 'type'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          vueH(
+            'div',
+            { class: 'alert', 'data-type': String(props.type ?? '') },
+            props.message ?? slots.default?.(),
+          );
+      },
+    },
     Drawer: {
       name: 'Drawer',
       props: ['open', 'title', 'size'],
@@ -172,6 +183,17 @@ describe('compile-artifacts-drawer', () => {
     expect(wrapper.text()).toContain('chapter');
     expect(wrapper.text()).toContain('section');
     expect(tree.exists()).toBe(true);
+  });
+
+  it('过期产物提示基于旧索引代次', async () => {
+    const wrapper = await mountDrawer(
+      true,
+      artifacts({ artifactIndexGeneration: 1, stale: true, targetReady: false }),
+    );
+
+    expect(wrapper.text()).toContain(
+      '产物基于旧索引代次，正在重编',
+    );
   });
 
   it('截断时提示仅展示部分产物', async () => {

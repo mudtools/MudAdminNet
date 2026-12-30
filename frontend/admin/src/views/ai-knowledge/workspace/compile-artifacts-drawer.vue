@@ -163,6 +163,13 @@ watch(
           </Tag>
         </div>
 
+        <Alert
+          v-if="artifacts?.stale"
+          :message="$t('pages.ai.knowledge.compileArtifactsStale')"
+          show-icon
+          type="warning"
+        />
+
         <Alert v-if="error" :message="error" show-icon type="error" />
 
         <template v-else-if="artifacts">

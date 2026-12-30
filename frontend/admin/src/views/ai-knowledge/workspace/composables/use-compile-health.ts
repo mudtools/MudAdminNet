@@ -29,6 +29,18 @@ export function useCompileHealth(
   let active = true;
   let loadToken = 0;
 
+  /**
+   * 活跃任务数：排队（pending）与编译中（compiling）合计。
+   * 新队列入队后先 pending，必须把它算进轮询条件，否则领取前会停止刷新。
+   */
+  const activeTaskCount = computed(
+    () =>
+      (health.value?.details ?? []).filter(
+        (item) => item.status === 'pending' || item.status === 'compiling',
+      ).length,
+  );
+
+  /** 兼容旧消费方：纯 compiling 计数（后端汇总亦提供，这里以明细为准） */
   const compilingCount = computed(
     () =>
       (health.value?.details ?? []).filter(
@@ -87,7 +99,7 @@ export function useCompileHealth(
 
   function restartPolling() {
     stopPolling();
-    if (!active || compilingCount.value === 0) {
+    if (!active || activeTaskCount.value === 0) {
       return;
     }
     timer = window.setInterval(() => void poll(), pollInterval);
@@ -101,7 +113,7 @@ export function useCompileHealth(
     restartPolling();
   }
 
-  watch(compilingCount, restartPolling);
+  watch(activeTaskCount, restartPolling);
 
   onMounted(() => {
     active = true;
@@ -146,6 +158,7 @@ export function useCompileHealth(
   );
 
   return {
+    activeTaskCount,
     compilingCount,
     error,
     health,

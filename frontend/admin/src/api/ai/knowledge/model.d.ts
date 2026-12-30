@@ -8,6 +8,7 @@ export type {
   AiKnowledgeCompileArtifactCounts,
   AiKnowledgeCompileArtifactsVo,
   AiKnowledgeCompileEnqueueResult,
+  AiKnowledgeCompileEnqueueStatus,
   AiKnowledgeCompileHealthVo,
   AiKnowledgeCompilePageIndexVo,
   AiKnowledgeCompileSettingsUpdatePayload,
