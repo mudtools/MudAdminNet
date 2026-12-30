@@ -38,9 +38,19 @@ vi.mock('@antdv-next/icons', () => {
   return { ReloadOutlined: icon, SyncOutlined: icon };
 });
 
-vi.mock('../compile-graph-panel.vue', () => ({
-  default: { name: 'CompileGraphPanel', setup: () => () => null },
-}));
+vi.mock('../compile-graph-panel.vue', async () => {
+  const { defineComponent } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'CompileGraphPanel',
+      setup(_props, { expose }) {
+        // 真实面板暴露 openSettings 供宿主跳转设置卡；替身同契约返回允许
+        expose({ openSettings: () => true });
+        return () => null;
+      },
+    }),
+  };
+});
 
 vi.mock('../compile-artifacts-drawer.vue', () => ({
   default: {
