@@ -51,6 +51,7 @@ public sealed class AiOrchestrationResumeSQLiteTests : IAsyncLifetime
                 ["FreeSql:ConnectionString"] = $"Data Source={_dbPath}",
                 ["Encryption:Enabled"] = "false",
                 ["Ai:Orchestration:Enabled"] = "true",
+                ["Ai:Orchestration:NodeTimeoutSeconds"] = "10",
                 ["Ai:Orchestration:LeaseSeconds"] = "30"
             })
             .Build();

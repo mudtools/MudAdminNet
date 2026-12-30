@@ -30,7 +30,7 @@ public sealed class AiSnippetHighlighterTests
     [Fact]
     public void 大小写不同也应命中()
     {
-        var ranges = AiSnippetHighlighter.Compute("RAG 检索 mudAdmini.net", ["mud"]);
+        var ranges = AiSnippetHighlighter.Compute("RAG 检索 ragflow", ["rag"]);
 
         Assert.Equal(2, ranges.Count);
     }

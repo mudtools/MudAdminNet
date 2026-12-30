@@ -57,7 +57,7 @@ public class AiAgentTemplateStoreTests : IDisposable
             .ExecuteAffrowsAsync(CancellationToken.None);
 
         var rows = await store.ListAsync(null, CancellationToken.None);
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(8, rows.Count);
         Assert.DoesNotContain(rows, static row => row.TemplateKey == "report-writer");
         Assert.Null(await store.GetByTemplateKeyAsync("report-writer", CancellationToken.None));
     }
