@@ -9,6 +9,11 @@ import { TextArea, Tooltip } from 'antdv-next';
 import AttachmentChip from './attachment-chip.vue';
 
 const props = defineProps<{
+  /**
+   * 本轮为交互对话运行（SSE `run` 帧下发）：生成中可追加输入；
+   * 追加走独立端点，与 Push 纠偏互不复用。
+   */
+  appendable?: boolean;
   /** 附件总开关（管理员） */
   attachmentEnabled: boolean;
   attachments: AiPendingAttachment[];
@@ -24,6 +29,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  append: [];
   files: [files: File[]];
   removeAttachment: [uid: string];
   retryAttachment: [uid: string];
@@ -51,6 +57,11 @@ const canPreempt = computed(
   () => props.preemptable && !props.uploading && !!props.modelValue.trim(),
 );
 
+/** 交互运行追加输入可用性：运行中且已有文本（不附带附件，单条字节由服务端限制） */
+const canAppend = computed(
+  () => !!props.appendable && !props.uploading && !!props.modelValue.trim(),
+);
+
 function pickFiles() {
   fileInputRef.value?.click();
 }
@@ -74,12 +85,21 @@ function handleEnter(event: KeyboardEvent) {
     return;
   }
   event.preventDefault();
+  // 生成中：追加输入优先（交互运行），其次 Push 纠偏；空闲时只发送新消息
+  if (canAppend.value) {
+    emit('append');
+    return;
+  }
   if (canSubmit.value || canPreempt.value) {
     emit('send');
   }
 }
 
 function handleSendClick() {
+  if (canAppend.value) {
+    emit('append');
+    return;
+  }
   if (canSubmit.value) {
     emit('send');
   }
@@ -109,7 +129,7 @@ defineExpose({ focus });
     <TextArea
       ref="textareaRef"
       :auto-size="{ minRows: 2, maxRows: 6 }"
-      :disabled="streaming && !preemptable"
+      :disabled="streaming && !preemptable && !appendable"
       :value="modelValue"
       :placeholder="
         previewCompact ? '输入问题…' : '输入问题，Enter 发送，Shift+Enter 换行'
@@ -130,6 +150,9 @@ defineExpose({ focus });
       >
         <span class="truncate">
           <template v-if="uploading">附件上传中…</template>
+          <template v-else-if="streaming && appendable"
+            >生成中，可追加输入</template
+          >
           <template v-else-if="streaming && preemptable"
             >生成中，可输入纠偏指令</template
           >
@@ -177,6 +200,20 @@ defineExpose({ focus });
         >
           <SendOutlined class="text-base" />
           <span>发送纠偏</span>
+        </button>
+
+        <!-- 交互运行生成中：提交追加输入（与停止生成互斥展示，同排并存） -->
+        <button
+          v-else-if="streaming && appendable"
+          class="action-btn preempt-btn"
+          type="button"
+          aria-label="追加输入"
+          :disabled="!canAppend"
+          title="追加输入（Enter）"
+          @click="emit('append')"
+        >
+          <SendOutlined class="text-base" />
+          <span>追加</span>
         </button>
 
         <!-- 发送 / 停止生成合并为同一位置的互斥开关按钮 -->

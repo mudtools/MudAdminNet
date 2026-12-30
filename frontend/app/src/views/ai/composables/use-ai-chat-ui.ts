@@ -1,5 +1,4 @@
 import type { ID } from '@mud/contracts';
-import type { AiChatCitation } from '@mud/contracts/ai';
 import type { AiChatBubble, useAiSessions } from '@mud/core/ai';
 
 import type { AiChatUiDeps } from './chat-ui-deps';
@@ -22,6 +21,7 @@ import { $t as t } from '@/locales';
 
 import { copyWithFeedback } from './ai-clipboard';
 import { useAiChatActions } from './use-ai-chat-actions';
+import { useAiCitations } from './use-ai-citations';
 
 export type { AiChatComposerHandle, AiChatUiDeps } from './chat-ui-deps';
 
@@ -57,8 +57,6 @@ export function useAiChatUi(
   const reasoningToggled = ref<Record<string, boolean>>({});
   const modelOpen = ref(false);
   const usageOpen = ref(false);
-  const citationOpen = ref(false);
-  const activeCitation = ref<AiChatCitation | null>(null);
 
   const canReadKnowledge = computed(() =>
     deps.session.hasPermission(READ_KNOWLEDGE_PERMISSION),
@@ -129,11 +127,16 @@ export function useAiChatUi(
   async function handleSend() {
     if (attachmentsFlow.uploading.value) return;
     if (!deps.ensureOnline()) return;
-    // 运行中纠偏：不新建轮次，直接把指令交给服务端在安全边界注入并续跑
+    // 运行中：交互运行走追加输入端点（下一模型步合并），Push 运行走纠偏端点
     if (chat.streaming.value) {
       const correction = draft.value.trim();
       if (!correction) return;
-      if (await chat.preempt(correction)) {
+      const applied =
+        chat.chatRunActive?.value === true &&
+        typeof chat.appendInput === 'function'
+          ? await chat.appendInput(correction)
+          : await chat.preempt(correction);
+      if (applied) {
         draft.value = '';
         await scrollToBottom(true);
       }
@@ -186,6 +189,7 @@ export function useAiChatUi(
     reasoningToggled,
     scrollToBottom,
   });
+  const citations = useAiCitations(deps.router);
 
   async function selectAgent(agentId: ID) {
     const switched = await runtime.selectAgent(agentId);
@@ -241,32 +245,6 @@ export function useAiChatUi(
     void chat.loadContextUsage();
   }
 
-  /** 引用速读：底部弹层展示片段与来源；有原文读取权限时可回跳知识库定位 */
-  function openCitation(citation: AiChatCitation) {
-    activeCitation.value = citation;
-    citationOpen.value = true;
-  }
-
-  async function copyCitationSnippet() {
-    const citation = activeCitation.value;
-    if (!citation) return;
-    await copyWithFeedback(
-      citation.snippet,
-      t('pages.app.common.copiedSnippet'),
-    );
-  }
-
-  function openCitationSource(citation: AiChatCitation) {
-    citationOpen.value = false;
-    void deps.router.push({
-      name: 'knowledge',
-      query: {
-        documentId: String(citation.documentId),
-        knowledgeId: String(citation.knowledgeId),
-      },
-    });
-  }
-
   onMounted(async () => {
     await runtime.loadConfig();
     if (runtime.enabled.value) {
@@ -308,8 +286,7 @@ export function useAiChatUi(
     reasoningToggled,
     modelOpen,
     usageOpen,
-    citationOpen,
-    activeCitation,
+    ...citations,
     handleSend,
     handleQuickSend,
     handleRegenerate,
@@ -320,9 +297,6 @@ export function useAiChatUi(
     scrollToBottom,
     isNearBottom,
     copyText,
-    copyCitationSnippet,
-    openCitation,
-    openCitationSource,
     toggleReasoning,
     isReasoningOpen,
     isLastMessage,

@@ -6,6 +6,11 @@ import { $t as t } from '@/locales';
 
 const props = defineProps<{
   acceptTypes: string;
+  /**
+   * 本轮为交互对话运行（SSE `run` 帧下发）：生成中可追加输入；
+   * 追加走独立端点，与 Push 纠偏互不复用。
+   */
+  appendable?: boolean;
   attachmentEnabled: boolean;
   canSend: boolean;
   /** 本轮为 Push 运行：生成中可输入纠偏指令 */
@@ -15,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  append: [];
   picked: [files: File[]];
   send: [];
   stop: [];
@@ -28,6 +34,11 @@ const field = ref<HTMLTextAreaElement>();
 /** 运行中纠偏可用性：仅 Push 运行且已有指令文本时可提交 */
 const canPreempt = computed(
   () => props.preemptable && !props.uploading && !!draft.value.trim(),
+);
+
+/** 交互运行追加输入可用性：运行中且已有文本（单条上限由服务端约束） */
+const canAppend = computed(
+  () => !!props.appendable && !props.uploading && !!draft.value.trim(),
 );
 
 /** 原生文件选择：移动浏览器直接唤起相机/相册，input 由本组件持有 */
@@ -71,7 +82,7 @@ defineExpose({ field, pickFile });
       v-model="draft"
       :aria-label="t('pages.app.ai.composer.inputAria')"
       class="ai-composer__field"
-      :disabled="streaming && !preemptable"
+      :disabled="streaming && !preemptable && !appendable"
       maxlength="8000"
       :placeholder="t('pages.app.ai.composer.placeholder')"
       rows="1"
@@ -84,6 +95,15 @@ defineExpose({ field, pickFile });
       @click="emit('send')"
     >
       {{ t('pages.app.ai.composer.preempt') }}
+    </button>
+    <button
+      v-else-if="streaming && appendable"
+      class="ai-composer__btn is-primary"
+      :disabled="!canAppend"
+      type="button"
+      @click="emit('append')"
+    >
+      {{ t('pages.app.ai.composer.append') }}
     </button>
     <button
       v-else-if="streaming"

@@ -14,6 +14,7 @@ import { $t as t } from '@/locales';
 import { resolveCitation } from '@mud/core/ai';
 
 import { createAiBubbleMeta } from './ai-bubble-meta';
+import { citationAuditOf } from './ai-citation-audit';
 import AiBubbleActions from './AiBubbleActions.vue';
 import AiChatSheets from './AiChatSheets.vue';
 import AiChatWelcome from './AiChatWelcome.vue';
@@ -409,6 +410,15 @@ defineExpose({ isNearBottom, scrollToBottom });
         >
           {{ t('pages.app.ai.message.citation', { name: citation.fileName }) }}
         </button>
+      </div>
+
+      <div
+        v-if="citationAuditOf(bubble)"
+        class="ai-citation-audit"
+        :class="citationAuditOf(bubble)?.warn ? 'is-warn' : ''"
+        :title="citationAuditOf(bubble)?.title"
+      >
+        {{ citationAuditOf(bubble)?.label }}
       </div>
     </div>
   </div>

@@ -181,6 +181,7 @@ const {
   pendingActionBusy,
   phases,
   pushActive,
+  chatRunActive,
   recommendedQuestions,
   sessionId,
   setSamplingOverride,
@@ -190,10 +191,7 @@ const {
 
 const sessionSidebarBindings = createSessionSidebarBindings(chat, sessionsApi);
 
-/**
- * 回答反馈与状态条装配：与消息列表同源，乐观更新 + 失败回滚；
- * 错误与成功提示并入顶部状态条，避免在气泡附近再堆一条横幅。
- */
+/** 回答反馈与状态条装配：乐观更新 + 失败回滚，提示并入顶部状态条。 */
 const {
   clearFeedback,
   closeStatusError,
@@ -212,7 +210,6 @@ const {
   sessionId,
 });
 
-/** 气泡元信息里的模型展示名解析器 */
 const modelNameOf = createModelNameResolver(() => config.value?.models);
 
 onMounted(() => runtime.loadConfig(sessionsApi.restoreActiveSession));
@@ -360,6 +357,7 @@ onBeforeUnmount(chat.abort);
             :attachment-enabled="attachmentEnabled"
             :attachments="pendingAttachments"
             :can-upload="canUpload"
+            :appendable="chatRunActive"
             :preemptable="pushActive"
             :preview-compact="previewCompact"
             :streaming="streaming"
@@ -368,6 +366,7 @@ onBeforeUnmount(chat.abort);
             @remove-attachment="removeAttachment"
             @retry-attachment="handleRetryAttachment"
             @send="handleSend"
+            @append="handleSend"
             @stop="stop"
           >
             <template #usage>

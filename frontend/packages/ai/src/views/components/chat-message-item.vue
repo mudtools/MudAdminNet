@@ -90,6 +90,33 @@ function submitEdit() {
   emit('editResend', props.item.id, editDraft.value);
 }
 
+/**
+ * 引用审计可信度角标（SSE citations 帧同口径摘要）：
+ * strict 表示服务端已剔除未核实引用；warn 表示仍有待核实项，需弱化提示。
+ */
+const citationAudit = computed(() => {
+  const audit = props.item.citationAudit;
+  if (!audit || audit.total <= 0) {
+    return null;
+  }
+  const unverified = Math.max(0, audit.unverified);
+  if (audit.mode === 'strict') {
+    return {
+      label: `引用 ${audit.total} 条 · 已核实 ${audit.verified} 条`,
+      title: '回答期引用审计（strict）：未核实引用已被服务端剔除',
+      warn: false,
+    };
+  }
+  return {
+    label:
+      unverified > 0
+        ? `引用 ${audit.total} 条 · ${unverified} 条待核实`
+        : `引用 ${audit.total} 条 · 已核实 ${audit.verified} 条`,
+    title: '回答期引用审计（warn）：存在尚未核实的引用，请谨慎采信',
+    warn: unverified > 0,
+  };
+});
+
 /** 正文角标点击：滚动定位到来源区的对应片段并高亮 */
 function focusCitationCard(index: number) {
   citationsRef.value?.focusCitation(index);
@@ -295,6 +322,20 @@ function handleEditEnter(event: KeyboardEvent) {
         @locate="flashCiteInAnswer"
         @open="(citation) => emit('openCitation', citation)"
       />
+
+      <!-- 引用审计可信度角标：只在 citations 帧携带摘要时展示（旧宿主无此字段） -->
+      <div
+        v-if="citationAudit"
+        class="mt-1.5 flex items-center gap-1.5 text-xs"
+        :class="citationAudit.warn ? '' : 'text-muted-foreground'"
+        :style="
+          citationAudit.warn ? 'color: var(--ant-color-warning)' : undefined
+        "
+        :title="citationAudit.title"
+      >
+        <ExclamationCircleOutlined v-if="citationAudit.warn" />
+        <span>{{ citationAudit.label }}</span>
+      </div>
 
       <!-- 操作条：常驻可见；流式中隐藏赞/踩/更多；元信息常驻 -->
       <ChatActions

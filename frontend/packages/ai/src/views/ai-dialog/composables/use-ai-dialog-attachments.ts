@@ -112,12 +112,15 @@ export function useAiDialogAttachments(
       return;
     }
     const text = options.draft.value;
-    // 运行中纠偏：不新建轮次，直接把指令交给服务端在安全边界注入并续跑
+    // 运行中：交互运行走追加输入端点（下一模型步合并），Push 运行走纠偏端点
     if (chat.streaming.value) {
       if (!text.trim()) {
         return;
       }
-      if (await chat.preempt(text)) {
+      const applied = chat.chatRunActive.value
+        ? await chat.appendInput(text)
+        : await chat.preempt(text);
+      if (applied) {
         options.draft.value = '';
       }
       return;

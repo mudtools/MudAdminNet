@@ -1,6 +1,9 @@
 ﻿import type {
   AiChatCompactionItem,
   AiChatId,
+  AiChatRunControlAck,
+  AiChatRunSnapshot,
+  AiChatRunStopMode,
   AiContextUsage,
   AiFeedbackOverview,
   AiFeedbackQueryFilter,
@@ -67,6 +70,8 @@ interface UploadProgressEvent {
 
 export enum AiApiPath {
   Attachment = '/ai/attachment',
+  /** AI 对话非流式入口；运行态控制子路径共用该前缀 */
+  Chat = '/ai/chat',
   Config = '/ai/config',
   Consent = '/ai/consent',
   /** 管理端回答反馈分析（ai:usage:list） */
@@ -96,6 +101,22 @@ export function aiPushRunPath(
   action: 'preempt' | 'state' | 'stop',
 ): string {
   return `${AiApiPath.OrchestrationRuns}/${encodeURIComponent(String(runId))}/${action}`;
+}
+
+/**
+ * 交互对话运行态控制路径：`/ai/chat/{runId}/stop` 与 `/input`。
+ * runId 为雪花 ID，统一字符串化并编码，避免前端精度丢失。
+ */
+export function aiChatRunControlPath(
+  runId: AiChatId,
+  action: 'input' | 'stop',
+): string {
+  return `${AiApiPath.Chat}/${encodeURIComponent(String(runId))}/${action}`;
+}
+
+/** 交互运行快照查询：`/ai/chat/runs/{runId}`（断线重连 / 刷新归位）。 */
+export function aiChatRunStatePath(runId: AiChatId): string {
+  return `${AiApiPath.Chat}/runs/${encodeURIComponent(String(runId))}`;
 }
 
 export interface AiApi {
@@ -149,6 +170,24 @@ export interface AiApi {
     runId: AiPushTurnId,
     payload: AiPushStopRequest,
   ): Promise<AiPushTurnSignalResult>;
+  /**
+   * 交互运行快照（GET /ai/chat/runs/{runId}）：断线重连/刷新归位；不存在或越权返回 null。
+   * 注意与 orchestration 的 `/runs/{runId}` 区分：交互运行以 SSE `run` 帧为准，不混用 pushRunId。
+   */
+  chatRunState(runId: number | string): Promise<AiChatRunSnapshot | null>;
+  /**
+   * 分级停止交互运行：graceful 等下一模型步安全边界收口；immediate 立即中断在途调用。
+   * applied=false 时按 ack.errorCode 分流（run_not_active/conflict/invalid_mode）。
+   */
+  stopChat(
+    runId: number | string,
+    mode: AiChatRunStopMode | null | undefined,
+  ): Promise<AiChatRunControlAck>;
+  /** 追加输入：仅运行中入队成功（applied=true）；非运行/内容非法按 errorCode 提示。 */
+  appendChatInput(
+    runId: number | string,
+    content: string,
+  ): Promise<AiChatRunControlAck>;
   rollbackTurn(sessionId: string): Promise<boolean>;
   savePreference(modelKey?: null | string): Promise<void>;
   sessionTurns(
@@ -253,6 +292,18 @@ export function createAiApi(http: AiHttp, upload?: AiUploader): AiApi {
       await http.post<AiPushTurnSignalResult>(
         aiPushRunPath(runId, 'stop'),
         payload,
+      ),
+    chatRunState: async (runId) =>
+      await http.get<AiChatRunSnapshot | null>(aiChatRunStatePath(runId)),
+    stopChat: async (runId, mode) =>
+      await http.post<AiChatRunControlAck>(
+        aiChatRunControlPath(runId, 'stop'),
+        { ...(mode != null ? { mode } : {}) },
+      ),
+    appendChatInput: async (runId, content) =>
+      await http.post<AiChatRunControlAck>(
+        aiChatRunControlPath(runId, 'input'),
+        { content },
       ),
     listSessions: async (pageNum = 1, pageSize = 20) =>
       await http.get<AiPageResult<AiSessionSummaryItem>>(

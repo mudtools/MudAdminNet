@@ -64,6 +64,17 @@ export interface AiChatCitation {
   highlightRanges?: AiHighlightRange[] | null;
 }
 
+/**
+ * 引用审计摘要（与后端 `AiCitationAuditSummary` 同名字段）：
+ * 仅计数与档位，绝不含正文/片段；前端据此渲染可信度角标。
+ */
+export interface AiCitationAuditSummary {
+  total: number;
+  verified: number;
+  unverified: number;
+  mode: string;
+}
+
 /** 智能体推荐追问配置。 */
 export interface AiAgentQuestionRecommend {
   enabled: boolean;
@@ -354,6 +365,11 @@ export interface AiChatStreamChunk {
   nodeId?: null | string;
   /** 首帧携带本轮引用；后续帧可能补充，前端需按 chunkId 去重。 */
   citations?: AiChatCitation[] | null;
+  /**
+   * 引用审计摘要（仅 citations/终态相关帧携带）：与引用同口径下发，
+   * 只含计数与档位、不含正文；warn 保留全部引用，strict 已剔除未核实引用。
+   */
+  audit?: AiCitationAuditSummary | null;
   agentId?: AiChatId | null;
   agentVersionId?: AiChatId | null;
   /** 本轮检索作用域：`agent` / `knowledge`（知识库作用域下 scopeId 为知识库 ID）。 */
@@ -482,10 +498,101 @@ export interface AiChatCitationsFrame {
   modelKey?: null | string;
   degradedFrom?: null | string;
   citations?: AiChatCitation[] | null;
+  /** 引用审计摘要（total/verified/unverified/mode）；strict 帧已剔除未核实引用 */
+  audit?: AiCitationAuditSummary | null;
   agentId?: AiChatId | null;
   agentVersionId?: AiChatId | null;
   scopeKind?: null | string;
   scopeId?: AiChatId | null;
+}
+
+/* ==================== 交互对话运行态控制（停止 / 追加 / 查询） ==================== */
+
+/**
+ * 交互运行生命周期状态（与后端 `AiChatRunStatuses` 同名同值）：
+ * running → stopping → stopped；正常完成 completed，失败 failed。
+ */
+export const AI_CHAT_RUN_STATUSES = [
+  'running',
+  'stopping',
+  'stopped',
+  'completed',
+  'failed',
+] as const;
+
+export type AiChatRunStatus = (typeof AI_CHAT_RUN_STATUSES)[number];
+
+/** 分级停止模式：graceful 等安全边界收口；immediate 立即中断在途调用。 */
+export const AI_CHAT_RUN_STOP_MODES = ['graceful', 'immediate'] as const;
+
+export type AiChatRunStopMode = (typeof AI_CHAT_RUN_STOP_MODES)[number];
+
+/** 交互运行控制错误码（闭合集合，与前端提示分流共用）。 */
+export const AI_CHAT_RUN_ERROR_CODES = [
+  'none',
+  'not_found',
+  'run_not_active',
+  'conflict',
+  'invalid_mode',
+  'invalid_input',
+  'input_rejected',
+] as const;
+
+export type AiChatRunErrorCode = (typeof AI_CHAT_RUN_ERROR_CODES)[number];
+
+export function isAiChatRunErrorCode(
+  value: null | string | undefined,
+): value is AiChatRunErrorCode {
+  return AI_CHAT_RUN_ERROR_CODES.includes(value as AiChatRunErrorCode);
+}
+
+/** 分级停止请求体；空白由服务端归一化为 graceful。 */
+export interface AiChatRunStopRequest {
+  mode?: null | string;
+}
+
+/** 追加输入请求体：去空白非空、单条字节受限；仅运行中可追加。 */
+export interface AiChatRunAppendRequest {
+  content: string;
+}
+
+/** 运行控制回执：applied=false 时 errorCode 说明原因，status 为当前镜像状态。 */
+export interface AiChatRunControlAck {
+  applied: boolean;
+  status: string;
+  errorCode?: null | string;
+}
+
+/** 交互运行快照（GET /ai/chat/runs/{runId}；纯内存，不落库）。 */
+export interface AiChatRunSnapshot {
+  runId: AiChatId;
+  sessionId: string;
+  status: AiChatRunStatus | string;
+  appendedCount: number;
+  startedAt: string;
+  lastActivityAt: string;
+}
+
+/**
+ * SSE 控制帧负载（`event: run` / `input_accepted` / `stopped` / `end`）：
+ * 事件名为 SSE event 字段，此处锁定 data 序列化形态，防止重构改名字段。
+ */
+export interface AiChatRunStartedFrame {
+  runId: AiChatId;
+  sessionId: null | string;
+}
+
+/** 追加入队回执：appendedCount 为当前已接受条数。 */
+export interface AiChatRunInputAcceptedFrame {
+  runId: AiChatId;
+  status: AiChatRunStatus | string;
+  appendedCount: number;
+}
+
+/** 停止/终态控制帧：status 为运行终态。 */
+export interface AiChatRunEndedFrame {
+  runId: AiChatId;
+  status: AiChatRunStatus | string;
 }
 
 /** 子智能体调用展示信息（与后端 AiSubAgentCallInfo 一致）。 */

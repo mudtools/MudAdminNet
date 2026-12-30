@@ -535,6 +535,16 @@
   border-radius: var(--mud-radius-full);
 }
 
+.ai-citation-audit {
+  margin-top: var(--mud-space-1);
+  font-size: var(--mud-font-size-xs);
+  color: var(--mud-color-text-secondary);
+}
+
+.ai-citation-audit.is-warn {
+  color: var(--mud-color-warning-text);
+}
+
 .ai-notice {
   flex: 0 0 auto;
   padding: var(--mud-space-2) var(--mud-space-3);

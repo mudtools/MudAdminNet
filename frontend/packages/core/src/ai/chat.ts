@@ -6,6 +6,7 @@ import type {
   AiChatCitationsFrame,
   AiChatId,
   AiChatStreamChunk,
+  AiCitationAuditSummary,
   AiContextUsage,
   AiPendingAction,
   AiPushStopMode,
@@ -64,6 +65,11 @@ export interface AiChatBubble {
   attachments?: AiChatAttachment[];
   /** 本轮知识引用，已按 chunkId 去重。 */
   citations?: AiChatCitation[];
+  /**
+   * 引用审计摘要（SSE `citations` 帧 / message done 帧同口径）：
+   * total/verified/unverified/mode；strict 已剔除未核实项，UI 只做可信度角标，不展示逐条明细。
+   */
+  citationAudit?: AiCitationAuditSummary | null;
   /** no_hit 等检索阶段，用于在气泡内保留语义。 */
   retrievalPhase?: string;
   /** 思考过程（仅推理模型；流式增量累积，正式回答不包含它） */
@@ -114,6 +120,26 @@ function resolvePushErrorCode(code?: null | string): string {
       return '运行当前不可接收信号，请稍后重试';
     case 'timeout':
       return '纠偏超时未被应用，请重试';
+    default:
+      return '操作失败，请稍后重试';
+  }
+}
+
+/** 交互运行控制错误码文案（与后端 AiChatRunErrorCodes 同集合；未知码给通用提示） */
+function resolveChatRunErrorCode(code?: null | string): string {
+  switch (code) {
+    case 'conflict':
+      return '运行状态刚变更，请刷新后重试';
+    case 'input_rejected':
+      return '追加内容被拒绝，请修改后重试';
+    case 'invalid_input':
+      return '追加内容不符合要求，已忽略';
+    case 'invalid_mode':
+      return '停止模式非法';
+    case 'not_found':
+      return '运行不存在或已结束';
+    case 'run_not_active':
+      return '运行已不在生成中，无法执行该操作';
     default:
       return '操作失败，请稍后重试';
   }
@@ -183,6 +209,15 @@ export function useAiChat(deps: AiChatDeps) {
    * 由 SSE 帧首次携带时记录，一轮结束清空；非空即代表该轮可运行中纠偏 / 分级停止。
    */
   const pushRunId = ref<AiChatId | null>(null);
+  /**
+   * 本轮交互运行 ID（SSE `event: run` 帧下发；与 Push 的 pushRunId 无关，禁止混用）：
+   * 仅交互对话才有，命中后才可执行停止/追加；一轮结束清空。
+   */
+  const chatRunId = ref<AiChatId | null>(null);
+  /** 交互运行快照状态（running/stopping/stopped/completed/failed） */
+  const chatRunStatus = ref('');
+  /** 本轮已接收的追加输入条数（input_accepted 控制帧回执累加） */
+  const chatAppendedCount = ref(0);
   /** 一次性提示（上下文重置等阶段帧），发送下一轮时自动清除 */
   const notice = ref<string>('');
   /** 本轮处理时间线（消费 phase 帧；同一文案去重，一轮结束时保留供回看） */
@@ -237,6 +272,13 @@ export function useAiChat(deps: AiChatDeps) {
   /** 运行中可推入纠偏：仅本轮流式且服务端已回传 Push 运行 ID 时成立 */
   const pushActive = computed(
     () => streaming.value && pushRunId.value !== null,
+  );
+  /**
+   * 交互运行可停止/追加：以 SSE `run` 帧下发的 chatRunId 为准（不能把 pushRunId 当交互运行，
+   * 否则会误打到 `/ai/orchestration/runs/{runId}/*`）。
+   */
+  const chatRunActive = computed(
+    () => streaming.value && chatRunId.value !== null,
   );
 
   /** 当前挂起是否来自编排运行（runId 非空即走 `runs/{runId}/resume`） */
@@ -312,6 +354,10 @@ export function useAiChat(deps: AiChatDeps) {
     pushRunId.value = null;
     pushStopInFlight = false;
     clearPushStopTimer();
+    // 上一轮的交互运行控制态同样清空：断线重连/下一轮不得复用旧 runId
+    chatRunId.value = null;
+    chatRunStatus.value = '';
+    chatAppendedCount.value = 0;
     controller = new AbortController();
     /** 本轮是否由用户主动停止（零产出时据此保留可重试占位） */
     let aborted = false;
@@ -329,7 +375,56 @@ export function useAiChat(deps: AiChatDeps) {
           if (generation !== requestGeneration) {
             return;
           }
-          if (event.event === 'message') {
+          if (event.event === 'run') {
+            // 交互运行首帧：稳定 runId（同一轮重复帧不覆盖）；sessionId 可能为空（已建会话）
+            const frame = JSON.parse(event.data) as {
+              runId?: null | number | string;
+              sessionId?: null | string;
+            };
+            if (
+              chatRunId.value === null &&
+              frame.runId !== null &&
+              frame.runId !== undefined
+            ) {
+              chatRunId.value = String(frame.runId);
+            }
+            if (frame.sessionId) {
+              sessionId.value = frame.sessionId;
+            }
+            chatRunStatus.value = 'running';
+          } else if (event.event === 'input_accepted') {
+            // 追加入队回执：仅当属于本轮 chatRun 时累加并提示；status 同步快照态
+            const frame = JSON.parse(event.data) as {
+              appendedCount?: number;
+              runId?: null | number | string;
+              status?: string;
+            };
+            if (
+              chatRunId.value !== null &&
+              String(frame.runId ?? '') === String(chatRunId.value)
+            ) {
+              if (typeof frame.appendedCount === 'number') {
+                chatAppendedCount.value = frame.appendedCount;
+              }
+              if (frame.status) {
+                chatRunStatus.value = frame.status;
+              }
+              notice.value = `已接收追加输入（第 ${chatAppendedCount.value} 条）`;
+            }
+          } else if (event.event === 'stopped' || event.event === 'end') {
+            // 停止/终态控制帧：只更新本地镜像状态，不伪造结束（流仍由服务端收尾）
+            const frame = JSON.parse(event.data) as {
+              runId?: null | number | string;
+              status?: string;
+            };
+            if (
+              chatRunId.value !== null &&
+              String(frame.runId ?? '') === String(chatRunId.value) &&
+              frame.status
+            ) {
+              chatRunStatus.value = frame.status;
+            }
+          } else if (event.event === 'message') {
             const chunk = JSON.parse(event.data) as AiChatStreamChunk;
             deps.onStreamChunk?.(chunk);
             if (chunk.sessionId) {
@@ -375,6 +470,9 @@ export function useAiChat(deps: AiChatDeps) {
               assistant.citations = chunk.citations?.length
                 ? dedupeAiChatCitations(chunk.citations)
                 : [];
+              // 引用审计摘要与引用同帧下发（strict 已剔除未核实项）：
+              // UI 只做可信度角标，不展示逐条 verified/unverified 明细。
+              assistant.citationAudit = chunk.audit ?? null;
               //    ：done 帧携带本轮落库后的轮次元信息（seq/耗时/token），
               // 失败与用户中止不会走到这里，天然不带反馈入口。
               if (typeof chunk.assistantSeq === 'number') {
@@ -481,6 +579,8 @@ export function useAiChat(deps: AiChatDeps) {
               sessionId.value = frame.sessionId;
             }
             assistant.citations = dedupeAiChatCitations(frame.citations);
+            // 补帧同口径携带审计摘要（旧宿主无 audit 字段时为 null）
+            assistant.citationAudit = frame.audit ?? null;
           } else if (event.event === 'error') {
             const payload = JSON.parse(event.data) as {
               code?: string;
@@ -526,6 +626,8 @@ export function useAiChat(deps: AiChatDeps) {
         // 运行标识与覆盖一样只作用于本轮：无论成功、失败还是中止都清空，
         // 否则会把上一轮的 runId 误用于下一轮信号。
         pushRunId.value = null;
+        chatRunId.value = null;
+        chatAppendedCount.value = 0;
         // 覆盖只作用于本轮：无论成功、失败还是中止都清空，避免误带到下一轮
         samplingOverride.value = null;
         if (!assistant.content && !assistant.reasoning) {
@@ -645,23 +747,28 @@ export function useAiChat(deps: AiChatDeps) {
   }
 
   /**
-   * 分级停止：有 Push 运行时把信号交给服务端——graceful 等当前步骤在安全边界
-   * 收口并保留部分产物，immediate 立即中断在途调用；无 Push 运行（请求-响应轮次）
-   * 直接本地中止。graceful 带看门狗，信号丢失时不会一直"生成中"。
+   * 分级停止：优先走交互运行（SSE `run` 帧下发的 chatRunId），其次 Push 运行；
+   * 两者都没有（请求-响应轮次）直接本地中止。graceful 带看门狗，信号丢失时不会一直"生成中"。
    */
   function stop(mode: AiPushStopMode = 'graceful') {
-    if (!streaming.value) {
+    if (!streaming.value || pushStopInFlight) {
       return;
     }
-    const runId = pushRunId.value;
-    if (runId === null || pushStopInFlight) {
+    const chatRun = chatRunId.value;
+    const pushRun = pushRunId.value;
+    // 交互运行的 runId 与 Push 的 pushRunId 语义不同，必须分流到各自端点
+    if (chatRun === null && pushRun === null) {
       abort();
       return;
     }
     pushStopInFlight = true;
     void (async () => {
       try {
-        await api.pushStop(runId, { mode });
+        if (chatRun !== null) {
+          await api.stopChat(chatRun, mode);
+        } else if (pushRun !== null) {
+          await api.pushStop(pushRun, { mode });
+        }
       } catch {
         // 信号下发失败：本地兜底中止，避免无限生成
         controller?.abort();
@@ -679,6 +786,34 @@ export function useAiChat(deps: AiChatDeps) {
       pushStopTimer = null;
       controller?.abort();
     }, deps.pushStopTimeoutMs ?? 15000);
+  }
+
+  /**
+   * 追加输入：把消息交给正在生成的交互运行，在下一模型步安全边界合并（历史保留、不新开轮次）。
+   * 仅在 chatRunId 存在时可用；applied=true 时回执计数并提示，否则写入 errorCode 文案。
+   */
+  async function appendInput(message: string): Promise<boolean> {
+    const runId = chatRunId.value;
+    if (!streaming.value || runId === null) {
+      return false;
+    }
+    const text = message.trim();
+    if (!text) {
+      return false;
+    }
+    try {
+      const ack = await api.appendChatInput(runId, text);
+      if (ack.applied) {
+        chatAppendedCount.value += 1;
+        notice.value = `已接收追加输入（第 ${chatAppendedCount.value} 条）`;
+        return true;
+      }
+      error.value = resolveChatRunErrorCode(ack.errorCode);
+      return false;
+    } catch (caught) {
+      error.value = resolveTransportError(caught);
+      return false;
+    }
   }
 
   /**
@@ -757,6 +892,11 @@ export function useAiChat(deps: AiChatDeps) {
     phases.value = [];
     sessionId.value = '';
     degradedFrom.value = '';
+    // 切换/重置即作废旧运行标识：迟到帧或迟到的停止信号不得再命中已中止的 runId
+    pushRunId.value = null;
+    chatRunId.value = null;
+    chatRunStatus.value = '';
+    chatAppendedCount.value = 0;
     activeModelKey.value = '';
     pendingAction.value = null;
     waitingDraft.value = {};
@@ -825,6 +965,10 @@ export function useAiChat(deps: AiChatDeps) {
     phases.value = [];
     degradedFrom.value = '';
     activeModelKey.value = modelKey.value;
+    pushRunId.value = null;
+    chatRunId.value = null;
+    chatRunStatus.value = '';
+    chatAppendedCount.value = 0;
     // 切换会话即丢弃上一会话的未确认提案卡片（提案仍可在有效期内用原入口确认）
     pendingAction.value = null;
     waitingDraft.value = {};
@@ -873,6 +1017,10 @@ export function useAiChat(deps: AiChatDeps) {
     phases.value = [];
     degradedFrom.value = '';
     activeModelKey.value = '';
+    pushRunId.value = null;
+    chatRunId.value = null;
+    chatRunStatus.value = '';
+    chatAppendedCount.value = 0;
   }
 
   /** 同步所选 Agent 的推荐开关；实际生成在服务端完成，关闭时清理旧推荐。 */
@@ -907,6 +1055,10 @@ export function useAiChat(deps: AiChatDeps) {
     phases.value = [];
     degradedFrom.value = '';
     activeModelKey.value = '';
+    pushRunId.value = null;
+    chatRunId.value = null;
+    chatRunStatus.value = '';
+    chatAppendedCount.value = 0;
     notice.value = '已切换智能体，下一轮将按该智能体的发布版本重新开始';
   }
 
@@ -1089,6 +1241,10 @@ export function useAiChat(deps: AiChatDeps) {
     phases,
     pushRunId,
     pushActive,
+    chatRunId,
+    chatRunActive,
+    chatRunStatus,
+    chatAppendedCount,
     degradedFrom,
     activeModelKey,
     samplingOverride,
@@ -1111,6 +1267,7 @@ export function useAiChat(deps: AiChatDeps) {
     stop,
     abort,
     preempt,
+    appendInput,
     clear,
     newSession,
     setModel,
