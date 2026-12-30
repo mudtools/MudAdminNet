@@ -7,7 +7,7 @@ import { documentApi } from '@/api/document';
 import { resolveShareBaseUrl } from '@/config';
 import { CopyOutlined, ShareAltOutlined } from '@antdv-next/icons';
 import { buildShareUrl } from '@mud/documents/share';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Button,
   Input,
@@ -27,9 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const submitting = ref(false);
 const password = ref('');
@@ -112,7 +110,6 @@ function handleOpenChange(value: boolean) {
     :title="$t('pages.home.document.share.title', { name: record?.name ?? '' })"
     :ok-text="$t('pages.home.document.share.create')"
     width="520px"
-    @cancel="close"
     @ok="submit"
     @update:open="handleOpenChange"
   >

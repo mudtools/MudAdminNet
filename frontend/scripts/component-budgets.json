@@ -21,7 +21,8 @@
     "app/src/services/start-form",
     "admin/src/views/ai-knowledge/library",
     "admin/src/views/ai-knowledge/components",
-    "admin/src/views/document/list"
+    "admin/src/views/document/list",
+    "home/src/views/document/components"
   ],
   "entries": {
     "admin/src/views/_core/install/index.vue": {
@@ -47,6 +48,9 @@
     "packages/ai/src/views/ai-dialog.vue": {
       "total": 403,
       "script": 250
+    },
+    "home/src/views/document/components/use-document-list.ts": {
+      "total": 400
     }
   },
   "baselines": {

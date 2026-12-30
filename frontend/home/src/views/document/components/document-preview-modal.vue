@@ -5,8 +5,7 @@ import { computed } from 'vue';
 
 import { documentApi } from '@/api/document';
 import { DownloadOutlined } from '@antdv-next/icons';
-import { useDocumentDownload } from '@mud/documents/preview';
-import { documentDownloadName } from '@mud/foundation/document';
+import { saveBlobFile, useDocumentDownload } from '@mud/documents/preview';
 import { DocumentPreview } from '@mud/ui/business/document-preview';
 import { Button, message, Modal, Space } from 'antdv-next';
 
@@ -29,17 +28,8 @@ const { download, downloading } = useDocumentDownload({
   fileName: () => fileName.value,
   fileSuffix: () => props.record?.fileSuffix,
   notifyError: (text) => message.error(text),
-  save: (blob, name) => {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = documentDownloadName(
-      name,
-      props.record?.fileSuffix ?? '',
-    );
-    anchor.click();
-    URL.revokeObjectURL(url);
-  },
+  // downloadName 已由 useDocumentDownload 规范化并补全扩展名，直接交给统一保存助手
+  save: (blob, name) => saveBlobFile(blob, name),
 });
 
 function close() {

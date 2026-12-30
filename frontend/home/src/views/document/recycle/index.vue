@@ -3,6 +3,7 @@ import type {
   DocumentRecycleItem,
   DocumentRecyclePolicy,
 } from '@mud/contracts/document';
+import type { SearchValues } from '@mud/ui/business';
 import type { TableColumnsType } from 'antdv-next';
 
 import { computed, onMounted, ref } from 'vue';
@@ -14,17 +15,16 @@ import {
   ReloadOutlined,
   UndoOutlined,
 } from '@antdv-next/icons';
+import { formatMinute } from '@mud/foundation';
 import { formatFileSize } from '@mud/foundation/document';
 import { DataTable, Page, SearchForm } from '@mud/ui/business';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Button, message, Modal, Space, Tag, Tooltip } from 'antdv-next';
 import dayjs from 'dayjs';
 
 defineOptions({ name: 'BizDocumentRecycle' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const loading = ref(false);
 const rows = ref<DocumentRecycleItem[]>([]);
@@ -110,7 +110,7 @@ async function load() {
   }
 }
 
-function handleSearch(values: Record<string, any>) {
+function handleSearch(values: SearchValues) {
   keyword.value = String(values.keyword ?? '').trim();
   pageNum.value = 1;
   void load();
@@ -286,11 +286,7 @@ onMounted(async () => {
             {{ formatFileSize((record as DocumentRecycleItem).fileSize) }}
           </template>
           <template v-else-if="column.key === 'deletedTime'">
-            {{
-              dayjs((record as DocumentRecycleItem).deletedTime).format(
-                'YYYY-MM-DD HH:mm',
-              )
-            }}
+            {{ formatMinute((record as DocumentRecycleItem).deletedTime) }}
           </template>
           <template v-else-if="column.key === 'remaining'">
             {{ remainingDays(record as DocumentRecycleItem) }}
