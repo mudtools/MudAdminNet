@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { DocumentCategory } from '@/api/document/model';
+import type { DocumentCategory, DocumentTag } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import { computed, ref, useTemplateRef } from 'vue';
 
@@ -11,6 +12,8 @@ import DocumentCategorySelect from '@/views/document/components/document-categor
 import { DictEnum } from '@mud/foundation';
 import { Select } from 'antdv-next';
 
+import { useRemoteSelectSearch } from './use-remote-select-search';
+
 const props = defineProps<{
   categories: DocumentCategory[];
   tagOptions: { label: string; value: string }[];
@@ -18,10 +21,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: DocumentSearchValues];
 }>();
 
-const tagLoading = ref(false);
 const remoteTagOptions = ref<{ label: string; value: string }[]>([]);
 
 /** 已选项始终合并本地初始选项；搜索结果只覆盖远端部分，避免选中后标签名丢失。 */
@@ -33,29 +35,26 @@ const tagSelectOptions = computed(() => {
   return [...merged.values()];
 });
 
-async function handleTagSearch(keyword: string) {
-  const trimmed = keyword.trim();
-  if (!trimmed) {
-    remoteTagOptions.value = [];
-    return;
-  }
-  tagLoading.value = true;
-  try {
-    const result = await documentTagList({
-      keyword: trimmed,
-      pageNum: 1,
-      pageSize: 50,
-    });
-    remoteTagOptions.value = (result?.rows ?? []).map((item) => ({
-      label: item.name,
-      value: String(item.id),
-    }));
-  } catch {
-    remoteTagOptions.value = [];
-  } finally {
-    tagLoading.value = false;
-  }
-}
+const { loading: tagLoading, search: handleTagSearch } =
+  useRemoteSelectSearch<DocumentTag>({
+    fetchRows: async (keyword) => {
+      const result = await documentTagList({
+        keyword,
+        pageNum: 1,
+        pageSize: 50,
+      });
+      return result?.rows ?? [];
+    },
+    onEmptyKeyword: () => {
+      remoteTagOptions.value = [];
+    },
+    onRows: (rows) => {
+      remoteTagOptions.value = rows.map((item) => ({
+        label: item.name,
+        value: String(item.id),
+      }));
+    },
+  });
 
 const fields = computed<SearchField[]>(() => [
   {

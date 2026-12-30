@@ -17,16 +17,14 @@ import {
   ReloadOutlined,
 } from '@antdv-next/icons';
 import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Button, Card, Input, message, Spin } from 'antdv-next';
 
 import sharePreviewModal from './share-preview-modal.vue';
 
 defineOptions({ name: 'DocumentPublicShare' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const route = useRoute();
 const code = computed(() => String(route.params.code || '').trim());
@@ -46,26 +44,37 @@ const needPassword = computed(
   () => !share.value || (share.value.requiresPassword && !share.value.fileName),
 );
 
+/** 切换分享码时只采纳最后一次解析结果，避免旧码响应覆盖新页面 */
+let latestResolveId = 0;
+
 async function resolveShare() {
   if (!code.value) {
     error.value = t('pages.document.publicShare.invalidCode');
     return;
   }
+  const requestId = ++latestResolveId;
   resolving.value = true;
   error.value = '';
   share.value = null;
   try {
-    share.value = await documentPublicShareResolve({
+    const resolved = await documentPublicShareResolve({
       code: code.value,
       password: password.value.trim() || null,
     });
+    if (requestId === latestResolveId) {
+      share.value = resolved;
+    }
   } catch (caught) {
-    error.value = errorMessage(
-      caught,
-      t('pages.document.publicShare.resolveFailed'),
-    );
+    if (requestId === latestResolveId) {
+      error.value = errorMessage(
+        caught,
+        t('pages.document.publicShare.resolveFailed'),
+      );
+    }
   } finally {
-    resolving.value = false;
+    if (requestId === latestResolveId) {
+      resolving.value = false;
+    }
   }
 }
 

@@ -9,7 +9,7 @@ import {
   excludeCategorySubtree,
 } from '@/views/document/shared';
 import { IconifyIcon } from '@mud/ui/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { TreeSelect } from 'antdv-next';
 
 defineOptions({ name: 'DocumentCategorySelect' });
@@ -45,9 +45,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:value': [value: string | undefined] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /** 「全部分类」固定图标；未配置图标的分类用文件夹兜底，保证下拉项左侧对齐 */
 const ALL_CATEGORY_ICON = 'mdi:folder-multiple-outline';

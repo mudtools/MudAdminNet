@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,15 +16,31 @@ const modals = vi.hoisted(() => ({
     [] as import('../../__tests__/vben-modal-stub').VbenModalInstanceStub[],
 }));
 
+const routeState = vi.hoisted(() => ({
+  params: null as null | { code: string },
+}));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 vi.mock('@/components', async () => {
   const { createVbenModalStub } =
     await import('../../__tests__/vben-modal-stub');
   return { useVbenModal: createVbenModalStub(modals.instances) };
 });
 
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: { code: 'public-code' } }),
-}));
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue');
+  routeState.params = reactive({ code: 'public-code' });
+  return {
+    useRoute: () => ({ params: routeState.params }),
+  };
+});
 vi.mock('@/api/document', () => ({
   documentPublicShareContent: api.documentPublicShareContent,
   documentPublicShareResolve: api.documentPublicShareResolve,
@@ -114,6 +131,9 @@ const metadata = {
 beforeEach(() => {
   vi.clearAllMocks();
   modals.instances.length = 0;
+  if (routeState.params) {
+    routeState.params.code = 'public-code';
+  }
   api.documentPublicShareResolve.mockResolvedValue(passwordOnly);
   api.documentPublicShareContent.mockResolvedValue(new Blob(['pdf']));
 });
@@ -131,6 +151,7 @@ describe('公共分享页密码与内容 POST', () => {
     expect(wrapper.find('input').attributes('type')).toBe('password');
     expect(wrapper.text()).toContain('该分享已设置提取码');
     expect(wrapper.text()).not.toContain('提取码错误');
+    wrapper.unmount();
   });
 
   it('提取码通过 POST Body 提交，成功后内容也通过 POST 获取 Blob', async () => {
@@ -163,6 +184,7 @@ describe('公共分享页密码与内容 POST', () => {
       fileName: '项目说明书.pdf',
       source: expect.any(Blob),
     });
+    wrapper.unmount();
   });
 
   it('错误提取码显示错误并保留密码表单', async () => {
@@ -178,6 +200,7 @@ describe('公共分享页密码与内容 POST', () => {
 
     expect(wrapper.text()).toContain('提取码错误');
     expect(wrapper.find('form').exists()).toBe(true);
+    wrapper.unmount();
   });
 
   it('无需提取码的分享直接展示元数据', async () => {
@@ -190,6 +213,7 @@ describe('公共分享页密码与内容 POST', () => {
 
     expect(wrapper.find('form').exists()).toBe(false);
     expect(wrapper.text()).toContain('项目说明书');
+    wrapper.unmount();
   });
 
   it('在线预览携带分享码与提取码打开预览弹窗', async () => {
@@ -213,5 +237,44 @@ describe('公共分享页密码与内容 POST', () => {
       share: expect.objectContaining({ fileName: '项目说明书.pdf' }),
     });
     expect(instance?.api.open).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('切换分享码时只采纳最后一次解析结果', async () => {
+    const wrapper = mount(PublicSharePage);
+    await flushPromises();
+
+    // 首屏探测已完成，再为两次切换分别准备慢/快响应
+    const slow = deferred<typeof metadata & { requiresPassword: boolean }>();
+    api.documentPublicShareResolve
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({
+        ...metadata,
+        fileName: '新分享.pdf',
+        requiresPassword: false,
+      });
+
+    if (routeState.params) {
+      routeState.params.code = 'old-code';
+    }
+    await nextTick();
+    if (routeState.params) {
+      routeState.params.code = 'new-code';
+    }
+    await nextTick();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('新分享.pdf');
+
+    // 较早的旧码响应返回后不得覆盖新码页面
+    slow.resolve({
+      ...metadata,
+      fileName: '旧分享.pdf',
+      requiresPassword: false,
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('新分享.pdf');
+    wrapper.unmount();
   });
 });

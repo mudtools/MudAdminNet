@@ -1,4 +1,5 @@
 import type { DocumentCategory, DocumentItem } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import type { ComputedRef, Ref } from 'vue';
 
@@ -30,7 +31,7 @@ import documentShareModal from './document-share-modal.vue';
 const EXPORT_PAGE_SIZE = 10000;
 
 export interface DocumentSearchHandle {
-  getValues?: () => Record<string, any>;
+  getValues?: () => DocumentSearchValues;
 }
 
 export interface UseDocumentActionsOptions {

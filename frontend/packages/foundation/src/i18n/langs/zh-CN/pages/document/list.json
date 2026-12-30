@@ -94,7 +94,6 @@
   "targetKnowledge": "目标知识库",
   "selectKnowledgeRequired": "请选择要导入的知识库",
   "selectKnowledgePlaceholder": "请选择知识库",
-  "knowledgeSearchFailed": "知识库搜索失败",
   "knowledgeOptionsFailed": "知识库选项加载失败",
   "knowledgeImportSubmitted": "已提交 {count} 个文档的知识库导入",
   "knowledgeImportDuplicated": "{count} 个文档已在目标知识库，已跳过",

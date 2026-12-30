@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SearchField, SearchFormInstance } from '@/components/table';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import { computed, useTemplateRef } from 'vue';
 
@@ -16,16 +17,14 @@ import { SearchForm } from '@/components/table';
 import { getDictOptions } from '@/utils/dict';
 import { DictEnum } from '@mud/foundation';
 import { SelectorField } from '@mud/ui/business/selector';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: DocumentSearchValues];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /**
  * 选择器自带权限降级：无 `document:list` / `system:user:list` 的角色会退化为 ID 输入，

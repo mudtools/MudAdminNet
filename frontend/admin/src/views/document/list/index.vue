@@ -2,23 +2,28 @@
 import type { DocumentItem, DocumentTag } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import type { DocumentTranslator } from './document-list-model';
-
 import { computed, h, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 
 import { documentList, documentTagList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
 import { useTableQuery } from '@/components/vxe-table';
-import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import { renderDict } from '@/utils/render';
-import { errorMessage, formatFileSize } from '@/views/document/shared';
+import {
+  knowledgeStatusColor,
+  knowledgeStatusLabel,
+} from '@/views/document/knowledge-status';
+import {
+  errorMessage,
+  formatDocumentTime,
+  formatFileSize,
+} from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { MoreOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -40,7 +45,6 @@ import {
   createCardPermissions,
   createDocumentActions,
   createDocumentPermissions,
-  formatDocumentTime,
   loadDocumentLookups,
   PRIMARY_ACTION_KEYS,
 } from './document-list-model';
@@ -51,7 +55,7 @@ import { useDocumentSelection } from './use-document-selection';
 
 defineOptions({ name: 'DocumentList' });
 
-const { t } = useI18n() as unknown as { t: DocumentTranslator };
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const permissions = createDocumentPermissions(hasAccessByCodes);
@@ -202,13 +206,6 @@ function getRowPrimaryActions(record: DocumentItem) {
     (PRIMARY_ACTION_KEYS as readonly string[]).includes(action.key),
   );
 }
-
-// 知识库导入状态统一取 ai_knowledge_doc_status 字典，未命中回退原始状态值
-const knowledgeStatusColor = (status?: string) =>
-  findDictOption(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status)
-    ?.listClass;
-const knowledgeStatusLabel = (status: string) =>
-  dictLabel(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status);
 
 /** 上传弹窗默认值来自搜索表单；分类回退到第一个可选分类 */
 function getUploadDefaults() {

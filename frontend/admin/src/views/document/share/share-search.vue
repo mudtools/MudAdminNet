@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DocumentCategory } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import { computed, useTemplateRef } from 'vue';
 
@@ -14,7 +15,7 @@ defineProps<{
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: DocumentSearchValues];
 }>();
 
 // 分享状态筛选项与列表展示同源：取值由布尔字段推导，文案统一走 i18n

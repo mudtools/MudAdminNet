@@ -9,8 +9,10 @@ import { documentBatchKnowledgeImport } from '@/api/document';
 import { useVbenModal } from '@/components';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Form, FormItem, message, Select } from 'antdv-next';
+
+import { useRemoteSelectSearch } from './use-remote-select-search';
 
 interface DocumentKnowledgePayload {
   documents?: DocumentItem[];
@@ -18,13 +20,10 @@ interface DocumentKnowledgePayload {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const documents = ref<DocumentItem[]>([]);
 const knowledgeIds = ref<string[]>([]);
-const knowledgeLoading = ref(false);
 const knowledgeOptions = ref<
   Array<{ disabled: boolean; label: string; value: string }>
 >([]);
@@ -50,27 +49,20 @@ function mergeKnowledgeOptions(
   knowledgeOptions.value = [...knowledgeCache.values()];
 }
 
-async function searchKnowledge(keyword: string) {
-  const trimmed = keyword.trim();
-  if (!trimmed) {
-    return;
-  }
-  knowledgeLoading.value = true;
-  try {
-    const result = await aiKnowledgeList({
-      keyword: trimmed,
-      pageNum: 1,
-      pageSize: 50,
-    });
-    mergeKnowledgeOptions(result?.rows ?? []);
-  } catch (caught) {
-    message.error(
-      errorMessage(caught, t('pages.document.list.knowledgeSearchFailed')),
-    );
-  } finally {
-    knowledgeLoading.value = false;
-  }
-}
+const { loading: knowledgeLoading, search: searchKnowledge } =
+  useRemoteSelectSearch<{ id: ID; name: string; status: string }>({
+    fetchRows: async (keyword) => {
+      const result = await aiKnowledgeList({
+        keyword,
+        pageNum: 1,
+        pageSize: 50,
+      });
+      return result?.rows ?? [];
+    },
+    onRows: (rows) => {
+      mergeKnowledgeOptions(rows);
+    },
+  });
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 520,
@@ -88,7 +80,6 @@ const [BasicModal, modalApi] = useVbenModal({
 });
 
 async function loadKnowledgeOptions() {
-  knowledgeLoading.value = true;
   modalApi.modalLoading(true);
   try {
     const result = await aiKnowledgeList({ pageNum: 1, pageSize: 50 });
@@ -99,7 +90,6 @@ async function loadKnowledgeOptions() {
       errorMessage(caught, t('pages.document.list.knowledgeOptionsFailed')),
     );
   } finally {
-    knowledgeLoading.value = false;
     modalApi.modalLoading(false);
   }
 }

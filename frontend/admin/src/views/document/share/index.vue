@@ -3,6 +3,7 @@ import type {
   ComputedDocumentShareStatus,
   DocumentShare,
 } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
@@ -25,6 +26,7 @@ import documentShareModal from '@/views/document/list/document-share-modal.vue';
 import {
   buildShareUrl,
   errorMessage,
+  formatDocumentTime,
   getShareState,
   maskShareCode,
   shareStatusColor,
@@ -32,8 +34,7 @@ import {
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { PlusOutlined } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Button,
   Checkbox,
@@ -52,9 +53,7 @@ import ShareSearch from './share-search.vue';
 
 defineOptions({ name: 'DocumentShare' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canCreate = hasAccessByCodes(['document:document:share']);
@@ -116,6 +115,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentShare>({
             status: (values.status || undefined) as
               ComputedDocumentShareStatus | undefined,
           });
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
+          return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
         }
@@ -161,7 +163,7 @@ async function loadPolicy() {
   }
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
+function handleSearchSubmit(data: DocumentSearchValues) {
   reload(data);
 }
 
@@ -243,10 +245,6 @@ async function submitRenew() {
   }
 }
 
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
-}
-
 onMounted(() => {
   void loadCategories();
   if (canReadPolicy) {
@@ -303,7 +301,7 @@ onBeforeUnmount(() => {
               <div class="text-muted-foreground text-xs">
                 {{
                   $t('pages.document.share.createdLabel', {
-                    time: formatTime(row.createTime),
+                    time: formatDocumentTime(row.createTime),
                   })
                 }}
               </div>
@@ -333,7 +331,7 @@ onBeforeUnmount(() => {
               }}<span v-if="row.maxVisit"> / {{ row.maxVisit }}</span>
             </template>
             <template #expireTime="{ row }">
-              {{ formatTime(row.expireTime) }}
+              {{ formatDocumentTime(row.expireTime) }}
             </template>
             <template #status="{ row }">
               <Tag :color="shareStatusColor[shareState(row)]">

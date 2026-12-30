@@ -3,6 +3,7 @@ import type {
   DocumentAccessLogItem,
   DocumentAccessLogQuery,
 } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
@@ -20,7 +21,7 @@ import { renderDict } from '@/utils/render';
 import { errorMessage } from '@/views/document/shared';
 import { DownloadOutlined } from '@antdv-next/icons';
 import { DictEnum, formatDateTime, toDayRangeParam } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Empty, message, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -29,9 +30,7 @@ import { columns } from './data';
 
 defineOptions({ name: 'DocumentAccessLog' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canView = hasAccessByCodes(['document:access-log:list']);
@@ -55,6 +54,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentAccessLogItem>({
           return await documentAccessLogList(
             toQuery(values, page.currentPage, page.pageSize),
           );
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
+          return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
         }
@@ -78,7 +80,7 @@ const { reload } = useTableQuery(searchFormRef, tableRef);
 
 /** 把搜索表单值转换为后端查询参数：日期范围拆成半开区间 [beginTime, endTime) */
 function toQuery(
-  values: Record<string, any>,
+  values: DocumentSearchValues,
   pageNum?: number,
   pageSize?: number,
 ): DocumentAccessLogQuery {
@@ -94,7 +96,7 @@ function toQuery(
   };
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
+function handleSearchSubmit(data: DocumentSearchValues) {
   reload(data);
 }
 

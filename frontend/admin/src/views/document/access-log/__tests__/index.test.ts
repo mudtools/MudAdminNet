@@ -179,6 +179,19 @@ describe('访问日志页', () => {
     wrapper.unmount();
   });
 
+  it('列表查询失败时返回空结果并清空旧行', async () => {
+    const wrapper = mount(AccessLogPage);
+    await flushPromises();
+
+    api.documentAccessLogList.mockRejectedValueOnce(new Error('boom'));
+    const table = tableRefs.at(-1)?.value as any;
+    await expect(table.commitProxy('reload')).resolves.toBeUndefined();
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('管理员');
+    wrapper.unmount();
+  });
+
   it('无列表权限渲染空态提示', async () => {
     vi.doMock('@/components/access', () => ({
       useAccess: () => ({ hasAccessByCodes: () => false }),

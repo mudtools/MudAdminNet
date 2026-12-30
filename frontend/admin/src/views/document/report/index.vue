@@ -26,7 +26,7 @@ import { errorMessage, formatFileSize } from '@/views/document/shared';
 import { DownloadOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { TinyColor } from '@ctrl/tinycolor';
 import { brandTokens } from '@mud/styles/theme';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -49,9 +49,7 @@ defineOptions({ name: 'DocumentReport' });
 // 报表统一按 UTC+8 自然日统计，启用 utc 插件以在任意浏览器时区下对齐全天后端口径。
 dayjs.extend(utc);
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canView = hasAccessByCodes(['document:report:view']);
@@ -449,10 +447,14 @@ function disabledDate(current: Dayjs): boolean {
   return false;
 }
 
+/** 区间快速切换时只采纳最后一次请求的结果，避免旧响应覆盖新图表 */
+let latestLoadId = 0;
+
 async function load() {
   if (!canView || queryRange.value === null) {
     return;
   }
+  const requestId = ++latestLoadId;
   loading.value = true;
   error.value = '';
   try {
@@ -464,14 +466,21 @@ async function load() {
         documentReportByCategory(),
         documentReportTrend(queryRange.value),
       ]);
+    if (requestId !== latestLoadId) {
+      return;
+    }
     overview.value = overviewResult ?? overview.value;
     byType.value = typeResult ?? [];
     byCategory.value = categoryResult ?? [];
     trend.value = trendResult ?? [];
   } catch (caught) {
-    error.value = errorMessage(caught, t('pages.document.report.loadFailed'));
+    if (requestId === latestLoadId) {
+      error.value = errorMessage(caught, t('pages.document.report.loadFailed'));
+    }
   } finally {
-    loading.value = false;
+    if (requestId === latestLoadId) {
+      loading.value = false;
+    }
   }
 }
 

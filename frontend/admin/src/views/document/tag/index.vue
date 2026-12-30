@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentTag } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { h, ref, useTemplateRef } from 'vue';
@@ -12,10 +13,9 @@ import {
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
-import { errorMessage } from '@/views/document/shared';
+import { errorMessage, formatDocumentTime } from '@/views/document/shared';
 import { PlusOutlined } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, message, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -25,9 +25,7 @@ import TagSearch from './tag-search.vue';
 
 defineOptions({ name: 'DocumentTag' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canAdd = hasAccessByCodes(['document:tag:add']);
@@ -54,6 +52,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentTag>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
           });
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
+          return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
         }
@@ -98,16 +99,12 @@ async function handleRemove(record: DocumentTag) {
   }
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
+function handleSearchSubmit(data: DocumentSearchValues) {
   reload(data);
 }
 
 function handleSearchReset() {
   reload();
-}
-
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
 }
 </script>
 
@@ -156,10 +153,10 @@ function formatTime(value?: null | string) {
               </span>
             </template>
             <template #createTime="{ row }">
-              {{ formatTime(row.createTime) }}
+              {{ formatDocumentTime(row.createTime) }}
             </template>
             <template #updateTime="{ row }">
-              {{ formatTime(row.updateTime) }}
+              {{ formatDocumentTime(row.updateTime) }}
             </template>
             <template #action="{ row }">
               <Space size="small">

@@ -1,7 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h } from 'vue';
 
+import { KNOWLEDGE_REFERENCE_ERROR_CODE } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
+import { BusinessException } from '@mud/contracts/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RecyclePage from '../index.vue';
@@ -280,12 +282,13 @@ describe('文档回收站页', () => {
     expect(wrapper.text()).toContain('2026-05-01');
   });
 
-  it('列表加载失败时给出错误提示且不崩溃', async () => {
+  it('列表加载失败时不重复提示且不崩溃', async () => {
     api.documentRecycleList.mockRejectedValueOnce(new Error('加载失败'));
     mount(RecyclePage);
     await flushPromises();
 
-    expect(messageMock.error).toHaveBeenCalled();
+    // 失败提示由请求层统一给出，页面不得再弹一次
+    expect(messageMock.error).not.toHaveBeenCalled();
   });
 
   it('预览弹窗携带回收站参数与下载权限位', async () => {
@@ -342,5 +345,24 @@ describe('文档回收站页', () => {
     const options = modalError.mock.calls[0]?.[0] as { onOk?: () => void };
     options.onOk?.();
     expect(routerPush).toHaveBeenCalledWith({ path: '/ai-knowledge/library' });
+  });
+
+  it('带知识库引用错误码的清理失败同样提供深链', async () => {
+    api.documentRecyclePurge.mockRejectedValueOnce(
+      new BusinessException(
+        500,
+        '文档仍被知识库引用，请先移除知识库导入',
+        KNOWLEDGE_REFERENCE_ERROR_CODE,
+      ),
+    );
+    const wrapper = mount(RecyclePage);
+    await flushPromises();
+
+    await findButton(wrapper, (label) =>
+      label.startsWith('confirm:彻底删除后不可恢复'),
+    ).trigger('click');
+    await flushPromises();
+
+    expect(modalError).toHaveBeenCalled();
   });
 });

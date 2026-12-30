@@ -52,6 +52,9 @@ export function createDocumentListGridOptions(source: DocumentListGridSource) {
                 pageSize: page.pageSize,
               }),
             );
+          } catch {
+            // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
+            return { rows: [], total: 0 };
           } finally {
             tableLoading.value = false;
           }

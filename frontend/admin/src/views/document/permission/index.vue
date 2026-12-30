@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentItem, DocumentStatus } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { VxeGridInstance } from 'vxe-table';
 
 import { onMounted, ref, useTemplateRef } from 'vue';
@@ -13,10 +14,10 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 import { renderDict } from '@/utils/render';
-import { errorMessage } from '@/views/document/shared';
+import { errorMessage, formatDocumentTime } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
-import { DictEnum, formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { DictEnum } from '@mud/foundation';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, message, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -26,9 +27,7 @@ import PermissionSearch from './permission-search.vue';
 
 defineOptions({ name: 'DocumentPermission' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
@@ -60,6 +59,9 @@ const gridOptions = withDefaultVxeGridOptions<DocumentItem>({
             pageSize: page.pageSize,
             status: (values.status || undefined) as DocumentStatus | undefined,
           });
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
+          return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
         }
@@ -94,7 +96,7 @@ async function loadCategories() {
   }
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
+function handleSearchSubmit(data: DocumentSearchValues) {
   reload(data);
 }
 
@@ -105,10 +107,6 @@ function handleSearchReset() {
 function handleSet(record: DocumentItem) {
   permissionModalApi.setData({ document: record });
   permissionModalApi.open();
-}
-
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(() => {
@@ -155,7 +153,7 @@ onMounted(() => {
               />
             </template>
             <template #updateTime="{ row }">
-              {{ formatTime(row.updateTime) }}
+              {{ formatDocumentTime(row.updateTime) }}
             </template>
             <template #action="{ row }">
               <Button

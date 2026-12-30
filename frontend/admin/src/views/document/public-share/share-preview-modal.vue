@@ -64,7 +64,7 @@ const [BasicModal, modalApi] = useVbenModal({
 </script>
 
 <template>
-  <BasicModal :title="$t('pages.document.publicShare.previewTitle')">
+  <BasicModal>
     <template #title>
       <span class="text-muted-foreground shrink-0 text-xs">
         {{ $t('pages.document.publicShare.previewTitle') }}

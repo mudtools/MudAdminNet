@@ -3,20 +3,23 @@ import type { DocumentItem } from '@/api/document/model';
 
 import { computed } from 'vue';
 
-import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import { renderDict } from '@/utils/render';
-import { documentFileTypeMeta, formatFileSize } from '@/views/document/shared';
+import {
+  knowledgeStatusColor,
+  knowledgeStatusLabel,
+} from '@/views/document/knowledge-status';
+import {
+  documentFileTypeMeta,
+  formatDocumentTime,
+  formatFileSize,
+} from '@/views/document/shared';
 import { DictEnum } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { Card, Checkbox, Empty, Tag } from 'antdv-next';
 
 import DocumentCardActions from '../document-card-actions.vue';
 import DocumentFileBadge from '../document-file-badge.vue';
-import {
-  canBatchSelect,
-  createCardPermissions,
-  formatDocumentTime,
-} from '../document-list-model';
+import { canBatchSelect, createCardPermissions } from '../document-list-model';
 
 defineOptions({ name: 'DocumentCardGrid' });
 
@@ -42,13 +45,6 @@ const emit = defineEmits<{
   status: [record: DocumentItem];
   toggleSelect: [id: string, checked: boolean];
 }>();
-
-// 知识库导入状态统一取 ai_knowledge_doc_status 字典，未命中回退原始状态值
-const knowledgeStatusColor = (status?: string) =>
-  findDictOption(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status)
-    ?.listClass;
-const knowledgeStatusLabel = (status: string) =>
-  dictLabel(getDictOptions(DictEnum.AI_KNOWLEDGE_DOC_STATUS), status);
 
 const selectedSet = computed(() => new Set(props.selectedKeys));
 

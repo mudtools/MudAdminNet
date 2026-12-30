@@ -4,6 +4,8 @@ import type { Ref } from 'vue';
 
 import { ref } from 'vue';
 
+import { documentList } from '@/api/document';
+import { resolveQueryFormValues } from '@/components/vxe-table';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDocumentListGridOptions } from '../document-list-grid';
@@ -65,5 +67,17 @@ describe('文档列表表格勾选配置', () => {
     const row = makeRow();
     delete row.allowedActions;
     expect(checkMethod(row)).toBe(true);
+  });
+
+  it('代理查询失败时返回空结果，避免未处理拒绝与旧数据残留', async () => {
+    vi.mocked(resolveQueryFormValues).mockResolvedValue({});
+    vi.mocked(documentList).mockRejectedValueOnce(new Error('boom'));
+
+    const options = createDocumentListGridOptions(source as any);
+    const query = options.proxyConfig?.ajax
+      ?.query as unknown as (params?: unknown) => Promise<unknown>;
+    await expect(
+      query({ page: { currentPage: 1, pageSize: 10 } }),
+    ).resolves.toEqual({ rows: [], total: 0 });
   });
 });

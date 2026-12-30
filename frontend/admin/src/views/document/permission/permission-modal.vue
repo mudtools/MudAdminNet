@@ -10,7 +10,7 @@ import { useAccess } from '@/components/access';
 import { ResourceGrantEditor } from '@/components/resource-grant';
 import { useResourceGrantSchema } from '@/hooks/use-resource-grant-schema';
 import { errorMessage } from '@/views/document/shared';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
 interface PermissionPayload {
@@ -19,9 +19,7 @@ interface PermissionPayload {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const { hasAccessByCodes } = useAccess();
 const canSet = hasAccessByCodes(['document:permission:set']);
@@ -61,23 +59,34 @@ const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleConfirm,
 });
 
+/** 连续打开不同文档时只采纳最后一次授权配置的响应 */
+let latestLoadId = 0;
+
 async function load() {
   const document = currentDocument.value;
   if (!document) {
     return;
   }
+  const requestId = ++latestLoadId;
   loading.value = true;
   error.value = '';
   config.value = null;
   try {
-    config.value = await documentGrants(document.id);
+    const loaded = await documentGrants(document.id);
+    if (requestId === latestLoadId) {
+      config.value = loaded;
+    }
   } catch (caught) {
-    error.value = errorMessage(
-      caught,
-      t('pages.document.permission.grantLoadFailed'),
-    );
+    if (requestId === latestLoadId) {
+      error.value = errorMessage(
+        caught,
+        t('pages.document.permission.grantLoadFailed'),
+      );
+    }
   } finally {
-    loading.value = false;
+    if (requestId === latestLoadId) {
+      loading.value = false;
+    }
   }
 }
 

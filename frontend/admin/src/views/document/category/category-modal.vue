@@ -18,7 +18,7 @@ import {
 } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { IconPicker } from '@mud/ui/business/icon-picker';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   ColorPicker,
   Form,
@@ -38,9 +38,7 @@ interface DocumentCategoryPayloadData {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const editing = ref<DocumentCategory | null>(null);
 const categories = ref<DocumentCategory[]>([]);

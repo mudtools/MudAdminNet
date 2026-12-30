@@ -237,6 +237,8 @@ export interface DocumentShareQuery extends DocumentPageQueryBase {
 
 export interface DocumentShareCreatePayload {
   documentId: string;
+  /** 按天设置有效期；与 expireTime 二选一，后端优先采用显式时间 */
+  expireDays?: null | number;
   expireTime?: null | string;
   maxVisit?: null | string;
   password?: null | string;
