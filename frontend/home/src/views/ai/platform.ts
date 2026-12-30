@@ -9,6 +9,7 @@ import { $t } from '@/locales';
 import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { aiKnowledgeContentPath, createAiApi } from '@mud/core/ai';
+import { saveBlobFile } from '@mud/documents/preview';
 import { Checkbox, Modal } from 'antdv-next';
 
 /**
@@ -46,13 +47,10 @@ export function useBizAiPlatform(): AiDialogPlatform {
 
   async function downloadCitation(citation: AiChatCitation) {
     const blob = await loadCitationBlob(citation);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download =
-      citation.fileName || $t('pages.home.extra.ai.downloadFallback');
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlobFile(
+      blob,
+      citation.fileName || $t('pages.home.extra.ai.downloadFallback'),
+    );
   }
 
   return {

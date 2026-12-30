@@ -5,13 +5,11 @@ import { getUserProfile, listSocialBindings, unbindSocial } from '@/api';
 import { BIZ_API_BASE_URL } from '@/config';
 import { formatDateTime, resolveStorageUrl } from '@mud/foundation';
 import { ProfilePage } from '@mud/shell/profile';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 
 defineOptions({ name: 'BizProfile' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const sourceKeys: Record<string, string> = {
   dingtalk: 'dingtalk',

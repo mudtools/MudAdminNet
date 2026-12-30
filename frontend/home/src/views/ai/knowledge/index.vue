@@ -8,6 +8,7 @@ import { runtime } from '@/runtime';
 import { useAccessStore } from '@/stores';
 import { AiKnowledgeBrowser } from '@mud/ai/views';
 import { aiKnowledgeContentPath, createAiKnowledgeApi } from '@mud/core/ai';
+import { saveBlobFile } from '@mud/documents/preview';
 import { Page } from '@mud/ui/business';
 
 import { useBizAiPlatform } from '../platform';
@@ -45,12 +46,7 @@ async function downloadDocument(doc: AiKnowledgeCatalogDocument) {
     aiKnowledgeContentPath(doc.knowledgeId, doc.id),
     { isTransformResponse: false, responseType: 'blob' },
   );
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = doc.fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlobFile(blob, doc.fileName);
 }
 </script>
 
