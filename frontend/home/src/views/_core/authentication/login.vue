@@ -12,7 +12,7 @@ import { LoadingOutlined, LockOutlined, UserOutlined } from '@antdv-next/icons';
 import { isClientVersionSupported, LOGIN_NOTICE_MESSAGES } from '@mud/core';
 import { buildRememberUsernameStorageKey } from '@mud/foundation';
 import { AuthFormShell } from '@mud/shell/auth';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Button,
   Checkbox,
@@ -31,9 +31,7 @@ try {
   console.warn('无法读取本机保存的账号。', error);
 }
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -295,7 +293,6 @@ onMounted(loadEntryConfig);
           html-type="submit"
           :disabled="loginBlocked || captchaLoading"
           :loading="authStore.loginLoading"
-          :aria-label="$t('pages.home.auth.submitAria')"
           size="large"
           type="primary"
         >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { $t } from '@/locales';
@@ -12,12 +12,15 @@ const router = useRouter();
 const authStore = useAuthStore();
 const exchanging = ref(false);
 const error = ref('');
+let disposed = false;
 
 onMounted(async () => {
-  const ticket = route.query.ticket;
+  const rawTicket = route.query.ticket;
   const deviceId = route.query.deviceId;
   const redirect = route.query.redirect;
-  if (typeof ticket !== 'string' || !ticket) {
+  // 前后端生成的票据不带空白字符，trim 用于拦住全空白的伪造参数
+  const ticket = typeof rawTicket === 'string' ? rawTicket.trim() : '';
+  if (!ticket) {
     error.value = $t('pages.home.extra.entry.missingTicket');
     return;
   }
@@ -26,6 +29,9 @@ onMounted(async () => {
     path: '/auth/entry',
     query: typeof redirect === 'string' ? { redirect } : {},
   });
+  if (disposed) {
+    return;
+  }
   exchanging.value = true;
   try {
     await authStore.exchangeLogin(
@@ -39,8 +45,14 @@ onMounted(async () => {
         ? cause.message
         : $t('pages.home.extra.entry.invalidTicket');
   } finally {
-    exchanging.value = false;
+    if (!disposed) {
+      exchanging.value = false;
+    }
   }
+});
+
+onUnmounted(() => {
+  disposed = true;
 });
 </script>
 
