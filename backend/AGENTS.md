@@ -380,5 +380,5 @@ dotnet run --project hosts/MudAdmin.AppHost
 - 需求基线：`docs/需求说明-01-系统基础设施.md`（基础设施/配置/种子/调度/推送）、`02-组织机构权限架构.md`、`03-工作流.md`、`04-文档管理.md`、`05-AI.md`、`06-AI知识库.md`。
 - 运维与治理：`docs/系统部署运维手册-v1.0.md`、`docs/字典消费方索引.md`、`docs/兼容登记.md`、`docs/install-key-provisioning-plan.md`。
 - 共享契约夹具：`docs/contracts/*.json`（不得移动/改名/删除）。
-- 过程方案与审查结论已合并入各需求说明附录；`docs/blueprint/` 等蓝图与运维文档不替代需求基线。
+- 过程方案与审查结论已融入各需求说明主内容；`docs/blueprint/` 等蓝图与运维文档不替代需求基线。
 - **已知漂移**：`backend/README.md` 仍写“27 个项目 / framework 12 / 仅 3 个宿主 / 旧适配器结构”，且缺少合并执行端 `MudAdmin.Worker`；以本文件、`MudAdmin.slnx`、`tests/` 与 `tools/` 为准。修改 README 前先确认不扩大无关 diff。

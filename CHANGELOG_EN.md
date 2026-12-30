@@ -115,7 +115,7 @@ The version number is authoritative in `<Version>` of `backend/Directory.Build.p
 ### Documentation
 
 - `docs/adr/` gains 10 architecture decision records (system overview / modular monolith layering / CQRS and transactions / contract ownership / persistence isolation / gate rewrite / platform adapters / AI subsystem migration / pilot validation and follow-up plan).
-- `docs/需求说明-01~06` synchronized with review conclusions, acceptance criteria and errata, with process proposals and code-review findings merged into each document's appendix; README capability tables restructured with a new third-party notices file.
+- `docs/需求说明-01~06` synchronized with review conclusions, acceptance criteria and errata, with process proposals and code-review findings integrated into the main body of each document; README capability tables restructured with a new third-party notices file.
 
 ## [1.0.2] - 2026-12-13
 

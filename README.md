@@ -218,7 +218,7 @@ mudadmin/
 │   ├── internal/                       # workspace 内部 ESLint / Stylelint / TypeScript / Vite 配置
 │   └── scripts/                        # 门禁脚本 + deploy/（Dockerfile / nginx.conf）
 ├── db/quartz/                          # Quartz 五方言建表脚本（mysql / oracle / postgres / sqlite / sqlserver）
-├── docs/                               # 需求说明 01~06（按能力域，附录含原过程方案要点）+ blueprint / contracts
+├── docs/                               # 需求说明 01~06（按能力域，已融入过程方案与审查要点）+ blueprint / contracts
 ├── images/                             # README 截图
 └── .github/workflows/                  # backend-gate / frontend-gate / nightly / docker-images
 ```

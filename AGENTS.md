@@ -12,7 +12,7 @@ Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 重写版本：后端采用 D
 | 新增或裁剪后端扩展模块 | `backend/AGENTS.md`「扩展模块范式」+ 照抄 `backend/modules/Demo` 的 `Api` / `Core` / `Jobs` 三段结构 |
 | 前端共享包 `packages/*` | `frontend/AGENTS.md` + 本文件 §5 + `frontend/README.md`「共享包」「请求、会话与权限约定」「工程门禁」 |
 | 前端 `admin` / `home` / `app` | `frontend/AGENTS.md` + 本文件 §5 + 该端 `README.md` + `frontend/README.md` 的共用约定 |
-| 能力需求与验收口径 | `docs/需求说明-01-系统基础设施.md` ~ `06-AI知识库.md`（过程方案与审查要点已合并至各文档附录）；需求说明不替代代码与门禁事实 |
+| 能力需求与验收口径 | `docs/需求说明-01-系统基础设施.md` ~ `06-AI知识库.md`（过程方案与审查要点已融入各文档主内容）；需求说明不替代代码与门禁事实 |
 | 表结构与字段 | 实体映射 `EntityMappings.*.cs` / `IEntityMappingContributor`；业务表由 CodeFirst 自动同步，Quartz 表 DDL 只在 `db/quartz/` |
 | 种子数据 / 配置键 | §7 + `docs/需求说明-01-系统基础设施.md` 的种子与配置治理章节 |
 | 工作流 / 文档 / AI / AI 知识库 | `docs/需求说明-03-工作流.md` / `04-文档管理.md` / `05-AI.md` / `06-AI知识库.md` |
@@ -34,7 +34,7 @@ Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 重写版本：后端采用 D
 | `frontend/packages/` | 12 个共享包：`contracts`、`core`、`foundation`、`stores`、`styles`、`ui`、`shell`、`workflow`、`ai`、`documents`、`markdown`、`selectors` |
 | `frontend/internal/` | 共享工程配置：`tsconfig`、`vite-config`、`lint-configs` |
 | `frontend/scripts/` | workspace 门禁脚本与基线配置：边界、重复、API 漂移、权限、密钥、i18n、组件预算、字典硬编码/登记、体积与产物检查 |
-| `docs/` | 6 篇能力域需求说明（含设计与实施要点附录）、`docs/contracts/` 共享夹具、`docs/adr/` 决策记录、`docs/blueprint/` 蓝图及部署运维手册 |
+| `docs/` | 6 篇能力域需求说明（已融入过程方案与审查结论）、`docs/contracts/` 共享夹具、`docs/adr/` 决策记录、`docs/blueprint/` 蓝图及部署运维手册 |
 | `db/quartz/` | 仅 Quartz 多方言结构 DDL（mysql / oracle / postgres / sqlite / sqlserver）；`db/` 下不得出现其他 SQL |
 | `.github/workflows/` | `backend-gate`、`frontend-gate`、`nightly`、`docker-images` |
 
