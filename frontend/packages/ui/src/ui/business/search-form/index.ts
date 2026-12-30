@@ -10,6 +10,7 @@ export type {
   SearchFieldType,
   SearchFormInstance,
   SearchKeywordConfig,
+  SearchValues,
 } from './search-form.types';
 export {
   buildSearchValues,

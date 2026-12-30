@@ -24,7 +24,7 @@ type Format =
   | (string & {});
 
 /** 解析为 dayjs；空值与非法值返回 undefined */
-export function parseDate(time?: FormatDate): Dayjs | undefined {
+export function parseDate(time?: FormatDate | null): Dayjs | undefined {
   if (time === undefined || time === null || time === '') {
     return undefined;
   }
@@ -33,12 +33,20 @@ export function parseDate(time?: FormatDate): Dayjs | undefined {
 }
 
 /** 按格式展示；空值与非法值返回空串 */
-export function formatDate(time?: FormatDate, format: Format = 'YYYY-MM-DD') {
+export function formatDate(
+  time?: FormatDate | null,
+  format: Format = 'YYYY-MM-DD',
+) {
   return parseDate(time)?.format(format) ?? '';
 }
 
-export function formatDateTime(time?: FormatDate) {
+export function formatDateTime(time?: FormatDate | null) {
   return formatDate(time, 'YYYY-MM-DD HH:mm:ss');
+}
+
+/** 分钟精度展示（列表 / 消息统一口径）；空值与非法值返回空串 */
+export function formatMinute(time?: FormatDate | null) {
+  return formatDate(time, 'YYYY-MM-DD HH:mm');
 }
 
 /** vxe 列格式化：完整时间 */
