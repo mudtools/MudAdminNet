@@ -1,5 +1,6 @@
 /* eslint-disable vue/one-component-per-file */
 
+import type { WorkflowTaskPanel } from '@mud/workflow/core';
 import type { WorkflowApiResolver } from '@mud/workflow/views';
 
 import { createApp, defineComponent, h, nextTick } from 'vue';
@@ -37,12 +38,14 @@ vi.mock('@mud/ui/business', async () => {
     SearchForm: defineComponent({
       props: {
         advancedMode: { default: 'inline', type: String },
+        fields: { default: () => [], type: Array },
         variant: { default: 'card', type: String },
       },
       setup(props) {
         return () =>
           h('form', {
             'data-advanced-mode': props.advancedMode,
+            'data-fields': JSON.stringify(props.fields),
             'data-variant': props.variant,
           });
       },
@@ -98,7 +101,10 @@ const TaskView = defineComponent({
 
 const mounted: ReturnType<typeof createApp>[] = [];
 
-async function mountView(hasAccess: (codes: string[]) => boolean) {
+async function mountView(
+  hasAccess: (codes: string[]) => boolean,
+  panel?: undefined | WorkflowTaskPanel,
+) {
   const root = document.createElement('div');
   document.body.append(root);
   const app = createApp(
@@ -108,7 +114,13 @@ async function mountView(hasAccess: (codes: string[]) => boolean) {
           h(
             WorkflowProvider,
             { api: {} as WorkflowApiResolver, hasAccess },
-            { default: () => h(WorkflowTaskPage, { view: TaskView }) },
+            {
+              default: () =>
+                h(
+                  WorkflowTaskPage,
+                  panel ? { panel, view: TaskView } : { view: TaskView },
+                ),
+            },
           );
       },
     }),
@@ -160,4 +172,40 @@ describe('工作流任务业务表单', () => {
     ).toBe(JSON.stringify(projection.form));
     expect(hasAccess).toHaveBeenCalledWith(['workflow:leave:query']);
   });
+});
+
+function readFieldNames(root: HTMLElement) {
+  const form = root.querySelector('header form');
+  const fields = JSON.parse(form?.getAttribute('data-fields') ?? '[]') as {
+    name: string;
+  }[];
+  return fields.map((field) => field.name);
+}
+
+describe('任务列表时间范围筛选', () => {
+  it.each([
+    ['未指定 panel', undefined],
+    ['panel 为 instances', 'instances'],
+  ])('%s时不提供时间范围筛选', async (_label, panel) => {
+    const root = await mountView(
+      vi.fn(() => true),
+      panel as undefined | WorkflowTaskPanel,
+    );
+    await nextTick();
+
+    expect(readFieldNames(root)).not.toContain('submitTime');
+  });
+
+  it.each(['waiting', 'finished', 'copies'] as WorkflowTaskPanel[])(
+    'panel 为 %s 时提供时间范围筛选',
+    async (panel) => {
+      const root = await mountView(
+        vi.fn(() => true),
+        panel,
+      );
+      await nextTick();
+
+      expect(readFieldNames(root)).toContain('submitTime');
+    },
+  );
 });

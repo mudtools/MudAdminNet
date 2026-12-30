@@ -23,6 +23,8 @@ export const businessForms: BusinessFormRegistry<Component> =
 
 /** 需要额外校验访问权限的业务页面路由（权限键与注册清单解耦） */
 export const ACCESS_GATED_ROUTES: readonly string[] =
-  BUSINESS_FORM_MANIFEST.filter((entry) =>
-    entry.route.startsWith('/workflow/leave'),
+  BUSINESS_FORM_MANIFEST.filter(
+    (entry) =>
+      entry.route === '/workflow/leave' ||
+      entry.route.startsWith('/workflow/leave/'),
   ).map((entry) => entry.route);

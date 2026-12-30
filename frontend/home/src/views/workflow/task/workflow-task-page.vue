@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SearchField } from '@mud/ui/business';
+import type { SearchField, SearchValues } from '@mud/ui/business';
 import type { BusinessFormTarget, WorkflowTaskPanel } from '@mud/workflow/core';
 
 import type { Component } from 'vue';
@@ -45,7 +45,8 @@ const filtersHost = ref<HTMLElement | null>(null);
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
  * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
  * - 「分类」需传分类 ID（后端 long.TryParse 后才生效），业务端无分类列表接口，故不提供；
- * - 时间范围仅 task 三类接口支持（绑定 params[beginTime]/params[endTime]，过滤任务创建时间）。
+ * - 时间范围仅 task 三类接口（waiting/finished/copies）支持（绑定 params.beginTime/endTime，
+ *   过滤任务创建时间）；panel 未指定或 instances 按不含时间范围的保守口径处理。
  */
 const fields = computed<SearchField[]>(() => {
   const baseFields: SearchField[] = [
@@ -60,7 +61,7 @@ const fields = computed<SearchField[]>(() => {
       placeholder: $t('pages.home.extra.workflow.field.flowCodePlaceholder'),
     },
   ];
-  if (props.panel === 'instances') {
+  if (!props.panel || props.panel === 'instances') {
     return baseFields;
   }
   return [
@@ -97,8 +98,8 @@ async function handleOpenBusiness(target: BusinessFormTarget) {
 }
 
 function handleSubmit(
-  values: Record<string, any>,
-  draft: Record<string, any>,
+  values: SearchValues,
+  draft: Record<string, unknown>,
   search: () => void,
 ) {
   // SearchForm 已把时间范围转成 params.beginTime/endTime，这里整包同步；
