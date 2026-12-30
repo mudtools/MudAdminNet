@@ -23,10 +23,15 @@ vi.mock('@/components/access', () => ({
 vi.mock('@/utils/render', () => ({
   renderDict: (value?: null | string) => value ?? '',
 }));
-vi.mock('@/views/document/shared', () => ({
-  errorMessage: (error: unknown, fallback: string) =>
-    error instanceof Error && error.message ? error.message : fallback,
-}));
+vi.mock('@/views/document/shared', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/views/document/shared')>();
+  return {
+    ...actual,
+    errorMessage: (error: unknown, fallback: string) =>
+      error instanceof Error && error.message ? error.message : fallback,
+  };
+});
 vi.mock('@/views/document/use-document-categories', () => ({
   useDocumentCategories: () => ({
     categories: { value: [] },
@@ -161,5 +166,14 @@ describe('文档权限索引页', () => {
     ).toBeGreaterThan(0);
     wrapper.unmount();
     vi.doUnmock('@/components/access');
+  });
+
+  it('列表查询失败时清空旧行且不抛出', async () => {
+    api.documentPermissionList.mockRejectedValueOnce(new Error('boom'));
+    const wrapper = mount(PermissionPage);
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('文档一');
+    wrapper.unmount();
   });
 });

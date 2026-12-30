@@ -4,8 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PermissionModal from '../permission-modal.vue';
 
+interface GrantsDelay {
+  promise: Promise<{ version: number }>;
+  resolve: (value: { version: number }) => void;
+}
+
 const state = vi.hoisted(() => ({
-  caught: null as null | { message?: string },
+  accessCodes: ['document:permission:set'],
+  grantsDelay: null as null | GrantsDelay,
   modalOptions: null as any,
   modalApi: {
     close: vi.fn(),
@@ -15,6 +21,14 @@ const state = vi.hoisted(() => ({
   messageError: vi.fn(),
   messageSuccess: vi.fn(),
 }));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
 
 const api = vi.hoisted(() => ({
   documentGrants: vi.fn(),
@@ -26,7 +40,10 @@ vi.mock('@/api/document', () => ({
   documentSaveGrants: api.documentSaveGrants,
 }));
 vi.mock('@/components/access', () => ({
-  useAccess: () => ({ hasAccessByCodes: () => true }),
+  useAccess: () => ({
+    hasAccessByCodes: (codes: string[]) =>
+      codes.every((code) => state.accessCodes.includes(code)),
+  }),
 }));
 vi.mock('@/views/document/shared', () => ({
   errorMessage: (caught: any, fallback: string) => caught?.message ?? fallback,
@@ -91,18 +108,29 @@ vi.mock('@/api/system/user', () => ({
   getDeptTree: vi.fn().mockResolvedValue([]),
   userList: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
 }));
+vi.mock('@mud/ui/locales', () => ({
+  useMudI18n: () => ({ t: (key: string) => key }),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.accessCodes = ['document:permission:set'];
+  state.grantsDelay = null;
+  state.modalOptions = null;
   state.modalApi.getData.mockReturnValue({
     document: { id: '9007199254740993', name: '方案.docx' },
   });
-  api.documentGrants.mockResolvedValue({
-    inherited: [],
-    items: [],
-    resourceId: '9007199254740993',
-    resourceType: 'document',
-    version: 7,
+  api.documentGrants.mockImplementation(async () => {
+    if (state.grantsDelay) {
+      return state.grantsDelay.promise;
+    }
+    return {
+      inherited: [],
+      items: [],
+      resourceId: '9007199254740993',
+      resourceType: 'document',
+      version: 7,
+    };
   });
   api.documentSaveGrants.mockResolvedValue('9007199254740993');
 });
@@ -123,5 +151,59 @@ describe('文档授权弹窗', () => {
       version: 7,
     });
     expect(state.modalApi.close).toHaveBeenCalledOnce();
+  });
+
+  it('授权配置加载失败时透传错误并结束加载态', async () => {
+    api.documentGrants.mockRejectedValue(new Error('boom'));
+    const wrapper = mount(PermissionModal);
+    await state.modalOptions.onOpenChange(true);
+    await flushPromises();
+
+    const editor = wrapper.findComponent({ name: 'ResourceGrantEditor' });
+    expect(editor.props('error')).toBe('boom');
+    expect(editor.props('loading')).toBe(false);
+  });
+
+  it('无授权权限时弹窗只读且不提交保存', async () => {
+    state.accessCodes = [];
+    const wrapper = mount(PermissionModal);
+    await state.modalOptions.onOpenChange(true);
+    await flushPromises();
+
+    expect(state.modalOptions.confirmDisabled).toBe(true);
+    const editor = wrapper.findComponent({ name: 'ResourceGrantEditor' });
+    expect(editor.props('readonly')).toBe(true);
+
+    await state.modalOptions.onConfirm();
+
+    expect(api.documentSaveGrants).not.toHaveBeenCalled();
+  });
+
+  it('连续打开不同文档时只采纳最后一次授权配置', async () => {
+    const stale = deferred<{ version: number }>();
+    state.grantsDelay = stale;
+    const wrapper = mount(PermissionModal);
+    await state.modalOptions.onOpenChange(true);
+    expect(api.documentGrants).toHaveBeenCalledWith('9007199254740993');
+
+    state.grantsDelay = null;
+    state.modalApi.getData.mockReturnValue({
+      document: { id: 'doc-2', name: '新文档' },
+    });
+    await state.modalOptions.onOpenChange(true);
+    await flushPromises();
+
+    let editor = wrapper.findComponent({ name: 'ResourceGrantEditor' });
+    expect(
+      (editor.props('config') as null | { version?: number })?.version,
+    ).toBe(7);
+
+    stale.resolve({ version: 99 });
+    await flushPromises();
+
+    editor = wrapper.findComponent({ name: 'ResourceGrantEditor' });
+    expect(
+      (editor.props('config') as null | { version?: number })?.version,
+    ).toBe(7);
   });
 });
