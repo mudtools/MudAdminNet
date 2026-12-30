@@ -1,4 +1,6 @@
-import type { SearchField } from './search-form.types';
+import type { FormatDate } from '@mud/foundation';
+
+import type { SearchField, SearchValues } from './search-form.types';
 
 import { toDayRangeParam } from '@mud/foundation';
 
@@ -33,14 +35,16 @@ export function syncSearchModel(
 export function buildSearchValues(
   fields: SearchField[],
   model: Record<string, any>,
-) {
-  const values: Record<string, any> = { ...model };
+): SearchValues {
+  const values: SearchValues = { ...model };
   for (const field of fields) {
     if (field.transform === 'dayRange') {
       const range = values[field.name];
       Reflect.deleteProperty(values, field.name);
       if (range) {
-        values.params = toDayRangeParam(range);
+        values.params = toDayRangeParam(
+          range as unknown as [FormatDate, FormatDate],
+        );
       }
     }
   }

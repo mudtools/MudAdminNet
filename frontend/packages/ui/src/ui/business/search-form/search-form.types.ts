@@ -3,10 +3,13 @@ export type SearchFieldType =
   'dateRange' | 'input' | 'number' | 'select' | 'slot';
 
 /**
- * 提交值字典：键为字段名，值为字符串或数字（日期范围已由 SearchForm 转 params）。
+ * 提交值字典：键为字段名；日期范围已转为 params.beginTime/endTime 对象。
  * 视图侧统一使用该类型，避免各处手写 `Record<string, any>`。
  */
-export type SearchValues = Record<string, number | string | undefined>;
+export type SearchValues = Record<
+  string,
+  number | Record<string, unknown> | string | undefined
+>;
 
 /** 搜索区字段声明 */
 export interface SearchField {

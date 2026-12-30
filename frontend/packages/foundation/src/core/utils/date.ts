@@ -50,17 +50,17 @@ export function formatMinute(time?: FormatDate | null) {
 }
 
 /** vxe 列格式化：完整时间 */
-export function dateCell({ cellValue }: { cellValue?: FormatDate }) {
+export function dateCell({ cellValue }: { cellValue?: FormatDate | null }) {
   return formatDateTime(cellValue);
 }
 
 /** vxe 列格式化：仅日期 */
-export function dayCell({ cellValue }: { cellValue?: FormatDate }) {
+export function dayCell({ cellValue }: { cellValue?: FormatDate | null }) {
   return formatDate(cellValue);
 }
 
 /** 提交给服务端的时刻（UTC ISO 8601，带 Z） */
-export function toIsoString(time?: FormatDate) {
+export function toIsoString(time?: FormatDate | null) {
   return parseDate(time)?.toISOString();
 }
 

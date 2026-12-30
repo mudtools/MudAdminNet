@@ -7,6 +7,7 @@ import type {
   SearchField,
   SearchFormInstance,
   SearchKeywordConfig,
+  SearchValues,
 } from './search-form.types';
 
 import {
@@ -68,7 +69,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   reset: [];
-  submit: [values: Record<string, any>];
+  submit: [values: SearchValues];
 }>();
 
 const { t: $t } = useI18n();
