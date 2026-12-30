@@ -137,9 +137,23 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
         // 答案 Claim Filter：默认关闭，库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope
         services.AddScoped<IAiClaimFilter, AiClaimFilter>();
-        // 候选相关性判官：检索链路可选打分过滤；模型不可用/熔断时「全部保留」降级，不阻断主链
+        // 候选相关性判定头（IDecisionHead）：local/remote/off 由唯一装配点选路。
+        // local 复用 DecisionJudge 内部契约（intent/KeepTopN/side/批降级/熔断按模型键），语义不变；
+        // remote 经 OutboundPolicyGuard 出站、只发意图+限长摘要、密钥部署注入，失败整批降级保留；
+        // off 零调用、零用量、全量保留。
         services.TryAddSingleton<MudAdmin.AI.Retrieval.AiJudgeCircuitBreakerRegistry>();
         services.AddScoped<IDecisionJudge, DecisionJudge>();
+        services.AddOptions<AiRagJudgeHeadOptions>()
+            .Bind(configuration.GetSection("Ai:Rag:Judge:Head"))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Rag:Judge:Head 配置无效，请检查 Mode/Endpoint/TimeoutMs/ApiKeySecretRef")
+            .ValidateOnStart();
+        services.AddScoped<LocalDecisionHead>();
+        services.AddScoped<NullDecisionHead>();
+        services.AddScoped<RemoteDecisionHead>();
+        services.AddScoped<IDecisionHead>(provider =>
+            DecisionHeadRouting.Resolve(provider,
+                provider.GetRequiredService<IOptionsMonitor<AiRagJudgeHeadOptions>>().CurrentValue.Mode));
         // 对话编排阶段：依赖单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
         services.AddScoped<AiAgentTurnResolver>();
@@ -190,6 +204,11 @@ public static class AiServiceCollectionExtensions
         // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。
         services.AddScoped<AiPushTurnRuntime>();
         services.AddScoped<IAiPushTurnController>(provider => provider.GetRequiredService<AiPushTurnRuntime>());
+        // 交互对话运行态注册表：进程内单例（纯内存、不落库；多实例演进见 docs/PRD 风险 R-1）。
+        // 长任务/自动运行仍走上面的 DB 权威运行时，两者不互转；此处只服务交互 SSE 的停止/追加/查询。
+        services.AddSingleton<AiPushChatRunRegistry>();
+        services.AddSingleton<IAiChatRunController>(
+            provider => provider.GetRequiredService<AiPushChatRunRegistry>());
         // 子智能体即工具：由引擎实现 IAiSubAgentInvoker 随请求传入，不经容器；同一会话实现同时暴露非流式与流式端口（共享历史与配额）
         services.AddScoped<AiChatTurnService>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<AiChatTurnService>());
@@ -292,5 +311,23 @@ public static class AiServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         services.AddSingleton<IConnectionSwappedHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         return services;
+    }
+}
+
+/// <summary>
+/// 判定头唯一选路（组合根内，避免服务定位令牌散落到生产代码）：
+/// 按 <c>Ai:Rag:Judge:Head:Mode</c> 返回 local/remote/off 实现；未知/空值归一为 local。
+/// </summary>
+internal static class DecisionHeadRouting
+{
+    public static IDecisionHead Resolve(IServiceProvider provider, string? mode)
+    {
+        var normalized = AiDecisionHeadModes.NormalizeMode(mode);
+        return normalized switch
+        {
+            AiDecisionHeadModes.Remote => provider.GetRequiredService<RemoteDecisionHead>(),
+            AiDecisionHeadModes.Off => provider.GetRequiredService<NullDecisionHead>(),
+            _ => provider.GetRequiredService<LocalDecisionHead>()
+        };
     }
 }

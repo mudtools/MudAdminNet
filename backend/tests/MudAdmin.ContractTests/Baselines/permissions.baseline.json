@@ -84,6 +84,9 @@
     "AiAgentTemplateController.Preview": [
       "ai:template:list"
     ],
+    "AiChatController.AppendRun": [
+      "ai:chat:use"
+    ],
     "AiChatController.Chat": [
       "ai:chat:use"
     ],
@@ -91,6 +94,9 @@
       "ai:chat:use"
     ],
     "AiChatController.Config": [
+      "ai:chat:use"
+    ],
+    "AiChatController.GetRun": [
       "ai:chat:use"
     ],
     "AiChatController.GrantConsent": [
@@ -102,6 +108,9 @@
     "AiChatController.SavePreference": [
       "ai:chat:use"
     ],
+    "AiChatController.StopRun": [
+      "ai:chat:use"
+    ],
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
     ],
@@ -110,6 +119,9 @@
     ],
     "AiEvalController.Checkpoints": [
       "ai:eval:list"
+    ],
+    "AiEvalController.CreateFromRun": [
+      "ai:eval:manage"
     ],
     "AiEvalController.CreateFromRuns": [
       "ai:eval:manage"
@@ -385,6 +397,9 @@
     ],
     "AiModelController.Test": [
       "ai:model:edit"
+    ],
+    "AiOrchestrationController.Cancel": [
+      "ai:eval:manage"
     ],
     "AiOrchestrationController.Compile": [
       "ai:agent:edit"

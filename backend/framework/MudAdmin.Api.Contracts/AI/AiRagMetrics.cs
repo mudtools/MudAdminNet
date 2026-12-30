@@ -28,9 +28,14 @@ public static class AiRagMetrics
     public static readonly Counter<long> GraphExploreCallCount =
         Meter.CreateCounter<long>("ai.rag.graph.explore", "{call}", "图谱/本体工具调用次数");
 
-    /// <summary>候选判官结果（标签 result：kept/dropped/degraded，degraded 附 reason）</summary>
+    /// <summary>候选判官结果（标签 head：local/remote/off；result：kept/dropped/skipped/degraded，degraded 附 reason）</summary>
     public static readonly Counter<long> JudgeResultCount =
-        Meter.CreateCounter<long>("ai.retrieval.judge", "{result}", "候选相关性判官结果");
+        Meter.CreateCounter<long>("ai.retrieval.judge", "{result}", "候选相关性判定头结果");
+
+    /// <summary>外置判定头失败次数（标签 reason：endpoint_missing/policy_blocked/timeout/http_<code>/parse_failed/error）</summary>
+    public static readonly Counter<long> JudgeRemoteFailureCount =
+        Meter.CreateCounter<long>("ai.retrieval.judge.remote_failure", "{time}",
+            "外置判定头失败次数（按原因单独计数，与本地判官失败口径隔离）");
 
     /// <summary>智能体轮级中间件钩子派发次数（标签 hook/result）</summary>
     public static readonly Counter<long> MiddlewareHookCount =
@@ -67,19 +72,29 @@ public static class AiRagMetrics
             new KeyValuePair<string, object?>("tool", tool),
             new KeyValuePair<string, object?>("result", result));
 
-    /// <summary>记录一次判官调用结果（result：kept/dropped/degraded；degraded 附 reason）</summary>
-    public static void OnJudge(long count, string result, string? reason = null)
+    /// <summary>
+    /// 记录一次判定头结果（head：local/remote/off；result：kept/dropped/skipped/degraded；degraded 附 reason）。
+    /// </summary>
+    public static void OnJudge(long count, string result, string? reason = null,
+        string head = AiDecisionHeadModes.Local)
     {
         if (reason is null)
         {
-            JudgeResultCount.Add(count, new KeyValuePair<string, object?>("result", result));
+            JudgeResultCount.Add(count,
+                new KeyValuePair<string, object?>("head", head),
+                new KeyValuePair<string, object?>("result", result));
             return;
         }
 
         JudgeResultCount.Add(count,
+            new KeyValuePair<string, object?>("head", head),
             new KeyValuePair<string, object?>("result", result),
             new KeyValuePair<string, object?>("reason", reason));
     }
+
+    /// <summary>记录一次外置判定头失败（reason：endpoint_missing/policy_blocked/timeout/http_&lt;code&gt;/parse_failed/error）</summary>
+    public static void OnJudgeRemoteFailure(string reason)
+        => JudgeRemoteFailureCount.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     /// <summary>记录一次中间件钩子派发（result：ok/error；异常路径由管道统一记 error）</summary>
     public static void OnMiddlewareHook(string hook, string result)

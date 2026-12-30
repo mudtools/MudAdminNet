@@ -14,6 +14,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.Modules.AiOrchestration.Tests;
 using NSubstitute;
@@ -470,11 +471,16 @@ public class AiOrchestrationRunnerTests
             LeaseSeconds = 30,
         };
         var inner = new AiWorkflowRunner(Options.Create(options), AiNodeHandlerSet.CreateDefault(),
-            clock, NullLogger<AiNodeExecutionContext>.Instance);
+            clock, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<IAiWorkflowRunStore>());
+        var autoRegression = new AiEvalAutoRegressionService(
+            Substitute.For<IAiEvalSetStore>(), Substitute.For<IAiEvalCaseStore>(), events, checkpoints,
+            Options.Create(new AiEvalAutoRegressionOptions()), clock,
+            NullLogger<AiEvalAutoRegressionService>.Instance);
         var lifecycle = new AiWorkflowRunLifecycle(runs, ids, clock, Options.Create(options),
             new AiWorkflowRunRecorderFactory(checkpoints, runs, events, clock, NullLoggerFactory.Instance,
                 Options.Create(options)),
-            NullLogger<AiWorkflowRunLifecycle>.Instance);
+            autoRegression, NullLogger<AiWorkflowRunLifecycle>.Instance);
         harness.Runner = new AiOrchestrationRunner(Options.Create(options), _compiler, inner, runs,
             checkpoints, clock, contexts, NullLogger<AiOrchestrationRunner>.Instance,
             Options.Create(new AiReplayOptions()), lifecycle);

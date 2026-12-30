@@ -57,6 +57,13 @@ public static class AiOrchestrationModule
                 "Ai:Replay 配置无效，请检查 Enabled/MaxEvalParallel")
             .ValidateOnStart();
 
+        // 自动回归配置（Ai:Eval:AutoRegression）：登记用例与漂移告警阈值（默认关闭，仅手动一键生成）
+        services.AddOptions<AiEvalAutoRegressionOptions>()
+            .Bind(configuration.GetSection(AiEvalAutoRegressionOptions.SectionName))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Eval:AutoRegression 配置无效，请检查 DriftThreshold")
+            .ValidateOnStart();
+
         // 组件描述符是前端调色板与后端编译校验的唯一事实来源，进程内单例即可（清单不可变）
         services.TryAddSingleton<IAiNodeComponentRegistry, AiNodeComponentRegistry>();
         services.AddScoped<AiWorkflowCompiler>();
@@ -76,6 +83,8 @@ public static class AiOrchestrationModule
         services.AddScoped<IAiEvalRunStore, AiEvalRunStore>();
         services.TryAddScoped<IAiEvalExecutionPort, UnavailableAiEvalExecutionPort>();
         services.AddScoped<AiEvalService>();
+        services.AddScoped<AiEvalFromRunService>();
+        services.AddScoped<AiEvalAutoRegressionService>();
 
         // 节点处理器：调度器整体注入 IEnumerable<IAiNodeHandler>；幂等登记避免宿主重复注册
         foreach (var handler in AiNodeHandlerSet.CreateDefault())

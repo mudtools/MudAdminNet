@@ -755,6 +755,15 @@
         "200"
       ]
     },
+    "GET /ai/chat/runs/{runId}": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/config": {
       "parameters": [],
       "requestBodies": [],
@@ -4291,6 +4300,32 @@
         "200"
       ]
     },
+    "POST /ai/chat/{runId}/input": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/chat/{runId}/stop": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/consent": {
       "parameters": [],
       "requestBodies": [],
@@ -4604,6 +4639,17 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/eval/sets/from-run": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/orchestration/eval/sets/from-runs": {
       "parameters": [],
       "requestBodies": [
@@ -4637,6 +4683,15 @@
         "application/json",
         "text/json"
       ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/orchestration/runs/{runId}/cancel": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
       "responses": [
         "200"
       ]
@@ -7844,6 +7899,25 @@
       "override": "oneOf($ref:AiSamplingOverride|null)",
       "previewAgentVersionId": "any"
     },
+    "AiChatRunAppendRequest": {
+      "content": "string"
+    },
+    "AiChatRunControlAck": {
+      "applied": "boolean",
+      "status": "string",
+      "errorCode": "string?"
+    },
+    "AiChatRunSnapshot": {
+      "runId": "any",
+      "sessionId": "string",
+      "status": "string",
+      "appendedCount": "union(integer|string)",
+      "startedAt": "any",
+      "lastActivityAt": "any"
+    },
+    "AiChatRunStopRequest": {
+      "mode": "string?"
+    },
     "AiCheckpointSummaryVo": {
       "checkpointId": "any",
       "runId": "any",
@@ -7891,6 +7965,11 @@
       "sourceRunId": "any",
       "threshold": "union(number|string)"
     },
+    "AiEvalFromRunRequest": {
+      "runId": "any",
+      "label": "string",
+      "expectation": "string?"
+    },
     "AiEvalGraphBenefitRequest": {
       "baseline": "$ref:AiEvalStrategyRequest",
       "graph": "$ref:AiEvalStrategyRequest",
@@ -7909,12 +7988,21 @@
       "recommended": "boolean",
       "verdictReason": "string"
     },
+    "AiEvalRegression": {
+      "caseId": "any",
+      "strategyLabel": "string",
+      "baselineScore": "union(number|string)",
+      "currentScore": "union(number|string)",
+      "drift": "union(number|string)",
+      "replayMode": "string?"
+    },
     "AiEvalReport": {
       "evalSetId": "any",
       "finishedAtUtc": "any",
       "strategies": "array<$ref:AiEvalStrategyReport>",
       "cases": "array<$ref:AiEvalCaseScore>",
-      "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)"
+      "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)",
+      "regressions": "array<$ref:AiEvalRegression>?"
     },
     "AiEvalRunView": {
       "id": "any",
@@ -8791,6 +8879,12 @@
       "requiredCapabilities": "array<string>",
       "supportsStreaming": "boolean",
       "outputContract": "string"
+    },
+    "AiOrchestrationCancelResult": {
+      "cancelled": "boolean",
+      "runId": "any",
+      "status": "string",
+      "errorCode": "string?"
     },
     "AiOrchestrationCompileIssue": {
       "nodeId": "string",
@@ -11140,6 +11234,18 @@
       "data": "oneOf($ref:AiChatReply|null)",
       "errorCode": "string?"
     },
+    "ROfAiChatRunControlAck": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiChatRunControlAck|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiChatRunSnapshot": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiChatRunSnapshot|null)",
+      "errorCode": "string?"
+    },
     "ROfAiContextUsage": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -11306,6 +11412,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiMyQuotaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiOrchestrationCancelResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiOrchestrationCancelResult|null)",
       "errorCode": "string?"
     },
     "ROfAiOrchestrationCompileResult": {

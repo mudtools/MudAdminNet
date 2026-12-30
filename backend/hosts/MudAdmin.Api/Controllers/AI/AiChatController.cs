@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Dtos.System;
 using MudAdmin.Api.Push;
 using MudAdmin.Application.AI;
@@ -42,11 +43,13 @@ namespace MudAdmin.Api.Controllers.AI;
 public sealed partial class AiChatController(
     IAiChatClient chatClient,
     IAiChatStreamClient streamClient,
+    IAiChatRunController runController,
     IAiRuntimeInfoProvider runtimeInfo,
     IOptions<AiOptions> aiOptions,
     IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> jsonOptions,
     ILogger<AiChatController> logger,
-    IMediator mediator) : ControllerBase
+    IMediator mediator,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>上游失败的统一用户可见文案（原始异常只进日志，避免泄漏端点/账号/配额细节）</summary>
     private const string UpstreamErrorMessage = "AI 服务调用失败，请稍后重试";
@@ -107,30 +110,87 @@ public sealed partial class AiChatController(
 [RateLimit(Count = 200, Seconds = 60, Partition = RateLimitPartition.Cluster)]
     public async Task ChatStream([FromBody] AiChatRequest body, CancellationToken ct)
     {
-        // 自动运行上下文只能由服务端运行时构造：HTTP 入口显式清空
+        // 自动运行上下文只能由服务端运行时构造：HTTP 入口显式清空（先取登记条件再清空）
+        var requested = body;
         body = body with { AutoRun = null };
-        // 请求内短流：不登记推送会话，仅复用 SSE 帧写出（写失败不抛异常，转为结束本次流）
-        await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
         var serializerOptions = jsonOptions.Value.JsonSerializerOptions;
+
+        // 交互运行态：非预览且未被 Push 门控覆盖（自动运行 / 指定智能体）的请求登记进程内 runId，
+        // 长任务继续走 DB 权威 Push 运行时，两套真相源不互转、不重复登记。
+        // 总闸关闭时 BeginAsync 返回 null，链路保持既有行为；句柄绑定到本次异步流，供规划/护栏读取。
+        var run = requested.PreviewAgentVersionId is null
+                     && requested.AutoRun is null
+                     && (requested.AgentId is null || requested.AgentId <= 0)
+            ? await runController.BeginAsync(requested.SessionId, ct).ConfigureAwait(false)
+            : null;
+        using var runScope = run is null ? null : runController.Bind(run.RunId);
+        if (run is not null)
+        {
+            body = body with { ChatRunId = run.RunId };
+        }
+
+        await using var sse = await SseClient.BeginStreamAsync(Response, ct, ct);
 
         // 心跳与业务帧共用 SseClient 内部信号量串行化；finally 中必须取消并等待后台任务收敛，避免写已释放的响应
         using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var heartbeat = HeartbeatAsync(sse, heartbeatCts.Token);
+        var status = run is null ? null : AiChatRunStatuses.Completed;
+        var acceptedAppends = 0;
 
         try
         {
+            if (run is not null)
+            {
+                // 首帧告知客户端稳定 runId；sessionId 为新建会话时由首块回填到快照
+                await sse.SendEventAsync("run", JsonSerializer.Serialize(
+                    new { runId = run.RunId, sessionId = body.SessionId }, serializerOptions));
+            }
+
             await foreach (var chunk in streamClient.ChatStreamAsync(body, ct))
             {
+                if (run is not null && !string.IsNullOrWhiteSpace(chunk.SessionId))
+                {
+                    await runController.BindSessionAsync(run.RunId, chunk.SessionId).ConfigureAwait(false);
+                }
+
+                // 入队回执：本帧之前有尚未回执的新增追加则补发 input_accepted 控制帧（与 run/stopped/end 同族）
+                if (run is not null)
+                {
+                    var snapshot = await runController.GetAsync(run.RunId, ct).ConfigureAwait(false);
+                    var appended = snapshot?.AppendedCount ?? acceptedAppends;
+                    if (appended > acceptedAppends)
+                    {
+                        acceptedAppends = appended;
+                        await sse.SendEventAsync("input_accepted", JsonSerializer.Serialize(
+                            new { runId = run.RunId, status = snapshot?.Status ?? AiChatRunStatuses.Running, appendedCount = appended },
+                            serializerOptions));
+                    }
+                }
+
+                // 分级停止已生效：补发 stopped 控制帧（与客户端断连的静默结束区分）
+                if (run is not null && chunk.Phase == AiChatStreamPhases.Stopped)
+                {
+                    status = AiChatRunStatuses.Stopped;
+                    await sse.SendEventAsync("stopped", JsonSerializer.Serialize(
+                        new { runId = run.RunId, status }, serializerOptions));
+                }
+
                 // 引用补帧走独立事件名；其余负载仍归 message
                 var eventName = chunk.Phase == "citations" ? "citations" : "message";
                 await sse.SendEventAsync(eventName, JsonSerializer.Serialize(chunk, serializerOptions));
             }
 
             await sse.SendEventAsync("done", "[DONE]");
+            if (run is not null)
+            {
+                await sse.SendEventAsync("end", JsonSerializer.Serialize(
+                    new { runId = run.RunId, status }, serializerOptions));
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // 客户端断开属正常路径
+            // 客户端断开属正常路径：静默结束，不伪造 stopped/end（与用户主动停止区分）
+            status = run is null ? null : AiChatRunStatuses.Stopped;
         }
         catch (Exception ex)
         {
@@ -152,15 +212,126 @@ public sealed partial class AiChatController(
                 Log.LogStreamChatBusinessRule(logger, ex, code, body.SessionId, body.ModelKey, body.AgentId);
             }
 
+            if (run is not null)
+            {
+                status = AiChatRunStatuses.Failed;
+            }
+
             await sse.SendEventAsync("error",
                 JsonSerializer.Serialize(new { code, message }, serializerOptions));
+            if (run is not null)
+            {
+                await sse.SendEventAsync("end", JsonSerializer.Serialize(
+                    new { runId = run.RunId, status }, serializerOptions));
+            }
         }
         finally
         {
+            if (run is not null && status is not null)
+            {
+                // 统一收尾：置终态、释放取消源并从注册表摘除（幂等）；纯内存清账，有意不传播请求令牌
+                await runController.FinishAsync(run.RunId, status, CancellationToken.None).ConfigureAwait(false);
+            }
+
             await heartbeatCts.CancelAsync();
             await heartbeat;
         }
     }
+
+    /// <summary>
+    /// 停止交互运行（POST /ai/chat/{runId}/stop）：
+    /// graceful 在下一模型步安全边界收口；immediate 取消在途调用并保留已产生增量。
+    /// 仅会话归属人（超管旁路）可操作；请求不采集（mode 无业务内容，避免无谓审计负载）。
+    /// </summary>
+    [HttpPost("chat/{runId:long}/stop")]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.Ip)]
+    [OperLog("AI 对话", BusinessType.Update, Action = "停止对话运行", Target = "AI 对话",
+        TargetRouteKey = "runId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<AiChatRunControlAck>> StopRun(long runId, [FromBody] AiChatRunStopRequest? body,
+        CancellationToken ct)
+    {
+        if (!await CanControlRunAsync(runId).ConfigureAwait(false))
+        {
+            return R.Fail<AiChatRunControlAck>("无权操作该运行");
+        }
+
+        var ack = await runController.StopAsync(runId, body?.Mode ?? AiPushStopModes.Graceful, ct)
+            .ConfigureAwait(false);
+        return ack.Applied ? R.Ok(ack) : FailAck(ack);
+    }
+
+    /// <summary>
+    /// 追加输入（POST /ai/chat/{runId}/input）：
+    /// 内容去空白非空、单条字节受限，入队 <c>PendingInputs</c>；在下一个模型步边界由护栏合并进
+    /// 该步请求消息副本（作为新的 user 消息），不新开运行、不重置账本与配额；仅生成中可追加。
+    /// </summary>
+    [HttpPost("chat/{runId:long}/input")]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.Ip)]
+    [OperLog("AI 对话", BusinessType.Update, Action = "追加对话输入", Target = "AI 对话",
+        TargetRouteKey = "runId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<AiChatRunControlAck>> AppendRun(long runId, [FromBody] AiChatRunAppendRequest body,
+        CancellationToken ct)
+    {
+        if (!await CanControlRunAsync(runId).ConfigureAwait(false))
+        {
+            return R.Fail<AiChatRunControlAck>("无权操作该运行");
+        }
+
+        var ack = await runController.AppendAsync(runId, body.Content ?? string.Empty, ct).ConfigureAwait(false);
+        return ack.Applied ? R.Ok(ack) : FailAck(ack);
+    }
+
+    /// <summary>
+    /// 查询交互运行快照（GET /ai/chat/runs/{runId}）：供前端恢复控件状态与断线重连后同步；
+    /// 越权与不存在同语义返回失败。纯内存快照，不落库。
+    /// </summary>
+    [HttpGet("chat/runs/{runId:long}")]
+    [OperLog("AI 对话", BusinessType.Query, Action = "查询对话运行状态", Target = "AI 对话",
+        TargetRouteKey = "runId", IsSaveResponseData = false)]
+    public async Task<R<AiChatRunSnapshot>> GetRun(long runId, CancellationToken ct)
+    {
+        if (!await CanControlRunAsync(runId).ConfigureAwait(false))
+        {
+            return R.Fail<AiChatRunSnapshot>("运行不存在或无权访问");
+        }
+
+        var snapshot = await runController.GetAsync(runId, ct).ConfigureAwait(false);
+        return snapshot is null
+            ? R.Fail<AiChatRunSnapshot>("运行不存在或无权访问")
+            : R.Ok(snapshot);
+    }
+
+    /// <summary>
+    /// 运行归属判定：登录用户为运行归属人，或超管旁路；未登录/越权均 false（与不存在同语义）。
+    /// </summary>
+    private async Task<bool> CanControlRunAsync(long runId)
+    {
+        var userId = currentUser.UserId;
+        return userId is not null
+            && (currentUser.IsAdmin
+                || await runController.IsOwnerAsync(runId, userId ?? 0).ConfigureAwait(false));
+    }
+
+    /// <summary>控制回执转失败响应：保留 Ack 数据位与稳定错误码，便于前端按 errorCode 分流。</summary>
+    private static R<AiChatRunControlAck> FailAck(AiChatRunControlAck ack)
+        => new()
+        {
+            Code = HttpStatus.Error,
+            Msg = ack.ErrorCode switch
+            {
+                AiChatRunErrorCodes.NotFound => "运行不存在",
+                AiChatRunErrorCodes.NotRunning => "运行当前状态不可接收该指令",
+                AiChatRunErrorCodes.Conflict => "同一运行已有指令生效，请勿重复提交",
+                AiChatRunErrorCodes.InvalidMode => "停止模式非法",
+                AiChatRunErrorCodes.InvalidInput => "追加内容为空或超过单条长度限制",
+                AiChatRunErrorCodes.InputRejected => "追加被拒（已达条数上限或运行已结束）",
+                _ => "操作失败",
+            },
+            Data = ack,
+            ErrorCode = ack.ErrorCode,
+        };
 
     /// <summary>
     /// SSE 心跳：每 15s 写一行注释帧 <c>: ping</c>，防止网关/代理在首字节前因空闲超时断开长流。

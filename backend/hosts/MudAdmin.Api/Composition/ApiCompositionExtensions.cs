@@ -81,6 +81,7 @@ public static class ApiCompositionExtensions
                 typeof(PlatformServiceCollectionExtensions),   // MudAdmin.Platform（登录/操作日志/客户端策略通知）
                 typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions), // MudAdmin.Identity（入口票据兑换）
                 typeof(AiKnowledgeModule),                     // MudAdmin.Modules.AiKnowledge.Core
+                typeof(AiOrchestrationModule),                 // MudAdmin.Modules.AiOrchestration.Core（运行叫停命令处理器）
                 typeof(DemoModule),                            // MudAdmin.Modules.Demo.Core
                 typeof(DocumentLibraryModule),                 // MudAdmin.Modules.DocumentLibrary.Core
                 typeof(WorkflowModule),                        // MudAdmin.Modules.Workflow.Core
@@ -201,6 +202,7 @@ public static class ApiCompositionExtensions
         typeof(PlatformServiceCollectionExtensions),
         typeof(MudAdmin.Identity.IdentityServiceCollectionExtensions),
         typeof(AiKnowledgeModule),
+        typeof(AiOrchestrationModule),
         typeof(DemoModule),
         typeof(DocumentLibraryModule),
         typeof(WorkflowModule),

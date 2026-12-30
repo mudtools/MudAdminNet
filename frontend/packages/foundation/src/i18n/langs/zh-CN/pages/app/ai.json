@@ -41,6 +41,10 @@
     "regenerateAria": "重新生成回答",
     "regenerate": "重新生成",
     "citation": "引用：{name}",
+    "citationAuditStrict": "引用 {total} 条 · 已核实 {verified} 条",
+    "citationAuditWarn": "引用 {total} 条 · {unverified} 条待核实",
+    "citationAuditStrictTitle": "回答期引用审计（strict）：未核实引用已被服务端剔除",
+    "citationAuditWarnTitle": "回答期引用审计（warn）：存在尚未核实的引用，请谨慎采信",
     "likeAria": "点赞",
     "cancelLikeAria": "取消点赞",
     "dislikeAria": "点踩",
@@ -75,7 +79,8 @@
     "placeholder": "输入你的问题，点击发送…",
     "stop": "停止",
     "send": "发送",
-    "preempt": "发送纠偏"
+    "preempt": "发送纠偏",
+    "append": "追加"
   },
   "history": {
     "title": "历史会话",

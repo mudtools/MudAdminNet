@@ -38,6 +38,8 @@ public static class OutboundClientCatalog
             Timeout.InfiniteTimeSpan, Retryable: false, MaxResponseBytes: 100 * 1024 * 1024, AutomaticDecompression: true, PinVerifiedIp: true),
         new(OutboundClientKeys.AiModel, OutboundClientCategory.TrustedInternal, "AI 模型端点 ",
             Timeout.InfiniteTimeSpan, Retryable: false, MaxResponseBytes: 64 * 1024 * 1024, AutomaticDecompression: false, PinVerifiedIp: false),
+        new(OutboundClientKeys.AiDecisionHead, OutboundClientCategory.PublicApi, "外置判定头 ",
+            TimeSpan.FromSeconds(30), Retryable: false, MaxResponseBytes: 1024 * 1024, AutomaticDecompression: false, PinVerifiedIp: true),
     ];
 
     /// <summary>全部登记项（只读）。</summary>

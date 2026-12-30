@@ -184,6 +184,12 @@ public sealed class GoldenPayloadTests(ApiHostFactory factory) : IClassFixture<A
                         JsonSerializer.SerializeToElement(KnowledgeIdsBase),
                         JsonSerializer.SerializeToElement(KnowledgeIdsTarget))
                 ])),
+            // 交互运行 SSE 控制帧负载（AiChatController 下发 data）：run / input_accepted / stopped / end，
+            // 事件名为 SSE event 字段；此处锁定 data 序列化形态，防止重构中悄悄改字段名。
+            ["sse-run"] = new { runId = 1700000000000000001L, sessionId = (string?)null },
+            ["sse-input_accepted"] = new { runId = 1700000000000000001L, status = AiChatRunStatuses.Running, appendedCount = 2 },
+            ["sse-stopped"] = new { runId = 1700000000000000001L, status = AiChatRunStatuses.Stopped },
+            ["sse-end"] = new { runId = 1700000000000000001L, status = AiChatRunStatuses.Completed },
         };
     }
 

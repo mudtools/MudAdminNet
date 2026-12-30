@@ -302,9 +302,12 @@ public static class AiKnowledgeMetrics
     public static void OnGraphExplore(string tool, string result)
         => AiRagMetrics.OnGraphExplore(tool, result);
 
-    /// <summary>记录一次判官调用结果（指标定义见 <see cref="AiRagMetrics"/>）</summary>
-    public static void OnJudge(long count, string result, string? reason = null)
-        => AiRagMetrics.OnJudge(count, result, reason);
+    /// <summary>
+    /// 记录一次判定头结果（指标定义见 <see cref="AiRagMetrics"/>；head：local/remote/off）。
+    /// </summary>
+    public static void OnJudge(long count, string result, string? reason = null,
+        string head = AiDecisionHeadModes.Local)
+        => AiRagMetrics.OnJudge(count, result, reason, head);
 
     private static readonly Counter<long> ClaimsCompileCounter =
         Meter.CreateCounter<long>("ai.rag.claims.compile", "{time}", "Claim 编译阶段结果计数（mode=compiled/skipped/failed）");

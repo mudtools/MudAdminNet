@@ -38,11 +38,35 @@ internal sealed class AiRunGuardingChatClient(
         var cloned = options?.Clone() ?? new ChatOptions();
         var hasTools = options?.Tools is { Count: > 0 };
 
+        // 待追加输入：在下一个模型步边界把队列内全部内容按入队顺序合并进消息副本
+        // （每条独立 user 消息），已消费不重复；已请求停止时不再注入，语义与收口互斥。
+        var effectiveMessages = originalMessages;
+        var runHandle = _guard.RunHandle;
+        if (runHandle is not null && !runHandle.IsStopRequested)
+        {
+            var injected = new List<ChatMessage>();
+            while (runHandle.TryDequeuePendingInput(out var pending))
+            {
+                injected.Add(new ChatMessage(ChatRole.User, pending));
+            }
+
+            if (injected.Count > 0)
+            {
+                effectiveMessages = [.. originalMessages, .. injected];
+            }
+        }
+
         // 显式空工具调用（如无工具合成兜底）不启用步骤守卫
         if (!_guard.EnableStepGuard || !hasTools)
         {
-            return (originalMessages, cloned);
+            return (effectiveMessages, cloned);
         }
+
+        // graceful 停止：在下一个模型步前消费一次信号，克隆副本去工具并追加收口指令；
+        // immediate 由引擎链接的取消源中断在途调用，不在护栏内改语义。
+        var stopClosing = runHandle?.TryConsumeGracefulStop() == true
+            ? "已收到停止指令，请基于已有上下文给出最终答案，不再调用工具"
+            : null;
 
         int step;
         lock (_gate)
@@ -50,13 +74,14 @@ internal sealed class AiRunGuardingChatClient(
             step = ++_modelSteps;
         }
 
-        if (step > Math.Max(1, _guard.MaxModelSteps))
+        if (stopClosing is not null || step > Math.Max(1, _guard.MaxModelSteps))
         {
             cloned.Tools = [];
             cloned.ToolMode = ChatToolMode.Auto;
-            var closing = new List<ChatMessage>(originalMessages.Count + 1);
-            closing.AddRange(originalMessages);
-            closing.Add(new ChatMessage(ChatRole.System, "已达步骤上限，必须基于已有信息给出最终答案，不得再调用工具"));
+            var closing = new List<ChatMessage>(effectiveMessages.Count + 1);
+            closing.AddRange(effectiveMessages);
+            closing.Add(new ChatMessage(ChatRole.System, stopClosing
+                ?? "已达步骤上限，必须基于已有信息给出最终答案，不得再调用工具"));
             AiChatMetrics.OnModelStepLimit(_guard.ModelKey);
             return (closing, cloned);
         }
@@ -66,7 +91,7 @@ internal sealed class AiRunGuardingChatClient(
             cloned.ToolMode = ChatToolMode.RequireSpecific(_guard.ForcedFirstToolName);
         }
 
-        return (originalMessages, cloned);
+        return (effectiveMessages, cloned);
     }
 
     private bool HasForcedTool(ChatOptions options)

@@ -208,7 +208,8 @@ public class AiNodeRetryRunnerTests
         var observer = new RecordingObserver();
         var runner = new AiWorkflowRunner(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1, NodeTimeoutSeconds = 60 }),
-            AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance);
+            AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>());
 
         var result = await runner.ExecuteAsync(workflow, Request(budgetWallClockSeconds: 10),
             CreatePorts(model: model), observer: observer);
@@ -260,7 +261,8 @@ public class AiNodeRetryRunnerTests
         {
             MaxConcurrentNodes = 1,
             NodeTimeoutSeconds = nodeTimeoutSeconds
-        }), AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance);
+        }), AiNodeHandlerSet.CreateDefault(), clock, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>());
 
     private static Task<AiWorkflowRunResult> RunAsync(AiCompiledWorkflow workflow, AiNodePorts ports,
         IAiRunObserver? observer = null, CancellationToken ct = default)

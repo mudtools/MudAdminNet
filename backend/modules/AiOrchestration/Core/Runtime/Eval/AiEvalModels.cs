@@ -48,11 +48,12 @@ public sealed record AiEvalGraphBenefitSummary(
 
 /// <summary>
 /// 评测回归报告：落库 <c>sys_ai_eval_run.report_json</c>，camelCase 序列化。
-/// <see cref="GraphBenefit"/> 仅由图谱收益评测写入，普通批跑为 null。
+/// <see cref="GraphBenefit"/> 仅由图谱收益评测写入，普通批跑为 null；
+/// <see cref="Regressions"/> 仅在有可用基线且漂移达阈值时非空。
 /// </summary>
 public sealed record AiEvalReport(
     long EvalSetId,
     DateTime FinishedAtUtc,
     IReadOnlyList<AiEvalStrategyReport> Strategies,
     IReadOnlyList<AiEvalCaseScore> Cases,
-    AiEvalGraphBenefitSummary? GraphBenefit = null);
+    AiEvalGraphBenefitSummary? GraphBenefit = null, IReadOnlyList<AiEvalRegression>? Regressions = null);

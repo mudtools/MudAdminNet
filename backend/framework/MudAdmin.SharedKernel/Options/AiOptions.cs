@@ -64,6 +64,9 @@ public sealed class AiOptions
     /// <summary>Push 运行（Ai:Push）：长任务/自动运行的 turn 生命周期、纠偏与分级停止</summary>
     public AiPushRuntimeOptions Push { get; set; } = new();
 
+    /// <summary>交互对话运行态控制（Ai:Chat:RunControl）：进程内注册的停止/追加/查询护栏，默认开启</summary>
+    public AiChatRunControlOptions Chat { get; set; } = new();
+
     /// <summary>对话中间件管道（Ai:Middleware；顺序覆盖为内部调优，默认不配即收敛）</summary>
     public AiMiddlewareOptions Middleware { get; set; } = new();
 
@@ -171,6 +174,47 @@ public sealed class AiPushRuntimeOptions
 
     /// <summary>运行租约秒数：长任务心跳续租，超时未续即被回收归位 idle</summary>
     public int LeaseSeconds { get; set; } = 120;
+}
+
+/// <summary>
+/// 交互对话运行态控制护栏（Ai:Chat:RunControl；须登记 config.manifest.json）：
+/// 只影响进程内交互注册表，不写库、不产生额外模型调用；关闭后停止/追加一律拒绝且不登记。
+/// </summary>
+public sealed class AiChatRunControlOptions
+{
+    /// <summary>总开关；false 时不登记交互运行，stop/append 返回 not_running</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>graceful 停止收口等待上限（秒，1~60）；超时由调用方按 immediate 兜底</summary>
+    public int StopGraceSeconds { get; set; } = 5;
+
+    /// <summary>单轮追加输入条数上限（1~10）</summary>
+    public int MaxAppendInputs { get; set; } = 3;
+
+    /// <summary>可追加时间窗（秒，10~600）：窗口外的迟到输入不再入队</summary>
+    public int AppendWindowSeconds { get; set; } = 120;
+
+    /// <summary>单条追加内容字节上限（256~65536）</summary>
+    public int MaxPendingInputBytes { get; set; } = 8_192;
+
+    public string? GetValidationError()
+    {
+        if (StopGraceSeconds is < 1 or > 60)
+        {
+            return "Ai:Chat:RunControl:StopGraceSeconds 必须在 1~60 之间";
+        }
+        if (MaxAppendInputs is < 1 or > 10)
+        {
+            return "Ai:Chat:RunControl:MaxAppendInputs 必须在 1~10 之间";
+        }
+        if (AppendWindowSeconds is < 10 or > 600)
+        {
+            return "Ai:Chat:RunControl:AppendWindowSeconds 必须在 10~600 之间";
+        }
+        return MaxPendingInputBytes is < 256 or > 65536
+            ? "Ai:Chat:RunControl:MaxPendingInputBytes 必须在 256~65536 之间"
+            : null;
+    }
 }
 
 /// <summary>
@@ -871,6 +915,53 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>检索候选判官护栏（Ai:Rag:Judge）</summary>
     public AiRagJudgeOptions Judge { get; set; } = new();
+
+    /// <summary>判定头选路（Ai:Rag:Judge:Head）：本地 / 远程外置 / 关闭，唯一装配点按此选实现</summary>
+    public AiRagJudgeHeadOptions Head { get; set; } = new();
+
+    /// <summary>引用审计护栏（Ai:Rag:CitationAudit）：对模型引用的支撑句回原文定位核验；默认开启、warn 档</summary>
+    public AiRagCitationAuditOptions CitationAudit { get; set; } = new();
+}
+
+/// <summary>
+/// 引用审计护栏（Ai:Rag:CitationAudit；须登记 config.manifest.json）：
+/// 对答案中每个 [k] 取绑定源片段正文，定位引用附近支撑句并核验是否在原文出现；
+/// warn 只标记不篡改，strict 在模型下发前把未核实引用降级为纯文本（保留计数、绝不伪造已核实）。
+/// </summary>
+public sealed class AiRagCitationAuditOptions
+{
+    /// <summary>总开关；关闭后不做引用审计（warn/strict 均不生效）</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>处理档位：warn（默认，保留全部引用并内部标记）/ strict（未核实引用降级纯文本）</summary>
+    public string Mode { get; set; } = CitationAuditModeWarn;
+
+    public const string CitationAuditModeWarn = "warn";
+    public const string CitationAuditModeStrict = "strict";
+
+    /// <summary>
+    /// 支撑句定位阈值（0~1）：支撑句经归一化后按「原文包含」或「词项覆盖率」双判据核验，
+    /// 覆盖率低于该值即判未核实；默认 0.6（R-3：先 warn 观测误报率再考虑 strict）。
+    /// </summary>
+    public double MinSnippetOverlap { get; set; } = 0.6;
+
+    /// <summary>把配置值归一化为两种档位之一；未知值按 warn 处理</summary>
+    public static string NormalizeMode(string? mode)
+        => string.Equals(mode, CitationAuditModeStrict, StringComparison.OrdinalIgnoreCase)
+            ? CitationAuditModeStrict
+            : CitationAuditModeWarn;
+
+    public string? GetValidationError()
+    {
+        if (!string.Equals(Mode, CitationAuditModeWarn, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Mode, CitationAuditModeStrict, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:Rag:CitationAudit:Mode 仅支持 warn 或 strict";
+        }
+        return !double.IsFinite(MinSnippetOverlap) || MinSnippetOverlap is < 0 or > 1
+            ? "Ai:Rag:CitationAudit:MinSnippetOverlap 必须在 0~1 之间"
+            : null;
+    }
 }
 
 /// <summary>知识编译底座护栏（Ai:Rag:Compile）。</summary>
@@ -1106,6 +1197,62 @@ public sealed class AiRagJudgeOptions
 
     /// <summary>search_knowledge 与 grep_chunks 的 intent 入参是否必填；关闭时回退当前问题/实体词。</summary>
     public bool IntentRequired { get; set; } = true;
+}
+
+/// <summary>
+/// 判定头选路护栏（Ai:Rag:Judge:Head）：
+/// <para><c>local</c>（默认）复用本地模型判定语义；<c>remote</c> 走外置 HTTP 判定服务；<c>off</c> 全量保留、零调用零用量。</para>
+/// <para><c>Endpoint</c> 仅 remote 必填且必须是绝对 http/https；<c>ApiKeySecretRef</c> 只放部署注入的密钥引用，禁止明文入库。</para>
+/// </summary>
+public sealed class AiRagJudgeHeadOptions
+{
+    /// <summary>选路模式；非法值启动期拒绝（未知值不会被静默当成 local）。</summary>
+    public string Mode { get; set; } = "local";
+
+    /// <summary>外置判定头地址；remote 模式必填，必须为绝对 http/https URL。</summary>
+    public string? Endpoint { get; set; }
+
+    /// <summary>远程判定超时（毫秒，500~60000）。</summary>
+    public int TimeoutMs { get; set; } = 8_000;
+
+    /// <summary>部署注入的鉴权密钥引用（如 <c>secret:ai-judge-head</c>）；不得填写明文密钥。</summary>
+    public string? ApiKeySecretRef { get; set; }
+
+    /// <summary>校验失败返回原因；合法返回 null。</summary>
+    public string? GetValidationError()
+    {
+        var raw = Mode?.Trim();
+        if (!string.Equals(raw, AiDecisionHeadModes.Local, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(raw, AiDecisionHeadModes.Remote, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(raw, AiDecisionHeadModes.Off, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:Rag:Judge:Head:Mode 仅支持 local、remote、off";
+        }
+
+        var mode = AiDecisionHeadModes.NormalizeMode(raw);
+        if (mode == AiDecisionHeadModes.Remote)
+        {
+            if (string.IsNullOrWhiteSpace(Endpoint)
+                || !Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri)
+                || uri.Scheme is not ("http" or "https"))
+            {
+                return "Ai:Rag:Judge:Head:Endpoint 在 remote 模式下必须为绝对 http/https 地址（缺失即拒绝该模式）";
+            }
+        }
+
+        if (TimeoutMs is < 500 or > 60_000)
+        {
+            return "Ai:Rag:Judge:Head:TimeoutMs 必须在 500~60000 之间";
+        }
+
+        // 密钥引用不是明文密钥：允许任意非空白短引用，但拒绝夹带换行/控制符的伪密钥。
+        if (!string.IsNullOrWhiteSpace(ApiKeySecretRef) && ApiKeySecretRef.Length > 512)
+        {
+            return "Ai:Rag:Judge:Head:ApiKeySecretRef 过长（应填写部署注入的密钥引用，而非明文密钥）";
+        }
+
+        return null;
+    }
 }
 
 /// <summary>rank feature 加分权重（查询期参数，不进入索引 digest）</summary>

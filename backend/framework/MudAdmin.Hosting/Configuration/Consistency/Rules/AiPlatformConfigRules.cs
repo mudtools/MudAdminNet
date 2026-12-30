@@ -52,6 +52,23 @@ internal sealed class AiPlatformConfigRules : IConfigConsistencyRule
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error, modelError));
         }
+        // 交互对话运行态控制（停止/追加/查询）：阈值非法会让停止收口或追加上限失效，启动期直接拒绝
+        var runControlOptions = new AiChatRunControlOptions();
+        context.GetSection("Ai:Chat:RunControl").Bind(runControlOptions);
+        var runControlError = runControlOptions.GetValidationError();
+        if (runControlError is not null)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, runControlError));
+        }
+
+        // 评测自动回归：漂移阈值非法会让基线对比误报/漏报，启动期直接拒绝
+        var driftThreshold = context.GetValue("Ai:Eval:AutoRegression:DriftThreshold", 0.1);
+        if (double.IsNaN(driftThreshold) || driftThreshold is < 0 or > 1)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
+                "Ai:Eval:AutoRegression:DriftThreshold 必须在 0~1 之间"));
+        }
+
         return issues;
     }
 }

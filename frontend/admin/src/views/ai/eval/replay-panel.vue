@@ -16,10 +16,12 @@ import {
   aiEvalSourceRuns,
   aiEvalTimeline,
 } from '@/api/ai/eval';
+import { useVbenModal } from '@/components';
 import { formatDateTime } from '@mud/foundation';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Empty, Select, Space, Table, Tag } from 'antdv-next';
 
+import EvalFromRunModal from './eval-from-run-modal.vue';
 import ReplayCheckpointPanel from './replay-checkpoint-panel.vue';
 
 const { t } = useI18n() as unknown as {
@@ -38,6 +40,10 @@ const leftRunId = ref<string>();
 const rightRunId = ref<string>();
 const timeline = ref<AiExecutionEventRow[]>([]);
 const diff = ref<AiReplayDiffReport>();
+
+const [EvalFromRunModalComponent, fromRunModalApi] = useVbenModal({
+  connectedComponent: EvalFromRunModal,
+});
 
 let pollTimer: ReturnType<typeof setInterval> | undefined;
 /** 请求序号：快速切换 Agent/运行或重复点查询时，丢弃过期响应避免旧数据覆盖新结果 */
@@ -177,6 +183,15 @@ function onForked() {
   }
 }
 
+function handleCreateFromRun() {
+  if (!leftRunId.value) {
+    return;
+  }
+  const run = runs.value.find((item) => String(item.runId) === leftRunId.value);
+  fromRunModalApi.setData({ runId: leftRunId.value, runKey: run?.runKey });
+  fromRunModalApi.open();
+}
+
 function stopPolling() {
   if (pollTimer) {
     clearInterval(pollTimer);
@@ -298,6 +313,13 @@ void loadAgents();
       <Button :disabled="!leftRunId || !rightRunId" @click="loadDiff">
         {{ $t('pages.ai.eval.diffAction') }}
       </Button>
+      <Button
+        v-access:code="['ai:eval:manage']"
+        :disabled="!leftRunId"
+        @click="handleCreateFromRun"
+      >
+        {{ $t('pages.ai.eval.fromRunAction') }}
+      </Button>
       <span
         v-if="lastUpdatedLabel"
         class="text-muted-foreground text-xs"
@@ -388,5 +410,6 @@ void loadAgents();
         </template>
       </Table>
     </div>
+    <EvalFromRunModalComponent />
   </div>
 </template>

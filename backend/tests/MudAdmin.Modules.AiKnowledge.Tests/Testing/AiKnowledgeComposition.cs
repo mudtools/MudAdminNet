@@ -100,7 +100,7 @@ internal static class AiKnowledgeComposition
         IOptions<AiRagOptions> ragOptions,
         IAiKnowledgeQueryExpander? queryExpander = null,
         IEmbeddingCache? embeddingCache = null,
-        IDecisionJudge? decisionJudge = null)
+        IDecisionHead? decisionHead = null)
     {
         var targetPreparer = new RetrievalTargetPreparer(readStore, knowledgeCatalog, accessGuard, ragOptions,
             NullLogger<RetrievalTargetPreparer>.Instance);
@@ -117,7 +117,16 @@ internal static class AiKnowledgeComposition
         var citationAssembler = new RetrievalCitationAssembler(readStore, ragOptions);
         return new AiKnowledgeRetrievalPipeline(targetPreparer, queryEmbeddingService, recallOrchestrator,
             postRetrievalPipeline, knnRefiner, citationAssembler,
-            decisionJudge is null ? [] : [decisionJudge]);
+            decisionHead ?? new PassThroughDecisionHead());
+    }
+
+    /// <summary>未显式装配判定头时按「全部保留」透传（与历史无判定头行为一致）。</summary>
+    private sealed class PassThroughDecisionHead : IDecisionHead
+    {
+        public Task<AiDecisionJudgeOutcome> JudgeAsync(AiDecisionJudgeRequest request,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new AiDecisionJudgeOutcome(false, null,
+                request.Candidates.Select(static candidate => candidate.ChunkId).ToArray(), []));
     }
 
     public static AiKnowledgeRetriever CreateRetriever(

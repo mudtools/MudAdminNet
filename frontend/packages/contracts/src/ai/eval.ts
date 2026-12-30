@@ -70,6 +70,16 @@ export interface AiEvalSetCreateRequestPayload {
   threshold?: number;
 }
 
+/**
+ * 由单条生产轨迹创建评测集的入参（POST sets/from-run）：
+ * 仅成功（completed）/停止（stopped）终态可作数据源；期望缺省以该 run 实际输出为基线。
+ */
+export interface AiEvalFromRunRequestPayload {
+  runId: number | string;
+  label: string;
+  expectation?: null | string;
+}
+
 /** 评测执行模式：live 真实模型执行 / recorded 按来源轨迹录制载荷确定性回放。 */
 export type AiEvalReplayMode = 'live' | 'recorded';
 
@@ -97,6 +107,8 @@ export interface AiEvalCaseScore {
   status: string;
   inputTokens: number;
   outputTokens: number;
+  /** 引用准确率（仅策略声明关注引用时由裁判给出） */
+  citationAccuracy?: null | number;
   replayMode?: null | string;
 }
 
@@ -109,7 +121,37 @@ export interface AiEvalStrategyReport {
   avgScore: number;
   inputTokens: number;
   outputTokens: number;
+  /** 有值用例的均值 */
+  avgCitationAccuracy?: null | number;
   replayMode?: null | string;
+}
+
+/**
+ * 单条用例相对基线的回归结论：Drift = 基线分 − 当前分，仅漂移达到阈值时登记。
+ * 与后端 `AiEvalRegression` 同名字段。
+ */
+export interface AiEvalRegression {
+  caseId: AiEvalId;
+  strategyLabel: string;
+  baselineScore: number;
+  currentScore: number;
+  drift: number;
+  replayMode?: null | string;
+}
+
+/** 图谱收益评测结论（仅图谱收益评测写入，普通批跑为 null）。 */
+export interface AiEvalGraphBenefitSummary {
+  baselineLabel: string;
+  graphLabel: string;
+  totalCases: number;
+  multiHopCases: number;
+  multiHopRatio: number;
+  baselineAnswerQuality: number;
+  graphAnswerQuality: number;
+  answerQualityLift: number;
+  graphCitationAccuracy?: null | number;
+  recommended: boolean;
+  verdictReason: string;
 }
 
 /** 评测回归报告：report_json 的 camelCase 解析结果；未完成时为 null。 */
@@ -118,6 +160,9 @@ export interface AiEvalReport {
   finishedAtUtc: string;
   strategies: AiEvalStrategyReport[];
   cases: AiEvalCaseScore[];
+  graphBenefit?: AiEvalGraphBenefitSummary | null;
+  /** 有可用基线且漂移达阈值时非空；告警口径与 Ai:Eval:AutoRegression:DriftThreshold 一致 */
+  regressions?: AiEvalRegression[] | null;
 }
 
 /** 评测运行详情：聚合指标 + 解析后的回归报告。 */

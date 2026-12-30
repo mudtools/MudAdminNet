@@ -1,6 +1,7 @@
 import type {
   AiCheckpointSummary,
   AiEvalBatchRunRequestPayload,
+  AiEvalFromRunRequestPayload,
   AiEvalId,
   AiEvalRunView,
   AiEvalSetCreateRequestPayload,
@@ -44,6 +45,17 @@ export function aiEvalSetDetail(setId: AiEvalId) {
 export function aiEvalCreateFromRuns(data: AiEvalSetCreateRequestPayload) {
   return runtime.http.postWithMsg<AiEvalSetDetail>(
     `${Api.sets}/from-runs`,
+    data,
+  );
+}
+
+/**
+ * 由单条生产轨迹创建评测集（POST sets/from-run）：
+ * 仅成功/停止终态可作数据源；期望缺省以该 run 实际输出为基线。权限码 ai:eval:manage。
+ */
+export function aiEvalCreateFromRun(data: AiEvalFromRunRequestPayload) {
+  return runtime.http.postWithMsg<AiEvalSetDetail>(
+    `${Api.sets}/from-run`,
     data,
   );
 }

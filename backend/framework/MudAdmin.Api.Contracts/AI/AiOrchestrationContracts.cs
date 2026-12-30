@@ -156,6 +156,7 @@ public static class AiExecutionEventTypes
     public const string VariableAssigned = "variable_assigned";
     public const string NodeRetry = "node_retry";
     public const string NodeForked = "node_forked";
+    public const string RunCancelled = "run_cancelled";
     public const string Error = "error";
 }
 
@@ -269,6 +270,16 @@ public sealed record AiOrchestrationResumeRequest(string RunKey, JsonElement Pay
 
 /// <summary>恢复结果：<paramref name="Advanced"/> 为 false 表示 CAS/租约未获取到执行权（并发重复提交）。</summary>
 public sealed record AiOrchestrationResumeResult(bool Advanced, long RunId, string Status, string? ErrorCode = null);
+
+/// <summary>
+/// 叫停结果：<paramref name="Cancelled"/> 为 true 表示 CAS 将 Running/WaitingForUser 迁移到 Cancelled；
+/// 为 false 表示当前状态已不可取消（Pending/终态），原样返回 status 不报错。
+/// </summary>
+public sealed record AiOrchestrationCancelResult(
+    bool Cancelled,
+    long RunId,
+    string Status,
+    string? ErrorCode = null);
 
 /// <summary>
 /// 已装配的 graph 运行上下文：由 <c>MudAdmin.AI</c> 在分流点一次性解析

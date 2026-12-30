@@ -68,7 +68,8 @@ public class AiReplayFoundationTests
         var runner = new AiWorkflowRunner(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
             AiNodeHandlerSet.CreateDefault(),
-            TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
+            TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>());
 
         var request = new AiWorkflowRunRequest(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",
             "hi", null, [], new AiAgentKnowledgeConfig(), 100, BudgetTokens: 0);

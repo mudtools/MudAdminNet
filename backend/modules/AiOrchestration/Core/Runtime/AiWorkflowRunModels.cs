@@ -274,4 +274,10 @@ public interface IAiRunObserver
 
     /// <summary>运行级错误（预算/拓扑收敛等非节点失败）。</summary>
     ValueTask FaultedAsync(string code, string message, CancellationToken ct = default);
+
+    /// <summary>
+    /// 外部叫停收口（DB 已 Cancelled）：默认空实现，既有 fake/展示型观察者无需实现；
+    /// 持久化型写 run_cancelled 事件，展示型下发 phase 帧。客户端断连不触发本回调。
+    /// </summary>
+    ValueTask RunCancelledAsync(string errorCode, CancellationToken ct = default) => ValueTask.CompletedTask;
 }

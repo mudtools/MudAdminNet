@@ -13,7 +13,7 @@ public sealed class AiKnowledgeRetrievalPipeline(
     AiKnowledgePostRetrievalPipeline postRetrievalPipeline,
     AiKnowledgeKnnRefiner knnRefiner,
     RetrievalCitationAssembler citationAssembler,
-    IEnumerable<IDecisionJudge> decisionJudges)
+    IDecisionHead decisionHead)
 {
     /// <summary>候选片段进入判官 prompt 的字符上限，超出截断（与判官侧预算一致）。</summary>
     private const int JudgeSnippetChars = 1_500;
@@ -82,18 +82,11 @@ public sealed class AiKnowledgeRetrievalPipeline(
 
     /// <summary>
     /// 候选相关性判官：对进入上下文的候选按问题意图打分过滤。
-    /// 判官未装配 / 关闭 / 熔断或调用失败时返回「全部保留」并记录轨迹，不阻断检索。
+    /// 判定头关闭 / 熔断或调用失败时返回「全部保留」并记录轨迹，不阻断检索。
     /// </summary>
     private async Task<List<CitationCandidate>> ApplyDecisionJudgeAsync(RetrievalPlan plan,
         List<CitationCandidate> ordered, IRetrievalTraceSink trace, CancellationToken ct)
     {
-        var decisionJudge = decisionJudges.FirstOrDefault();
-        if (decisionJudge is null)
-        {
-            trace.AddStage("judge", ordered.Count, ordered.Count, "未装配候选判官，全部保留");
-            return ordered;
-        }
-
         var request = new AiDecisionJudgeRequest(plan.Request.UserId, plan.Request.Question,
             ordered.Select(candidate => new AiDecisionJudgeCandidate(candidate.Row.ChunkId,
                     candidate.Row.DocumentId,
@@ -109,7 +102,7 @@ public sealed class AiKnowledgeRetrievalPipeline(
             Side: AiDecisionJudgeSides.Snippet,
             ToolName: "search_knowledge",
             KeepTopN: plan.Rag.Judge.KeepTopN);
-        var outcome = await decisionJudge.JudgeAsync(request, ct);
+        var outcome = await decisionHead.JudgeAsync(request, ct);
         if (outcome.Degraded)
         {
             // 降级口径：全部保留 + 轨迹记原因（指标由判官实现统一记录）；调用方不重试（判官内部已有超时与熔断）。

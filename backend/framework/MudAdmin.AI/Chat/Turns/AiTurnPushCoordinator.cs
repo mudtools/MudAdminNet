@@ -30,14 +30,23 @@ internal sealed partial class AiTurnPushCoordinator(ILogger<AiTurnPushCoordinato
 
         // 句柄由规划阶段随准备结果冻结，不在异步流之间隐式传递（AsyncLocal 跨 await 边界不向上传播）
         var handle = plan.AttemptScope.Push;
-        if (handle is null)
+        var run = plan.AttemptScope.Run;
+        if (handle is null && run is null)
         {
             return;
         }
 
-        plan.AttemptScope.Push = handle;
         plan.AttemptScope.Sink = sink;
-        await handle.MarkActiveAsync(ct).ConfigureAwait(false);
+        if (handle is not null)
+        {
+            plan.AttemptScope.Push = handle;
+            await handle.MarkActiveAsync(ct).ConfigureAwait(false);
+        }
+        else
+        {
+            // 交互运行句柄没有 DB 行，只刷新内存活跃时刻；输出端仍需绑定以补发 stopped 帧。
+            await run!.MarkActiveAsync(ct).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -48,38 +57,46 @@ internal sealed partial class AiTurnPushCoordinator(ILogger<AiTurnPushCoordinato
         AiTurnAttemptPlan plan, bool pushStepCompleted, CancellationToken ct)
     {
         var handle = plan.AttemptScope.Push;
-        if (handle is null)
+        var run = plan.AttemptScope.Run;
+        if (handle is null && run is null)
         {
             return (plan, false);
         }
 
-        await handle.HeartbeatAsync(ct).ConfigureAwait(false);
-        var (preemptApplied, correction, preemptTimedOut) = await handle.ConsumePreemptAsync(ct).ConfigureAwait(false);
-        var current = plan;
-        if (preemptApplied && !string.IsNullOrEmpty(correction))
+        if (handle is not null)
         {
-            current = plan with
+            await handle.HeartbeatAsync(ct).ConfigureAwait(false);
+            var (preemptApplied, correction, preemptTimedOut) = await handle.ConsumePreemptAsync(ct).ConfigureAwait(false);
+            var current = plan;
+            if (preemptApplied && !string.IsNullOrEmpty(correction))
             {
-                Messages = [.. plan.Messages, new ChatMessage(ChatRole.User, BuildPreemptInstruction(correction))]
-            };
-            if (current.AttemptScope.Sink is { } appliedSink)
-            {
-                await appliedSink.OnPhaseAsync(current, AiChatStreamPhases.PreemptApplied, "已应用运行纠偏", null, ct)
-                    .ConfigureAwait(false);
+                current = plan with
+                {
+                    Messages = [.. plan.Messages, new ChatMessage(ChatRole.User, BuildPreemptInstruction(correction))]
+                };
+                if (current.AttemptScope.Sink is { } appliedSink)
+                {
+                    await appliedSink.OnPhaseAsync(current, AiChatStreamPhases.PreemptApplied, "已应用运行纠偏", null, ct)
+                        .ConfigureAwait(false);
+                }
             }
-        }
-        else if (preemptTimedOut)
-        {
-            if (current.AttemptScope.Sink is { } ignoredSink)
+            else if (preemptTimedOut)
             {
-                await ignoredSink.OnPhaseAsync(current, AiChatStreamPhases.PreemptIgnored, "运行纠偏超时未生效，本轮已忽略",
-                    null, ct).ConfigureAwait(false);
+                if (current.AttemptScope.Sink is { } ignoredSink)
+                {
+                    await ignoredSink.OnPhaseAsync(current, AiChatStreamPhases.PreemptIgnored, "运行纠偏超时未生效，本轮已忽略",
+                        null, ct).ConfigureAwait(false);
+                }
             }
+
+            // 循环的唯一出口即本判定（graceful：步骤后停；immediate：立即请求也在此收口）
+            var stopRequested = handle.IsStopRequested && (handle.IsImmediateStop || pushStepCompleted);
+            return (current, stopRequested);
         }
 
-        // 循环的唯一出口即本判定（graceful：步骤后停；immediate：立即请求也在此收口）
-        var stopRequested = handle.IsStopRequested && (handle.IsImmediateStop || pushStepCompleted);
-        return (current, stopRequested);
+        // 交互运行句柄没有纠偏语义，只按同一口径判定分级停止
+        var runStop = run!.IsStopRequested && (run.IsImmediateStop || pushStepCompleted);
+        return (plan, runStop);
     }
 
     /// <summary>本轮收尾归位 Push 运行：仅顶层轮次绑定过句柄时执行；子轮不持有句柄，绝不在此结束父运行。</summary>
@@ -104,18 +121,20 @@ internal sealed partial class AiTurnPushCoordinator(ILogger<AiTurnPushCoordinato
     /// <summary>把 Push 句柄的 immediate 取消源链接进本次步骤令牌：信号在模型/工具调用在途时到达也能即时中断。</summary>
     internal static CancellationTokenSource? LinkStopCancellation(AiTurnAttemptScope scope, CancellationToken ct)
     {
-        var stop = scope.Push?.ImmediateStopToken;
+        var stop = scope.Push?.ImmediateStopToken ?? scope.Run?.ImmediateStopToken;
         return stop is { CanBeCanceled: true }
             ? CancellationTokenSource.CreateLinkedTokenSource(ct, stop.Value)
             : null;
     }
 
     /// <summary>
-    /// 是否为 Push immediate 停止导致的取消：请求令牌未取消而句柄取消源已触发。
+    /// 是否为运行态 immediate 停止导致的取消：请求令牌未取消而句柄取消源已触发。
     /// 仅用于把这类 OCE 与真实用户断开（请求令牌取消）区分开。
     /// </summary>
     internal static bool IsPushStopCancellation(AiTurnAttemptPlan plan, CancellationToken ct)
-        => !ct.IsCancellationRequested && plan.AttemptScope.Push?.IsImmediateStop == true;
+        => !ct.IsCancellationRequested
+           && (plan.AttemptScope.Push?.IsImmediateStop == true
+               || plan.AttemptScope.Run?.IsImmediateStop == true);
 
     /// <summary>构造纠偏注入指令：作为可信控制通道追加在历史之后，明确「以纠偏为准、不重复已完成步骤」。</summary>
     private static string BuildPreemptInstruction(string correction)

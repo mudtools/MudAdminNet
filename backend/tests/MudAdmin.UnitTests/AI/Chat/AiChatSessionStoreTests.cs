@@ -170,7 +170,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
         await _store.AppendTurnAsync(Write("s-parent", "父问题", "父回答"));
         await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "s-parent_agent_77", ModelKey,
             "子问题", null, "子回答", null, 1, 2, 10, DateTime.UtcNow, 77, 88, null,
-            AiChatScopeKinds.Agent, 77, null, IsSubAgentThread: true));
+            ScopeKind: AiChatScopeKinds.Agent, ScopeId: 77, ReasoningContent: null, IsSubAgentThread: true));
 
         var page = await _store.ListAsync(UserId, 1, 10);
         var item = Assert.Single(page.Rows);
@@ -186,7 +186,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
     public async Task 会话应持久化检索作用域并在列表返回()
     {
         await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "kb", ModelKey, "问题", null, "回答", null, 1, 2,
-            10, DateTime.UtcNow, 100, 200, null, "knowledge", 77));
+            10, DateTime.UtcNow, 100, 200, null, ScopeKind: "knowledge", ScopeId: 77));
 
         var session = await _fsql.Select<SysAiChatSession>().FirstAsync();
         Assert.Equal("knowledge", session!.ScopeKind);
@@ -201,7 +201,7 @@ public sealed class AiChatSessionStoreTests : IDisposable
     public async Task 作用域变更应返回重置且不带历史()
     {
         await _store.AppendTurnAsync(new AiChatTurnWrite(UserId, "s1", ModelKey, "问题", null, "回答", null, 1, 2,
-            10, DateTime.UtcNow, 100, 200, null, "knowledge", 77));
+            10, DateTime.UtcNow, 100, 200, null, ScopeKind: "knowledge", ScopeId: 77));
 
         var sameScope = await _store.FindContextAsync(new AiChatContextSpec(
             UserId, "s1", ModelKey, 100, 200, "knowledge", 77)

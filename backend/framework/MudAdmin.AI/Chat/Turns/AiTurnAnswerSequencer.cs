@@ -248,9 +248,10 @@ internal sealed partial class AiTurnAnswerSequencer(
         }
 
         var tokens = new TokenUsage(probe.InputTokens, probe.OutputTokens);
-        (plan, var answer) = await BindCitationsAsync(plan, probe.Answer, ct).ConfigureAwait(false);
+        (plan, var answer, var citationAudit) =
+            await BindCitationsAsync(plan, probe.Answer, ct).ConfigureAwait(false);
         var (reasoning, appended) = await MaskAndAppendAsync(plan, answer, rawReasoning: null, tokens,
-            startedAt, ct).ConfigureAwait(false);
+            startedAt, ct, citationAudit).ConfigureAwait(false);
         var recommendations = await RecommendAsync(plan, answer, sink, ct).ConfigureAwait(false);
         // 探测合成已按检索场景记录用量，此处只结算对话输出配额、不重复写对话用量行
         var reply = await AfterAgentAndBuildAsync(plan, answer, reasoning, tokens, recommendations,
@@ -344,25 +345,29 @@ internal sealed partial class AiTurnAnswerSequencer(
         return (reply, tokens, appended, usageRecorded);
     }
 
-    /// <summary>引用绑定：按本轮检索账本构造注入片段，返回更新后的计划与绑定正文。</summary>
-    internal async Task<(AiTurnAttemptPlan Plan, string Answer)> BindCitationsAsync(AiTurnAttemptPlan plan,
-        string rawAnswer, CancellationToken ct)
+    /// <summary>
+    /// 引用绑定 + 只读审计：按本轮检索账本构造注入片段，返回更新后的计划、绑定正文与审计摘要。
+    /// strict 档未核实引用已在定稿端口内降级；warn 档原样保留并仅带摘要。
+    /// </summary>
+    internal async Task<(AiTurnAttemptPlan Plan, string Answer, AiCitationAuditSummary? Audit)>
+        BindCitationsAsync(AiTurnAttemptPlan plan, string rawAnswer, CancellationToken ct)
     {
-        var (answer, citations) = await finalizer.FinalizeAnswerAsync(plan.Preparation, rawAnswer, ct,
-            plan.AttemptScope.Retrieval);
-        return (plan with { Preparation = plan.Preparation with { Citations = citations } }, answer);
+        var (answer, citations, audit) = await finalizer.FinalizeAnswerWithAuditAsync(plan.Preparation,
+            rawAnswer, ct, plan.AttemptScope.Retrieval);
+        return (plan with { Preparation = plan.Preparation with { Citations = citations } }, answer, audit);
     }
 
     /// <summary>思考掩码与轮次落库（预览轮不落库）。</summary>
     internal async Task<(string? PersistedReasoning, AiChatTurnWriteResult? Appended)> MaskAndAppendAsync(
         AiTurnAttemptPlan plan, string answer, string? rawReasoning, TokenUsage tokens, long startedAt,
-        CancellationToken ct)
+        CancellationToken ct, AiCitationAuditSummary? citationAudit = null)
     {
         var reasoning = await finalizer.MaskReasoningAsync(rawReasoning, ct);
         var persistedReasoning = finalizer.PersistableReasoning(reasoning);
         var appended = plan.Preparation.Preview
             ? null
-            : await AppendIfNeededAsync(plan, answer, tokens, plan.DegradedFrom, startedAt, persistedReasoning);
+            : await AppendIfNeededAsync(plan, answer, tokens, plan.DegradedFrom, startedAt, persistedReasoning,
+                citationAudit);
         return (persistedReasoning, appended);
     }
 
@@ -396,7 +401,8 @@ internal sealed partial class AiTurnAnswerSequencer(
     /// 返回本轮助手消息 seq；未登录/跳过/持久化失败时为 null（done 帧不带反馈定位信息）。
     /// </summary>
     internal Task<AiChatTurnWriteResult?> AppendIfNeededAsync(AiTurnAttemptPlan plan, string assistantContent,
-        TokenUsage tokens, string? degradedFrom, long startedAt, string? reasoning = null)
+        TokenUsage tokens, string? degradedFrom, long startedAt, string? reasoning = null,
+        AiCitationAuditSummary? citationAudit = null)
         => recorder.AppendTurnAsync(new AiTurnAppend(
             plan.Preparation.SessionId,
             plan.Model.ModelKey,
@@ -410,6 +416,7 @@ internal sealed partial class AiTurnAnswerSequencer(
             plan.Preparation.Agent.AgentId,
             plan.Preparation.Agent.AgentVersionId,
             plan.Preparation.Citations,
+            AiCitationAuditJson.Serialize(citationAudit),
             plan.Scope.Kind,
             plan.Scope.ScopeId,
             reasoning,
@@ -440,7 +447,7 @@ internal sealed partial class AiTurnAnswerSequencer(
             recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
             InputTokens: tokens.Input, OutputTokens: tokens.Output,
             AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs,
-            PushRunId: plan.AttemptScope.Push?.RunId);
+            PushRunId: plan.AttemptScope.Push?.RunId ?? plan.AttemptScope.Run?.RunId);
         if (plan.Preparation.AutoRun is null)
         {
             return reply;

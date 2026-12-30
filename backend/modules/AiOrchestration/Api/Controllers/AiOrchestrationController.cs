@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
+using MudAdmin.Modules.AiOrchestration.Application.Commands;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
@@ -15,7 +16,7 @@ namespace MudAdmin.Modules.AiOrchestration.Controllers;
 /// <summary>
 /// 编排运行 REST 端点：组件描述符下发、DSL 编译校验、会话运行时间线、
 /// 挂起快照与显式恢复。<para>
-/// 权限复用现有 <c>ai:agent:*</c> 与 <c>ai:chat:use</c>——graph 只是智能体的一种编排模式，无独立治理对象；
+/// 权限复用现有 <c>ai:agent:*</c>、<c>ai:chat:use</c> 与评测治理 <c>ai:eval:manage</c>——graph 只是智能体的一种编排模式，无独立治理对象；
 /// 全部动作显式返回 <c>R&lt;T&gt;</c> 并标注 <c>[OperLog]</c>，落 OpenAPI <c>/ai</c> 资源组。
 /// </para><para>
 /// 本控制器不承载 SSE：流式通道统一走对话入口（<c>AiChatTurnService</c>），
@@ -32,7 +33,8 @@ public sealed class AiOrchestrationController(
     IAiOrchestrationRunner runner,
     IAiWorkflowRunStore runs,
     IAiPushTurnController push,
-    ICurrentUser currentUser) : ControllerBase
+    ICurrentUser currentUser,
+    IMediator mediator) : ControllerBase
 {
     /// <summary>单次时间线的默认与最大条数。</summary>
     private const int DefaultLimit = 20;
@@ -145,6 +147,16 @@ public sealed class AiOrchestrationController(
         var result = await push.StopAsync(runId, mode, ct).ConfigureAwait(false);
         return R.Ok(result);
     }
+
+    /// <summary>
+    /// 叫停编排运行（FR-1.7）：CAS 把 Running/WaitingForUser 迁移到 Cancelled、释放租约；
+    /// 执行端在节点边界检测后停止推进并写 run_cancelled，非活动状态返回当前 status 不报错。
+    /// </summary>
+    [HttpPost("runs/{runId:long}/cancel")]
+    [RequirePermission("ai:eval:manage")]
+    [OperLog("取消编排运行", BusinessType.Update, Action = "取消", Target = "智能体编排")]
+    public async Task<R<AiOrchestrationCancelResult>> Cancel(long runId, CancellationToken ct)
+        => R.Ok(await mediator.Send(new CancelAiWorkflowRunCommand(runId), ct).ConfigureAwait(false));
 
     /// <summary>
     /// Push 运行态查询（FR-G.1）：库行为准，供断线重连重渲染纠偏/停止入口。

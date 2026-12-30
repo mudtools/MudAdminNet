@@ -430,8 +430,8 @@ internal sealed partial class AiTurnStreamPump(
         }
 
         var persistedReasoningTail = sequencer.PersistableReasoning(state.Reasoning.ToString());
-        var (boundPlan, boundText) = await sequencer.BindCitationsAsync(state.Plan, state.Answer.ToString(), ct)
-            .ConfigureAwait(false);
+        var (boundPlan, boundText, citationAudit) =
+            await sequencer.BindCitationsAsync(state.Plan, state.Answer.ToString(), ct).ConfigureAwait(false);
         if (!string.Equals(boundText, state.Answer.ToString(), StringComparison.Ordinal))
         {
             state.Answer.Clear();
@@ -442,7 +442,8 @@ internal sealed partial class AiTurnStreamPump(
         state.Plan = boundPlan;
         if (state.Plan.Preparation.Citations.Count > 0)
         {
-            await state.Sink.OnCitationsAsync(state.Plan, state.Plan.Preparation.Citations, ct).ConfigureAwait(false);
+            await state.Sink.OnCitationsAsync(state.Plan, state.Plan.Preparation.Citations, citationAudit,
+                ct).ConfigureAwait(false);
         }
 
         var recommendations = await sequencer.RecommendAsync(state.Plan, state.Answer.ToString(), state.Sink, ct)
@@ -453,7 +454,8 @@ internal sealed partial class AiTurnStreamPump(
         if (!state.Preparation.Preview)
         {
             appended = await sequencer.AppendIfNeededAsync(state.Plan, state.Answer.ToString(), state.Tokens,
-                state.Plan.DegradedFrom, state.StartedAt, persistedReasoningTail).ConfigureAwait(false);
+                state.Plan.DegradedFrom, state.StartedAt, persistedReasoningTail, citationAudit)
+                .ConfigureAwait(false);
         }
 
         state.TurnAppended = true;

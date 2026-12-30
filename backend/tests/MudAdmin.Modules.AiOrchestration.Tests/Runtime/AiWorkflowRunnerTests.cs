@@ -4,9 +4,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
+using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Modules.AiOrchestration.Tests;
 using NSubstitute;
@@ -693,6 +695,56 @@ public class AiWorkflowRunnerTests
     }
 
     [Fact]
+    public async Task 外部叫停后节点边界应停推进并写一次_run_cancelled()
+    {
+        var runs = Substitute.For<IAiWorkflowRunStore>();
+        runs.GetAsync(7, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiWorkflowRun?>(new SysAiWorkflowRun
+            {
+                Id = 7,
+                RunKey = "run-key",
+                Status = AiWorkflowRunStatuses.Cancelled
+            }));
+        var observer = Substitute.For<IAiRunObserver>();
+
+        var workflow = Build(
+            N(Begin("b"), Message("m", """{"template":"x","terminal":true}""")),
+            E(Seq("b", "m")));
+
+        var result = await RunAsync(workflow, observer: observer, runs: runs);
+
+        Assert.Equal(AiWorkflowRunStatuses.Cancelled, result.Status);
+        Assert.Equal(AiOrchestrationRunCodes.ExecutionCancelled, result.ErrorCode);
+        Assert.Equal(0, result.Canvas.UsedNodes);
+        await observer.Received(1).RunCancelledAsync(AiOrchestrationRunCodes.ExecutionCancelled,
+            Arg.Any<CancellationToken>());
+        await observer.DidNotReceiveWithAnyArgs().NodeStartedAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task 客户端断连不应写_run_cancelled_事件()
+    {
+        var observer = Substitute.For<IAiRunObserver>();
+        var ports = CreatePorts();
+        var cts = new CancellationTokenSource();
+        cts.Cancel();
+        // 模型调用在取消令牌已置位时抛出 OperationCanceledException，模拟消费端断连。
+        ports.Model.InvokeAsync(Arg.Any<AiNodeModelRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new OperationCanceledException(cts.Token));
+
+        var workflow = Build(
+            N(Begin("b"), Llm("l", """{"modelKey":"k","systemInstruction":"s"}"""),
+                Message("m", """{"template":"{{l.content}}","terminal":true}""")),
+            E(Seq("b", "l"), Seq("l", "m")));
+
+        var result = await RunAsync(workflow, ports, observer, ct: cts.Token);
+
+        Assert.Equal(AiWorkflowRunStatuses.Cancelled, result.Status);
+        Assert.Equal(AiOrchestrationRunCodes.ExecutionCancelled, result.ErrorCode);
+        await observer.DidNotReceiveWithAnyArgs().RunCancelledAsync(default!, default);
+    }
+
+    [Fact]
     public async Task 工具写提案确认后应按提案主键幂等执行且不重复发起调用()
     {
         var action = new AiPendingAction(9, "确认扣款", "approval", "即将扣减 100 元",
@@ -826,15 +878,17 @@ public class AiWorkflowRunnerTests
         int budgetNodes = 100,
         int concurrency = 1,
         int budgetWallClockSeconds = 0,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IAiWorkflowRunStore? runs = null,
+        CancellationToken ct = default)
     {
-        var runner = CreateRunner(concurrency, clock);
+        var runner = CreateRunner(concurrency, clock, runs);
 
         var request = new AiWorkflowRunRequest(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",
             "hi", null, [], new AiAgentKnowledgeConfig(), budgetNodes, BudgetTokens: 0,
             budgetWallClockSeconds);
 
-        return await runner.ExecuteAsync(workflow, request, ports ?? CreatePorts(), observer: observer);
+        return await runner.ExecuteAsync(workflow, request, ports ?? CreatePorts(), observer: observer, ct: ct);
     }
 
     /// <summary>
@@ -848,11 +902,13 @@ public class AiWorkflowRunnerTests
                 && (string?)args[1] == code
                 && args[3] is bool actual && actual == failFast);
 
-    private static AiWorkflowRunner CreateRunner(int concurrency, TimeProvider? clock = null)
+    private static AiWorkflowRunner CreateRunner(int concurrency, TimeProvider? clock = null,
+        IAiWorkflowRunStore? runs = null)
         => new(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = concurrency }),
             AiNodeHandlerSet.CreateDefault(),
-            clock ?? TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
+            clock ?? TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            runs ?? Substitute.For<IAiWorkflowRunStore>());
 
     private static AiWorkflowRunRequest CreateRequest(int budgetNodes = 100)
         => new(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",

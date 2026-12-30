@@ -65,7 +65,8 @@ internal static class AiEvalTestDoubles
         IAiNodeModelInvoker judge,
         bool enabled = true,
         int maxParallel = 2,
-        AiGraphBenefitOptions? benefitOptions = null)
+        AiGraphBenefitOptions? benefitOptions = null,
+        AiEvalAutoRegressionOptions? autoRegressionOptions = null)
         => new(sets, cases, runs, events, checkpoints, executor, judge,
             Options.Create(new AiReplayOptions
             {
@@ -73,6 +74,7 @@ internal static class AiEvalTestDoubles
                 MaxEvalParallel = maxParallel,
                 GraphBenefit = benefitOptions ?? new AiGraphBenefitOptions(),
             }),
+            Options.Create(autoRegressionOptions ?? new AiEvalAutoRegressionOptions()),
             TimeProvider.System, NullLogger<AiEvalService>.Instance);
 
     /// <summary>执行一次批跑并返回（服务、运行存储、裁判），用于聚合口径断言。</summary>
@@ -146,7 +148,11 @@ internal static class AiEvalTestDoubles
 
         public Task<IReadOnlyList<SysAiEvalSet>> ListByOwnerAsync(long? ownerUserId, int limit,
             CancellationToken ct = default)
-            => throw new NotSupportedException();
+            => Task.FromResult<IReadOnlyList<SysAiEvalSet>>(_rows.Values
+                .Where(set => ownerUserId is null || set.OwnerUserId == ownerUserId)
+                .OrderByDescending(static set => set.CreateTime)
+                .Take(Math.Max(1, limit))
+                .ToList());
 
         public Task<bool> SetCasesCountAsync(long setId, int count, DateTime nowUtc, CancellationToken ct = default)
         {

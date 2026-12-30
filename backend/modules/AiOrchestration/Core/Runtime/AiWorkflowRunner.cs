@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
 using MudAdmin.Modules.AiOrchestration.Runtime.Macros;
@@ -43,15 +44,20 @@ public sealed class AiWorkflowRunner : IAiBranchRunner
     private readonly AiNodeAttemptExecutor _attempts;
     private readonly Dictionary<string, IAiMacroExecutor> _macros;
     private readonly ILogger<AiNodeExecutionContext> _logger;
+    private readonly IAiWorkflowRunStore _runs;
 
-    /// <summary>创建调度器：处理器按节点类型建立索引，重复注册直接失败。</summary>
+    /// <summary>
+    /// 创建调度器：处理器按节点类型建立索引，重复注册直接失败；
+    /// <paramref name="runs"/> 供执行状态机在节点批次边界检测外部叫停（Cancelled）后停止推进。
+    /// </summary>
     public AiWorkflowRunner(IOptions<AiOrchestrationOptions> options, IEnumerable<IAiNodeHandler> handlers,
-        TimeProvider clock, ILogger<AiNodeExecutionContext> logger)
+        TimeProvider clock, ILogger<AiNodeExecutionContext> logger, IAiWorkflowRunStore runs)
     {
         _options = (options ?? throw new ArgumentNullException(nameof(options))).Value;
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _handlers = BuildHandlerMap(handlers);
         _logger = logger;
+        _runs = runs ?? throw new ArgumentNullException(nameof(runs));
         _attempts = new AiNodeAttemptExecutor(_options, _clock, logger);
         _macros = new IAiMacroExecutor[]
         {
@@ -86,7 +92,7 @@ public sealed class AiWorkflowRunner : IAiBranchRunner
         }
 
         var session = new AiWorkflowRunSession(workflow, request, ports, _options, _clock, resume, seedCanvas,
-            observer, ct);
+            observer, _runs, ct);
         return await session.RunAsync(this).ConfigureAwait(false);
     }
 

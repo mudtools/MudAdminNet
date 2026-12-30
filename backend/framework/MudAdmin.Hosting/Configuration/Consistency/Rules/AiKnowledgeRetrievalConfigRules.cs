@@ -218,6 +218,7 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:Judge:KeepTopN 必须在 0~50 之间（0 表示全判）"));
         }
+        AddRangeError(issues, rag.GetSection("Judge:Head").Get<AiRagJudgeHeadOptions>()?.GetValidationError());
         var claimThreshold = rag.GetValue("ClaimThreshold", ragDefaults.ClaimThreshold);
         if (!double.IsFinite(claimThreshold) || claimThreshold is < 0 or > 1)
         {
@@ -259,6 +260,8 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ClaimFilterMode 仅支持 Warning、Strict（未知取值会被静默降级为 Warning）"));
         }
+        var citationAudit = rag.GetSection("CitationAudit");
+        AddRangeError(issues, citationAudit.Get<AiRagCitationAuditOptions>()?.GetValidationError());
         var navigate = rag.GetSection("Navigate");
         if (navigate.GetValue("MaxDepth", ragDefaults.Navigate.MaxDepth) is < 1 or > 3)
         {

@@ -80,6 +80,11 @@ const strategyColumns = [
     dataIndex: 'inputTokens',
     title: t('pages.ai.eval.columnTokens'),
   },
+  {
+    dataIndex: 'avgCitationAccuracy',
+    title: t('pages.ai.eval.gbCitationAccuracy'),
+    width: 120,
+  },
 ];
 
 const caseColumns = [
@@ -99,7 +104,80 @@ const caseColumns = [
     dataIndex: 'reason',
     title: t('pages.ai.eval.caseReason'),
   },
+  {
+    dataIndex: 'citationAccuracy',
+    title: t('pages.ai.eval.gbCitationAccuracy'),
+    width: 120,
+  },
 ];
+
+const regressionColumns = [
+  {
+    dataIndex: 'caseId',
+    title: t('pages.ai.eval.regressionCase'),
+  },
+  {
+    dataIndex: 'strategyLabel',
+    title: t('pages.ai.eval.regressionStrategy'),
+  },
+  {
+    dataIndex: 'baselineScore',
+    title: t('pages.ai.eval.regressionBaseline'),
+  },
+  {
+    dataIndex: 'currentScore',
+    title: t('pages.ai.eval.regressionCurrent'),
+  },
+  {
+    dataIndex: 'drift',
+    title: t('pages.ai.eval.regressionDrift'),
+    width: 120,
+  },
+];
+
+const hasRegressions = computed(
+  () => (run.value?.report?.regressions?.length ?? 0) > 0,
+);
+
+const graphBenefitItems = computed<DescriptionsProps['items']>(() => {
+  const benefit = run.value?.report?.graphBenefit;
+  if (!benefit) {
+    return [];
+  }
+  return [
+    { label: t('pages.ai.eval.gbBaseline'), value: benefit.baselineLabel },
+    { label: t('pages.ai.eval.gbGraph'), value: benefit.graphLabel },
+    {
+      label: t('pages.ai.eval.gbTotalCases'),
+      value: String(benefit.totalCases),
+    },
+    {
+      label: t('pages.ai.eval.gbMultiHopCases'),
+      value: `${benefit.multiHopCases}（${Math.round(benefit.multiHopRatio * 100)}%）`,
+    },
+    {
+      label: t('pages.ai.eval.gbBaselineQuality'),
+      value: benefit.baselineAnswerQuality,
+    },
+    {
+      label: t('pages.ai.eval.gbGraphQuality'),
+      value: benefit.graphAnswerQuality,
+    },
+    { label: t('pages.ai.eval.gbLift'), value: benefit.answerQualityLift },
+    ...(benefit.graphCitationAccuracy != null
+      ? [
+          {
+            label: t('pages.ai.eval.gbCitationAccuracy'),
+            value: benefit.graphCitationAccuracy,
+          },
+        ]
+      : []),
+    {
+      label: t('pages.ai.eval.gbVerdictReason'),
+      value: benefit.verdictReason,
+    },
+  ];
+});
 
 const [BasicDrawer, drawerApi] = useVbenDrawer({
   async onOpenChange(isOpen) {
@@ -167,8 +245,38 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
               <template v-else-if="column.dataIndex === 'inputTokens'">
                 {{ record.inputTokens }} / {{ record.outputTokens }}
               </template>
+              <template v-else-if="column.dataIndex === 'avgCitationAccuracy'">
+                {{
+                  record.avgCitationAccuracy == null
+                    ? '—'
+                    : record.avgCitationAccuracy
+                }}
+              </template>
             </template>
           </Table>
+
+          <div v-if="graphBenefitItems?.length" class="mt-4">
+            <div class="mb-2 text-[15px] font-medium">
+              {{ $t('pages.ai.eval.graphBenefitTitle') }}
+            </div>
+            <Descriptions
+              :column="2"
+              :items="graphBenefitItems ?? []"
+              bordered
+              size="small"
+            />
+            <Tag
+              v-if="run.report?.graphBenefit"
+              class="mt-2"
+              :color="run.report.graphBenefit.recommended ? 'green' : 'orange'"
+            >
+              {{
+                run.report.graphBenefit.recommended
+                  ? $t('pages.ai.eval.gbRecommended')
+                  : $t('pages.ai.eval.gbNotRecommended')
+              }}
+            </Tag>
+          </div>
 
           <div class="mt-4 mb-2 text-[15px] font-medium">
             {{ $t('pages.ai.eval.caseDetail') }}
@@ -186,8 +294,37 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
                   {{ record.score }}
                 </Tag>
               </template>
+              <template v-else-if="column.dataIndex === 'citationAccuracy'">
+                {{
+                  record.citationAccuracy == null
+                    ? '—'
+                    : record.citationAccuracy
+                }}
+              </template>
             </template>
           </Table>
+
+          <div v-if="hasRegressions" class="mt-4">
+            <div class="mb-1 text-[15px] font-medium">
+              {{ $t('pages.ai.eval.regressionTitle') }}
+            </div>
+            <div class="mb-2 text-xs opacity-70">
+              {{ $t('pages.ai.eval.regressionHint') }}
+            </div>
+            <Table
+              :columns="regressionColumns"
+              :data-source="run.report?.regressions ?? []"
+              :pagination="false"
+              :row-key="(record) => `${record.strategyLabel}:${record.caseId}`"
+              size="small"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.dataIndex === 'drift'">
+                  <Tag color="red">{{ record.drift }}</Tag>
+                </template>
+              </template>
+            </Table>
+          </div>
         </div>
         <Empty
           v-else

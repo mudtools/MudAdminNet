@@ -4,10 +4,9 @@ import type { AiChatCitation } from '@mud/contracts/ai';
 import type { AiChatComposerHandle } from './composables/use-ai-chat-ui';
 import type { AiMessageAreaHandle } from './composables/use-ai-session-navigation';
 
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { showToast } from '@/adapters/mobile-ui';
 import MudPage from '@/components/MudPage.vue';
 import { $t as t } from '@/locales';
 import {
@@ -39,6 +38,7 @@ import { ensureOnline } from './composables/ensure-online';
 import { useAiAttachments } from './composables/use-ai-attachments';
 import { useAiChatUi } from './composables/use-ai-chat-ui';
 import { useAiDocumentSave } from './composables/use-ai-document-save';
+import { useAiFeedbackToasts } from './composables/use-ai-feedback-toasts';
 import { useAiPendingActions } from './composables/use-ai-pending-actions';
 import { useAiRuntime } from './composables/use-ai-runtime';
 import { useAiSessionNavigation } from './composables/use-ai-session-navigation';
@@ -67,24 +67,12 @@ const sessions = useAiSessions(api);
 const attachmentStore = createAttachmentStore(api.upload);
 const sentAttachmentUrls = useSentAttachmentUrls();
 
-// 回答反馈：本壳只做装配，落库/乐观更新/失败回滚都在 core 组合式函数内完成
 const feedback = useAiFeedback({
   api,
   sessionId: chat.sessionId,
   messages: chat.messages,
 });
-watch(
-  () => feedback.notice.value,
-  (notice) => {
-    if (notice) showToast(notice.text);
-  },
-);
-watch(
-  () => feedback.error.value,
-  (message) => {
-    if (message) showToast(message);
-  },
-);
+useAiFeedbackToasts(feedback);
 
 // network.online 是普通 getter，靠事件同步成 ref 供界面消费
 const online = ref(network.online);
@@ -324,11 +312,13 @@ const {
         :accept-types="ACCEPT_TYPES"
         :attachment-enabled="attachmentEnabled"
         :can-send="canSend"
+        :appendable="chat.chatRunActive?.value === true"
         :preemptable="chat.pushActive?.value === true"
         :streaming="streaming"
         :uploading="uploading"
         @picked="handleFilesPicked"
         @send="handleSend"
+        @append="handleSend"
         @stop="stop"
       />
       <AiChatOverlays

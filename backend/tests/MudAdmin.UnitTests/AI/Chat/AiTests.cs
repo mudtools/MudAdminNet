@@ -847,7 +847,7 @@ public class AiTests
         var usageWriter = new AiChatUsageWriter(usageStore ?? new FakeUsageStore(), user,
             NullLogger<AiChatUsageWriter>.Instance);
         var finalizer = new AiResponseFinalizer(masker, [], [], monitor, user,
-            NullLogger<AiResponseFinalizer>.Instance, [], []);
+            NullLogger<AiResponseFinalizer>.Instance, [], [], []);
         var sequencer = new AiTurnAnswerSequencer(runner, fallback, finalizer, usageWriter, recorder, pipeline,
             TimeProvider.System, NullLogger<AiTurnAnswerSequencer>.Instance);
         var pushCoordinator = new AiTurnPushCoordinator(NullLogger<AiTurnPushCoordinator>.Instance);
