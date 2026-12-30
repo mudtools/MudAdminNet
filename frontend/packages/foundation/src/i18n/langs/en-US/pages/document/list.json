@@ -94,7 +94,6 @@
   "targetKnowledge": "Target Knowledge Base",
   "selectKnowledgeRequired": "Please select a knowledge base to import into",
   "selectKnowledgePlaceholder": "Please select a knowledge base",
-  "knowledgeSearchFailed": "Knowledge base search failed",
   "knowledgeOptionsFailed": "Failed to load knowledge base options",
   "knowledgeImportSubmitted": "Submitted knowledge base import for {count} document(s)",
   "knowledgeImportDuplicated": "{count} document(s) already in the target knowledge base and skipped",

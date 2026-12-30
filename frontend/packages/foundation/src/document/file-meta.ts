@@ -1,3 +1,5 @@
+import { formatDateTime } from '../core/utils/date.js';
+
 const documentFileTypeColors: Record<string, string> = {
   csv: 'green',
   doc: 'blue',
@@ -59,6 +61,11 @@ export function formatFileSize(bytes: number | string): string {
   return `${
     size >= 10 || index === 0 ? Math.round(size) : size.toFixed(1)
   } ${units[index]}`;
+}
+
+/** 文档时间展示：空值统一显示占位符 `-`，避免表格出现空白单元格。 */
+export function formatDocumentTime(value?: null | string) {
+  return formatDateTime(value ?? undefined) || '-';
 }
 
 /** 补全下载文件后缀，避免后端名称缺后缀时保存成无类型文件。 */
