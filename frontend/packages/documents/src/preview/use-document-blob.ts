@@ -11,7 +11,10 @@ export interface UseDocumentBlobOptions {
   >;
   documentId?: MaybeRefOrGetter<null | string | undefined>;
   enabled?: MaybeRefOrGetter<boolean>;
-  /** 自定义原文读取（如知识库原文内容接口）；提供时优先于 api，也不再强制要求 documentId */
+  /**
+   * 自定义原文读取（如知识库原文内容接口）；提供时优先于 api，也不再强制要求 documentId。
+   * 该函数不参与响应式依赖，调用方应传入稳定引用，变更后显式调用返回的 load()。
+   */
   loadBlob?: () => Promise<Blob>;
   password?: MaybeRefOrGetter<null | string | undefined>;
   recycled?: MaybeRefOrGetter<boolean>;
@@ -100,7 +103,6 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
       () => toValue(options.password),
       () => toValue(options.recycled ?? false),
       () => toValue(options.enabled ?? true),
-      () => options.loadBlob,
     ],
     () => void load(),
     { immediate: true },
