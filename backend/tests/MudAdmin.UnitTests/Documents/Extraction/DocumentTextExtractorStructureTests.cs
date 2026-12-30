@@ -82,7 +82,7 @@ public sealed class DocumentTextExtractorStructureTests
     [Fact]
     public async Task 表格结构退化时应输出区域文本且不丢字()
     {
-        // RowCount=1：网格退化为单行，按 PRD 降级为区域文本（不再是表格 Markdown/HTML）
+        // RowCount=1：网格退化为单行，按设计约定降级为区域文本（不再是表格 Markdown/HTML）
         var table = new DocumentLayoutTable(1, 100, 100, 400, 200, 1, 2, DocumentTableKind.Unknown,
         [
             new DocumentLayoutTableCell(0, 0, 1, 1, true, 100, 100, 250, 200),

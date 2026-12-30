@@ -241,7 +241,7 @@ public sealed class ChunkingParameterModelTests
     public void 预设枚举应覆盖新增的七个取值()
     {
         // 原有 6 个 + 新增 7 个（manual/dsl 为占位，保存但不可切块），合计 13 个常量；
-        // PRD 文案写“扩到 12 种”与清单不一致，以显式枚举清单为准并在此锁定。
+        // 设计文案写“扩到 12 种”与清单不一致，以显式枚举清单为准并在此锁定。
         var added = new[]
         {
             AiKnowledgeChunkingPresets.Outline, AiKnowledgeChunkingPresets.Summary,

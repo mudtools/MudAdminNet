@@ -9,7 +9,7 @@ import {
   pickReprocessableDocuments,
 } from '../helpers';
 
-describe('文档处理阶段派生（PRD-10 附录 A）', () => {
+describe('文档处理阶段派生', () => {
   it.each([
     // status, vectorSyncStatus, key, color
     ['Failed', 'Failed', 'stageFailed', 'red'],

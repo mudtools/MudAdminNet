@@ -37,7 +37,7 @@ import SamplingOverridePopover from './sampling-override-popover.vue';
 const props = withDefaults(
   defineProps<{
     activeModelKey: string;
-    /** 当前智能体绑定的模型（PRD DES-01 覆盖显性化；无智能体作用域时不传） */
+    /** 当前智能体绑定的模型（覆盖显性化；无智能体作用域时不传） */
     agentModelKey?: null | string;
     agentOptions: AiAgentOption[];
     /** 是否有模型治理权限：工具数属运维信息，仅管理端可见 */
@@ -53,7 +53,7 @@ const props = withDefaults(
     /** 是否提供窄屏历史入口（嵌入式面板无侧栏时不展示） */
     historyEnabled?: boolean;
     messageCount: number;
-    /** 当前智能体已锁定模型：禁用模型切换（PRD DES-04） */
+    /** 当前智能体已锁定模型：禁用模型切换 */
     modelLocked?: boolean;
     modelOptions: { disabled?: boolean; label: string; value: string }[];
     /** 平台格式化后的今日额度文案；空串表示额度不可用（请求失败/平台未提供） */
@@ -123,7 +123,7 @@ const agentSelectOptions = computed(() =>
   })),
 );
 
-/** 头部标题以智能体为主（PRD DES-02）：库内问答 > 当前智能体 > 默认编排兜底 */
+/** 头部标题以智能体为主：库内问答 > 当前智能体 > 默认编排兜底 */
 const pageTitle = computed(() => {
   if (props.scopeName) {
     return `向「${props.scopeName}」提问`;
@@ -138,7 +138,7 @@ const pageTitle = computed(() => {
 });
 
 /**
- * 覆盖态：当前选中 ≠ 智能体绑定模型（PRD DES-01）。
+ * 覆盖态：当前选中 ≠ 智能体绑定模型。
  * 标记与还原入口只在有智能体作用域时出现；锁定态由 modelLocked 表达。
  */
 const modelOverridden = computed(
@@ -185,7 +185,7 @@ const clearDisabled = computed(
         <template #icon><WarningOutlined /></template>
         已降级到 {{ modelLabel }}
       </Tag>
-      <!-- 覆盖显性化（PRD DES-01）：选中模型 ≠ 智能体绑定时必须可见，并提供一键还原 -->
+      <!-- 覆盖显性化：选中模型 ≠ 智能体绑定时必须可见，并提供一键还原 -->
       <Tag v-if="modelOverridden" class="m-0" color="orange">
         <template #icon><WarningOutlined /></template>
         已切换模型

@@ -13,7 +13,7 @@ using MudAdmin.IntegrationTests.Testing;
 namespace MudAdmin.IntegrationTests.Workflow;
 
 /// <summary>
-/// 工作流三端「发起 / 填报 / 流转」PRD 验收端到端（SQLite 临时库 + 本机 Redis + 真实请求管道）：
+/// 工作流三端「发起 / 填报 / 流转」端到端验收（SQLite 临时库 + 本机 Redis + 真实请求管道）：
 /// 覆盖发起幂等（在线表单 / 业务表单）、同键异载荷冲突、办理回执重放与乐观版本 CAS、
 /// 审批在线表单编辑回填、服务端联动隐藏字段剥离、失败回执回滚。
 /// 需要本机 Redis；无 Redis 的环境用 <c>--filter "Requires!=Redis"</c> 排除本类。
@@ -57,7 +57,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ① 在线表单发起：同键重试只产生一个实例 ----------
 
-    [Fact(DisplayName = "PRD-01 在线表单发起同键重试：单实例且返回同一实例号与待办")]
+    [Fact(DisplayName = "在线表单发起同键重试：单实例且返回同一实例号与待办")]
     public async Task PRD01_OnlineFormStart_SameKeyReplay()
     {
         EnsureOnlineSeed();
@@ -91,7 +91,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ② 在线表单发起：同键不同载荷冲突 ----------
 
-    [Fact(DisplayName = "PRD-02 在线表单发起同键不同载荷：409 幂等键复用且不新增实例")]
+    [Fact(DisplayName = "在线表单发起同键不同载荷：409 幂等键复用且不新增实例")]
     public async Task PRD02_OnlineFormStart_SameKeyDifferentPayload()
     {
         EnsureOnlineSeed();
@@ -118,7 +118,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ③ 业务表单发起：同键重试幂等 ----------
 
-    [Fact(DisplayName = "PRD-03 业务表单发起同键重试：单实例且回执记录 taskStart")]
+    [Fact(DisplayName = "业务表单发起同键重试：单实例且回执记录 taskStart")]
     public async Task PRD03_TaskStart_SameKeyReplay()
     {
         EnsureLeaveSeed(BusinessDefinitionId, BusinessFlowCode, ManagerId.ToString(CultureInfo.InvariantCulture));
@@ -157,7 +157,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ④ 审批在线表单：编辑后提交并读回编辑值 ----------
 
-    [Fact(DisplayName = "PRD-04 审批在线表单编辑提交：实例读到审批人修改后的值")]
+    [Fact(DisplayName = "审批在线表单编辑提交：实例读到审批人修改后的值")]
     public async Task PRD04_ApprovalFormEdit_PersistsAndReadsBack()
     {
         EnsureOnlineSeed();
@@ -201,7 +201,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ⑤ 办理重复提交：同键回执重放，不重复推进 ----------
 
-    [Fact(DisplayName = "PRD-05 办理同键重复提交：回执重放且不产生重复历史/待办")]
+    [Fact(DisplayName = "办理同键重复提交：回执重放且不产生重复历史/待办")]
     public async Task PRD05_CompleteTask_SameKeyReplay()
     {
         var initiator = await factory.CreateClientForAsync(
@@ -230,7 +230,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ⑥ 并发办理：后到者被乐观版本拒绝 ----------
 
-    [Fact(DisplayName = "PRD-06 两名办理人先后办理同一任务：后到者收到任务已被其他操作变更")]
+    [Fact(DisplayName = "两名办理人先后办理同一任务：后到者收到任务已被其他操作变更")]
     public async Task PRD06_ConcurrentComplete_StaleVersionRejected()
     {
         var initiator = await factory.CreateClientForAsync(
@@ -271,7 +271,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ⑦ 发起失败：回执随事务回滚，同键修正后可再次发起 ----------
 
-    [Fact(DisplayName = "PRD-07 发起修订号失配失败：不留回执，修正后同键可再发起")]
+    [Fact(DisplayName = "发起修订号失配失败：不留回执，修正后同键可再发起")]
     public async Task PRD07_StartFailure_RollsBackReceipt()
     {
         EnsureOnlineSeed();
@@ -301,7 +301,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ⑧ 无键发起：保留 Redis 弱防重 ----------
 
-    [Fact(DisplayName = "PRD-08 在线表单发起无幂等键：同请求体窗口内仍被弱防重拦截")]
+    [Fact(DisplayName = "在线表单发起无幂等键：同请求体窗口内仍被弱防重拦截")]
     public async Task PRD08_OnlineFormStart_NoKeyWeakDedup()
     {
         EnsureOnlineSeed();
@@ -327,7 +327,7 @@ public sealed class WorkflowPrdEndToEndTests(WorkflowE2EHostFactory factory)
 
     // ---------- ⑨ 服务端兜底：联动隐藏字段不入库、可见时保留 ----------
 
-    [Fact(DisplayName = "PRD-09 联动隐藏字段服务端剥离：隐藏不入库，显示则保留")]
+    [Fact(DisplayName = "联动隐藏字段服务端剥离：隐藏不入库，显示则保留")]
     public async Task PRD09_DeclarativeHiddenField_StrippedServerSide()
     {
         EnsureOnlineSeed();

@@ -21,7 +21,7 @@ using MudAdmin.Modules.Workflow.Tests.Testing;
 namespace MudAdmin.Modules.Workflow.Tests.Engine;
 
 /// <summary>
-/// 工作流失败链路可观测测试（docs/PRD/可观测性-Bug修复与功能完善方案.md WP5）：
+/// 工作流失败链路可观测测试：
 /// 四个 Activity 入口在业务异常下标记 Error 并原样抛出；用户主动取消不标 Error；
 /// 触发器执行记录产生 workflow.trigger.execute 且失败标 Error、成功/忽略结果标签闭合。
 /// </summary>

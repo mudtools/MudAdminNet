@@ -978,7 +978,7 @@ describe('useAiChat', () => {
     expect(chat.error.value).toBe('');
   });
 
-  it('answer_final 重写帧应整体替换正文而非追加（PRD-20 F5.1）', async () => {
+  it('answer_final 重写帧应整体替换正文而非追加', async () => {
     const citation = {
       chunkId: '300',
       documentId: '200',

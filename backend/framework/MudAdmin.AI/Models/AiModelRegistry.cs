@@ -47,7 +47,7 @@ public sealed partial class AiModelRegistry(
         var snapshot = await GetSnapshotAsync(ct);
         if (snapshot.Enabled.Count == 0)
         {
-            // 模型解析失败统一归 model_unavailable（PRD 2.1.2）：与智能体问题分流，前端指向模型配置
+            // 模型解析失败统一归 model_unavailable：与智能体问题分流，前端指向模型配置
             throw new AiChatException(AiChatErrorCodes.ModelUnavailable,
                 "AI 能力未启用：请在「AI 模型配置」中启用一个模型");
         }

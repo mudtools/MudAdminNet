@@ -17,7 +17,7 @@ namespace MudAdmin.Modules.AiKnowledge.Tests.Pipelines;
 
 /// <summary>
 /// 切块管线设置端用例：DSL 严格解析、模板快照规范化与可复算哈希、绑定强 CAS 与幂等、
-/// 人工边界提交期结构校验。对应 docs/PRD/AI知识库-Bug修复与功能完善方案.md FR-KB-03/04。
+/// 人工边界提交期结构校验。
 /// </summary>
 public sealed class AiKnowledgePipelineCommandTests
 {

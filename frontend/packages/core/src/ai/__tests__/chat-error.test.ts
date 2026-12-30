@@ -11,7 +11,7 @@ describe('resolveChatError', () => {
     expect(resolveChatError({ code: 'quota_exceeded' })).toContain('上限');
   });
 
-  it('智能体与模型问题使用不同文案，分别指向治理对象（PRD BUG-01）', () => {
+  it('智能体与模型问题使用不同文案，分别指向治理对象', () => {
     expect(resolveChatError({ code: 'model_unavailable' })).toContain(
       'AI 模型配置',
     );

@@ -1030,7 +1030,7 @@ public class AiModelTests
 
         var ex = await Assert.ThrowsAsync<AiChatException>(async () =>
             await registry.ResolveAsync("model-x"));
-        // 模型解析失败归 model_unavailable（PRD 2.1.2）：与智能体问题分流
+        // 模型解析失败归 model_unavailable：与智能体问题分流
         Assert.Equal(AiChatErrorCodes.ModelUnavailable, ex.ErrorCode);
         Assert.Contains("不可用", ex.Message);
     }

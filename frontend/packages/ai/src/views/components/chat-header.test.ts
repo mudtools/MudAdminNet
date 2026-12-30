@@ -193,7 +193,7 @@ describe('ChatHeader 信息分层', () => {
     expect(modelPrefix.find('svg').exists()).toBe(true);
   });
 
-  it('标题以智能体为主，无智能体时展示默认编排兜底（PRD DES-02）', () => {
+  it('标题以智能体为主，无智能体时展示默认编排兜底', () => {
     const withAgent = mountHeader({
       agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
       selectedAgentId: 7,
@@ -205,7 +205,7 @@ describe('ChatHeader 信息分层', () => {
     expect(fallback.text()).toContain('系统助手 · 默认编排');
   });
 
-  it('模型覆盖智能体绑定时展示标记与恢复入口，并抛出 restore 事件（PRD DES-01）', async () => {
+  it('模型覆盖智能体绑定时展示标记与恢复入口，并抛出 restore 事件', async () => {
     const wrapper = mountHeader({
       agentModelKey: 'm1',
       agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],
@@ -233,7 +233,7 @@ describe('ChatHeader 信息分层', () => {
     ).toBe(false);
   });
 
-  it('锁定模型的智能体禁用模型下拉并展示锁定标记（PRD DES-04）', () => {
+  it('锁定模型的智能体禁用模型下拉并展示锁定标记', () => {
     const wrapper = mountHeader({
       agentModelKey: 'm1',
       agentOptions: [{ agentId: 7, isBuiltIn: false, name: '流程助手' }],

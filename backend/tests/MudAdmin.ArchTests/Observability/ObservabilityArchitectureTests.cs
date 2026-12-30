@@ -6,7 +6,7 @@ using MudAdmin.SharedKernel.Diagnostics;
 namespace MudAdmin.ArchTests.Observability;
 
 /// <summary>
-/// 可观测注册表门禁（docs/PRD/可观测性-Bug修复与功能完善方案.md WP1/WP6）：
+/// 可观测注册表门禁：
 /// 1) 生产源码禁止以字面量直接构造 <c>Meter</c> / <c>ActivitySource</c>，名称必须来自 <see cref="TelemetryNames"/>；
 /// 2) 各指标类的 <c>MeterName</c> 只能引用注册表的 Meter 成员，新增指标类无需登记即被覆盖；
 /// 3) 注册表取值固定，改名必须同步订阅方与本文档口径；

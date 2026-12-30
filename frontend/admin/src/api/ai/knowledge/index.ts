@@ -449,7 +449,7 @@ export function aiKnowledgeLimits() {
   return runtime.http.get<AiKnowledgeLimits>(`${Api.root}/limits`);
 }
 
-// —— OCR 人工校对（PRD-35）——
+// OCR 人工校对
 
 /**
  * 加载指定页工作区；不传 page 时后端落在首个低置信/不可读页。

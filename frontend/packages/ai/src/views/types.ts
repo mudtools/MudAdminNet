@@ -32,7 +32,7 @@ export interface AiDialogPlatform {
   /** 平台统一确认弹窗；缺省由视图用浏览器 confirm 兜底 */
   confirm?(options: AiConfirmOptions): Promise<boolean>;
   /**
-   * 带「本次会话不再提示」复选框的确认（PRD DES-01 覆盖确认）；
+   * 带「本次会话不再提示」复选框的确认（覆盖确认）；
    * 未注入时视图回落到 {@link confirm}，忽略复选框记忆。
    */
   confirmWithCheckbox?(
