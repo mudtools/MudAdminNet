@@ -43,29 +43,16 @@ const pageTitle = computed(
 const filtersHost = ref<HTMLElement | null>(null);
 /**
  * 高级筛选字段（默认收起，首行只留 SearchForm 自带的「关键词」输入）。
- * - 关键词走后端 Keyword：模糊匹配流程名称/编码、业务编码/标题、当前节点；
- * - 「分类」需传分类 ID（后端 long.TryParse 后才生效），业务端无分类列表接口，故不提供；
+ * - 关键词走后端 Keyword：模糊匹配流程名称/业务单号/标题，instances 接口同口径；
+ * - 节点名、流程编码、分类不属于任务列表 Keyword 语义，且无独立查询参数，不再提供无效字段；
  * - 时间范围仅 task 三类接口（waiting/finished/copies）支持（绑定 params.beginTime/endTime，
  *   过滤任务创建时间）；panel 未指定或 instances 按不含时间范围的保守口径处理。
  */
 const fields = computed<SearchField[]>(() => {
-  const baseFields: SearchField[] = [
-    {
-      label: $t('pages.home.extra.workflow.field.nodeName'),
-      name: 'nodeName',
-      placeholder: $t('pages.home.extra.workflow.field.nodeNamePlaceholder'),
-    },
-    {
-      label: $t('pages.home.extra.workflow.field.flowCode'),
-      name: 'flowCode',
-      placeholder: $t('pages.home.extra.workflow.field.flowCodePlaceholder'),
-    },
-  ];
   if (!props.panel || props.panel === 'instances') {
-    return baseFields;
+    return [];
   }
   return [
-    ...baseFields,
     {
       label: $t('pages.home.extra.workflow.field.submitTime'),
       name: 'submitTime',
@@ -75,15 +62,24 @@ const fields = computed<SearchField[]>(() => {
   ];
 });
 
+/** 同一投影路由只解析一次注册表单，避免模板重复查表 */
+const businessFormCache = new Map<string, Component | undefined>();
+
 function registeredBusinessForm(formPath: string) {
   const path = normalizeBusinessFormPath(formPath);
-  if (
-    ACCESS_GATED_ROUTES.includes(path ?? '') &&
-    !hasAccess(['workflow:leave:query'])
-  ) {
+  if (!path) {
     return undefined;
   }
-  return path ? businessForms.get(path) : undefined;
+  if (businessFormCache.has(path)) {
+    return businessFormCache.get(path);
+  }
+  const gated = ACCESS_GATED_ROUTES.includes(path);
+  const component: Component | undefined =
+    gated && !hasAccess(['workflow:leave:query'])
+      ? undefined
+      : businessForms.get(path);
+  businessFormCache.set(path, component);
+  return component;
 }
 
 async function handleOpenBusiness(target: BusinessFormTarget) {
