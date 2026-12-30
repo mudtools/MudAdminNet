@@ -118,7 +118,7 @@ function confirmPaste() {
       ]"
       @click="emit('select', item.clientKey)"
     >
-      <div class="flex items-center gap-2 text-xs text-slate-500">
+      <div class="flex items-center gap-2 text-muted-foreground text-xs">
         <span class="proofread-line-no">
           #{{ editableIndexOf(item.clientKey) + 1 }}
         </span>
@@ -135,7 +135,7 @@ function confirmPaste() {
         <Tag v-if="item.origin === 'manual'" color="purple">
           {{ t('pages.ai.knowledge.proofread.manualLine') }}
         </Tag>
-        <span v-if="item.itemType === 'lockedSection'" class="text-slate-400">
+        <span v-if="item.itemType === 'lockedSection'" class="text-muted-foreground/70">
           {{
             t('pages.ai.knowledge.proofread.lockedKind', {
               kind: item.lockedKind ?? '',
@@ -145,7 +145,7 @@ function confirmPaste() {
       </div>
 
       <template v-if="item.itemType === 'lockedSection'">
-        <div class="text-sm text-slate-600">
+        <div class="text-foreground text-sm">
           {{
             t('pages.ai.knowledge.proofread.tableLocked', {
               count: item.tableLines?.length ?? 0,
@@ -245,7 +245,7 @@ function confirmPaste() {
       :title="t('pages.ai.knowledge.proofread.pastePage')"
       @ok="confirmPaste"
     >
-      <p class="text-xs text-slate-500">
+      <p class="text-muted-foreground text-xs">
         {{ t('pages.ai.knowledge.proofread.pasteHint') }}
       </p>
       <Input.TextArea
@@ -266,7 +266,7 @@ function confirmPaste() {
   min-height: 0;
   padding: 0 0 10px;
   overflow-y: auto;
-  background: #fff;
+  background: var(--ant-color-bg-container);
   border-radius: 12px;
 }
 
@@ -275,15 +275,15 @@ function confirmPaste() {
   top: 0;
   z-index: 4;
   padding: 9px 12px;
-  background: rgb(248 250 252 / 95%);
-  border-bottom: 1px solid #e2e8f0;
+  background: var(--ant-color-fill-quaternary);
+  border-bottom: 1px solid var(--ant-color-border);
   backdrop-filter: blur(8px);
 }
 
 .proofread-list-count {
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--ant-color-text-secondary);
 }
 
 .proofread-list-header :deep(.ant-btn-link) {
@@ -295,43 +295,43 @@ function confirmPaste() {
 }
 
 .proofread-list-header :deep(.ant-btn-link:hover) {
-  background: #eff6ff;
+  background: var(--ant-color-primary-bg);
 }
 
 .proofread-list-empty {
   padding: 24px 12px;
   margin: 12px 10px;
-  background: #f8fafc;
-  border: 1px dashed #e2e8f0;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px dashed var(--ant-color-border);
   border-radius: 10px;
 }
 
 .proofread-line-card {
   padding: 10px 12px 8px;
   margin: 0 10px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-left: 3px solid #cbd5e1;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
+  border-left: 3px solid var(--ant-color-text-quaternary);
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
   transition: all 0.18s ease;
 }
 
 .proofread-line-card:hover {
-  border-color: #bfdbfe;
-  box-shadow: 0 3px 10px rgb(15 23 42 / 7%);
+  border-color: var(--ant-color-primary-border);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 10%);
 }
 
 .proofread-line-card.is-modified {
-  border-left-color: #22c55e;
+  border-left-color: var(--ant-color-success);
 }
 
 .proofread-line-card.is-selected {
-  background: linear-gradient(180deg, #f8fbff 0%, #fff 100%);
-  border-color: #3b82f6;
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary);
   box-shadow:
-    0 0 0 2px rgb(59 130 246 / 15%),
-    0 4px 12px rgb(37 99 235 / 12%);
+    0 0 0 2px var(--ant-color-primary-bg-hover),
+    0 4px 12px rgb(0 0 0 / 12%);
 }
 
 .proofread-line-no {
@@ -343,8 +343,8 @@ function confirmPaste() {
   padding: 0 6px;
   font-size: 11px;
   font-weight: 600;
-  color: #475569;
-  background: #f1f5f9;
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-tertiary);
   border-radius: 999px;
 }
 
@@ -353,26 +353,26 @@ function confirmPaste() {
   border-radius: 999px;
 }
 
-.proofread-line-card :deep(textarea) {
+.proofread-line-card :deep(textarea.ant-input) {
   padding: 8px 10px;
   margin-top: 8px;
   font-size: 13px;
   line-height: 1.6;
-  color: #1e293b;
-  background: #f8fafc;
-  border-color: #e2e8f0;
+  color: var(--ant-color-text);
+  background: var(--ant-color-fill-quaternary);
+  border-color: var(--ant-color-border);
   border-radius: 8px;
   transition: all 0.16s ease;
 }
 
-.proofread-line-card :deep(textarea:hover) {
-  border-color: #93c5fd;
+.proofread-line-card :deep(textarea.ant-input:hover) {
+  border-color: var(--ant-color-primary-border-hover);
 }
 
-.proofread-line-card :deep(textarea:focus) {
-  background: #fff;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgb(59 130 246 / 15%);
+.proofread-line-card :deep(textarea.ant-input:focus) {
+  background: var(--ant-color-bg-container);
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 0 0 2px var(--ant-color-primary-bg-hover);
 }
 
 .proofread-original {
@@ -380,9 +380,9 @@ function confirmPaste() {
   margin-top: 6px;
   font-size: 11px;
   line-height: 1.5;
-  color: #94a3b8;
-  background: #f8fafc;
-  border-left: 2px solid #e2e8f0;
+  color: var(--ant-color-text-quaternary);
+  background: var(--ant-color-fill-quaternary);
+  border-left: 2px solid var(--ant-color-border);
   border-radius: 0 6px 6px 0;
 }
 
@@ -393,7 +393,7 @@ function confirmPaste() {
   align-items: center;
   padding-top: 6px;
   margin-top: 6px;
-  border-top: 1px dashed #eef2f7;
+  border-top: 1px dashed var(--ant-color-border);
 }
 
 .proofread-line-actions :deep(.ant-btn-link) {
@@ -404,11 +404,11 @@ function confirmPaste() {
 }
 
 .proofread-line-actions :deep(.ant-btn-link:hover:not(:disabled)) {
-  background: #eff6ff;
+  background: var(--ant-color-primary-bg);
 }
 
 .proofread-line-actions :deep(.ant-btn-dangerous:not(:disabled):hover) {
-  background: #fef2f2;
+  background: var(--ant-color-error-bg);
 }
 
 .proofread-list-footer {
@@ -419,17 +419,17 @@ function confirmPaste() {
 .proofread-append-btn.ant-btn {
   height: 34px;
   font-weight: 500;
-  color: #4f46e5;
-  background: linear-gradient(135deg, #f5f7ff 0%, #faf5ff 100%);
-  border: 1px dashed #c7d2fe;
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border: 1px dashed var(--ant-color-primary-border);
   border-radius: 10px;
   transition: all 0.18s ease;
 }
 
 .proofread-append-btn.ant-btn:hover:not(:disabled) {
-  color: #4338ca;
-  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 100%);
-  border-color: #818cf8;
-  box-shadow: 0 3px 10px rgb(99 102 241 / 18%);
+  color: var(--ant-color-primary-active);
+  background: var(--ant-color-primary-bg-hover);
+  border-color: var(--ant-color-primary-border-hover);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 12%);
 }
 </style>

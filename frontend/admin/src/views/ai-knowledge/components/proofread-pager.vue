@@ -83,29 +83,33 @@ function renderPager(
 }
 
 .proofread-pager :deep(.ant-pagination-item) {
-  border-color: #e2e8f0;
+  border-color: var(--ant-color-border);
   border-radius: 8px;
   transition: all 0.16s ease;
 }
 
 .proofread-pager :deep(.ant-pagination-item a) {
   font-weight: 500;
-  color: #475569;
+  color: var(--ant-color-text-secondary);
 }
 
 .proofread-pager :deep(.ant-pagination-item:hover) {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
 }
 
 .proofread-pager :deep(.ant-pagination-item:hover a) {
-  color: #2563eb;
+  color: var(--ant-color-primary);
 }
 
 .proofread-pager :deep(.ant-pagination-item-active) {
-  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  background: linear-gradient(
+    135deg,
+    var(--ant-color-primary) 0%,
+    var(--ant-color-primary-active) 100%
+  );
   border-color: transparent;
-  box-shadow: 0 2px 8px rgb(59 130 246 / 35%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 }
 
 .proofread-pager :deep(.ant-pagination-item-active a) {
@@ -114,7 +118,7 @@ function renderPager(
 
 .proofread-pager :deep(.ant-pagination-prev .ant-pagination-item-link),
 .proofread-pager :deep(.ant-pagination-next .ant-pagination-item-link) {
-  border-color: #e2e8f0;
+  border-color: var(--ant-color-border);
   border-radius: 8px;
   transition: all 0.16s ease;
 }
@@ -129,39 +133,39 @@ function renderPager(
     .ant-pagination-next:not(.ant-pagination-disabled):hover
       .ant-pagination-item-link
   ) {
-  color: #2563eb;
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
 }
 
 .proofread-pager :deep(.ant-pagination-options-quick-jumper) {
-  color: #64748b;
+  color: var(--ant-color-text-tertiary);
 }
 
 .proofread-pager :deep(.ant-pagination-options-quick-jumper input) {
-  border-color: #e2e8f0;
+  border-color: var(--ant-color-border);
   border-radius: 8px;
   transition: all 0.16s ease;
 }
 
 .proofread-pager :deep(.ant-pagination-options-quick-jumper input:hover) {
-  border-color: #93c5fd;
+  border-color: var(--ant-color-primary-border-hover);
 }
 
 .proofread-pager :deep(.ant-pagination-options-quick-jumper input:focus) {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgb(59 130 246 / 15%);
+  border-color: var(--ant-color-primary);
+  box-shadow: 0 0 0 2px var(--ant-color-primary-bg-hover);
 }
 
 .proofread-pager :deep(.ant-pagination-item:has(.is-red)) {
-  border-color: #ef4444;
+  border-color: var(--ant-color-error);
 }
 
 .proofread-pager :deep(.ant-pagination-item:has(.is-orange)) {
-  border-color: #f59e0b;
+  border-color: var(--ant-color-warning);
 }
 
 .proofread-pager :deep(.ant-pagination-item:has(.is-green)) {
-  border-color: #16a34a;
+  border-color: var(--ant-color-success);
 }
 </style>

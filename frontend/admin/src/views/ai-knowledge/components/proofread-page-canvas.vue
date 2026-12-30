@@ -334,11 +334,11 @@ watch(
   padding: 0 4px;
   font-size: 10px;
   line-height: 15px;
-  color: #475569;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 8%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
 }
 
 .proofread-draw-hint {
@@ -364,9 +364,9 @@ watch(
   min-height: 160px;
   margin: 12px;
   font-size: 13px;
-  color: #94a3b8;
-  background: #fff;
-  border: 1px dashed #cbd5e1;
+  color: var(--ant-color-text-quaternary);
+  background: var(--ant-color-bg-container);
+  border: 1px dashed var(--ant-color-border);
   border-radius: 12px;
 }
 </style>

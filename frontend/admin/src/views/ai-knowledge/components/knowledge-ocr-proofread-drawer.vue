@@ -867,10 +867,10 @@ onBeforeUnmount(() => {
   gap: 2px;
   align-items: center;
   padding: 3px;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
-  border: 1px solid #e2e8f0;
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border);
   border-radius: 10px;
-  box-shadow: inset 0 1px 2px rgb(15 23 42 / 4%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 6%);
 }
 
 .proofread-tool-btn.ant-btn,
@@ -886,56 +886,56 @@ onBeforeUnmount(() => {
 }
 
 .proofread-tool-btn.ant-btn {
-  color: #475569;
+  color: var(--ant-color-text-secondary);
   background: transparent;
   border-color: transparent;
 }
 
 .proofread-tool-btn.ant-btn:hover {
-  color: #2563eb;
-  background: #fff;
+  color: var(--ant-color-primary);
+  background: var(--ant-color-bg-container);
   border-color: transparent;
-  box-shadow: 0 1px 4px rgb(37 99 235 / 15%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
 
 .proofread-tool-btn.is-active.ant-btn,
 .proofread-tool-btn.is-active.ant-btn:hover {
   color: #fff;
-  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+  background: var(--ant-color-primary);
   border-color: transparent;
-  box-shadow: 0 2px 8px rgb(59 130 246 / 35%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 }
 
 .proofread-merge-btn.ant-btn {
-  color: #4f46e5;
-  background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%);
-  border-color: #c7d2fe;
+  color: var(--ant-color-primary);
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
 }
 
 .proofread-merge-btn.ant-btn:hover:not(:disabled) {
-  color: #4338ca;
-  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 100%);
-  border-color: #818cf8;
-  box-shadow: 0 2px 8px rgb(99 102 241 / 22%);
+  color: var(--ant-color-primary-active);
+  background: var(--ant-color-primary-bg-hover);
+  border-color: var(--ant-color-primary-border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
 .proofread-merge-btn.ant-btn:disabled {
-  color: #94a3b8;
-  background: #f8fafc;
-  border-color: #e2e8f0;
+  color: var(--ant-color-text-quaternary);
+  background: var(--ant-color-fill-quaternary);
+  border-color: var(--ant-color-border);
 }
 
 .proofread-undo-btn.ant-btn {
-  color: #b45309;
-  background: #fffbeb;
-  border-color: #fde68a;
+  color: var(--ant-color-warning-active);
+  background: var(--ant-color-warning-bg);
+  border-color: var(--ant-color-warning-border);
 }
 
 .proofread-undo-btn.ant-btn:hover:not(:disabled) {
-  color: #92400e;
-  background: #fef3c7;
-  border-color: #fcd34d;
-  box-shadow: 0 2px 8px rgb(245 158 11 / 25%);
+  color: var(--ant-color-warning-active);
+  background: var(--ant-color-warning-bg-hover);
+  border-color: var(--ant-color-warning-border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
 .proofread-footer-btn.ant-btn {
@@ -944,62 +944,70 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 500;
   border-radius: 8px;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
   transition: all 0.18s ease;
 }
 
 .proofread-footer-btn.ant-btn:not(.is-save, .is-publish, .is-danger):hover:not(
     :disabled
   ) {
-  color: #1e293b;
-  background: #f8fafc;
-  border-color: #cbd5e1;
-  box-shadow: 0 2px 6px rgb(15 23 42 / 10%);
+  color: var(--ant-color-text);
+  background: var(--ant-color-fill-quaternary);
+  border-color: var(--ant-color-border);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
   transform: translateY(-1px);
 }
 
 .proofread-footer-btn.is-danger.ant-btn {
-  color: #dc2626;
-  background: #fff5f5;
-  border-color: #fecaca;
+  color: var(--ant-color-error);
+  background: var(--ant-color-error-bg);
+  border-color: var(--ant-color-error-border);
 }
 
 .proofread-footer-btn.is-danger.ant-btn:hover:not(:disabled) {
-  color: #b91c1c;
-  background: #fee2e2;
-  border-color: #fca5a5;
-  box-shadow: 0 2px 8px rgb(239 68 68 / 22%);
+  color: var(--ant-color-error-active);
+  background: var(--ant-color-error-bg-hover);
+  border-color: var(--ant-color-error-border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
   transform: translateY(-1px);
 }
 
 .proofread-footer-btn.is-save.ant-btn {
-  color: #1d4ed8;
-  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
-  border-color: #bfdbfe;
+  color: var(--ant-color-primary-active);
+  background: var(--ant-color-primary-bg);
+  border-color: var(--ant-color-primary-border);
 }
 
 .proofread-footer-btn.is-save.ant-btn:hover:not(:disabled) {
-  color: #1e40af;
-  background: linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%);
-  border-color: #93c5fd;
-  box-shadow: 0 2px 8px rgb(37 99 235 / 22%);
+  color: var(--ant-color-primary-active);
+  background: var(--ant-color-primary-bg-hover);
+  border-color: var(--ant-color-primary-border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
   transform: translateY(-1px);
 }
 
 .proofread-footer-btn.is-publish.ant-btn {
   color: #fff;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #7c3aed 100%);
+  background: linear-gradient(
+    135deg,
+    var(--ant-color-primary) 0%,
+    var(--ant-color-primary-active) 100%
+  );
   border-color: transparent;
   box-shadow:
-    0 6px 16px -6px rgb(37 99 235 / 60%),
+    0 6px 16px -6px rgb(0 0 0 / 40%),
     inset 0 1px 0 rgb(255 255 255 / 25%);
 }
 
 .proofread-footer-btn.is-publish.ant-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 55%, #8b5cf6 100%);
+  background: linear-gradient(
+    135deg,
+    var(--ant-color-primary-hover) 0%,
+    var(--ant-color-primary-active) 100%
+  );
   border-color: transparent;
   box-shadow:
-    0 10px 20px -6px rgb(37 99 235 / 65%),
+    0 10px 20px -6px rgb(0 0 0 / 45%),
     inset 0 1px 0 rgb(255 255 255 / 30%);
   transform: translateY(-1px);
 }
@@ -1012,10 +1020,10 @@ onBeforeUnmount(() => {
 
 .proofread-topbar {
   padding: 6px 10px;
-  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
-  border: 1px solid #e2e8f0;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
   border-radius: 12px;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 6%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
 }
 
 .proofread-status-tag {
@@ -1026,44 +1034,48 @@ onBeforeUnmount(() => {
 .proofread-version-chip {
   padding: 2px 8px;
   font-size: 12px;
-  color: #475569;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  color: var(--ant-color-text-secondary);
+  background: var(--ant-color-fill-tertiary);
+  border: 1px solid var(--ant-color-border);
   border-radius: 999px;
 }
 
 .proofread-zoom-segmented.ant-segmented {
   padding: 2px;
-  background: #eef2f7;
+  background: var(--ant-color-fill-tertiary);
   border-radius: 8px;
 }
 
 .proofread-zoom-segmented :deep(.ant-segmented-item) {
-  color: #64748b;
+  color: var(--ant-color-text-tertiary);
   border-radius: 6px;
 }
 
 .proofread-zoom-segmented :deep(.ant-segmented-item-selected) {
-  color: #2563eb;
-  background: #fff;
-  box-shadow: 0 1px 4px rgb(15 23 42 / 12%);
+  color: var(--ant-color-primary);
+  background: var(--ant-color-bg-container);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 15%);
 }
 
 .proofread-pane {
   background:
-    radial-gradient(circle at 1px 1px, #e2e8f0 1px, transparent 0) 0 0 / 16px
-      16px,
-    #f8fafc;
-  border: 1px solid #e2e8f0;
+    radial-gradient(
+        circle at 1px 1px,
+        var(--ant-color-border) 1px,
+        transparent 0
+      )
+      0 0 / 16px 16px,
+    var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border);
   border-radius: 12px;
-  box-shadow: inset 0 1px 3px rgb(15 23 42 / 4%);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 6%);
 }
 
 .proofread-list-pane {
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
 }
 
 .proofread-review-btn.ant-btn {
@@ -1075,23 +1087,27 @@ onBeforeUnmount(() => {
 }
 
 .proofread-review-btn.ant-btn:not(.is-reviewed) {
-  color: #16a34a;
-  background: #f0fdf4;
-  border-color: #bbf7d0;
+  color: var(--ant-color-success);
+  background: var(--ant-color-success-bg);
+  border-color: var(--ant-color-success-border);
 }
 
 .proofread-review-btn.ant-btn:not(.is-reviewed):hover:not(:disabled) {
-  color: #15803d;
-  background: #dcfce7;
-  border-color: #86efac;
-  box-shadow: 0 2px 8px rgb(22 163 74 / 20%);
+  color: var(--ant-color-success-active);
+  background: var(--ant-color-success-bg-hover);
+  border-color: var(--ant-color-success-border-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
 .proofread-review-btn.is-reviewed.ant-btn {
   color: #fff;
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  background: linear-gradient(
+    135deg,
+    var(--ant-color-success) 0%,
+    var(--ant-color-success-active) 100%
+  );
   border-color: transparent;
-  box-shadow: 0 3px 10px -2px rgb(22 163 74 / 45%);
+  box-shadow: 0 3px 10px -2px rgb(0 0 0 / 25%);
 }
 
 .proofread-save-state {
@@ -1100,9 +1116,9 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 3px 10px;
   font-size: 12px;
-  color: #64748b;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  color: var(--ant-color-text-tertiary);
+  background: var(--ant-color-fill-quaternary);
+  border: 1px solid var(--ant-color-border);
   border-radius: 999px;
 }
 
@@ -1110,28 +1126,28 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   content: '';
-  background: #cbd5e1;
+  background: var(--ant-color-text-quaternary);
   border-radius: 50%;
 }
 
 .proofread-save-state.is-saved::before {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgb(34 197 94 / 15%);
+  background: var(--ant-color-success);
+  box-shadow: 0 0 0 3px var(--ant-color-success-bg);
 }
 
 .proofread-save-state.is-error {
-  color: #dc2626;
-  border-color: #fecaca;
+  color: var(--ant-color-error);
+  border-color: var(--ant-color-error-border);
 }
 
 .proofread-save-state.is-error::before {
-  background: #ef4444;
+  background: var(--ant-color-error);
 }
 
 .proofread-footer {
   padding: 8px 10px;
-  background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
-  border: 1px solid #e2e8f0;
+  background: var(--ant-color-bg-container);
+  border: 1px solid var(--ant-color-border);
   border-radius: 12px;
 }
 </style>

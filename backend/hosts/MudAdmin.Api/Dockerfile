@@ -5,7 +5,7 @@
 #   docker build -f backend/hosts/MudAdmin.Api/Dockerfile -t mudadmin-api backend
 #
 # 工程是 net10.0;net11.0 双目标，发布必须把整条工程图钉到单一 TFM
-# （与 backend/publish.bat 的 -f + -p:TargetFrameworks 做法一致）。
+# （与 scripts/backend-publish.bat 的 -f + -p:TargetFrameworks 做法一致）。
 # 需要 net11 镜像时，把 SDK/运行时 tag 一起改成 11.0 并同步 -f。
 
 # ---------- 构建阶段 ----------
