@@ -286,4 +286,68 @@ describe('业务端文档浏览', () => {
     expect(api.documentUpload).not.toHaveBeenCalled();
     expect(api.documentList).toHaveBeenCalledTimes(1);
   });
+
+  it('上传空文件时提示且不调用上传接口', async () => {
+    const wrapper = mount(DocumentBrowser, {
+      props: {
+        canUpload: true,
+        description: '全部文档',
+        scope: 'all',
+        title: '全部文档',
+      },
+      global: {
+        components: { AButton: antdvNext.Button },
+        plugins: [createPinia(), i18n],
+        stubs: {
+          DocumentPreviewModal: true,
+          DocumentShareModal: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    const fileInput = wrapper.find('input[type="file"]');
+    const empty = new File([], '空.pdf', { type: 'application/pdf' });
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [empty],
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(spies.warning).toHaveBeenCalledWith(expect.any(String));
+    expect(api.documentUpload).not.toHaveBeenCalled();
+  });
+
+  it('缺少扩展名的同名文件按不支持类型拦截', async () => {
+    const wrapper = mount(DocumentBrowser, {
+      props: {
+        canUpload: true,
+        description: '全部文档',
+        scope: 'all',
+        title: '全部文档',
+      },
+      global: {
+        components: { AButton: antdvNext.Button },
+        plugins: [createPinia(), i18n],
+        stubs: {
+          DocumentPreviewModal: true,
+          DocumentShareModal: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    const fileInput = wrapper.find('input[type="file"]');
+    const noSuffix = new File(['内容'], '凭据', { type: 'application/pdf' });
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [noSuffix],
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(spies.warning).toHaveBeenCalledWith(expect.any(String));
+    expect(api.documentUpload).not.toHaveBeenCalled();
+  });
 });

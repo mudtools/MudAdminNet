@@ -28,6 +28,8 @@
     "favoriteAdd": "Add to favorites",
     "favoriteRemove": "Remove from favorites",
     "categoryRequired": "Create a document category in the admin console first",
+    "emptyFile": "The file is empty and cannot be uploaded",
+    "strategyUnavailable": "Upload policy unavailable; the server will validate the selection",
     "fileSizeExceeded": "The file must not exceed {size}",
     "unsupportedFileType": "Unsupported file type: {suffix}",
     "unknownSuffix": "unknown",
@@ -47,7 +49,7 @@
     "createFailed": "Failed to create the share",
     "linkCopied": "Share link copied",
     "copyFailed": "Failed to copy the share link. Please copy it manually.",
-    "generatedHint": "The link has been generated. Anyone with the link can access it before it expires.",
+    "generatedHint": "The link has been generated. Access follows the expiration, password, and visit-limit settings.",
     "copy": "Copy",
     "expireDays": "Validity (days)",
     "expirePlaceholder": "Enter the validity period",
@@ -93,7 +95,11 @@
     "total": "{count} document(s)",
     "uncategorized": "Uncategorized",
     "restore": "Restore",
-    "purge": "Permanent Delete"
+    "purge": "Permanent Delete",
+    "batchRestore": "Batch Restore",
+    "batchPurge": "Batch Permanent Delete",
+    "batchRestoreSuccess": "Restored {count} document(s)",
+    "batchPurgeSuccess": "Permanently deleted {count} document(s)"
   },
   "page": {
     "listTitle": "My Documents",

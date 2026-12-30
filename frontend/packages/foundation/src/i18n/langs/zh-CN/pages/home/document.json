@@ -28,6 +28,8 @@
     "favoriteAdd": "加入收藏",
     "favoriteRemove": "取消收藏",
     "categoryRequired": "请先在管理端创建文档分类",
+    "emptyFile": "文件内容为空，无法上传",
+    "strategyUnavailable": "无法获取上传策略，将交由服务端校验",
     "fileSizeExceeded": "文件不能超过 {size}",
     "unsupportedFileType": "不支持的文件类型：{suffix}",
     "unknownSuffix": "未知",
@@ -47,7 +49,7 @@
     "createFailed": "创建分享失败",
     "linkCopied": "分享链接已复制",
     "copyFailed": "复制分享链接失败，请手动复制",
-    "generatedHint": "链接已生成，任何持有链接的人都能在有效期内访问。",
+    "generatedHint": "链接已生成，访问受有效期、密码与访问次数设置约束。",
     "copy": "复制",
     "expireDays": "有效期（天）",
     "expirePlaceholder": "请输入有效期",
@@ -93,7 +95,11 @@
     "total": "共 {count} 个文档",
     "uncategorized": "未分类",
     "restore": "恢复",
-    "purge": "彻底删除"
+    "purge": "彻底删除",
+    "batchRestore": "批量恢复",
+    "batchPurge": "批量彻底删除",
+    "batchRestoreSuccess": "已恢复 {count} 个文档",
+    "batchPurgeSuccess": "已彻底删除 {count} 个文档"
   },
   "page": {
     "listTitle": "我的文档",

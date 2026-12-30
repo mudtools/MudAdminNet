@@ -25,6 +25,10 @@ const emit = defineEmits<{
   share: [];
 }>();
 
+/**
+ * 行级动作集合由后端按当前用户功能码逐行求值（契约 DocumentVo.allowedActions），
+ * 前端不再叠加本地权限码；字段缺失时按不可操作处理。
+ */
 function can(action: NonNullable<DocumentItem['allowedActions']>[number]) {
   return props.record.allowedActions?.includes(action) ?? false;
 }

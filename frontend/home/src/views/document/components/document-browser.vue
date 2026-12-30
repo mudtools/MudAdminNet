@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DocumentItem, DocumentScope } from '@mud/contracts/document';
 
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { ReloadOutlined, UploadOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
@@ -32,6 +32,7 @@ const {
   downloadRow,
   editName,
   editOpen,
+  editSubmitting,
   fields,
   formatTime,
   handlePageChange,
@@ -43,6 +44,7 @@ const {
   pageNum,
   pageSize,
   policy,
+  policyLoadFailed,
   removeDocument,
   rows,
   statusOptions,
@@ -62,6 +64,14 @@ const previewRecord = ref<DocumentItem>();
 const shareOpen = ref(false);
 const shareRecord = ref<DocumentItem>();
 const fileInput = ref<HTMLInputElement>();
+
+/** 允许扩展名直接映射到文件选择控件，减少无效选择 */
+const accept = computed(() => {
+  const extensions = (policy.value?.allowedExtensions ?? []).map((item) =>
+    item.startsWith('.') ? item : `.${item}`,
+  );
+  return extensions.length > 0 ? extensions.join(',') : undefined;
+});
 
 function triggerUpload() {
   if (!uploadCategoryId.value) {
@@ -84,9 +94,9 @@ async function handleFileChange(event: Event) {
     message.warning(error);
     return;
   }
-  if (!uploadCategoryId.value) {
-    message.warning(t('pages.home.document.browser.categoryRequired'));
-    return;
+  // 策略不可用仅提示，不阻塞选择（服务端仍会校验）
+  if (policyLoadFailed.value) {
+    message.warning(t('pages.home.document.browser.strategyUnavailable'));
   }
   await uploadFile(file);
 }
@@ -135,6 +145,7 @@ function openShare(record: DocumentItem) {
         <input
           ref="fileInput"
           class="hidden"
+          :accept="accept"
           type="file"
           @change="handleFileChange"
         />
@@ -239,7 +250,7 @@ function openShare(record: DocumentItem) {
 
     <Modal
       v-model:open="editOpen"
-      :confirm-loading="false"
+      :confirm-loading="editSubmitting"
       :ok-text="$t('pages.home.document.browser.save')"
       :title="$t('pages.home.document.browser.editTitle')"
       @ok="submitEdit"

@@ -12,15 +12,15 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { documentApi } from '@/api/document';
 import { getDictOptions } from '@/utils/dict';
-import { saveBlobFile } from '@mud/documents/preview';
+import { normalizeDownloadName, saveBlobFile } from '@mud/documents/preview';
 import { DictEnum, formatMinute } from '@mud/foundation';
-import { flattenCategories, formatFileSize } from '@mud/foundation/document';
+import { flattenCategories } from '@mud/foundation/document';
 import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
-function toDocumentStatus(
-  value: number | string | undefined,
-): DocumentStatus | undefined {
+import { createDocumentFileValidator } from './document-file-validator';
+
+function toDocumentStatus(value: unknown): DocumentStatus | undefined {
   return value === 'Archived' || value === 'Draft' || value === 'Published'
     ? value
     : undefined;
@@ -42,10 +42,15 @@ export function useDocumentList(props: { scope: DocumentScope }) {
   const policy = ref<DocumentPolicy>();
   const uploadCategoryId = ref<string>();
   const uploading = ref(false);
+  const policyLoadFailed = ref(false);
 
   const editOpen = ref(false);
   const editRecord = ref<DocumentItem>();
   const editName = ref('');
+  const editSubmitting = ref(false);
+  const downloadingRows = new Set<string>();
+  const favoritePendingRows = new Set<string>();
+  let requestVersion = 0;
 
   const statusOptions = computed(() =>
     getDictOptions(DictEnum.DOCUMENT_STATUS),
@@ -114,7 +119,9 @@ export function useDocumentList(props: { scope: DocumentScope }) {
     try {
       policy.value = await documentApi.documentPolicy();
     } catch {
+      // 策略不可用不阻塞选择：放行后由服务端校验，仅提示一次
       policy.value = undefined;
+      policyLoadFailed.value = true;
     }
   }
 
@@ -128,6 +135,7 @@ export function useDocumentList(props: { scope: DocumentScope }) {
   }
 
   async function load() {
+    const version = ++requestVersion;
     loading.value = true;
     try {
       const result = await documentApi.documentList({
@@ -138,16 +146,24 @@ export function useDocumentList(props: { scope: DocumentScope }) {
         scope: props.scope,
         status: status.value,
       });
+      if (version !== requestVersion) {
+        return;
+      }
       rows.value = result.rows;
       total.value = result.total;
     } catch (error) {
+      if (version !== requestVersion) {
+        return;
+      }
       message.error(
         error instanceof Error
           ? error.message
           : t('pages.home.document.browser.loadFailed'),
       );
     } finally {
-      loading.value = false;
+      if (version === requestVersion) {
+        loading.value = false;
+      }
     }
   }
 
@@ -187,13 +203,14 @@ export function useDocumentList(props: { scope: DocumentScope }) {
   async function submitEdit() {
     const record = editRecord.value;
     const name = editName.value.trim();
-    if (!record) {
+    if (!record || editSubmitting.value) {
       return;
     }
     if (!name) {
       message.warning(t('pages.home.document.browser.nameRequired'));
       return;
     }
+    editSubmitting.value = true;
     try {
       await documentApi.documentUpdate(record.id, {
         categoryId: record.categoryId,
@@ -211,19 +228,27 @@ export function useDocumentList(props: { scope: DocumentScope }) {
           ? error.message
           : t('pages.home.document.browser.updateFailed'),
       );
+    } finally {
+      editSubmitting.value = false;
     }
   }
 
   async function downloadRow(record: DocumentItem) {
+    if (downloadingRows.has(record.id)) {
+      return;
+    }
+    downloadingRows.add(record.id);
     try {
       const blob = await documentApi.documentDownload(record.id);
-      saveBlobFile(blob, record.name);
+      saveBlobFile(blob, normalizeDownloadName(record.name, record.fileSuffix));
     } catch (error) {
       message.error(
         error instanceof Error
           ? error.message
           : t('pages.home.document.browser.downloadFailed'),
       );
+    } finally {
+      downloadingRows.delete(record.id);
     }
   }
 
@@ -251,6 +276,10 @@ export function useDocumentList(props: { scope: DocumentScope }) {
   }
 
   async function toggleFavorite(record: DocumentItem) {
+    if (favoritePendingRows.has(record.id)) {
+      return;
+    }
+    favoritePendingRows.add(record.id);
     try {
       if (record.favorite) {
         await documentApi.documentFavoriteRemove(record.id);
@@ -270,33 +299,20 @@ export function useDocumentList(props: { scope: DocumentScope }) {
           ? error.message
           : t('pages.home.document.browser.favoriteFailed'),
       );
+    } finally {
+      favoritePendingRows.delete(record.id);
     }
-  }
-
-  function validateFile(file: File): string {
-    const maxBytes = Number(policy.value?.maxUploadBytes) || 100 * 1024 * 1024;
-    if (file.size > maxBytes) {
-      return t('pages.home.document.browser.fileSizeExceeded', {
-        size: formatFileSize(maxBytes),
-      });
-    }
-    const allowed = (policy.value?.allowedExtensions ?? []).map((item) =>
-      item.replace(/^\./, '').toLowerCase(),
-    );
-    if (allowed.length > 0) {
-      const suffix = file.name.split('.').pop()?.toLowerCase() ?? '';
-      if (!allowed.includes(suffix)) {
-        return t('pages.home.document.browser.unsupportedFileType', {
-          suffix: suffix || t('pages.home.document.browser.unknownSuffix'),
-        });
-      }
-    }
-    return '';
   }
 
   /** 上传已校验文件：视图层负责从 input 取文件与重置控件 */
+  const validateFile = createDocumentFileValidator(
+    () => policy.value,
+    () => policyLoadFailed.value,
+  );
+
   async function uploadFile(file: File) {
     if (!uploadCategoryId.value) {
+      message.warning(t('pages.home.document.browser.categoryRequired'));
       return;
     }
     uploading.value = true;
@@ -320,9 +336,9 @@ export function useDocumentList(props: { scope: DocumentScope }) {
     }
   }
 
-  onMounted(async () => {
-    await Promise.all([loadPolicy(), loadCategories()]);
-    await load();
+  onMounted(() => {
+    // 三类请求互不依赖，首屏并行发出
+    void Promise.all([loadPolicy(), loadCategories(), load()]);
   });
 
   watch(
@@ -334,13 +350,12 @@ export function useDocumentList(props: { scope: DocumentScope }) {
   );
 
   return {
-    categories,
     categoryOptions,
     columns,
     downloadRow,
     editName,
     editOpen,
-    editRecord,
+    editSubmitting,
     fields,
     formatTime,
     handlePageChange,
@@ -352,6 +367,7 @@ export function useDocumentList(props: { scope: DocumentScope }) {
     pageNum,
     pageSize,
     policy,
+    policyLoadFailed,
     removeDocument,
     rows,
     statusOptions,

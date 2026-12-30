@@ -4,11 +4,12 @@ import type {
   DocumentRecyclePolicy,
 } from '@mud/contracts/document';
 import type { SearchValues } from '@mud/ui/business';
-import type { TableColumnsType } from 'antdv-next';
+import type { TableColumnsType, TableProps } from 'antdv-next';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { documentApi } from '@/api/document';
+import { useAccessStore } from '@/stores';
 import {
   ClearOutlined,
   DeleteOutlined,
@@ -19,12 +20,27 @@ import { formatMinute } from '@mud/foundation';
 import { formatFileSize } from '@mud/foundation/document';
 import { DataTable, Page, SearchForm } from '@mud/ui/business';
 import { useMudI18n } from '@mud/ui/locales';
-import { Alert, Button, message, Modal, Space, Tag, Tooltip } from 'antdv-next';
-import dayjs from 'dayjs';
+import {
+  Alert,
+  Button,
+  message,
+  Modal,
+  Popconfirm,
+  Space,
+  Tag,
+  Tooltip,
+} from 'antdv-next';
 
 defineOptions({ name: 'BizDocumentRecycle' });
 
 const { t } = useMudI18n();
+const accessStore = useAccessStore();
+const canRestore = computed(() =>
+  accessStore.accessCodes.includes('document:recycle:restore'),
+);
+const canPurge = computed(() =>
+  accessStore.accessCodes.includes('document:recycle:purge'),
+);
 
 const loading = ref(false);
 const rows = ref<DocumentRecycleItem[]>([]);
@@ -33,6 +49,13 @@ const pageNum = ref(1);
 const pageSize = ref(10);
 const keyword = ref('');
 const policy = ref<DocumentRecyclePolicy>();
+const selectedIds = ref<string[]>([]);
+const hasSelection = computed(() => selectedIds.value.length > 0);
+let requestVersion = 0;
+
+/** 当前时间基准：60s 刷新一次，跨天/停留时剩余天数保持准确 */
+const now = ref(Date.now());
+let timer: number | undefined;
 
 const retentionDays = computed(() => policy.value?.recycleRetentionDays ?? 0);
 
@@ -71,13 +94,15 @@ const policyText = computed(() =>
     : t('pages.home.document.recycle.policyNotConfigured'),
 );
 
-function remainingDays(record: DocumentRecycleItem) {
-  if (!retentionDays.value) {
+/** 剩余保留天数；策略未配置或删除时间缺失时展示占位符 */
+function remainingDays(deletedTime?: null | string) {
+  if (retentionDays.value <= 0 || !deletedTime) {
     return '-';
   }
-  const elapsed = dayjs().diff(dayjs(record.deletedTime), 'day');
+  const expireAt =
+    new Date(deletedTime).getTime() + retentionDays.value * 24 * 60 * 60 * 1000;
   return t('pages.home.document.recycle.days', {
-    days: Math.max(retentionDays.value - elapsed, 0),
+    days: Math.max(0, Math.ceil((expireAt - now.value) / 86_400_000)),
   });
 }
 
@@ -90,6 +115,7 @@ async function loadPolicy() {
 }
 
 async function load() {
+  const version = ++requestVersion;
   loading.value = true;
   try {
     const result = await documentApi.documentRecycleList({
@@ -97,16 +123,81 @@ async function load() {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
     });
+    if (version !== requestVersion) {
+      return;
+    }
     rows.value = result.rows;
     total.value = result.total;
   } catch (error) {
+    if (version !== requestVersion) {
+      return;
+    }
     message.error(
       error instanceof Error
         ? error.message
         : t('pages.home.document.recycle.loadFailed'),
     );
   } finally {
-    loading.value = false;
+    if (version === requestVersion) {
+      loading.value = false;
+    }
+  }
+}
+
+const rowSelection = computed<TableProps<DocumentRecycleItem>['rowSelection']>(
+  () => ({
+    selectedRowKeys: selectedIds.value,
+    onChange: (keys) => {
+      selectedIds.value = keys.map(String);
+    },
+  }),
+);
+
+function clearSelection() {
+  selectedIds.value = [];
+}
+
+async function batchRestore() {
+  if (selectedIds.value.length === 0) {
+    return;
+  }
+  try {
+    await documentApi.documentRecycleRestore([...selectedIds.value]);
+    message.success(
+      t('pages.home.document.recycle.batchRestoreSuccess', {
+        count: selectedIds.value.length,
+      }),
+    );
+    clearSelection();
+    await load();
+  } catch (error) {
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.recycle.restoreFailed'),
+    );
+  }
+}
+
+async function batchPurge() {
+  if (selectedIds.value.length === 0) {
+    return;
+  }
+  try {
+    await documentApi.documentRecyclePurge([...selectedIds.value]);
+    message.success(
+      t('pages.home.document.recycle.batchPurgeSuccess', {
+        count: selectedIds.value.length,
+      }),
+    );
+    clearSelection();
+    await load();
+  } catch (error) {
+    message.error(
+      error instanceof Error
+        ? error.message
+        : t('pages.home.document.recycle.purgeFailed'),
+    );
   }
 }
 
@@ -131,6 +222,7 @@ function restore(record: DocumentRecycleItem) {
       try {
         await documentApi.documentRecycleRestore([record.id]);
         message.success(t('pages.home.document.recycle.restoreSuccess'));
+        clearSelection();
         await load();
       } catch (error) {
         message.error(
@@ -154,6 +246,7 @@ function purge(record: DocumentRecycleItem) {
       try {
         await documentApi.documentRecyclePurge([record.id]);
         message.success(t('pages.home.document.recycle.purgeSuccess'));
+        clearSelection();
         await load();
       } catch (error) {
         message.error(
@@ -176,6 +269,7 @@ function clearAll() {
         const count = await documentApi.documentRecycleClear();
         message.success(t('pages.home.document.recycle.cleared', { count }));
         pageNum.value = 1;
+        clearSelection();
         await load();
       } catch (error) {
         message.error(
@@ -195,9 +289,15 @@ function handlePageChange(page: number, size: number) {
   void load();
 }
 
-onMounted(async () => {
-  await loadPolicy();
-  await load();
+onMounted(() => {
+  void Promise.all([loadPolicy(), load()]);
+  timer = window.setInterval(() => {
+    now.value = Date.now();
+  }, 60_000);
+});
+
+onBeforeUnmount(() => {
+  window.clearInterval(timer);
 });
 </script>
 
@@ -211,11 +311,24 @@ onMounted(async () => {
   >
     <template #extra>
       <div class="flex flex-wrap items-center justify-end gap-2">
+        <Button :disabled="!hasSelection || !canRestore" @click="batchRestore">
+          <template #icon><UndoOutlined /></template>
+          {{ $t('pages.home.document.recycle.batchRestore') }}
+        </Button>
+        <Popconfirm
+          :title="$t('pages.home.document.recycle.batchPurge')"
+          @confirm="batchPurge"
+        >
+          <Button danger :disabled="!hasSelection || !canPurge">
+            <template #icon><DeleteOutlined /></template>
+            {{ $t('pages.home.document.recycle.batchPurge') }}
+          </Button>
+        </Popconfirm>
         <Button :loading="loading" @click="load">
           <template #icon><ReloadOutlined /></template>
           {{ $t('pages.common.refresh') }}
         </Button>
-        <Button danger type="primary" @click="clearAll">
+        <Button v-if="canPurge" danger type="primary" @click="clearAll">
           <template #icon><ClearOutlined /></template>
           {{ $t('pages.home.document.recycle.clearTitle') }}
         </Button>
@@ -250,6 +363,7 @@ onMounted(async () => {
           total,
         }"
         :row-key="(record: DocumentRecycleItem) => record.id"
+        :row-selection="rowSelection"
         :scroll="{ x: 'max-content' }"
         @change="
           (pagination) =>
@@ -286,14 +400,19 @@ onMounted(async () => {
             {{ formatFileSize((record as DocumentRecycleItem).fileSize) }}
           </template>
           <template v-else-if="column.key === 'deletedTime'">
-            {{ formatMinute((record as DocumentRecycleItem).deletedTime) }}
+            {{
+              formatMinute((record as DocumentRecycleItem).deletedTime) || '-'
+            }}
           </template>
           <template v-else-if="column.key === 'remaining'">
-            {{ remainingDays(record as DocumentRecycleItem) }}
+            {{ remainingDays((record as DocumentRecycleItem).deletedTime) }}
           </template>
           <template v-else-if="column.key === 'actions'">
             <Space :size="0">
-              <Tooltip :title="$t('pages.home.document.recycle.restore')">
+              <Tooltip
+                v-if="canRestore"
+                :title="$t('pages.home.document.recycle.restore')"
+              >
                 <Button
                   type="link"
                   @click="restore(record as DocumentRecycleItem)"
@@ -301,7 +420,10 @@ onMounted(async () => {
                   <template #icon><UndoOutlined /></template>
                 </Button>
               </Tooltip>
-              <Tooltip :title="$t('pages.home.document.recycle.purge')">
+              <Tooltip
+                v-if="canPurge"
+                :title="$t('pages.home.document.recycle.purge')"
+              >
                 <Button
                   danger
                   type="link"
