@@ -1,6 +1,6 @@
 {
   "name": "@mud/frontend-workspace",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,9 +13,11 @@
     "build:app:native": "pnpm --dir app build:native",
     "cap:sync": "pnpm --dir app cap:sync",
     "typecheck": "pnpm -r --if-present typecheck",
-    "check": "pnpm check:boundaries && pnpm check:dup && pnpm check:api-drift && pnpm check:permissions && pnpm check:secrets && pnpm check:i18n && pnpm check:i18n-namespaces && pnpm check:i18n-keys && pnpm check:component-budgets && pnpm check:dict-hardcode && pnpm check:dict-registry && pnpm check:business-form",
+    "check": "pnpm check:version && pnpm check:boundaries && pnpm check:dup && pnpm check:api-drift && pnpm check:permissions && pnpm check:secrets && pnpm check:i18n && pnpm check:i18n-namespaces && pnpm check:i18n-keys && pnpm check:component-budgets && pnpm check:dict-hardcode && pnpm check:dict-registry && pnpm check:business-form",
     "lint": "pnpm check && node scripts/lint.mjs",
     "format": "node scripts/lint.mjs --format",
+    "set:version": "node scripts/set-version.mjs",
+    "check:version": "node scripts/set-version.mjs --check",
     "gen:permissions": "node scripts/gen-permissions.mjs",
     "test:gates": "node --test scripts/check-artifacts.test.mjs scripts/check-api-drift.test.mjs scripts/check-boundaries.test.mjs scripts/check-business-form-manifest.test.mjs scripts/check-component-budgets.test.mjs scripts/check-dict-hardcode.test.mjs scripts/check-dict-registry.test.mjs scripts/check-duplicates.test.mjs scripts/check-i18n.test.mjs scripts/check-i18n-keys.test.mjs scripts/check-i18n-namespaces.test.mjs scripts/check-permissions.test.mjs scripts/check-secrets.test.mjs",
     "test:artifacts": "node --test scripts/check-artifacts.test.mjs",
