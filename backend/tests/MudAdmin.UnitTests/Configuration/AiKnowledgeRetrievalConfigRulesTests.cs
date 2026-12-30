@@ -124,4 +124,78 @@ public sealed class AiKnowledgeRetrievalConfigRulesTests
         Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
             && (issue.Message.Contains("Claim") || issue.Message.Contains("Navigate")));
     }
+
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("both")]
+    public void 判定头模式非法应拒绝启动(string mode)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", mode)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("Judge:Head:Mode"));
+    }
+
+    [Fact]
+    public void 远程模式缺端点或非绝对地址应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", "remote"),
+            ("Ai:Rag:Judge:Head:Endpoint", "judge.internal/path")), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("Head:Endpoint"));
+    }
+
+    [Theory]
+    [InlineData("499")]
+    [InlineData("60001")]
+    public void 判定头超时越界应拒绝启动(string timeout)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", "local"),
+            ("Ai:Rag:Judge:Head:TimeoutMs", timeout)), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("TimeoutMs"));
+    }
+
+    [Fact]
+    public void 判定头密钥引用过长应拒绝启动()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", "remote"),
+            ("Ai:Rag:Judge:Head:Endpoint", "https://judge.example.com/judge"),
+            ("Ai:Rag:Judge:Head:ApiKeySecretRef", new string('x', 513))), "Production");
+
+        Assert.Contains(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("ApiKeySecretRef"));
+    }
+
+    [Theory]
+    [InlineData("local")]
+    [InlineData("off")]
+    public void 本地与关闭模式合法配置应放行(string mode)
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", mode),
+            ("Ai:Rag:Judge:Head:TimeoutMs", "8000")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("Judge:Head"));
+    }
+
+    [Fact]
+    public void 远程模式合法端点应放行()
+    {
+        var issues = ConfigConsistencyValidator.FindIssues(Config(
+            ("Ai:Rag:Judge:Head:Mode", "remote"),
+            ("Ai:Rag:Judge:Head:Endpoint", "https://judge.example.com/judge"),
+            ("Ai:Rag:Judge:Head:TimeoutMs", "8000"),
+            ("Ai:Rag:Judge:Head:ApiKeySecretRef", "secret:ai-judge-head")), "Production");
+
+        Assert.DoesNotContain(issues, issue => issue.Level == ConfigIssueLevel.Error
+            && issue.Message.Contains("Judge:Head"));
+    }
 }

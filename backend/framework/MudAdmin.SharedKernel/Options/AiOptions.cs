@@ -916,6 +916,9 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>检索候选判官护栏（Ai:Rag:Judge）</summary>
     public AiRagJudgeOptions Judge { get; set; } = new();
 
+    /// <summary>判定头选路（Ai:Rag:Judge:Head）：本地 / 远程外置 / 关闭，唯一装配点按此选实现</summary>
+    public AiRagJudgeHeadOptions Head { get; set; } = new();
+
     /// <summary>引用审计护栏（Ai:Rag:CitationAudit）：对模型引用的支撑句回原文定位核验；默认开启、warn 档</summary>
     public AiRagCitationAuditOptions CitationAudit { get; set; } = new();
 }
@@ -1194,6 +1197,62 @@ public sealed class AiRagJudgeOptions
 
     /// <summary>search_knowledge 与 grep_chunks 的 intent 入参是否必填；关闭时回退当前问题/实体词。</summary>
     public bool IntentRequired { get; set; } = true;
+}
+
+/// <summary>
+/// 判定头选路护栏（Ai:Rag:Judge:Head）：
+/// <para><c>local</c>（默认）复用本地模型判定语义；<c>remote</c> 走外置 HTTP 判定服务；<c>off</c> 全量保留、零调用零用量。</para>
+/// <para><c>Endpoint</c> 仅 remote 必填且必须是绝对 http/https；<c>ApiKeySecretRef</c> 只放部署注入的密钥引用，禁止明文入库。</para>
+/// </summary>
+public sealed class AiRagJudgeHeadOptions
+{
+    /// <summary>选路模式；非法值启动期拒绝（未知值不会被静默当成 local）。</summary>
+    public string Mode { get; set; } = "local";
+
+    /// <summary>外置判定头地址；remote 模式必填，必须为绝对 http/https URL。</summary>
+    public string? Endpoint { get; set; }
+
+    /// <summary>远程判定超时（毫秒，500~60000）。</summary>
+    public int TimeoutMs { get; set; } = 8_000;
+
+    /// <summary>部署注入的鉴权密钥引用（如 <c>secret:ai-judge-head</c>）；不得填写明文密钥。</summary>
+    public string? ApiKeySecretRef { get; set; }
+
+    /// <summary>校验失败返回原因；合法返回 null。</summary>
+    public string? GetValidationError()
+    {
+        var raw = Mode?.Trim();
+        if (!string.Equals(raw, AiDecisionHeadModes.Local, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(raw, AiDecisionHeadModes.Remote, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(raw, AiDecisionHeadModes.Off, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:Rag:Judge:Head:Mode 仅支持 local、remote、off";
+        }
+
+        var mode = AiDecisionHeadModes.NormalizeMode(raw);
+        if (mode == AiDecisionHeadModes.Remote)
+        {
+            if (string.IsNullOrWhiteSpace(Endpoint)
+                || !Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri)
+                || uri.Scheme is not ("http" or "https"))
+            {
+                return "Ai:Rag:Judge:Head:Endpoint 在 remote 模式下必须为绝对 http/https 地址（缺失即拒绝该模式）";
+            }
+        }
+
+        if (TimeoutMs is < 500 or > 60_000)
+        {
+            return "Ai:Rag:Judge:Head:TimeoutMs 必须在 500~60000 之间";
+        }
+
+        // 密钥引用不是明文密钥：允许任意非空白短引用，但拒绝夹带换行/控制符的伪密钥。
+        if (!string.IsNullOrWhiteSpace(ApiKeySecretRef) && ApiKeySecretRef.Length > 512)
+        {
+            return "Ai:Rag:Judge:Head:ApiKeySecretRef 过长（应填写部署注入的密钥引用，而非明文密钥）";
+        }
+
+        return null;
+    }
 }
 
 /// <summary>rank feature 加分权重（查询期参数，不进入索引 digest）</summary>

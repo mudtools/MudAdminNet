@@ -54,6 +54,12 @@ public sealed class OutboundPolicyOptions
     /// 与 <c>Ai:WebSearch:Enabled</c> 取 AND，避免只开一处仍出站。
     /// </summary>
     public OutboundTargetOptions AiWebSearch { get; set; } = new() { Mode = OutboundMode.Disabled };
+
+    /// <summary>
+    /// AI 判定头出站（Ai:Rag:Judge:Head=remote）：默认 PublicOnly（公网地址校验防 SSRF）；
+    /// 需要收紧到指定判定服务时用 AllowList 登记主机。
+    /// </summary>
+    public OutboundTargetOptions AiDecisionHead { get; set; } = new() { Mode = OutboundMode.PublicOnly };
 }
 
 /// <summary>单个出站目标的策略</summary>

@@ -23,6 +23,7 @@ public sealed class OutboundPolicyOptionsValidator : IValidateOptions<OutboundPo
         Check(errors, nameof(options.AiRemoteFile), options.AiRemoteFile);
         Check(errors, nameof(options.AiParser), options.AiParser);
         Check(errors, nameof(options.AiWebSearch), options.AiWebSearch);
+        Check(errors, nameof(options.AiDecisionHead), options.AiDecisionHead);
 
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }

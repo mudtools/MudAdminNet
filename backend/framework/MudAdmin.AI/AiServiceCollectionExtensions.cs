@@ -137,9 +137,23 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
         // 答案 Claim Filter：默认关闭，库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope
         services.AddScoped<IAiClaimFilter, AiClaimFilter>();
-        // 候选相关性判官：检索链路可选打分过滤；模型不可用/熔断时「全部保留」降级，不阻断主链
+        // 候选相关性判定头（IDecisionHead）：local/remote/off 由唯一装配点选路。
+        // local 复用 DecisionJudge 内部契约（intent/KeepTopN/side/批降级/熔断按模型键），语义不变；
+        // remote 经 OutboundPolicyGuard 出站、只发意图+限长摘要、密钥部署注入，失败整批降级保留；
+        // off 零调用、零用量、全量保留。
         services.TryAddSingleton<MudAdmin.AI.Retrieval.AiJudgeCircuitBreakerRegistry>();
         services.AddScoped<IDecisionJudge, DecisionJudge>();
+        services.AddOptions<AiRagJudgeHeadOptions>()
+            .Bind(configuration.GetSection("Ai:Rag:Judge:Head"))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Rag:Judge:Head 配置无效，请检查 Mode/Endpoint/TimeoutMs/ApiKeySecretRef")
+            .ValidateOnStart();
+        services.AddScoped<LocalDecisionHead>();
+        services.AddScoped<NullDecisionHead>();
+        services.AddScoped<RemoteDecisionHead>();
+        services.AddScoped<IDecisionHead>(provider =>
+            DecisionHeadRouting.Resolve(provider,
+                provider.GetRequiredService<IOptionsMonitor<AiRagJudgeHeadOptions>>().CurrentValue.Mode));
         // 对话编排阶段：依赖单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
         services.AddScoped<AiAgentTurnResolver>();
@@ -297,5 +311,23 @@ public static class AiServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         services.AddSingleton<IConnectionSwappedHandler>(sp => sp.GetRequiredService<AiQuotaInvalidationService>());
         return services;
+    }
+}
+
+/// <summary>
+/// 判定头唯一选路（组合根内，避免服务定位令牌散落到生产代码）：
+/// 按 <c>Ai:Rag:Judge:Head:Mode</c> 返回 local/remote/off 实现；未知/空值归一为 local。
+/// </summary>
+internal static class DecisionHeadRouting
+{
+    public static IDecisionHead Resolve(IServiceProvider provider, string? mode)
+    {
+        var normalized = AiDecisionHeadModes.NormalizeMode(mode);
+        return normalized switch
+        {
+            AiDecisionHeadModes.Remote => provider.GetRequiredService<RemoteDecisionHead>(),
+            AiDecisionHeadModes.Off => provider.GetRequiredService<NullDecisionHead>(),
+            _ => provider.GetRequiredService<LocalDecisionHead>()
+        };
     }
 }

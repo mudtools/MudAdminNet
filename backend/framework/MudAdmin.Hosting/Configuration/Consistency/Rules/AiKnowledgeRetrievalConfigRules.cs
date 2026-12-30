@@ -218,6 +218,7 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:Judge:KeepTopN 必须在 0~50 之间（0 表示全判）"));
         }
+        AddRangeError(issues, rag.GetSection("Judge:Head").Get<AiRagJudgeHeadOptions>()?.GetValidationError());
         var claimThreshold = rag.GetValue("ClaimThreshold", ragDefaults.ClaimThreshold);
         if (!double.IsFinite(claimThreshold) || claimThreshold is < 0 or > 1)
         {

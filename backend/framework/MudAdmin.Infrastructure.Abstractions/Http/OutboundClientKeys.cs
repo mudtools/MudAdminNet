@@ -47,4 +47,7 @@ public static class OutboundClientKeys
 
     /// <summary>OpenAI 兼容模型端点（聊天 / 嵌入）</summary>
     public const string AiModel = "mudadmin-ai-model";
+
+    /// <summary>外置判定头（Ai:Rag:Judge:Head=remote）</summary>
+    public const string AiDecisionHead = "mudadmin-ai-decision-head";
 }
