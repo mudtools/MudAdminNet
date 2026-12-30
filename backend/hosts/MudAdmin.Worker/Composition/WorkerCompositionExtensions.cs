@@ -67,6 +67,8 @@ public static class WorkerCompositionExtensions
         // 事件驱动校对增量派发：即时消费发布/恢复机器结果请求，Job 降为兜底
         services.AddMudAdminAiKnowledgeOcrProofreadDispatcher();
         services.AddMudAdminAiEmbedding(configuration);
+        // 知识模块恒注册检索管线，执行端构建期容器校验同样要求判定头可解析
+        services.AddMudAdminAiDecisionHead(configuration);
         services.AddMudAdminDocuments(configuration);
         // 外部解析器（MinerU/Docling）与多模态引用抽取：索引执行可能落在本宿主，
         // 缺任一件都会静默回落本地引擎/丢失媒体引用，必须与 Api、AiWorker 保持同一装配面。

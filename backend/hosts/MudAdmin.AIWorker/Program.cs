@@ -69,6 +69,8 @@ builder.Services.AddMudAdminAiKnowledgeIndexDispatcher();
 builder.Services.AddMudAdminAiKnowledgeOcrProofreadDispatcher();
 
 builder.Services.AddMudAdminAiEmbedding(builder.Configuration);
+// 知识模块恒注册检索管线，执行端构建期容器校验同样要求判定头可解析
+builder.Services.AddMudAdminAiDecisionHead(builder.Configuration);
 builder.Services.AddMudAdminDocuments(builder.Configuration);
 // 多模态引用抽取：依赖知识文件写入端口，未装配的执行端保留模块 Null 兜底
 builder.Services.AddMudAdminMediaRefs();

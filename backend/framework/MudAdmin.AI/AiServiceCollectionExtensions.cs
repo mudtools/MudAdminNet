@@ -137,23 +137,8 @@ public static class AiServiceCollectionExtensions
         services.AddScoped<IAiKnowledgeQueryExpander, KnowledgeQueryExpander>();
         // 答案 Claim Filter：默认关闭，库级门禁由知识模块注册 IAiKnowledgeClaimFilterScope
         services.AddScoped<IAiClaimFilter, AiClaimFilter>();
-        // 候选相关性判定头（IDecisionHead）：local/remote/off 由唯一装配点选路。
-        // local 复用 DecisionJudge 内部契约（intent/KeepTopN/side/批降级/熔断按模型键），语义不变；
-        // remote 经 OutboundPolicyGuard 出站、只发意图+限长摘要、密钥部署注入，失败整批降级保留；
-        // off 零调用、零用量、全量保留。
-        services.TryAddSingleton<MudAdmin.AI.Retrieval.AiJudgeCircuitBreakerRegistry>();
-        services.AddScoped<IDecisionJudge, DecisionJudge>();
-        services.AddOptions<AiRagJudgeHeadOptions>()
-            .Bind(configuration.GetSection("Ai:Rag:Judge:Head"))
-            .Validate(value => value.GetValidationError() is null,
-                "Ai:Rag:Judge:Head 配置无效，请检查 Mode/Endpoint/TimeoutMs/ApiKeySecretRef")
-            .ValidateOnStart();
-        services.AddScoped<LocalDecisionHead>();
-        services.AddScoped<NullDecisionHead>();
-        services.AddScoped<RemoteDecisionHead>();
-        services.AddScoped<IDecisionHead>(provider =>
-            DecisionHeadRouting.Resolve(provider,
-                provider.GetRequiredService<IOptionsMonitor<AiRagJudgeHeadOptions>>().CurrentValue.Mode));
+        // 候选相关性判定头：Web 与执行端共用同一装配（知识模块恒注册检索管线，执行端容器校验同样要求可解析）。
+        services.AddMudAdminAiDecisionHead(configuration);
         // 对话编排阶段：依赖单向（引擎 → 计划器 → 准备阶段），全部 Scoped
         services.AddScoped<AiTurnRequestGuard>();
         services.AddScoped<AiAgentTurnResolver>();
@@ -288,6 +273,36 @@ public static class AiServiceCollectionExtensions
         // 知识检索结果重排（远程 Rerank 模型）：未配置或失败时降级为原顺序
         services.AddScoped<OpenAiRerankClient>();
         services.AddScoped<IRerankClient>(provider => provider.GetRequiredService<OpenAiRerankClient>());
+        return services;
+    }
+
+    /// <summary>
+    /// 候选相关性判定头装配：local/remote/off 由唯一装配点按 <c>Ai:Rag:Judge:Head</c> 选路。
+    /// <para>
+    /// local 复用 DecisionJudge 内部契约（intent/KeepTopN/side/批降级/熔断按模型键）；
+    /// remote 经 OutboundPolicyGuard 出站、失败整批降级保留；off 零调用、零用量、全量保留。
+    /// </para>
+    /// <para>
+    /// Web 与执行端都必须调用：知识模块恒注册检索管线，执行端构建期容器校验同样要求
+    /// <see cref="IDecisionHead"/> 可解析，漏装会让宿主启动即失败。
+    /// </para>
+    /// </summary>
+    public static IServiceCollection AddMudAdminAiDecisionHead(this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.TryAddSingleton<MudAdmin.AI.Retrieval.AiJudgeCircuitBreakerRegistry>();
+        services.AddScoped<IDecisionJudge, DecisionJudge>();
+        services.AddOptions<AiRagJudgeHeadOptions>()
+            .Bind(configuration.GetSection("Ai:Rag:Judge:Head"))
+            .Validate(value => value.GetValidationError() is null,
+                "Ai:Rag:Judge:Head 配置无效，请检查 Mode/Endpoint/TimeoutMs/ApiKeySecretRef")
+            .ValidateOnStart();
+        services.AddScoped<LocalDecisionHead>();
+        services.AddScoped<NullDecisionHead>();
+        services.AddScoped<RemoteDecisionHead>();
+        services.AddScoped<IDecisionHead>(provider =>
+            DecisionHeadRouting.Resolve(provider,
+                provider.GetRequiredService<IOptionsMonitor<AiRagJudgeHeadOptions>>().CurrentValue.Mode));
         return services;
     }
 
