@@ -23,6 +23,10 @@ import {
 } from 'antdv-next';
 
 const REMEMBER_USERNAME_KEY = buildRememberUsernameStorageKey(BIZ_CLIENT_ID);
+
+const { t } = useMudI18n();
+
+// 组件实例级读取，避免模块级快照在其他标签页更新后不同步
 let rememberedUsername = '';
 try {
   rememberedUsername = localStorage.getItem(REMEMBER_USERNAME_KEY) || '';
@@ -30,8 +34,6 @@ try {
   // i18n-ignore：日志按项目约定使用中文
   console.warn('无法读取本机保存的账号。', error);
 }
-
-const { t } = useMudI18n();
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -141,6 +143,7 @@ async function handleSubmit() {
     return;
   }
 
+  rememberedUsername = formState.username;
   try {
     if (rememberMe.value) {
       localStorage.setItem(REMEMBER_USERNAME_KEY, formState.username);

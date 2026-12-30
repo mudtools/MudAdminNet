@@ -12,7 +12,6 @@ const router = useRouter();
 <template>
   <Fallback
     :description="$t('pages.home.misc.forbidden.description')"
-    home-path="/dashboard"
     status="403"
     :title="$t('pages.home.misc.forbidden.title')"
   >

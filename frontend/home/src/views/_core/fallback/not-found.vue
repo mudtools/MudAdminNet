@@ -12,7 +12,6 @@ const router = useRouter();
 <template>
   <Fallback
     :description="$t('pages.home.misc.notFound.description')"
-    home-path="/dashboard"
     status="404"
     :title="$t('pages.home.misc.notFound.title')"
   >
