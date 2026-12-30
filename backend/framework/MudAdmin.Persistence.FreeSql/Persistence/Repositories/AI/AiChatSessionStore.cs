@@ -166,6 +166,7 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
             OutputTokens = write.OutputTokens,
             DurationMs = write.DurationMs,
             CitationsJson = write.CitationsJson,
+            CitationAuditJson = write.CitationAuditJson,
             ReasoningContent = write.ReasoningContent
         };
         await fsql.Insert(new[] { userTurn, assistantTurn }).ExecuteAffrowsAsync(ct);

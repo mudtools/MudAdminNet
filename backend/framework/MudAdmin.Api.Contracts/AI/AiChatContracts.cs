@@ -319,6 +319,8 @@ public sealed record AiChatStreamChunk(
     [property: JsonPropertyName("phase")] string? Phase = null,
     [property: JsonPropertyName("phaseText")] string? PhaseText = null,
     [property: JsonPropertyName("citations")] IReadOnlyList<AiChatCitation>? Citations = null,
+    /// <summary>引用审计摘要（仅 citations 帧携带）：可信度角标与运营统计口径，只含计数与档位、不含正文</summary>
+    [property: JsonPropertyName("audit")] AiCitationAuditSummary? Audit = null,
     [property: JsonPropertyName("agentId")] long? AgentId = null,
     [property: JsonPropertyName("agentVersionId")] long? AgentVersionId = null,
     [property: JsonPropertyName("scopeKind")] string? ScopeKind = null,

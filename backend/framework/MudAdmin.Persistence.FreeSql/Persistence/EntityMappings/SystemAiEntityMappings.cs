@@ -214,6 +214,7 @@ public sealed class SystemAiEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.OutputTokens).Name("output_tokens").IsNullable(false).Position(10);
             a.Property(p => p.DurationMs).Name("duration_ms").IsNullable(false).Position(11);
             a.Property(p => p.CitationsJson).Name("citations_json").IsNullable(true).StringLength(-1).Position(12);
+            a.Property(p => p.CitationAuditJson).Name("citation_audit_json").IsNullable(true).StringLength(-1).Position(26);
             a.Property(p => p.ReasoningContent).Name("reasoning_content").IsNullable(true).StringLength(-1).Position(13);
             // 反馈列：仅助手行写入；组合索引支撑管理端按评级+时间筛选排序
             a.Property(p => p.FeedbackRating).Name("feedback_rating").IsNullable(true).StringLength(16).Position(20);

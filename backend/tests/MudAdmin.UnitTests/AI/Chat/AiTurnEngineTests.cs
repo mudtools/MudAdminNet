@@ -1029,6 +1029,8 @@ public sealed class AiTurnEngineTests
 
         public IReadOnlyList<AiChatCitation> Citations { get; set; } = [];
 
+        public AiCitationAuditSummary? Audit { get; set; }
+
         /// <summary>最后一次定稿收到的检索账本（验证流式路径是否透传）。</summary>
         public AiRetrievalLedger? LastRetrieval { get; private set; }
 
@@ -1045,6 +1047,14 @@ public sealed class AiTurnEngineTests
         {
             LastRetrieval = retrieval;
             return Task.FromResult((string.IsNullOrEmpty(Answer) ? answer : Answer, Citations));
+        }
+
+        public async Task<(string Answer, IReadOnlyList<AiChatCitation> Citations, AiCitationAuditSummary? Audit)>
+            FinalizeAnswerWithAuditAsync(AiTurnPreparation preparation, string answer, CancellationToken ct,
+                AiRetrievalLedger? retrieval = null)
+        {
+            var (boundAnswer, citations) = await FinalizeAnswerAsync(preparation, answer, ct, retrieval);
+            return (boundAnswer, citations, Audit);
         }
 
         public Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct)
@@ -1074,6 +1084,8 @@ public sealed class AiTurnEngineTests
         public List<string> AnswerFinals { get; } = [];
 
         public List<IReadOnlyList<AiChatCitation>> CitationFrames { get; } = [];
+
+        public List<AiCitationAuditSummary?> AuditFrames { get; } = [];
 
         /// <summary>按到达顺序记录全部输出事件（帧序列 golden 基线用）</summary>
         public List<string> Events { get; } = [];
@@ -1136,9 +1148,10 @@ public sealed class AiTurnEngineTests
         }
 
         public ValueTask OnCitationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<AiChatCitation> citations,
-            CancellationToken ct)
+            AiCitationAuditSummary? audit, CancellationToken ct)
         {
             CitationFrames.Add(citations);
+            AuditFrames.Add(audit);
             Events.Add($"citations:{citations.Count}");
             return ValueTask.CompletedTask;
         }

@@ -18,7 +18,8 @@ internal sealed partial class AiResponseFinalizer(
     ICurrentUser currentUser,
     ILogger<AiResponseFinalizer> logger,
     IEnumerable<IAiSentenceCitationAnnotator> sentenceAnnotators,
-    IEnumerable<IAiClaimFilter> claimFilters) : IAiResponseFinalizer
+    IEnumerable<IAiClaimFilter> claimFilters,
+    IEnumerable<IAiCitationAudit> citationAudits) : IAiResponseFinalizer
 {
     private static readonly Regex BareCitationRegex = ValidationPatterns.BareCitationMarker();
 
@@ -111,6 +112,45 @@ internal sealed partial class AiResponseFinalizer(
         {
             Log.LogCitationBindFailed(logger, ex, preparation.SessionId);
             return (ApplyClaimWarnings(annotated, claimWarnings), citations);
+        }
+    }
+
+    /// <summary>
+    /// 定稿 + 只读引用审计：在掩码/绑定/归因之后核验每个 <c>[k]</c> 的支撑句能否在源 Chunk 定位；
+    /// warn（默认）原样返回，strict 仅剔除未核实标记与对应引用并保留审计计数。审计失败不阻断下发，按未审计处理。
+    /// </summary>
+    public async Task<(string Answer, IReadOnlyList<AiChatCitation> Citations, AiCitationAuditSummary? Audit)>
+        FinalizeAnswerWithAuditAsync(AiTurnPreparation preparation, string answer, CancellationToken ct,
+            AiRetrievalLedger? retrieval = null)
+    {
+        var (boundAnswer, boundCitations) = await FinalizeAnswerAsync(preparation, answer, ct, retrieval);
+        var settings = options.CurrentValue.Rag.CitationAudit;
+        var auditor = citationAudits.FirstOrDefault();
+        if (!settings.Enabled || auditor is null || boundCitations.Count == 0)
+        {
+            return (boundAnswer, boundCitations, null);
+        }
+
+        try
+        {
+            var audit = await auditor.AuditAsync(boundAnswer, boundCitations, settings.Mode, ct);
+            var mode = AiCitationAuditModes.Normalize(settings.Mode);
+            if (mode != AiCitationAuditModes.Strict || audit.Items.Count == 0)
+            {
+                return (boundAnswer, boundCitations, audit.Summary);
+            }
+
+            var (downgraded, kept) = AiCitationAuditDowngrade.Apply(boundAnswer, boundCitations, audit, mode);
+            return (downgraded, kept, audit.Summary);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.LogCitationAuditFailed(logger, ex);
+            return (boundAnswer, boundCitations, null);
         }
     }
 
@@ -237,5 +277,9 @@ internal sealed partial class AiResponseFinalizer(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "Claim Filter 失败，按原文进入句级归因")]
         public static partial void LogClaimFilterFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "引用审计失败，按未审计正文与绑定下发（不计审计摘要）")]
+        public static partial void LogCitationAuditFailed(ILogger logger, Exception exception);
     }
 }

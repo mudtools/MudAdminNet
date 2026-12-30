@@ -17,6 +17,8 @@ internal sealed class AiChatMetricsRecorder : IDisposable
 
     public List<(string ModelKey, bool Degraded, double ElapsedMs)> FirstTokens { get; } = [];
 
+    public List<(string Result, string Mode, long Value)> CitationAudits { get; } = [];
+
     public AiChatMetricsRecorder()
     {
         // 触发静态初始化，保证 Start 之前仪器已发布
@@ -42,6 +44,18 @@ internal sealed class AiChatMetricsRecorder : IDisposable
                 {
                     FirstTokens.Add((Tag(pairs, "model") ?? "unknown",
                         IsTrue(Tag(pairs, "degraded")), value));
+                }
+            }
+        });
+        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
+        {
+            var pairs = tags.ToArray();
+            lock (_gate)
+            {
+                if (instrument.Name is "ai.citation.audit" or "ai.citation.audit.coverage")
+                {
+                    CitationAudits.Add((Tag(pairs, "result") ?? string.Empty,
+                        Tag(pairs, "mode") ?? string.Empty, value));
                 }
             }
         });

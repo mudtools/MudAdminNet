@@ -57,6 +57,9 @@ public class SysAiChatTurn : AuditableEntity
     /// <summary>知识引用元数据 JSON（仅助手行；历史重放前重新鉴权）</summary>
     public string? CitationsJson { get; set; }
 
+    /// <summary>引用审计摘要 JSON（仅助手行；只含计数与档位，绝不含正文/片段）</summary>
+    public string? CitationAuditJson { get; set; }
+
     /// <summary>思考内容（仅助手行；Ai:Reasoning:Persist 默认开启并可按上限截断，关闭后不落库）</summary>
     public string? ReasoningContent { get; set; }
 

@@ -103,6 +103,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeScopeResolver, AiKnowledgeScopeResolver>();
         services.AddScoped<IAiCitationAccessChecker, AiCitationAccessChecker>();
         services.AddScoped<IAiCitationBinder, AiCitationBinder>();
+        services.AddScoped<IAiCitationAudit, AiCitationAudit>();
         services.AddScoped<IAiSentenceCitationAnnotator, AiSentenceCitationAnnotator>();
         services.AddScoped<IAiKnowledgeClaimFilterScope, AiKnowledgeClaimFilterScope>();
         services.AddScoped<AiKnowledgeQueryScope>();

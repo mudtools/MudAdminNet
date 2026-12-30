@@ -95,6 +95,35 @@ public static class AiChatMetrics
     /// <summary>运行结束统一移除。</summary>
     public static void OnRunCompleted() => ChatRunCompletedCounter.Add(1);
 
+    private static readonly Counter<long> CitationAuditCounter =
+        Meter.CreateCounter<long>("ai.citation.audit", "{check}", "引用审计逐条核验结果（按档位）");
+
+    private static readonly Counter<long> CitationAuditCoverageCounter =
+        Meter.CreateCounter<long>("ai.citation.audit.coverage", "{check}",
+            "引用审计覆盖量（已核实/总数，比率由聚合得出；不含正文）");
+
+    /// <summary>
+    /// 记录一次引用审计结果：逐条按 result=verified/unverified 计数并按 mode 分档；
+    /// 同时累计 total/verified 供运营侧聚合覆盖率。标签不含正文与片段定位。
+    /// </summary>
+    public static void OnCitationAudit(AiCitationAuditResult result, string mode)
+    {
+        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "warn" : mode;
+        foreach (var item in result.Items)
+        {
+            CitationAuditCounter.Add(1,
+                new KeyValuePair<string, object?>("result", item.Verified ? "verified" : "unverified"),
+                new KeyValuePair<string, object?>("mode", normalizedMode));
+        }
+
+        CitationAuditCoverageCounter.Add(result.Summary.Total,
+            new KeyValuePair<string, object?>("result", "total"),
+            new KeyValuePair<string, object?>("mode", normalizedMode));
+        CitationAuditCoverageCounter.Add(result.Summary.Verified,
+            new KeyValuePair<string, object?>("result", "verified"),
+            new KeyValuePair<string, object?>("mode", normalizedMode));
+    }
+
     private static string SafeModel(string? modelKey)
         => string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey;
 }

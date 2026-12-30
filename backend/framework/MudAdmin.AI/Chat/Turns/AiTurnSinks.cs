@@ -11,13 +11,15 @@ internal static class AiTurnChunkMapper
         string? phase = null, string? phaseText = null, string? reasoningDelta = null,
         IReadOnlyList<string>? recommendations = null, AiPendingAction? pendingAction = null,
         AiSubAgentCallInfo? subAgent = null, IReadOnlyList<AiChatCitation>? citations = null,
-        int? assistantSeq = null, DateTime? completedAt = null, int? inputTokens = null,
+        AiCitationAuditSummary? audit = null, int? assistantSeq = null, DateTime? completedAt = null, int? inputTokens = null,
         int? outputTokens = null, int? durationMs = null)
         => new(plan.Preparation.SessionId, delta, done, plan.Model.ModelKey,
             plan.DegradedFrom, phase, phaseText,
             // 引用只随终态帧下发：绑定裁决发生在流结束之后，
             // 中间帧携带的只是「注入的检索片段」，并非最终被引用的集合。
             citations ?? (done && plan.Preparation.Citations.Count > 0 ? plan.Preparation.Citations : null),
+            // 审计摘要与引用同帧下发：只含计数与档位、不含正文，前端据此渲染可信度角标
+            audit,
             plan.Preparation.Agent.AgentId, plan.Preparation.Agent.AgentVersionId,
             plan.Scope.Kind, plan.Scope.ScopeId, reasoningDelta, recommendations, pendingAction,
             plan.EffectiveParameters, subAgent,
@@ -72,7 +74,7 @@ internal sealed class AiReplyCollector : IAiTurnEventSink
     }
 
     public ValueTask OnCitationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<AiChatCitation> citations,
-        CancellationToken ct) => ValueTask.CompletedTask;
+        AiCitationAuditSummary? audit, CancellationToken ct) => ValueTask.CompletedTask;
 
     public ValueTask OnRecommendationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<string> items,
         CancellationToken ct)
@@ -126,9 +128,9 @@ internal sealed class AiChunkWriter(ChannelWriter<AiChatStreamChunk> writer, Sem
     /// 仅在确有最终引用时下发，避免无召回轮次产生空帧噪声。
     /// </summary>
     public async ValueTask OnCitationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<AiChatCitation> citations,
-        CancellationToken ct)
+        AiCitationAuditSummary? audit, CancellationToken ct)
         => await WriteAsync(AiTurnChunkMapper.Build(plan, string.Empty, false,
-            "citations", citations: citations), ct);
+            "citations", citations: citations, audit: audit), ct);
 
     public async ValueTask OnRecommendationsAsync(AiTurnAttemptPlan plan, IReadOnlyList<string> items,
         CancellationToken ct)

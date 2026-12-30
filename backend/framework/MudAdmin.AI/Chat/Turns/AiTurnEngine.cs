@@ -210,10 +210,10 @@ internal sealed partial class AiTurnEngine(
                     .ConfigureAwait(false);
 
                 string answer;
-                (plan, answer) = await sequencer.BindCitationsAsync(plan, result.Answer, ct);
+                (plan, answer, var citationAudit) = await sequencer.BindCitationsAsync(plan, result.Answer, ct);
                 string? persistedReasoning;
                 (persistedReasoning, appended) = await sequencer.MaskAndAppendAsync(plan, answer, result.Reasoning,
-                    tokens, startedAt, ct);
+                    tokens, startedAt, ct, citationAudit);
 
                 var recommendations = await sequencer.RecommendAsync(plan, answer, sink, ct);
                 if (!preparation.Preview)
@@ -308,11 +308,13 @@ internal sealed partial class AiTurnEngine(
 
                 string boundProbe;
                 IReadOnlyList<AiChatCitation> probeCitations;
-                // 探测终帧沿用编排器的引用绑定口径，但不回写计划（与原实现一致，回复引用仍取准备阶段全集）
-                var (citationPlan, boundAnswer) =
+                AiCitationAuditSummary? probeAudit;
+                // 探测终帧沿用编排器的引用绑定与审计口径，但不回写准备阶段全集（回复引用仍取准备阶段全集）
+                var (citationPlan, boundAnswer, audit) =
                     await sequencer.BindCitationsAsync(state.Plan, state.Answer.ToString(), ct);
                 boundProbe = boundAnswer;
                 probeCitations = citationPlan.Preparation.Citations;
+                probeAudit = audit;
                 if (!string.Equals(boundProbe, state.Answer.ToString(), StringComparison.Ordinal))
                 {
                     state.Answer.Clear();
@@ -324,13 +326,13 @@ internal sealed partial class AiTurnEngine(
                 { Preparation = state.Plan.Preparation with { Citations = probeCitations } };
                 if (probeCitations.Count > 0)
                 {
-                    await sink.OnCitationsAsync(state.Plan, probeCitations, ct);
+                    await sink.OnCitationsAsync(state.Plan, probeCitations, probeAudit, ct);
                 }
 
                 if (!preparation.Preview)
                 {
                     state.Appended = await sequencer.AppendIfNeededAsync(state.Plan, state.Answer.ToString(),
-                        state.Tokens, state.Plan.DegradedFrom, startedAt);
+                        state.Tokens, state.Plan.DegradedFrom, startedAt, citationAudit: probeAudit);
                 }
 
                 state.TurnAppended = true;

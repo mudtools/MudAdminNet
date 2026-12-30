@@ -64,6 +64,14 @@ internal interface IAiResponseFinalizer
     Task<(string Answer, IReadOnlyList<AiChatCitation> Citations)> FinalizeAnswerAsync(AiTurnPreparation preparation,
         string answer, CancellationToken ct, AiRetrievalLedger? retrieval = null);
 
+    /// <summary>
+    /// 定稿 + 只读引用审计 + strict 降级：审计在绑定后执行，绝不重写编号或篡改绑定集合；
+    /// 未启用/无审计器/无引用时审计摘要为 null（warn 档原样返回，strict 剔除未核实标记与引用）。
+    /// </summary>
+    Task<(string Answer, IReadOnlyList<AiChatCitation> Citations, AiCitationAuditSummary? Audit)>
+        FinalizeAnswerWithAuditAsync(AiTurnPreparation preparation, string answer, CancellationToken ct,
+            AiRetrievalLedger? retrieval = null);
+
     Task<string?> MaskReasoningAsync(string? reasoning, CancellationToken ct);
 
     Task<IReadOnlyList<string>> RecommendAsync(AiTurnPreparation preparation, AiModelDescriptor model,

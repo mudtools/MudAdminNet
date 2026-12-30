@@ -280,6 +280,74 @@ public sealed class AiResponseFinalizerTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task 引用审计在绑定后执行且strict档剔除未核实标记与引用()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiCitationBindResult("结论[1]，旁证[2]", Citations()));
+        var auditor = Substitute.For<IAiCitationAudit>();
+        auditor.AuditAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<AiChatCitation>>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiCitationAuditResult(
+                new[] { new AiCitationAuditItem(1, true), new AiCitationAuditItem(2, false) },
+                new AiCitationAuditSummary(2, 1, 1, AiCitationAuditModes.Strict)));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], citationAudits: [auditor],
+            citationAuditOptions: new AiRagCitationAuditOptions { Mode = AiCitationAuditModes.Strict });
+
+        var (answer, citations, audit) = await finalizer.FinalizeAnswerWithAuditAsync(
+            Preparation(citations: true), "原始", default);
+
+        Assert.Equal("结论[1]，旁证", answer);
+        Assert.Single(citations);
+        Assert.NotNull(audit);
+        Assert.Equal(1, audit!.Verified);
+        await auditor.Received(1).AuditAsync("结论[1]，旁证[2]", Arg.Any<IReadOnlyList<AiChatCitation>>(),
+            AiCitationAuditModes.Strict, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task warn档保留全部引用并只带审计摘要()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiCitationBindResult("结论[1]，旁证[2]", TwoCitations()));
+        var auditor = Substitute.For<IAiCitationAudit>();
+        auditor.AuditAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<AiChatCitation>>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AiCitationAuditResult(
+                new[] { new AiCitationAuditItem(1, true), new AiCitationAuditItem(2, false) },
+                new AiCitationAuditSummary(2, 1, 1, AiCitationAuditModes.Warn)));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], citationAudits: [auditor]);
+
+        var (answer, citations, audit) = await finalizer.FinalizeAnswerWithAuditAsync(
+            Preparation(citations: true), "原始", default);
+
+        Assert.Equal("结论[1]，旁证[2]", answer);
+        Assert.Equal(2, citations.Count);
+        Assert.Equal(AiCitationAuditModes.Warn, audit!.Mode);
+    }
+
+    [Fact]
+    public async Task 审计失败不阻断下发且按未审计处理()
+    {
+        var binder = Substitute.For<IAiCitationBinder>();
+        binder.BindAsync(Arg.Any<AiCitationBindRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new AiCitationBindResult("结论[1]", Citations()));
+        var auditor = Substitute.For<IAiCitationAudit>();
+        auditor.AuditAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<AiChatCitation>>(), Arg.Any<string>(),
+                Arg.Any<CancellationToken>())
+            .Returns<AiCitationAuditResult>(_ => throw new InvalidOperationException("audit down"));
+        var finalizer = Create(PassthroughMasker.Instance, [binder], citationAudits: [auditor]);
+
+        var (answer, citations, audit) = await finalizer.FinalizeAnswerWithAuditAsync(
+            Preparation(citations: true), "原始", default);
+
+        Assert.Equal("结论[1]", answer);
+        Assert.Single(citations);
+        Assert.Null(audit);
+    }
+
     private static AiTurnPreparation Preparation(AiPublishedAgent? agentOverride = null,
         bool citations = false, string? noHitReply = null, IReadOnlyList<AiChatCitation>? citationsOverride = null,
         string? retrievalMode = null)
@@ -305,17 +373,23 @@ public sealed class AiResponseFinalizerTests
     private static IReadOnlyList<AiChatCitation> Citations()
         => [new AiChatCitation(1, "库", 2, "文件", 3, 1, "片段", 0.9)];
 
+    private static IReadOnlyList<AiChatCitation> TwoCitations()
+        => [Citations()[0], new AiChatCitation(2, "库", 2, "文件", 4, 2, "片段二", 0.8)];
+
     private static AiResponseFinalizer Create(IAiContentMasker? masker = null,
         IEnumerable<IAiCitationBinder>? binders = null, IEnumerable<IAiQuestionRecommender>? recommenders = null,
         bool enabled = true, bool persist = true, int maxPersistChars = 8_000,
         IEnumerable<IAiSentenceCitationAnnotator>? sentenceAnnotators = null,
-        IEnumerable<IAiClaimFilter>? claimFilters = null)
+        IEnumerable<IAiClaimFilter>? claimFilters = null,
+        IEnumerable<IAiCitationAudit>? citationAudits = null,
+        AiRagCitationAuditOptions? citationAuditOptions = null)
     {
         var options = Substitute.For<IOptionsMonitor<AiOptions>>();
         options.CurrentValue.Returns(new AiOptions
         {
             Recommendation = new AiRecommendationOptions { Enabled = enabled },
-            Reasoning = new AiReasoningOptions { Persist = persist, MaxPersistChars = maxPersistChars }
+            Reasoning = new AiReasoningOptions { Persist = persist, MaxPersistChars = maxPersistChars },
+            Rag = new AiRagOptions { CitationAudit = citationAuditOptions ?? new AiRagCitationAuditOptions() }
         });
         var user = Substitute.For<ICurrentUser>();
         user.UserId.Returns(7L);
@@ -327,7 +401,8 @@ public sealed class AiResponseFinalizerTests
             user,
             NullLogger<AiResponseFinalizer>.Instance,
             sentenceAnnotators ?? [],
-            claimFilters ?? []);
+            claimFilters ?? [],
+            citationAudits ?? []);
     }
 
     private sealed class PassthroughMasker : IAiContentMasker

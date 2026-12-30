@@ -259,6 +259,8 @@ internal sealed class AiKnowledgeRetrievalConfigRules : IConfigConsistencyRule
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                 "Ai:Rag:ClaimFilterMode 仅支持 Warning、Strict（未知取值会被静默降级为 Warning）"));
         }
+        var citationAudit = rag.GetSection("CitationAudit");
+        AddRangeError(issues, citationAudit.Get<AiRagCitationAuditOptions>()?.GetValidationError());
         var navigate = rag.GetSection("Navigate");
         if (navigate.GetValue("MaxDepth", ragDefaults.Navigate.MaxDepth) is < 1 or > 3)
         {

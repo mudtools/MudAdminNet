@@ -61,6 +61,7 @@ public sealed record AiChatTurnWrite(
     long? AgentId = null,
     long? AgentVersionId = null,
     string? CitationsJson = null,
+    string? CitationAuditJson = null,
     string ScopeKind = AiChatScopeKinds.Agent,
     long ScopeId = 0,
     string? ReasoningContent = null,

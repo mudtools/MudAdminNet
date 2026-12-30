@@ -915,6 +915,50 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
 
     /// <summary>检索候选判官护栏（Ai:Rag:Judge）</summary>
     public AiRagJudgeOptions Judge { get; set; } = new();
+
+    /// <summary>引用审计护栏（Ai:Rag:CitationAudit）：对模型引用的支撑句回原文定位核验；默认开启、warn 档</summary>
+    public AiRagCitationAuditOptions CitationAudit { get; set; } = new();
+}
+
+/// <summary>
+/// 引用审计护栏（Ai:Rag:CitationAudit；须登记 config.manifest.json）：
+/// 对答案中每个 [k] 取绑定源片段正文，定位引用附近支撑句并核验是否在原文出现；
+/// warn 只标记不篡改，strict 在模型下发前把未核实引用降级为纯文本（保留计数、绝不伪造已核实）。
+/// </summary>
+public sealed class AiRagCitationAuditOptions
+{
+    /// <summary>总开关；关闭后不做引用审计（warn/strict 均不生效）</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>处理档位：warn（默认，保留全部引用并内部标记）/ strict（未核实引用降级纯文本）</summary>
+    public string Mode { get; set; } = CitationAuditModeWarn;
+
+    public const string CitationAuditModeWarn = "warn";
+    public const string CitationAuditModeStrict = "strict";
+
+    /// <summary>
+    /// 支撑句定位阈值（0~1）：支撑句经归一化后按「原文包含」或「词项覆盖率」双判据核验，
+    /// 覆盖率低于该值即判未核实；默认 0.6（R-3：先 warn 观测误报率再考虑 strict）。
+    /// </summary>
+    public double MinSnippetOverlap { get; set; } = 0.6;
+
+    /// <summary>把配置值归一化为两种档位之一；未知值按 warn 处理</summary>
+    public static string NormalizeMode(string? mode)
+        => string.Equals(mode, CitationAuditModeStrict, StringComparison.OrdinalIgnoreCase)
+            ? CitationAuditModeStrict
+            : CitationAuditModeWarn;
+
+    public string? GetValidationError()
+    {
+        if (!string.Equals(Mode, CitationAuditModeWarn, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(Mode, CitationAuditModeStrict, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ai:Rag:CitationAudit:Mode 仅支持 warn 或 strict";
+        }
+        return !double.IsFinite(MinSnippetOverlap) || MinSnippetOverlap is < 0 or > 1
+            ? "Ai:Rag:CitationAudit:MinSnippetOverlap 必须在 0~1 之间"
+            : null;
+    }
 }
 
 /// <summary>知识编译底座护栏（Ai:Rag:Compile）。</summary>
