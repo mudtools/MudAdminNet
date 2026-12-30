@@ -471,7 +471,8 @@ public class AiOrchestrationRunnerTests
             LeaseSeconds = 30,
         };
         var inner = new AiWorkflowRunner(Options.Create(options), AiNodeHandlerSet.CreateDefault(),
-            clock, NullLogger<AiNodeExecutionContext>.Instance);
+            clock, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<IAiWorkflowRunStore>());
         var autoRegression = new AiEvalAutoRegressionService(
             Substitute.For<IAiEvalSetStore>(), Substitute.For<IAiEvalCaseStore>(), events, checkpoints,
             Options.Create(new AiEvalAutoRegressionOptions()), clock,

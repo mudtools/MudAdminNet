@@ -30,6 +30,12 @@ public interface IAiWorkflowRunStore
     Task<bool> TryResumeAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default);
 
     /// <summary>
+    /// 叫停 CAS：仅 <c>Running/WaitingForUser → Cancelled</c> 成功，释放租约并登记终态时刻与错误码；
+    /// Pending 或已终态返回 false（不迁移、不改写）。
+    /// </summary>
+    Task<bool> TryCancelAsync(long runId, DateTime nowUtc, CancellationToken ct = default);
+
+    /// <summary>
     /// 续租 CAS：仅当前租约值匹配且仍在 <c>Running</c> 时顺延，供检查点边界持续执行的长图使用。
     /// </summary>
     Task RenewLeaseAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default);

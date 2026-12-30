@@ -10,6 +10,7 @@ using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
+using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Persistence.FreeSql.Persistence;
 
 using Xunit.Abstractions;
@@ -145,6 +146,73 @@ public sealed class AiWorkflowRunStoreSqliteTests : IAsyncLifetime
             2, 20, null, now.AddSeconds(6)));
         Assert.False(await _runs.TryResumeAsync(run.Id, now.AddSeconds(7), TimeSpan.FromSeconds(30)));
         Assert.False(await _runs.TryStartAsync(run.Id, now.AddSeconds(8), TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public async Task 叫停CAS活动运行应成功并释放租约()
+    {
+        var run = await CreateRunAsync("session-a", "chat-cancel-1");
+        var now = new DateTime(2026, 1, 6, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(await _runs.TryStartAsync(run.Id, now, TimeSpan.FromSeconds(30)));
+
+        var cancelledAt = now.AddMinutes(1);
+        Assert.True(await _runs.TryCancelAsync(run.Id, cancelledAt));
+
+        var stored = await _runs.GetAsync(run.Id);
+        Assert.Equal(AiWorkflowRunStatuses.Cancelled, stored!.Status);
+        Assert.Equal(AiOrchestrationRunCodes.ExecutionCancelled, stored.ErrorCode);
+        Assert.Equal(cancelledAt, stored.FinishedAt);
+        Assert.Null(stored.LeaseExpireAt);
+
+        // 终态不可逆：二次叫停不再迁移
+        Assert.False(await _runs.TryCancelAsync(run.Id, cancelledAt.AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task 叫停WaitingForUser应成功且补写挂起节点定位()
+    {
+        var run = await CreateRunAsync("session-a", "chat-cancel-2");
+        var now = new DateTime(2026, 1, 7, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(await _runs.TryStartAsync(run.Id, now, TimeSpan.FromSeconds(30)));
+        Assert.True(await _runs.SuspendAsync(run.Id, "node-9", 9L, 1, 10, null, now));
+
+        Assert.True(await _runs.TryCancelAsync(run.Id, now.AddMinutes(1)));
+
+        var stored = await _runs.GetAsync(run.Id);
+        Assert.Equal(AiWorkflowRunStatuses.Cancelled, stored!.Status);
+        Assert.Equal(AiOrchestrationRunCodes.ExecutionCancelled, stored.ErrorCode);
+        Assert.Null(stored.LeaseExpireAt);
+    }
+
+    [Fact]
+    public async Task 叫停非活动状态应返回false且不迁移()
+    {
+        var pending = await CreateRunAsync("session-a", "chat-cancel-3");
+        var now = new DateTime(2026, 1, 8, 0, 0, 0, DateTimeKind.Utc);
+        Assert.False(await _runs.TryCancelAsync(pending.Id, now));
+        Assert.Equal(AiWorkflowRunStatuses.Pending, (await _runs.GetAsync(pending.Id))!.Status);
+
+        var finished = await CreateRunAsync("session-a", "chat-cancel-4");
+        Assert.True(await _runs.TryStartAsync(finished.Id, now, TimeSpan.FromSeconds(30)));
+        Assert.True(await _runs.CompleteAsync(finished.Id, AiWorkflowRunStatuses.Succeeded, null, null,
+            1, 1, null, now.AddSeconds(1)));
+        Assert.False(await _runs.TryCancelAsync(finished.Id, now.AddMinutes(1)));
+        Assert.Equal(AiWorkflowRunStatuses.Succeeded, (await _runs.GetAsync(finished.Id))!.Status);
+    }
+
+    [Fact]
+    public async Task 并发叫停只允许一方成功()
+    {
+        var run = await CreateRunAsync("session-a", "chat-cancel-5");
+        var now = new DateTime(2026, 1, 9, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(await _runs.TryStartAsync(run.Id, now, TimeSpan.FromSeconds(30)));
+
+        var first = _runs.TryCancelAsync(run.Id, now.AddSeconds(1));
+        var second = _runs.TryCancelAsync(run.Id, now.AddSeconds(2));
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(results, static result => result);
+        Assert.Equal(AiWorkflowRunStatuses.Cancelled, (await _runs.GetAsync(run.Id))!.Status);
     }
 
     [Fact]

@@ -201,7 +201,8 @@ public class AiReplayPayloadAndRecordedTests
         var ports = AiReplayPorts.WrapRecorded(CreateBasePorts(realModel, null, PassThroughMask()), records);
 
         var result = await new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions()),
-            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance).ExecuteAsync(
+            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>()).ExecuteAsync(
             LlmWorkflow(), RunRequest(), ports);
 
         Assert.Equal(AiWorkflowRunStatuses.Succeeded, result.Status);
@@ -217,7 +218,8 @@ public class AiReplayPayloadAndRecordedTests
             .Returns(new AiNodeModelResult("不应触达", null, 1, 1, "model-a", null, false));
         var basePorts = CreateBasePorts(realModel, null, PassThroughMask());
         var runner = new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions()),
-            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
+            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>());
 
         var missing = await runner.ExecuteAsync(LlmWorkflow(), RunRequest(),
             AiReplayPorts.WrapRecorded(basePorts, Array.Empty<AiReplayRecordedCall>()));
@@ -286,7 +288,8 @@ public class AiReplayPayloadAndRecordedTests
         ]);
 
         var result = await new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions()),
-            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance).ExecuteAsync(
+            AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<MudAdmin.Modules.AiOrchestration.Application.Ports.IAiWorkflowRunStore>()).ExecuteAsync(
             LlmWorkflow(), RunRequest(), ports);
 
         Assert.Equal(AiWorkflowRunStatuses.Failed, result.Status);

@@ -479,6 +479,9 @@ public sealed class AiAgentRuntimeTests
         public Task<bool> TryResumeAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
             => throw new NotSupportedException();
 
+        public Task<bool> TryCancelAsync(long runId, DateTime nowUtc, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task RenewLeaseAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
             => throw new NotSupportedException();
 

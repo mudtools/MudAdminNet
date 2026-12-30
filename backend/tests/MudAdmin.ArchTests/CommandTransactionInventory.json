@@ -1914,6 +1914,12 @@
       "Module": "MudAdmin.Modules.Workflow.Core",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiOrchestration.Application.Commands.CancelAiWorkflowRunCommand",
+      "Module": "MudAdmin.Modules.AiOrchestration.Core",
+      "Category": "Transactional",
+      "Reason": "编排运行 CAS 叫停与事件写入，走默认事务"
     }
   ]
 }

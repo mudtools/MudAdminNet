@@ -104,6 +104,12 @@ internal sealed class AiOrchestrationStreamObserver(
             AgentId: agentId, AgentVersionId: agentVersionId,
             Phase: AiExecutionEventTypes.Error, PhaseText: $"{code}: {message}"));
 
+    /// <summary>外部叫停：显式「已取消」相位，前端据此展示终态原因（终态帧仍由调用方收口）。</summary>
+    public ValueTask RunCancelledAsync(string errorCode, CancellationToken ct = default)
+        => Write(new AiChatStreamChunk(sessionId, string.Empty, false, modelKey,
+            AgentId: agentId, AgentVersionId: agentVersionId,
+            Phase: AiExecutionEventTypes.RunCancelled, PhaseText: "运行已取消"));
+
     /// <summary>
     /// 终态帧：先下发终答正文（<c>answer_final</c>）与引用，再下发 <c>done</c> 元信息帧。
     /// 正文为空（无终态输出/被剪枝）时只发 done 帧。

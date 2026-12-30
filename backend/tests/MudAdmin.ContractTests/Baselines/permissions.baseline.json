@@ -398,6 +398,9 @@
     "AiModelController.Test": [
       "ai:model:edit"
     ],
+    "AiOrchestrationController.Cancel": [
+      "ai:eval:manage"
+    ],
     "AiOrchestrationController.Compile": [
       "ai:agent:edit"
     ],

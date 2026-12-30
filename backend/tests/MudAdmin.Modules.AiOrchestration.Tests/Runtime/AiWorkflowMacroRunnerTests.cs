@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes;
@@ -442,7 +443,8 @@ public sealed class AiWorkflowMacroRunnerTests
         => new(
             Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = concurrency }),
             AiNodeHandlerSet.CreateDefault(),
-            TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance);
+            TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+            Substitute.For<IAiWorkflowRunStore>());
 
     private static AiWorkflowRunRequest CreateRequest(int budgetNodes = 100)
         => new(7, "run-key", "chat", 1, 2, "session-1", 42, "tester",

@@ -150,6 +150,11 @@ public sealed partial class AiWorkflowRunRecorder(
         => AppendAsync(AiExecutionEventTypes.Error, null, null, Payload(new { Code = code, Message = message }), ct);
 
     /// <inheritdoc />
+    public ValueTask RunCancelledAsync(string errorCode, CancellationToken ct = default)
+        => AppendAsync(AiExecutionEventTypes.RunCancelled, null, null,
+            Payload(new { Code = errorCode, Message = "运行已被叫停" }), ct);
+
+    /// <inheritdoc />
     public ValueTask NodeRetryAsync(AiNodeRetryNotice notice, CancellationToken ct = default)
         => AppendAsync(AiExecutionEventTypes.NodeRetry, notice.NodeId, null,
             Payload(new { notice.NodeId, notice.Attempt, notice.ErrorCode, notice.DelayMs }), ct);

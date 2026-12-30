@@ -4,6 +4,7 @@ using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Persistence;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
+using MudAdmin.Modules.AiOrchestration.Runtime;
 
 namespace MudAdmin.Modules.AiOrchestration.Persistence;
 
@@ -56,6 +57,23 @@ public sealed partial class AiWorkflowRunStore(
         CancellationToken ct = default)
         => await TransitionAsync(runId, AiWorkflowRunStatuses.WaitingForUser, AiWorkflowRunStatuses.Running,
             nowUtc, lease, ct).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<bool> TryCancelAsync(long runId, DateTime nowUtc, CancellationToken ct = default)
+    {
+        // 只允许 Running/WaitingForUser → Cancelled（状态机见 SysAiWorkflowRun.IsValidTransition）：
+        // Pending 尚未开跑、以及各终态均不迁移，避免并发叫停重复落库。
+        return await fsql.Update<SysAiWorkflowRun>()
+            .Set(run => run.Status, AiWorkflowRunStatuses.Cancelled)
+            .Set(run => run.ErrorCode, AiOrchestrationRunCodes.ExecutionCancelled)
+            .Set(run => run.FinishedAt, nowUtc)
+            .Set(run => run.LeaseExpireAt, null)
+            .Set(run => run.UpdateTime, nowUtc)
+            .Where(run => run.Id == runId
+                          && (run.Status == AiWorkflowRunStatuses.Running
+                              || run.Status == AiWorkflowRunStatuses.WaitingForUser))
+            .ExecuteAffrowsAsync(ct) > 0;
+    }
 
     /// <inheritdoc />
     public async Task RenewLeaseAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)

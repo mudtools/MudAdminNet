@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Components.Nodes.Gates;
 using MudAdmin.Modules.AiOrchestration.Dsl;
@@ -31,6 +32,7 @@ internal sealed class AiWorkflowRunSession
     private readonly DateTimeOffset _startedAt;
     private readonly AiWorkflowRunResume? _resume;
     private readonly string? _resumeTargetNodeId;
+    private readonly IAiWorkflowRunStore _runStore;
 
     private AiNodeSuspend? _pendingSuspend;
     private long _lastCheckpointId;
@@ -38,9 +40,12 @@ internal sealed class AiWorkflowRunSession
     private string? _budgetStopCode;
     private bool _cancelled;
 
+    /// <summary>来源为外部叫停（DB 已 Cancelled）：区别于客户端断连，需要写 run_cancelled 事件。</summary>
+    private bool _runCancelled;
+
     public AiWorkflowRunSession(AiCompiledWorkflow workflow, AiWorkflowRunRequest request, AiNodePorts ports,
         AiOrchestrationOptions options, TimeProvider clock, AiWorkflowRunResume? resume, AiCanvasState? seedCanvas,
-        IAiRunObserver? observer, CancellationToken ct)
+        IAiRunObserver? observer, IAiWorkflowRunStore runs, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(workflow);
         ArgumentNullException.ThrowIfNull(request);
@@ -51,6 +56,7 @@ internal sealed class AiWorkflowRunSession
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _ct = ct;
+        _runStore = runs ?? throw new ArgumentNullException(nameof(runs));
         _startedAt = clock.GetUtcNow();
         _resume = resume;
 
@@ -160,6 +166,13 @@ internal sealed class AiWorkflowRunSession
         {
             while (!_terminated && _pendingSuspend is null && !_cancelled && _ready.Count > 0)
             {
+                // 节点批次边界检测外部叫停：DB 已被 CancelAiWorkflowRunCommand CAS 为 Cancelled 时
+                // 立即停止推进（不执行本批节点），交由收尾按终态收敛。
+                if (await DetectExternalCancellationAsync().ConfigureAwait(false))
+                {
+                    break;
+                }
+
                 if (AiWorkflowRunSupport.BudgetExceeded(_canvas, _request, _clock, _startedAt))
                 {
                     _budgetStopCode = AiWorkflowRunSupport.BudgetStopCode(_canvas, _request, _clock, _startedAt);
@@ -206,7 +219,31 @@ internal sealed class AiWorkflowRunSession
             }
         }
 
+        // 外部叫停只在此处补写一次 run_cancelled（客户端断连不写，保持既有交租约回收语义）。
+        if (_runCancelled && _run.Observer is not null)
+        {
+            await _run.Observer.RunCancelledAsync(AiOrchestrationRunCodes.ExecutionCancelled, _ct)
+                .ConfigureAwait(false);
+        }
+
         return new AiWorkflowRunResult(status, _canvas, _pendingSuspend, errorCode, duration, _lastCheckpointId);
+    }
+
+    /// <summary>
+    /// 检测外部叫停：持久化状态已被 CAS 为 Cancelled 时置位取消来源并返回 true（停止推进）。
+    /// 与客户端断连（<c>OperationCanceledException</c>）区分：后者只置 <see cref="_cancelled"/>，不写事件。
+    /// </summary>
+    private async Task<bool> DetectExternalCancellationAsync()
+    {
+        var persisted = await _runStore.GetAsync(_run.RunId, _ct).ConfigureAwait(false);
+        if (persisted is not { Status: AiWorkflowRunStatuses.Cancelled })
+        {
+            return false;
+        }
+
+        _cancelled = true;
+        _runCancelled = true;
+        return true;
     }
 
     private List<BranchExecution> DequeueBatch()

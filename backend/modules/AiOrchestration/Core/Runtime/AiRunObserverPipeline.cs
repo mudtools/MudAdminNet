@@ -109,4 +109,13 @@ internal sealed class AiRunObserverPipeline(IEnumerable<IAiRunObserver> observer
             await observer.FaultedAsync(code, message, ct).ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc />
+    public async ValueTask RunCancelledAsync(string errorCode, CancellationToken ct = default)
+    {
+        foreach (var observer in _observers)
+        {
+            await observer.RunCancelledAsync(errorCode, ct).ConfigureAwait(false);
+        }
+    }
 }

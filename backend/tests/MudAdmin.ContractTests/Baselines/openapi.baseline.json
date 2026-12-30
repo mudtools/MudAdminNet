@@ -4687,6 +4687,15 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/runs/{runId}/cancel": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/orchestration/runs/{runId}/preempt": {
       "parameters": [
         "path:runId"
@@ -8871,6 +8880,12 @@
       "supportsStreaming": "boolean",
       "outputContract": "string"
     },
+    "AiOrchestrationCancelResult": {
+      "cancelled": "boolean",
+      "runId": "any",
+      "status": "string",
+      "errorCode": "string?"
+    },
     "AiOrchestrationCompileIssue": {
       "nodeId": "string",
       "field": "string",
@@ -11397,6 +11412,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiMyQuotaVo|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiOrchestrationCancelResult": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiOrchestrationCancelResult|null)",
       "errorCode": "string?"
     },
     "ROfAiOrchestrationCompileResult": {

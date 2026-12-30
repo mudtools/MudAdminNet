@@ -343,7 +343,8 @@ public class AiCheckpointForkServiceTests
                 autoRegression, NullLogger<AiWorkflowRunLifecycle>.Instance);
             return new AiCheckpointForkService(RunStore, CheckpointStore, EventStore, _compiler,
                 new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
-                    AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance),
+                    AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance,
+                    RunStore),
                 CurrentUser, Contexts, options,
                 Options.Create(new AiReplayOptions { PayloadMaxBytes = 65536 }),
                 NullLogger<AiCheckpointForkService>.Instance, lifecycle);
@@ -399,6 +400,22 @@ public class AiCheckpointForkServiceTests
 
         public Task<bool> TryResumeAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
             => Task.FromResult(false);
+
+        public Task<bool> TryCancelAsync(long runId, DateTime nowUtc, CancellationToken ct = default)
+        {
+            var row = _rows.GetValueOrDefault(runId);
+            if (row is null || row.Status is not (AiWorkflowRunStatuses.Running
+                    or AiWorkflowRunStatuses.WaitingForUser))
+            {
+                return Task.FromResult(false);
+            }
+
+            row.Status = AiWorkflowRunStatuses.Cancelled;
+            row.ErrorCode = AiOrchestrationRunCodes.ExecutionCancelled;
+            row.FinishedAt = nowUtc;
+            row.LeaseExpireAt = null;
+            return Task.FromResult(true);
+        }
 
         public Task RenewLeaseAsync(long runId, DateTime nowUtc, TimeSpan lease, CancellationToken ct = default)
             => Task.CompletedTask;
