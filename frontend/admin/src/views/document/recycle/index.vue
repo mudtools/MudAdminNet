@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentRecycleItem } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import {
@@ -31,12 +32,13 @@ import { downloadFileFromBlob } from '@/utils/download';
 import {
   documentDownloadName,
   errorMessage,
+  formatDocumentTime,
   formatFileSize,
+  isKnowledgeReferenceError,
 } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
 import { DeleteOutlined, UndoOutlined } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -54,9 +56,7 @@ import RecycleSearch from './recycle-search.vue';
 
 defineOptions({ name: 'DocumentRecycle' });
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const router = useRouter();
 
@@ -101,10 +101,8 @@ const gridOptions = withDefaultVxeGridOptions<DocumentRecycleItem>({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
           });
-        } catch (caught) {
-          message.error(
-            errorMessage(caught, t('pages.document.recycle.loadFailed')),
-          );
+        } catch {
+          // 失败提示由请求层统一给出；返回空结果避免未处理拒绝与表格残留旧数据
           return { rows: [], total: 0 };
         } finally {
           tableLoading.value = false;
@@ -172,7 +170,7 @@ async function loadCategories() {
   }
 }
 
-function handleSearchSubmit(data: Record<string, any>) {
+function handleSearchSubmit(data: DocumentSearchValues) {
   clearSelection();
   reload(data);
 }
@@ -233,8 +231,7 @@ async function handlePurge(record: DocumentRecycleItem) {
 /** 知识库引用阻断时提供深链，避免用户在文档模块反复尝试。 */
 function showPurgeError(caught: unknown, fallback: string) {
   const text = errorMessage(caught, fallback);
-  // i18n-ignore：后端错误文案为中文，用于判断是否知识库占用
-  if (!text.includes('知识库')) {
+  if (!isKnowledgeReferenceError(caught)) {
     message.error(text);
     return;
   }
@@ -325,10 +322,6 @@ async function loadPolicy() {
   } catch {
     // 策略获取失败不影响列表；仅隐藏保留天数提示。
   }
-}
-
-function formatTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
 }
 
 onMounted(() => {
@@ -433,7 +426,7 @@ onBeforeUnmount(() => {
               {{ row.deletedByName || '-' }}
             </template>
             <template #deletedTime="{ row }">
-              {{ formatTime(row.deletedTime) }}
+              {{ formatDocumentTime(row.deletedTime) }}
               <span
                 v-if="remainingDays(row.deletedTime) !== null"
                 class="text-muted-foreground ml-1"

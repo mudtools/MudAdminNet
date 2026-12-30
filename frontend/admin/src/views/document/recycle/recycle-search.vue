@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DocumentCategory } from '@/api/document/model';
 import type { SearchField, SearchFormInstance } from '@/components/table';
+import type { DocumentSearchValues } from '@/views/document/shared';
 
 import { useTemplateRef } from 'vue';
 
@@ -13,7 +14,7 @@ defineProps<{
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: DocumentSearchValues];
 }>();
 
 const fields: SearchField[] = [

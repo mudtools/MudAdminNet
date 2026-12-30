@@ -314,4 +314,53 @@ describe('文档统计报表页', () => {
     expect(api.documentReportByTypeExport).toHaveBeenCalledWith();
     expect(download.downloadFileFromBlob).toHaveBeenCalled();
   });
+
+  it('连续切换区间时只采纳最后一次响应', async () => {
+    const wrapper = mount(ReportPage);
+    await flushPromises();
+
+    let resolveSlow!: (value: Record<string, unknown>) => void;
+    const slow = new Promise<Record<string, unknown>>((resolve) => {
+      resolveSlow = resolve;
+    });
+    api.documentReportOverview.mockReturnValueOnce(slow).mockReturnValueOnce(
+      Promise.resolve({
+        accessCount: 1,
+        activeShareCount: 0,
+        documentCount: 99,
+        recycleCount: 0,
+        todayAccessCount: 0,
+        todayUploadCount: 0,
+        totalSize: '1',
+        uploadCount: 0,
+      }),
+    );
+
+    await wrapper
+      .findAll('.seg-option')
+      .find((node) => node.attributes('data-value') === '30')
+      ?.trigger('click');
+    await wrapper
+      .findAll('.seg-option')
+      .find((node) => node.attributes('data-value') === '7')
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('99');
+
+    // 较早的「近 30 天」响应返回后不得覆盖较新的「近 7 天」数据
+    resolveSlow({
+      accessCount: 1,
+      activeShareCount: 0,
+      documentCount: 1,
+      recycleCount: 0,
+      todayAccessCount: 0,
+      todayUploadCount: 0,
+      totalSize: '1',
+      uploadCount: 0,
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('99');
+  });
 });
