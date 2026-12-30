@@ -29,6 +29,8 @@ public sealed partial class BuiltInVectorStore(
 
     private bool _scaleWarningRaised;
 
+    private bool _dimensionMismatchWarningRaised;
+
     public string Provider => AiVectorStoreOptions.BuiltIn;
 
     public Task EnsureCollectionAsync(AiVectorCollectionSpec collection, CancellationToken ct = default)
@@ -141,6 +143,9 @@ public sealed partial class BuiltInVectorStore(
                     && chunk.IsVisible
                     && document.Status == AiKnowledgeDocumentStatus.Ready
                     && chunk.IndexGeneration == target.IndexGeneration
+                    && chunk.VectorDimension == target.Dimension
+                    && (chunk.VectorStatus == AiKnowledgeChunkVectorStatus.Embedded
+                        || chunk.VectorStatus == AiKnowledgeChunkVectorStatus.TruncatedEmbedded)
                     && chunk.Id > lastId);
             if (filter.DocumentIds is { Count: > 0 })
             {
@@ -178,7 +183,14 @@ public sealed partial class BuiltInVectorStore(
                 var vector = row.Vector;
                 if (vector.Length != expectedLength)
                 {
-                    throw new InvalidOperationException("知识分段向量维度与 Embedding 模型不一致");
+                    // SQL 已按状态与维度过滤，这里兜住历史脏行：跳过而不是让单次检索整体失败。
+                    if (!_dimensionMismatchWarningRaised)
+                    {
+                        _dimensionMismatchWarningRaised = true;
+                        Log.LogBuiltInVectorDimensionSkipped(logger, row.ChunkId, vector.Length, expectedLength);
+                    }
+
+                    continue;
                 }
                 var values = MemoryMarshal.Cast<byte, float>(vector);
                 var dot = 0d;
@@ -257,5 +269,10 @@ public sealed partial class BuiltInVectorStore(
                       "建议迁移到 PgVector 或 Qdrant 以获得近似索引")]
         public static partial void LogBuiltInVectorScaleWarning(ILogger logger, long scannedChunks,
             int warningChunks);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "内置向量库跳过了维度不一致的分段：chunkId={ChunkId}，实际字节 {ActualBytes}，期望字节 {ExpectedBytes}")]
+        public static partial void LogBuiltInVectorDimensionSkipped(ILogger logger, long chunkId, int actualBytes,
+            int expectedBytes);
     }
 }

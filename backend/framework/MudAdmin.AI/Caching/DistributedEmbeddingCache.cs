@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -11,8 +8,8 @@ using MudAdmin.SharedKernel.Options;
 namespace MudAdmin.AI.Caching;
 
 /// <summary>
-/// 分布式 Embedding 缓存：键 <c>ai:emb:{modelKey}:{SHA256(text)}</c>，TTL 由
-/// <c>Ai:Rag:EmbeddingCacheTtlSeconds</c> 控制；值为 <c>float[]</c> 向量，键不可逆推原文。
+/// 分布式 Embedding 缓存：直接使用调用方生成的带命名空间缓存键（<c>emb2:</c>/<c>emb2fn:</c> 前缀），
+/// TTL 由 <c>Ai:Rag:EmbeddingCacheTtlSeconds</c> 控制；值为向量 + 有效 token 数 + 裁剪标记，键不可逆推原文。
 /// <b>失败语义</b>：<see cref="ICacheStore"/> 异常一律吞掉并退化为不缓存，绝不击穿索引/检索主链路
 /// （Redis 不可用时检索仍成功）；序列化策略由 <see cref="ICacheStore"/> 实现负责。
 /// </summary>
@@ -21,40 +18,31 @@ public sealed partial class DistributedEmbeddingCache(
     IOptions<AiRagOptions> ragOptions,
     ILogger<DistributedEmbeddingCache> logger) : IEmbeddingCache
 {
-    private const string KeyPrefix = "ai:emb";
-
-    public async Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetManyAsync(string modelKey,
-        IReadOnlyList<string> texts, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, CachedEmbedding>> GetManyAsync(string modelKey,
+        IReadOnlyList<string> cacheKeys, CancellationToken ct = default)
     {
-        var result = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
-        if (!ragOptions.Value.EmbeddingCacheEnabled || texts.Count == 0 || string.IsNullOrWhiteSpace(modelKey))
+        var result = new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
+        if (!ragOptions.Value.EmbeddingCacheEnabled || cacheKeys.Count == 0 || string.IsNullOrWhiteSpace(modelKey))
         {
             return result;
         }
 
-        // 同一批内可能有重复文本：先去重，避免对同一键重复读取。
-        var keyByText = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var text in texts)
-        {
-            if (text.Length > 0)
-            {
-                keyByText.TryAdd(text, BuildKey(modelKey, text));
-            }
-        }
-
-        if (keyByText.Count == 0)
+        // 同一批内可能有重复键：先去重，避免对同一键重复读取。
+        var keys = new HashSet<string>(cacheKeys, StringComparer.Ordinal);
+        keys.RemoveWhere(static key => key.Length == 0);
+        if (keys.Count == 0)
         {
             return result;
         }
 
         try
         {
-            var cached = await cacheStore.GetManyAsync<float[]>(keyByText.Values.ToArray(), ct);
-            foreach (var (text, key) in keyByText)
+            var cached = await cacheStore.GetManyAsync<CachedEmbedding>(keys.ToArray(), ct);
+            foreach (var key in keys)
             {
-                if (cached.TryGetValue(key, out var vector) && vector is { Length: > 0 })
+                if (cached.TryGetValue(key, out var item) && item.Vector is { Length: > 0 })
                 {
-                    result[text] = vector;
+                    result[key] = item;
                 }
             }
         }
@@ -65,14 +53,14 @@ public sealed partial class DistributedEmbeddingCache(
         catch (Exception ex)
         {
             // 缓存不可用：退化为不缓存，绝不击穿检索/索引主链路。
-            Log.LogCacheReadFailed(logger, ex, keyByText.Count);
-            return new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
+            Log.LogCacheReadFailed(logger, ex, keys.Count);
+            return new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
         }
 
         return result;
     }
 
-    public async Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, ReadOnlyMemory<float>> vectors,
+    public async Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, CachedEmbedding> vectors,
         CancellationToken ct = default)
     {
         if (!ragOptions.Value.EmbeddingCacheEnabled || vectors.Count == 0 || string.IsNullOrWhiteSpace(modelKey))
@@ -81,12 +69,12 @@ public sealed partial class DistributedEmbeddingCache(
         }
 
         var ttl = TimeSpan.FromSeconds(Math.Max(1, ragOptions.Value.EmbeddingCacheTtlSeconds));
-        var payload = new Dictionary<string, float[]>(vectors.Count, StringComparer.Ordinal);
-        foreach (var (text, vector) in vectors)
+        var payload = new Dictionary<string, CachedEmbedding>(vectors.Count, StringComparer.Ordinal);
+        foreach (var (key, item) in vectors)
         {
-            if (text.Length > 0 && vector.Length > 0)
+            if (key.Length > 0 && item.Vector is { Length: > 0 })
             {
-                payload[BuildKey(modelKey, text)] = vector.ToArray();
+                payload[key] = item;
             }
         }
 
@@ -107,13 +95,6 @@ public sealed partial class DistributedEmbeddingCache(
         {
             Log.LogCacheWriteFailed(logger, ex, payload.Count);
         }
-    }
-
-    /// <summary>缓存键：<c>ai:emb:{modelKey}:{SHA256(text)}</c>（文本不落键，不可逆推）。</summary>
-    internal static string BuildKey(string modelKey, string text)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
-        return $"{KeyPrefix}:{modelKey}:{Convert.ToHexString(hash)}";
     }
 
     private static partial class Log

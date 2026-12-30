@@ -127,8 +127,7 @@ public sealed class AiKnowledgeFileNameWeightTests
         Assert.NotNull(completed);
         Assert.All(completed!.Chunks, chunk => Assert.Equal(new float[] { 1, 0 }, chunk.Vector.ToArray()));
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
-            Arg.Is<IReadOnlyList<string>>(texts =>
-                texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Contains("文件.txt")),
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
@@ -137,7 +136,8 @@ public sealed class AiKnowledgeFileNameWeightTests
     {
         UseVectors(content: new float[] { 1, 0 }, fileName: new float[] { 0, 1 });
         var cache = new MemoryEmbeddingCache();
-        cache.Seed(ModelKey, "__mud_filename__:文件.txt", new ReadOnlyMemory<float>(new float[] { 0, 1 }));
+        cache.Seed(ModelKey, EmbeddingCacheKeyFactory.FileNameKey(ModelKey, null, "文件.txt"),
+            new float[] { 0, 1 });
         CompleteAiKnowledgeDocumentCommand? completed = null;
         ValueTaskStub.ReturnsFor(
             () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
@@ -157,12 +157,48 @@ public sealed class AiKnowledgeFileNameWeightTests
 
         Assert.NotNull(completed);
         await _embeddingClient.DidNotReceive().EmbedAsync(ModelKey,
-            Arg.Is<IReadOnlyList<string>>(texts =>
-                texts.Any(text => text.StartsWith("__mud_filename__:", StringComparison.Ordinal))),
+            Arg.Is<IReadOnlyList<string>>(texts => texts.Contains("文件.txt")),
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
-    /// <summary>按输入文本区分返回内容向量 / 文件名向量（文件名键带专用前缀）。</summary>
+    [Fact]
+    public async Task digest命中复用上一代向量时不应重新嵌入或二次加权()
+    {
+        var content = new byte[150];
+        var rag = new AiRagOptions { FileNameEmbdWeight = 0.25 };
+        _document.IndexGeneration = 2;
+        _document.IndexDigest = IndexDigest.ComputeIndexDigest(content, _knowledge, _document.OcrMode, rag,
+            new IndexDigest.DocumentParseInputs(_document.RequestedParseProfile, _document.AttachIndexEnabled));
+        _documentStore.ListReusableChunksAsync(DocumentId, 1, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiKnowledgeReusableChunk>>(
+            [
+                new AiKnowledgeReusableChunk(1, "旧正文", 2, 0, 4, null, null, null, null, null, null,
+                    true, "", null, null, Vector: Bytes(1, 0), VectorStatus: AiKnowledgeChunkVectorStatus.Embedded,
+                    VectorDimension: 2)
+            ]));
+
+        CompleteAiKnowledgeDocumentCommand? completed = null;
+        ValueTaskStub.ReturnsFor(
+            () => _mediator.Send(Arg.Any<CompleteAiKnowledgeDocumentCommand>(), Arg.Any<CancellationToken>()),
+            call =>
+            {
+                completed = call.Arg<CompleteAiKnowledgeDocumentCommand>();
+                return ValueTask.FromResult(true);
+            });
+
+        Assert.True(await CreateIndexer(rag).IndexAsync(DocumentId));
+
+        await _embeddingClient.DidNotReceive().EmbedAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+        Assert.NotNull(completed);
+        var chunk = Assert.Single(completed!.Chunks);
+        Assert.Equal(new float[] { 1, 0 }, chunk.Vector.ToArray());
+    }
+
+    private static byte[] Bytes(float x, float y)
+        => System.Runtime.InteropServices.MemoryMarshal.AsBytes(new float[] { x, y }.AsSpan()).ToArray();
+
+    /// <summary>按输入文本区分返回内容向量 / 文件名向量（文件名输入恒为纯文件名）。</summary>
     private void UseVectors(float[] content, float[] fileName)
     {
         _embeddingClient.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
@@ -170,7 +206,7 @@ public sealed class AiKnowledgeFileNameWeightTests
             .Returns(call =>
             {
                 var texts = call.Arg<IReadOnlyList<string>>();
-                var isFileName = texts.Count > 0 && texts[0].StartsWith("__mud_filename__:", StringComparison.Ordinal);
+                var isFileName = texts.Count > 0 && texts[0] == "文件.txt";
                 var vector = isFileName ? fileName : content;
                 return new AiEmbeddingResult(ModelKey, 2,
                     texts.Select(_ => new ReadOnlyMemory<float>(vector)).ToArray());
@@ -188,32 +224,34 @@ public sealed class AiKnowledgeFileNameWeightTests
 /// <summary>最小内存嵌入缓存替身，仅服务文件名加权用例。</summary>
 internal sealed class MemoryEmbeddingCache : IEmbeddingCache
 {
-    private readonly Dictionary<string, ReadOnlyMemory<float>> _vectors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CachedEmbedding> _vectors = new(StringComparer.Ordinal);
 
-    public void Seed(string modelKey, string text, ReadOnlyMemory<float> vector)
-        => _vectors[$"{modelKey}\u0002{text}"] = vector;
+    public void Seed(string modelKey, string cacheKey, float[] vector)
+        => _vectors[$"{modelKey}\u0002{cacheKey}"] = new CachedEmbedding(vector, null, false);
 
-    public Task<IReadOnlyDictionary<string, ReadOnlyMemory<float>>> GetManyAsync(string modelKey,
-        IReadOnlyList<string> texts, CancellationToken ct = default)
+    public Task<IReadOnlyDictionary<string, CachedEmbedding>> GetManyAsync(string modelKey,
+        IReadOnlyList<string> cacheKeys, CancellationToken ct = default)
     {
-        var result = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
-        foreach (var text in texts)
+        var result = new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
+        foreach (var cacheKey in cacheKeys)
         {
-            if (_vectors.TryGetValue($"{modelKey}\u0002{text}", out var vector))
+            if (_vectors.TryGetValue($"{modelKey}\u0002{cacheKey}", out var item))
             {
-                result[text] = vector;
+                result[cacheKey] = item;
             }
         }
-        return Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(result);
+
+        return Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(result);
     }
 
-    public Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, ReadOnlyMemory<float>> vectors,
+    public Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, CachedEmbedding> vectors,
         CancellationToken ct = default)
     {
-        foreach (var (text, vector) in vectors)
+        foreach (var (cacheKey, item) in vectors)
         {
-            _vectors[$"{modelKey}\u0002{text}"] = vector;
+            _vectors[$"{modelKey}\u0002{cacheKey}"] = item;
         }
+
         return Task.CompletedTask;
     }
 }

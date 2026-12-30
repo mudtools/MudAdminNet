@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Text;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -16,6 +17,9 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 /// </summary>
 public readonly record struct EmbeddingBudget(int MaxBlocks, TimeSpan MaxDuration);
 
+/// <summary>
+/// 索引侧嵌入编排：缓存键与模型输入严格同源、预算与超窗降级逐块留痕、文件名加权不再引爆缺向量块。
+/// </summary>
 public sealed partial class IndexEmbeddingService(
     IEmbeddingClient embeddingClient,
     IAiModelCatalog modelCatalog,
@@ -24,97 +28,6 @@ public sealed partial class IndexEmbeddingService(
     IOptions<AiRagOptions> ragOptions,
     ILogger<IndexEmbeddingService> logger)
 {
-    public async Task<AiModelCatalogItem> ResolveModelAsync(string modelKey, CancellationToken ct)
-    {
-        var model = await modelCatalog.FindAsync(modelKey, ct)
-                    ?? throw new ServiceException("Embedding 模型不存在");
-        if (!model.Enabled || model.Dimension is not > 0)
-        {
-            throw new ServiceException("Embedding 模型未启用或维度无效");
-        }
-        return model;
-    }
-
-    public async Task<IReadOnlyList<ReadOnlyMemory<float>>> ApplyFileNameWeightAsync(AiModelCatalogItem model,
-        string modelKey, string fileName, IReadOnlyList<ReadOnlyMemory<float>> contentVectors, int batchSize,
-        CancellationToken ct, AiUsageContext? usage = null)
-    {
-        var weight = Math.Clamp(ragOptions.Value.FileNameEmbdWeight, 0d, 0.5d);
-        if (weight <= 0d || contentVectors.Count == 0)
-        {
-            return contentVectors;
-        }
-
-        var dimension = model.Dimension!.Value;
-        var titleVector = await EmbedFileNameVectorAsync(model, modelKey, fileName, batchSize, ct, usage);
-        if (titleVector.IsEmpty || titleVector.Length != dimension)
-        {
-            Log.FileNameEmbeddingUnavailable(logger, fileName, dimension, titleVector.Length);
-            return contentVectors;
-        }
-
-        var merged = new ReadOnlyMemory<float>[contentVectors.Count];
-        var title = titleVector.Span;
-        for (var index = 0; index < contentVectors.Count; index++)
-        {
-            var content = contentVectors[index].Span;
-            if (content.Length != dimension)
-            {
-                throw new ServiceException("Embedding 返回数量或维度与模型配置不一致");
-            }
-            var buffer = new float[dimension];
-            for (var d = 0; d < dimension; d++)
-            {
-                buffer[d] = (float)(weight * title[d] + (1d - weight) * content[d]);
-            }
-            merged[index] = new ReadOnlyMemory<float>(buffer);
-        }
-
-        return merged;
-    }
-
-    private async Task<ReadOnlyMemory<float>> EmbedFileNameVectorAsync(AiModelCatalogItem model, string modelKey,
-        string fileName, int batchSize, CancellationToken ct, AiUsageContext? usage = null)
-    {
-        var cacheKey = $"__mud_filename__:{fileName}";
-        var embeddingCache = embeddingCaches.FirstOrDefault();
-        if (embeddingCache is not null)
-        {
-            try
-            {
-                var cached = await embeddingCache.GetManyAsync(modelKey, [cacheKey], ct);
-                if (cached.TryGetValue(cacheKey, out var vector) && vector.Length == model.Dimension)
-                {
-                    return vector;
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Log.EmbeddingCacheReadFailed(logger, modelKey, ex);
-            }
-        }
-
-        var vectors = await EmbedTextsAsync(model, modelKey, [cacheKey], batchSize, null, ct, usage);
-        var fileNameVector = vectors.Count == 1 ? vectors[0] : ReadOnlyMemory<float>.Empty;
-        if (embeddingCache is not null && !fileNameVector.IsEmpty)
-        {
-            try
-            {
-                await embeddingCache.SetManyAsync(modelKey,
-                    new Dictionary<string, ReadOnlyMemory<float>> { [cacheKey] = fileNameVector }, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Log.EmbeddingCacheWriteFailed(logger, modelKey, ex);
-            }
-        }
-        return fileNameVector;
-    }
-
     /// <summary>超窗裁剪比例阶梯：整窗 → 3/4 → 1/2 → 1/4 → 1/8，逐级收敛而不是对半硬切。</summary>
     private static readonly double[] WindowLadder = [1d, 0.75d, 0.5d, 0.25d, 0.125d];
 
@@ -133,28 +46,49 @@ public sealed partial class IndexEmbeddingService(
     /// <summary>ada/cl100k/text-embedding-3 系列约定的输入窗口。</summary>
     private const int OpenAiWindowTokens = 8_191;
 
-    public async Task<IReadOnlyList<ReadOnlyMemory<float>>> EmbedTextsAsync(AiModelCatalogItem model,
-        string modelKey, string[] texts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
+    public async Task<AiModelCatalogItem> ResolveModelAsync(string modelKey, CancellationToken ct)
+    {
+        var model = await modelCatalog.FindAsync(modelKey, ct)
+                    ?? throw new ServiceException("Embedding 模型不存在");
+        if (!model.Enabled || model.Dimension is not > 0)
+        {
+            throw new ServiceException("Embedding 模型未启用或维度无效");
+        }
+        return model;
+    }
+
+    /// <summary>
+    /// 批量嵌入并返回逐块结果。缓存键由 <paramref name="inputTexts"/> 实际输入计算，
+    /// 与送入模型的文本严格一一对应；超窗裁剪结果只写裁剪后文本的键，绝不回填原文键。
+    /// </summary>
+    public async Task<IReadOnlyList<ChunkVectorOutcome>> EmbedTextsWithOutcomeAsync(AiModelCatalogItem model,
+        string modelKey, string[] inputTexts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
         CancellationToken ct, AiUsageContext? usage = null, EmbeddingBudget? budget = null,
         Action<string>? onDegraded = null)
     {
         var dimension = model.Dimension!.Value;
-        var vectors = new ReadOnlyMemory<float>[texts.Length];
-        var pending = new List<int>(texts.Length);
+        var outcomes = new ChunkVectorOutcome[inputTexts.Length];
+        var pending = new List<int>(inputTexts.Length);
+        var cacheKeys = new string[inputTexts.Length];
+        for (var i = 0; i < inputTexts.Length; i++)
+        {
+            cacheKeys[i] = EmbeddingCacheKeyFactory.Key(modelKey, model.TokenizerAssetId, inputTexts[i]);
+        }
+
         var embeddingCache = embeddingCaches.FirstOrDefault();
         if (embeddingCache is null)
         {
-            for (var i = 0; i < texts.Length; i++)
+            for (var i = 0; i < inputTexts.Length; i++)
             {
                 pending.Add(i);
             }
         }
         else
         {
-            IReadOnlyDictionary<string, ReadOnlyMemory<float>> cached;
+            IReadOnlyDictionary<string, CachedEmbedding> cached;
             try
             {
-                cached = await embeddingCache.GetManyAsync(modelKey, texts, ct);
+                cached = await embeddingCache.GetManyAsync(modelKey, cacheKeys, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -163,14 +97,16 @@ public sealed partial class IndexEmbeddingService(
             catch (Exception ex)
             {
                 Log.EmbeddingCacheReadFailed(logger, modelKey, ex);
-                cached = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
+                cached = new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
             }
 
-            for (var i = 0; i < texts.Length; i++)
+            for (var i = 0; i < inputTexts.Length; i++)
             {
-                if (cached.TryGetValue(texts[i], out var vector) && vector.Length == dimension)
+                if (cached.TryGetValue(cacheKeys[i], out var item) && item.Vector.Length == dimension)
                 {
-                    vectors[i] = vector;
+                    outcomes[i] = new ChunkVectorOutcome(i, item.Vector, item.Truncated
+                        ? AiKnowledgeChunkVectorStatus.TruncatedEmbedded
+                        : AiKnowledgeChunkVectorStatus.Embedded, null, item.EffectiveTokens, item.Truncated);
                 }
                 else
                 {
@@ -181,7 +117,7 @@ public sealed partial class IndexEmbeddingService(
 
         if (pending.Count == 0)
         {
-            return vectors;
+            return outcomes;
         }
 
         var budgetNoteRaised = false;
@@ -189,7 +125,6 @@ public sealed partial class IndexEmbeddingService(
         var effectiveTotal = budget is null || budget.Value.MaxBlocks <= 0
             ? pending.Count
             : Math.Clamp(budget.Value.MaxBlocks, 0, pending.Count);
-        var fresh = new Dictionary<string, ReadOnlyMemory<float>>(effectiveTotal, StringComparer.Ordinal);
         var totalBatches = (effectiveTotal + batchSize - 1) / batchSize;
         var completedBatches = 0;
         var offset = 0;
@@ -198,7 +133,9 @@ public sealed partial class IndexEmbeddingService(
             if (IsDurationExhausted(budget, budgetStopwatch))
             {
                 var remaining = pending.Count - offset;
-                AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, "duration_budget");
+                MarkRemaining(outcomes, pending, offset, AiKnowledgeChunkVectorStatus.SkippedDurationBudget,
+                    AiKnowledgeVectorReasonCodes.DurationBudget);
+                AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, AiKnowledgeVectorReasonCodes.DurationBudget);
                 budgetNoteRaised = true;
                 onDegraded?.Invoke(
                     $"嵌入时长预算耗尽（上限 {budget!.Value.MaxDuration.TotalSeconds:0} 秒），剩余 {remaining} 块未向量化");
@@ -208,16 +145,21 @@ public sealed partial class IndexEmbeddingService(
             // 预算按逻辑块数计：截断重发不额外计数，避免同一块多次尝试放大预算
             var take = Math.Min(batchSize, effectiveTotal - offset);
             var batchIndexes = pending.Skip(offset).Take(take).ToArray();
-            var batch = batchIndexes.Select(index => texts[index]).ToArray();
+            var batchTexts = batchIndexes.Select(index => inputTexts[index]).ToArray();
             try
             {
-                var embedded = await embeddingClient.EmbedAsync(modelKey, batch, usage, ct);
-                ValidateEmbedded(embedded, model, batch.Length);
+                var embedded = await embeddingClient.EmbedAsync(modelKey, batchTexts, usage, ct);
+                ValidateEmbedded(embedded, model, batchTexts.Length);
+                var fresh = new Dictionary<string, CachedEmbedding>(batchIndexes.Length, StringComparer.Ordinal);
                 for (var k = 0; k < batchIndexes.Length; k++)
                 {
-                    vectors[batchIndexes[k]] = embedded.Vectors[k];
-                    fresh[batch[k]] = embedded.Vectors[k];
+                    var index = batchIndexes[k];
+                    outcomes[index] = new ChunkVectorOutcome(index, embedded.Vectors[k],
+                        AiKnowledgeChunkVectorStatus.Embedded);
+                    fresh[cacheKeys[index]] = new CachedEmbedding(embedded.Vectors[k].ToArray(), null, false);
                 }
+
+                await WriteCacheAsync(embeddingCache, modelKey, fresh, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -226,18 +168,24 @@ public sealed partial class IndexEmbeddingService(
             catch (Exception ex) when (EmbeddingFailureClassifier.IsInputTooLong(ex))
             {
                 // 个别输入超窗会让整批被上游拒绝，逐块收缩重发而不是让整批失败
-                Log.EmbeddingBatchRejectedByWindow(logger, modelKey, batch.Length);
+                Log.EmbeddingBatchRejectedByWindow(logger, modelKey, batchTexts.Length);
                 foreach (var index in batchIndexes)
                 {
-                    var (vector, note) = await EmbedSingleWithLadderAsync(model, modelKey, texts[index], usage, ct);
-                    vectors[index] = vector;
+                    var (vector, status, reasonCode, tokens, truncated, cacheKey, note) =
+                        await EmbedSingleWithLadderAsync(model, modelKey, inputTexts[index], usage, ct);
+                    outcomes[index] = new ChunkVectorOutcome(index, vector, status, reasonCode, tokens, truncated);
                     if (note is not null)
                     {
                         onDegraded?.Invoke(note);
                     }
+
                     if (!vector.IsEmpty)
                     {
-                        fresh[texts[index]] = vector;
+                        await WriteCacheAsync(embeddingCache, modelKey,
+                            new Dictionary<string, CachedEmbedding>
+                            {
+                                [cacheKey] = new CachedEmbedding(vector.ToArray(), tokens, truncated)
+                            }, ct);
                     }
                 }
             }
@@ -254,16 +202,87 @@ public sealed partial class IndexEmbeddingService(
         if (!budgetNoteRaised && budget is not null && offset < pending.Count)
         {
             var remaining = pending.Count - offset;
-            AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, "blocks_budget");
+            MarkRemaining(outcomes, pending, offset, AiKnowledgeChunkVectorStatus.SkippedBlocksBudget,
+                AiKnowledgeVectorReasonCodes.BlocksBudget);
+            AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(remaining, AiKnowledgeVectorReasonCodes.BlocksBudget);
             onDegraded?.Invoke(
                 $"嵌入块数预算耗尽（上限 {budget.Value.MaxBlocks} 块），剩余 {remaining} 块未向量化");
         }
 
+        return outcomes;
+    }
+
+    /// <summary>
+    /// 文件名加权：以 <see cref="ChunkVectorOutcome"/> 列表为输入输出，缺向量块原样保留（状态与原因码不变），
+    /// 只有有效向量块参与加权，绝不因个别块缺向量导致整篇索引失败。
+    /// </summary>
+    public async Task<IReadOnlyList<ChunkVectorOutcome>> ApplyFileNameWeightAsync(AiModelCatalogItem model,
+        string modelKey, string fileName, IReadOnlyList<ChunkVectorOutcome> items, int batchSize,
+        CancellationToken ct, AiUsageContext? usage = null, Action<string>? onDegraded = null)
+    {
+        var weight = Math.Clamp(ragOptions.Value.FileNameEmbdWeight, 0d, 0.5d);
+        if (weight <= 0d || items.Count == 0 || items.All(item => !item.HasVector))
+        {
+            return items;
+        }
+
+        var dimension = model.Dimension!.Value;
+        var titleVector = await EmbedFileNameVectorAsync(model, modelKey, fileName, batchSize, ct, usage);
+        if (titleVector.IsEmpty || titleVector.Length != dimension)
+        {
+            Log.FileNameEmbeddingUnavailable(logger, fileName, dimension, titleVector.Length);
+            onDegraded?.Invoke("文件名向量不可用，本次按纯内容向量索引（缺文件名加权不阻断索引）");
+            return items;
+        }
+
+        var merged = new ChunkVectorOutcome[items.Count];
+        var title = titleVector.Span;
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            var content = item.Vector.Span;
+            if (!item.HasVector)
+            {
+                // 缺向量块保持原状：不加权、不抛错，状态与原因码继续如实表达缺向量事实。
+                merged[index] = item;
+                continue;
+            }
+
+            if (content.Length != dimension)
+            {
+                throw new ServiceException("Embedding 返回数量或维度与模型配置不一致");
+            }
+
+            var buffer = new float[dimension];
+            for (var d = 0; d < dimension; d++)
+            {
+                buffer[d] = (float)(weight * title[d] + (1d - weight) * content[d]);
+            }
+
+            merged[index] = item with
+            {
+                Vector = new ReadOnlyMemory<float>(buffer),
+                ReasonCode = item.ReasonCode ?? AiKnowledgeVectorReasonCodes.FileNameUnavailable
+            };
+        }
+
+        return merged;
+    }
+
+    private async Task<ReadOnlyMemory<float>> EmbedFileNameVectorAsync(AiModelCatalogItem model, string modelKey,
+        string fileName, int batchSize, CancellationToken ct, AiUsageContext? usage = null)
+    {
+        var cacheKey = EmbeddingCacheKeyFactory.FileNameKey(modelKey, model.TokenizerAssetId, fileName);
+        var embeddingCache = embeddingCaches.FirstOrDefault();
         if (embeddingCache is not null)
         {
             try
             {
-                await embeddingCache.SetManyAsync(modelKey, fresh, ct);
+                var cached = await embeddingCache.GetManyAsync(modelKey, [cacheKey], ct);
+                if (cached.TryGetValue(cacheKey, out var item) && item.Vector.Length == model.Dimension)
+                {
+                    return item.Vector;
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -271,11 +290,55 @@ public sealed partial class IndexEmbeddingService(
             }
             catch (Exception ex)
             {
-                Log.EmbeddingCacheWriteFailed(logger, modelKey, ex);
+                Log.EmbeddingCacheReadFailed(logger, modelKey, ex);
             }
         }
 
-        return vectors;
+        // 模型输入恒为纯文件名：缓存键走独立命名空间，绝不再把键字符串喂给模型。
+        var vectors = await EmbedTextsWithOutcomeAsync(model, modelKey, [fileName], batchSize, null, ct, usage);
+        var fileNameVector = vectors.Count == 1 && vectors[0].HasVector ? vectors[0].Vector : ReadOnlyMemory<float>.Empty;
+        if (embeddingCache is not null && !fileNameVector.IsEmpty)
+        {
+            await WriteCacheAsync(embeddingCache, modelKey,
+                new Dictionary<string, CachedEmbedding>
+                {
+                    [cacheKey] = new CachedEmbedding(fileNameVector.ToArray(), null, false)
+                }, ct);
+        }
+
+        return fileNameVector;
+    }
+
+    private static void MarkRemaining(ChunkVectorOutcome[] outcomes, List<int> pending, int offset,
+        string status, string reasonCode)
+    {
+        for (var i = offset; i < pending.Count; i++)
+        {
+            outcomes[pending[i]] = ChunkVectorOutcome.Empty(pending[i], status, reasonCode);
+        }
+    }
+
+    private async Task WriteCacheAsync(IEmbeddingCache? embeddingCache, string modelKey,
+        Dictionary<string, CachedEmbedding> fresh, CancellationToken ct)
+    {
+        if (embeddingCache is null || fresh.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            // 每批落一次缓存：长文档中途失败时已完成的批次仍可命中，重跑不重复付费。
+            await embeddingCache.SetManyAsync(modelKey, fresh, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.EmbeddingCacheWriteFailed(logger, modelKey, ex);
+        }
     }
 
     private static bool IsDurationExhausted(EmbeddingBudget? budget, Stopwatch? budgetStopwatch)
@@ -285,9 +348,11 @@ public sealed partial class IndexEmbeddingService(
     /// <summary>
     /// 单条嵌入并按比例阶梯裁剪重发：1 → 0.75 → 0.5 → 0.25 → 0.125（地板 64 token），
     /// 每档都从原文重新裁剪而不是在上次结果上继续切，避免误差累积；全部档位失败才置空该块。
+    /// 返回值中的缓存键按实际送入模型的候选文本计算，保证键与输入同源。
     /// </summary>
-    private async Task<(ReadOnlyMemory<float> Vector, string? Note)> EmbedSingleWithLadderAsync(
-        AiModelCatalogItem model, string modelKey, string text, AiUsageContext? usage, CancellationToken ct)
+    private async Task<(ReadOnlyMemory<float> Vector, string Status, string? ReasonCode, int? Tokens, bool Truncated,
+        string CacheKey, string? Note)> EmbedSingleWithLadderAsync(AiModelCatalogItem model, string modelKey,
+        string text, AiUsageContext? usage, CancellationToken ct)
     {
         var window = ResolveEmbeddingWindow(model);
         var floor = Math.Clamp(MinWindowTokens, 1, Math.Max(1, window));
@@ -299,7 +364,9 @@ public sealed partial class IndexEmbeddingService(
             {
                 continue;
             }
+
             var candidate = TokenCounter.TruncateToTokenBudget(modelKey, model.TokenizerAssetId, text, target);
+            var candidateKey = EmbeddingCacheKeyFactory.Key(modelKey, model.TokenizerAssetId, candidate);
             AiEmbeddingResult embedded;
             try
             {
@@ -319,23 +386,27 @@ public sealed partial class IndexEmbeddingService(
             var shrunk = candidate.Length < text.Length;
             if (!shrunk)
             {
-                return (embedded.Vectors[0], null);
+                return (embedded.Vectors[0], AiKnowledgeChunkVectorStatus.Embedded, null, null, false, candidateKey, null);
             }
+
             if (step > 0)
             {
                 AiKnowledgeMetrics.OnEmbeddingWindowShrink();
             }
+
             var count = tokenCounter.Count(modelKey, model.TokenizerAssetId, candidate);
             TrackTokenizerMode(count);
             Log.EmbeddingChunkShrunk(logger, modelKey, window, step + 1, count.Tokens);
-            return (embedded.Vectors[0],
+            return (embedded.Vectors[0], AiKnowledgeChunkVectorStatus.TruncatedEmbedded, null, count.Tokens, true,
+                candidateKey,
                 $"文本超出模型窗口，按阶梯第 {step + 1} 档裁剪为 {count.Tokens} token" +
                 $"（窗口 {window}，tokenizer_mode={count.FallbackLabel}）后完成嵌入");
         }
 
         Log.EmbeddingChunkDegraded(logger, modelKey, window);
-        AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(1, "window_exhausted");
-        return (ReadOnlyMemory<float>.Empty,
+        AiKnowledgeMetrics.OnEmbeddingDegradedBlocks(1, AiKnowledgeVectorReasonCodes.WindowExhausted);
+        return (ReadOnlyMemory<float>.Empty, AiKnowledgeChunkVectorStatus.FailedWindow,
+            AiKnowledgeVectorReasonCodes.WindowExhausted, null, false, string.Empty,
             $"文本超出模型窗口且逐档裁剪到地板 {floor} token 仍不可嵌入，已置空该块向量");
     }
 
@@ -348,6 +419,7 @@ public sealed partial class IndexEmbeddingService(
         {
             return model.MaxTokens.Value;
         }
+
         var key = model.ModelKey ?? string.Empty;
         return key.Contains("ada", StringComparison.OrdinalIgnoreCase)
                || key.Contains("cl100k", StringComparison.OrdinalIgnoreCase)

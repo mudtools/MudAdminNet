@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Persistence;
 using MudAdmin.Modules.AiKnowledge.Domain;
 
@@ -189,6 +190,12 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             a.Property(p => p.PrefixText).Name("prefix_text").IsNullable(false).StringLength(AiKnowledgeChunk.MaxPrefixLength).Position(8);
             a.Property(p => p.TokenCount).Name("token_count").IsNullable(false).Position(9);
             a.Property(p => p.Vector).Name("vector").IsNullable(false).StringLength(-1).Position(10);
+            // 向量状态与原因码：缺向量块保留正文，靠这两列表达缺向量事实与治理统计口径。
+            a.Property(p => p.VectorStatus).Name("vector_status").IsNullable(false)
+                .StringLength(AiKnowledgeChunkVectorStatus.MaxLength).Position(35);
+            a.Property(p => p.VectorReasonCode).Name("vector_reason_code").IsNullable(true)
+                .StringLength(AiKnowledgeVectorReasonCodes.MaxLength).Position(36);
+            a.Property(p => p.VectorDimension).Name("vector_dimension").IsNullable(false).Position(37);
             a.Property(p => p.StartPosition).Name("start_position").IsNullable(false).Position(11);
             a.Property(p => p.EndPosition).Name("end_position").IsNullable(false).Position(12);
             a.Property(p => p.Heading).Name("heading").IsNullable(true).StringLength(512).Position(13);

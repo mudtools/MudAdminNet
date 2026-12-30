@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Api.Contracts.Security;
 using MudAdmin.Infrastructure.Abstractions.Persistence.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -95,12 +96,18 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
     }
 
     [Fact]
-    public async Task 内置向量检索应拒绝维度不一致和零向量()
+    public async Task 内置向量检索应跳过维度不一致并拒绝零向量()
     {
         await SeedReadyDocumentAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _vectorStore.SearchAsync("collection", new float[] { 1 }, 10, new AiVectorFilter([KnowledgeId])));
+        var logger = new CapturingLogger();
+        var store = new BuiltInVectorStore(_fsql,
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            Options.Create(new AiRagOptions()), logger);
+        Assert.Empty(await store.SearchAsync("collection", new float[] { 1 }, 10,
+            new AiVectorFilter([KnowledgeId])));
+        Assert.Contains(logger.Warnings, warning => warning.Contains("维度不一致", StringComparison.Ordinal));
+
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             _vectorStore.SearchAsync("collection", new float[] { 0, 0 }, 10, new AiVectorFilter([KnowledgeId])));
     }
@@ -686,10 +693,12 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var embeddings = new StubEmbeddingClient();
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal)
-            {
-                ["问题"] = new float[] { 1, 0 }
-            });
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal)
+                {
+                    [EmbeddingCacheKeyFactory.Key(ModelKey, null, "问题")] =
+                        new CachedEmbedding(new float[] { 1, 0 }, null, false)
+                }));
 
         var result = await CreateRetriever(options: PlainOptions(), embeddingCache: cache,
             embeddingClient: embeddings).RetrieveAsync(Request(threshold: 0.1));
@@ -697,7 +706,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         Assert.Single(result.Citations);
         Assert.Empty(embeddings.Calls);
         await cache.DidNotReceive().SetManyAsync(Arg.Any<string>(),
-            Arg.Any<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(), Arg.Any<CancellationToken>());
+            Arg.Any<IReadOnlyDictionary<string, CachedEmbedding>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -708,7 +717,7 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException("缓存不可用"));
-        cache.SetManyAsync(ModelKey, Arg.Any<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(),
+        cache.SetManyAsync(ModelKey, Arg.Any<IReadOnlyDictionary<string, CachedEmbedding>>(),
                 Arg.Any<CancellationToken>())
             .Throws(new InvalidOperationException("缓存不可用"));
 
@@ -726,10 +735,12 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var embeddings = new StubEmbeddingClient();
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal)
-            {
-                ["问题"] = new float[] { 1, 0, 0 }
-            });
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal)
+                {
+                    [EmbeddingCacheKeyFactory.Key(ModelKey, null, "问题")] =
+                        new CachedEmbedding(new float[] { 1, 0, 0 }, null, false)
+                }));
 
         var result = await CreateRetriever(options: PlainOptions(), embeddingCache: cache,
             embeddingClient: embeddings).RetrieveAsync(Request(threshold: 0.1));
@@ -764,6 +775,24 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
 
         public Task<AiVectorIndexInfo> DescribeAsync(string collection, int dimension, CancellationToken ct = default)
             => Task.FromResult(info);
+    }
+
+    private sealed class CapturingLogger : ILogger<BuiltInVectorStore>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 
     private static AiRagOptions PlainOptions() => new()

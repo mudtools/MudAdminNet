@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -70,7 +71,7 @@ public sealed partial class QueryEmbeddingService(
             {
                 throw new ServiceException("知识库 Embedding 模型不可用");
             }
-            var embedded = await EmbedQueriesAsync(modelGroup.Key, model.Dimension.Value, queries, timeoutToken,
+            var embedded = await EmbedQueriesAsync(modelGroup.Key, model, queries, timeoutToken,
                 new AiUsageContext(plan.Request.UserId, AiUsageScenes.Retrieval));
             embeddedByModel[modelGroup.Key] = embedded;
             queryVectors[modelGroup.Key] = embedded[0];
@@ -78,11 +79,19 @@ public sealed partial class QueryEmbeddingService(
         return new QueryEmbeddingResult(modelMap, embeddedByModel, queryVectors);
     }
 
-    private async Task<ReadOnlyMemory<float>[]> EmbedQueriesAsync(string modelKey, int dimension,
+    private async Task<ReadOnlyMemory<float>[]> EmbedQueriesAsync(string modelKey, AiModelCatalogItem model,
         List<string> queries, CancellationToken ct, AiUsageContext? usage = null)
     {
+        var dimension = model.Dimension!.Value;
         var vectors = new ReadOnlyMemory<float>[queries.Count];
         var pending = new List<int>(queries.Count);
+        var cacheKeys = new string[queries.Count];
+        for (var i = 0; i < queries.Count; i++)
+        {
+            // 键由实际查询文本计算并与索引侧共用命名空间：同模型同词表下可直接命中复用。
+            cacheKeys[i] = EmbeddingCacheKeyFactory.Key(modelKey, model.TokenizerAssetId, queries[i]);
+        }
+
         var embeddingCache = embeddingCaches.FirstOrDefault();
         if (embeddingCache is null)
         {
@@ -93,10 +102,10 @@ public sealed partial class QueryEmbeddingService(
         }
         else
         {
-            IReadOnlyDictionary<string, ReadOnlyMemory<float>> cached;
+            IReadOnlyDictionary<string, CachedEmbedding> cached;
             try
             {
-                cached = await embeddingCache.GetManyAsync(modelKey, queries, ct);
+                cached = await embeddingCache.GetManyAsync(modelKey, cacheKeys, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -105,14 +114,14 @@ public sealed partial class QueryEmbeddingService(
             catch (Exception ex)
             {
                 Log.LogEmbeddingCacheReadFailed(logger, modelKey, ex);
-                cached = new Dictionary<string, ReadOnlyMemory<float>>(StringComparer.Ordinal);
+                cached = new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
             }
 
             for (var i = 0; i < queries.Count; i++)
             {
-                if (cached.TryGetValue(queries[i], out var vector) && vector.Length == dimension)
+                if (cached.TryGetValue(cacheKeys[i], out var item) && item.Vector.Length == dimension)
                 {
-                    vectors[i] = vector;
+                    vectors[i] = item.Vector;
                 }
                 else
                 {
@@ -135,7 +144,7 @@ public sealed partial class QueryEmbeddingService(
             throw new ServiceException("Embedding 返回数量与请求不一致");
         }
 
-        var fresh = new Dictionary<string, ReadOnlyMemory<float>>(pending.Count, StringComparer.Ordinal);
+        var fresh = new Dictionary<string, CachedEmbedding>(pending.Count, StringComparer.Ordinal);
         for (var k = 0; k < pending.Count; k++)
         {
             var vector = embedded.Vectors[k];
@@ -145,7 +154,7 @@ public sealed partial class QueryEmbeddingService(
             }
 
             vectors[pending[k]] = vector;
-            fresh[queries[pending[k]]] = vector;
+            fresh[cacheKeys[pending[k]]] = new CachedEmbedding(vector.ToArray(), null, false);
         }
 
         if (embeddingCache is not null)

@@ -15,7 +15,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
     IndexDocumentPreparer documentPreparer,
     IndexChunkBuilder chunkBuilder,
     IndexEnrichmentPipeline enrichmentPipeline,
-    IndexEmbeddingService embeddingService,
+    IndexVectorComputationService vectorComputationService,
     IndexVectorPublisher vectorPublisher,
     IndexProgressReporter progressReporter,
     ILogger<AiKnowledgeIndexingPipeline> logger)
@@ -54,7 +54,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             context.Plan = progressReporter.CreatePlan();
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageParsing, 0, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
-            var model = await embeddingService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
+            var model = await vectorComputationService.ResolveModelAsync(knowledge.EmbeddingModelKey, ct);
             // 词表资产标识随运行上下文传给准备阶段：digest v6 与逐块 token 计数都按模型卡口径取值。
             context.TokenizerAssetId = model.TokenizerAssetId;
             var prepared = await documentPreparer.PrepareAsync(context, ct);
@@ -75,7 +75,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             if (prepared.ReusableChunks is { } reusable)
             {
                 var reused = await ReuseChunksAsync(context, model, reusable, batchSize, embeddingBudget,
-                    embeddingNotes, ct);
+                    embeddingNotes, CollectEmbeddingNote, ct);
                 outcome = reused ? "reused" : "failed";
                 if (!reused)
                 {
@@ -98,11 +98,13 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             if (chunkBuilder.RequiresSentenceEmbeddings(policy))
             {
                 var sentences = chunkBuilder.SplitSentences(extracted.Text, policy);
-                var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
-                    sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
+                var sentenceOutcomes = await vectorComputationService.EmbedRawAsync(model,
+                    knowledge.EmbeddingModelKey, sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
                     (_, _, token) => progressReporter.CheckCancelAsync(lease, token), ct,
-                    new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-                sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences, sentenceEmbeddings);
+                    new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                    onNote: CollectEmbeddingNote);
+                sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences,
+                    sentenceOutcomes.Select(outcome => outcome.Vector).ToArray());
             }
             var chunkNotes = new List<string>();
             var tokenFallbackNotes = new List<string>();
@@ -125,14 +127,13 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
             stage = "embedding";
             var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
-            var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
-                lease.FileName,
-                await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
-                    (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done,
-                        total, token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
-                    embeddingBudget, CollectEmbeddingNote),
-                batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-            var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors,
+            var vectorResult = await vectorComputationService.ComputeAsync(model, knowledge.EmbeddingModelKey,
+                lease.FileName, batchSize, embeddingBudget,
+                new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                visibleTexts.Select(text => new IndexVectorInput(text, IsVisible: true)).ToArray(), ct,
+                (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done,
+                    total, token), CollectEmbeddingNote);
+            var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectorResult.Items,
                 new AiKnowledgeEmbeddingInputContext(lease.FileName,
                     Math.Clamp(prepared.Rag.FileNameEmbdWeight, 0d, 0.5d), model.TokenizerAssetId,
                     knowledge.EmbeddingModelKey, model.Dimension!.Value), tokenFallbackNotes);
@@ -141,7 +142,9 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                     chunkNotes.Count == 0 ? null : string.Join("；", chunkNotes),
                     IndexingText.CombineNotes(enhancement?.Note,
                         IndexingText.CombineNotes(metadata?.Note,
-                            embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes))))));
+                            IndexingText.CombineNotes(
+                                embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes),
+                                vectorResult.DegradedSummaryText))))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
             // 切块降级注记（如语义预设缺句向量）并入文档诊断，保证「实际生效来源」在治理端可见。
@@ -166,6 +169,16 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 {
                     DegradedReasons = IndexingText.CombineNotes(diagnostics.DegradedReasons,
                         string.Join("；", tokenizerFallbacks))
+                };
+            }
+
+            // 逐块向量状态聚合出的降级原因同属索引输入降级：并入文档诊断，保证治理端可见且可触发排查。
+            if (!string.IsNullOrWhiteSpace(vectorResult.DegradedSummaryText))
+            {
+                diagnostics = diagnostics with
+                {
+                    DegradedReasons = IndexingText.CombineNotes(diagnostics.DegradedReasons,
+                        vectorResult.DegradedSummaryText)
                 };
             }
             await progressReporter.CheckCancelAsync(lease, ct);
@@ -250,52 +263,126 @@ public sealed partial class AiKnowledgeIndexingPipeline(
 
     private async Task<bool> ReuseChunksAsync(AiKnowledgeIndexRunContext context, AiModelCatalogItem model,
         IReadOnlyList<AiKnowledgeReusableChunk> reusable, int batchSize, EmbeddingBudget embeddingBudget,
-        List<string> embeddingNotes, CancellationToken ct)
+        List<string> embeddingNotes, Action<string> onNote, CancellationToken ct)
     {
         var lease = context.Lease;
         var document = context.Document;
         var knowledge = context.Knowledge;
         var dimension = model.Dimension ?? throw new ServiceException("Embedding 模型维度无效");
-        chunkBuilder.EnsureBuiltInCapacity(reusable.Count);
+        var visibleCount = reusable.Count(chunk => chunk.IsVisible);
+        chunkBuilder.EnsureBuiltInCapacity(visibleCount);
         await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageEmbedding,
             context.Plan.ChunkEnd, ct);
         await progressReporter.CheckCancelAsync(lease, ct);
-        var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
-            lease.FileName,
-            await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
-                reusable.Where(chunk => chunk.IsVisible)
-                    .Select(chunk => AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary))
-                    .ToArray(), batchSize,
-                (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done, total,
-                    token), ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
-                embeddingBudget, note =>
-                {
-                    if (!string.IsNullOrWhiteSpace(note))
-                    {
-                        embeddingNotes.Add(note);
-                    }
-                }),
-            batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-        var chunks = new AiKnowledgeIndexChunk[reusable.Count];
+        // 上一代有效向量按「维度 + 状态」双重校验后直接复用；仅对缺向量或维度失效的可见块重新嵌入。
+        // 补齐仍走统一向量计算入口：同样应用文件名加权、同样逐块留痕状态与降级原因，
+        // 不允许复用路径绕开预算、超窗与缓存语义。
+        var visibleOutcomes = new ChunkVectorOutcome[visibleCount];
+        var missingIndexes = new List<int>();
+        var missingTexts = new List<string>();
         var visibleIndex = 0;
         for (var index = 0; index < reusable.Count; index++)
         {
             var chunk = reusable[index];
-            var vector = chunk.IsVisible ? vectors[visibleIndex++] : ReadOnlyMemory<float>.Empty;
+            if (!chunk.IsVisible)
+            {
+                continue;
+            }
+            if (HasUsableVector(chunk, dimension))
+            {
+                visibleOutcomes[visibleIndex] = new ChunkVectorOutcome(visibleIndex,
+                    ToVector(chunk.Vector!, chunk.VectorDimension), chunk.VectorStatus!, chunk.VectorReasonCode, null,
+                    string.Equals(chunk.VectorStatus, AiKnowledgeChunkVectorStatus.TruncatedEmbedded,
+                        StringComparison.Ordinal));
+            }
+            else
+            {
+                missingIndexes.Add(visibleIndex);
+                missingTexts.Add(AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary));
+            }
+
+            visibleIndex++;
+        }
+
+        string? degradedSummary = null;
+        if (missingIndexes.Count > 0)
+        {
+            var vectorResult = await vectorComputationService.ComputeAsync(model, knowledge.EmbeddingModelKey,
+                lease.FileName, batchSize, embeddingBudget,
+                new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                missingTexts.Select(text => new IndexVectorInput(text, IsVisible: true)).ToArray(), ct,
+                (done, total, token) => progressReporter.ReportEmbeddingProgressAsync(lease, context.Plan, done,
+                    total, token), onNote);
+            for (var k = 0; k < missingIndexes.Count; k++)
+            {
+                visibleOutcomes[missingIndexes[k]] = vectorResult.Items[k] with { ChunkIndex = missingIndexes[k] };
+            }
+
+            degradedSummary = vectorResult.DegradedSummaryText;
+        }
+
+        var chunks = new AiKnowledgeIndexChunk[reusable.Count];
+        visibleIndex = 0;
+        for (var index = 0; index < reusable.Count; index++)
+        {
+            var chunk = reusable[index];
+            if (!chunk.IsVisible)
+            {
+                chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount,
+                    ReadOnlyMemory<float>.Empty, chunk.StartPosition, chunk.EndPosition, chunk.Heading,
+                    chunk.HeadingLevel, chunk.Page, chunk.Top, chunk.Left, chunk.ParentKey, false,
+                    chunk.PrefixText, chunk.Keywords, chunk.Questions, chunk.SemanticSource,
+                    chunk.SemanticDescription, chunk.Summary, chunk.SourceKind, chunk.PipelineVersionId,
+                    chunk.MediaRefsJson, chunk.EmbeddingInputJson, AiKnowledgeChunkVectorStatus.NotApplicableHidden,
+                    null, 0);
+                continue;
+            }
+
+            var outcome = visibleOutcomes[visibleIndex++];
+            var vector = outcome.HasVector ? outcome.Vector : ReadOnlyMemory<float>.Empty;
             chunks[index] = new AiKnowledgeIndexChunk(chunk.ChunkNo, chunk.Content, chunk.TokenCount, vector,
                 chunk.StartPosition, chunk.EndPosition, chunk.Heading, chunk.HeadingLevel, chunk.Page,
-                chunk.Top, chunk.Left,
-                chunk.ParentKey, chunk.IsVisible, chunk.PrefixText, chunk.Keywords, chunk.Questions,
+                chunk.Top, chunk.Left, chunk.ParentKey, true, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, chunk.SourceKind,
-                chunk.PipelineVersionId, chunk.MediaRefsJson, chunk.EmbeddingInputJson);
+                chunk.PipelineVersionId, chunk.MediaRefsJson, chunk.EmbeddingInputJson, outcome.Status,
+                outcome.ReasonCode, outcome.HasVector ? vector.Length / sizeof(float) : 0);
         }
+
         await progressReporter.CheckCancelAsync(lease, ct);
-        var degradedNote = embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes);
+        var degradedNote = IndexingText.CombineNotes(degradedSummary,
+            embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes));
+        var diagnostics = AiKnowledgeExtractionDiagnostics.FromDocument(document);
+        if (!string.IsNullOrWhiteSpace(degradedNote))
+        {
+            diagnostics = diagnostics with
+            {
+                DegradedReasons = IndexingText.CombineNotes(diagnostics.DegradedReasons, degradedNote)
+            };
+        }
+
         // digest 命中复用上一代分段：源文件未变、上一代基线快照仍在，无需重复写快照
         return await vectorPublisher.PublishAsync(context, chunks, dimension,
             IndexingText.CombineNotes(document.EnhanceNote, degradedNote),
             document.MetaFieldsJson, document.MediaMetaJson, context.Digest,
-            AiKnowledgeExtractionDiagnostics.FromDocument(document), reused: true, baseline: null, ct);
+            diagnostics, reused: true, baseline: null, ct);
+    }
+
+    /// <summary>
+    /// 上一代向量能否直接复用：必须是有效向量状态、记录维度与当前模型一致、字节数恰为维度长度，
+    /// 三者缺一都按「缺向量」补齐，绝不拿错位字节当向量用。
+    /// </summary>
+    private static bool HasUsableVector(AiKnowledgeReusableChunk chunk, int dimension)
+        => AiKnowledgeChunkVectorStatus.IsValid(chunk.VectorStatus)
+           && chunk.VectorDimension == dimension
+           && chunk.Vector is { Length: > 0 } bytes
+           && bytes.Length == dimension * sizeof(float);
+
+    /// <summary>把上一代持久化的向量字节还原为只读浮点内存；字节序与写入时一致（小端原生数组）。</summary>
+    private static ReadOnlyMemory<float> ToVector(byte[] bytes, int dimension)
+    {
+        var vector = new float[dimension];
+        Buffer.BlockCopy(bytes, 0, vector, 0, dimension * sizeof(float));
+        return vector;
     }
 
     private static partial class Log

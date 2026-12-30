@@ -83,7 +83,7 @@ public sealed class IndexChunkBuilderTests
         ]);
 
         var result = builder.BuildIndexChunks(chunks, enhancement,
-            [new ReadOnlyMemory<float>(new float[] { 1, 0 }), new ReadOnlyMemory<float>(new float[] { 0, 1 })]);
+            [Outcome(0, new float[] { 1, 0 }), Outcome(1, new float[] { 0, 1 })]);
 
         Assert.Equal(3, result.Length);
         Assert.Equal(1, result[0].ChunkNo);
@@ -144,8 +144,8 @@ public sealed class IndexChunkBuilderTests
         ]);
         var vectors = new[]
         {
-            new ReadOnlyMemory<float>(new float[] { 1, 0 }),
-            new ReadOnlyMemory<float>(new float[] { 0, 1 })
+            Outcome(0, new float[] { 1, 0 }),
+            Outcome(1, new float[] { 0, 1 })
         };
 
         var withoutContext = builder.BuildIndexChunks(chunks, enhancement, vectors);
@@ -186,7 +186,7 @@ public sealed class IndexChunkBuilderTests
         var notes = new List<string>();
 
         builder.BuildIndexChunks(chunks, null,
-            [new ReadOnlyMemory<float>(new float[] { 1, 0 })], null, notes);
+            [Outcome(0, new float[] { 1, 0 })], null, notes);
 
         var note = Assert.Single(notes);
         Assert.StartsWith("tokenizer_fallback=", note);
@@ -197,7 +197,7 @@ public sealed class IndexChunkBuilderTests
     public void 块级token计数应按模型卡口径并在降级时留痕()
     {
         var chunks = new[] { new TextChunk { Text = "中文正文", ChunkIndex = 0 } };
-        var vectors = new[] { new ReadOnlyMemory<float>(new float[] { 1, 0 }) };
+        var vectors = new[] { Outcome(0, new float[] { 1, 0 }) };
 
         // 无模型上下文：沿用库级分词模型（真实编码），不产生降级注记。
         var defaultNotes = new List<string>();
@@ -236,11 +236,15 @@ public sealed class IndexChunkBuilderTests
         var notes = new List<string>();
 
         var indexed = builder.BuildIndexChunks(chunks, null,
-            [new ReadOnlyMemory<float>(Array.Empty<float>())], null, notes);
+            [new ChunkVectorOutcome(0, ReadOnlyMemory<float>.Empty, AiKnowledgeChunkVectorStatus.Embedded)],
+            null, notes);
 
         Assert.Empty(notes);
         Assert.Equal(0, indexed[0].TokenCount);
     }
+
+    private static ChunkVectorOutcome Outcome(int index, float[] vector)
+        => new(index, new ReadOnlyMemory<float>(vector), AiKnowledgeChunkVectorStatus.Embedded);
 
     private static IndexChunkBuilder CreateBuilder(string provider, int builtInMaxChunks = 0,
         int oneChunkSoftLimit = 0, string tokenizerModel = "o200k_base")

@@ -139,7 +139,7 @@ public sealed partial class IndexChunkBuilder(
     }
 
     public AiKnowledgeIndexChunk[] BuildIndexChunks(IReadOnlyList<TextChunk> textChunks,
-        AiKnowledgeChunkEnhanceResult? enhancement, IReadOnlyList<ReadOnlyMemory<float>> vectors,
+        AiKnowledgeChunkEnhanceResult? enhancement, IReadOnlyList<ChunkVectorOutcome> vectorOutcomes,
         AiKnowledgeEmbeddingInputContext? embedding = null, ICollection<string>? tokenFallbackNotes = null)
     {
         var chunks = new AiKnowledgeIndexChunk[textChunks.Count];
@@ -150,6 +150,9 @@ public sealed partial class IndexChunkBuilder(
             var chunk = textChunks[index];
             var enriched = default(AiKnowledgeChunkEnhancement);
             var vector = ReadOnlyMemory<float>.Empty;
+            var outcome = chunk.IsVisible
+                ? vectorOutcomes[visibleIndex]
+                : ChunkVectorOutcome.Empty(index, AiKnowledgeChunkVectorStatus.NotApplicableHidden, null);
             var tokenCount = 0;
             string? embeddingInputJson = null;
             if (chunk.IsVisible)
@@ -157,7 +160,7 @@ public sealed partial class IndexChunkBuilder(
                 enriched = enhancement?.Items is { } items && visibleIndex < items.Count
                     ? items[visibleIndex]
                     : null;
-                vector = vectors[visibleIndex];
+                vector = outcome.Vector;
                 tokenCount = CountTokens(chunk.Text);
                 embeddingInputJson = embedding is null
                     ? null
@@ -171,7 +174,10 @@ public sealed partial class IndexChunkBuilder(
                 MergeKeywords(MergeKeywords(chunk.Keywords, enriched?.Summary), enriched?.Keywords),
                 chunk.Questions ?? enriched?.Questions, SemanticSourceOf(chunk), chunk.SemanticDescription,
                 enriched?.Summary, chunk.SourceKind ?? AiKnowledgeChunk.SourceKindAuto, chunk.PipelineVersionId,
-                chunk.MediaRefsJson, embeddingInputJson);
+                chunk.MediaRefsJson, embeddingInputJson,
+                chunk.IsVisible ? outcome.Status : AiKnowledgeChunkVectorStatus.NotApplicableHidden,
+                chunk.IsVisible ? outcome.ReasonCode : null,
+                chunk.IsVisible && outcome.HasVector ? vector.Length / sizeof(float) : 0);
         }
         return chunks;
 

@@ -99,4 +99,12 @@ public sealed record AiKnowledgeReusableChunk(
     /// <summary>多模态媒体引用 JSON；无媒体为 null。</summary>
     string? MediaRefsJson = null,
     /// <summary>embedding 输入快照 JSON；digest 命中复用时原样携带，保证判据不因复用而丢失。</summary>
-    string? EmbeddingInputJson = null);
+    string? EmbeddingInputJson = null,
+    /// <summary>上一代向量字节；digest 命中且维度一致时直接复用，不再重新嵌入。</summary>
+    byte[]? Vector = null,
+    /// <summary>上一代向量状态；用于原样保留 truncated_embedded 等事实。</summary>
+    string? VectorStatus = null,
+    /// <summary>上一代缺向量原因码。</summary>
+    string? VectorReasonCode = null,
+    /// <summary>上一代向量维度；无有效向量为 0。</summary>
+    int VectorDimension = 0);

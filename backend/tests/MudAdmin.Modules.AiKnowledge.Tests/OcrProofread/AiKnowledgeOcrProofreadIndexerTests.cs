@@ -184,7 +184,8 @@ public sealed class AiKnowledgeOcrProofreadIndexerTests
             new EmbeddingTokenCounter(), ragOptions, NullLogger<IndexEmbeddingService>.Instance);
         return new AiKnowledgeOcrProofreadIndexer(_documentStore, _store, _snapshotStore, _correctionStore,
             _publishTaskStore, Substitute.For<IAiKnowledgeChunkPipelineStore>(), chunkBuilder, enrichmentPipeline,
-            embeddingService, _idGenerator, _mediator,
+            embeddingService, new IndexVectorComputationService(embeddingService, ragOptions),
+            _idGenerator, _mediator,
             ragOptions, vectorOptions, _time, NullLogger<AiKnowledgeOcrProofreadIndexer>.Instance);
     }
 

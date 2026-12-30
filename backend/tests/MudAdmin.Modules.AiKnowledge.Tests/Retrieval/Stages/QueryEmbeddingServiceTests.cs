@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Retrieval;
@@ -12,7 +13,6 @@ public sealed class QueryEmbeddingServiceTests
 {
     private const long KnowledgeId = 100;
     private const string ModelKey = "embedding";
-    private static readonly string[] QuestionAndVariantTexts = ["问题", "变体"];
     private static readonly string[] VariantOnlyTexts = ["变体"];
 
     [Fact]
@@ -105,12 +105,17 @@ public sealed class QueryEmbeddingServiceTests
         models.ListAsync(Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
             .Returns([new AiModelCatalogItem(1, ModelKey, ModelKey, AiModelTypes.Embedding, false, true, 60, 2)]);
         var cache = Substitute.For<IEmbeddingCache>();
-        cache.GetManyAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
-                texts.SequenceEqual(QuestionAndVariantTexts)), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-                new Dictionary<string, ReadOnlyMemory<float>>
+        cache.GetManyAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(keys =>
+                keys.SequenceEqual(new[]
                 {
-                    ["问题"] = new ReadOnlyMemory<float>(new float[] { 1, 0 })
+                    EmbeddingCacheKeyFactory.Key(ModelKey, null, "问题"),
+                    EmbeddingCacheKeyFactory.Key(ModelKey, null, "变体")
+                })), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>
+                {
+                    [EmbeddingCacheKeyFactory.Key(ModelKey, null, "问题")] =
+                        new CachedEmbedding(new float[] { 1, 0 }, null, false)
                 }));
         var client = Substitute.For<IEmbeddingClient>();
         client.EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts => texts.SequenceEqual(VariantOnlyTexts)),
@@ -123,8 +128,10 @@ public sealed class QueryEmbeddingServiceTests
 
         Assert.Equal(new float[] { 1, 0 }, result.QueryVectors[ModelKey].ToArray());
         Assert.Equal(new float[] { 0, 1 }, result.EmbeddedByModel[ModelKey][1].ToArray());
-        await cache.Received(1).SetManyAsync(ModelKey, Arg.Is<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-            map => map.Count == 1 && map.ContainsKey("变体")), Arg.Any<CancellationToken>());
+        await cache.Received(1).SetManyAsync(ModelKey,
+            Arg.Is<IReadOnlyDictionary<string, CachedEmbedding>>(map =>
+                map.Count == 1 && map.ContainsKey(EmbeddingCacheKeyFactory.Key(ModelKey, null, "变体"))),
+            Arg.Any<CancellationToken>());
         await client.DidNotReceive().EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
             texts.Contains("问题")), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }

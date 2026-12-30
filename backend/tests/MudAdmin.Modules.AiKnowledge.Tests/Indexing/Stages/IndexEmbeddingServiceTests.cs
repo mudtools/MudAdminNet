@@ -1,15 +1,16 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+
+using NSubstitute;
+
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Infrastructure.Abstractions.Text;
-using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
-using MudAdmin.Modules.AiKnowledge.Domain;
-using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
-using NSubstitute;
+using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 
 namespace MudAdmin.Modules.AiKnowledge.Tests.Indexing.Stages;
 
@@ -19,6 +20,7 @@ public sealed class IndexEmbeddingServiceTests
     private static readonly string[] ExpectedFirstTexts = ["a", "b"];
     private static readonly string[] ExpectedSecondTexts = ["c"];
     private static readonly string[] ExpectedRemainingTexts = ["b"];
+    private static readonly string[] ExpectedFileNameInput = ["报告.pdf"];
     private readonly IEmbeddingClient _client = Substitute.For<IEmbeddingClient>();
     private readonly IAiModelCatalog _modelCatalog = Substitute.For<IAiModelCatalog>();
 
@@ -44,8 +46,8 @@ public sealed class IndexEmbeddingServiceTests
     {
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-                new Dictionary<string, ReadOnlyMemory<float>>()));
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>()));
         _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
                 Arg.Any<CancellationToken>())
             .Returns(call =>
@@ -57,21 +59,25 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService(cache);
         var batches = new List<(int Done, int Total)>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2,
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2,
             (done, total, _) =>
             {
                 batches.Add((done, total));
                 return Task.CompletedTask;
             }, CancellationToken.None);
 
-        Assert.Equal(3, vectors.Count);
+        Assert.Equal(3, outcomes.Count);
+        Assert.All(outcomes, outcome => Assert.Equal(AiKnowledgeChunkVectorStatus.Embedded, outcome.Status));
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
             texts.SequenceEqual(ExpectedFirstTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
             texts.SequenceEqual(ExpectedSecondTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
         Assert.Equal([(1, 2), (2, 2)], batches);
-        await cache.Received(1).SetManyAsync(ModelKey, Arg.Is<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-            map => map.Count == 3), Arg.Any<CancellationToken>());
+        // 每批落盘：第一批两块、第二批一块，避免长文档中途失败时重复付费。
+        await cache.Received(1).SetManyAsync(ModelKey, Arg.Is<IReadOnlyDictionary<string, CachedEmbedding>>(
+            map => map.Count == 2), Arg.Any<CancellationToken>());
+        await cache.Received(1).SetManyAsync(ModelKey, Arg.Is<IReadOnlyDictionary<string, CachedEmbedding>>(
+            map => map.Count == 1), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -79,11 +85,13 @@ public sealed class IndexEmbeddingServiceTests
     {
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-                new Dictionary<string, ReadOnlyMemory<float>>
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>
                 {
-                    ["a"] = new ReadOnlyMemory<float>(new float[] { 1, 0 }),
-                    ["b"] = new ReadOnlyMemory<float>(new float[] { 1, 0, 0 })
+                    [EmbeddingCacheKeyFactory.Key(ModelKey, null, "a")] =
+                        Cached(new float[] { 1, 0 }),
+                    [EmbeddingCacheKeyFactory.Key(ModelKey, null, "b")] =
+                        Cached(new float[] { 1, 0, 0 })
                 }));
         _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
                 Arg.Any<CancellationToken>())
@@ -92,11 +100,11 @@ public sealed class IndexEmbeddingServiceTests
                     .ToArray()));
         var service = CreateService(cache);
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 10, null,
-            CancellationToken.None);
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 10,
+            null, CancellationToken.None);
 
-        Assert.Equal(new float[] { 1, 0 }, vectors[0].ToArray());
-        Assert.Equal(new float[] { 0, 1 }, vectors[1].ToArray());
+        Assert.Equal(new float[] { 1, 0 }, outcomes[0].Vector.ToArray());
+        Assert.Equal(new float[] { 0, 1 }, outcomes[1].Vector.ToArray());
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(texts =>
             texts.SequenceEqual(ExpectedRemainingTexts)), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
@@ -110,7 +118,8 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService();
 
         var exception = await Assert.ThrowsAsync<ServiceException>(() =>
-            service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a"], 10, null, CancellationToken.None));
+            service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a"], 10, null,
+                CancellationToken.None));
         Assert.Contains("维度", exception.Message);
     }
 
@@ -118,7 +127,7 @@ public sealed class IndexEmbeddingServiceTests
     public async Task 文件名权重为零应直接返回内容向量()
     {
         var service = CreateService(rag: new AiRagOptions { FileNameEmbdWeight = 0 });
-        var content = new ReadOnlyMemory<float>[] { new float[] { 1, 0 } };
+        var content = new[] { Outcome(0, new float[] { 1, 0 }) };
 
         var merged = await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "文件.txt", content,
             10, CancellationToken.None);
@@ -131,31 +140,47 @@ public sealed class IndexEmbeddingServiceTests
     [Fact]
     public async Task 文件名向量应命中缓存并按权重混合()
     {
+        var fileNameKey = EmbeddingCacheKeyFactory.FileNameKey(ModelKey, null, "文件.txt");
         var cache = Substitute.For<IEmbeddingCache>();
         cache.GetManyAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(keys =>
-                keys.Count == 1 && keys[0] == "__mud_filename__:文件.txt"), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<IReadOnlyDictionary<string, ReadOnlyMemory<float>>>(
-                new Dictionary<string, ReadOnlyMemory<float>>
-                {
-                    ["__mud_filename__:文件.txt"] = new ReadOnlyMemory<float>(new float[] { 0, 1 })
-                }));
+                keys.SequenceEqual(new[] { fileNameKey })), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding> { [fileNameKey] = Cached(new float[] { 0, 1 }) }));
         var service = CreateService(cache, new AiRagOptions { FileNameEmbdWeight = 0.25 });
-        var content = new ReadOnlyMemory<float>[] { new float[] { 1, 0 } };
+        var content = new[] { Outcome(0, new float[] { 1, 0 }) };
 
         var merged = await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "文件.txt", content,
             10, CancellationToken.None);
 
         await _client.DidNotReceive().EmbedAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(),
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
-        Assert.Equal(0.75f, merged[0].Span[0], 5);
-        Assert.Equal(0.25f, merged[0].Span[1], 5);
+        Assert.Equal(0.75f, merged[0].Vector.Span[0], 5);
+        Assert.Equal(0.25f, merged[0].Vector.Span[1], 5);
+    }
+
+    [Fact]
+    public async Task 文件名加权送入模型的输入应为纯文件名()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 0, 1 })
+                    .ToArray()));
+        var service = CreateService(cache: EmptyCache(), rag: new AiRagOptions { FileNameEmbdWeight = 0.25 });
+
+        await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "报告.pdf",
+            new[] { Outcome(0, new float[] { 1, 0 }) }, 10, CancellationToken.None);
+
+        await _client.Received(1).EmbedAsync(ModelKey,
+            Arg.Is<IReadOnlyList<string>>(inputs => inputs.SequenceEqual(ExpectedFileNameInput)),
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task 内容向量为空时应直接返回空集合()
     {
         var service = CreateService(rag: new AiRagOptions { FileNameEmbdWeight = 0.5 });
-        IReadOnlyList<ReadOnlyMemory<float>> content = [];
+        IReadOnlyList<ChunkVectorOutcome> content = [];
 
         var merged = await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "文件.txt", content,
             10, CancellationToken.None);
@@ -163,6 +188,32 @@ public sealed class IndexEmbeddingServiceTests
         Assert.Same(content, merged);
         await _client.DidNotReceive().EmbedAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(),
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task 缺向量块参与文件名加权时应原样保留()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 0, 1 })
+                    .ToArray()));
+        var service = CreateService(cache: EmptyCache(), rag: new AiRagOptions { FileNameEmbdWeight = 0.2 });
+        var content = new[]
+        {
+            Outcome(0, new float[] { 1, 0 }),
+            ChunkVectorOutcome.Empty(1, AiKnowledgeChunkVectorStatus.SkippedBlocksBudget,
+                AiKnowledgeVectorReasonCodes.BlocksBudget)
+        };
+
+        var merged = await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "文件.txt", content,
+            10, CancellationToken.None);
+
+        Assert.Equal(0.8f, merged[0].Vector.Span[0], 5);
+        Assert.Equal(0.2f, merged[0].Vector.Span[1], 5);
+        Assert.True(merged[1].Vector.IsEmpty);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.SkippedBlocksBudget, merged[1].Status);
+        Assert.Equal(AiKnowledgeVectorReasonCodes.BlocksBudget, merged[1].ReasonCode);
     }
 
     [Fact]
@@ -178,18 +229,21 @@ public sealed class IndexEmbeddingServiceTests
                 {
                     throw new ServiceException("input is too long for model context length");
                 }
+
                 return new AiEmbeddingResult(ModelKey, 2,
                     inputs.Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray());
             });
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2, maxTokens: 128), ModelKey,
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2, maxTokens: 128), ModelKey,
             ["a", longText], 4, null, CancellationToken.None,
             budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)), onDegraded: notes.Add);
 
-        Assert.False(vectors[0].IsEmpty);
-        Assert.False(vectors[1].IsEmpty);
+        Assert.False(outcomes[0].Vector.IsEmpty);
+        Assert.False(outcomes[1].Vector.IsEmpty);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.TruncatedEmbedded, outcomes[1].Status);
+        Assert.True(outcomes[1].IsTruncated);
         var note = Assert.Single(notes);
         Assert.Contains("裁剪", note);
         // 阶梯 1 → 0.75 → 0.5：整窗（128）与 3/4 档（96）被拒，第 3 档（64）成功，不再继续收缩
@@ -202,6 +256,35 @@ public sealed class IndexEmbeddingServiceTests
     }
 
     [Fact]
+    public async Task 裁剪向量只写入裁剪后文本的缓存键()
+    {
+        var longText = new string('长', 200);
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var inputs = call.ArgAt<IReadOnlyList<string>>(1);
+                if (inputs.Any(text => text.Length > 64))
+                {
+                    throw new ServiceException("input is too long for model context length");
+                }
+
+                return new AiEmbeddingResult(ModelKey, 2,
+                    inputs.Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray());
+            });
+        var cache = new RecordingEmbeddingCache();
+        var service = CreateService(cache);
+
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2, maxTokens: 128), ModelKey,
+            ["a", longText], 4, null, CancellationToken.None);
+
+        var candidateKey = EmbeddingCacheKeyFactory.Key(ModelKey, null, longText[..64]);
+        Assert.False(cache.Stored.ContainsKey(EmbeddingCacheKeyFactory.Key(ModelKey, null, longText)));
+        Assert.True(cache.Stored[candidateKey].Truncated);
+        Assert.True(outcomes[1].IsTruncated);
+    }
+
+    [Fact]
     public async Task 超窗收缩到下限仍失败应置空该块且不牵连文档()
     {
         _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
@@ -210,11 +293,13 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
             CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
             onDegraded: notes.Add);
 
-        Assert.True(vectors[0].IsEmpty);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.FailedWindow, outcomes[0].Status);
+        Assert.Equal(AiKnowledgeVectorReasonCodes.WindowExhausted, outcomes[0].ReasonCode);
+        Assert.True(outcomes[0].Vector.IsEmpty);
         Assert.Contains(notes, note => note.Contains("置空"));
     }
 
@@ -230,9 +315,12 @@ public sealed class IndexEmbeddingServiceTests
         using var recorder = new AiKnowledgeMetricsRecorder();
         var service = CreateService();
 
-        await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2, null,
-            CancellationToken.None, budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)));
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey,
+            ["a", "b", "c"], 2, null, CancellationToken.None,
+            budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)));
 
+        Assert.Equal(AiKnowledgeChunkVectorStatus.SkippedBlocksBudget, outcomes[1].Status);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.SkippedBlocksBudget, outcomes[2].Status);
         Assert.Contains(recorder.Counters,
             sample => sample.Instrument == "indexing.embedding.degraded_blocks.count"
                       && sample.Tags == "reason=blocks_budget" && sample.Value == 2);
@@ -243,7 +331,7 @@ public sealed class IndexEmbeddingServiceTests
             .Returns<Task<AiEmbeddingResult>>(_ => throw new ServiceException("请 reduce the length of the input"));
         using var exhausted = new AiKnowledgeMetricsRecorder();
 
-        await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
+        await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["x"], 4, null,
             CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)));
 
         Assert.Contains(exhausted.Counters,
@@ -262,13 +350,13 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b", "c"], 2, null,
-            CancellationToken.None, budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)),
-            onDegraded: notes.Add);
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey,
+            ["a", "b", "c"], 2, null, CancellationToken.None,
+            budget: new EmbeddingBudget(1, TimeSpan.FromMinutes(5)), onDegraded: notes.Add);
 
-        Assert.False(vectors[0].IsEmpty);
-        Assert.True(vectors[1].IsEmpty);
-        Assert.True(vectors[2].IsEmpty);
+        Assert.False(outcomes[0].Vector.IsEmpty);
+        Assert.True(outcomes[1].Vector.IsEmpty);
+        Assert.True(outcomes[2].Vector.IsEmpty);
         Assert.Contains(notes, note => note.Contains("预算"));
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(),
             Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
@@ -285,10 +373,11 @@ public sealed class IndexEmbeddingServiceTests
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2, null,
-            CancellationToken.None, budget: new EmbeddingBudget(0, TimeSpan.Zero), onDegraded: notes.Add);
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2,
+            null, CancellationToken.None, budget: new EmbeddingBudget(0, TimeSpan.Zero),
+            onDegraded: notes.Add);
 
-        Assert.All(vectors, vector => Assert.False(vector.IsEmpty));
+        Assert.All(outcomes, outcome => Assert.False(outcome.Vector.IsEmpty));
         Assert.Empty(notes);
         await _client.Received(1).EmbedAsync(ModelKey, Arg.Is<IReadOnlyList<string>>(inputs =>
             inputs.Count == 2), Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
@@ -304,7 +393,7 @@ public sealed class IndexEmbeddingServiceTests
         var notes = new List<string>();
 
         await Assert.ThrowsAsync<ServiceException>(() =>
-            service.EmbedTextsAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2, null,
+            service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 2, null,
                 CancellationToken.None, budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)),
                 onDegraded: notes.Add));
 
@@ -352,18 +441,19 @@ public sealed class IndexEmbeddingServiceTests
                 {
                     throw new ServiceException("input is too long for model context length");
                 }
+
                 return new AiEmbeddingResult(ModelKey, 2,
                     inputs.Select(_ => (ReadOnlyMemory<float>)new float[] { 1, 0 }).ToArray());
             });
         var service = CreateService();
         var notes = new List<string>();
 
-        var vectors = await service.EmbedTextsAsync(
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(
             Model(MaxDimension: 2, maxTokens: 128, tokenizerAssetId: "missing.tiktoken"), ModelKey,
             ["a", longText], 4, null, CancellationToken.None,
             budget: new EmbeddingBudget(10, TimeSpan.FromMinutes(5)), onDegraded: notes.Add);
 
-        Assert.False(vectors[1].IsEmpty);
+        Assert.False(outcomes[1].Vector.IsEmpty);
         Assert.Contains(notes, note => note.Contains("tokenizer_mode=asset_missing"));
     }
 
@@ -371,8 +461,46 @@ public sealed class IndexEmbeddingServiceTests
         => new(_client, _modelCatalog, cache is null ? [] : [cache], new EmbeddingTokenCounter(),
             Options.Create(rag ?? new AiRagOptions()), NullLogger<IndexEmbeddingService>.Instance);
 
+    private static IEmbeddingCache EmptyCache()
+    {
+        var cache = Substitute.For<IEmbeddingCache>();
+        cache.GetManyAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>()));
+        return cache;
+    }
+
+    private static ChunkVectorOutcome Outcome(int index, float[] vector,
+        string status = AiKnowledgeChunkVectorStatus.Embedded, string? reasonCode = null)
+        => new(index, new ReadOnlyMemory<float>(vector), status, reasonCode);
+
+    private static CachedEmbedding Cached(float[] vector, int? effectiveTokens = null, bool truncated = false)
+        => new(vector, effectiveTokens, truncated);
+
     private static AiModelCatalogItem Model(int MaxDimension, int? maxTokens = null,
         string? tokenizerAssetId = null)
         => new(1, ModelKey, "Embedding", AiModelTypes.Embedding, false, true, 60, MaxDimension,
             TokenizerAssetId: tokenizerAssetId, MaxTokens: maxTokens);
+
+    /// <summary>记录写入键值的内存缓存替身，用于核验“裁剪向量只写裁剪后文本键”。</summary>
+    private sealed class RecordingEmbeddingCache : IEmbeddingCache
+    {
+        public Dictionary<string, CachedEmbedding> Stored { get; } = new(StringComparer.Ordinal);
+
+        public Task<IReadOnlyDictionary<string, CachedEmbedding>> GetManyAsync(string modelKey,
+            IReadOnlyList<string> cacheKeys, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
+                new Dictionary<string, CachedEmbedding>());
+
+        public Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, CachedEmbedding> vectors,
+            CancellationToken ct = default)
+        {
+            foreach (var (key, value) in vectors)
+            {
+                Stored[key] = value;
+            }
+
+            return Task.CompletedTask;
+        }
+    }
 }

@@ -5,6 +5,7 @@ using FreeSql;
 
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiKnowledge.Domain;
+using MudAdmin.Modules.AiKnowledge.Persistence.VectorStores;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -112,26 +113,46 @@ public sealed partial class AiKnowledgeVectorOutboxWriter(IFreeSql fsql)
         }
     }
 
-    /// <summary>读取目标代次的可见分段向量记录（供 outbox 携带上传）。</summary>
+    /// <summary>
+    /// 读取目标代次的可见分段向量记录（供 outbox 携带上传）。
+    /// 只上传有效向量块：状态必须为 embedded/truncated_embedded 且声明维度与目标一致；
+    /// 缺向量块仍留在库表参与关键词通道，但不进外部向量集合。
+    /// </summary>
     public async Task<IReadOnlyList<AiVectorRecord>> LoadVectorRecordsAsync(AiVectorTargetSnapshot target,
         CancellationToken ct)
     {
         var rows = await fsql.Select<AiKnowledgeChunk>()
             .Where(a => a.VectorTargetId == target.TargetId && a.IndexGeneration == target.Generation
-                        && a.IsVisible)
-            .OrderBy(a => a.ChunkNo).ToListAsync(ct);
-        return rows.Select(chunk => new AiVectorRecord(
-            $"{target.TargetId.ToString(CultureInfo.InvariantCulture)}:{chunk.Id.ToString(CultureInfo.InvariantCulture)}",
-            chunk.KnowledgeId, chunk.DocumentId, chunk.Id, chunk.IndexGeneration,
-            new ReadOnlyMemory<float>(
-                System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(chunk.Vector).ToArray())))
-            .ToArray();
+                        && a.IsVisible
+                        && (a.VectorStatus == AiKnowledgeChunkVectorStatus.Embedded
+                            || a.VectorStatus == AiKnowledgeChunkVectorStatus.TruncatedEmbedded)
+                        && a.VectorDimension == target.Dimension)
+            .OrderBy(a => a.ChunkNo)
+            .ToListAsync(a => new { a.Id, a.KnowledgeId, a.DocumentId, a.IndexGeneration, a.Vector }, ct);
+        var records = new List<AiVectorRecord>(rows.Count);
+        foreach (var row in rows)
+        {
+            // SQL 已按状态与维度过滤；解码同时校验字节长度与有限值，杜绝把坏字节推给外部存储。
+            var vector = AiVectorCodec.Decode(row.Vector, target.Dimension);
+            records.Add(new AiVectorRecord(
+                $"{target.TargetId.ToString(CultureInfo.InvariantCulture)}:{row.Id.ToString(CultureInfo.InvariantCulture)}",
+                row.KnowledgeId, row.DocumentId, row.Id, row.IndexGeneration, vector));
+        }
+
+        return records;
     }
 
-    /// <summary>读取目标代次的向量主键列表（供墓碑复用，删除时按主键精确清理）。</summary>
+    /// <summary>读取目标代次的向量主键列表（供墓碑复用，删除时按主键精确清理）；只投影 Id，与向量有效性解耦。</summary>
     public async Task<IReadOnlyList<string>> LoadVectorIdsAsync(AiVectorTargetSnapshot target,
         CancellationToken ct)
-        => (await LoadVectorRecordsAsync(target, ct)).Select(record => record.Id).ToArray();
+    {
+        var chunkIds = await fsql.Select<AiKnowledgeChunk>()
+            .Where(a => a.VectorTargetId == target.TargetId && a.IndexGeneration == target.Generation && a.IsVisible)
+            .ToListAsync(a => a.Id, ct);
+        return chunkIds
+            .Select(id => $"{target.TargetId.ToString(CultureInfo.InvariantCulture)}:{id.ToString(CultureInfo.InvariantCulture)}")
+            .ToArray();
+    }
 
     /// <summary>
     /// 索引租约释放收口：置 Cancelled、清空租约并递增版本；仅当前代次且仍持有租约时生效。

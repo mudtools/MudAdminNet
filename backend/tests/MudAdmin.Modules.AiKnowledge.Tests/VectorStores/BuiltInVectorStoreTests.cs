@@ -119,12 +119,42 @@ public sealed class BuiltInVectorStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task 维度不一致应显式失败()
+    public async Task 查询维度与目标不符时应跳过且仅告警一次()
     {
         await SeedAsync(2);
+        var logger = new CapturingLogger();
+        var store = new BuiltInVectorStore(_fsql,
+            Options.Create(new AiVectorStoreOptions { Provider = AiVectorStoreOptions.BuiltIn }),
+            Options.Create(new AiRagOptions()), logger);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _store.SearchAsync("collection", new float[] { 1, 0, 0 }, 10, new AiVectorFilter([KnowledgeId])));
+        Assert.Empty(await store.SearchAsync("collection", new float[] { 1, 0, 0 }, 10,
+            new AiVectorFilter([KnowledgeId])));
+        Assert.Contains(logger.Warnings, warning => warning.Contains("维度不一致", StringComparison.Ordinal));
+
+        // 同一实例只提醒一次，避免每次检索都刷日志。
+        await store.SearchAsync("collection", new float[] { 1, 0, 0 }, 10, new AiVectorFilter([KnowledgeId]));
+        Assert.Single(logger.Warnings);
+    }
+
+    [Fact]
+    public async Task 缺向量块应被过滤跳过而不引爆检索()
+    {
+        await SeedAsync(3);
+        await _fsql.Update<AiKnowledgeChunk>()
+            .Set(a => new AiKnowledgeChunk
+            {
+                Vector = Array.Empty<byte>(),
+                VectorStatus = AiKnowledgeChunkVectorStatus.SkippedBlocksBudget,
+                VectorReasonCode = AiKnowledgeVectorReasonCodes.BlocksBudget,
+                VectorDimension = 0
+            })
+            .Where(a => a.Id == 3).ExecuteAffrowsAsync();
+
+        var matches = await _store.SearchAsync("collection", new float[] { 1, 0 }, 10,
+            new AiVectorFilter([KnowledgeId]));
+
+        Assert.Equal(2, matches.Count);
+        Assert.DoesNotContain(matches, match => match.ChunkId == 3);
     }
 
     /// <summary>第 index 个分段（0 基）的期望余弦分数：角度 = index·π/(2·RowCount)，与查询向量 (1,0) 求余弦。</summary>

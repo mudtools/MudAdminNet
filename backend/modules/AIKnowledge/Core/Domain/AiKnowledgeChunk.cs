@@ -1,3 +1,4 @@
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 
@@ -81,6 +82,18 @@ public sealed class AiKnowledgeChunk : AuditableEntity
 
     /// <summary>向量字节序列（按 float 切分）。</summary>
     public byte[] Vector { get; set; } = [];
+
+    /// <summary>
+    /// 向量状态：见 <see cref="AiKnowledgeChunkVectorStatus"/>。缺向量块保留正文照常参与关键词通道与编译旁路，
+    /// 状态必须显式落库，禁止用"空字节"反推。
+    /// </summary>
+    public string VectorStatus { get; set; } = AiKnowledgeChunkVectorStatus.Embedded;
+
+    /// <summary>缺向量原因码（闭合集合，见 <see cref="AiKnowledgeVectorReasonCodes"/>）；有效向量为 null。</summary>
+    public string? VectorReasonCode { get; set; }
+
+    /// <summary>向量维度（等于字节数 / 4）；无有效向量为 0。</summary>
+    public int VectorDimension { get; set; }
 
     /// <summary>块在源文本中的起始字符偏移（含）；结构化分块同样回链全文坐标。</summary>
     public int StartPosition { get; set; }
@@ -174,7 +187,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         string? parentKey = null, bool isVisible = true, string prefixText = "", string? keywords = null,
         string? questions = null, string? semanticSource = null, string? semanticDescription = null,
         string? summary = null, string? sourceKind = null, long? pipelineVersionId = null,
-        string? mediaRefsJson = null, string? embeddingInputJson = null)
+        string? mediaRefsJson = null, string? embeddingInputJson = null,
+        string? vectorStatus = null, string? vectorReasonCode = null, int vectorDimension = 0)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -198,12 +212,16 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         {
             throw new DomainException("知识分段令牌数或向量无效");
         }
-        // 隐藏父行不参与召回与向量同步，允许空向量（检索侧按子行相似度均值提升）；
-        // 可见分段必须带向量，否则内置向量库扫描会静默跳过该行。
-        if (isVisible && vector.Length == 0)
+
+        var dimension = vector.Length == 0 ? 0 : vector.Length / sizeof(float);
+        if (vectorDimension != 0 && vectorDimension != dimension)
         {
-            throw new DomainException("可见知识分段的向量不能为空");
+            throw new DomainException("知识分段向量维度与向量字节数不一致");
         }
+
+        // 隐藏父行不参与召回与向量同步，状态固定为不适用；可见块允许缺向量（预算/超窗降级），
+        // 但必须显式标记缺向量状态与原因码，禁止用空字节反推状态。
+        var resolvedStatus = ResolveVectorStatus(isVisible, vector.Length > 0, vectorStatus);
         if (startPosition < 0 || endPosition < startPosition)
         {
             throw new DomainException("知识分段位置区间无效");
@@ -219,6 +237,11 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             PrefixText = prefixText ?? "",
             TokenCount = tokenCount,
             Vector = vector,
+            VectorStatus = resolvedStatus,
+            VectorReasonCode = vector.Length == 0
+                ? Truncate(vectorReasonCode, AiKnowledgeVectorReasonCodes.MaxLength)
+                : null,
+            VectorDimension = dimension,
             StartPosition = startPosition,
             EndPosition = endPosition,
             Heading = heading,
@@ -250,6 +273,38 @@ public sealed class AiKnowledgeChunk : AuditableEntity
             SourceKindDsl => SourceKindDsl,
             _ => SourceKindAuto
         };
+
+    /// <summary>
+    /// 归一向量状态：隐藏父行固定为不适用；可见块有向量时只接受有效状态（缺省补 embedded），
+    /// 无向量时必须显式标记预算/窗口类原因状态，避免落库出现"空向量 + embedded"的脏数据。
+    /// </summary>
+    private static string ResolveVectorStatus(bool isVisible, bool hasVector, string? vectorStatus)
+    {
+        if (!isVisible)
+        {
+            return AiKnowledgeChunkVectorStatus.NotApplicableHidden;
+        }
+
+        if (hasVector)
+        {
+            if (vectorStatus is not null && !AiKnowledgeChunkVectorStatus.IsValid(vectorStatus))
+            {
+                throw new DomainException("带向量的分段不能标记为缺向量状态");
+            }
+
+            return string.IsNullOrWhiteSpace(vectorStatus)
+                ? AiKnowledgeChunkVectorStatus.Embedded
+                : vectorStatus;
+        }
+
+        return vectorStatus switch
+        {
+            AiKnowledgeChunkVectorStatus.SkippedBlocksBudget
+                or AiKnowledgeChunkVectorStatus.SkippedDurationBudget
+                or AiKnowledgeChunkVectorStatus.FailedWindow => vectorStatus!,
+            _ => throw new DomainException("缺向量分段必须显式标记缺向量状态与原因码")
+        };
+    }
 
     /// <summary>去掉首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>
     private static string? Truncate(string? value, int maxLength)

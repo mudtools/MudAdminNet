@@ -31,6 +31,7 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
     IndexChunkBuilder chunkBuilder,
     IndexEnrichmentPipeline enrichmentPipeline,
     IndexEmbeddingService embeddingService,
+    IndexVectorComputationService vectorComputationService,
     IIdGenerator idGenerator,
     IMediator mediator,
     IOptions<AiRagOptions> ragOptions,
@@ -136,13 +137,22 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
             await pipelineStore.GetActiveAsync(knowledge.Id, ct));
         var policy = chunkBuilder.CreatePolicy(knowledge, document, pipeline, sizing);
         IReadOnlyList<SentenceVector>? sentenceVectors = null;
+        var embeddingNotes = new List<string>();
         if (chunkBuilder.RequiresSentenceEmbeddings(policy))
         {
             var sentences = chunkBuilder.SplitSentences(assembled.Result.Text, policy);
-            var sentenceEmbeddings = await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey,
-                sentences.Select(sentence => sentence.Text).ToArray(), batchSize, null, ct,
-                new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-            sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences, sentenceEmbeddings);
+            var sentenceOutcomes = await embeddingService.EmbedTextsWithOutcomeAsync(model,
+                knowledge.EmbeddingModelKey, sentences.Select(sentence => sentence.Text).ToArray(), batchSize,
+                null, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+                budget: null, onDegraded: note =>
+                {
+                    if (!string.IsNullOrWhiteSpace(note))
+                    {
+                        embeddingNotes.Add(note);
+                    }
+                });
+            sentenceVectors = IndexChunkBuilder.BuildSentenceVectors(sentences,
+                sentenceOutcomes.Select(outcome => outcome.Vector).ToArray());
         }
 
         var chunkNotes = new List<string>();
@@ -157,12 +167,18 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
         var enhancement = await enrichmentPipeline.EnhanceChunksAsync(document.Id, document.OwnerId,
             enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
         var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
-        var vectors = await embeddingService.ApplyFileNameWeightAsync(model, knowledge.EmbeddingModelKey,
-            document.FileName,
-            await embeddingService.EmbedTextsAsync(model, knowledge.EmbeddingModelKey, visibleTexts, batchSize,
-                null, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index), embeddingBudget),
-            batchSize, ct, new AiUsageContext(document.OwnerId, AiUsageScenes.Index));
-        var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectors,
+        // 与主索引共用同一向量计算入口：预算、超窗阶梯、文件名加权与逐块状态口径完全一致。
+        var vectorResult = await vectorComputationService.ComputeAsync(model, knowledge.EmbeddingModelKey,
+            document.FileName, batchSize, embeddingBudget, new AiUsageContext(document.OwnerId, AiUsageScenes.Index),
+            visibleTexts.Select(text => new IndexVectorInput(text, IsVisible: true)).ToArray(), ct,
+            onNote: note =>
+            {
+                if (!string.IsNullOrWhiteSpace(note))
+                {
+                    embeddingNotes.Add(note);
+                }
+            });
+        var chunks = chunkBuilder.BuildIndexChunks(textChunks, enhancement, vectorResult.Items,
             new AiKnowledgeEmbeddingInputContext(document.FileName,
                 Math.Clamp(limits.FileNameEmbdWeight, 0d, 0.5d), model.TokenizerAssetId,
                 knowledge.EmbeddingModelKey, model.Dimension!.Value), tokenFallbackNotes);
@@ -174,14 +190,20 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
             .Where(note => note.StartsWith("tokenizer_fallback=", StringComparison.Ordinal))
             .ToArray();
         var degradedReasons = AiKnowledgeExtractionDiagnostics.FromDocument(document);
-        if (chunkingFallbacks.Length > 0 || tokenizerFallbacks.Length > 0)
+        // 逐块向量降级（预算/超窗）与嵌入注记同属索引输入降级：与主索引同一口径并入文档诊断。
+        var extraReasons = IndexingText.CombineNotes(
+            embeddingNotes.Count == 0 ? null : string.Join("；", embeddingNotes),
+            vectorResult.DegradedSummaryText);
+        if (chunkingFallbacks.Length > 0 || tokenizerFallbacks.Length > 0 || !string.IsNullOrWhiteSpace(extraReasons))
         {
             degradedReasons = degradedReasons with
             {
                 DegradedReasons = IndexingText.CombineNotes(
-                    IndexingText.CombineNotes(degradedReasons.DegradedReasons,
-                        chunkingFallbacks.Length == 0 ? null : string.Join("；", chunkingFallbacks)),
-                    tokenizerFallbacks.Length == 0 ? null : string.Join("；", tokenizerFallbacks))
+                    IndexingText.CombineNotes(
+                        IndexingText.CombineNotes(degradedReasons.DegradedReasons,
+                            chunkingFallbacks.Length == 0 ? null : string.Join("；", chunkingFallbacks)),
+                        tokenizerFallbacks.Length == 0 ? null : string.Join("；", tokenizerFallbacks)),
+                    extraReasons)
             };
         }
 

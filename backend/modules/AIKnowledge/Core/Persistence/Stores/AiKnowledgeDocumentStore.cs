@@ -310,7 +310,8 @@ public sealed class AiKnowledgeDocumentStore(
             .ToListAsync(a => new AiKnowledgeReusableChunk(a.ChunkNo, a.Content, a.TokenCount,
                 a.StartPosition, a.EndPosition, a.Heading, a.HeadingLevel, a.Page, a.Top, a.Left, a.ParentKey,
                 a.IsVisible, a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription,
-                a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson, a.EmbeddingInputJson), ct);
+                a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson, a.EmbeddingInputJson,
+                a.Vector, a.VectorStatus, a.VectorReasonCode, a.VectorDimension), ct);
     }
 
     /// <inheritdoc />

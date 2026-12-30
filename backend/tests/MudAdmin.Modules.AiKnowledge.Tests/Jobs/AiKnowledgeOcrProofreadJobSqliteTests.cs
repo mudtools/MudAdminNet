@@ -255,6 +255,7 @@ public sealed class AiKnowledgeOcrProofreadJobSqliteTests : IDisposable
         var indexer = new AiKnowledgeOcrProofreadIndexer(_documentStore, knowledgeStore, _snapshotStore,
             _correctionStore, _publishTaskStore, Substitute.For<IAiKnowledgeChunkPipelineStore>(),
             chunkBuilder, enrichmentPipeline, embeddingService,
+            new IndexVectorComputationService(embeddingService, ragOptions),
             new SequentialIdGenerator(9000), _mediator, ragOptions, vectorOptions, _time,
             NullLogger<AiKnowledgeOcrProofreadIndexer>.Instance);
 

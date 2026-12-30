@@ -32,7 +32,13 @@ public sealed record AiKnowledgeIndexChunk(
     /// <summary>多模态媒体引用 JSON（页码/字符锚点/OSS 缩略图键）；无媒体为 null。</summary>
     string? MediaRefsJson = null,
     /// <summary>embedding 输入快照 JSON（title/fields/title_weight/tokenizer_asset_id/embedding_model_key/dimension）。</summary>
-    string? EmbeddingInputJson = null);
+    string? EmbeddingInputJson = null,
+    /// <summary>向量状态：embedded/truncated_embedded/skipped_*/failed_window/not_applicable_hidden。</summary>
+    string VectorStatus = AiKnowledgeChunkVectorStatus.Embedded,
+    /// <summary>缺向量原因码；有效向量为 null。</summary>
+    string? VectorReasonCode = null,
+    /// <summary>向量维度；无有效向量为 0。</summary>
+    int VectorDimension = 0);
 
 /// <summary>
 /// 索引期 embedding 输入上下文：主流水线与校对发布链路在切块前解析一次（模型卡 + 文件名权重），

@@ -84,6 +84,7 @@ public static class AiKnowledgeModule
         services.AddScoped<IndexCompileStage>();
         services.AddScoped<IndexEnrichmentPipeline>();
         services.AddScoped<IndexEmbeddingService>();
+        services.AddScoped<IndexVectorComputationService>();
         services.AddScoped<IndexVectorPublisher>();
         services.AddScoped<AiKnowledgeIndexingPipeline>();
         services.AddScoped<AiKnowledgeIndexer>();

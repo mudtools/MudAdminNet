@@ -78,12 +78,13 @@ internal static class AiKnowledgeComposition
         var embeddingService = new IndexEmbeddingService(embeddingClient, modelCatalog,
             embeddingCache is null ? [] : [embeddingCache], new EmbeddingTokenCounter(), ragOptions,
             NullLogger<IndexEmbeddingService>.Instance);
+        var vectorComputationService = new IndexVectorComputationService(embeddingService, ragOptions);
         var vectorPublisher = new IndexVectorPublisher(leaseCoordinator, idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);
         var compileStage = new IndexCompileStage(new AiKnowledgeCompileRequestChannel(),
             NullLogger<IndexCompileStage>.Instance);
         var pipeline = new AiKnowledgeIndexingPipeline(leaseCoordinator, documentPreparer, chunkBuilder,
-            enrichmentPipeline, embeddingService, vectorPublisher, progressReporter,
+            enrichmentPipeline, vectorComputationService, vectorPublisher, progressReporter,
             NullLogger<AiKnowledgeIndexingPipeline>.Instance);
         return new AiKnowledgeIndexer(pipeline, compileStage);
     }
