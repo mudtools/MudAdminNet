@@ -65,8 +65,8 @@ internal sealed class AiChatRunHandle : IAiTurnRunHandle
     /// <summary>登记时捕获的会话归属用户（超管旁路由控制器处理）。</summary>
     internal long OwnerUserId { get; }
 
-    /// <summary>已接收追加条数（查询快照与上限判定）。</summary>
-    internal int AppendedCount => Volatile.Read(ref _appendedCount);
+    /// <inheritdoc />
+    public int AppendedCount => Volatile.Read(ref _appendedCount);
 
     /// <summary>登记时刻（UTC）。</summary>
     internal DateTime StartedAt => _startedAt;
@@ -220,8 +220,8 @@ internal sealed class AiChatRunHandle : IAiTurnRunHandle
         return true;
     }
 
-    /// <summary>步前取出最早一条待追加输入（由护栏在下一模型步合并）；空队列返回 false。</summary>
-    internal bool TryDequeuePendingInput(out string content)
+    /// <inheritdoc />
+    public bool TryDequeuePendingInput(out string content)
     {
         if (_pendingInputs.TryDequeue(out var pending))
         {

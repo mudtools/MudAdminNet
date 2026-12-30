@@ -4300,6 +4300,19 @@
         "200"
       ]
     },
+    "POST /ai/chat/{runId}/input": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/chat/{runId}/stop": {
       "parameters": [
         "path:runId"
@@ -7865,6 +7878,9 @@
       "knowledgeBaseId": "any",
       "override": "oneOf($ref:AiSamplingOverride|null)",
       "previewAgentVersionId": "any"
+    },
+    "AiChatRunAppendRequest": {
+      "content": "string"
     },
     "AiChatRunControlAck": {
       "applied": "boolean",

@@ -38,4 +38,13 @@ public interface IAiTurnRunHandle
 
     /// <summary>消费一次 graceful 停止信号：仅在「已请求、非 immediate、未消费」时返回 true。</summary>
     bool TryConsumeGracefulStop();
+
+    /// <summary>已接收追加条数（查询快照与 SSE 回执对账用；时间戳/正文不入句柄）。</summary>
+    int AppendedCount { get; }
+
+    /// <summary>
+    /// 步前取出最早一条待追加输入：护栏在下一次模型步把它合并进消息副本（每条独立 user 消息），
+    /// 已消费不会重复出现；空队列返回 false。
+    /// </summary>
+    bool TryDequeuePendingInput(out string content);
 }

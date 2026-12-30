@@ -6,6 +6,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.AI.Chat.Turns;
+using MudAdmin.AI.Runtime;
+using MudAdmin.Api.Contracts.AI;
 using MudAdmin.SharedKernel.Options;
 
 using NSubstitute;
@@ -120,6 +122,103 @@ public sealed class AiModelRuntimeGuardTests
         await client.GetResponseAsync(historyMessages, withoutSearch, CancellationToken.None);
         Assert.IsNotType<RequiredChatToolMode>(inner.OptionsHistory[4]!.ToolMode);
     }
+
+    [Fact]
+    public async Task 追加输入_下一个模型步合并进消息副本且每条独立并按序()
+    {
+        var inner = new DelegateChatClient((_, _, _) => Task.FromResult(TextResponse("ok")));
+        var handle = new AiChatRunHandle(901, "s", 7, Control(), TimeProvider.System);
+        Assert.True(handle.TryEnqueueInput("甲", out _));
+        Assert.True(handle.TryEnqueueInput("乙", out _));
+        var client = new AiRunGuardingChatClient(inner,
+            new AiRunGuardOptions { MaxModelSteps = 5, EnableStepGuard = true, RunHandle = handle });
+        var options = new ChatOptions { Tools = [SearchTool()] };
+        var messages = new[] { new ChatMessage(ChatRole.User, "问题") };
+
+        await client.GetResponseAsync(messages, options, CancellationToken.None);
+
+        var merged = inner.MessageHistory[0];
+        Assert.Equal(3, merged.Count);
+        Assert.Same(messages[0], merged[0]);
+        Assert.Equal(ChatRole.User, merged[1].Role);
+        Assert.Equal("甲", merged[1].Text);
+        Assert.Equal(ChatRole.User, merged[2].Role);
+        Assert.Equal("乙", merged[2].Text);
+    }
+
+    [Fact]
+    public async Task 追加输入_同一步骤边界一次性消费且不重复出现()
+    {
+        var inner = new DelegateChatClient((_, _, _) => Task.FromResult(TextResponse("ok")));
+        var handle = new AiChatRunHandle(902, "s", 7, Control(), TimeProvider.System);
+        Assert.True(handle.TryEnqueueInput("补充", out _));
+        var client = new AiRunGuardingChatClient(inner,
+            new AiRunGuardOptions { MaxModelSteps = 5, RunHandle = handle });
+
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "问题")],
+            new ChatOptions { Tools = [SearchTool()] }, CancellationToken.None);
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "问题")],
+            new ChatOptions { Tools = [SearchTool()] }, CancellationToken.None);
+
+        Assert.Equal(2, inner.MessageHistory[0].Count);
+        Assert.Single(inner.MessageHistory[1]);
+        Assert.Equal(1, handle.AppendedCount);
+    }
+
+    [Fact]
+    public async Task 追加输入_已请求停止时不再注入且graceful收口优先()
+    {
+        var inner = new DelegateChatClient((_, _, _) => Task.FromResult(TextResponse("ok")));
+        var handle = new AiChatRunHandle(903, "s", 7, Control(), TimeProvider.System);
+        Assert.True(handle.TryEnqueueInput("迟到", out _));
+        Assert.True(handle.RequestStop(AiPushStopModes.Graceful));
+        var client = new AiRunGuardingChatClient(inner,
+            new AiRunGuardOptions { MaxModelSteps = 5, RunHandle = handle });
+
+        await client.GetResponseAsync([new ChatMessage(ChatRole.User, "问题")],
+            new ChatOptions { Tools = [SearchTool()] }, CancellationToken.None);
+
+        var messages = inner.MessageHistory[0];
+        Assert.Equal(2, messages.Count);
+        Assert.Equal(ChatRole.System, messages[^1].Role);
+        Assert.Contains("停止指令", messages[^1].Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("迟到", string.Join(string.Empty, messages.Select(m => m.Text)),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 追加输入_无步骤守卫或无工具时仍在模型步合并()
+    {
+        var innerDisabled = new DelegateChatClient((_, _, _) => Task.FromResult(TextResponse("ok")));
+        var disabledHandle = new AiChatRunHandle(904, "s", 7, Control(), TimeProvider.System);
+        Assert.True(disabledHandle.TryEnqueueInput("直连", out _));
+        var disabledClient = new AiRunGuardingChatClient(innerDisabled,
+            new AiRunGuardOptions { MaxModelSteps = 1, EnableStepGuard = false, RunHandle = disabledHandle });
+
+        await disabledClient.GetResponseAsync([new ChatMessage(ChatRole.User, "问题")],
+            new ChatOptions { Tools = [SearchTool()] }, CancellationToken.None);
+        Assert.Equal(2, innerDisabled.MessageHistory[0].Count);
+        Assert.Equal("直连", innerDisabled.MessageHistory[0][^1].Text);
+
+        var innerNoTools = new DelegateChatClient((_, _, _) => Task.FromResult(TextResponse("ok")));
+        var noToolsHandle = new AiChatRunHandle(905, "s", 7, Control(), TimeProvider.System);
+        Assert.True(noToolsHandle.TryEnqueueInput("无工具", out _));
+        var noToolsClient = new AiRunGuardingChatClient(innerNoTools,
+            new AiRunGuardOptions { MaxModelSteps = 1, RunHandle = noToolsHandle });
+
+        await noToolsClient.GetResponseAsync([new ChatMessage(ChatRole.User, "问题")],
+            new ChatOptions { Tools = [] }, CancellationToken.None);
+        Assert.Equal(2, innerNoTools.MessageHistory[0].Count);
+        Assert.Equal("无工具", innerNoTools.MessageHistory[0][^1].Text);
+    }
+
+    private static AiChatRunControlOptions Control(int maxAppendInputs = 3, int maxBytes = 8_192)
+        => new()
+        {
+            Enabled = true,
+            MaxAppendInputs = maxAppendInputs,
+            MaxPendingInputBytes = maxBytes
+        };
 
     [Fact]
     public async Task 流式路径超步后同样清空工具并追加收口指令()

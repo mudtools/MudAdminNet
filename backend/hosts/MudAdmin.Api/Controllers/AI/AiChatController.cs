@@ -135,6 +135,7 @@ public sealed partial class AiChatController(
         using var heartbeatCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var heartbeat = HeartbeatAsync(sse, heartbeatCts.Token);
         var status = run is null ? null : AiChatRunStatuses.Completed;
+        var acceptedAppends = 0;
 
         try
         {
@@ -150,6 +151,20 @@ public sealed partial class AiChatController(
                 if (run is not null && !string.IsNullOrWhiteSpace(chunk.SessionId))
                 {
                     await runController.BindSessionAsync(run.RunId, chunk.SessionId).ConfigureAwait(false);
+                }
+
+                // 入队回执：本帧之前有尚未回执的新增追加则补发 input_accepted 控制帧（与 run/stopped/end 同族）
+                if (run is not null)
+                {
+                    var snapshot = await runController.GetAsync(run.RunId, ct).ConfigureAwait(false);
+                    var appended = snapshot?.AppendedCount ?? acceptedAppends;
+                    if (appended > acceptedAppends)
+                    {
+                        acceptedAppends = appended;
+                        await sse.SendEventAsync("input_accepted", JsonSerializer.Serialize(
+                            new { runId = run.RunId, status = snapshot?.Status ?? AiChatRunStatuses.Running, appendedCount = appended },
+                            serializerOptions));
+                    }
                 }
 
                 // 分级停止已生效：补发 stopped 控制帧（与客户端断连的静默结束区分）
@@ -247,6 +262,28 @@ public sealed partial class AiChatController(
     }
 
     /// <summary>
+    /// 追加输入（POST /ai/chat/{runId}/input）：
+    /// 内容去空白非空、单条字节受限，入队 <c>PendingInputs</c>；在下一个模型步边界由护栏合并进
+    /// 该步请求消息副本（作为新的 user 消息），不新开运行、不重置账本与配额；仅生成中可追加。
+    /// </summary>
+    [HttpPost("chat/{runId:long}/input")]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.User)]
+    [RateLimit(Count = 10, Seconds = 60, Partition = RateLimitPartition.Ip)]
+    [OperLog("AI 对话", BusinessType.Update, Action = "追加对话输入", Target = "AI 对话",
+        TargetRouteKey = "runId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<AiChatRunControlAck>> AppendRun(long runId, [FromBody] AiChatRunAppendRequest body,
+        CancellationToken ct)
+    {
+        if (!await CanControlRunAsync(runId).ConfigureAwait(false))
+        {
+            return R.Fail<AiChatRunControlAck>("无权操作该运行");
+        }
+
+        var ack = await runController.AppendAsync(runId, body.Content ?? string.Empty, ct).ConfigureAwait(false);
+        return ack.Applied ? R.Ok(ack) : FailAck(ack);
+    }
+
+    /// <summary>
     /// 查询交互运行快照（GET /ai/chat/runs/{runId}）：供前端恢复控件状态与断线重连后同步；
     /// 越权与不存在同语义返回失败。纯内存快照，不落库。
     /// </summary>
@@ -288,6 +325,8 @@ public sealed partial class AiChatController(
                 AiChatRunErrorCodes.NotRunning => "运行当前状态不可接收该指令",
                 AiChatRunErrorCodes.Conflict => "同一运行已有指令生效，请勿重复提交",
                 AiChatRunErrorCodes.InvalidMode => "停止模式非法",
+                AiChatRunErrorCodes.InvalidInput => "追加内容为空或超过单条长度限制",
+                AiChatRunErrorCodes.InputRejected => "追加被拒（已达条数上限或运行已结束）",
                 _ => "操作失败",
             },
             Data = ack,

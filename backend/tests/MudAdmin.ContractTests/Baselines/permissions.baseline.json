@@ -84,6 +84,9 @@
     "AiAgentTemplateController.Preview": [
       "ai:template:list"
     ],
+    "AiChatController.AppendRun": [
+      "ai:chat:use"
+    ],
     "AiChatController.Chat": [
       "ai:chat:use"
     ],

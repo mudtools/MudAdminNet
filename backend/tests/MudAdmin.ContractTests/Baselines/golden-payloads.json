@@ -193,5 +193,21 @@
         }
       ]
     }
+  },
+  "sse-run": {
+    "runId": "1700000000000000001"
+  },
+  "sse-input_accepted": {
+    "runId": "1700000000000000001",
+    "status": "running",
+    "appendedCount": 2
+  },
+  "sse-stopped": {
+    "runId": "1700000000000000001",
+    "status": "stopped"
+  },
+  "sse-end": {
+    "runId": "1700000000000000001",
+    "status": "completed"
   }
 }
