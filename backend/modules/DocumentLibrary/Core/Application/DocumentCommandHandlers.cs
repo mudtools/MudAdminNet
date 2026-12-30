@@ -340,7 +340,9 @@ public sealed class PurgeDocumentsCommandHandler(
             await accessChecker.CheckAsync(user, id, DocumentActions.Delete, true, cancellationToken);
             if (await knowledgeReferences.HasReferenceAsync(id, cancellationToken))
             {
-                throw new ServiceException("文档仍被知识库引用，请先移除知识库导入");
+                throw new ServiceException(
+                    ErrorCodes.DocumentKnowledgeReference,
+                    "文档仍被知识库引用，请先移除知识库导入");
             }
             if (!await repository.PurgeAsync(document, cancellationToken))
             {

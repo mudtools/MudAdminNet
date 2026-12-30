@@ -88,6 +88,9 @@
   <data name="error.WORKFLOW_REVISION_CONFLICT" xml:space="preserve">
     <value>The workflow has been modified by another user. Please refresh and try again.</value>
   </data>
+  <data name="error.DOCUMENT_KNOWLEDGE_REFERENCE" xml:space="preserve">
+    <value>The document is still referenced by a knowledge base. Remove the import first.</value>
+  </data>
   <data name="validation.failed" xml:space="preserve">
     <value>Request validation failed.</value>
   </data>

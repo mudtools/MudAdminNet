@@ -41,16 +41,15 @@ export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/** 「文档仍被知识库引用」稳定错误码；后端补码后无需再依赖文案匹配。 */
+/** 「文档仍被知识库引用」稳定错误码；前后端以 ErrorCodes 单一来源约定。 */
 export const KNOWLEDGE_REFERENCE_ERROR_CODE = 'DOCUMENT_KNOWLEDGE_REFERENCE';
 
-/** 知识库引用阻断判定：错误码优先，文案回退兼容未携带错误码的响应。 */
+/** 知识库引用阻断判定：仅认后端回传的错误码，避免依赖文案匹配。 */
 export function isKnowledgeReferenceError(error: unknown): boolean {
-  if (error instanceof BusinessException) {
-    return error.errorCode === KNOWLEDGE_REFERENCE_ERROR_CODE;
-  }
-  // i18n-ignore 后端补错误码前的过渡回退：仅用于匹配服务端返回的中文业务提示
-  return errorMessage(error, '').includes('知识库');
+  return (
+    error instanceof BusinessException &&
+    error.errorCode === KNOWLEDGE_REFERENCE_ERROR_CODE
+  );
 }
 
 /**
