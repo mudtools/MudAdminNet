@@ -143,7 +143,7 @@ public sealed class AiTurnEngineTests
         AiTurnPreparation? preparation = null, IReadOnlyList<string>? fallbackChain = null,
         AiTurnCallContext? call = null, AiSubAgentCallContext? subContext = null,
         IReadOnlyDictionary<long, string>? subAgentNames = null, AiPushTurnHandle? push = null,
-        AiModelSynthesisOptions? synthesis = null)
+        AiModelSynthesisOptions? synthesis = null, IAiTurnRunHandle? run = null)
     {
         var prep = preparation ?? Preparation(preview);
         var model = new AiModelDescriptor(1, modelKey, $"模型{modelKey}", null, "https://example.com",
@@ -172,6 +172,7 @@ public sealed class AiTurnEngineTests
                 SubAgentNames = subAgentNames ?? new Dictionary<long, string>(),
                 Retrieval = new AiRetrievalLedger(),
                 Push = push,
+                Run = run,
                 Synthesis = synthesis ?? new AiModelSynthesisOptions { Enabled = false }
             });
     }
@@ -717,6 +718,29 @@ public sealed class AiTurnEngineTests
         Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, Assert.Single(recorder.Appends).AssistantContent);
     }
 
+    [Fact]
+    public async Task 交互立即停止_中断在途调用并按停止话术收口()
+    {
+        var runner = new FakeRunner();
+        var handle = new FakeChatRunHandle();
+        runner.Invoke["m1"] = () =>
+        {
+            handle.RequestStop(AiPushStopModes.Immediate);
+            throw new OperationCanceledException(handle.ImmediateStopToken);
+        };
+        var recorder = new FakeRecorder();
+        var sink = new FakeSink();
+        var plan = Plan(run: handle);
+        var (engine, _) = Create(runner, new FakeQuotaLedger(), recorder, new FakeUsageWriter(),
+            planFactory: _ => plan);
+
+        var reply = await engine.RunAsync(Request(), sink);
+
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, reply.Content);
+        Assert.Equal(1, runner.InvokeCount);
+        Assert.Equal(AiTurnPushCoordinator.PushStoppedReply, Assert.Single(recorder.Appends).AssistantContent);
+    }
+
     /// <summary>创建已登记的真实 Push 句柄（内存信号可驱动，存储侧用最小替代实现）。</summary>
     private static async Task<AiPushTurnHandle> CreatePushHandleAsync()
     {
@@ -1070,6 +1094,53 @@ public sealed class AiTurnEngineTests
             public string Push(string delta) => delta;
 
             public string Flush() => string.Empty;
+        }
+    }
+
+    /// <summary>交互运行句柄假实现：仅覆盖护栏与引擎边界消费的最小信号面。</summary>
+    internal sealed class FakeChatRunHandle : IAiTurnRunHandle
+    {
+        private CancellationTokenSource? _immediate;
+
+        public long RunId => 99;
+        public string Status { get; private set; } = "running";
+        public string? StopMode { get; private set; }
+        public bool IsStopRequested { get; private set; }
+        public bool IsImmediateStop => _immediate?.IsCancellationRequested == true;
+        public CancellationToken ImmediateStopToken => (_immediate ??= new CancellationTokenSource()).Token;
+        public int AppendedCount => 0;
+
+        public void SetStatus(string status) => Status = status;
+
+        public Task MarkActiveAsync(CancellationToken ct) => Task.CompletedTask;
+
+        /// <summary>graceful 只消费一次；用于验证步前收口语义。</summary>
+        public bool TryConsumeGracefulStop()
+        {
+            if (!IsStopRequested || IsImmediateStop || StopMode != AiPushStopModes.Graceful)
+            {
+                return false;
+            }
+
+            IsStopRequested = false;
+            return true;
+        }
+
+        public bool TryDequeuePendingInput(out string content)
+        {
+            content = string.Empty;
+            return false;
+        }
+
+        public void RequestStop(string mode)
+        {
+            IsStopRequested = true;
+            StopMode = mode;
+            Status = "stopping";
+            if (string.Equals(mode, AiPushStopModes.Immediate, StringComparison.Ordinal))
+            {
+                (_immediate ??= new CancellationTokenSource()).Cancel();
+            }
         }
     }
 

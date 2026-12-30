@@ -184,6 +184,10 @@ public sealed class AiModelRuntimeGuardTests
         Assert.Contains("停止指令", messages[^1].Text, StringComparison.Ordinal);
         Assert.DoesNotContain("迟到", string.Join(string.Empty, messages.Select(m => m.Text)),
             StringComparison.Ordinal);
+        // graceful 收口必须去工具并切回 Auto，避免模型在停止边界继续发起工具调用
+        Assert.NotNull(inner.OptionsHistory[0]);
+        Assert.Empty(inner.OptionsHistory[0]!.Tools);
+        Assert.Equal(ChatToolMode.Auto, inner.OptionsHistory[0]!.ToolMode);
     }
 
     [Fact]

@@ -69,6 +69,12 @@ public sealed class AiChatArchitectureTests
             .First(type => type.Name == "AiTurnEngine");
         // 真实引擎已收敛到红线内；判据仍能命中合成超限样本，证明上限未回抬
         Assert.Empty(InspectConstructor("AiTurnEngine", engine, TurnsMaxDependencies));
+        // 显式锁定当前依赖数，防止实施中违规加参（低于 9 说明误删既有依赖）
+        var engineParameterCount = engine
+            .GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .Select(constructor => constructor.GetParameters().Length)
+            .Max();
+        Assert.InRange(engineParameterCount, 9, TurnsMaxDependencies);
         Assert.Empty(InspectConstructor(nameof(CanaryCompliantCtor), typeof(CanaryCompliantCtor),
             TurnsMaxDependencies));
         Assert.All(TurnsDependencyWhitelist, pair => Assert.True(pair.Value > TurnsMaxDependencies));
