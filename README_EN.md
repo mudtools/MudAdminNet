@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-A **.NET 10/11 + Vue 3** rewrite of the Java project [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x.
+Originating as a **.NET 10/11 + Vue 3** rewrite of the Java project [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x, MudAdmin.Net has evolved into an **AI-native enterprise application platform** for single-organization private deployment: built on unified identity, permissions and business foundation, centered on governed agent orchestration and traceable RAG knowledge, with workflow, document center and three client apps included. AI write actions always require an explicit proposal and human confirmation (see [docs/产品概览.md](docs/产品概览.md)).
 
 The backend follows a **DDD + CQRS (Mediator) + FreeSql** layered architecture. The frontend is a **pnpm workspace** rooted at `frontend/`: the admin console evolves from **bell-plus / Vben 5.7**, alongside a business workbench and a Vant + Capacitor mobile app, with twelve shared packages unifying request, session, storage, UI, AI, document and tooling capabilities. The project is **fully implemented on .NET** — there is no Java dual stack and no routing gateway.
 

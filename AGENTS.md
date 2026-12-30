@@ -1,6 +1,6 @@
 # AGENTS.md — MudAdmin.Net
 
-Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 重写版本：后端采用 DDD + CQRS（Mediator）+ FreeSql，前端是以 `frontend/` 为根的 pnpm workspace（管理端 / 业务工作台 / 移动端 + 12 个 `@mud/*` 共享包）。项目由 .NET 全量承载，不保留 Java 双栈或分流网关。
+源于 Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 全量重写，已演进为面向单组织私有化部署的 **AI 原生企业应用平台**（受控智能体编排 + 可溯源 RAG 知识库 + 工作流 / 文档中心与三端应用）：后端采用 DDD + CQRS（Mediator）+ FreeSql，前端是以 `frontend/` 为根的 pnpm workspace（管理端 / 业务工作台 / 移动端 + 12 个 `@mud/*` 共享包）。项目由 .NET 全量承载，不保留 Java 双栈或分流网关。
 
 本文件是仓库根目录的协作入口，面向代码代理提供项目定位、阅读路由、仓库结构、命令门禁与跨目录硬约束。后端细节以 `backend/AGENTS.md` 为准，前端细节以 `frontend/AGENTS.md` 为代理入口、`frontend/README.md` 与各端 README 为补充，需求基线以 `docs/需求说明-01` ~ `docs/需求说明-06` 为准。子文档与代码/自动化门禁不一致时，以实际代码和门禁测试为准，并在同次改动中修正文档。
 
@@ -12,6 +12,7 @@ Java RuoYi-Vue-Plus 6.x 的 **.NET 10/11 + Vue 3** 重写版本：后端采用 D
 | 新增或裁剪后端扩展模块 | `backend/AGENTS.md`「扩展模块范式」+ 照抄 `backend/modules/Demo` 的 `Api` / `Core` / `Jobs` 三段结构 |
 | 前端共享包 `packages/*` | `frontend/AGENTS.md` + 本文件 §5 + `frontend/README.md`「共享包」「请求、会话与权限约定」「工程门禁」 |
 | 前端 `admin` / `home` / `app` | `frontend/AGENTS.md` + 本文件 §5 + 该端 `README.md` + `frontend/README.md` 的共用约定 |
+| 产品定位、应用场景与功能特点综述 | `docs/产品概览.md`（综述与索引，不替代需求基线与工程约束） |
 | 能力需求与验收口径 | `docs/需求说明-01-系统基础设施.md` ~ `06-AI知识库.md`（过程方案与审查要点已融入各文档主内容）；需求说明不替代代码与门禁事实 |
 | 表结构与字段 | 实体映射 `EntityMappings.*.cs` / `IEntityMappingContributor`；业务表由 CodeFirst 自动同步，Quartz 表 DDL 只在 `db/quartz/` |
 | 种子数据 / 配置键 | §7 + `docs/需求说明-01-系统基础设施.md` 的种子与配置治理章节 |
