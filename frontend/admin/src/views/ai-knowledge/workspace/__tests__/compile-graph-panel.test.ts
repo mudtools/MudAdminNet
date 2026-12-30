@@ -314,4 +314,16 @@ describe('compile-graph-panel 三态编译开关', () => {
     expect(wrapper.findAll('.segmented')).toHaveLength(0);
     expect(saveButton(wrapper)).toBeUndefined();
   });
+
+  it('openSettings 有权限时展开、无权限时拒绝且不渲染控件', async () => {
+    const allowed = await mountPanel();
+    expect((allowed.vm as any).openSettings()).toBe(true);
+    await allowed.vm.$nextTick();
+    expect(allowed.findAll('.segmented')).toHaveLength(4);
+
+    state.allowed = new Set();
+    const denied = await mountPanel();
+    expect((denied.vm as any).openSettings()).toBe(false);
+    expect(denied.findAll('.segmented')).toHaveLength(0);
+  });
 });

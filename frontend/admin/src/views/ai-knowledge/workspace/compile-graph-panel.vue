@@ -57,6 +57,19 @@ const saving = ref(false);
 const settingsOpen = ref(false);
 const summaryOpen = ref(false);
 
+/**
+ * 供外层「去开启」入口一步到位：有编辑权限才展开，避免无权限用户点开只读表单
+ */
+function openSettings() {
+  if (!canEdit.value) {
+    return false;
+  }
+  settingsOpen.value = true;
+  return true;
+}
+
+defineExpose({ openSettings });
+
 /** 三态文案选项：四个开关共用，保证「跟随全局」语义一致 */
 const triOptions = computed(() => [
   { label: t('pages.ai.knowledge.compileOptionInherit'), value: 'inherit' },

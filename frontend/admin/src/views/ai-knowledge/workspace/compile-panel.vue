@@ -2,7 +2,7 @@
 import type { AiKnowledgeCompileStateVo } from '@/api/ai/knowledge/model';
 import type { TableColumnsType } from 'antdv-next';
 
-import { computed, h, ref } from 'vue';
+import { computed, h, nextTick, ref } from 'vue';
 
 import {
   aiKnowledgeRecompile,
@@ -48,6 +48,7 @@ const statusFilter = ref('all');
 const busyDocumentId = ref<null | number | string>(null);
 const busyAll = ref(false);
 const settingsAnchor = ref<HTMLElement | null>(null);
+const graphPanelRef = ref<InstanceType<typeof CompileGraphPanel>>();
 
 const drawerOpen = ref(false);
 const drawerDocumentId = ref('');
@@ -76,7 +77,16 @@ const compileDisabledSource = computed(() => {
   return t('pages.ai.knowledge.compileSourceGlobal');
 });
 
-function scrollToSettings() {
+/**
+ * 「去开启」入口：直接展开设置区并滚过去。
+ * 只滚动不够——设置卡可能本就在视口内，无位移时用户会以为按钮没反应。
+ */
+async function scrollToSettings() {
+  const opened = graphPanelRef.value?.openSettings() ?? true;
+  if (!opened) {
+    message.warning(t('pages.ai.knowledge.opsNoPermission'));
+  }
+  await nextTick();
   settingsAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -231,7 +241,7 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
 </script>
 
 <template>
-  <div>
+  <div class="h-full min-h-0">
     <Spin :spinning="loading" class="compile-spin">
       <div class="flex h-full min-h-0 flex-col gap-3">
         <div class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b pb-3">
@@ -301,6 +311,7 @@ const columns = computed<TableColumnsType<AiKnowledgeCompileStateVo>>(() => [
         <div ref="settingsAnchor" class="scroll-mt-3">
           <!-- 图谱/本体/Claim 开关与摘要：编译阶段抽取，开关变化触发整库重编 -->
           <CompileGraphPanel
+            ref="graphPanelRef"
             :knowledge-id="knowledgeId"
             :refresh-token="refreshToken"
             @changed="handleGraphChanged"

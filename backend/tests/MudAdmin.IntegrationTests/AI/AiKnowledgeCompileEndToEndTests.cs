@@ -76,21 +76,48 @@ public sealed class AiKnowledgeCompileEndToEndTests : IClassFixture<AiKnowledgeE
 
             // 2) 开关翻转即整库强制重编入队（宿主无后台执行端，只验证入队结果）
             var updated = await AiKnowledgeE2EHttp.PutJson(owner, $"ai/knowledge/{knowledgeId}/compile/settings",
-                new { id = knowledgeId, version = 1, graphEnabled = false, ontologyEnabled = true });
+                new { id = knowledgeId, version = 1, compileEnabled = true, graphEnabled = false, ontologyEnabled = true });
             Assert.Equal(200, AiKnowledgeE2EHttp.Code(updated));
             var updatedSettings = AiKnowledgeE2EHttp.Data(updated);
+            Assert.True(updatedSettings.GetProperty("compileEnabled").GetBoolean());
+            Assert.True(updatedSettings.GetProperty("compileOverridden").GetBoolean());
             Assert.False(updatedSettings.GetProperty("graphEnabled").GetBoolean());
             Assert.True(updatedSettings.GetProperty("ontologyEnabled").GetBoolean());
             Assert.Equal(2, updatedSettings.GetProperty("version").GetInt32());
-            // 3) 开关必须真正落库，而不只是响应里回显新值
+            // 3) 开关必须真正落库，而不只是响应里回显新值；漏列会表现为版本递增但开关读回旧值
             var persisted = _factory.Raw.Select<AiKnowledgeBase>().Where(item => item.Id == knowledgeId).First();
             Assert.Equal(2, persisted.Version);
+            Assert.True(persisted.CompileEnabled);
             Assert.False(persisted.GraphEnabled);
             Assert.True(persisted.OntologyEnabled);
+            // 3.1) 读侧复核：落库后 GET 必须反映库级覆盖，而不是回落全局默认
+            var reread = await AiKnowledgeE2EHttp.GetJson(owner, $"ai/knowledge/{knowledgeId}/compile/settings");
+            var rereadSettings = AiKnowledgeE2EHttp.Data(reread);
+            Assert.True(rereadSettings.GetProperty("compileEnabled").GetBoolean());
+            Assert.True(rereadSettings.GetProperty("compileOverridden").GetBoolean());
+
+            // 3.2) 跟随全局即清除覆盖，恢复「未覆盖 + 全局有效值」
+            var cleared = await AiKnowledgeE2EHttp.PutJson(owner, $"ai/knowledge/{knowledgeId}/compile/settings",
+                new { id = knowledgeId, version = 2, compileEnabled = (bool?)null, graphEnabled = (bool?)null, ontologyEnabled = (bool?)null });
+            Assert.Equal(200, AiKnowledgeE2EHttp.Code(cleared));
+            var clearedSettings = AiKnowledgeE2EHttp.Data(cleared);
+            Assert.False(clearedSettings.GetProperty("compileOverridden").GetBoolean());
+            Assert.Equal(3, clearedSettings.GetProperty("version").GetInt32());
+            var clearedPersisted = _factory.Raw.Select<AiKnowledgeBase>().Where(item => item.Id == knowledgeId).First();
+            Assert.Null(clearedPersisted.CompileEnabled);
+            Assert.Null(clearedPersisted.GraphEnabled);
+            Assert.Null(clearedPersisted.OntologyEnabled);
+
+            // 3.3) 重新开启编译总开关：既验证可反复切换，也为后续强制重编入队提供前置条件
+            var enabledAgain = await AiKnowledgeE2EHttp.PutJson(owner, $"ai/knowledge/{knowledgeId}/compile/settings",
+                new { id = knowledgeId, version = 3, compileEnabled = true });
+            Assert.Equal(200, AiKnowledgeE2EHttp.Code(enabledAgain));
+            Assert.Equal(4, AiKnowledgeE2EHttp.Data(enabledAgain).GetProperty("version").GetInt32());
+            Assert.True(_factory.Raw.Select<AiKnowledgeBase>().Where(item => item.Id == knowledgeId).First().CompileEnabled);
 
             // 4) 陈旧版本写入被乐观锁拒绝，且失败写入不改动库
             var stale = await AiKnowledgeE2EHttp.PutJson(owner, $"ai/knowledge/{knowledgeId}/compile/settings",
-                new { id = knowledgeId, version = 1, graphEnabled = true, ontologyEnabled = false });
+                new { id = knowledgeId, version = 3, graphEnabled = true, ontologyEnabled = false });
             Assert.Equal(601, AiKnowledgeE2EHttp.Code(stale));
 
             // 5) 显式整库重编入队

@@ -73,6 +73,7 @@ public sealed class AiKnowledgeStore(
                 DefaultOcrMode = entity.DefaultOcrMode,
                 VisualModelKey = entity.VisualModelKey,
                 // 编译设置端点独占写入；漏列会导致开关「返回新值但库中仍是旧值」。
+                CompileEnabled = entity.CompileEnabled,
                 GraphEnabled = entity.GraphEnabled,
                 OntologyEnabled = entity.OntologyEnabled,
                 ClaimsEnabled = entity.ClaimsEnabled,
