@@ -115,7 +115,7 @@ async function mountLayout(path: string) {
 
 async function flush() {
   for (let index = 0; index < 3; index += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(100);
     await nextTick();
   }
 }
@@ -135,6 +135,7 @@ function badgeText(item: HTMLElement) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   online = true;
   authenticated = true;
   unreadMessages.mockReset();
@@ -148,6 +149,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
   document.body.replaceChildren();
+  vi.useRealTimers();
 });
 
 describe('移动端外壳布局', () => {
