@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BIZ_APP_VERSION } from '@/config';
+
 import {
   authEntryConfig,
   captchaImage,
@@ -42,7 +44,7 @@ describe('业务端登录入口', () => {
     const second = http.post.mock.calls[1]?.[1];
     expect(first).toMatchObject({
       clientId: 'mud-biz-2026',
-      clientVersion: '1.0.0',
+      clientVersion: BIZ_APP_VERSION,
       deviceType: 'pc',
     });
     expect(first.deviceId).toMatch(/^pc-/);
@@ -73,7 +75,7 @@ describe('业务端登录入口', () => {
     expect(http.post).toHaveBeenCalledWith(
       '/auth/entry/exchange',
       {
-        clientVersion: '1.0.0',
+        clientVersion: BIZ_APP_VERSION,
         deviceId: 'pc-device',
         targetClientId: 'mud-biz-2026',
         ticket: 'ticket',
