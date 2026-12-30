@@ -118,7 +118,7 @@ function confirmPaste() {
       ]"
       @click="emit('select', item.clientKey)"
     >
-      <div class="flex items-center gap-2 text-muted-foreground text-xs">
+      <div class="text-muted-foreground flex items-center gap-2 text-xs">
         <span class="proofread-line-no">
           #{{ editableIndexOf(item.clientKey) + 1 }}
         </span>
@@ -135,7 +135,10 @@ function confirmPaste() {
         <Tag v-if="item.origin === 'manual'" color="purple">
           {{ t('pages.ai.knowledge.proofread.manualLine') }}
         </Tag>
-        <span v-if="item.itemType === 'lockedSection'" class="text-muted-foreground/70">
+        <span
+          v-if="item.itemType === 'lockedSection'"
+          class="text-muted-foreground/70"
+        >
           {{
             t('pages.ai.knowledge.proofread.lockedKind', {
               kind: item.lockedKind ?? '',
