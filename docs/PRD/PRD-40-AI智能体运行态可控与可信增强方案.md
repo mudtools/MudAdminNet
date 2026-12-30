@@ -31,8 +31,8 @@
 
 - **闭环成立**：控制面（stop/append/query）与数据面（模型步）经既有 `AiRunGuardingChatClient` 步间钩子解耦，符合「每模型步之间可响应」目标；运行态对象经 `AttemptScope`/`AiTurnToolsetBuilder` 下发，与 PRD-37 对合成兜底、并发门的处置同构，未破坏既有分层。
 - **与既有架构兼容**：`AiTurnEngine` 主构造 9 参无需变更；`AiResponseFinalizer` 后接审计为纯增量；`IDecisionJudge` 保留内部契约、外层 `IDecisionHead` 适配，调用点仅切换注入，符合「模块只依赖契约」红线。**唯一需门禁确认的新增**：交互对话若要拿 `runId`，需在 `AiTurnPreparation.Push` 同级新增交互句柄属性（AttemptScope 扩展），属结构变更而非新构造参数，需在 ArchTests 白名单内。
-- **取消命令归属**：`CancelAiWorkflowRunCommand` 应为 `ITransactionalCommand`，与 `AiOrchestrationModule` 现有命令范式一致；CAS 迁移复用既有 `IsValidTransition` 即可，无需改状态机。执行端检测点落在节点边界（`AiNodeExecutionContext`），不引入新引擎。
-- **架构风险**：进程内 `AiChatRunRegistry` 与既有 `AiPushTurnRuntime`（DB 权威）是两套真相源。定案：**交互链路用内存注册表（单实例），长任务沿用 DB 运行时**，两者不互转；文档已标注多实例演进 R-1，不在本期半实现。
+- **取消命令归属**：`CancelAiWorkflowRunCommand` 走默认事务并在 `tests/MudAdmin.ArchTests/CommandTransactionInventory.json` 登记 `Category=Transactional`（仓库已废弃 `ITransactionalCommand` 类型，改为默认事务 + `INonTransactionalCommand` 例外）；CAS 迁移复用既有 `IsValidTransition` 即可，无需改状态机。执行端检测点落在节点边界（`AiNodeExecutionContext`），不引入新引擎。
+- **架构风险**：进程内 `AiPushChatRunRegistry` 与既有 `AiPushTurnRuntime`（DB 权威）是两套真相源。定案：**交互链路用内存注册表（单实例），长任务沿用 DB 运行时**，两者不互转；文档已标注多实例演进 R-1，不在本期半实现。
 
 ### 0.0.3 质量保障视角（可落地测试方案）
 
@@ -162,9 +162,9 @@
 | FR-1.2 | 系统应提供 `POST /ai/chat/{runId}/stop`（`ai:chat:use` + 会话归属校验），入参 `{mode:"graceful"|"immediate"}`：`graceful` 时置 `RunControl.StopRequested=Graceful`，`AiRunGuardingChatClient` 在**下一个模型步前**移除工具、置 `ToolMode=Auto` 并追加收口指令（复用 `PRD-37` FR-1.1 收口语），基于已有上下文产出终答后正常收尾；`immediate` 时取消当前运行的 `CancellationTokenSource`，中断在途模型流，将已产生增量落库并置 `stopped`。返回 `R<AiChatRunControlAck>`。**注意**：用户主动 `immediate` 必须由运行态句柄标记为「主动停止」并走 `stopped` 收尾，禁止与「客户端断连触发的 `OperationCanceledException`」（静默结束）共用同一分支，否则 §1.1 的 `event: stopped` 验收无法区分。 |
 | FR-1.3 | 系统应提供 `POST /ai/chat/{runId}/input`（`ai:chat:use` + 会话归属校验），入参 `{content}`（去空白非空、长度受限），将追加消息写入 `RunControl.PendingInputs`：若在下一个模型步请求前到达，`AiRunGuardingChatClient` 将其合并进该步请求消息副本（作为新的 user 消息），不新开 run、不重置账本编号与配额；若运行已进入终答/已结束，返回 `input_rejected`（含当前 status）。受 `MaxAppendInputs` 与「仅生成中可追加」约束。 |
 | FR-1.4 | 系统应提供 `GET /ai/chat/runs/{runId}`（`ai:chat:use` + 归属校验），返回运行态快照 `{runId, status:running|stopping|stopped|completed|failed, appendedCount, startedAt, lastActivityAt}`，用于前端恢复控件状态与断线重连后同步。 |
-| FR-1.5 | 系统应保证停止与追加的**幂等与并发安全**：`AiChatRunRegistry` 为进程内单例，按 `runId` 存 `RunControl{ status, Cts, PendingInputs(bounded queue), StopRequested, counters, timestamps }`；重复 stop 返回当前状态不重复取消；对已结束 run 的 append/stop 返回 `run_not_active`；运行结束统一 `TryRemove(runId)` 释放。 |
+| FR-1.5 | 系统应保证停止与追加的**幂等与并发安全**：`AiPushChatRunRegistry` 为进程内单例，按 `runId` 存句柄（状态 / 取消源 / `PendingInputs` 有界队列 / counters / timestamps）；重复 stop 返回当前状态不重复取消；对已结束 run 的 append/stop 返回 `run_not_active`；运行结束统一移除释放。 |
 | FR-1.6 | 系统应保证停止「不重复落库、不重复扣配额」：`graceful` 走正常收尾（同 `PRD-37` 收口路径，仅一次落库/结算）；`immediate` 落库已产生增量并以 `stopped` 状态收尾，用量按已产生 token 结算，禁止二次结算；非正常失败与用户主动停止用不同状态区分（`failed` vs `stopped`）。 |
-| FR-1.7 | 系统应支持编排运行叫停：`POST /ai/orchestration/runs/{runId}/cancel`（`ai:eval:manage`，`[OperLog]`）经 CQRS `CancelAiWorkflowRunCommand`（`ITransactionalCommand`）CAS 迁移 `Running/WaitingForUser → Cancelled`、释放租约；执行端在节点边界（复用 `PRD-37` 剩余墙钟/取消检查点）检测 `Cancelled` 停止推进并写 `run_cancelled` 事件。非活动状态返回当前 status 不报错。 |
+| FR-1.7 | 系统应支持编排运行叫停：`POST /ai/orchestration/runs/{runId}/cancel`（`ai:eval:manage`，`[OperLog]`）经 CQRS `CancelAiWorkflowRunCommand`（默认事务，登记 `CommandTransactionInventory` 的 Transactional 类）CAS 迁移 `Running/WaitingForUser → Cancelled`、释放租约；执行端在节点边界（复用 `PRD-37` 剩余墙钟/取消检查点）检测 `Cancelled` 停止推进并写 `run_cancelled` 事件。非活动状态返回当前 status 不报错。 |
 
 ### FR-2 回答期引用审计与可信度呈现（P1）
 
@@ -201,7 +201,7 @@
 | --- | --- |
 | FR-5.1 | 所有新增端点必须：显式返回 `R<T>`（SSE 端点豁免）、动作级权限（stop/append/query 用 `ai:chat:use`；eval/cancel 用 `ai:eval:manage`）、写操作动作级 `[OperLog]`（`OperLogDeclarationArchitectureTests` 白名单按需登记）、落入 OpenAPI 既有分组（`ContractTests` 校验并集）。 |
 | FR-5.2 | 运行态控制与追加不得绕过既有安全面：追加内容同样经 `SkipXss` 口径与掩码管线；stop/append 必须校验 `runId` 归属当前用户（会话隔离键 `AiSessionKeys` 同口径），越权与不存在同返回未找到，防 IDOR。 |
-| FR-5.3 | 指标登记：新增指标名集中在 `TelemetryNames`（不得字面量构造 `Meter`/`ActivitySource`，`ObservabilityArchitectureTests`）；`AiChatRunRegistry` 暴露 `active/running/stopped/appended` 计数指标，维度不含正文。 |
+| FR-5.3 | 指标登记：新增指标名集中在 `TelemetryNames`（不得字面量构造 `Meter`/`ActivitySource`，`ObservabilityArchitectureTests`）；`AiPushChatRunRegistry` 暴露 `active/running/stopped/appended` 计数指标，维度不含正文。 |
 | FR-5.4 | 配置治理：`Ai:Chat:RunControl`（`Enable`/`StopGraceSeconds`/`MaxAppendInputs`/`AppendWindowSeconds`/`MaxPendingInputBytes`）、`Ai:Rag:CitationAudit`（`Enabled`/`Mode`/`MinSnippetOverlap`）、`Ai:Eval:AutoRegression`（`Enabled`/`DriftThreshold`）、`Ai:Rag:Judge:Head`（`Mode`/`Endpoint`/`TimeoutMs`/`ApiKeySecretRef`）均新增 Options 子类 + 校验，落共享文件则同步 `config.manifest.json`（写 consumer 与 level）；违反 `ConfigManifestArchitectureTests`/`ConfigConsumptionArchitectureTests` 即红。 |
 | FR-5.5 | 前端：admin/biz/app 补「停止生成」按钮（对接 stop，graceful 默认、长按 immediate）、「运行中追加输入」输入条（受 `append_accepted/rejected` 回执驱动）、引用可信度角标（`verified` 实心/`unverified` 弱化）、admin 评测页「从运行生成用例」与漂移报告；词条按 `pnpm check:i18n` 命名空间归属，不新增硬编码；移动端遵守禁用 PC 包与 Tailwind 原子类约束。 |
 | FR-5.6 | 门禁：后端 `dotnet build MudAdmin.slnx` + `ArchTests`/`UnitTests`/模块测试/`Category=Component` 全绿；`contract-gate.ps1 -UpdateBaseline` 更新 OpenAPI 后 `./tools/contract-gate.ps1` 绿；前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 绿（基线更新后 `check:api-drift` 方过）。 |
@@ -214,10 +214,10 @@
 
 | 程序集/模块 | 变更 |
 | --- | --- |
-| `MudAdmin.Api.Contracts` | 新增 `IAiChatRunController`（stop/append/query 契约 + `AiChatRunControlAck`/`AiChatRunSnapshot`/`AiChatRunStatus` 常量）、`IAiCitationAudit`（`AuditAsync` 输入输出 DTO）、`IDecisionHead`（判定头契约 + Remote 请求/响应）、`AiReplayPorts`/`AiEval` 相关 DTO 扩展；`AiChatRequest` 增可选 `ClientRunId`（可选，服务端仍权威生成）；`AiEvalCase` 增 `SourceRunId` |
-| `MudAdmin.Application` | `CancelAiWorkflowRunCommand`（模块侧实为 `AiOrchestration`，见下）；`AiChatRunRegistry` 的抽象若需跨层则放 `Application.AI`，实现在 `MudAdmin.AI` |
-| `MudAdmin.AI` | `AiChatRunRegistry`（单例，运行态注册）、`AiRunGuardingChatClient` 增加步前「stop/append」检查与收口/注入逻辑、`AiTurnEngine`/`AiTurnPushCoordinator` 接运行态登记与 `run`/`stop`/`input` 控制帧、`AiResponseFinalizer` 后接 `AiCitationAudit`（实现 `IAiCitationAudit`）、`LocalDecisionHead`/`RemoteDecisionHead`/`NullDecisionHead` 与选路、`AiEvalSetBuilder` 增 trace 装配器 + 基线对比组件 |
-| `modules/AiOrchestration` | `CancelAiWorkflowRunCommand/Handler`（`ITransactionalCommand`，CAS 迁 `Cancelled`）、执行端节点边界检查 `Cancelled`、`run_cancelled` 事件类型、`AiEvalController`/`AiOrchestrationController` 新端点（`from-run`、`cancel`）、`AiEvalService` 接入 trace 装配与基线对比 |
+| `MudAdmin.Api.Contracts` | 新增 `IAiChatRunController`（stop/append/query + `Begin/Bind/Finish/IsOwner` 生命周期契约 + `AiChatRunControlAck`/`AiChatRunSnapshot`/`AiChatRunStatuses`/`AiChatRunErrorCodes` 常量）、`IAiCitationAudit`（`AuditAsync(answer, citations, mode, ct)` 输入输出 DTO）、`IDecisionHead`（判定头契约 + Remote 请求/响应）、`AiReplayPorts`/`AiEval` 相关 DTO 扩展；`AiChatRequest` 增可选 `ChatRunId`（仅一致性校验，服务端仍权威生成）；`AiEvalCase` 复用既有 `SourceRunId` 列 |
+| `MudAdmin.Application` | `CancelAiWorkflowRunCommand`（模块侧实为 `AiOrchestration`，见下）；交互运行句柄随 `AiTurnPreparation.Run`/`AttemptScope` 下发，无需跨层抽象 |
+| `MudAdmin.AI` | `AiPushChatRunRegistry`（单例，运行态注册）、`AiRunGuardingChatClient` 增加步前「stop/append」检查与收口/注入逻辑、`AiTurnEngine`/`AiTurnPushCoordinator` 接运行态登记与 `run`/`stop`/`input` 控制帧、`AiResponseFinalizer` 后接 `AiCitationAudit`（实现 `IAiCitationAudit`）、`LocalDecisionHead`/`RemoteDecisionHead`/`NullDecisionHead` 与选路、`AiEvalSetBuilder` 增 trace 装配器 + 基线对比组件 |
+| `modules/AiOrchestration` | `CancelAiWorkflowRunCommand/Handler`（默认事务 + `CommandTransactionInventory` 登记，CAS 迁 `Cancelled`）、执行端节点边界检查 `Cancelled`、`run_cancelled` 事件类型、`AiEvalController`/`AiOrchestrationController` 新端点（`from-run`、`cancel`）、`AiEvalService` 接入 trace 装配与基线对比 |
 | `MudAdmin.SharedKernel` | `AiOptions` 新子节（RunControl/CitationAudit/AutoRegression/Judge.Head）、`TelemetryNames` 新指标名、配置校验规则（`AiPlatformConfigRules`/`AiKnowledgeRetrievalConfigRules`，注意类有效行 ≤350 预算） |
 | `hosts/MudAdmin.Api` | `AiChatController` 增 stop/append/query 端点与 `run` 控制帧；`AiChatStreamClient`/`IAiChatStreamClient` 暴露 `runId` 并与注册表联动（若实现位于宿主则同步） |
 | 前端 `packages/{contracts,ai,core}` + 三端 | 契约类型、停止/追加控件、引用角标、评测 trace 生成与漂移报告 |
@@ -226,7 +226,7 @@
 
 | 表/字段 | 变更 | 说明 |
 | --- | --- | --- |
-| 对话运行态 | **不新增表**（进程内 `AiChatRunRegistry`） | 单实例内存注册，`runId→RunControl`；运行结束即移除；不落库以避免热路径写放大。多实例演进见 §8 R-1 |
+| 对话运行态 | **不新增表**（进程内 `AiPushChatRunRegistry`） | 单实例内存注册，`runId→AiChatRunHandle`；运行结束即移除；不落库以避免热路径写放大。多实例演进见 §8 R-1 |
 | `sys_ai_workflow_run.status` | 无结构变更，新增取值 `Cancelled`（复用既有状态列） | 停止经 CAS 迁移；写 `run_cancelled` 事件 |
 | `sys_ai_eval_case` | **复用既有列** `source_run_id`（bigint，nullable，`SysAiEvalCase.cs:33` 已在库） | `from-run` 生成用例时写入，`recorded` 策略据此取事件载荷；本次不新增列 |
 | `sys_ai_execution_event.event_type` | 新增 `run_cancelled`（对话侧运行态不落库，不新增对话事件；仅编排侧落） | 编排停止审计；时间线类型集合同步 |
@@ -234,27 +234,36 @@
 ### 4.3 端口与关键契约
 
 ```csharp
-// MudAdmin.Api.Contracts
+// MudAdmin.Api.Contracts（实际签名，与 AiChatRunContracts.cs / IAiCitationAudit.cs / IDecisionHead.cs 一致）
 public interface IAiChatRunController
 {
-    Task<AiChatRunControlAck> StopAsync(string runId, AiChatRunStopMode mode, CancellationToken ct);
-    Task<AiChatRunControlAck> AppendAsync(string runId, string content, CancellationToken ct);
-    Task<AiChatRunSnapshot?> GetAsync(string runId, CancellationToken ct);
+    Task<AiChatRunControlAck> StopAsync(long runId, string mode, CancellationToken ct = default);
+    Task<AiChatRunControlAck> AppendAsync(long runId, string content, CancellationToken ct = default);
+    Task<AiChatRunSnapshot?> GetAsync(long runId, CancellationToken ct = default);
+
+    // 控制器在 SSE 入口登记并绑定异步流，收尾统一移除；归属校验由调用方（授权层）组合超管旁路
+    Task<AiChatRunSnapshot?> BeginAsync(string? sessionId, CancellationToken ct = default);
+    IDisposable? Bind(long runId);
+    Task BindSessionAsync(long runId, string sessionId);
+    Task FinishAsync(long runId, string status, CancellationToken ct = default);
+    Task<bool> IsOwnerAsync(long runId, long userId, CancellationToken ct = default);
 }
 
 public interface IAiCitationAudit
 {
-    ValueTask<AiCitationAuditResult> AuditAsync(AiCitationAuditInput input, CancellationToken ct);
+    Task<AiCitationAuditResult> AuditAsync(string answer, IReadOnlyList<AiChatCitation> citations,
+        string mode, CancellationToken ct = default);
 }
 
 public interface IDecisionHead
 {
-    Task<AiDecisionJudgeOutcome> JudgeAsync(AiDecisionJudgeRequest request, CancellationToken ct);
+    Task<AiDecisionJudgeOutcome> JudgeAsync(AiDecisionJudgeRequest request, CancellationToken ct = default);
 }
 ```
 
-- `AiChatRunRegistry`（`MudAdmin.AI` 单例）实现 `IAiChatRunController`（业务侧组合）：以 `runId` 定位 `RunControl`，`StopAsync` 设置信号或取消 `Cts`，`AppendAsync` 入队 `PendingInputs`，`GetAsync` 投影快照。
-- `AiRunGuardingChatClient` 在每次 `GetResponseAsync` 前调用 `registry.TryConsume(runId, out control)`：`control.StopRequested==Graceful` → 去工具 + 收口指令；`control.PendingInputs` 非空 → 合并进 `options` 消息副本（`ChatOptions.Clone()`），清空队列；`immediate` 由 `Cts` 触发 OCE 中断。
+- 停止模式不新建枚举：入参复用 `AiPushStopModes`（`graceful`/`immediate`）；状态镜像复用 `AiChatRunStatuses`，错误码复用 `AiChatRunErrorCodes`。
+- `AiPushChatRunRegistry`（`MudAdmin.AI` 单例）实现 `IAiChatRunController`（业务侧组合）：以 `runId` 定位 `RunControl`，`StopAsync` 设置信号或取消 `Cts`，`AppendAsync` 入队 `PendingInputs`，`GetAsync` 投影快照。
+- `AiRunGuardingChatClient` 在每次模型步前读取尝试作用域上的 `IAiTurnRunHandle`：`TryConsumeGracefulStop()` 命中时代理克隆 `ChatOptions` 去工具并追加收口指令；`TryDequeuePendingInput()` 非空时把队列内容合并进消息副本（每条独立 user 消息），清空队列；`immediate` 由引擎链接的句柄取消源触发 OCE 中断。
 - `LocalDecisionHead` 适配 `IDecisionJudge`；装配点按 `Ai:Rag:Judge:Head:Mode` 选实现，调用点只依赖 `IDecisionHead`（`AiKnowledgeRetrievalPipeline` 注入处切换）。
 
 ### 4.4 核心流程
@@ -372,7 +381,7 @@ public interface IDecisionHead
 | 区域 | 关键文件（当前仓） |
 | --- | --- |
 | 对话入口/控制器 | `backend/hosts/MudAdmin.Api/Controllers/AI/AiChatController.cs:37,54,103,131-134`（无 stop/append，取消仅靠断连）；`AiSessionController.cs`、`AiAgentRunController.cs` |
-| 对话状态机/护栏 | `backend/framework/MudAdmin.AI/Chat/Turns/AiTurnEngine.cs`（11 参构造、`IAiSubAgentInvoker`）、`AiTurnPlanner.cs`、`AiTurnPushCoordinator.cs`、`AiTurnStreamPump.cs`、`AiRunGuardingChatClient.cs`、`AiRetryingChatClient.cs`、`AiRunGuardOptions.cs` |
+| 对话状态机/护栏 | `backend/framework/MudAdmin.AI/Chat/Turns/AiTurnEngine.cs`（9 参构造、上限 10、`IAiSubAgentInvoker`）、`AiTurnPlanner.cs`、`AiTurnPushCoordinator.cs`、`AiTurnStreamPump.cs`、`AiRunGuardingChatClient.cs`、`AiRetryingChatClient.cs`、`AiRunGuardOptions.cs` |
 | 引用绑定/审计 | `backend/framework/MudAdmin.Api.Contracts/AI/IAiCitationBinder.cs:23`、`IAiSentenceCitationAnnotator.cs`、`IAiClaimFilter.cs`；`MudAdmin.AI/Chat/Turns/AiResponseFinalizer.cs` |
 | 判定 | `backend/framework/MudAdmin.AI/Retrieval/DecisionJudge.cs:25-90`、`AiJudgeCircuitBreakerRegistry.cs`；`AiKnowledgeRetrievalPipeline.ApplyDecisionJudgeAsync`（调用点） |
 | 编排运行/事件/评测 | `backend/modules/AiOrchestration/Core/Runtime/AiOrchestrationRunner.cs`、`AiWorkflowRunner.cs`；`Domain/SysAiWorkflowRun.cs`、`SysAiExecutionEvent.cs`、`SysAiEvalSet.cs`、`SysAiEvalCase.cs`、`SysAiEvalRun.cs`；`Runtime/Eval/AiEvalService.cs`、`AiEvalSetBuilder.cs`、`AiEvalReportComposer.cs`；`Api/Controllers/AiOrchestrationController.cs`、`AiEvalController.cs` |
