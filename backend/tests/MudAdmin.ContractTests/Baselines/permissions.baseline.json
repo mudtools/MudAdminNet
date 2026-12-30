@@ -120,6 +120,9 @@
     "AiEvalController.Checkpoints": [
       "ai:eval:list"
     ],
+    "AiEvalController.CreateFromRun": [
+      "ai:eval:manage"
+    ],
     "AiEvalController.CreateFromRuns": [
       "ai:eval:manage"
     ],

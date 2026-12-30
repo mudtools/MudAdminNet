@@ -53,6 +53,7 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
     private IAiEvalCaseStore _cases = null!;
     private IAiEvalRunStore _runs = null!;
     private IExecutionEventStore _events = null!;
+    private IAiWorkflowRunStore _runStore = null!;
 
     public Task InitializeAsync()
     {
@@ -92,6 +93,7 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         _cases = _provider.GetRequiredService<IAiEvalCaseStore>();
         _runs = _provider.GetRequiredService<IAiEvalRunStore>();
         _events = _provider.GetRequiredService<IExecutionEventStore>();
+        _runStore = _provider.GetRequiredService<IAiWorkflowRunStore>();
         return Task.CompletedTask;
     }
 
@@ -178,6 +180,75 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
         Assert.Equal(runId, input.RootElement.GetProperty("sourceRunId").GetInt64());
         using var expectation = System.Text.Json.JsonDocument.Parse(single.ExpectationJson);
         Assert.Equal("杭州明日晴", expectation.RootElement.GetProperty("expected").GetString());
+    }
+
+    [Fact]
+    public async Task 由单条运行创建评测集应对缺失未完成与无事件收敛稳定错误码()
+    {
+        var missing = await CreateController(user: 9).CreateFromRun(
+            new AiEvalFromRunRequest(IdSeed(), "天气回归"), CancellationToken.None);
+        Assert.True(R.IsError(missing));
+        Assert.Equal("EVAL_RUN_NOT_FOUND", missing.ErrorCode);
+
+        var runningRun = await _runStore.CreateAsync(new SysAiWorkflowRun
+        {
+            RunKey = $"run-running-{IdSeed()}",
+            Source = SysAiWorkflowRun.SourceAutomation,
+            AgentId = 1,
+            AgentVersionId = 2,
+            Status = AiWorkflowRunStatuses.Running
+        });
+        await _events.AppendAsync(new AiExecutionEventWrite(runningRun.Id, AiExecutionEventTypes.NodeFinished, "end",
+            null, """{"nodeId":"end","content":"不该采用","terminal":true}"""));
+
+        var running = await CreateController(user: 9).CreateFromRun(
+            new AiEvalFromRunRequest(runningRun.Id, "天气回归"), CancellationToken.None);
+        Assert.True(R.IsError(running));
+        Assert.Equal("EVAL_RUN_NOT_COMPLETED", running.ErrorCode);
+
+        var emptyRun = await _runStore.CreateAsync(new SysAiWorkflowRun
+        {
+            RunKey = $"run-empty-{IdSeed()}",
+            Source = SysAiWorkflowRun.SourceChat,
+            AgentId = 1,
+            AgentVersionId = 2,
+            Status = AiWorkflowRunStatuses.Succeeded
+        });
+
+        var empty = await CreateController(user: 9).CreateFromRun(
+            new AiEvalFromRunRequest(emptyRun.Id, "天气回归"), CancellationToken.None);
+        Assert.True(R.IsError(empty));
+        Assert.Equal("EVAL_EVENTS_MISSING", empty.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 由单条运行创建评测集应固化人工期望并对同轨迹幂等()
+    {
+        var run = await _runStore.CreateAsync(new SysAiWorkflowRun
+        {
+            RunKey = $"run-success-{IdSeed()}",
+            Source = SysAiWorkflowRun.SourceChat,
+            AgentId = 3,
+            AgentVersionId = 4,
+            Status = AiWorkflowRunStatuses.Succeeded
+        });
+        await _events.AppendAsync(new AiExecutionEventWrite(run.Id, AiExecutionEventTypes.NodeFinished, "end",
+            null, """{"nodeId":"end","content":"模型终答","terminal":true}"""));
+
+        var controller = CreateController(user: 9);
+        var first = await controller.CreateFromRun(
+            new AiEvalFromRunRequest(run.Id, "轨迹回归", "人工期望"), CancellationToken.None);
+        var second = await controller.CreateFromRun(
+            new AiEvalFromRunRequest(run.Id, "轨迹回归", "人工期望"), CancellationToken.None);
+
+        Assert.True(R.IsSuccess(first));
+        Assert.True(R.IsSuccess(second));
+        var single = Assert.Single(first.Data!.Cases);
+        using var input = System.Text.Json.JsonDocument.Parse(single.InputJson);
+        Assert.Equal(run.Id, input.RootElement.GetProperty("sourceRunId").GetInt64());
+        using var expectation = System.Text.Json.JsonDocument.Parse(single.ExpectationJson);
+        Assert.Equal("人工期望", expectation.RootElement.GetProperty("expected").GetString());
+        Assert.Single(await _cases.ListBySetAsync(first.Data.Set.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -444,7 +515,9 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             Row(3, sourceRunId, AiExecutionEventTypes.ModelCall, "ag",
                 """{"replay":{"source":"agent","responseContent":"智能体录制","truncated":false}}"""),
             Row(4, sourceRunId, AiExecutionEventTypes.ToolResult, "t",
-                """{"replay":{"toolName":"weather","content":"工具录制","truncated":false}}""")
+                """{"replay":{"toolName":"weather","content":"工具录制","truncated":false}}"""),
+            Row(5, sourceRunId, AiExecutionEventTypes.NodeFinished, "end",
+                """{"nodeId":"end","content":"模型录制1|模型录制2|智能体录制|工具录制","terminal":true}""")
         };
         harness.Events.ListByRunAsync(sourceRunId, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<AiExecutionEventRow>>(rows));
@@ -525,6 +598,36 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 评测适配器recorded终答与源运行不一致应失败并保留diff()
+    {
+        var harness = new AdapterHarness();
+        const long sourceRunId = 9900;
+        harness.Events.ListByRunAsync(sourceRunId, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<AiExecutionEventRow>>([
+                Row(1, sourceRunId, AiExecutionEventTypes.ModelCall, "m",
+                    """{"replay":{"source":"model","responseContent":"录制正文","truncated":false}}"""),
+                Row(2, sourceRunId, AiExecutionEventTypes.NodeFinished, "end",
+                    """{"nodeId":"end","content":"源运行终答","terminal":true}""")
+            ]));
+        harness.Runner.TryDispatchAsync(Arg.Any<AiChatRequest>(), Arg.Any<AiOrchestrationPreparedRun>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var consumed = await call.Arg<AiOrchestrationPreparedRun>()!.Ports.Model
+                    .InvokeAsync(ModelReq("m", "m0"));
+                return (AiChatReply?)new AiChatReply("s", $"漂移终答:{consumed.Content}", "m");
+            });
+
+        var result = await harness.CreateAdapter().ExecuteAsync(1, 2,
+            new AiEvalCaseInput("问", JsonElement.Parse("{}"), sourceRunId),
+            new AiEvalStrategy("录制", "model-live", AiEvalReplayModes.Recorded));
+
+        Assert.Equal("Failed", result.Status);
+        Assert.Equal("REPLAY_OUTPUT_MISMATCH", result.ErrorCode);
+        Assert.Equal("漂移终答:录制正文", result.Content);
+    }
+
+    [Fact]
     public async Task 评测适配器live模式应替换模型键并透传真实模型端口()
     {
         var harness = new AdapterHarness();
@@ -581,6 +684,7 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             provider.GetRequiredService<AiReplayService>(),
             _events,
             provider.GetRequiredService<IAiWorkflowRunStore>(),
+            provider.GetRequiredService<AiEvalFromRunService>(),
             currentUser,
             forkService,
             provider.GetRequiredService<IServiceScopeFactory>());

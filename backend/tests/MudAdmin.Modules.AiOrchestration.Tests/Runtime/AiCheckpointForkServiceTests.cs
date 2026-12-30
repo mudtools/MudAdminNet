@@ -13,6 +13,7 @@ using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Persistence;
 using MudAdmin.Modules.AiOrchestration.Runtime;
+using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 using MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
 using MudAdmin.SharedKernel.Serialization;
 
@@ -332,10 +333,14 @@ public class AiCheckpointForkServiceTests
             var ids = Substitute.For<IIdGenerator>();
             ids.NextId().Returns(900001L);
             var options = Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1, LeaseSeconds = 120 });
+            var autoRegression = new AiEvalAutoRegressionService(
+                Substitute.For<IAiEvalSetStore>(), Substitute.For<IAiEvalCaseStore>(), EventStore,
+                CheckpointStore, Options.Create(new AiEvalAutoRegressionOptions()), TimeProvider.System,
+                NullLogger<AiEvalAutoRegressionService>.Instance);
             var lifecycle = new AiWorkflowRunLifecycle(RunStore, ids, TimeProvider.System, options,
                 new AiWorkflowRunRecorderFactory(CheckpointStore, RunStore, EventStore, TimeProvider.System,
                     NullLoggerFactory.Instance, options),
-                NullLogger<AiWorkflowRunLifecycle>.Instance);
+                autoRegression, NullLogger<AiWorkflowRunLifecycle>.Instance);
             return new AiCheckpointForkService(RunStore, CheckpointStore, EventStore, _compiler,
                 new AiWorkflowRunner(Options.Create(new AiOrchestrationOptions { MaxConcurrentNodes = 1 }),
                     AiNodeHandlerSet.CreateDefault(), TimeProvider.System, NullLogger<AiNodeExecutionContext>.Instance),

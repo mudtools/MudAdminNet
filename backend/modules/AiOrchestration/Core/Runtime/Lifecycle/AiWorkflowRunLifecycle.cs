@@ -10,6 +10,7 @@ using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dsl;
 using MudAdmin.Modules.AiOrchestration.Persistence;
+using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime.Lifecycle;
@@ -24,12 +25,15 @@ public sealed partial class AiWorkflowRunLifecycle(
     TimeProvider clock,
     IOptions<AiOrchestrationOptions> options,
     IAiWorkflowRunRecorderFactory recorderFactory,
+    AiEvalAutoRegressionService autoRegression,
     ILogger<AiWorkflowRunLifecycle> logger)
 {
     private readonly IAiWorkflowRunStore _runs = runs ?? throw new ArgumentNullException(nameof(runs));
     private readonly IIdGenerator _idGenerator = idGenerator ?? throw new ArgumentNullException(nameof(idGenerator));
     private readonly IAiWorkflowRunRecorderFactory _recorderFactory = recorderFactory
         ?? throw new ArgumentNullException(nameof(recorderFactory));
+    private readonly AiEvalAutoRegressionService _autoRegression = autoRegression
+        ?? throw new ArgumentNullException(nameof(autoRegression));
 
     /// <summary>单次执行租约（秒）：与检查点续租同口径。</summary>
     public TimeSpan Lease => TimeSpan.FromSeconds(
@@ -140,6 +144,16 @@ public sealed partial class AiWorkflowRunLifecycle(
             Log.LogCompleteConflict(logger, run.Id, result.Status);
         }
 
+        // 自动回归登记复用既有评测入口在请求内完成：失败只告警，不影响生产运行收口与下发
+        try
+        {
+            await _autoRegression.RegisterDefaultAsync(run, ct).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            AiEvalRegressionLog.LogAutoRegressionFailed(logger, exception, run.Id);
+        }
+
         if (streamObserver is not null)
         {
             await streamObserver.WriteFinalAsync(content ?? string.Empty, result.Canvas.FinalOutput?.Citations,
@@ -149,33 +163,14 @@ public sealed partial class AiWorkflowRunLifecycle(
         return finishedAt;
     }
 
-    /// <summary>生产端异常后的兜底收口：尽力置 Failed，失败仅告警（不改变已发生的副作用）。</summary>
-    public async Task TryMarkFailedAsync(SysAiWorkflowRun run, string code, string message)
-    {
-        try
-        {
-            if (message.Length > SysAiWorkflowRun.ErrorMessageMaxLength)
-            {
-                message = message[..SysAiWorkflowRun.ErrorMessageMaxLength];
-            }
-
-            await _runs.CompleteAsync(run.Id, AiWorkflowRunStatuses.Failed, code, message, run.UsedNodes,
-                run.UsedTokens, null, clock.GetUtcNow().UtcDateTime, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception fallback)
-        {
-            Log.LogCompleteFallbackFailed(logger, fallback, run.Id);
-        }
-    }
+    /// <summary>生产端异常后的兜底收口：委托支撑类尽力置 Failed，失败仅告警。</summary>
+    public Task TryMarkFailedAsync(SysAiWorkflowRun run, string code, string message)
+        => AiWorkflowRunFailureSupport.TryMarkFailedAsync(_runs, clock, logger, run, code, message);
 
     private static partial class Log
     {
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "编排运行终态收口 CAS 失败（已被回收或收口）：runId={RunId} status={Status}")]
         public static partial void LogCompleteConflict(ILogger logger, long runId, string status);
-
-        [LoggerMessage(Level = LogLevel.Error,
-            Message = "编排运行异常兜底收口失败：runId={RunId}")]
-        public static partial void LogCompleteFallbackFailed(ILogger logger, Exception exception, long runId);
     }
 }

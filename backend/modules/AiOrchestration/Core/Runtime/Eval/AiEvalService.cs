@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
 
@@ -35,6 +36,7 @@ public sealed class AiEvalService
         IAiEvalExecutionPort executor,
         IAiNodeModelInvoker judgeModel,
         IOptions<AiReplayOptions> replayOptions,
+        IOptions<AiEvalAutoRegressionOptions> autoRegression,
         TimeProvider clock,
         ILogger<AiEvalService> logger)
     {
@@ -50,7 +52,7 @@ public sealed class AiEvalService
         _ = logger ?? throw new ArgumentNullException(nameof(logger));
 
         _setBuilder = new AiEvalSetBuilder(sets, cases, events, checkpoints, clock);
-        _batchRunner = new AiEvalBatchRunner(sets, cases, runs, executor, options, clock, logger,
+        _batchRunner = new AiEvalBatchRunner(sets, cases, runs, executor, options, autoRegression, clock, logger,
             new AiEvalJudge(judgeModel));
     }
 

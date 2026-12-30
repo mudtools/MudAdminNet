@@ -1,5 +1,3 @@
-using MudAdmin.Api.Contracts.AI;
-
 namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
@@ -10,10 +8,10 @@ internal static class AiEvalReportComposer
 {
     /// <summary>
     /// 按「策略标签 + 执行模式」分组聚合评分：同名策略跑 live/recorded 是常态对比，
-    /// 只按 Label 分组会把两种模式混成一行均值。
+    /// 只按 Label 分组会把两种模式混成一行均值。有基线时同步产出 <c>regressions</c> 漂移清单。
     /// </summary>
     public static AiEvalReport BuildReport(long evalSetId, IReadOnlyList<AiEvalCaseScore> scores,
-        DateTime finishedAtUtc)
+        DateTime finishedAtUtc, AiEvalReport? baseline = null, double driftThreshold = 0.1)
     {
         var strategies = scores
             .GroupBy(static score => (Label: score.StrategyLabel, Mode: score.ReplayMode ?? string.Empty))
@@ -42,7 +40,8 @@ internal static class AiEvalReportComposer
             scores.OrderBy(static score => score.CaseId)
                 .ThenBy(static score => score.StrategyLabel, StringComparer.Ordinal)
                 .ThenBy(static score => score.ReplayMode, StringComparer.Ordinal)
-                .ToList());
+                .ToList(),
+            Regressions: baseline is null ? [] : AiEvalRegressionAnalyzer.FindRegressions(baseline, scores, driftThreshold));
     }
 
     /// <summary>
@@ -106,8 +105,8 @@ internal static class AiEvalReportComposer
     }
 
     /// <summary>未执行（CAS 未命中）时的兜底结论：一律不推荐，保留原因供留档追溯。</summary>
-    public static AiEvalGraphBenefitSummary BuildNotRecommended(AiEvalStrategy baseline, AiEvalStrategy graph,
-        int totalCases, int multiHopCases, string reason)
+    public static AiEvalGraphBenefitSummary BuildNotRecommended(MudAdmin.Api.Contracts.AI.AiEvalStrategy baseline,
+        MudAdmin.Api.Contracts.AI.AiEvalStrategy graph, int totalCases, int multiHopCases, string reason)
         => new(baseline.Label, graph.Label, totalCases, multiHopCases,
             Math.Round(totalCases == 0 ? 0d : (double)multiHopCases / totalCases, 4),
             0, 0, 0, null, false, reason);

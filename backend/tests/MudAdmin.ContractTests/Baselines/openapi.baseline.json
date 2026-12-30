@@ -4639,6 +4639,17 @@
         "200"
       ]
     },
+    "POST /ai/orchestration/eval/sets/from-run": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/orchestration/eval/sets/from-runs": {
       "parameters": [],
       "requestBodies": [
@@ -7945,6 +7956,11 @@
       "sourceRunId": "any",
       "threshold": "union(number|string)"
     },
+    "AiEvalFromRunRequest": {
+      "runId": "any",
+      "label": "string",
+      "expectation": "string?"
+    },
     "AiEvalGraphBenefitRequest": {
       "baseline": "$ref:AiEvalStrategyRequest",
       "graph": "$ref:AiEvalStrategyRequest",
@@ -7963,12 +7979,21 @@
       "recommended": "boolean",
       "verdictReason": "string"
     },
+    "AiEvalRegression": {
+      "caseId": "any",
+      "strategyLabel": "string",
+      "baselineScore": "union(number|string)",
+      "currentScore": "union(number|string)",
+      "drift": "union(number|string)",
+      "replayMode": "string?"
+    },
     "AiEvalReport": {
       "evalSetId": "any",
       "finishedAtUtc": "any",
       "strategies": "array<$ref:AiEvalStrategyReport>",
       "cases": "array<$ref:AiEvalCaseScore>",
-      "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)"
+      "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)",
+      "regressions": "array<$ref:AiEvalRegression>?"
     },
     "AiEvalRunView": {
       "id": "any",

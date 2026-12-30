@@ -39,6 +39,7 @@ public sealed class AiEvalController(
     AiReplayService replay,
     IExecutionEventStore events,
     IAiWorkflowRunStore workflowRuns,
+    AiEvalFromRunService fromRun,
     ICurrentUser currentUser,
     AiCheckpointForkService forkService,
     IServiceScopeFactory scopeFactory) : ControllerBase
@@ -46,6 +47,13 @@ public sealed class AiEvalController(
     /// <summary>列表默认与最大条数。</summary>
     private const int DefaultLimit = 20;
     private const int MaxLimit = 100;
+
+    /// <summary>可作评测数据源的运行终态：Succeeded（completed）/ Cancelled（stopped）。</summary>
+    private static readonly HashSet<string> EvalDataSources = new(StringComparer.Ordinal)
+    {
+        AiWorkflowRunStatuses.Succeeded,
+        AiWorkflowRunStatuses.Cancelled,
+    };
 
     /// <summary>评测集列表：仅本人（超管全部），按创建时间倒序。</summary>
     [HttpGet("sets")]
@@ -100,6 +108,51 @@ public sealed class AiEvalController(
         return R.Ok(new AiEvalSetDetail(ToSetView(set),
             caseRows.Select(static row => new AiEvalCaseView(row.Id, row.Title, row.InputJson,
                 row.ExpectationJson, row.SourceRunId, row.Threshold)).ToList()));
+    }
+
+    /// <summary>
+    /// 由单条生产轨迹创建评测集：仅成功（completed）/停止（stopped）终态可作数据源，缺事件拒绝；
+    /// 期望缺省以该 run 实际输出为基线，同来源运行重复提交幂等返回既有评测集。
+    /// </summary>
+    [HttpPost("sets/from-run")]
+    [RequirePermission("ai:eval:manage")]
+    [OperLog("由单条轨迹创建评测集", BusinessType.Insert, Action = "创建", Target = "回归评测")]
+    public async Task<R<AiEvalSetDetail>> CreateFromRun([FromBody] AiEvalFromRunRequest request,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var run = await workflowRuns.GetAsync(request.RunId, ct).ConfigureAwait(false);
+        if (run is null)
+        {
+            return FailWithCode<AiEvalSetDetail>("EVAL_RUN_NOT_FOUND", $"生产运行 {request.RunId} 不存在");
+        }
+
+        if (!EvalDataSources.Contains(run.Status))
+        {
+            return FailWithCode<AiEvalSetDetail>("EVAL_RUN_NOT_COMPLETED",
+                $"生产运行 {request.RunId} 状态 {run.Status} 不是成功/停止终态，不能作为评测数据源");
+        }
+
+        var timeline = await events.ListByRunAsync(request.RunId, ct).ConfigureAwait(false);
+        if (timeline.Count == 0)
+        {
+            return FailWithCode<AiEvalSetDetail>("EVAL_EVENTS_MISSING",
+                $"生产运行 {request.RunId} 没有事件时间线，无法生成用例");
+        }
+
+        try
+        {
+            var set = await fromRun.CreateFromRunAsync(run, request.Label, request.Expectation,
+                currentUser.UserId ?? 0, ct).ConfigureAwait(false);
+            var caseRows = await cases.ListBySetAsync(set.Id, ct).ConfigureAwait(false);
+            return R.Ok(new AiEvalSetDetail(ToSetView(set),
+                caseRows.Select(static row => new AiEvalCaseView(row.Id, row.Title, row.InputJson,
+                    row.ExpectationJson, row.SourceRunId, row.Threshold)).ToList()));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return R.Fail<AiEvalSetDetail>(ex.Message);
+        }
     }
 
     /// <summary>

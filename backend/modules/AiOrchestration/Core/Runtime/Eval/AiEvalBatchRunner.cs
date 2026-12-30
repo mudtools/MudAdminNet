@@ -1,8 +1,10 @@
 using System.Text.Json;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiOrchestration;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.SharedKernel.Serialization;
@@ -11,7 +13,7 @@ namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
 /// <summary>
 /// 评测批跑执行器：按多个策略并发受限地执行「用例 × 策略」全组合，逐条评判后由报告组装器收口为运行终态。
-/// 普通批跑与图谱收益评测共用本执行链，避免两套口径。
+/// 普通批跑与图谱收益评测共用本执行链，避免两套口径；每次完成后与基线比对产出漂移告警。
 /// </summary>
 internal sealed class AiEvalBatchRunner(
     IAiEvalSetStore sets,
@@ -19,6 +21,7 @@ internal sealed class AiEvalBatchRunner(
     IAiEvalRunStore runs,
     IAiEvalExecutionPort executor,
     AiReplayOptions replayOptions,
+    IOptions<AiEvalAutoRegressionOptions> autoRegression,
     TimeProvider clock,
     ILogger logger,
     AiEvalJudge judge)
@@ -28,20 +31,23 @@ internal sealed class AiEvalBatchRunner(
     private readonly IAiEvalRunStore _runs = runs ?? throw new ArgumentNullException(nameof(runs));
     private readonly IAiEvalExecutionPort _executor = executor ?? throw new ArgumentNullException(nameof(executor));
     private readonly AiReplayOptions _replayOptions = replayOptions ?? throw new ArgumentNullException(nameof(replayOptions));
+    private readonly AiEvalAutoRegressionOptions _autoRegression = autoRegression?.Value
+        ?? throw new ArgumentNullException(nameof(autoRegression));
     private readonly AiEvalJudge _judge = judge ?? throw new ArgumentNullException(nameof(judge));
 
     /// <summary>
     /// 按多个策略批量执行评测集并输出回归报告：全部「用例 × 策略」组合并发受限地执行，
-    /// 逐条 LLM-as-judge 打分后按策略聚合，终态写回 <c>sys_ai_eval_run</c>。
+    /// 逐条 LLM-as-judge 打分后按策略聚合，并与该评测集基线比对漂移，终态写回 <c>sys_ai_eval_run</c>。
     /// </summary>
     public async Task<SysAiEvalRun> BatchRunAsync(long evalSetId, IReadOnlyList<AiEvalStrategy> strategies,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(strategies);
         AiEvalJsonCodec.ValidateReplayModes(strategies);
-        EnsureReplayEnabled("批跑");
+        AiEvalBatchSupport.EnsureReplayEnabled(_replayOptions, "批跑");
 
-        var (set, evalCases) = await LoadSetWithCasesAsync(evalSetId, ct).ConfigureAwait(false);
+        var (set, evalCases) = await AiEvalBatchSupport.LoadSetWithCasesAsync(_sets, _cases, evalSetId, ct)
+            .ConfigureAwait(false);
 
         if (strategies.Count == 0)
         {
@@ -51,7 +57,8 @@ internal sealed class AiEvalBatchRunner(
         var run = await _runs.CreateAsync(new SysAiEvalRun
         {
             EvalSetId = evalSetId,
-            StrategyLabel = BuildStrategyLabel(string.Join(" / ", strategies.Select(static strategy => strategy.Label))),
+            StrategyLabel = AiEvalBatchSupport.BuildStrategyLabel(
+                string.Join(" / ", strategies.Select(static strategy => strategy.Label))),
             StrategyJson = JsonSerializer.Serialize(strategies, JsonDefaults.Storage),
             Status = AiEvalRunStatuses.Pending,
             TotalCases = evalCases.Count * strategies.Count,
@@ -64,17 +71,22 @@ internal sealed class AiEvalBatchRunner(
             return await _runs.GetAsync(run.Id, ct).ConfigureAwait(false) ?? run;
         }
 
+        var baseline = await AiEvalBatchSupport.LoadBaselineAsync(_runs, evalSetId, run.Id, ct)
+            .ConfigureAwait(false);
         try
         {
-            var (_, completedRun) = await ExecuteAndCompleteAsync(set, evalCases, strategies, run,
-                scores => AiEvalReportComposer.BuildReport(evalSetId, scores, clock.GetUtcNow().UtcDateTime), ct)
-                .ConfigureAwait(false);
+            var (_, completedRun) = await AiEvalBatchSupport.ExecuteAndCompleteAsync(_runs, _executor, _judge,
+                set, evalCases, strategies, run,
+                scores => AiEvalReportComposer.BuildReport(evalSetId, scores,
+                    clock.GetUtcNow().UtcDateTime, baseline, _autoRegression.DriftThreshold),
+                _replayOptions, logger, clock, _autoRegression.DriftThreshold, ct).ConfigureAwait(false);
             return completedRun;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // 基础设施级失败（存储不可用等）收口为 Failed，保留已执行事实，随后原样上抛
-            await FailRunAsync(run, "EVAL_BATCH_FAILED", ex.Message, ct).ConfigureAwait(false);
+            await AiEvalBatchSupport.FailRunAsync(_runs, run, clock, "EVAL_BATCH_FAILED", ex.Message, ct)
+                .ConfigureAwait(false);
             throw;
         }
     }
@@ -92,7 +104,7 @@ internal sealed class AiEvalBatchRunner(
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(multiHopCaseIds);
         AiEvalJsonCodec.ValidateReplayModes(new[] { baseline, graph });
-        EnsureReplayEnabled("收益评测");
+        AiEvalBatchSupport.EnsureReplayEnabled(_replayOptions, "收益评测");
 
         if (!_replayOptions.GraphBenefit.Enabled)
         {
@@ -105,7 +117,8 @@ internal sealed class AiEvalBatchRunner(
             throw new ArgumentException("基线策略与图谱策略的标签必须不同", nameof(graph));
         }
 
-        var (set, evalCases) = await LoadSetWithCasesAsync(evalSetId, ct).ConfigureAwait(false);
+        var (set, evalCases) = await AiEvalBatchSupport.LoadSetWithCasesAsync(_sets, _cases, evalSetId, ct)
+            .ConfigureAwait(false);
 
         // 多跳用例必须在评测集内，重复主键只计一次，避免虚增样本结构占比。
         var caseIdSet = evalCases.Select(static item => item.Id).ToHashSet();
@@ -114,7 +127,7 @@ internal sealed class AiEvalBatchRunner(
         var run = await _runs.CreateAsync(new SysAiEvalRun
         {
             EvalSetId = evalSetId,
-            StrategyLabel = BuildStrategyLabel($"{baseline.Label} / {graph.Label}"),
+            StrategyLabel = AiEvalBatchSupport.BuildStrategyLabel($"{baseline.Label} / {graph.Label}"),
             StrategyJson = JsonSerializer.Serialize(new[] { baseline, graph }, JsonDefaults.Storage),
             Status = AiEvalRunStatuses.Pending,
             TotalCases = evalCases.Count * 2,
@@ -132,129 +145,21 @@ internal sealed class AiEvalBatchRunner(
         var options = _replayOptions.GraphBenefit;
         try
         {
-            var (report, completedRun) = await ExecuteAndCompleteAsync(set, evalCases,
-                new[] { baseline, graph }, run,
+            var (report, completedRun) = await AiEvalBatchSupport.ExecuteAndCompleteAsync(_runs, _executor, _judge,
+                set, evalCases, new[] { baseline, graph }, run,
                 scores => AiEvalReportComposer.BuildReportWithBenefit(evalSetId, scores,
                     clock.GetUtcNow().UtcDateTime, baseline.Label, graph.Label, evalCases.Count, multiHopCount,
                     options),
-                ct).ConfigureAwait(false);
+                _replayOptions, logger, clock, _autoRegression.DriftThreshold, ct).ConfigureAwait(false);
             AiEvalLog.LogGraphBenefitEvaluated(logger, completedRun.Id, report.GraphBenefit!.Recommended,
                 report.GraphBenefit.MultiHopRatio, report.GraphBenefit.AnswerQualityLift);
             return report.GraphBenefit;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await FailRunAsync(run, "GRAPH_BENEFIT_FAILED", ex.Message, ct).ConfigureAwait(false);
+            await AiEvalBatchSupport.FailRunAsync(_runs, run, clock, "GRAPH_BENEFIT_FAILED", ex.Message, ct)
+                .ConfigureAwait(false);
             throw;
-        }
-    }
-
-    /// <summary>总闸关闭时按操作语义拒绝发起，避免两处入口各写一套提示。</summary>
-    private void EnsureReplayEnabled(string operation)
-    {
-        if (_replayOptions.Enabled) return;
-
-        throw new InvalidOperationException(
-            $"回放/评测总闸 {AiReplayOptions.SectionName}:Enabled=false，{operation}拒绝发起");
-    }
-
-    /// <summary>策略标签拼接后按列长截断，避免超长标签写入 varchar(128) 时整单失败。</summary>
-    private static string BuildStrategyLabel(string label) => AiEvalJsonCodec.Truncate(label, SysAiEvalRun.StrategyLabelMaxLength);
-
-    /// <summary>加载评测集与其用例并做存在性/非空校验，两个入口共用同一组前置条件。</summary>
-    private async Task<(SysAiEvalSet Set, IReadOnlyList<SysAiEvalCase> Cases)> LoadSetWithCasesAsync(
-        long evalSetId, CancellationToken ct)
-    {
-        var set = await _sets.GetAsync(evalSetId, ct).ConfigureAwait(false)
-            ?? throw new ArgumentException($"评测集不存在：{evalSetId}", nameof(evalSetId));
-        var evalCases = await _cases.ListBySetAsync(evalSetId, ct).ConfigureAwait(false);
-        if (evalCases.Count == 0)
-        {
-            throw new ArgumentException($"评测集没有用例：{evalSetId}", nameof(evalSetId));
-        }
-
-        return (set, evalCases);
-    }
-
-    /// <summary>基础设施级失败收口为 Failed：截断错误信息后写终态，保留已执行事实。</summary>
-    private async Task FailRunAsync(SysAiEvalRun run, string errorCode, string message, CancellationToken ct)
-    {
-        var finishedAt = clock.GetUtcNow().UtcDateTime;
-        await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Failed, run.TotalCases, 0, 0, null,
-            errorCode, AiEvalJsonCodec.Truncate(message, SysAiEvalRun.ErrorMessageMaxLength), finishedAt, ct)
-            .ConfigureAwait(false);
-    }
-    /// <summary>
-    /// 执行「用例 × 策略」全组合并按传入的报告构造器收口为运行终态；
-    /// 普通批跑与图谱收益评测共用同一条并发受限执行链，避免两套口径。
-    /// </summary>
-    private async Task<(AiEvalReport Report, SysAiEvalRun Run)> ExecuteAndCompleteAsync(SysAiEvalSet set,
-        IReadOnlyList<SysAiEvalCase> evalCases, IReadOnlyList<AiEvalStrategy> strategies, SysAiEvalRun run,
-        Func<IReadOnlyList<AiEvalCaseScore>, AiEvalReport> buildReport, CancellationToken ct)
-    {
-        using var gate = new SemaphoreSlim(_replayOptions.MaxEvalParallel, _replayOptions.MaxEvalParallel);
-        var tasks = new List<Task<AiEvalCaseScore>>(evalCases.Count * strategies.Count);
-        foreach (var evalCase in evalCases)
-        {
-            foreach (var strategy in strategies)
-            {
-                tasks.Add(RunOneAsync(set, evalCase, strategy, gate, ct));
-            }
-        }
-
-        var scores = await Task.WhenAll(tasks).ConfigureAwait(false);
-        var report = buildReport(scores);
-        var finishedAt = clock.GetUtcNow().UtcDateTime;
-        var completed = await _runs.CompleteAsync(run.Id, AiEvalRunStatuses.Succeeded,
-            report.Cases.Count, report.Strategies.Sum(static item => item.Passed),
-            report.Cases.Count == 0 ? 0 : report.Cases.Average(static item => item.Score),
-            JsonSerializer.Serialize(report, JsonDefaults.Storage), null, null, finishedAt, ct)
-            .ConfigureAwait(false);
-        if (!completed)
-        {
-            AiEvalLog.LogEvalCompleteConflict(logger, run.Id);
-        }
-
-        return (report, await _runs.GetAsync(run.Id, ct).ConfigureAwait(false) ?? run);
-    }
-
-    private async Task<AiEvalCaseScore> RunOneAsync(SysAiEvalSet set, SysAiEvalCase evalCase,
-        AiEvalStrategy strategy, SemaphoreSlim gate, CancellationToken ct)
-    {
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var input = AiEvalJsonCodec.ParseInput(evalCase.InputJson);
-            AiEvalExecutionResult executed;
-            try
-            {
-                executed = await _executor.ExecuteAsync(set.AgentId, set.AgentVersionId, input, strategy, ct)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, 0, false,
-                    $"执行失败：{AiEvalJsonCodec.Truncate(ex.Message, 200)}", "Failed", 0, 0,
-                    ReplayMode: strategy.ReplayMode);
-            }
-
-            if (string.IsNullOrWhiteSpace(executed.Content))
-            {
-                var detail = string.IsNullOrEmpty(executed.ErrorCode) ? string.Empty : $"，{executed.ErrorCode}";
-                return new AiEvalCaseScore(evalCase.Id, strategy.Label, strategy.ModelKey, 0, false,
-                    $"无终态输出（状态 {executed.Status}{detail}）", executed.Status,
-                    executed.InputTokens, executed.OutputTokens, ReplayMode: strategy.ReplayMode);
-            }
-
-            return await _judge.JudgeAsync(set, evalCase, strategy, executed, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
         }
     }
 }

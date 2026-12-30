@@ -34,6 +34,7 @@ internal sealed partial class AiEvalExecutionAdapter(
     IAiCitationBinder? citationBinder = null) : IAiEvalExecutionPort
 {
     private const string ReplayMissingCode = AiReplayRecordMissingException.ErrorCodeValue;
+    private const string ReplayOutputMismatchCode = "REPLAY_OUTPUT_MISMATCH";
 
     /// <inheritdoc />
     public async Task<AiEvalExecutionResult> ExecuteAsync(long agentId, long agentVersionId,
@@ -77,9 +78,11 @@ internal sealed partial class AiEvalExecutionAdapter(
         var basePorts = AiNodePortsFactory.Build(workflow, modelInvoker, agentRunner, toolInvoker,
             retrievers, quota, mask, citationBinder);
         AiNodePorts ports;
+        IReadOnlyList<AiExecutionEventRow> timeline = [];
         if (recorded)
         {
-            var records = await BuildRecordedCallsAsync(input.SourceRunId!.Value, ct).ConfigureAwait(false);
+            timeline = await events.ListByRunAsync(input.SourceRunId!.Value, ct).ConfigureAwait(false);
+            var records = BuildRecordedCalls(timeline);
             // 检索端口按契约透传（FR-15.6：与 Mask/CitationBinder/Quota 同属非外部副作用端口）
             var replayBase = new AiNodePorts(new UnreachableModelInvoker(), new UnreachableAgentRunner(),
                 new UnreachableToolInvoker(), basePorts.Retrieval, new NoopReplayQuotaPort(),
@@ -117,6 +120,21 @@ internal sealed partial class AiEvalExecutionAdapter(
                     reply?.InputTokens ?? 0, reply?.OutputTokens ?? 0);
             }
 
+            if (recorded)
+            {
+                // FR-3.4：录制回放终答必须与源运行终答归一化一致，否则用例失败并记录 diff；
+                // 终答提取复用 Contracts 纯函数（与轨迹建 case 共用同一口径）。
+                var expected = AiReplayOutput.NormalizeForComparison(
+                    AiReplayOutput.ExtractTerminalContent(timeline));
+                var actual = AiReplayOutput.NormalizeForComparison(reply.Content);
+                if (!string.Equals(actual, expected, StringComparison.Ordinal))
+                {
+                    Log.LogReplayOutputMismatch(logger, agentId, ForLog(expected), ForLog(actual));
+                    return new AiEvalExecutionResult("Failed", reply.Content, ReplayOutputMismatchCode,
+                        reply.InputTokens, reply.OutputTokens);
+                }
+            }
+
             return new AiEvalExecutionResult("Succeeded", reply.Content, null,
                 reply.InputTokens, reply.OutputTokens);
         }
@@ -142,10 +160,9 @@ internal sealed partial class AiEvalExecutionAdapter(
     /// 从源运行事件时间线解析 model_call 与 tool_result 的 replay 载荷；
     /// 每组 (NodeId, Kind) 按事件 Seq 顺序赋递增 CallIndex（从 0 开始），缺 replay 载荷的事件不进入索引。
     /// </summary>
-    private async Task<IReadOnlyList<AiReplayRecordedCall>> BuildRecordedCallsAsync(long sourceRunId,
-        CancellationToken ct)
+    private static List<AiReplayRecordedCall> BuildRecordedCalls(
+        IReadOnlyList<AiExecutionEventRow> timeline)
     {
-        var timeline = await events.ListByRunAsync(sourceRunId, ct).ConfigureAwait(false);
         var raw = new List<RecordedDraft>();
         foreach (var row in timeline.OrderBy(static item => item.Seq))
         {
@@ -216,6 +233,13 @@ internal sealed partial class AiEvalExecutionAdapter(
     private static bool ReadBool(JsonElement element, string property)
         => element.TryGetProperty(property, out var value)
             && value.ValueKind == JsonValueKind.True;
+
+    /// <summary>日志 diff 摘要：转义换行并截断，避免污染日志行。</summary>
+    private static string ForLog(string value)
+    {
+        var single = value.Replace("\r", "\\r").Replace("\n", "\\n");
+        return single.Length <= 200 ? single : single[..200] + $"(len={value.Length})";
+    }
 
     /// <summary>评测输入变量 → 画布种子：空对象返回 null（交由 DSL 默认值注入）。</summary>
     private static Dictionary<string, JsonElement>? ToVariables(JsonElement variables)
@@ -299,5 +323,10 @@ internal sealed partial class AiEvalExecutionAdapter(
         [LoggerMessage(Level = LogLevel.Warning,
             Message = "录制回放缺少匹配记录或记录已截断：agentId={AgentId}, detail={Detail}")]
         public static partial void LogReplayRecordMissing(ILogger logger, long agentId, string detail);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "录制回放终答与源运行终答不一致：agentId={AgentId}, expected={Expected}, actual={Actual}")]
+        public static partial void LogReplayOutputMismatch(ILogger logger, long agentId,
+            string expected, string actual);
     }
 }

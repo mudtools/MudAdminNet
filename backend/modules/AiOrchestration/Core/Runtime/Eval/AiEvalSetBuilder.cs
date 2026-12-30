@@ -1,9 +1,6 @@
-using System.Text.Json;
-
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Domain;
-using MudAdmin.SharedKernel.Serialization;
 
 namespace MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 
@@ -71,119 +68,22 @@ internal sealed class AiEvalSetBuilder(
         CancellationToken ct)
     {
         var timeline = await _events.ListByRunAsync(runId, ct).ConfigureAwait(false);
-        var expected = ExtractTerminalContent(timeline);
-
         var checkpointList = await _checkpoints.ListByRunAsync(runId, ct).ConfigureAwait(false);
-        var canvas = checkpointList.Count == 0 ? null : TryRestore(checkpointList[0].StateJson);
-        var query = canvas?.Query ?? string.Empty;
+        var canvas = checkpointList.Count == 0 ? null : AiEvalTraceSupport.TryRestore(checkpointList[0].StateJson);
 
-        return new SysAiEvalCase
-        {
-            SetId = setId,
-            Title = BuildTitle(query, runId),
-            InputJson = SerializeInput(canvas, runId),
-            ExpectationJson = JsonSerializer.Serialize(new { expected }, JsonDefaults.Storage),
-            SourceRunId = runId,
-            Threshold = threshold,
-        };
-    }
-
-    private static string BuildTitle(string query, long runId)
-    {
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            return $"轨迹 {runId}";
-        }
-
-        var singleLine = query.ReplaceLineEndings(" ").Replace('\n', ' ').Replace('\r', ' ');
-        // 省略号计入列长：超长时截到 TitleMaxLength-1 再补「…」，避免写出超过 varchar(200) 的标题
-        return singleLine.Length <= SysAiEvalCase.TitleMaxLength
-            ? singleLine
-            : singleLine[..(SysAiEvalCase.TitleMaxLength - 1)] + "…";
+        var source = new AiEvalTraceSource(runId, canvas?.Query ?? string.Empty,
+            AiEvalTraceSupport.ToVariables(canvas));
+        var evalCase = AiEvalTraceSupport.BuildCase(source, timeline);
+        evalCase.SetId = setId;
+        evalCase.Threshold = threshold;
+        return evalCase;
     }
 
     /// <summary>
-    /// 从时间线提取期望输出：优先取终端节点输出，其次最后完成的节点；脏载荷跳过不影响其余轨迹。
+    /// trace 装配器纯函数入口（不注入外部端口、可单测）：依据事件类型重建用例输入与期望，
+    /// 复用 <see cref="AiEvalJsonCodec"/> 的存储口径；期望缺省以该 run 实际终答为基线。
     /// </summary>
-    private static string ExtractTerminalContent(IReadOnlyList<AiExecutionEventRow> timeline)
-    {
-        string? terminal = null;
-        string? last = null;
-        foreach (var row in timeline.Where(static row => row.EventType == AiExecutionEventTypes.NodeFinished)
-                     .OrderBy(static row => row.Seq))
-        {
-            if (string.IsNullOrEmpty(row.NodeId) || string.IsNullOrWhiteSpace(row.PayloadJson))
-            {
-                continue;
-            }
-
-            try
-            {
-                using var document = JsonDocument.Parse(row.PayloadJson);
-                var root = document.RootElement;
-                var content = root.TryGetProperty("content", out var contentElement)
-                    && contentElement.ValueKind == JsonValueKind.String
-                        ? contentElement.GetString() ?? string.Empty
-                        : string.Empty;
-                last = content;
-                if (root.TryGetProperty("terminal", out var terminalElement)
-                    && terminalElement.ValueKind == JsonValueKind.True)
-                {
-                    terminal = content;
-                }
-            }
-            catch (JsonException)
-            {
-                // 单条脏载荷不影响其余轨迹提取
-            }
-        }
-
-        return terminal ?? last ?? string.Empty;
-    }
-
-    private static string SerializeInput(AiCanvasState? canvas, long runId)
-    {
-        var variables = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (canvas is not null)
-        {
-            foreach (var pair in canvas.Variables)
-            {
-                if (pair.Key.StartsWith("variables:", StringComparison.Ordinal))
-                {
-                    variables[pair.Key["variables:".Length..]] = JsonElementToObject(pair.Value);
-                }
-            }
-        }
-
-        var payload = new
-        {
-            query = canvas?.Query ?? string.Empty,
-            variables,
-            // 来源轨迹：执行适配器据此重建工具冻结表（离线只读）
-            sourceRunId = (long?)runId,
-        };
-        return JsonSerializer.Serialize(payload, JsonDefaults.Storage);
-    }
-
-    private static object? JsonElementToObject(JsonElement element) => element.ValueKind switch
-    {
-        JsonValueKind.String => element.GetString(),
-        JsonValueKind.Number => element.TryGetInt64(out var longValue) ? (object)longValue : element.GetDouble(),
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
-        JsonValueKind.Null or JsonValueKind.Undefined => null,
-        _ => element.GetRawText(),
-    };
-
-    private static AiCanvasState? TryRestore(string stateJson)
-    {
-        try
-        {
-            return AiCanvasState.Restore(stateJson);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    public static SysAiEvalCase BuildCasesFromEvents(AiEvalTraceSource run,
+        IReadOnlyList<AiExecutionEventRow> events, string? expectation = null)
+        => AiEvalTraceSupport.BuildCase(run, events, expectation);
 }
