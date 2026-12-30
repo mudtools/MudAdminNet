@@ -8,7 +8,8 @@
       "title": "AI 知识库",
       "description": "浏览已授权的知识库与文档，可直接向当前知识库提问"
     },
-    "downloadFallback": "知识文档"
+    "downloadFallback": "知识文档",
+    "noKnowledgeReadPermission": "无知识库读取权限"
   },
   "entry": {
     "missingTicket": "入口票据缺失，请从管理端重新进入。",

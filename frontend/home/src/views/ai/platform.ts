@@ -28,6 +28,9 @@ export function useBizAiPlatform(): AiDialogPlatform {
 
   /** 引用回跳知识库：定位到对应知识库与文档，形成「答案 → 原文」闭环 */
   function openCitationSource(citation: AiChatCitation) {
+    if (!canReadKnowledge()) {
+      return;
+    }
     void router.push({
       path: '/ai-knowledge',
       query: {
@@ -39,6 +42,10 @@ export function useBizAiPlatform(): AiDialogPlatform {
 
   /** 读取原文二进制：下载与对话引用内嵌查看器共用同一条链路 */
   async function loadCitationBlob(citation: AiChatCitation) {
+    // 权限变更后按调用时最新权限码判定，避免使用装配期快照
+    if (!canReadKnowledge()) {
+      throw new Error($t('pages.home.extra.ai.noKnowledgeReadPermission'));
+    }
     return runtime.http.get<Blob>(
       aiKnowledgeContentPath(citation.knowledgeId, citation.documentId),
       { isTransformResponse: false, responseType: 'blob' },
@@ -132,7 +139,7 @@ export function useBizAiPlatform(): AiDialogPlatform {
     downloadCitation,
     // 生成文档后跳「我的文档」，形成保存 → 查看的闭环
     openDocumentCenter: () => void router.push('/document/mine'),
-    // 无原文读取权限时只展示引用片段，不提供跳转定位与内嵌查看
-    ...(canReadKnowledge() ? { loadCitationBlob, openCitationSource } : {}),
+    loadCitationBlob,
+    openCitationSource,
   };
 }

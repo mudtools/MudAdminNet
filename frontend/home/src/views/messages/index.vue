@@ -501,6 +501,7 @@ onMounted(loadMessages);
               </span>
               <div class="flex items-center gap-2">
                 <Button
+                  :disabled="loading || writesPending"
                   :icon="h(EyeOutlined)"
                   size="small"
                   @click="openMessage(item)"

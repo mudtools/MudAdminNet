@@ -8,7 +8,8 @@
       "title": "AI Knowledge Base",
       "description": "Browse authorized knowledge bases and documents, and ask questions about the current knowledge base"
     },
-    "downloadFallback": "Knowledge Document"
+    "downloadFallback": "Knowledge Document",
+    "noKnowledgeReadPermission": "No permission to read the knowledge base"
   },
   "entry": {
     "missingTicket": "The entry ticket is missing. Please enter again from the admin console.",

@@ -17,7 +17,6 @@ import {
   Space,
   TypographyText,
 } from 'antdv-next';
-import dayjs from 'dayjs';
 
 const props = defineProps<{
   open: boolean;
@@ -63,9 +62,10 @@ async function submit() {
 
   submitting.value = true;
   try {
+    // 只提交相对天数，由服务端按统一时钟换算，避免客户端时钟偏移造成提前/过期
     const created = await documentApi.documentShareCreate({
       documentId: props.record.id,
-      expireTime: dayjs().add(days, 'day').toISOString(),
+      expireDays: days,
       maxVisit:
         maxVisit.value && maxVisit.value > 0 ? String(maxVisit.value) : null,
       password: password.value.trim() || null,

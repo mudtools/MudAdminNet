@@ -190,6 +190,7 @@ describe('业务端文档分享弹窗', () => {
     expect(mocks.createShare).toHaveBeenCalledWith(
       expect.objectContaining({
         documentId: '1',
+        expireDays: 7,
         maxVisit: null,
         password: null,
       }),
