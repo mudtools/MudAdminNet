@@ -12,9 +12,9 @@ import {
 } from '@/api/system/message';
 import { getDictOptions } from '@/utils/dict';
 import { CheckOutlined, EyeOutlined, ReloadOutlined } from '@antdv-next/icons';
-import { DictEnum } from '@mud/foundation';
+import { DictEnum, formatDateTime, formatMinute } from '@mud/foundation';
 import { DescriptionsCard, Page } from '@mud/ui/business';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Badge,
@@ -28,16 +28,13 @@ import {
   Tabs,
   Tag,
 } from 'antdv-next';
-import dayjs from 'dayjs';
 
 import { resolveMessageLink } from './deep-link';
 
 defineOptions({ name: 'MessageCenter' });
 
 const PAGE_SIZE = 20;
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 /** 消息分类取值 notice/system/workflow 由后端写入，展示文案集中在字典 */
 const categoryOptions = computed(() =>
   getDictOptions(DictEnum.MESSAGE_CATEGORY),
@@ -133,7 +130,7 @@ const messageDetails = computed<DescriptionsItemType[]>(() => {
       label: t('pages.home.messages.detail.labels.type'),
     },
     {
-      content: formatTime(current.createTime),
+      content: formatMinute(current.createTime) || '-',
       key: 'createTime',
       label: t('pages.home.messages.detail.labels.createTime'),
     },
@@ -150,7 +147,7 @@ const messageDetails = computed<DescriptionsItemType[]>(() => {
       label: t('pages.common.status'),
     },
     {
-      content: formatTime(current.readAt),
+      content: formatMinute(current.readAt) || '-',
       key: 'readAt',
       label: t('pages.home.messages.detail.labels.readAt'),
     },
@@ -159,14 +156,6 @@ const messageDetails = computed<DescriptionsItemType[]>(() => {
 
 function isMessageCategory(value: string): value is MessageCategory {
   return value === 'notice' || value === 'system' || value === 'workflow';
-}
-
-function formatTime(value?: Date | null | string) {
-  if (!value) {
-    return '-';
-  }
-  const date = dayjs(value);
-  return date.isValid() ? date.format('YYYY-MM-DD HH:mm') : '-';
 }
 
 function categoryName(category: MessageCategory | null) {
@@ -276,7 +265,7 @@ function toggleMessageSelection(
 
 function applyReadState(messageIds: string[]) {
   const idSet = new Set(messageIds);
-  const readAt = formatTime(new Date());
+  const readAt = formatDateTime(new Date());
   messages.value = messages.value.map((item) =>
     idSet.has(item.messageId) && !item.isRead
       ? { ...item, isRead: true, readAt: item.readAt ?? readAt }
@@ -501,7 +490,7 @@ onMounted(loadMessages);
                 class="text-muted-foreground shrink-0 text-xs"
                 :datetime="item.createTime || undefined"
               >
-                {{ formatTime(item.createTime) }}
+                {{ formatMinute(item.createTime) || '-' }}
               </time>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3">

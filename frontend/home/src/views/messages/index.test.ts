@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   markMessageRead: vi.fn(),
   messageError: vi.fn(),
   push: vi.fn(),
+  resolveMessageLink: vi.fn(),
 }));
 
 vi.mock('@/api/system/message', () => ({
@@ -39,8 +40,7 @@ vi.mock('vue-router', () => ({
 }));
 
 vi.mock('./deep-link', () => ({
-  MESSAGE_LINK_UNAVAILABLE_TEXT: '无法打开相关页面',
-  resolveMessageLink: () => null,
+  resolveMessageLink: mocks.resolveMessageLink,
 }));
 
 vi.mock('@mud/ui/business', async (importOriginal) => {
@@ -80,6 +80,26 @@ vi.mock('antdv-next', async (importOriginal) => {
         h('button', { onClick: () => emit('click') }, slots.default?.());
     },
   });
+  const Tabs = defineComponent({
+    props: ['activeKey', 'items'],
+    emits: ['change'],
+    setup(props, { emit }) {
+      return () =>
+        h(
+          'div',
+          (props.items as { key: string; label: string }[]).map((item) =>
+            h(
+              'button',
+              {
+                'data-tab-key': item.key,
+                onClick: () => emit('change', item.key),
+              },
+              item.label,
+            ),
+          ),
+        );
+    },
+  });
   const Checkbox = defineComponent({
     props: ['checked', 'disabled'],
     emits: ['change', 'update:checked'],
@@ -95,6 +115,11 @@ vi.mock('antdv-next', async (importOriginal) => {
           },
           type: 'checkbox',
         });
+    },
+  });
+  const Drawer = defineComponent({
+    setup(_, { slots }) {
+      return () => h('div', [slots.default?.(), slots.footer?.()]);
     },
   });
   const Badge = defineComponent({
@@ -119,11 +144,11 @@ vi.mock('antdv-next', async (importOriginal) => {
     Badge,
     Button,
     Checkbox,
-    Drawer: Slot,
+    Drawer,
     Empty,
     Pagination: Slot,
     Spin: Slot,
-    Tabs: Slot,
+    Tabs,
     Tag: Slot,
     message: { error: mocks.messageError },
   };
@@ -294,5 +319,60 @@ describe('业务端消息中心已读状态', () => {
     expect(details?.textContent).toContain('2026-11-22 10:00');
     expect(details?.textContent).toContain('2026-11-22 10:01');
     expect(details?.textContent).toContain('已读');
+  });
+
+  it('切换分类后按新分类从第一页重新拉取', async () => {
+    mocks.getMessageBox.mockImplementation(
+      async ({ category }: { category: string }) => ({
+        hasMore: false,
+        list: [message(`in-${category}`, false)],
+        unreadCount: 1,
+      }),
+    );
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('article')).toHaveLength(1),
+    );
+
+    const systemTab = [...root.querySelectorAll('button')].find(
+      (candidate) => candidate.getAttribute('data-tab-key') === 'system',
+    );
+    if (!systemTab) throw new Error('未找到系统分类标签');
+    systemTab.click();
+
+    await vi.waitFor(() =>
+      expect(mocks.getMessageBox).toHaveBeenLastCalledWith({
+        category: 'system',
+        pageNum: 1,
+        pageSize: 20,
+      }),
+    );
+  });
+
+  it('详情打开可解析的业务链接并跳转', async () => {
+    const linked = {
+      ...message('1', true),
+      path: '/workflow/leave/start',
+    };
+    mocks.getMessageBox.mockResolvedValue({
+      hasMore: false,
+      list: [linked],
+      unreadCount: 0,
+    });
+    mocks.resolveMessageLink.mockReturnValue({
+      fullPath: '/workflow/leave/start',
+    });
+    const root = mountView();
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('article')).toHaveLength(1),
+    );
+
+    button(root, '查看详情').click();
+    await flush();
+    button(root, '打开相关页面').click();
+    await flush();
+
+    expect(mocks.resolveMessageLink).toHaveBeenCalled();
+    expect(mocks.push).toHaveBeenCalledWith('/workflow/leave/start');
   });
 });

@@ -10,6 +10,7 @@ import DashboardView from './index.vue';
 
 const mocks = vi.hoisted(() => ({
   getMessageBox: vi.fn(),
+  messageError: vi.fn(),
   myBusinessApps: vi.fn(),
   pageWaiting: vi.fn(),
   listStartable: vi.fn(),
@@ -93,16 +94,27 @@ vi.mock('antdv-next', async (importOriginal) => {
     }),
     { PRESENTED_IMAGE_SIMPLE: 'empty' },
   );
+  const Alert = defineComponent({
+    props: ['message', 'type'],
+    setup(props) {
+      return () =>
+        h(
+          'div',
+          { 'data-alert-type': props.type },
+          String(props.message ?? ''),
+        );
+    },
+  });
 
   return {
     ...actual,
-    Alert: Slot,
+    Alert,
     Button,
     Card,
     Empty,
     Spin: Slot,
     Tag: Slot,
-    message: { error: vi.fn() },
+    message: { error: mocks.messageError },
   };
 });
 
@@ -305,5 +317,40 @@ describe('业务端工作台摘要', () => {
       path: '/contract/list',
       query: { tab: 'all', status: 'open' },
     });
+  });
+
+  it('待办接口失败时展示摘要警告且不影响公告列表', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.pageWaiting.mockRejectedValue(new Error('workflow down'));
+    const root = mountView();
+    await flush();
+
+    expect(root.textContent).toContain('部分工作台摘要加载失败');
+    expect(root.textContent).toContain('最新公告');
+  });
+
+  it('应用入口未注册时提示且不跳转', async () => {
+    mocks.myBusinessApps.mockResolvedValue([
+      {
+        id: 'missing',
+        name: '影子应用',
+        entry: { path: '/shadow/app' },
+      },
+    ]);
+    mocks.resolve.mockReturnValue({ name: 'FallbackNotFound' });
+
+    const root = mountView();
+    await flush();
+    const button = [...root.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes('进入应用'),
+    );
+    if (!button) throw new Error('未找到进入应用按钮');
+    button.click();
+    await flush();
+
+    expect(mocks.messageError).toHaveBeenCalledWith(
+      expect.stringContaining('应用入口暂不可用'),
+    );
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });

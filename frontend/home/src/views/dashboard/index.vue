@@ -16,8 +16,9 @@ import {
 } from '@/constants/workflow-paths';
 import { useUserStore } from '@/stores';
 import { ReloadOutlined } from '@antdv-next/icons';
+import { parseDate } from '@mud/foundation';
 import { AppCard, Page, StatCard } from '@mud/ui/business';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   openBusinessForm,
   rankFrequentStartables,
@@ -25,7 +26,6 @@ import {
 } from '@mud/workflow/core';
 import { StartFlowCard } from '@mud/workflow/views';
 import { Alert, Button, Card, Empty, message, Spin, Tag } from 'antdv-next';
-import dayjs from 'dayjs';
 
 const apps = ref<BusinessApp[]>([]);
 const pendingTasks = ref<FlowTaskInfo[]>([]);
@@ -39,11 +39,13 @@ const loadingStartable = ref(false);
 const startableFailed = ref(false);
 const pendingTotal = ref(0);
 const unreadTotal = ref(0);
+// 手动刷新与首次挂载加载可能交叠：用各加载自的序号丢弃过期响应，避免旧请求回写新状态。
+let appsLoadSequence = 0;
+let summaryLoadSequence = 0;
+let startableLoadSequence = 0;
 const router = useRouter();
 const userStore = useUserStore();
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const greeting = computed(() => {
   const name =
     userStore.userInfo?.realName ||
@@ -57,32 +59,43 @@ const pageDescription = computed(() =>
   t('pages.home.dashboard.pageDescription', { greeting: greeting.value }),
 );
 
+/** 首页卡片为刻意的短日期口径，与其它页的分钟精度展示区分 */
 function formatTime(value?: null | string) {
-  if (!value) {
-    return '';
-  }
-  const date = dayjs(value);
-  return date.isValid() ? date.format('MM-DD HH:mm') : '';
+  return parseDate(value)?.format('MM-DD HH:mm') ?? '';
 }
 
 async function loadApps() {
+  const sequence = ++appsLoadSequence;
   loadingApps.value = true;
   appError.value = '';
   try {
-    apps.value = await myBusinessApps();
+    const rows = await myBusinessApps();
+    if (sequence !== appsLoadSequence) {
+      return;
+    }
+    apps.value = rows;
   } catch (cause) {
+    if (sequence !== appsLoadSequence) {
+      return;
+    }
     console.error(cause);
     appError.value = t('pages.home.dashboard.errors.apps');
   } finally {
-    loadingApps.value = false;
+    if (sequence === appsLoadSequence) {
+      loadingApps.value = false;
+    }
   }
 }
 
 async function loadStartable() {
+  const sequence = ++startableLoadSequence;
   loadingStartable.value = true;
   startableFailed.value = false;
   try {
     const items = await workflowApiResolver.start.list();
+    if (sequence !== startableLoadSequence) {
+      return;
+    }
     // 与服务端 90 天统计共用同一排序函数；未发起过的流程仍按服务端顺序补足
     startableDefinitions.value = rankFrequentStartables(
       items,
@@ -91,15 +104,21 @@ async function loadStartable() {
       true,
     );
   } catch (cause) {
+    if (sequence !== startableLoadSequence) {
+      return;
+    }
     console.error(cause);
     startableDefinitions.value = [];
     startableFailed.value = true;
   } finally {
-    loadingStartable.value = false;
+    if (sequence === startableLoadSequence) {
+      loadingStartable.value = false;
+    }
   }
 }
 
 async function loadSummary() {
+  const sequence = ++summaryLoadSequence;
   loadingSummary.value = true;
   summaryError.value = '';
   const [tasks, notices, systemMessages, workflowMessages] =
@@ -110,6 +129,9 @@ async function loadSummary() {
       getMessageBox({ category: 'workflow', pageNum: 1, pageSize: 1 }),
     ]);
 
+  if (sequence !== summaryLoadSequence) {
+    return;
+  }
   if (tasks.status === 'fulfilled') {
     pendingTasks.value = tasks.value.rows;
     pendingTotal.value = tasks.value.total;
