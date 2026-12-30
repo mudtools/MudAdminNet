@@ -5,19 +5,19 @@ namespace MudAdmin.Api.Contracts.AI;
 /// </summary>
 public static class AiKnowledgeCompileStatus
 {
-    /// <summary>尚未编译（未开启编译或文档刚就绪）。</summary>
+    /// <summary>任务意图已持久化在库、等待被领取。</summary>
     public const string Pending = "pending";
 
-    /// <summary>编译进行中。</summary>
+    /// <summary>当前有持有未过期租约的执行者（或租约刚过期待回收）。</summary>
     public const string Compiling = "compiling";
 
-    /// <summary>编译完成。</summary>
+    /// <summary>最近一次任务目标已完成（<c>CompletedSeq == RequestedSeq</c>）。</summary>
     public const string Ready = "ready";
 
-    /// <summary>编译失败（可重编）。</summary>
+    /// <summary>本次目标尝试达到上限或遇到不可重试错误；人工重编或新目标入队后重新执行。</summary>
     public const string Failed = "failed";
 
-    /// <summary>编译被跳过（开关关闭、无可用内容或预算耗尽后的降级态）。</summary>
+    /// <summary>编译被跳过（开关关闭、无可用内容等降级态）；重新开启开关或 force 入队后转 pending。</summary>
     public const string Skipped = "skipped";
 }
 
@@ -39,6 +39,15 @@ public static class AiKnowledgeCompileErrorCodes
     /// <summary>图谱/本体抽取失败已降级：编译仍完成，仅保留文本检索。</summary>
     public const string GraphSkipped = "graph_skipped";
 
+    /// <summary>可重试失败次数达到上限。</summary>
+    public const string RetryExhausted = "retry_exhausted";
+
+    /// <summary>执行租约过期，任务已被回收重领。</summary>
+    public const string LeaseExpired = "lease_expired";
+
+    /// <summary>文档不存在、未归属该库或尚未就绪。</summary>
+    public const string DocumentNotReady = "document_not_ready";
+
     /// <summary>其它编译失败。</summary>
     public const string Failed = "failed";
 }
@@ -56,24 +65,41 @@ public sealed record AiKnowledgeCompileArtifactCounts(
     int OntologyAssertions = 0,
     bool GraphSkipped = false,
     bool OntologySkipped = false,
-    int Claims = 0);
+    int Claims = 0,
+    int SemanticTreeNodes = 0);
 
-/// <summary>单篇文档的编译状态行。</summary>
+/// <summary>
+/// 单篇文档的编译状态行。<see cref="RequestedSeq"/>/<see cref="CompletedSeq"/> 以字符串输出，
+/// 前端只做相等比较与展示，不做数值运算。
+/// </summary>
 public sealed record AiKnowledgeCompileStateVo(
-    long DocumentId,
+    string DocumentId,
     string FileName,
     string Status,
-    string? Digest,
+    string? ArtifactDigest,
     string? Stage,
     string? ErrorCode,
     string? ErrorMessage,
     AiKnowledgeCompileArtifactCounts Counts,
+    string RequestedSeq,
+    string CompletedSeq,
+    int TargetIndexGeneration,
+    int ArtifactIndexGeneration,
+    bool ArtifactAvailable,
+    bool TargetReady,
+    int AttemptCount,
+    DateTime? NextRetryAtUtc,
+    DateTime? LeaseUntil,
     DateTime? StartedAtUtc,
     DateTime? FinishedAtUtc);
 
-/// <summary>库级编译健康视图：汇总状态分布与失败明细，供管理端编译面板使用。</summary>
+/// <summary>
+/// 库级编译健康视图：汇总状态分布与失败明细，供管理端编译面板使用。
+/// <see cref="ReadyCount"/> 定义为 <c>TargetReady == true</c> 的文档数（当前索引代次已编译就绪），
+/// 避免旧代次遗留 ready 造成虚高；<see cref="PendingCount"/> 仍为排队与编译中合计。
+/// </summary>
 public sealed record AiKnowledgeCompileHealthVo(
-    long KnowledgeId,
+    string KnowledgeId,
     bool CompileEnabled,
     bool CompileOverridden,
     bool GlobalCompileEnabled,
@@ -81,6 +107,8 @@ public sealed record AiKnowledgeCompileHealthVo(
     int ReadyCount,
     int FailedCount,
     int PendingCount,
+    int QueuedCount,
+    int CompilingCount,
     int SkippedCount,
     IReadOnlyList<AiKnowledgeCompileStateVo> Details);
 
@@ -121,9 +149,13 @@ public sealed record AiKnowledgeGraphSummaryVo(
     int AssertionCount,
     int ExtractionSkippedCount);
 
-/// <summary>重编入队结果。</summary>
+/// <summary>
+/// 重编持久化接收结果：<see cref="Status"/> 只表达本次入队请求是否被接受，与文档编译状态机解耦。
+/// </summary>
 public sealed record AiKnowledgeCompileEnqueueResult(
     bool Accepted,
+    int AcceptedCount,
+    int CoalescedCount,
     string Status,
     string Message);
 
@@ -139,7 +171,8 @@ public sealed record AiKnowledgeCompileStructureNodeVo(
     int OrderNo,
     string Path,
     int? PageNo,
-    string? Summary);
+    string? Summary,
+    string TreeKind);
 
 /// <summary>编译产物页码索引行。</summary>
 public sealed record AiKnowledgeCompilePageIndexVo(
@@ -157,7 +190,8 @@ public sealed record AiKnowledgeCompileWikiVo(
 
 /// <summary>
 /// 单篇文档的编译产物聚合视图；未编译返回空集合与当前状态。
-/// <see cref="Truncated"/> 表示任一分区触及展示上限被截断。
+/// <see cref="Truncated"/> 表示任一分区触及展示上限被截断；
+/// <see cref="Stale"/> 表示产物基于旧索引代次，<see cref="TargetReady"/> 表示当前目标代次已就绪。
 /// </summary>
 public sealed record AiKnowledgeCompileArtifactsVo(
     long DocumentId,
@@ -166,21 +200,8 @@ public sealed record AiKnowledgeCompileArtifactsVo(
     IReadOnlyList<AiKnowledgeCompileStructureNodeVo> StructureNodes,
     IReadOnlyList<AiKnowledgeCompilePageIndexVo> Pages,
     IReadOnlyList<AiKnowledgeCompileWikiVo> Wiki,
-    bool Truncated);
-
-/// <summary>
-/// 知识编译端口：索引完成钩子与管理端重编入口共用；实现位于知识模块，
-/// 只入队不等待，编译耗时与失败原因落编译状态表。
-/// </summary>
-public interface IAiKnowledgeCompiler
-{
-    /// <summary>
-    /// 请求重编：<paramref name="documentId"/> 为空表示整库；<paramref name="force"/> 为 true 时忽略 digest 复用。
-    /// 返回是否被接受（权限、库存在性与编译开关校验通过即接受）。
-    /// </summary>
-    Task<AiKnowledgeCompileEnqueueResult> RecompileAsync(long knowledgeId, long? documentId, bool force,
-        CancellationToken ct = default);
-
-    /// <summary>读取库级编译健康（可按文档过滤），不触发任何编译。</summary>
-    Task<AiKnowledgeCompileHealthVo> GetHealthAsync(long knowledgeId, long? documentId, CancellationToken ct = default);
-}
+    bool Truncated,
+    string? ArtifactDigest = null,
+    int ArtifactIndexGeneration = 0,
+    bool Stale = false,
+    bool TargetReady = false);

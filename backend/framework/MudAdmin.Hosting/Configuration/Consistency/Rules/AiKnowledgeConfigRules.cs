@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.SharedKernel.Options;
 
@@ -244,6 +246,13 @@ internal sealed class AiKnowledgeConfigRules : IConfigConsistencyRule
                 issues.Add(new ConfigIssue(ConfigIssueLevel.Error,
                     $"Ai:Rag:ExternalParser:{urlKey} 必须是不含账户信息与查询串的 http/https 绝对地址"));
             }
+        }
+
+        // 编译派发与退避数值：写错会直接改变领取并发、租约回收与重试节奏，启动期拦住。
+        var compile = rag.GetSection("Compile").Get<AiRagCompileOptions>() ?? new AiRagCompileOptions();
+        if (compile.GetValidationError() is { } compileError)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, compileError));
         }
 
         return issues;

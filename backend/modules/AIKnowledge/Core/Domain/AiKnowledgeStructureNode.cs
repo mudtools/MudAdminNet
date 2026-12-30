@@ -24,6 +24,15 @@ public sealed class AiKnowledgeStructureNode : AuditableEntity
     /// <summary>分段引用 JSON 列宽；与 <c>chunk_refs_json</c> 对齐。</summary>
     public const int MaxChunkRefsLength = 8_000;
 
+    /// <summary>树类别列宽；与 <c>tree_kind</c> 对齐。</summary>
+    public const int MaxTreeKindLength = 16;
+
+    /// <summary>结构树类别：主结构树，导航检索默认读取。</summary>
+    public const string TreeKindStructural = "structural";
+
+    /// <summary>树类别：RAPTOR 语义树（P2 变体，与主结构树隔离）。</summary>
+    public const string TreeKindRaptor = "raptor";
+
     /// <summary>节点类型：根。</summary>
     public const string TypeRoot = "root";
 
@@ -75,10 +84,14 @@ public sealed class AiKnowledgeStructureNode : AuditableEntity
     /// <summary>节点摘要（Wiki 章节摘要优先，缺省为空）。</summary>
     public string? Summary { get; set; }
 
+    /// <summary>树类别：structural 主结构树 / raptor 语义树；默认 structural。</summary>
+    public string TreeKind { get; set; } = TreeKindStructural;
+
     /// <summary>新建结构节点并做列宽规范化。</summary>
     public static AiKnowledgeStructureNode Create(long knowledgeId, long documentId, long? parentId,
         string nodeType, string title, int level, int orderNo, string path, int? pageNo,
-        IReadOnlyList<long>? chunkRefs = null, string? summary = null)
+        IReadOnlyList<long>? chunkRefs = null, string? summary = null,
+        string treeKind = TreeKindStructural)
     {
         return new AiKnowledgeStructureNode
         {
@@ -94,7 +107,8 @@ public sealed class AiKnowledgeStructureNode : AuditableEntity
             ChunkRefsJson = chunkRefs is { Count: > 0 }
                 ? System.Text.Json.JsonSerializer.Serialize(chunkRefs.Distinct().Order(), JsonDefaults.Storage)
                 : null,
-            Summary = string.IsNullOrWhiteSpace(summary) ? null : Truncate(summary, MaxSummaryLength)
+            Summary = string.IsNullOrWhiteSpace(summary) ? null : Truncate(summary, MaxSummaryLength),
+            TreeKind = string.IsNullOrWhiteSpace(treeKind) ? TreeKindStructural : Truncate(treeKind, MaxTreeKindLength)
         };
     }
 

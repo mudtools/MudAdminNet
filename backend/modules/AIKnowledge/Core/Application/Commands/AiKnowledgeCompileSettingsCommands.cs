@@ -3,16 +3,16 @@ using Microsoft.Extensions.Options;
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Commands;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
-using MudAdmin.Modules.AiKnowledge.Application.Compile;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Commands;
 
 /// <summary>
-/// 编译设置更新：库级图谱/本体/Claim 覆盖（<c>null</c> = 回落全局默认）。
-/// 开关实际变化时整库强制重编，避免"改了开关但产物不刷新"的半生效状态。
+/// 编译设置更新：库级图谱/本体/Claim/编译总开关覆盖（<c>null</c> = 回落全局默认）。
+/// 输入开关实际变化时在同一事务内整库强制重编；关闭总开关时批量跳过该库 pending 任务。
 /// </summary>
 public sealed record UpdateAiKnowledgeCompileSettingsCommand(
     long KnowledgeId,
@@ -25,7 +25,8 @@ public sealed record UpdateAiKnowledgeCompileSettingsCommand(
 
 public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
     IAiKnowledgeStore store,
-    IAiKnowledgeCompiler compiler,
+    IAiKnowledgeCompileStore compileStore,
+    IAiKnowledgeCompileQueueStore queueStore,
     IAiKnowledgeAccessGuard accessGuard,
     IOptions<AiRagOptions> ragOptions,
     TimeProvider timeProvider)
@@ -50,19 +51,28 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             throw new ConcurrencyConflictException();
         }
 
+        var compile = ragOptions.Value.Compile;
+        var effectiveCompile = entity.CompileEnabled ?? compile.Enabled;
         if (compileChanged || graphChanged || ontologyChanged || claimsChanged)
         {
-            // 任一编译输入开关变更必须整库 force 重编：非 force 会被既有 Ready/digest 复用挡掉。
-            await compiler.RecompileAsync(command.KnowledgeId, null, force: true, cancellationToken);
+            if (!effectiveCompile)
+            {
+                // 关闭总开关：同事务把未执行的任务收口为 skipped，避免无人消费的悬挂 pending。
+                await compileStore.SkipPendingAsync(command.KnowledgeId,
+                    AiKnowledgeCompileErrorCodes.CompileDisabled, "知识编译已关闭", cancellationToken);
+            }
+            else
+            {
+                await EnqueueForceAllAsync(command.KnowledgeId, cancellationToken);
+            }
         }
 
-        var compile = ragOptions.Value.Compile;
         return new AiKnowledgeCompileSettingsVo(command.KnowledgeId,
             entity.GraphEnabled ?? compile.GraphEnabled,
             entity.OntologyEnabled ?? compile.OntologyEnabled,
             entity.Version ?? command.Version,
             entity.ClaimsEnabled ?? compile.Claims.Enabled,
-            entity.CompileEnabled ?? compile.Enabled,
+            effectiveCompile,
             entity.CompileEnabled is not null,
             entity.GraphEnabled is not null,
             entity.OntologyEnabled is not null,
@@ -71,5 +81,20 @@ public sealed class UpdateAiKnowledgeCompileSettingsCommandHandler(
             compile.GraphEnabled,
             compile.OntologyEnabled,
             compile.Claims.Enabled);
+    }
+
+    /// <summary>整库强制重编：非 force 会被既有 Ready/digest 复用挡掉。</summary>
+    private async Task EnqueueForceAllAsync(long knowledgeId, CancellationToken cancellationToken)
+    {
+        var targets = await queueStore.ListReadyTargetsAsync(knowledgeId, cancellationToken);
+        if (targets.Count == 0)
+        {
+            return;
+        }
+        await queueStore.RequestManyAsync(targets
+            .Select(target => new CompileEnqueueIntent(knowledgeId, target.DocumentId, target.IndexGeneration,
+                Force: true, Priority: AiKnowledgeCompileState.ManualPriority,
+                Source: CompileEnqueueIntent.SourceManual))
+            .ToList(), cancellationToken);
     }
 }

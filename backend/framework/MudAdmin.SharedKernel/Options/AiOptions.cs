@@ -985,11 +985,53 @@ public sealed class AiRagCompileOptions
     /// <summary>单文档关系抽取上限（防爆）。</summary>
     public int MaxRelationsPerDoc { get; set; } = 1_000;
 
+    /// <summary>是否由本宿主启动编译派发循环；默认关闭，执行端宿主显式开启。</summary>
+    public bool DispatchEnabled { get; set; }
+
+    /// <summary>进程内并发消费槽位数；跨实例总并发按实例数乘算。</summary>
+    public int WorkerConcurrency { get; set; } = 2;
+
+    /// <summary>无唤醒信号时的兜底轮询间隔（秒）。</summary>
+    public int PollIntervalSeconds { get; set; } = 2;
+
+    /// <summary>单次执行租约时长（秒）；过期后由其它实例回收重领。</summary>
+    public int LeaseSeconds { get; set; } = 300;
+
+    /// <summary>单文档最大尝试次数；达到上限落 failed/retry_exhausted。</summary>
+    public int MaxAttempts { get; set; } = 5;
+
+    /// <summary>可重试失败的基础退避秒数。</summary>
+    public int BaseRetryDelaySeconds { get; set; } = 15;
+
     public AiRagCompileClaimOptions Claims { get; set; } = new();
 
     public AiRagCompileGraphMergeOptions GraphMerge { get; set; } = new();
 
     public AiRagCompileCacheOptions Cache { get; set; } = new();
+
+    /// <summary>调度与退避数值范围校验；由配置一致性规则统一调用。</summary>
+    public string? GetValidationError()
+    {
+        if (WorkerConcurrency is < 1 or > 16)
+        {
+            return "Ai:Rag:Compile:WorkerConcurrency 必须在 1~16 之间";
+        }
+        if (PollIntervalSeconds is < 1 or > 60)
+        {
+            return "Ai:Rag:Compile:PollIntervalSeconds 必须在 1~60 之间";
+        }
+        if (LeaseSeconds is < 60 or > 3_600)
+        {
+            return "Ai:Rag:Compile:LeaseSeconds 必须在 60~3600 之间";
+        }
+        if (MaxAttempts is < 1 or > 20)
+        {
+            return "Ai:Rag:Compile:MaxAttempts 必须在 1~20 之间";
+        }
+        return BaseRetryDelaySeconds is < 1 or > 300
+            ? "Ai:Rag:Compile:BaseRetryDelaySeconds 必须在 1~300 之间"
+            : null;
+    }
 }
 
 /// <summary>Claim 编译与证据门护栏（Ai:Rag:Compile:Claims）。</summary>

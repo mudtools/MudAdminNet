@@ -6,6 +6,10 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Queries;
 public sealed record GetAiKnowledgeCompileSettingsQuery(long KnowledgeId)
     : IQuery<AiKnowledgeCompileSettingsVo>;
 
+/// <summary>编译健康读取：库内就绪文档的编译状态分布与失败明细，供管理端编译面板轮询。</summary>
+public sealed record GetAiKnowledgeCompileHealthQuery(long KnowledgeId, long? DocumentId)
+    : IQuery<AiKnowledgeCompileHealthVo>;
+
 /// <summary>图谱摘要读取：产物规模、就绪概况与抽取降级计数（运维最小面）。</summary>
 public sealed record GetAiKnowledgeGraphSummaryQuery(long KnowledgeId) : IQuery<AiKnowledgeGraphSummaryVo>;
 

@@ -110,9 +110,16 @@ public static class AiKnowledgeModule
         services.AddScoped<AiKnowledgeQueryScope>();
         // 索引请求通道为单例：通知处理器入队、派发服务消费，跨作用域共享同一进程内通道。
         services.AddSingleton<AiKnowledgeIndexRequestChannel>();
-        // 编译请求通道同为单例：索引完成钩子与管理端重编入队、编译派发服务消费。
-        services.AddSingleton<AiKnowledgeCompileRequestChannel>();
-        services.AddScoped<IAiKnowledgeCompileStore, AiKnowledgeCompileStore>();
+        // 编译派发唤醒 hint 为单例：入队方与同进程派发器共享，只传递"有活干"信号。
+        services.AddSingleton<AiKnowledgeCompileWakeup>();
+        // 编译任务可靠性由数据库状态行承载；租约/产物写入/健康读取为编译存储的协作者。
+        services.AddScoped<AiKnowledgeCompileLeaseStore>();
+        services.AddScoped<AiKnowledgeCompileArtifactWriter>();
+        services.AddScoped<AiKnowledgeCompileHealthReader>();
+        services.AddScoped<AiKnowledgeCompileStore>();
+        services.AddScoped<IAiKnowledgeCompileStore>(provider => provider.GetRequiredService<AiKnowledgeCompileStore>());
+        services.AddScoped<IAiKnowledgeCompileQueueStore>(
+            provider => provider.GetRequiredService<AiKnowledgeCompileStore>());
         services.AddScoped<IAiKnowledgeCompileArtifactReader, AiKnowledgeCompileArtifactReader>();
         services.AddScoped<IAiKnowledgeCompileCache, AiKnowledgeCompileCacheStore>();
         services.AddScoped<IAiKnowledgeClaimReader, AiKnowledgeClaimReader>();
@@ -129,7 +136,6 @@ public static class AiKnowledgeModule
         services.AddScoped<IKnowledgeGraphReader, KnowledgeGraphReader>();
         services.AddScoped<IAiKnowledgeGrepReader, AiKnowledgeGrepReader>();
         services.AddScoped<IAiKnowledgeMetadataSearcher, AiKnowledgeMetadataSearcher>();
-        services.AddScoped<IAiKnowledgeCompiler, AiKnowledgeCompiler>();
         // 校对发布请求通道同构：发布/恢复命令即时入队，执行端单读者串行消费。
         services.AddSingleton<AiKnowledgeOcrProofreadRequestChannel>();
         services.AddScoped<AiKnowledgeVectorOutboxWriter>();

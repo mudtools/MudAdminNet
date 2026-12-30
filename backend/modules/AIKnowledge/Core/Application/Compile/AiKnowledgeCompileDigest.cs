@@ -11,6 +11,7 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Compile;
 /// <summary>编译 digest 输入参数集：只包含影响编译产物内容的开关、模型键、上限与提示词版本。</summary>
 public sealed record AiKnowledgeCompileDigestInput(
     IReadOnlyList<AiKnowledgeCompileChunkView> Chunks,
+    int IndexGeneration,
     bool WikiSummaryEnabled,
     string? SummarizerModelKey,
     bool GraphEnabled,
@@ -46,7 +47,7 @@ public sealed record AiKnowledgeCompileDigestInput(
 /// </summary>
 public static class AiKnowledgeCompileDigest
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public static string Compute(AiKnowledgeCompileDigestInput input)
     {
@@ -77,6 +78,8 @@ public static class AiKnowledgeCompileDigest
         Append(hash, input.GraphExtractPromptVersion);
         Append(hash, input.GraphMergePromptVersion);
 
+        // 编译产物必须严格绑定产生它的索引代次：代次一变旧产物立即失效，复用判定不可命中。
+        Append(hash, input.IndexGeneration.ToString(CultureInfo.InvariantCulture));
         Append(hash, input.Chunks.Count.ToString(CultureInfo.InvariantCulture));
         foreach (var chunk in input.Chunks)
         {

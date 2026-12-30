@@ -60,6 +60,15 @@ public sealed class KnowledgeStructureReader(
             return Forbidden();
         }
 
+        // 旧代次产物不得参与导航：代次不一致说明索引已刷新，编译结果可能引用失效分段，统一走 not_compiled 文本回退。
+        var document = await documentStore.GetDocumentAsync(documentId.Value, ct);
+        var state = await compileStore.LoadStateAsync(knowledgeId.Value, documentId.Value, ct);
+        if (document is null || state?.Status != AiKnowledgeCompileStatus.Ready
+            || state.ArtifactIndexGeneration != document.IndexGeneration)
+        {
+            return NotCompiled("编译产物已过期或尚未生成，等待重新编译");
+        }
+
         var tree = await artifactReader.LoadTreeAsync(knowledgeId.Value, documentId.Value, ct);
         if (tree.Count == 0)
         {

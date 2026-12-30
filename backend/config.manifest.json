@@ -145,6 +145,12 @@
             "Rag:ClaimFilterMode",
             "Rag:ClaimThreshold",
             "Rag:Compile:Enabled",
+            "Rag:Compile:DispatchEnabled",
+            "Rag:Compile:WorkerConcurrency",
+            "Rag:Compile:PollIntervalSeconds",
+            "Rag:Compile:LeaseSeconds",
+            "Rag:Compile:MaxAttempts",
+            "Rag:Compile:BaseRetryDelaySeconds",
             "Rag:Compile:WikiSummaryEnabled",
             "Rag:Compile:GraphEnabled",
             "Rag:Compile:OntologyEnabled",
@@ -560,6 +566,12 @@
           ]
         },
         {
+          "section": "Ai",
+          "level": "wiring",
+          "consumer": "AiRagCompileOptions.DispatchEnabled → AiKnowledgeCompileDispatcher / 组合根：AiWorker 恒消费编译 DB 租约队列的接线项，由部署拓扑控制是否启动拉取循环；禁止修改",
+          "keys": ["Rag:Compile:DispatchEnabled"]
+        },
+        {
           "section": "Observability",
           "level": "wiring",
           "consumer": "ObservabilityOptions → OTel 装配；ServiceName 为资源标识，禁止修改",
@@ -601,6 +613,12 @@
             "InstanceRole",
             "UseAdoStore"
           ]
+        },
+        {
+          "section": "Ai",
+          "level": "wiring",
+          "consumer": "AiRagCompileOptions.DispatchEnabled → AiKnowledgeCompileDispatcher / 组合根：合并执行端恒消费编译 DB 租约队列的接线项，由部署拓扑控制是否启动拉取循环；禁止修改",
+          "keys": ["Rag:Compile:DispatchEnabled"]
         },
         {
           "section": "Observability",

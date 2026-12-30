@@ -30,6 +30,8 @@ public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
                 .StringLength(-1).Position(11);
             a.Property(p => p.Summary).Name("summary").IsNullable(true)
                 .StringLength(AiKnowledgeStructureNode.MaxSummaryLength).Position(12);
+            a.Property(p => p.TreeKind).Name("tree_kind").IsNullable(false)
+                .StringLength(AiKnowledgeStructureNode.MaxTreeKindLength).Position(18);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(13);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(14);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(15);
@@ -153,16 +155,17 @@ public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
             a.Index("idx_ai_knowledge_assertion_knowledge", "knowledge_id");
         });
 
-        mappings.Map<AiKnowledgeCompileState>("ai_knowledge_compile_state", ["DomainEvents"], a =>
+        mappings.Map<AiKnowledgeCompileState>("ai_knowledge_compile_state",
+            ["DomainEvents", "HasArtifact"], a =>
         {
             a.Property(p => p.Id).Name("id").IsPrimary(true).IsIdentity(false).IsNullable(false).Position(1);
             a.Property(p => p.KnowledgeId).Name("knowledge_id").IsNullable(false).Position(2);
             a.Property(p => p.DocumentId).Name("document_id").IsNullable(false).Position(3);
+            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(16).Position(4);
             a.Property(p => p.Stage).Name("stage").IsNullable(true)
-                .StringLength(AiKnowledgeCompileState.MaxStageLength).Position(4);
-            a.Property(p => p.Digest).Name("digest").IsNullable(true)
-                .StringLength(AiKnowledgeCompileState.MaxDigestLength).Position(5);
-            a.Property(p => p.Status).Name("status").IsNullable(false).StringLength(16).Position(6);
+                .StringLength(AiKnowledgeCompileState.MaxStageLength).Position(5);
+            a.Property(p => p.ArtifactDigest).Name("artifact_digest").IsNullable(true)
+                .StringLength(AiKnowledgeCompileState.MaxDigestLength).Position(6);
             a.Property(p => p.ErrorCode).Name("error_code").IsNullable(true)
                 .StringLength(AiKnowledgeCompileState.MaxErrorCodeLength).Position(7);
             a.Property(p => p.ErrorMessage).Name("error_message").IsNullable(true)
@@ -178,7 +181,26 @@ public sealed class AiKnowledgeCompileEntityMappings : IEntityMappingContributor
             a.Property(p => p.UpdateTime).Name("update_time").IsNullable(true).Position(16);
             a.Property(p => p.DelFlag).Name("del_flag").IsNullable(true).StringLength(1).Position(17);
             a.Property(p => p.Version).Name("version").IsNullable(false).Position(18);
+            a.Property(p => p.RequestedSeq).Name("requested_seq").IsNullable(false).Position(19);
+            a.Property(p => p.StartedRunSeq).Name("started_run_seq").IsNullable(false).Position(20);
+            a.Property(p => p.CompletedSeq).Name("completed_seq").IsNullable(false).Position(21);
+            a.Property(p => p.RequestedForce).Name("requested_force").IsNullable(false).Position(22);
+            a.Property(p => p.RunningForce).Name("running_force").IsNullable(false).Position(23);
+            a.Property(p => p.Priority).Name("priority").IsNullable(false).Position(24);
+            a.Property(p => p.TargetIndexGeneration).Name("target_index_generation").IsNullable(false).Position(25);
+            a.Property(p => p.ArtifactIndexGeneration).Name("artifact_index_generation").IsNullable(false)
+                .Position(26);
+            a.Property(p => p.RunToken).Name("run_token").IsNullable(true)
+                .StringLength(AiKnowledgeCompileState.MaxRunTokenLength).Position(27);
+            a.Property(p => p.LeaseOwner).Name("lease_owner").IsNullable(true)
+                .StringLength(AiKnowledgeCompileState.MaxLeaseOwnerLength).Position(28);
+            a.Property(p => p.LeaseUntil).Name("lease_until").IsNullable(true).Position(29);
+            a.Property(p => p.HeartbeatAtUtc).Name("heartbeat_at").IsNullable(true).Position(30);
+            a.Property(p => p.NextRetryAtUtc).Name("next_retry_at").IsNullable(true).Position(31);
+            a.Property(p => p.AttemptCount).Name("attempt_count").IsNullable(false).Position(32);
             a.Index("uk_ai_knowledge_compile_state_doc", "knowledge_id,document_id", true);
+            a.Index("idx_ai_knowledge_compile_claim", "status,priority,next_retry_at");
+            a.Index("idx_ai_knowledge_compile_lease", "status,lease_until");
         });
 
         mappings.Map<AiKnowledgeClaim>("ai_knowledge_claim", ["DomainEvents"], a =>

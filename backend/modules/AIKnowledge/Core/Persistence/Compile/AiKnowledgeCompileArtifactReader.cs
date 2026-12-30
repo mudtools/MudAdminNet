@@ -21,7 +21,8 @@ public sealed class AiKnowledgeCompileArtifactReader(IFreeSql fsql)
         }
         // FreeSql 的 ISelect 不暴露稳定的多列 ThenBy 链式 API，此处取数后在内存内排序（单文档节点规模可控）。
         var nodes = await fsql.Select<AiKnowledgeStructureNode>()
-            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId)
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId
+                        && a.TreeKind == AiKnowledgeStructureNode.TreeKindStructural)
             .ToListAsync(ct);
         return [.. nodes.OrderBy(a => a.Level).ThenBy(a => a.OrderNo)];
     }
