@@ -4,6 +4,7 @@ import type {
   DocumentStatus,
   DocumentTag,
 } from '@/api/document/model';
+import type { DocumentSearchValues } from '@/views/document/shared';
 import type { MenuProps } from 'antdv-next';
 
 import type { Component, Ref } from 'vue';
@@ -21,7 +22,6 @@ import {
   SendOutlined,
   ShareAltOutlined,
 } from '@antdv-next/icons';
-import { formatDateTime } from '@mud/foundation';
 
 export type DocumentTranslator = (
   key: string,
@@ -102,7 +102,7 @@ export function canBatchSelect(record: DocumentItem): boolean {
 
 /** 表格与卡片共用同一份查询参数映射：空值不下发，避免生成空串条件 */
 export function buildDocumentQuery(
-  values: Record<string, any>,
+  values: DocumentSearchValues,
   page: { pageNum: number; pageSize: number },
 ) {
   const keyword = String(values.keyword ?? '').trim();
@@ -118,11 +118,6 @@ export function buildDocumentQuery(
     status: (values.status || undefined) as DocumentStatus | undefined,
     tagIds: tagIds.length ? tagIds : undefined,
   };
-}
-
-/** 列表时间展示：空值统一显示占位符 */
-export function formatDocumentTime(value?: null | string) {
-  return formatDateTime(value ?? undefined) || '-';
 }
 
 /** 标签与分类字典加载：任一失败仅提示，不阻塞列表 */

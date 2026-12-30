@@ -10,8 +10,10 @@ import { useVbenModal } from '@/components';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Form, FormItem, Input, message, Select } from 'antdv-next';
+
+import { useRemoteSelectSearch } from './use-remote-select-search';
 
 interface DocumentEditPayload {
   categories?: DocumentCategory[];
@@ -21,14 +23,11 @@ interface DocumentEditPayload {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const editing = ref<DocumentItem | null>(null);
 const categories = ref<DocumentCategory[]>([]);
 const tagOptions = ref<{ label: string; value: string }[]>([]);
-const tagLoading = ref(false);
 const formInstance = ref<FormInstance>();
 const formData = ref<{ categoryId: string; name: string; tagIds: string[] }>({
   categoryId: '',
@@ -62,25 +61,22 @@ function mergeTagOptions(tags: { id: ID; name: string }[]) {
   tagOptions.value = [...merged.values()];
 }
 
-async function handleTagSearch(keyword: string) {
-  const trimmed = keyword.trim();
-  if (!trimmed) {
-    return;
-  }
-  tagLoading.value = true;
-  try {
+const { loading: tagLoading, search: handleTagSearch } = useRemoteSelectSearch<{
+  id: ID;
+  name: string;
+}>({
+  fetchRows: async (keyword) => {
     const result = await documentTagList({
-      keyword: trimmed,
+      keyword,
       pageNum: 1,
       pageSize: 50,
     });
-    mergeTagOptions(result?.rows ?? []);
-  } catch {
-    // 搜索失败保留现有选项，不阻塞编辑。
-  } finally {
-    tagLoading.value = false;
-  }
-}
+    return result?.rows ?? [];
+  },
+  onRows: (rows) => {
+    mergeTagOptions(rows);
+  },
+});
 
 const [BasicModal, modalApi] = useVbenModal({
   width: 560,

@@ -6,7 +6,7 @@ import type { Component } from 'vue';
 import { computed, h, ref } from 'vue';
 
 import { MoreOutlined } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Modal, Popconfirm } from 'antdv-next';
 
 import { createDocumentActions } from './document-list-model';
@@ -37,9 +37,7 @@ const emit = defineEmits<{
   status: [record: DocumentItem];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 interface CardAction {
   danger?: boolean;

@@ -8,7 +8,7 @@ import { useVbenModal } from '@/components';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Form, FormItem, message } from 'antdv-next';
 
 interface DocumentMovePayload {
@@ -18,9 +18,7 @@ interface DocumentMovePayload {
 
 const emit = defineEmits<{ reload: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const ids = ref<string[]>([]);
 const categories = ref<DocumentCategory[]>([]);

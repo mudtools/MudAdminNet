@@ -16,7 +16,7 @@ import { buildShareUrl, errorMessage } from '@/views/document/shared';
 import { FORM_LABEL_COL } from '@mud/foundation';
 import { cacheItems, hydrateSelectorItems } from '@mud/selectors';
 import { SelectorField } from '@mud/ui/business/selector';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Button,
   Form,
@@ -35,9 +35,7 @@ interface CreatedShare {
   url: string;
 }
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /** 分享只对具备 `share` 动作的文档开放：权限由后端逐行下发，数据源只负责置灰 */
 const sourceOptions = { requiresAction: 'share' } as const;
@@ -180,15 +178,13 @@ async function handleConfirm() {
       message.warning(t('pages.document.share.selectAtLeastOne'));
       return;
     }
-    const expireTime = new Date(
-      Date.now() + formData.value.expireDays * 24 * 60 * 60 * 1000,
-    ).toISOString();
+    // 有效期按天交给后端以 TimeProvider 计算，避免客户端时钟偏差
     const results = await Promise.allSettled(
       documents.map(async (document) => ({
         document,
         result: await documentShareCreate({
           documentId: document.id,
-          expireTime,
+          expireDays: formData.value.expireDays,
           maxVisit:
             formData.value.maxVisit === null
               ? null
@@ -271,6 +267,7 @@ async function handleConfirm() {
         {{ $t('pages.document.share.selectDocumentsHint') }}
       </div>
       <FormItem :label="$t('pages.document.share.document')" name="documentIds">
+        <!-- maxSelect 只在选择器 setup 时读取一次，批量上限变化必须强制重挂载 -->
         <SelectorField
           :key="`share-${batchLimit}`"
           :columns="documentColumns"

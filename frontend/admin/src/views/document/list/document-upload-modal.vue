@@ -9,7 +9,7 @@ import { UploadQueueModal } from '@/components/upload-queue';
 import { DOCUMENT_UPLOAD_SCOPE, useDocumentUploadStore } from '@/stores';
 import DocumentCategorySelect from '@/views/document/components/document-category-select.vue';
 import { formatFileSize } from '@/views/document/shared';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, message, Select } from 'antdv-next';
 
 const props = defineProps<{
@@ -22,9 +22,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const uploadStore = useDocumentUploadStore();
 
@@ -39,13 +37,22 @@ function applyDefaults() {
   tagIds.value = [...(props.defaultTagIds ?? [])];
 }
 
+/** 弹窗快速开关时只采纳最后一次策略请求的结果 */
+let latestPolicyId = 0;
+
 async function loadPolicy() {
+  const requestId = ++latestPolicyId;
   try {
-    policy.value = await documentPolicy();
-    policyFailed.value = false;
+    const loaded = await documentPolicy();
+    if (requestId === latestPolicyId) {
+      policy.value = loaded;
+      policyFailed.value = false;
+    }
   } catch {
-    policy.value = undefined;
-    policyFailed.value = true;
+    if (requestId === latestPolicyId) {
+      policy.value = undefined;
+      policyFailed.value = true;
+    }
   }
 }
 
