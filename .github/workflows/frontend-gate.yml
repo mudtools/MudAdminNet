@@ -41,20 +41,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # pnpm 12 下 setup-node 的 cache: pnpm 从仓库根探测 store 路径会得到
-      # 未创建的相对目录，缓存恢复直接报 "Some specified paths were not resolved"；
-      # store 缓存改由 action-setup v6 自己负责。
+      # pnpm 12 从没有 package.json / workspace 的仓库根探测 store 路径时，
+      # 会返回 pnpm 安装目录下未创建的相对路径，任何自动缓存都会报
+      # "Some specified paths were not resolved"；因此不用 setup-node / action-setup
+      # 的自动缓存，改为在 frontend/（有 packageManager 与 workspace）解析 store 后手动缓存。
       - name: 安装 pnpm
         uses: pnpm/action-setup@v6
         with:
           version: 12.21.0
-          cache: true
-          cache_dependency_path: frontend/pnpm-lock.yaml
 
       - name: 安装 Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: 解析 pnpm store 路径
+        id: pnpm-store
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: 缓存 pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
@@ -90,13 +102,24 @@ jobs:
         uses: pnpm/action-setup@v6
         with:
           version: 12.21.0
-          cache: true
-          cache_dependency_path: frontend/pnpm-lock.yaml
 
       - name: 安装 Node
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: 解析 pnpm store 路径
+        id: pnpm-store
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: 缓存 pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
