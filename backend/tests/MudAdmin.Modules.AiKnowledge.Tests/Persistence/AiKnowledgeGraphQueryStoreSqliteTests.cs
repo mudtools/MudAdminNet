@@ -47,13 +47,16 @@ public sealed class AiKnowledgeGraphQueryStoreSqliteTests : IDisposable
 
         var skipped = AiKnowledgeCompileState.Create(knowledge.Id, readyDoc.Id);
         skipped.Id = 1;
-        skipped.MarkReady(new AiKnowledgeCompileArtifactCounts(4, 2, 3, 2, 1, 1, GraphSkipped: true),
+        skipped.RequestedSeq = 1;
+        skipped.TargetIndexGeneration = readyDoc.IndexGeneration;
+        skipped.MarkCompleted("digest-ready", readyDoc.IndexGeneration, 1, AiKnowledgeCompileStatus.Ready,
+            new AiKnowledgeCompileArtifactCounts(4, 2, 3, 2, 1, 1, GraphSkipped: true),
             new DateTime(2026, 11, 26, 8, 0, 0, DateTimeKind.Utc));
         await _fsql.Insert(skipped).ExecuteAffrowsAsync();
         var failed = AiKnowledgeCompileState.Create(knowledge.Id, failedDoc.Id);
         failed.Id = 2;
         failed.MarkFailed(AiKnowledgeCompileErrorCodes.ModelUnavailable, "模型不可用",
-            new DateTime(2026, 11, 26, 8, 1, 0, DateTimeKind.Utc));
+            AiKnowledgeCompileStatus.Failed, null, new DateTime(2026, 11, 26, 8, 1, 0, DateTimeKind.Utc));
         await _fsql.Insert(failed).ExecuteAffrowsAsync();
 
         await AddEntityAsync(knowledge.Id, readyDoc.Id, 5001, "甲", "person");

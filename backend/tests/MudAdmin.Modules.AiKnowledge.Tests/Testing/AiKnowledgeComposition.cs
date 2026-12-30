@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Push;
 using MudAdmin.Infrastructure.Abstractions.Text;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Compile;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing.Stages;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
@@ -81,8 +82,11 @@ internal static class AiKnowledgeComposition
         var vectorComputationService = new IndexVectorComputationService(embeddingService, ragOptions);
         var vectorPublisher = new IndexVectorPublisher(leaseCoordinator, idGenerator, vectorOptions,
             NullLogger<IndexVectorPublisher>.Instance);
-        var compileStage = new IndexCompileStage(new AiKnowledgeCompileRequestChannel(),
-            NullLogger<IndexCompileStage>.Instance);
+        var compileQueueStore = Substitute.For<IAiKnowledgeCompileQueueStore>();
+        compileQueueStore.RequestAsync(Arg.Any<CompileEnqueueIntent>(), Arg.Any<CancellationToken>())
+            .Returns(new AiKnowledgeCompileEnqueueOutcome(1, 0));
+        var compileStage = new IndexCompileStage(store, documentStore, compileQueueStore,
+            new AiKnowledgeCompileWakeup(), ragOptions, NullLogger<IndexCompileStage>.Instance);
         var pipeline = new AiKnowledgeIndexingPipeline(leaseCoordinator, documentPreparer, chunkBuilder,
             enrichmentPipeline, vectorComputationService, vectorPublisher, progressReporter,
             NullLogger<AiKnowledgeIndexingPipeline>.Instance);

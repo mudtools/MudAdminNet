@@ -9,6 +9,7 @@ using MudAdmin.Api.Contracts.Security.ResourceAuthorization;
 using MudAdmin.Modules.AiKnowledge;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.Commands;
+using MudAdmin.Modules.AiKnowledge.Application.Compile;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
@@ -403,11 +404,14 @@ public sealed class AiKnowledgeCommandTests
         store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
         store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(true);
-        var compiler = Substitute.For<IAiKnowledgeCompiler>();
-        compiler.RecompileAsync(Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(new AiKnowledgeCompileEnqueueResult(true, "accepted", "已入队"));
-        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
-            Substitute.For<IAiKnowledgeAccessGuard>(), Options.Create(new AiRagOptions()), TimeProvider.System);
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var queueStore = Substitute.For<IAiKnowledgeCompileQueueStore>();
+        queueStore.ListReadyTargetsAsync(100, Arg.Any<CancellationToken>())
+            .Returns([new AiKnowledgeCompileDocumentTarget(100, 200, 1)]);
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compileStore, queueStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(),
+            Options.Create(new AiRagOptions { Compile = new AiRagCompileOptions { Enabled = true } }),
+            TimeProvider.System);
 
         var vo = await handler.Handle(
             new UpdateAiKnowledgeCompileSettingsCommand(100, 1, GraphEnabled: true, OntologyEnabled: null), default);
@@ -415,7 +419,9 @@ public sealed class AiKnowledgeCommandTests
         Assert.True(vo.GraphEnabled);
         await store.Received(1).UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(),
             Arg.Any<CancellationToken>());
-        await compiler.Received(1).RecompileAsync(100, null, true, Arg.Any<CancellationToken>());
+        await queueStore.Received(1).RequestManyAsync(Arg.Is<IReadOnlyList<CompileEnqueueIntent>>(
+                intents => intents.Count == 1 && intents[0].Force),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -427,15 +433,19 @@ public sealed class AiKnowledgeCommandTests
         store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
         store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(false);
-        var compiler = Substitute.For<IAiKnowledgeCompiler>();
-        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
-            Substitute.For<IAiKnowledgeAccessGuard>(), Options.Create(new AiRagOptions()), TimeProvider.System);
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var queueStore = Substitute.For<IAiKnowledgeCompileQueueStore>();
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compileStore, queueStore,
+            Substitute.For<IAiKnowledgeAccessGuard>(),
+            Options.Create(new AiRagOptions { Compile = new AiRagCompileOptions { Enabled = true } }),
+            TimeProvider.System);
 
         await Assert.ThrowsAsync<ConcurrencyConflictException>(async () => await handler.Handle(
             new UpdateAiKnowledgeCompileSettingsCommand(100, 1, GraphEnabled: true, OntologyEnabled: null),
             default));
 
-        await compiler.DidNotReceiveWithAnyArgs().RecompileAsync(default, default, default);
+        await queueStore.DidNotReceive().RequestManyAsync(Arg.Any<IReadOnlyList<CompileEnqueueIntent>>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -451,9 +461,9 @@ public sealed class AiKnowledgeCommandTests
         store.GetAsync(100, Arg.Any<CancellationToken>()).Returns(knowledge);
         store.UpdateAsync(Arg.Any<AiKnowledgeBase>(), false, Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
             .Returns(true);
-        var compiler = Substitute.For<IAiKnowledgeCompiler>();
-        compiler.RecompileAsync(Arg.Any<long>(), Arg.Any<long?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(new AiKnowledgeCompileEnqueueResult(true, "accepted", "已入队"));
+        var compileStore = Substitute.For<IAiKnowledgeCompileStore>();
+        var queueStore = Substitute.For<IAiKnowledgeCompileQueueStore>();
+        queueStore.ListReadyTargetsAsync(100, Arg.Any<CancellationToken>()).Returns([]);
         var options = Options.Create(new AiRagOptions
         {
             Compile = new AiRagCompileOptions
@@ -464,7 +474,7 @@ public sealed class AiKnowledgeCommandTests
                 OntologyEnabled = false,
             },
         });
-        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compiler,
+        var handler = new UpdateAiKnowledgeCompileSettingsCommandHandler(store, compileStore, queueStore,
             Substitute.For<IAiKnowledgeAccessGuard>(), options, TimeProvider.System);
 
         var vo = await handler.Handle(

@@ -8234,7 +8234,8 @@
       "ontologyAssertions": "union(integer|string)",
       "graphSkipped": "boolean",
       "ontologySkipped": "boolean",
-      "claims": "union(integer|string)"
+      "claims": "union(integer|string)",
+      "semanticTreeNodes": "union(integer|string)"
     },
     "AiKnowledgeCompileArtifactsVo": {
       "documentId": "any",
@@ -8243,15 +8244,21 @@
       "structureNodes": "array<$ref:AiKnowledgeCompileStructureNodeVo>",
       "pages": "array<$ref:AiKnowledgeCompilePageIndexVo>",
       "wiki": "array<$ref:AiKnowledgeCompileWikiVo>",
-      "truncated": "boolean"
+      "truncated": "boolean",
+      "artifactDigest": "string?",
+      "artifactIndexGeneration": "union(integer|string)",
+      "stale": "boolean",
+      "targetReady": "boolean"
     },
     "AiKnowledgeCompileEnqueueResult": {
       "accepted": "boolean",
+      "acceptedCount": "union(integer|string)",
+      "coalescedCount": "union(integer|string)",
       "status": "string",
       "message": "string"
     },
     "AiKnowledgeCompileHealthVo": {
-      "knowledgeId": "any",
+      "knowledgeId": "string",
       "compileEnabled": "boolean",
       "compileOverridden": "boolean",
       "globalCompileEnabled": "boolean",
@@ -8259,6 +8266,8 @@
       "readyCount": "union(integer|string)",
       "failedCount": "union(integer|string)",
       "pendingCount": "union(integer|string)",
+      "queuedCount": "union(integer|string)",
+      "compilingCount": "union(integer|string)",
       "skippedCount": "union(integer|string)",
       "details": "array<$ref:AiKnowledgeCompileStateVo>"
     },
@@ -8292,14 +8301,23 @@
       "globalClaimsEnabled": "boolean"
     },
     "AiKnowledgeCompileStateVo": {
-      "documentId": "any",
+      "documentId": "string",
       "fileName": "string",
       "status": "string",
-      "digest": "string?",
+      "artifactDigest": "string?",
       "stage": "string?",
       "errorCode": "string?",
       "errorMessage": "string?",
       "counts": "$ref:AiKnowledgeCompileArtifactCounts",
+      "requestedSeq": "string",
+      "completedSeq": "string",
+      "targetIndexGeneration": "union(integer|string)",
+      "artifactIndexGeneration": "union(integer|string)",
+      "artifactAvailable": "boolean",
+      "targetReady": "boolean",
+      "attemptCount": "union(integer|string)",
+      "nextRetryAtUtc": "any",
+      "leaseUntil": "any",
       "startedAtUtc": "any",
       "finishedAtUtc": "any"
     },
@@ -8312,7 +8330,8 @@
       "orderNo": "union(integer|string)",
       "path": "string",
       "pageNo": "union(integer|string)?",
-      "summary": "string?"
+      "summary": "string?",
+      "treeKind": "string"
     },
     "AiKnowledgeCompileWikiVo": {
       "scope": "string",

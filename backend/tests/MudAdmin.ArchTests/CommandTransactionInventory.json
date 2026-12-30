@@ -1022,6 +1022,18 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CompleteAiKnowledgeCompileCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "事务内先按 RunToken fencing 状态行，再原子替换本代产物"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CompleteReuseAiKnowledgeCompileCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "复用既有产物的编译完成命令，数据库写命令走默认事务"
+    },
+    {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.CompleteAiKnowledgeDocumentCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",
@@ -1074,6 +1086,12 @@
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.FailAiKnowledgeCompileCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "编译失败落库命令，按 RunToken fencing 后写状态，走默认事务"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.FailAiKnowledgeDocumentCommand",
@@ -1148,6 +1166,12 @@
       "Reason": "\u9010\u7EC4\u63D0\u4EA4\u91CD\u5EFA\u7ED3\u679C\uFF0C\u5355\u7EC4\u5931\u8D25\u7559\u75D5\u4E0D\u963B\u65AD\u540E\u7EED\u7EC4\uFF1Brollback-only \u8BED\u4E49\u4E0B\u90E8\u5206\u6210\u529F\u5FC5\u987B\u9010\u9879\u72EC\u7ACB\u6839\u4E8B\u52A1\uFF08\u6545\u9000\u51FA\u9ED8\u8BA4\u4E8B\u52A1\uFF09"
     },
     {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.RecompileAiKnowledgeCompileCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "编译重跑命令，按 RunToken fencing 后写状态并释放租约，走默认事务"
+    },
+    {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.ReplaceAiKnowledgeDocumentManualBoundariesCommand",
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",
@@ -1194,6 +1218,12 @@
       "Module": "MudAdmin.Modules.AiKnowledge.Core",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.SkipAiKnowledgeCompileCommand",
+      "Module": "MudAdmin.Modules.AiKnowledge.Core",
+      "Category": "Transactional",
+      "Reason": "编译跳过命令，按 RunToken fencing 后写终态并释放租约，走默认事务"
     },
     {
       "Command": "MudAdmin.Modules.AiKnowledge.Application.Commands.UpdateAiKnowledgeCommand",

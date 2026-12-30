@@ -39,8 +39,10 @@ public sealed class AiKnowledgeCompileEndToEndTests : IClassFixture<AiKnowledgeE
         AiKnowledgeE2ESeeding.SeedReadyDocument(raw, knowledgeId, OwnerId, DocumentId, (910_000_500_011, 1, 2_000));
 
         var state = AiKnowledgeCompileState.Create(knowledgeId, DocumentId);
-        state.MarkReady(new AiKnowledgeCompileArtifactCounts(1, 1, 1, 2, 1, 1, false, false),
-            new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var finishedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        state.RequestNext(1, force: false, priority: 0, finishedAt, keepActiveLease: false);
+        state.MarkCompleted("e2e-seed-artifact", 1, state.RequestedSeq, AiKnowledgeCompileStatus.Ready,
+            new AiKnowledgeCompileArtifactCounts(1, 1, 1, 2, 1, 1, false, false), finishedAt);
         raw.Insert(state).ExecuteAffrows();
 
         var entityA = AiKnowledgeEntity.Create(knowledgeId, DocumentId, "端到端实体甲", "term");
@@ -127,13 +129,14 @@ public sealed class AiKnowledgeCompileEndToEndTests : IClassFixture<AiKnowledgeE
             var enqueue = AiKnowledgeE2EHttp.Data(recompiled);
             Assert.True(enqueue.GetProperty("accepted").GetBoolean());
 
-            // 6) 图谱摘要统计口径与种子一致（摘要不做行级过滤，与读取权限解耦）
+            // 6) 图谱摘要统计口径与种子一致（摘要不做行级过滤，与读取权限解耦）；
+            // 强制重编已把该文档压回待执行队列，宿主无后台执行端时不应再计为就绪。
             var summary = await AiKnowledgeE2EHttp.GetJson(owner, $"ai/knowledge/{knowledgeId}/graph/summary");
             Assert.Equal(200, AiKnowledgeE2EHttp.Code(summary));
             var data = AiKnowledgeE2EHttp.Data(summary);
             Assert.Equal(knowledgeId, ParseId(data.GetProperty("knowledgeId")));
             Assert.Equal(1, data.GetProperty("documentCount").GetInt32());
-            Assert.Equal(1, data.GetProperty("readyCount").GetInt32());
+            Assert.Equal(0, data.GetProperty("readyCount").GetInt32());
             Assert.Equal(0, data.GetProperty("failedCount").GetInt32());
             Assert.Equal(2, data.GetProperty("entityCount").GetInt32());
             Assert.Equal(1, data.GetProperty("relationCount").GetInt32());

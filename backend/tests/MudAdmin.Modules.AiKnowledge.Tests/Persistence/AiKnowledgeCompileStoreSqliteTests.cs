@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging.Abstractions;
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Persistence.Compile;
 using MudAdmin.Modules.AiKnowledge.Persistence;
@@ -16,12 +17,15 @@ namespace MudAdmin.Modules.AiKnowledge.Tests.Persistence;
 public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
 {
     private readonly TestSqliteDatabase _database;
+    private readonly MutableTimeProvider _clock;
     private readonly AiKnowledgeCompileStore _store;
     private readonly AiKnowledgeCompileArtifactReader _artifactReader;
 
     public AiKnowledgeCompileStoreSqliteTests()
     {
         _database = new TestSqliteDatabase("ai_knowledge_compile_store");
+        // 使用整秒可控时钟：SQLite datetime 绑定参数只保留秒，入队与领取须落在同一秒才能通过延迟过滤。
+        _clock = new MutableTimeProvider(new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc));
         new AiKnowledgeCompileEntityMappings().Apply(_database.Fsql);
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeCompileState>();
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeStructureNode>();
@@ -31,8 +35,12 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeRelation>();
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeOntologyAssertion>();
         _database.Fsql.CodeFirst.SyncStructure<AiKnowledgeClaim>();
-        _store = new AiKnowledgeCompileStore(_database.Fsql, TimeProvider.System,
-            NullLogger<AiKnowledgeCompileStore>.Instance);
+        _store = new AiKnowledgeCompileStore(_database.Fsql, _clock,
+            NullLogger<AiKnowledgeCompileStore>.Instance,
+            new AiKnowledgeCompileLeaseStore(_database.Fsql,
+                NullLogger<AiKnowledgeCompileLeaseStore>.Instance),
+            new AiKnowledgeCompileArtifactWriter(_database.Fsql),
+            new AiKnowledgeCompileHealthReader(_database.Fsql));
         _artifactReader = new AiKnowledgeCompileArtifactReader(_database.Fsql);
     }
 
@@ -41,9 +49,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
     [Fact]
     public async Task 完成编译_跨批次写入全部结构节点()
     {
-        var began = await _store.TryBeginAsync(100, 200, "digest-1", force: false,
-            new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc));
-        Assert.True(began.Accepted);
+        var claim = await BeginAsync(100, 200, generation: 1);
 
         // 201 个节点 = 两个批次（200 + 1），覆盖开放泛型插入的多批切片路径。
         var nodes = Enumerable.Range(1, 201).Select(index =>
@@ -54,7 +60,7 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
             return node;
         }).ToArray();
 
-        await _store.CompleteAsync(100, 200, "digest-1",
+        await _store.CompleteArtifactsAsync(100, 200, claim.RunToken, claim.StartedRunSeq, "digest-1", 1,
             new AiKnowledgeCompileArtifactCounts(201, 0, 0), nodes, [], [], null,
             new DateTime(2026, 12, 25, 0, 1, 0, DateTimeKind.Utc));
 
@@ -68,18 +74,19 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
     public async Task 完成编译应替换旧Claim且Purge清理Claim与产物()
     {
         var now = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
-        await _store.TryBeginAsync(100, 200, "digest-c1", force: false, now);
+        var firstClaim = await BeginAsync(100, 200, generation: 1, force: false);
         var first = Claim(7001, "第一条陈述");
-        await _store.CompleteAsync(100, 200, "digest-c1",
-            new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null, now.AddMinutes(1), [first]);
+        await _store.CompleteArtifactsAsync(100, 200, firstClaim.RunToken, firstClaim.StartedRunSeq,
+            "digest-c1", 1, new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null,
+            now.AddMinutes(1), [first]);
 
         Assert.Single(await _database.Fsql.Select<AiKnowledgeClaim>().Where(a => a.DocumentId == 200).ToListAsync());
         Assert.Equal(1, (await _store.LoadStateAsync(100, 200))!.GetArtifactCounts().Claims);
 
-        await _store.TryBeginAsync(100, 200, "digest-c2", force: true, now.AddMinutes(2));
-        await _store.CompleteAsync(100, 200, "digest-c2",
-            new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null, now.AddMinutes(3),
-            [Claim(7002, "第二条陈述")]);
+        var secondClaim = await BeginAsync(100, 200, generation: 1, force: true);
+        await _store.CompleteArtifactsAsync(100, 200, secondClaim.RunToken, secondClaim.StartedRunSeq,
+            "digest-c2", 1, new AiKnowledgeCompileArtifactCounts(0, 0, 0, Claims: 1), [], [], [], null,
+            now.AddMinutes(3), [Claim(7002, "第二条陈述")]);
 
         var remaining = Assert.Single(await _database.Fsql.Select<AiKnowledgeClaim>().Where(a => a.DocumentId == 200).ToListAsync());
         Assert.Equal(7002, remaining.Id);
@@ -89,10 +96,26 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         Assert.Null(await _store.LoadStateAsync(100, 200));
     }
 
+    private async Task<AiKnowledgeCompileClaim> BeginAsync(long knowledgeId, long documentId, int generation,
+        bool force = false)
+    {
+        await _store.RequestAsync(new CompileEnqueueIntent(knowledgeId, documentId, generation, force));
+        var claim = await _store.ClaimNextAsync("sqlite-test-owner", TimeSpan.FromMinutes(5), 5,
+            _clock.GetUtcNow().UtcDateTime);
+        Assert.NotNull(claim);
+        return claim!;
+    }
+
     private static AiKnowledgeClaim Claim(long id, string statement)
     {
         var claim = AiKnowledgeClaim.Create(100, 200, 3001, statement, "原文引文", 0, 4, "exact");
         claim.Id = id;
         return claim;
+    }
+
+    private sealed class MutableTimeProvider(DateTime now) : TimeProvider
+    {
+        public DateTime Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
     }
 }

@@ -86,7 +86,7 @@ public sealed class AiKnowledgeCompileTests
         var chunks = new[] { Chunk(1, "正文甲", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
         var baseline = Digest(chunks);
 
-        Assert.Equal(4, AiKnowledgeCompileDigest.CurrentVersion);
+        Assert.Equal(5, AiKnowledgeCompileDigest.CurrentVersion);
         Assert.Equal(64, baseline.Length);
         Assert.Equal(baseline, Digest(chunks));
         Assert.NotEqual(baseline, Digest(chunks, input => input with { WikiSummaryEnabled = true }));
@@ -97,6 +97,7 @@ public sealed class AiKnowledgeCompileTests
         Assert.NotEqual(baseline, Digest(chunks, input => input with { OntologyEnabled = true }));
         Assert.NotEqual(baseline, Digest(chunks, input => input with { ClaimsEnabled = true }));
         Assert.NotEqual(baseline, Digest(chunks, input => input with { GraphMergeEnabled = true }));
+        Assert.NotEqual(baseline, Digest(chunks, input => input with { IndexGeneration = 2 }));
 
         var changed = new[] { Chunk(1, "正文甲改", "标题甲", 1, 1), Chunk(2, "正文乙", null, null, 1) };
         Assert.NotEqual(baseline, Digest(changed));
@@ -123,7 +124,10 @@ public sealed class AiKnowledgeCompileTests
     private static string Digest(IReadOnlyList<AiKnowledgeCompileChunkView> chunks,
         Func<AiKnowledgeCompileDigestInput, AiKnowledgeCompileDigestInput>? mutate = null)
     {
-        var input = new AiKnowledgeCompileDigestInput(chunks, false, "ai", false, false, false, false);
+        // digest v5 起严格绑定索引代次：同内容不同代次必须重编。
+        var input = new AiKnowledgeCompileDigestInput(chunks, IndexGeneration: 1,
+            WikiSummaryEnabled: false, SummarizerModelKey: "ai", GraphEnabled: false, OntologyEnabled: false,
+            ClaimsEnabled: false, GraphMergeEnabled: false);
         return AiKnowledgeCompileDigest.Compute(mutate?.Invoke(input) ?? input);
     }
 

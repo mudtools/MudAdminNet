@@ -99,6 +99,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadStateAsync(1, 11, Arg.Any<CancellationToken>()).Returns(CompiledState());
         artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1")
@@ -120,6 +121,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadStateAsync(1, 11, Arg.Any<CancellationToken>()).Returns(CompiledState());
         artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1"),
@@ -144,6 +146,7 @@ public sealed class KnowledgeStructureReaderTests
         knowledgeStore.GetAsync(1, Arg.Any<CancellationToken>())
             .Returns(new AiKnowledgeBase { Id = 1, Status = AiKnowledgeStatus.Enabled });
         accessGuard.CanAccessAsync(1, AiKnowledgeResourceAccess.ReadBit, Arg.Any<CancellationToken>()).Returns(true);
+        compileStore.LoadStateAsync(1, 11, Arg.Any<CancellationToken>()).Returns(CompiledState());
         artifactReader.LoadTreeAsync(1, 11, Arg.Any<CancellationToken>()).Returns(
         [
             Node(1, null, "root", "根", 0, 1, "1"),
@@ -177,5 +180,13 @@ public sealed class KnowledgeStructureReaderTests
             pageNo: null, chunkRefs: [1]);
         node.Id = id;
         return node;
+    }
+
+    private static AiKnowledgeCompileState CompiledState()
+    {
+        var state = AiKnowledgeCompileState.Create(1, 11);
+        state.Status = AiKnowledgeCompileStatus.Ready;
+        state.ArtifactIndexGeneration = 1;
+        return state;
     }
 }
