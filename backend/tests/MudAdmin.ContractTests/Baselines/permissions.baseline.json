@@ -93,6 +93,9 @@
     "AiChatController.Config": [
       "ai:chat:use"
     ],
+    "AiChatController.GetRun": [
+      "ai:chat:use"
+    ],
     "AiChatController.GrantConsent": [
       "ai:chat:use"
     ],
@@ -100,6 +103,9 @@
       "ai:chat:use"
     ],
     "AiChatController.SavePreference": [
+      "ai:chat:use"
+    ],
+    "AiChatController.StopRun": [
       "ai:chat:use"
     ],
     "AiChatController.UploadAttachment": [

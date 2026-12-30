@@ -190,6 +190,11 @@ public static class AiServiceCollectionExtensions
         // 具体类注册 + 接口转发同处一组，避免两处生命周期不一致（Runtime 持有内存句柄字典）。
         services.AddScoped<AiPushTurnRuntime>();
         services.AddScoped<IAiPushTurnController>(provider => provider.GetRequiredService<AiPushTurnRuntime>());
+        // 交互对话运行态注册表：进程内单例（纯内存、不落库；多实例演进见 docs/PRD 风险 R-1）。
+        // 长任务/自动运行仍走上面的 DB 权威运行时，两者不互转；此处只服务交互 SSE 的停止/追加/查询。
+        services.AddSingleton<AiPushChatRunRegistry>();
+        services.AddSingleton<IAiChatRunController>(
+            provider => provider.GetRequiredService<AiPushChatRunRegistry>());
         // 子智能体即工具：由引擎实现 IAiSubAgentInvoker 随请求传入，不经容器；同一会话实现同时暴露非流式与流式端口（共享历史与配额）
         services.AddScoped<AiChatTurnService>();
         services.AddScoped<IAiChatClient>(provider => provider.GetRequiredService<AiChatTurnService>());

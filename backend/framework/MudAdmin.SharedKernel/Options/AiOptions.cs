@@ -64,6 +64,9 @@ public sealed class AiOptions
     /// <summary>Push 运行（Ai:Push）：长任务/自动运行的 turn 生命周期、纠偏与分级停止</summary>
     public AiPushRuntimeOptions Push { get; set; } = new();
 
+    /// <summary>交互对话运行态控制（Ai:Chat:RunControl）：进程内注册的停止/追加/查询护栏，默认开启</summary>
+    public AiChatRunControlOptions Chat { get; set; } = new();
+
     /// <summary>对话中间件管道（Ai:Middleware；顺序覆盖为内部调优，默认不配即收敛）</summary>
     public AiMiddlewareOptions Middleware { get; set; } = new();
 
@@ -171,6 +174,47 @@ public sealed class AiPushRuntimeOptions
 
     /// <summary>运行租约秒数：长任务心跳续租，超时未续即被回收归位 idle</summary>
     public int LeaseSeconds { get; set; } = 120;
+}
+
+/// <summary>
+/// 交互对话运行态控制护栏（Ai:Chat:RunControl；须登记 config.manifest.json）：
+/// 只影响进程内交互注册表，不写库、不产生额外模型调用；关闭后停止/追加一律拒绝且不登记。
+/// </summary>
+public sealed class AiChatRunControlOptions
+{
+    /// <summary>总开关；false 时不登记交互运行，stop/append 返回 not_running</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>graceful 停止收口等待上限（秒，1~60）；超时由调用方按 immediate 兜底</summary>
+    public int StopGraceSeconds { get; set; } = 5;
+
+    /// <summary>单轮追加输入条数上限（1~10）</summary>
+    public int MaxAppendInputs { get; set; } = 3;
+
+    /// <summary>可追加时间窗（秒，10~600）：窗口外的迟到输入不再入队</summary>
+    public int AppendWindowSeconds { get; set; } = 120;
+
+    /// <summary>单条追加内容字节上限（256~65536）</summary>
+    public int MaxPendingInputBytes { get; set; } = 8_192;
+
+    public string? GetValidationError()
+    {
+        if (StopGraceSeconds is < 1 or > 60)
+        {
+            return "Ai:Chat:RunControl:StopGraceSeconds 必须在 1~60 之间";
+        }
+        if (MaxAppendInputs is < 1 or > 10)
+        {
+            return "Ai:Chat:RunControl:MaxAppendInputs 必须在 1~10 之间";
+        }
+        if (AppendWindowSeconds is < 10 or > 600)
+        {
+            return "Ai:Chat:RunControl:AppendWindowSeconds 必须在 10~600 之间";
+        }
+        return MaxPendingInputBytes is < 256 or > 65536
+            ? "Ai:Chat:RunControl:MaxPendingInputBytes 必须在 256~65536 之间"
+            : null;
+    }
 }
 
 /// <summary>

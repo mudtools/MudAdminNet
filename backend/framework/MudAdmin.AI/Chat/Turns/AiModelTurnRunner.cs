@@ -93,7 +93,8 @@ internal sealed partial class AiModelTurnRunner(
             ModelKey = plan.Model.ModelKey,
             MaxModelSteps = plan.AttemptScope.MaxModelSteps,
             EnableStepGuard = plan.Tools.Count > 0,
-            ForceFirstRetrieval = plan.AttemptScope.ForcedFirstRetrieval
+            ForceFirstRetrieval = plan.AttemptScope.ForcedFirstRetrieval,
+            RunHandle = plan.AttemptScope.Run
         };
 
     /// <summary>

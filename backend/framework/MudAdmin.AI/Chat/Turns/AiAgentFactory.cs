@@ -45,7 +45,8 @@ internal sealed class AiAgentFactory(
                 MaxModelSteps = maxSteps,
                 EnableStepGuard = guardOptions?.EnableStepGuard ?? true,
                 ForceFirstRetrieval = guardOptions?.ForceFirstRetrieval ?? false,
-                ForcedFirstToolName = guardOptions?.ForcedFirstToolName ?? "search_knowledge"
+                ForcedFirstToolName = guardOptions?.ForcedFirstToolName ?? "search_knowledge",
+                RunHandle = guardOptions?.RunHandle
             };
             inner = new AiRunGuardingChatClient(inner, guard);
         }

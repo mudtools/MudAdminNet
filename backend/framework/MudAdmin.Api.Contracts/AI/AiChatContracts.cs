@@ -151,7 +151,9 @@ long? KnowledgeBaseId = null,
 AiSamplingOverride? Override = null,
 long? PreviewAgentVersionId = null,
 // 仅服务端运行时构造与传递：HTTP 反序列化与序列化都不暴露该字段，防止客户端伪造自动运行上下文
-[property: JsonIgnore] AiAutoRunContext? AutoRun = null);
+[property: JsonIgnore] AiAutoRunContext? AutoRun = null,
+// 仅服务端填充的交互运行标识（控制器登记后写回；引擎按此关联既有句柄）
+[property: JsonIgnore] long? ChatRunId = null);
 
 /// <summary>
 /// 自动运行上下文（docs/需求说明-05-AI.md）：仅由服务端运行时填充，交互请求恒为 null，

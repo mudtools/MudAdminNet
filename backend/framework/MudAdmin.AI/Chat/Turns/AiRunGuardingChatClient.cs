@@ -44,19 +44,26 @@ internal sealed class AiRunGuardingChatClient(
             return (originalMessages, cloned);
         }
 
+        // graceful 停止：在下一个模型步前消费一次信号，克隆副本去工具并追加收口指令；
+        // immediate 由引擎链接的取消源中断在途调用，不在护栏内改语义。
+        var stopClosing = _guard.RunHandle?.TryConsumeGracefulStop() == true
+            ? "已收到停止指令，请基于已有上下文给出最终答案，不再调用工具"
+            : null;
+
         int step;
         lock (_gate)
         {
             step = ++_modelSteps;
         }
 
-        if (step > Math.Max(1, _guard.MaxModelSteps))
+        if (stopClosing is not null || step > Math.Max(1, _guard.MaxModelSteps))
         {
             cloned.Tools = [];
             cloned.ToolMode = ChatToolMode.Auto;
             var closing = new List<ChatMessage>(originalMessages.Count + 1);
             closing.AddRange(originalMessages);
-            closing.Add(new ChatMessage(ChatRole.System, "已达步骤上限，必须基于已有信息给出最终答案，不得再调用工具"));
+            closing.Add(new ChatMessage(ChatRole.System, stopClosing
+                ?? "已达步骤上限，必须基于已有信息给出最终答案，不得再调用工具"));
             AiChatMetrics.OnModelStepLimit(_guard.ModelKey);
             return (closing, cloned);
         }

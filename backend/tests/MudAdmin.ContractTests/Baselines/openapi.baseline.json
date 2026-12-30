@@ -755,6 +755,15 @@
         "200"
       ]
     },
+    "GET /ai/chat/runs/{runId}": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/config": {
       "parameters": [],
       "requestBodies": [],
@@ -4282,6 +4291,19 @@
     },
     "POST /ai/chat/stream": {
       "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/chat/{runId}/stop": {
+      "parameters": [
+        "path:runId"
+      ],
       "requestBodies": [
         "application/*+json",
         "application/json",
@@ -7844,6 +7866,22 @@
       "override": "oneOf($ref:AiSamplingOverride|null)",
       "previewAgentVersionId": "any"
     },
+    "AiChatRunControlAck": {
+      "applied": "boolean",
+      "status": "string",
+      "errorCode": "string?"
+    },
+    "AiChatRunSnapshot": {
+      "runId": "any",
+      "sessionId": "string",
+      "status": "string",
+      "appendedCount": "union(integer|string)",
+      "startedAt": "any",
+      "lastActivityAt": "any"
+    },
+    "AiChatRunStopRequest": {
+      "mode": "string?"
+    },
     "AiCheckpointSummaryVo": {
       "checkpointId": "any",
       "runId": "any",
@@ -11138,6 +11176,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiChatReply|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiChatRunControlAck": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiChatRunControlAck|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiChatRunSnapshot": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiChatRunSnapshot|null)",
       "errorCode": "string?"
     },
     "ROfAiContextUsage": {

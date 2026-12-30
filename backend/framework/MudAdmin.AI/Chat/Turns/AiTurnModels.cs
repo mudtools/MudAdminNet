@@ -66,6 +66,12 @@ internal sealed record AiTurnPreparation(
     /// 随准备结果冻结，主模型与各次降级尝试沿用同一运行行，不在异步流之间隐式传递。
     /// </summary>
     internal MudAdmin.AI.Runtime.AiPushTurnHandle? Push { get; init; }
+
+    /// <summary>
+    /// 交互对话运行句柄（仅顶层交互短流在控制器登记；子轮与预览为 null）。
+    /// 与 Push 互不影响：Push 是长任务/自动运行的 DB 权威，Run 是进程内交互注册。
+    /// </summary>
+    internal IAiTurnRunHandle? Run { get; init; }
 }
 
 /// <summary>
@@ -164,6 +170,9 @@ internal sealed class AiTurnAttemptScope
     /// 安全边界的纠偏消费、分级停止与心跳都经此对象，未启用 Push 时为 null。
     /// </summary>
     internal MudAdmin.AI.Runtime.AiPushTurnHandle? Push { get; set; }
+
+    /// <summary>交互对话运行句柄（顶层短流从准备结果带入，降级重投沿用同一内存句柄）。</summary>
+    internal IAiTurnRunHandle? Run { get; set; }
 
     /// <summary>本轮输出端（引擎绑定，供 Push 等场景补发阶段帧）；非流式回复聚合端同样适用。</summary>
     internal IAiTurnEventSink? Sink { get; set; }

@@ -64,6 +64,37 @@ public static class AiChatMetrics
     public static void OnFinalizeSynth(string result)
         => FinalizeSynthCounter.Add(1, new KeyValuePair<string, object?>("result", result));
 
+    private static readonly Counter<long> ChatRunActiveCounter =
+        Meter.CreateCounter<long>("ai.chat.run.active", "{run}", "交互运行登记数");
+
+    private static readonly Counter<long> ChatRunRunningCounter =
+        Meter.CreateCounter<long>("ai.chat.run.running", "{run}", "交互运行进入执行态次数");
+
+    private static readonly Counter<long> ChatRunStoppedCounter =
+        Meter.CreateCounter<long>("ai.chat.run.stopped", "{run}", "交互运行分级停止请求数");
+
+    private static readonly Counter<long> ChatRunAppendedCounter =
+        Meter.CreateCounter<long>("ai.chat.run.appended", "{run}", "交互运行追加输入入队数");
+
+    private static readonly Counter<long> ChatRunCompletedCounter =
+        Meter.CreateCounter<long>("ai.chat.run.completed", "{run}", "交互运行收尾移除数");
+
+    /// <summary>登记一次交互运行（活跃 + 进入执行态）。</summary>
+    public static void OnRunActive() => ChatRunActiveCounter.Add(1);
+
+    /// <summary>交互运行开始推进。</summary>
+    public static void OnRunRunning() => ChatRunRunningCounter.Add(1);
+
+    /// <summary>收到一次生效的分级停止信号（标签 mode 不携带正文）。</summary>
+    public static void OnRunStopped(string mode)
+        => ChatRunStoppedCounter.Add(1, new KeyValuePair<string, object?>("mode", mode ?? "graceful"));
+
+    /// <summary>一条追加输入成功入队。</summary>
+    public static void OnRunAppended() => ChatRunAppendedCounter.Add(1);
+
+    /// <summary>运行结束统一移除。</summary>
+    public static void OnRunCompleted() => ChatRunCompletedCounter.Add(1);
+
     private static string SafeModel(string? modelKey)
         => string.IsNullOrWhiteSpace(modelKey) ? "unknown" : modelKey;
 }

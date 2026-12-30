@@ -238,7 +238,12 @@
             "Replay:PayloadMaxBytes",
             "Push:Enabled",
             "Push:PreemptTimeoutMs",
-            "Push:LeaseSeconds"
+            "Push:LeaseSeconds",
+            "Chat:RunControl:Enabled",
+            "Chat:RunControl:StopGraceSeconds",
+            "Chat:RunControl:MaxAppendInputs",
+            "Chat:RunControl:AppendWindowSeconds",
+            "Chat:RunControl:MaxPendingInputBytes"
           ]
         },
         {

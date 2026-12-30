@@ -35,10 +35,21 @@ internal sealed partial class AiTurnPlanner(
         // 保证「默认否」——未命中时不产生任何运行行，也不进纠偏/停止入口。
         // 句柄随准备结果冻结传递给引擎：不依赖异步流上下文回传（AsyncLocal 跨 await 边界不向上传播）。
         AiPushTurnHandle? pushHandle = null;
-        if (!call.IsSubAgentThread && !input.Preview && pushRuntime.IsEnabled
-            && (input.AutoRun is not null || input.AgentId > 0))
+        IAiTurnRunHandle? runHandle = null;
+        if (!call.IsSubAgentThread && !input.Preview)
         {
-            pushHandle = await pushRuntime.AttachNewAsync(input.SessionId, ct).ConfigureAwait(false);
+            // 交互短流：控制器已登记并把句柄绑定到异步流；规划只读取，不新增构造依赖。
+            runHandle = AiChatRunFlow.Current;
+            // 请求携带的 runId 只作为一致性校验：与异步流上绑定的句柄不一致时以流为准（不信任客户端回传值）
+            if (runHandle is not null && request.ChatRunId is not null && runHandle.RunId != request.ChatRunId)
+            {
+                runHandle = null;
+            }
+            else if (runHandle is null && pushRuntime.IsEnabled
+                && (input.AutoRun is not null || input.AgentId > 0))
+            {
+                pushHandle = await pushRuntime.AttachNewAsync(input.SessionId, ct).ConfigureAwait(false);
+            }
         }
 
         // 顶层请求的深度上限取发布快照编排值；子轮保持父链路传入的上限。
@@ -70,7 +81,8 @@ internal sealed partial class AiTurnPlanner(
             input.Override, AutoRun: input.AutoRun, RetrievalMode: resolution.RetrievalMode,
             AgenticDepth: resolution.AgenticDepth)
         {
-            Push = pushHandle
+            Push = pushHandle,
+            Run = runHandle
         };
 
         var plan = await BuildAttemptPlanAsync(preparation, input, resolution, call, subAgentInvoker, ct);
@@ -115,6 +127,12 @@ internal sealed partial class AiTurnPlanner(
         if (preparation.Push is not null)
         {
             toolset.Scope.Push = preparation.Push;
+        }
+
+        // 交互运行句柄同样随尝试作用域下发，供护栏步前与协调器边界读取
+        if (preparation.Run is not null)
+        {
+            toolset.Scope.Run = preparation.Run;
         }
 
         var history = await historyAssembler.AssembleAsync(preparation.Agent, resolution.Model,

@@ -440,7 +440,7 @@ internal sealed partial class AiTurnAnswerSequencer(
             recommendations.Count > 0 ? recommendations : null, plan.EffectiveParameters,
             InputTokens: tokens.Input, OutputTokens: tokens.Output,
             AssistantSeq: assistantSeq, CompletedAt: completedAt, DurationMs: durationMs,
-            PushRunId: plan.AttemptScope.Push?.RunId);
+            PushRunId: plan.AttemptScope.Push?.RunId ?? plan.AttemptScope.Run?.RunId);
         if (plan.Preparation.AutoRun is null)
         {
             return reply;

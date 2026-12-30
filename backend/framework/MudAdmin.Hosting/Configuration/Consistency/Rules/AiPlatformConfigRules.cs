@@ -52,6 +52,14 @@ internal sealed class AiPlatformConfigRules : IConfigConsistencyRule
         {
             issues.Add(new ConfigIssue(ConfigIssueLevel.Error, modelError));
         }
+        // 交互对话运行态控制（停止/追加/查询）：阈值非法会让停止收口或追加上限失效，启动期直接拒绝
+        var runControlOptions = new AiChatRunControlOptions();
+        context.GetSection("Ai:Chat:RunControl").Bind(runControlOptions);
+        var runControlError = runControlOptions.GetValidationError();
+        if (runControlError is not null)
+        {
+            issues.Add(new ConfigIssue(ConfigIssueLevel.Error, runControlError));
+        }
         return issues;
     }
 }
