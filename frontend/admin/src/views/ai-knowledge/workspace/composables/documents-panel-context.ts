@@ -1,7 +1,11 @@
 import type { AiKnowledgeDocument } from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
-import type { ComponentPublicInstance, InjectionKey } from 'vue';
+import type {
+  ComponentPublicInstance,
+  InjectionKey,
+  UnwrapNestedRefs,
+} from 'vue';
 
 import type { DocumentPresenters } from '../utils/document-presenters';
 import type { DocumentBatchActions } from './use-document-batch-actions';
@@ -14,7 +18,8 @@ import { inject } from 'vue';
 export interface DocumentsPanelContext {
   /** 表格实例回填：上下文经 reactive 包裹，ref 读取会被解包，模板 ref 只能走回调写入 */
   bindTable: (instance: ComponentPublicInstance | Element | null) => void;
-  batch: DocumentBatchActions;
+  /** 经 reactive 注入后嵌套 ref 会被解包，消费方按普通值读取 */
+  batch: UnwrapNestedRefs<DocumentBatchActions>;
   canExportDocuments: boolean;
   canImportFromCenter: boolean;
   canRead: boolean;

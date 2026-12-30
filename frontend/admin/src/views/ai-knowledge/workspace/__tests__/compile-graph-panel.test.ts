@@ -25,7 +25,7 @@ vi.mock('@/components/access', () => ({
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useMudI18n: () => ({ t: (key: string) => key }),
 }));
 
 vi.mock('antdv-next', async () => {

@@ -6,11 +6,13 @@ import { computed, ref, watch } from 'vue';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
+  CopyOutlined,
   DeleteOutlined,
   MergeCellsOutlined,
   PlusOutlined,
+  TableOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Empty, Input, Modal, Tag } from 'antdv-next';
 
 const props = withDefaults(
@@ -35,9 +37,7 @@ const emit = defineEmits<{
   updateText: [key: string, text: string];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const rootRef = ref<HTMLElement | null>(null);
 const pasteOpen = ref(false);
@@ -97,6 +97,7 @@ function confirmPaste() {
       <div class="flex items-center gap-2">
         <slot name="headerActions" />
         <Button size="small" type="link" @click="pasteOpen = true">
+          <template #icon><CopyOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.pastePage') }}
         </Button>
       </div>
@@ -157,6 +158,7 @@ function confirmPaste() {
           type="link"
           @click.stop="emit('convertTable', item.originGroupKey ?? '')"
         >
+          <template #icon><TableOutlined /></template>
           {{ t('pages.ai.knowledge.proofread.convertTable') }}
         </Button>
       </template>
@@ -233,6 +235,7 @@ function confirmPaste() {
         :disabled="saving"
         @click="emit('insertBelow', '')"
       >
+        <template #icon><PlusOutlined /></template>
         {{ t('pages.ai.knowledge.proofread.appendLine') }}
       </Button>
     </div>

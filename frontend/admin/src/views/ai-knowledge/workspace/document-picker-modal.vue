@@ -11,7 +11,7 @@ import {
   documentStateLabels,
 } from '@/components/selectors';
 import { SelectorDialog } from '@mud/ui/business/selector';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 const props = defineProps<{
@@ -24,9 +24,7 @@ const emit = defineEmits<{
   'update:open': [value: boolean];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /** 与后端 `DocumentKnowledgeImportLimits.MaxDocuments` 保持一致 */
 const MAX_DOCUMENTS = 100;

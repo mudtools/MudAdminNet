@@ -16,7 +16,7 @@ import { useVbenDrawer, useVbenModal } from '@/components';
 import { useAccess } from '@/components/access';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DataTable } from '@mud/ui/business/data-table';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -40,9 +40,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: [] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 const canManage = computed(
   () => hasAccessByCodes(['ai:knowledge:edit']) && props.knowledge.canManage,

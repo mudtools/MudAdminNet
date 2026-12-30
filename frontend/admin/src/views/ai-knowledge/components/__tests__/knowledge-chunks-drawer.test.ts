@@ -41,9 +41,9 @@ vi.mock('@mud/ai/views', async () => {
 });
 
 const tKey = vi.hoisted(() => (key: string) => key);
-vi.mock('@mud/ui/locales', () => ({ useI18n: () => ({ t: tKey }) }));
+vi.mock('@mud/ui/locales', () => ({ useMudI18n: () => ({ t: tKey }) }));
 
-const messageMock = vi.hoisted(() => ({ error: vi.fn() }));
+const messageMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
@@ -382,5 +382,57 @@ describe('知识分段抽屉', () => {
     expect(content.attributes('data-file')).toBe('a.txt');
     expect(content.attributes('data-focus')).toBe('4');
     expect(content.attributes('data-download')).toBe('false');
+  });
+
+  it('关闭抽屉后在途分段请求不回写旧结果', async () => {
+    let resolveFirst: ((value: any) => void) | undefined;
+    api.aiKnowledgeChunks.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    await wrapper.setProps({ open: false });
+    resolveFirst?.({
+      rows: [{ chunkNo: 1, content: '旧结果', id: 1 }],
+      total: 1,
+    });
+    await flushPromises();
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('旧结果');
+  });
+
+  it('chunkId 与关键词都未命中时按 focusPage 页码筛选回退定位', async () => {
+    api.aiKnowledgeChunks
+      .mockResolvedValueOnce({ rows: [], total: 0 })
+      .mockResolvedValueOnce({ rows: [], total: 0 })
+      .mockResolvedValueOnce({
+        rows: [{ chunkNo: 7, content: '第 3 页内容', id: 700 }],
+        total: 1,
+      });
+    const wrapper = mountDrawer({
+      focusChunkId: 500,
+      focusKeyword: '原引用片段',
+      focusPage: 3,
+    });
+    await flushPromises();
+
+    expect(api.aiKnowledgeChunks).toHaveBeenNthCalledWith(2, knowledgeId, 100, {
+      keyword: '原引用片段',
+      pageNum: 1,
+      pageSize: 20,
+    });
+    expect(api.aiKnowledgeChunks).toHaveBeenNthCalledWith(3, knowledgeId, 100, {
+      keyword: undefined,
+      pageNum: 1,
+      pageSize: 20,
+      pageNumber: 3,
+    });
+    expect(wrapper.text()).toContain('第 3 页内容');
   });
 });

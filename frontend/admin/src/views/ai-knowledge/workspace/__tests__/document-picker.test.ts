@@ -33,9 +33,10 @@ vi.mock('@/api/document', () => ({
   documentCategoryTree: mocks.documentCategoryTree,
   documentList: mocks.documentList,
 }));
-vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({ t: (key: string) => key }),
-}));
+vi.mock('@mud/ui/locales', () => {
+  const i18n = { t: (key: string) => key };
+  return { useI18n: () => i18n, useMudI18n: () => i18n };
+});
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
   const passthrough = (name: string) => ({

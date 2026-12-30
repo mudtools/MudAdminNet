@@ -9,12 +9,10 @@ import {
   aiKnowledgeOpsStatus,
   aiKnowledgeOpsSummary,
 } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
 import { resolveStatusGroups } from '../data';
-
-type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 export type SummaryChipColor = 'blue' | 'default' | 'green' | 'red';
 
@@ -37,7 +35,7 @@ function chipColor(
 
 /** 顶部汇总计数与运行期诊断：纯读取，不触发列表查询 */
 export function useOpsSummary(deps: { hasReprocessAccess: boolean }) {
-  const { t } = useI18n() as unknown as { t: Translate };
+  const { t } = useMudI18n();
   const { hasReprocessAccess } = deps;
 
   const summary = ref<AiKnowledgeOpsSummary | null>(null);

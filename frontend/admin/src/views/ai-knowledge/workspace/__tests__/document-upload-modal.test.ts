@@ -94,7 +94,7 @@ vi.mock('@/components/upload-queue', async () => {
 });
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({
+  useMudI18n: () => ({
     t: (key: string, params?: Record<string, unknown>) =>
       params ? `${key}:${JSON.stringify(params)}` : key,
   }),
@@ -319,5 +319,15 @@ describe('知识库文档上传弹窗', () => {
     expect(wrapper.text()).toContain('未能获取上传限制');
     expect(state.shellProps.accept).toBe('');
     expect(state.shellProps.validate(file('a.any'))).toBeNull();
+  });
+
+  it('关闭状态下不请求上传限制，打开时才按需拉取', async () => {
+    const wrapper = mountModal({ open: false });
+    await flushPromises();
+    expect(state.limits).not.toHaveBeenCalled();
+
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(state.limits).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,4 @@
-import type { RecallTarget } from '../recall-workbench.vue';
+import type { RecallTarget } from '../recall-target';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
@@ -658,5 +658,37 @@ describe('召回工作台（跨库对比实现）', () => {
     expect(text).toContain('词项相似度');
     expect(text).toContain('900 · 0.167');
     expect(text).toContain('901 · 0.000');
+  });
+
+  it('换库后较早的召回响应晚到不写入新目标结果', async () => {
+    let resolveFirst: ((value: any) => void) | undefined;
+    api.aiKnowledgePreview.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const wrapper = mountWorkbench([
+      { id: '1', name: '制度库', readyCount: 1 },
+    ]);
+    await flushPromises();
+    await wrapper.find('textarea').setValue('如何报销');
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text() === '测试召回')
+      ?.trigger('click');
+
+    await wrapper.setProps({
+      targets: [{ id: '2', name: '财务库', readyCount: 1 }],
+    });
+    await flushPromises();
+    resolveFirst?.({
+      elapsedMilliseconds: 8,
+      items: [makeItem(0.9, '1', '制度库', '11')],
+      trace: null,
+    });
+    await flushPromises();
+
+    expect(wrapper.findAll('.cursor-pointer')).toHaveLength(0);
   });
 });

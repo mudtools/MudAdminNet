@@ -34,7 +34,7 @@ import {
   SaveOutlined,
   UndoOutlined,
 } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -69,9 +69,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ changed: []; 'update:open': [value: boolean] }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const workspace = ref<AiKnowledgeProofreadWorkspace | null>(null);
 const page = ref(1);
@@ -89,6 +87,7 @@ const lastSavedAt = ref<Date | null>(null);
 const saveError = ref('');
 const conflictOpen = ref(false);
 const publishing = ref(false);
+const reviewing = ref(false);
 
 const states = ref(new Map<number, ProofreadEditorState>());
 const undoMergeStates = ref(new Map<number, ProofreadEditorState>());
@@ -253,7 +252,11 @@ function undoAutoMerge() {
   message.success(t('pages.ai.knowledge.proofread.undoMergeDone'));
 }
 
+/** 工作区请求令牌：翻页/重载/关闭时丢弃过期响应，避免旧结果覆盖新页或关闭后仍赋值 */
+let workspaceToken = 0;
+
 async function loadWorkspace(targetPage?: number) {
+  const token = ++workspaceToken;
   loading.value = true;
   loadError.value = '';
   try {
@@ -262,6 +265,9 @@ async function loadWorkspace(targetPage?: number) {
       props.documentId,
       targetPage ?? props.initialPage,
     );
+    if (token !== workspaceToken || !props.open) {
+      return;
+    }
     workspace.value = result.workspace;
     page.value = result.workspace.currentPage;
     setVersion(result.workspace.version);
@@ -274,12 +280,17 @@ async function loadWorkspace(targetPage?: number) {
       imageUrl.value = URL.createObjectURL(result.image);
     }
   } catch (caught) {
+    if (token !== workspaceToken || !props.open) {
+      return;
+    }
     loadError.value =
       caught instanceof Error
         ? caught.message
         : t('pages.ai.knowledge.proofread.loadFailed');
   } finally {
-    loading.value = false;
+    if (token === workspaceToken) {
+      loading.value = false;
+    }
   }
 }
 
@@ -287,11 +298,16 @@ async function loadStatus() {
   if (!props.open || document.hidden || !workspace.value) {
     return null;
   }
+  const targetDocumentId = props.documentId;
   try {
     const status = await aiKnowledgeProofreadStatus(
       props.knowledgeId,
-      props.documentId,
+      targetDocumentId,
     );
+    // 请求期间抽屉已关闭或切换了文档：丢弃过期状态，避免污染当前工作区
+    if (!props.open || props.documentId !== targetDocumentId) {
+      return null;
+    }
     workspace.value = { ...workspace.value, ...status };
     return status;
   } catch {
@@ -312,10 +328,19 @@ function scheduleStatusRefresh(delay: number) {
 }
 
 async function runStatusTick() {
-  if (!props.open || document.hidden || !workspace.value) {
+  if (!props.open || !workspace.value) {
+    return;
+  }
+  if (document.hidden) {
+    // 标签页隐藏时暂停请求但保持计时器存活，回到页面后能自动恢复轮询
+    scheduleStatusRefresh(15_000);
     return;
   }
   const status = await loadStatus();
+  // 请求期间抽屉已关闭：不再续期计时器，避免关闭后仍在轮询
+  if (!props.open) {
+    return;
+  }
   if (status === null) {
     scheduleStatusRefresh(15_000);
     return;
@@ -333,6 +358,8 @@ watch(
   (open) => {
     if (!open) {
       revokeImage();
+      workspaceToken += 1;
+      loading.value = false;
       if (statusTimer) {
         clearTimeout(statusTimer);
         statusTimer = null;
@@ -372,6 +399,10 @@ async function changePage(next: number) {
     return;
   }
   await sync.flush();
+  // 有页落盘失败时留在当前页，避免用户带着未保存改动离开
+  if (sync.dirtyPages().length > 0 || saveError.value) {
+    return;
+  }
   selectedKey.value = null;
   await loadWorkspace(next);
 }
@@ -379,7 +410,7 @@ async function changePage(next: number) {
 async function saveDraft() {
   saveError.value = '';
   await sync.flush();
-  if (saveError.value) {
+  if (sync.dirtyPages().length > 0 || saveError.value) {
     return;
   }
   message.success(t('pages.ai.knowledge.proofread.saved'));
@@ -397,7 +428,7 @@ function handleClose() {
     onOk: async () => {
       await sync.flush();
       // 落盘失败（含版本冲突）时保持抽屉打开，避免改动随关闭丢失
-      if (saveError.value) {
+      if (sync.dirtyPages().length > 0 || saveError.value) {
         return;
       }
       emit('update:open', false);
@@ -406,7 +437,11 @@ function handleClose() {
 }
 
 async function toggleReviewed(reviewed: boolean) {
+  if (reviewing.value) {
+    return;
+  }
   const target = page.value;
+  reviewing.value = true;
   try {
     const result = await aiKnowledgeProofreadMarkReviewed(
       props.knowledgeId,
@@ -429,6 +464,8 @@ async function toggleReviewed(reviewed: boolean) {
       conflictOpen.value = true;
     }
     message.error(text);
+  } finally {
+    reviewing.value = false;
   }
 }
 
@@ -437,6 +474,10 @@ async function publish() {
   publishing.value = true;
   try {
     await sync.flush();
+    // 脏页落盘失败时中止发布：否则会把未保存的编辑发布出去
+    if (sync.dirtyPages().length > 0 || saveError.value) {
+      return;
+    }
     const result = await aiKnowledgeProofreadPublish(
       props.knowledgeId,
       props.documentId,
@@ -465,17 +506,28 @@ async function discardDraft() {
   Modal.confirm({
     title: t('pages.ai.knowledge.proofread.discardConfirm'),
     onOk: async () => {
-      const result = await aiKnowledgeProofreadDiscardDraft(
-        props.knowledgeId,
-        props.documentId,
-        version.value,
-      );
-      setVersion(result?.version ?? version.value);
-      states.value.delete(page.value);
-      clearUndo(page.value);
-      await loadWorkspace(page.value);
-      scheduleStatusRefresh(3_000);
-      emit('changed');
+      try {
+        const result = await aiKnowledgeProofreadDiscardDraft(
+          props.knowledgeId,
+          props.documentId,
+          version.value,
+        );
+        setVersion(result?.version ?? version.value);
+        sync.forgetPage(page.value);
+        saveError.value = '';
+        states.value.delete(page.value);
+        clearUndo(page.value);
+        await loadWorkspace(page.value);
+        scheduleStatusRefresh(3_000);
+        emit('changed');
+      } catch (caught) {
+        const text = caught instanceof Error ? caught.message : String(caught);
+        if (isProofreadVersionConflict(caught)) {
+          conflictOpen.value = true;
+        }
+        message.error(text);
+        throw caught;
+      }
     },
   });
 }
@@ -485,19 +537,30 @@ function restoreMachine() {
     okType: 'danger',
     title: t('pages.ai.knowledge.proofread.restoreConfirm'),
     onOk: async () => {
-      const result = await aiKnowledgeProofreadRestoreMachine(
-        props.knowledgeId,
-        props.documentId,
-        version.value,
-      );
-      workspace.value = workspace.value
-        ? { ...workspace.value, ...result }
-        : workspace.value;
-      states.value.delete(page.value);
-      clearUndo(page.value);
-      await loadWorkspace(page.value);
-      scheduleStatusRefresh(3_000);
-      emit('changed');
+      try {
+        const result = await aiKnowledgeProofreadRestoreMachine(
+          props.knowledgeId,
+          props.documentId,
+          version.value,
+        );
+        workspace.value = workspace.value
+          ? { ...workspace.value, ...result }
+          : workspace.value;
+        sync.forgetPage(page.value);
+        saveError.value = '';
+        states.value.delete(page.value);
+        clearUndo(page.value);
+        await loadWorkspace(page.value);
+        scheduleStatusRefresh(3_000);
+        emit('changed');
+      } catch (caught) {
+        const text = caught instanceof Error ? caught.message : String(caught);
+        if (isProofreadVersionConflict(caught)) {
+          conflictOpen.value = true;
+        }
+        message.error(text);
+        throw caught;
+      }
     },
   });
 }
@@ -512,6 +575,9 @@ function resetPage() {
 function resolveConflict(reload: boolean) {
   conflictOpen.value = false;
   if (reload) {
+    // 丢弃冲突页的本地草稿与待保存任务，避免重载后旧内容再次覆盖服务端
+    sync.forgetPage(page.value);
+    saveError.value = '';
     states.value.delete(page.value);
     clearUndo(page.value);
     originals.value = new Map();
@@ -692,7 +758,7 @@ onBeforeUnmount(() => {
                   class="proofread-review-btn"
                   :class="{ 'is-reviewed': pageReviewed }"
                   :type="pageReviewed ? 'primary' : 'default'"
-                  :disabled="loading"
+                  :disabled="loading || reviewing"
                   @click="toggleReviewed(!pageReviewed)"
                 >
                   <template #icon>

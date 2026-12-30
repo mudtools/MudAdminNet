@@ -7,7 +7,7 @@ import { SearchForm } from '@/components/table';
 
 const emit = defineEmits<{
   reset: [];
-  submit: [record: Record<string, any>];
+  submit: [record: Record<string, unknown>];
 }>();
 
 /**

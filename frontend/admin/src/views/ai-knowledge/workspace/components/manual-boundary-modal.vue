@@ -7,7 +7,7 @@ import { computed, h, ref, watch } from 'vue';
 
 import { aiKnowledgeReplaceManualBoundaries } from '@/api/ai/knowledge';
 import { DeleteOutlined, PlusOutlined } from '@antdv-next/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import {
   Alert,
   Button,
@@ -38,9 +38,7 @@ const emit = defineEmits<{
   'update:open': [value: boolean];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 interface BoundaryRow extends ManualBoundaryInput {
   key: string;

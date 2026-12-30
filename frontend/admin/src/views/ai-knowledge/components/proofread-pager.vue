@@ -3,6 +3,13 @@ import { cloneVNode, computed, isVNode } from 'vue';
 
 import { Pagination } from 'antdv-next';
 
+type PagerItemRender = NonNullable<
+  InstanceType<typeof Pagination>['$props']['itemRender']
+>;
+type PagerNode = Parameters<PagerItemRender>[2];
+type PagerType = Parameters<PagerItemRender>[1];
+type PagerResult = ReturnType<PagerItemRender>;
+
 const props = withDefaults(
   defineProps<{
     disabled?: boolean;
@@ -41,7 +48,11 @@ function pageColor(target: number) {
 }
 
 /** 原生分页页码挂语义标记类，样式侧据此描边区分已阅 / 已改 / 低置信 */
-function renderPager(target: number, type: string, element: any) {
+function renderPager(
+  target: number,
+  type: PagerType,
+  element: PagerNode,
+): PagerResult {
   if (type !== 'page' || !isVNode(element)) {
     return element;
   }

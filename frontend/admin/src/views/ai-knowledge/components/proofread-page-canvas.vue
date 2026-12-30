@@ -2,9 +2,9 @@
 import type { ProofreadBox } from './proofread-box-utils';
 import type { ProofreadDraftLine } from './proofread-editor-model';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 
 import { boxToStyleString, pixelRectToBox } from './proofread-box-utils';
 
@@ -34,9 +34,7 @@ const emit = defineEmits<{
   select: [key: string];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string) => string;
-};
+const { t } = useMudI18n();
 
 const rootRef = ref<HTMLElement | null>(null);
 const imageRef = ref<HTMLImageElement | null>(null);
@@ -95,6 +93,7 @@ function onDrawing(event: MouseEvent) {
 
 function finishDraw() {
   window.removeEventListener('mousemove', onDrawing);
+  window.removeEventListener('mouseup', finishDraw);
   dragging.value = false;
   if (
     tempBox.value &&
@@ -106,6 +105,14 @@ function finishDraw() {
   tempBox.value = null;
 }
 
+/** 拖拽中的全局监听清理：组件卸载或新拖拽开始时必须解绑 */
+let disposeMove: (() => void) | null = null;
+
+function cleanupMove() {
+  disposeMove?.();
+  disposeMove = null;
+}
+
 function startMove(event: MouseEvent, item: ProofreadDraftLine) {
   if (props.drawMode || !item.box) {
     return;
@@ -115,6 +122,7 @@ function startMove(event: MouseEvent, item: ProofreadDraftLine) {
   if (!point) {
     return;
   }
+  cleanupMove();
   movingKey.value = item.clientKey;
   startPoint.value = { x: point.x, y: point.y };
   const origin = { ...item.box };
@@ -145,16 +153,29 @@ function startMove(event: MouseEvent, item: ProofreadDraftLine) {
     };
   };
   const onUp = () => {
-    window.removeEventListener('mousemove', onMove);
+    cleanupMove();
     if (tempBox.value) {
       emit('moveBox', tempBox.value, movingKey.value ?? '');
     }
     movingKey.value = null;
     tempBox.value = null;
   };
+  disposeMove = () => {
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
   window.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onUp, { once: true });
+  window.addEventListener('mouseup', onUp);
 }
+
+onBeforeUnmount(() => {
+  window.removeEventListener('mousemove', onDrawing);
+  window.removeEventListener('mouseup', finishDraw);
+  cleanupMove();
+  dragging.value = false;
+  movingKey.value = null;
+  tempBox.value = null;
+});
 
 /** 页图显示宽度 = 显示 pt 宽 × 缩放；高度由图片等比自适应 */
 function imageStyle() {

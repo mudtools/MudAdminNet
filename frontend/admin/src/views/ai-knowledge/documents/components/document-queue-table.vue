@@ -17,7 +17,7 @@ import {
   ThunderboltOutlined,
 } from '@antdv-next/icons';
 import { DictEnum, formatDateTime } from '@mud/foundation';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Empty, Table, Tag, Tooltip } from 'antdv-next';
 
 import { documentStageOf, isReprocessableStatus } from '../../utils/helpers';
@@ -46,9 +46,7 @@ const emit = defineEmits<{
   selectionChange: [keys: (number | string)[]];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 /** 解析档位标签：缺省（Default / 未指定）按库级默认 Enhanced 展示，与单库工作台口径一致 */
 const ocrModeOptions = getDictOptions(DictEnum.AI_KNOWLEDGE_OCR_MODE);

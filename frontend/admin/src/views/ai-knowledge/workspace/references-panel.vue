@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router';
 
 import { aiKnowledgeReferences } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Empty, Spin, Tag } from 'antdv-next';
 
 defineOptions({ name: 'AiKnowledgeReferencesPanel' });
@@ -14,9 +14,7 @@ defineOptions({ name: 'AiKnowledgeReferencesPanel' });
 const props = defineProps<{ canQuery: boolean; knowledgeId: string }>();
 
 const router = useRouter();
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 const { hasAccessByCodes } = useAccess();
 
 const canList = computed(

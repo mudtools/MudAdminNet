@@ -3,13 +3,13 @@ import type { AiKnowledgeOpsDocument } from '@/api/ai/knowledge/model';
 
 import type { SummaryChip } from './composables/use-ops-summary';
 
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { aiKnowledgeRebuildAllIndexes } from '@/api/ai/knowledge';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Button, message, Modal, TabPane, Tabs } from 'antdv-next';
 
 import DeadLetterTab from './components/dead-letter-tab.vue';
@@ -18,12 +18,14 @@ import OpsPageHeader from './components/ops-page-header.vue';
 import StatusSummaryChips from './components/status-summary-chips.vue';
 import { useDeadLetterQueue } from './composables/use-dead-letter-queue';
 import { useDocumentQueue } from './composables/use-document-queue';
+import { useOpsLifecycle } from './composables/use-ops-lifecycle';
 import { useOpsSummary } from './composables/use-ops-summary';
 
 defineOptions({ name: 'AiKnowledgeDocuments' });
 
 const router = useRouter();
 const { hasAccessByCodes } = useAccess();
+const { t } = useMudI18n();
 
 /**
  * 行级能力位（CanReprocess/CanRemove/CanReset）只反映数据权限（EditBit），
@@ -137,7 +139,6 @@ async function refreshAll() {
 const rebuildSubmitting = ref(false);
 
 function confirmRebuildAll() {
-  const { t } = useI18n() as unknown as { t: (key: string) => string };
   Modal.confirm({
     content: t('pages.ai.knowledge.opsRebuildConfirmContent'),
     okText: t('pages.ai.knowledge.confirmModify'),
@@ -147,7 +148,6 @@ function confirmRebuildAll() {
 }
 
 async function handleRebuildAll() {
-  const { t } = useI18n() as unknown as { t: (key: string) => string };
   rebuildSubmitting.value = true;
   try {
     const result = await aiKnowledgeRebuildAllIndexes();
@@ -170,19 +170,16 @@ async function handleRebuildAll() {
   }
 }
 
-onMounted(async () => {
-  document.addEventListener('visibilitychange', handleVisibilityChange);
-  await Promise.all([
-    loadSummary(),
-    loadStatus(),
-    loadKnowledgeOptions(),
-    loadDocuments(),
-  ]);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('visibilitychange', handleVisibilityChange);
-  disposePolling();
+useOpsLifecycle({
+  disposePolling,
+  loadAll: () =>
+    Promise.all([
+      loadSummary(),
+      loadStatus(),
+      loadKnowledgeOptions(),
+      loadDocuments(),
+    ]),
+  onVisibilityChange: handleVisibilityChange,
 });
 </script>
 

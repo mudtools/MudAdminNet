@@ -9,7 +9,7 @@ import {
   aiKnowledgeBatchRemove,
   aiKnowledgeBatchReprocess,
 } from '@/api/ai/knowledge';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { message, Modal } from 'antdv-next';
 
 import { pickReprocessableDocuments } from '../../utils/helpers';
@@ -24,9 +24,7 @@ export interface DocumentBatchActionsDeps {
 
 /** 批量重索引 / 删除：只对可召回行生效，忽略项明确提示 */
 export function useDocumentBatchActions(deps: DocumentBatchActionsDeps) {
-  const { t } = useI18n() as unknown as {
-    t: (key: string, params?: Record<string, unknown>) => string;
-  };
+  const { t } = useMudI18n();
   const { knowledgeId, onChanged, refresh, reload, selectedRows } = deps;
 
   /** 批量重索引只对「可召回 / 解析失败」行生效，其余忽略并提示 */
