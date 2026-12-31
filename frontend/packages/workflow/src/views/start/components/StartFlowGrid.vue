@@ -12,7 +12,6 @@ import { Empty } from 'antdv-next';
 import StartFlowCard from './StartFlowCard.vue';
 
 const props = defineProps<{
-  activeId?: string;
   disabledReasonOf?: (item: StartableDefinition) => string;
   keyword?: string;
   sections: StartSection[];
@@ -51,7 +50,6 @@ function reasonOf(item: StartableDefinition) {
         <StartFlowCard
           v-for="item in section.items"
           :key="`${section.key}:${item.definitionId}`"
-          :active="activeId === String(item.definitionId)"
           :disabled-reason="reasonOf(item)"
           :item="item"
           :keyword="keyword"

@@ -53,6 +53,10 @@ const handlerType = computed<WorkflowHandlerType>(() =>
 const source = computed(() =>
   createHandlerSelectorSource(formApi, handlerType.value),
 );
+
+function onChange(value: string | string[] | undefined) {
+  emit('update:modelValue', value);
+}
 </script>
 
 <template>
@@ -63,9 +67,6 @@ const source = computed(() =>
     :placeholder="placeholder"
     :source="source"
     :title="title"
-    @update:model-value="
-      (value) =>
-        emit('update:modelValue', value as string | string[] | undefined)
-    "
+    @update:model-value="onChange"
   />
 </template>

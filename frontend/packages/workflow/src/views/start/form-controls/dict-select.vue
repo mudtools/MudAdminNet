@@ -9,6 +9,7 @@ import { inject, ref, watch } from 'vue';
 
 import { Select } from 'antdv-next';
 
+import { useAsyncGuard } from '../../composables/async-guard.js';
 import { workflowFormRuntimeKey } from '../form-runtime';
 
 const props = withDefaults(
@@ -43,10 +44,10 @@ const emit = defineEmits<{
 const options = ref<WorkflowDictOption[]>([]);
 const loading = ref(false);
 const formApi = inject(workflowFormRuntimeKey, null);
-let requestSeq = 0;
+const guard = useAsyncGuard();
 
 async function loadOptions() {
-  const current = ++requestSeq;
+  const current = guard.next();
   options.value = [];
   loading.value = false;
   if (!props.dictType || !formApi) {
@@ -55,16 +56,16 @@ async function loadOptions() {
   loading.value = true;
   try {
     const rows = await formApi.listDictOptions(props.dictType);
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       options.value = rows;
     }
   } catch {
     // 字典不可用时保持空选项；错误文案由请求层统一提示
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       options.value = [];
     }
   } finally {
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       loading.value = false;
     }
   }

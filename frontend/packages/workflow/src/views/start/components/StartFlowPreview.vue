@@ -10,6 +10,7 @@ import { ref, watch } from 'vue';
 import { Alert, Modal, Spin } from 'antdv-next';
 
 import { parseDefinition } from '../../../core/index.js';
+import { useAsyncGuard } from '../../composables/async-guard.js';
 import { useWorkflowContext } from '../../context.js';
 import FlowPreviewList from '../../preview/FlowPreviewList.vue';
 
@@ -20,38 +21,42 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 
-const { api } = useWorkflowContext();
+const context = useWorkflowContext();
 const loading = ref(false);
 const error = ref('');
 const document = ref<FlowDocument>();
-let token = 0;
+const guard = useAsyncGuard();
 
 watch(
   () => [props.open, props.definitionId] as const,
   async ([open, definitionId]) => {
-    if (!open || !definitionId) return;
-    const current = ++token;
+    if (!open || !definitionId) {
+      guard.next();
+      loading.value = false;
+      return;
+    }
+    const current = guard.next();
     loading.value = true;
     error.value = '';
     document.value = undefined;
     try {
-      const def = await api.start.preview(definitionId);
-      if (current !== token) return;
+      const def = await context.api.start.preview(definitionId);
+      if (!guard.isCurrent(current)) return;
       document.value = parseDefinition(def);
     } catch (cause) {
-      if (current === token) {
+      if (guard.isCurrent(current)) {
         error.value =
           cause instanceof Error ? cause.message : '流程预览加载失败';
       }
     } finally {
-      if (current === token) loading.value = false;
+      if (guard.isCurrent(current)) loading.value = false;
     }
   },
   { immediate: true },
 );
 
 async function resolveHandlerNames(storageIds: string[]) {
-  return api.form.resolveHandlers(storageIds);
+  return context.api.form.resolveHandlers(storageIds);
 }
 </script>
 

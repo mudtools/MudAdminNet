@@ -1,17 +1,22 @@
-import type { App, InjectionKey, Plugin } from 'vue';
+import type { App, Component, InjectionKey, Plugin } from 'vue';
 import type { I18n } from 'vue-i18n';
 
 import type { WorkflowFormRuntimeApi } from '../api.js';
 
 import { defineComponent, h } from 'vue';
 
-import { registerFormControls } from './form-controls';
-
-type UseApp = (fn: (factory: any, app: App) => void) => void;
+import { registerFormControls } from './form-controls/index.js';
 
 /** 运行期表单组件由 FormRender 渲染在宿主树内，自定义控件通过注入读取表单 API。 */
 export const workflowFormRuntimeKey: InjectionKey<null | WorkflowFormRuntimeApi> =
   Symbol('mud-workflow-form-runtime');
+
+export interface FormCreateInstance {
+  component: (name: string, component: Component) => void;
+  factory: (isolated?: boolean) => FormCreateInstance;
+  install?: (app: App) => void;
+  useApp: (fn: (factory: FormCreateInstance, app: App) => void) => void;
+}
 
 /** 当前表单的上传任务按 DOM 根隔离 */
 const formUploadTasks = new WeakMap<HTMLElement, Set<Promise<void>>>();
@@ -26,7 +31,10 @@ export function registerFormUploadTask(
   const tasks = formUploadTasks.get(root) ?? new Set<Promise<void>>();
   formUploadTasks.set(root, tasks);
   tasks.add(task);
-  void task.finally(() => tasks.delete(task));
+  const remove = () => {
+    tasks.delete(task);
+  };
+  task.then(remove, remove);
 }
 
 export async function waitForFormUploadTasks(root: HTMLElement | null) {
@@ -41,8 +49,12 @@ export async function waitForFormUploadTasks(root: HTMLElement | null) {
 }
 
 const antdvApplied = new WeakSet<App>();
-const isolatedRuntimes = new WeakMap<WorkflowFormRuntimeApi, Promise<any>>();
-let runtimeModules: Promise<{ antdv: Plugin; formCreate: any }> | undefined;
+const isolatedRuntimes = new WeakMap<
+  WorkflowFormRuntimeApi,
+  Promise<FormCreateInstance>
+>();
+let runtimeModules:
+  Promise<{ antdv: Plugin; formCreate: FormCreateInstance }> | undefined;
 let formCreateReady = false;
 let layoutReady = false;
 let controlsReady = false;
@@ -51,7 +63,7 @@ let controlsReady = false;
  * 设计器专有布局/标题组件（fcRow/col/fcTitle）不在运行时包里，
  * 这里注册等价的最小实现；只渲染结构与文本，不接受任何脚本或 HTML。
  */
-function registerLayoutComponents(formCreate: any) {
+function registerLayoutComponents(formCreate: FormCreateInstance) {
   if (layoutReady) {
     return;
   }
@@ -174,19 +186,16 @@ function loadRuntimeModules() {
   runtimeModules ??= Promise.all([
     import('@form-create/antdv-next'),
     import('antdv-next'),
-  ]).then(([{ default: formCreate }, antdv]) => ({
-    antdv: antdv.default,
-    formCreate,
+  ]).then(([formCreateModule, antdvModule]) => ({
+    antdv: antdvModule.default,
+    formCreate: formCreateModule.default as unknown as FormCreateInstance,
   }));
   return runtimeModules;
 }
 
-function prepareFormCreate(formCreate: any, antdv: Plugin) {
+function prepareFormCreate(formCreate: FormCreateInstance, antdv: Plugin) {
   if (!formCreateReady) {
-    // 运行时 useApp(fn) 只接收一个回调，但包内 typings 误标为 useApp(factory, app)
-    (formCreate.useApp as unknown as UseApp)((_, app) =>
-      applyAntdv(app, antdv),
-    );
+    formCreate.useApp((_, app) => applyAntdv(app, antdv));
     formCreateReady = true;
   }
   registerLayoutComponents(formCreate);
@@ -199,15 +208,14 @@ function prepareFormCreate(formCreate: any, antdv: Plugin) {
 /**
  * 加载 form-create 运行时：
  * - FormRender 把返回的组件渲染在宿主树内，以继承 ConfigProvider 主题与 i18n；
- *   因此需要传入宿主应用，由其幂等注册 antdv 并注入表单 API；
  * - 每个表单 API 使用独立 factory，避免并发表单共享模块级注入状态；
- * - 表单设计器画布在宿主应用内渲染，只传宿主应用即可。
+ * - 表单 API 由 FormRender 在组件树内 provide，不在宿主应用上全局覆盖。
  */
 export async function loadFormRuntime(
   hostApp?: App,
   formApi?: WorkflowFormRuntimeApi,
   i18n?: I18n,
-): Promise<any> {
+): Promise<FormCreateInstance> {
   const { antdv, formCreate } = await loadRuntimeModules();
   prepareFormCreate(formCreate, antdv);
 
@@ -217,7 +225,7 @@ export async function loadFormRuntime(
     if (!ready) {
       ready = Promise.resolve().then(() => {
         const isolated = formCreate.factory(true);
-        (isolated.useApp as unknown as UseApp)((_, app) => {
+        isolated.useApp((_, app) => {
           applyAntdv(app, antdv);
           if (i18n) {
             applyI18n(app, i18n);
@@ -233,10 +241,6 @@ export async function loadFormRuntime(
 
   if (hostApp) {
     applyAntdv(hostApp, antdv);
-    // i18n 由宿主应用在启动期安装，组件在宿主树内渲染可直接继承，无需重复注册
-    if (formApi) {
-      hostApp.provide(workflowFormRuntimeKey, formApi);
-    }
   }
   return runtime;
 }

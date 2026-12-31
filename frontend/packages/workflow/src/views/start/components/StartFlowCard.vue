@@ -17,7 +17,6 @@ import {
 } from '../../../core/index.js';
 
 const props = defineProps<{
-  active?: boolean;
   compact?: boolean;
   disabledReason?: string;
   item: StartableDefinition;
@@ -51,7 +50,7 @@ function activate() {
     <button
       type="button"
       class="start-flow-card"
-      :class="{ active, compact, disabled }"
+      :class="{ compact, disabled }"
       :disabled="disabled"
       @click="activate"
     >
@@ -96,8 +95,7 @@ function activate() {
     border-color 0.15s ease;
 }
 
-.start-flow-card:hover:not(.disabled),
-.start-flow-card.active {
+.start-flow-card:hover:not(.disabled) {
   border-color: var(--ant-color-primary, #1677ff);
   box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
   transform: translateY(-2px);

@@ -20,6 +20,7 @@ import {
 } from '@mud/workflow/core';
 import { Alert, Button, Empty, message, Skeleton } from 'antdv-next';
 
+import { useAsyncGuard } from '../composables/async-guard.js';
 import { useWorkflowContext } from '../context.js';
 import StartFlowGrid from './components/StartFlowGrid.vue';
 import StartFlowToolbar from './components/StartFlowToolbar.vue';
@@ -47,6 +48,8 @@ const keyword = ref('');
 const activeTab = ref(START_ALL_TAB);
 const usage = ref(readWorkflowStartUsage(storageNamespace));
 const stats = ref<StartStatItem[]>([]);
+const listGuard = useAsyncGuard();
+const statsGuard = useAsyncGuard();
 
 const STAT_ICONS: Record<WorkflowTaskListKind, string> = {
   waiting: 'icon-[lucide--inbox]',
@@ -82,10 +85,6 @@ function disabledReasonOf(item: StartableDefinition) {
   return route0 ? '' : '该流程需在业务页面发起，当前地址不可用';
 }
 
-async function refreshList() {
-  items.value = await context.api.start.list();
-}
-
 /** 点击卡片：在线表单跳独立发起页；业务表单跳其业务发起页。 */
 async function openFlow(item: StartableDefinition) {
   if (isBusinessForm(item)) {
@@ -110,6 +109,7 @@ async function openFlow(item: StartableDefinition) {
 }
 
 async function loadStats() {
+  const token = statsGuard.next();
   const canTask = context.hasAccess(['workflow:task:list']);
   const canInstance = context.hasAccess(['workflow:instance:currentList']);
   const requests: Promise<null | StartStatItem>[] = [];
@@ -145,6 +145,7 @@ async function loadStats() {
     );
   }
   const settled = await Promise.allSettled(requests);
+  if (!statsGuard.isCurrent(token)) return;
   stats.value = settled
     .filter(
       (result): result is PromiseFulfilledResult<null | StartStatItem> =>
@@ -155,19 +156,23 @@ async function loadStats() {
 }
 
 async function load() {
+  const token = listGuard.next();
   loading.value = true;
   loadError.value = '';
   try {
-    await refreshList();
+    const list = await context.api.start.list();
+    if (!listGuard.isCurrent(token)) return;
+    items.value = list;
     usage.value = readWorkflowStartUsage(storageNamespace);
     void loadStats();
   } catch (error) {
+    if (!listGuard.isCurrent(token)) return;
     loadError.value =
       error instanceof Error ? error.message : '可发起流程加载失败';
   } finally {
-    loading.value = false;
+    if (listGuard.isCurrent(token)) loading.value = false;
   }
-  await openRequested();
+  if (listGuard.isCurrent(token)) await openRequested();
 }
 
 function requestedDefinitionId() {
@@ -259,7 +264,6 @@ onMounted(() => {
           :active-tab="activeTab"
           :tabs="tabs"
           @select-tab="activeTab = $event"
-          @update:keyword="keyword = $event"
         />
       </section>
       <section
@@ -267,7 +271,6 @@ onMounted(() => {
       >
         <div class="min-h-0 flex-1 overflow-auto pr-1">
           <StartFlowGrid
-            :active-id="undefined"
             :disabled-reason-of="disabledReasonOf"
             :keyword="keyword"
             :sections="sections"

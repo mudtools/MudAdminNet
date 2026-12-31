@@ -11,6 +11,7 @@ import { inject, onMounted, ref, watch } from 'vue';
 
 import { Select } from 'antdv-next';
 
+import { useAsyncGuard } from '../../composables/async-guard.js';
 import { workflowFormRuntimeKey } from '../form-runtime';
 
 const props = withDefaults(
@@ -47,7 +48,7 @@ const SOURCE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const options = ref<WorkflowRemoteOptionItem[]>([]);
 const loading = ref(false);
 const formApi = inject(workflowFormRuntimeKey, null);
-let requestSeq = 0;
+const guard = useAsyncGuard();
 const sourceKeysCache = new WeakMap<
   WorkflowFormRuntimeApi,
   Promise<Set<string>>
@@ -85,12 +86,16 @@ function normalizeOptions(rows: unknown): WorkflowRemoteOptionItem[] {
   }
   const result: WorkflowRemoteOptionItem[] = [];
   for (const row of rows) {
-    const value = String((row as WorkflowRemoteOptionItem)?.value ?? '');
+    if (!row || typeof row !== 'object') {
+      continue;
+    }
+    const record = row as Record<string, unknown>;
+    const value = String(record.value ?? '');
     if (!value) {
       continue;
     }
     result.push({
-      label: String((row as WorkflowRemoteOptionItem)?.label ?? value),
+      label: String(record.label ?? value),
       value,
     });
   }
@@ -98,7 +103,7 @@ function normalizeOptions(rows: unknown): WorkflowRemoteOptionItem[] {
 }
 
 async function loadOptions() {
-  const current = ++requestSeq;
+  const current = guard.next();
   options.value = [];
   loading.value = false;
   if (!formApi) {
@@ -111,20 +116,20 @@ async function loadOptions() {
   loading.value = true;
   try {
     const registeredKeys = await loadSourceKeys();
-    if (current !== requestSeq || !registeredKeys.has(sourceKey)) {
+    if (!guard.isCurrent(current) || !registeredKeys.has(sourceKey)) {
       return;
     }
     const rows = await formApi.listOptions(sourceKey);
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       options.value = normalizeOptions(rows);
     }
   } catch {
     // 数据源不可用时保持空选项；错误文案由请求层统一提示
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       options.value = [];
     }
   } finally {
-    if (current === requestSeq) {
+    if (guard.isCurrent(current)) {
       loading.value = false;
     }
   }

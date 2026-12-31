@@ -26,11 +26,6 @@ const visibleTabs = computed(() =>
   expanded.value ? props.tabs : props.tabs.slice(0, 8),
 );
 const canExpand = computed(() => props.tabs.length > 8);
-
-/** 点击搜索按钮：应用当前输入过滤（过滤本身已随输入实时生效） */
-function onSearch() {
-  emit('update:keyword', props.keyword);
-}
 </script>
 
 <template>
@@ -68,7 +63,6 @@ function onSearch() {
           <SearchOutlined />
         </template>
       </Input>
-      <Button type="primary" @click="onSearch">搜索</Button>
     </div>
   </div>
 </template>

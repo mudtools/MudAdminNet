@@ -108,7 +108,21 @@ function handleChange({
   emit('update:modelValue', attachments);
 }
 
-function customRequest(options: any) {
+interface UploadRequestOptionsLike {
+  file: Blob | File | string;
+  filename?: string;
+  onError?: (error: Error) => void;
+  onSuccess?: (result: WorkflowFormUploadResult) => void;
+}
+
+function toUploadFile(options: UploadRequestOptionsLike): File {
+  if (options.file instanceof File) return options.file;
+  const fallbackName =
+    options.file instanceof Blob ? 'file' : String(options.file || 'file');
+  return new File([options.file], options.filename || fallbackName);
+}
+
+function customRequest(options: UploadRequestOptionsLike) {
   const root =
     instance?.proxy?.$el instanceof HTMLElement
       ? instance.proxy.$el.closest<HTMLElement>('[data-workflow-form-root]')
@@ -118,7 +132,7 @@ function customRequest(options: any) {
       if (!formApi) {
         throw new Error('未提供工作流表单上传能力');
       }
-      const result = await formApi.upload(options.file);
+      const result = await formApi.upload(toUploadFile(options));
       options.onSuccess?.(result);
     } catch (error) {
       message.error(error instanceof Error ? error.message : '附件上传失败');
@@ -128,13 +142,15 @@ function customRequest(options: any) {
     }
   })();
   registerFormUploadTask(root, task);
-  return task;
 }
+
+const effectiveMaxCount = computed(() => (props.multiple ? props.maxCount : 1));
 
 const uploadDisabled = computed(
   () =>
     props.disabled ||
-    (props.maxCount > 0 && fileList.value.length >= props.maxCount),
+    (effectiveMaxCount.value > 0 &&
+      fileList.value.length >= effectiveMaxCount.value),
 );
 </script>
 
@@ -144,7 +160,7 @@ const uploadDisabled = computed(
     :accept="accept || undefined"
     :custom-request="customRequest"
     :disabled="disabled"
-    :max-count="multiple ? maxCount : 1"
+    :max-count="effectiveMaxCount"
     :multiple="multiple"
     @change="handleChange"
   >
