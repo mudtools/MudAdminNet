@@ -5,10 +5,9 @@ import type {
 import type { ID } from '@/api/common';
 import type { FormInstance } from 'antdv-next';
 
-import type { Ref } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
 
 import type {
-  AgentDraftCallbacks,
   AgentDraftForm,
   AgentDraftSaveOptions,
   AgentDraftSaveOutcome,
@@ -19,6 +18,7 @@ import { nextTick } from 'vue';
 import {
   aiAgentInfo,
   aiAgentSaveDraft,
+  aiAgentUpdate,
   aiAgentUpdateDraft,
   aiAgentVersionInfo,
 } from '@/api/ai/agent';
@@ -26,9 +26,10 @@ import { BusinessException } from '@mud/contracts/http';
 
 export interface AgentDraftSaveDeps {
   agentVersionId: Ref<ID | undefined>;
+  assetDirty: ComputedRef<boolean>;
+  assetSnapshot: Ref<string>;
   assetVersion: Ref<number | undefined>;
   buildConfig: () => AiAgentDraftConfig;
-  callbacks: AgentDraftCallbacks;
   currentAgentId: Ref<ID | undefined>;
   draftVersion: Ref<number | undefined>;
   /** 乐观锁冲突摘要与滚动定位由调用方组合，保存层只负责抛出 */
@@ -38,21 +39,22 @@ export interface AgentDraftSaveDeps {
   formInstance: Ref<FormInstance | undefined>;
   isUpdate: Ref<boolean>;
   saving: Ref<boolean>;
+  serializeAssetFields: () => string;
   t: (key: string, args?: Record<string, unknown>) => string;
-  markPristine: () => void;
+  markPristine: (snapshot?: string) => void;
   validationError: Ref<string>;
 }
 
-/** 保存动作：校验、payload 组装、乐观锁补拉、发布引导与失败提示 */
+/** 保存动作：校验、payload 组装、资产字段独立更新、乐观锁回写与冲突自愈 */
 export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
-  confirm: () => Promise<void>;
   save: (options?: AgentDraftSaveOptions) => Promise<AgentDraftSaveOutcome>;
 } {
   const {
     agentVersionId,
+    assetDirty,
+    assetSnapshot,
     assetVersion,
     buildConfig,
-    callbacks,
     currentAgentId,
     draftVersion,
     focusFirstError,
@@ -61,36 +63,41 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
     formInstance,
     isUpdate,
     saving,
+    serializeAssetFields,
     t,
     markPristine,
     validationError,
   } = deps;
 
-  /** 保存结果只带版本主键与版本号，资产/草稿乐观锁版本需重新拉取 */
+  /** 请求队列：自动保存、手动保存、编排保存与发布前保存共用同一单飞通道 */
+  let tail: Promise<unknown> = Promise.resolve();
+
+  function save(
+    options: AgentDraftSaveOptions = {},
+  ): Promise<AgentDraftSaveOutcome> {
+    const task = tail.then(() => runSave(options));
+    tail = task.catch(() => undefined);
+    return task;
+  }
+
+  /** 保存响应已回写版本号；冲突/兜底时按最新草稿或已发布快照对齐会话 */
   async function refreshLockState(agentId: ID) {
     const agent = await aiAgentInfo(agentId);
     assetVersion.value = agent?.version ?? undefined;
-    if (agentVersionId.value) {
-      const draft = await aiAgentVersionInfo(agentVersionId.value);
+    if (agent?.draftVersionId) {
+      agentVersionId.value = agent.draftVersionId;
+      const draft = await aiAgentVersionInfo(agent.draftVersionId);
       draftVersion.value = draft?.version ?? undefined;
+    } else {
+      agentVersionId.value = undefined;
+      draftVersion.value = undefined;
     }
   }
 
-  /** 新增成功后的发布引导：草稿对助手端不可见，必须显式提示下一步 */
-  function askPublishAfterCreate(agentId: ID) {
-    window.modal.confirm({
-      title: t('pages.ai.agent.publishAfterSaveTitle'),
-      content: t('pages.ai.agent.publishAfterSaveContent'),
-      okText: t('pages.ai.agent.publishNow'),
-      cancelText: t('pages.ai.agent.publishLater'),
-      onOk: () => callbacks.onPublish(agentId),
-    });
-  }
-
-  async function save(
+  async function runSave(
     options: AgentDraftSaveOptions = {},
   ): Promise<AgentDraftSaveOutcome> {
-    const { close = true, publishGuide = true, validate = true } = options;
+    const { validate = true } = options;
     validationError.value = '';
     const instance = formInstance.value;
     if (!instance && validate) {
@@ -107,71 +114,92 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
         return { conflict: false, created: false, ok: false };
       }
     }
+    // 提交快照先于请求固定：请求在途期间的编辑不随本次保存被并入基线
+    const formSnapshot = JSON.stringify(form);
+    const submittedAssetFields = serializeAssetFields();
+    const config = buildConfig();
     let createdAgentId: ID | undefined;
     try {
       saving.value = true;
-      callbacks.lock(true);
-      const base: AiAgentDraftPayload = {
-        agentKey: form.agentKey.trim(),
-        icon: form.icon.trim(),
-        name: form.name.trim(),
-        description: form.description.trim(),
-        status: form.status,
-        visibleDomains: form.visibleDomains.join(','),
-        config: buildConfig(),
-        knowledgeIds: form.knowledgeIds.length > 0 ? form.knowledgeIds : null,
-      };
       if (isUpdate.value) {
         const agentId = currentAgentId.value;
         if (agentId === undefined) {
           throw new Error('Missing agent ID');
         }
-        // 乐观锁版本缺失（如首次保存后继续编辑）时先补拉，避免无 CAS 提交被后端拒绝
-        if (
-          assetVersion.value === undefined ||
-          (agentVersionId.value && draftVersion.value === undefined)
-        ) {
+        // 资产治理字段走独立资产更新与独立 CAS，仅相对加载基线确有变化时提交
+        if (assetDirty.value) {
+          await aiAgentUpdate({
+            agentKey: form.agentKey.trim(),
+            description: form.description.trim(),
+            icon: form.icon.trim(),
+            id: agentId,
+            name: form.name.trim(),
+            status: form.status,
+            version: assetVersion.value,
+            visibleDomains: form.visibleDomains.join(','),
+          });
+          const latest = await aiAgentInfo(agentId);
+          assetVersion.value = latest?.version ?? undefined;
+        }
+        // 草稿已存在时必须携带草稿版本参与强 CAS；缺失时先按最新草稿对齐再提交
+        if (agentVersionId.value && draftVersion.value === undefined) {
           await refreshLockState(agentId);
         }
         const result = await aiAgentUpdateDraft({
-          ...base,
           agentId,
-          version: assetVersion.value,
           agentVersionId: agentVersionId.value,
+          config,
           draftVersion: draftVersion.value,
+          knowledgeIds: form.knowledgeIds.length > 0 ? form.knowledgeIds : null,
         });
-        // 回写草稿主键；版本号需下次保存前补拉，避免带着过期 CAS 提交
-        agentVersionId.value = result?.agentVersionId;
-        assetVersion.value = undefined;
-        draftVersion.value = undefined;
+        agentVersionId.value = result?.agentVersionId ?? agentVersionId.value;
+        draftVersion.value = result?.draftVersion ?? draftVersion.value;
+        if (result?.assetVersion !== undefined) {
+          assetVersion.value = result.assetVersion;
+        }
+        assetSnapshot.value = submittedAssetFields;
       } else {
+        const base: AiAgentDraftPayload = {
+          agentKey: form.agentKey.trim(),
+          icon: form.icon.trim(),
+          name: form.name.trim(),
+          description: form.description.trim(),
+          status: form.status,
+          visibleDomains: form.visibleDomains.join(','),
+          config,
+          knowledgeIds: form.knowledgeIds.length > 0 ? form.knowledgeIds : null,
+        };
         const result = await aiAgentSaveDraft(base);
         isUpdate.value = true;
-        agentVersionId.value = result?.agentVersionId;
         currentAgentId.value = result?.agentId;
+        agentVersionId.value = result?.agentVersionId;
+        draftVersion.value = result?.draftVersion;
+        assetVersion.value = result?.assetVersion ?? 1;
+        assetSnapshot.value = submittedAssetFields;
         createdAgentId = result?.agentId;
       }
-      callbacks.onReload();
-      markPristine();
-      if (close) {
-        await callbacks.close();
-      }
-      if (createdAgentId && publishGuide) {
-        askPublishAfterCreate(createdAgentId);
-      }
+      markPristine(formSnapshot);
       return {
         agentId: createdAgentId ?? currentAgentId.value,
         agentVersionId: agentVersionId.value,
         conflict: false,
         created: createdAgentId !== undefined,
+        draftVersion: draftVersion.value,
         ok: true,
       };
     } catch (error) {
-      // 失败提示由 @mud/core 的响应处理统一弹出，这里只负责复位按钮与弹窗状态；
-      // 乐观锁冲突（601）额外给出明确引导：编辑内容保留，刷新后重试即可
       console.error(error);
       const conflict = error instanceof BusinessException && error.code === 601;
       if (conflict) {
+        // 冲突自愈：刷新最新版本供用户手动重试，避免旧版本号持续触发 601
+        const agentId = currentAgentId.value;
+        if (agentId !== undefined && isUpdate.value) {
+          try {
+            await refreshLockState(agentId);
+          } catch (refreshError) {
+            console.error(refreshError);
+          }
+        }
         validationError.value = t('pages.ai.agent.saveConflictTip');
         void nextTick(() =>
           formBodyEl.value?.scrollIntoView({
@@ -183,13 +211,8 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
       return { conflict, created: false, ok: false };
     } finally {
       saving.value = false;
-      callbacks.lock(false);
     }
   }
 
-  async function confirm(): Promise<void> {
-    await save({ close: true, publishGuide: true, validate: true });
-  }
-
-  return { confirm, save };
+  return { save };
 }

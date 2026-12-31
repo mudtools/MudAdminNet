@@ -5,13 +5,12 @@ import type { LocationQueryRaw } from 'vue-router';
 
 import type {
   AgentDraftApi,
-  AgentDraftCallbacks,
   AgentDraftForm,
   AgentDraftTabKey,
   AgentDraftTranslate,
 } from './agent-draft-context';
 
-import { computed, onActivated, onDeactivated, watch } from 'vue';
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { aiAgentTemplateApply } from '@/api/ai/orchestration';
@@ -50,18 +49,11 @@ export const AGENT_EDIT_SECTION_ICONS: Record<
   skills: ToolOutlined,
 };
 
-export const AGENT_EDIT_TAKEN_OVER_KEYS = new Set([
-  'knowledge',
-  'runtime',
-  'skills',
-]);
-
 /** 编辑页路由与视图状态：标签页、向导步骤、配置/编排视图切换与加载 */
 export function useAgentEditPage(
   form: AgentDraftForm,
   draft: AgentDraftApi,
   t: AgentDraftTranslate,
-  callbacks: AgentDraftCallbacks,
 ) {
   const route = useRoute();
   const router = useRouter();
@@ -107,7 +99,7 @@ export function useAgentEditPage(
   }
 
   function setView(next: 'config' | 'graph') {
-    void replaceQuery({ view: next === 'graph' ? 'graph' : undefined });
+    return replaceQuery({ view: next === 'graph' ? 'graph' : undefined });
   }
 
   function setStep(next: number) {
@@ -184,19 +176,46 @@ export function useAgentEditPage(
     }
   }
 
-  async function openFromRoute() {
+  /** 加载失败态：保留错误页并可重试，不把失败身份记为已加载造成死缓存 */
+  const loadFailed = ref(false);
+
+  async function openFromRoute(): Promise<boolean> {
     const routeId = agentIdParam.value;
     const templateKey = routeTemplateKey();
+    loadFailed.value = false;
+    const ok = await draft.open(isNewRoute.value ? undefined : (routeId as ID));
+    if (!ok) {
+      loadedRouteId = undefined;
+      loadedTemplateKey = '';
+      loadFailed.value = true;
+      updateTabTitle();
+      return false;
+    }
     loadedRouteId = routeId;
     loadedTemplateKey = isNewRoute.value ? templateKey : '';
-    await draft.open(
-      isNewRoute.value ? undefined : (routeId as ID),
-      callbacks.close,
-    );
     if (isNewRoute.value && templateKey) {
       await applyTemplate(templateKey);
     }
     updateTabTitle();
+    return true;
+  }
+
+  /** 发布、版本历史操作后按当前实体重建会话，使草稿标识与乐观锁版本回到最新 */
+  async function reloadSession(): Promise<boolean> {
+    const routeId = agentIdParam.value;
+    const targetId = isNewRoute.value
+      ? draft.currentAgentId.value
+      : (routeId as ID);
+    const ok = await draft.open(targetId);
+    if (!ok) {
+      loadFailed.value = true;
+      return false;
+    }
+    loadFailed.value = false;
+    loadedRouteId = targetId === undefined ? routeId : String(targetId);
+    loadedTemplateKey = '';
+    updateTabTitle();
+    return true;
   }
 
   /**
@@ -248,7 +267,9 @@ export function useAgentEditPage(
     activeSection,
     agentIdParam,
     isNewRoute,
+    loadFailed,
     openFromRoute,
+    reloadSession,
     router,
     setStep,
     setView,

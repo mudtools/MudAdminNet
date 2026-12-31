@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { h, isRef, reactive } from 'vue';
 
+import { BusinessException } from '@mud/contracts/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AgentEditPage from '../edit/index.vue';
@@ -9,8 +10,11 @@ const api = vi.hoisted(() => ({
   aiAgentConfigSchema: vi.fn(),
   aiAgentInfo: vi.fn(),
   aiAgentList: vi.fn(),
+  aiAgentPublish: vi.fn(),
+  aiAgentPublishCheck: vi.fn(),
   aiAgentSaveDraft: vi.fn(),
   aiAgentTemplateApply: vi.fn(),
+  aiAgentUpdate: vi.fn(),
   aiAgentUpdateDraft: vi.fn(),
   aiAgentVersionInfo: vi.fn(),
   aiKnowledgeList: vi.fn(),
@@ -360,8 +364,11 @@ beforeEach(() => {
   api.aiAgentUpdateDraft.mockResolvedValue({
     agentId: 'agent-1',
     agentVersionId: 'draft-1',
+    assetVersion: 7,
+    draftVersion: 4,
     versionNo: 2,
   });
+  api.aiAgentUpdate.mockResolvedValue(undefined);
   Object.defineProperty(window, 'message', {
     configurable: true,
     value: {
@@ -444,7 +451,7 @@ function mountPage() {
 }
 
 describe('智能体草稿编辑', () => {
-  it('应用快照时保留父资产字段并在保存报文中回传', async () => {
+  it('应用快照时保留父资产字段且未改资产时不写资产行', async () => {
     const wrapper = mountPage();
     await settle();
 
@@ -458,24 +465,20 @@ describe('智能体草稿编辑', () => {
       name: '知识助手',
       status: '1',
     });
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
-    expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agentId: 'agent-1',
-        agentKey: 'knowledge-assistant',
-        config: expect.objectContaining({
-          basic: expect.objectContaining({ backgroundImg: '/background.png' }),
-          knowledge: expect.objectContaining({ ids: ['700'] }),
-          skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
-        }),
-        description: '保留说明',
-        icon: 'lucide:bot-message-square',
-        name: '知识助手',
-        status: '1',
-        version: 7,
+    expect(api.aiAgentUpdate).not.toHaveBeenCalled();
+    expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith({
+      agentId: 'agent-1',
+      agentVersionId: 'draft-1',
+      config: expect.objectContaining({
+        basic: expect.objectContaining({ backgroundImg: '/background.png' }),
+        knowledge: expect.objectContaining({ ids: ['700'] }),
+        skills: expect.objectContaining({ mcpServerIds: ['9001'] }),
       }),
-    );
+      draftVersion: 3,
+      knowledgeIds: ['700'],
+    });
   });
 
   it('知识库绑定不再预取全量列表，已保存引用原样交给选择器', async () => {
@@ -568,7 +571,7 @@ describe('智能体草稿编辑', () => {
     harness(wrapper.vm).form.promptKey = 'custom.support';
     harness(wrapper.vm).resetPromptVersion();
 
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
     expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -579,16 +582,21 @@ describe('智能体草稿编辑', () => {
     );
   });
 
-  it('清空说明时提交空字符串而不是缺省 null', async () => {
+  it('清空说明时走独立资产更新并提交空字符串而不是缺省 null', async () => {
     const wrapper = mountPage();
     await settle();
     harness(wrapper.vm).form.description = '   ';
 
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
-    expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
-      expect.objectContaining({ description: '' }),
+    expect(api.aiAgentUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: '',
+        id: 'agent-1',
+        version: 7,
+      }),
     );
+    expect(api.aiAgentUpdateDraft).toHaveBeenCalled();
   });
 
   it.each([undefined, '{', 'null'])(
@@ -613,7 +621,7 @@ describe('智能体草稿编辑', () => {
         status: '1',
       });
 
-      await harness(wrapper.vm).confirm();
+      await harness(wrapper.vm).autosave.performSave(true);
       expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
         expect.objectContaining({
           config: expect.objectContaining({
@@ -649,7 +657,7 @@ describe('智能体草稿编辑', () => {
     vm.setKnowledgeIds([knowledgeId]);
     expect(vm.form.knowledgeIds).toEqual([knowledgeId]);
 
-    await vm.confirm();
+    await vm.autosave.performSave(true);
 
     expect(api.aiAgentUpdateDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -694,7 +702,7 @@ describe('智能体草稿编辑', () => {
       promptKey: 'system.assistant',
       visibleDomains: ['biz', 'app'],
     });
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
     expect(api.aiAgentSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -725,7 +733,7 @@ describe('智能体草稿编辑', () => {
       modelKey: 'chat-main',
       promptKey: 'system.assistant',
     });
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
     expect(api.aiAgentSaveDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -816,18 +824,20 @@ describe('智能体草稿编辑', () => {
       errorFields: [{ name: ['modelKey'] }, { name: ['promptKey'] }],
     });
 
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
     expect(harness(wrapper.vm).activeTab).toBe('runtime');
     expect(harness(wrapper.vm).validationError).toContain('2');
     expect(api.aiAgentUpdateDraft).not.toHaveBeenCalled();
   });
 
-  it('新增保存走草稿创建接口，并在确认后关闭返回列表', async () => {
+  it('新增保存走草稿创建接口并同步跳转到正式编辑地址，不再关窗返回列表', async () => {
     setRoute('new');
     api.aiAgentSaveDraft.mockResolvedValue({
       agentId: 'agent-2',
       agentVersionId: 'draft-2',
+      assetVersion: 1,
+      draftVersion: 1,
       versionNo: 1,
     });
     const wrapper = mountPage();
@@ -839,13 +849,17 @@ describe('智能体草稿编辑', () => {
       promptKey: 'system.assistant',
     });
 
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
-    expect(state.confirm).toHaveBeenCalledTimes(1);
-    expect(routeState.push).toHaveBeenCalledWith('/ai/agent');
+    expect(api.aiAgentSaveDraft).toHaveBeenCalled();
+    expect(routeState.replace).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/ai/agent-edit/index/agent-2' }),
+    );
+    expect(state.confirm).not.toHaveBeenCalled();
+    expect(routeState.push).not.toHaveBeenCalledWith('/ai/agent');
   });
 
-  it('详情加载失败时复位表单并关窗，避免把上一实体配置写回', async () => {
+  it('详情加载失败时复位表单并保留错误态，重试后恢复加载', async () => {
     const wrapper = mountPage();
     await settle();
     expect(harness(wrapper.vm).form.agentKey).toBe('knowledge-assistant');
@@ -856,7 +870,13 @@ describe('智能体草稿编辑', () => {
 
     expect(harness(wrapper.vm).form.agentKey).toBe('');
     expect(harness(wrapper.vm).isUpdate).toBe(false);
-    expect(routeState.push).toHaveBeenCalledWith('/ai/agent');
+    expect(harness(wrapper.vm).loadFailed).toBe(true);
+    expect(routeState.push).not.toHaveBeenCalledWith('/ai/agent');
+
+    await (wrapper.vm as any).handleRetryLoad();
+    await settle();
+    expect(harness(wrapper.vm).form.agentKey).toBe('knowledge-assistant');
+    expect(harness(wrapper.vm).loadFailed).toBe(false);
   });
 
   it('关闭知识召回时联动清除严格无命中', async () => {
@@ -1348,7 +1368,7 @@ describe('智能体草稿编辑', () => {
       errorFields: [{ name: ['mcpServerIds'] }],
     });
 
-    await harness(wrapper.vm).confirm();
+    await harness(wrapper.vm).autosave.performSave(true);
 
     expect(harness(wrapper.vm).activeTab).toBe('skills');
     expect(harness(wrapper.vm).skillSubTab).toBe('mcp');
@@ -1452,5 +1472,175 @@ describe('智能体草稿编辑', () => {
 
     expect(harness(wrapper.vm).form.orchestrationMode).toBe('config');
     expect(state.error).toHaveBeenCalled();
+  });
+
+  it('保存响应原子回写草稿版本，连续保存不额外补拉锁版本', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    const versionCalls = api.aiAgentVersionInfo.mock.calls.length;
+
+    await vm.autosave.performSave(true);
+    expect(api.aiAgentUpdateDraft).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ draftVersion: 3 }),
+    );
+    expect(api.aiAgentVersionInfo.mock.calls.length).toBe(versionCalls);
+
+    api.aiAgentUpdateDraft.mockResolvedValueOnce({
+      agentId: 'agent-1',
+      agentVersionId: 'draft-1',
+      assetVersion: 7,
+      draftVersion: 5,
+      versionNo: 2,
+    });
+    await vm.autosave.performSave(true);
+    expect(api.aiAgentUpdateDraft).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ draftVersion: 4 }),
+    );
+    expect(api.aiAgentVersionInfo.mock.calls.length).toBe(versionCalls);
+  });
+
+  it('601 冲突后刷新草稿版本并允许手动重试成功', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson,
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      version: 5,
+    });
+    api.aiAgentUpdateDraft.mockRejectedValueOnce(
+      new BusinessException(601, '数据已被修改'),
+    );
+
+    const conflict = await vm.autosave.performSave(true);
+
+    expect(conflict).toMatchObject({ conflict: true, ok: false });
+    expect(vm.validationError).toContain('已被他人修改');
+    api.aiAgentUpdateDraft.mockResolvedValueOnce({
+      agentId: 'agent-1',
+      agentVersionId: 'draft-1',
+      assetVersion: 7,
+      draftVersion: 6,
+      versionNo: 2,
+    });
+    const retried = await vm.autosave.performSave(true);
+    expect(retried).toMatchObject({ conflict: false, ok: true });
+    expect(api.aiAgentUpdateDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ draftVersion: 5 }),
+    );
+    expect(vm.dirty).toBe(false);
+  });
+
+  it('保存请求在途期间修改表单不被并入基线，仍保持未保存', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    let resolveSave!: (value: unknown) => void;
+    api.aiAgentUpdateDraft.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    vm.form.temperature = 0.3;
+    const saving = vm.autosave.performSave(true);
+    await settle();
+    vm.form.temperature = 0.7;
+
+    resolveSave({
+      agentId: 'agent-1',
+      agentVersionId: 'draft-1',
+      assetVersion: 7,
+      draftVersion: 4,
+      versionNo: 2,
+    });
+    const outcome = await saving;
+
+    expect(outcome.ok).toBe(true);
+    expect(vm.dirty).toBe(true);
+    expect((vm.autosave.saveState as { value: string }).value).toBe('unsaved');
+  });
+
+  it('发布成功后重建会话，不刷新页面可继续保存', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    const sessionBefore = vm.sessionKey;
+    const infoCallsBefore = api.aiAgentInfo.mock.calls.length;
+    api.aiAgentInfo.mockResolvedValue({
+      agentKey: 'knowledge-assistant',
+      draftVersionId: 'draft-1',
+      id: 77,
+      name: '知识助手',
+      status: '1',
+      version: 7,
+    });
+    api.aiAgentPublishCheck.mockResolvedValue({ issues: [] });
+    api.aiAgentPublish.mockResolvedValue(undefined);
+    let confirmOptions: undefined | { onOk?: () => Promise<void> };
+    state.confirm.mockImplementationOnce((options: typeof confirmOptions) => {
+      confirmOptions = options;
+    });
+
+    await (wrapper.vm as any).handlePublish();
+    expect(api.aiAgentPublishCheck).toHaveBeenCalledWith(77, 'draft-1');
+    expect(confirmOptions?.onOk).toBeTypeOf('function');
+    await confirmOptions?.onOk?.();
+    await settle();
+
+    expect(api.aiAgentPublish).toHaveBeenCalledWith(77, {
+      agentVersionId: 'draft-1',
+      version: 3,
+    });
+    expect(vm.sessionKey).toBe(sessionBefore + 1);
+    expect(api.aiAgentInfo.mock.calls.length).toBeGreaterThanOrEqual(
+      infoCallsBefore + 2,
+    );
+  });
+
+  it('版本历史操作后触发会话重载并刷新草稿锁版本', async () => {
+    const wrapper = mountPage();
+    await settle();
+    const vm = harness(wrapper.vm);
+    const sessionBefore = vm.sessionKey;
+    const versionCalls = api.aiAgentVersionInfo.mock.calls.length;
+
+    await (wrapper.vm as any).handleVersionReload();
+    await settle();
+
+    expect(vm.sessionKey).toBe(sessionBefore + 1);
+    expect(api.aiAgentVersionInfo.mock.calls.length).toBeGreaterThan(
+      versionCalls,
+    );
+  });
+
+  it('编排图模式下运行配置分节仍可编辑，不再锁定接管', async () => {
+    setRoute('agent-1', { step: '1', view: 'config' });
+    api.aiAgentVersionInfo.mockResolvedValue({
+      configJson: JSON.stringify({
+        ...JSON.parse(configJson),
+        orchestrationMode: 'graph',
+        workflow: {
+          edges: [],
+          nodes: [{ name: '模型', nodeId: 'llm_1', params: {}, type: 'Llm' }],
+          schemaVersion: 1,
+        },
+      }),
+      id: 'draft-1',
+      knowledgeIds: ['700'],
+      mcpServerIds: ['9001'],
+      version: 3,
+    });
+    const wrapper = mountPage();
+    await settle();
+
+    expect(harness(wrapper.vm).form.orchestrationMode).toBe('graph');
+    expect(harness(wrapper.vm).activeSection).toBe('runtime');
+    expect(wrapper.html()).not.toContain('pointer-events-none opacity-60');
   });
 });

@@ -64,7 +64,7 @@ describe('智能体发布动作', () => {
 
     Object.defineProperty(window, 'message', {
       configurable: true,
-      value: { warning: vi.fn() },
+      value: { error: vi.fn(), warning: vi.fn() },
     });
     Object.defineProperty(window, 'modal', {
       configurable: true,
@@ -198,6 +198,66 @@ describe('智能体发布动作', () => {
     const nodes = collectNodes(confirmOptions.content);
     expect(nodes.some((node) => node.props?.href)).toBe(false);
     expect(nodes.some((node) => node.children === '· 模型已停用')).toBe(true);
+  });
+
+  it('阻断项携带节点标识时渲染为可点击条目并定位到对应节点', async () => {
+    const destroy = vi.fn();
+    const errorOptions: { content?: unknown } = {};
+    vi.mocked(window.modal.error).mockImplementation(((options: {
+      content?: unknown;
+    }) => {
+      errorOptions.content = options.content;
+      return { destroy };
+    }) as unknown as typeof window.modal.error);
+    vi.mocked(aiAgentPublishCheck).mockResolvedValue({
+      issues: [
+        {
+          code: 'node_model_missing',
+          field: 'params.modelKey',
+          level: 'blocking',
+          message: '节点缺少模型',
+          nodeId: 'llm_1',
+        },
+      ],
+    });
+    const locate = vi.fn();
+
+    await publishAgent(createAgent(), {
+      ...deps(),
+      onLocateNode: locate,
+    });
+
+    const nodes = collectNodes(errorOptions.content);
+    const link = nodes.find(
+      (node) =>
+        String(node.children ?? '').includes('节点缺少模型') &&
+        typeof node.props?.onClick === 'function',
+    );
+    if (!link) {
+      throw new Error('缺少节点定位链接');
+    }
+    const event = { preventDefault: vi.fn() } as unknown as MouseEvent;
+    link.props?.onClick?.(event);
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(locate).toHaveBeenCalledWith('llm_1');
+  });
+
+  it('发布执行失败时给出明确提示并保持确认框可重试', async () => {
+    vi.mocked(aiAgentPublishCheck).mockResolvedValue({ issues: [] });
+    vi.mocked(aiAgentPublish).mockRejectedValue(new Error('boom'));
+
+    await publishAgent(createAgent(), deps());
+    const onOk = confirmOptions.onOk;
+    if (!onOk) {
+      throw new Error('未进入发布确认');
+    }
+
+    await expect(onOk()).rejects.toThrow('boom');
+    expect(window.message.error).toHaveBeenCalledWith(
+      'pages.ai.agent.publishFailed',
+    );
   });
 
   it('无告警时按常规确认文案发布', async () => {

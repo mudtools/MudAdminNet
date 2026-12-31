@@ -41,15 +41,8 @@ function createDraft(overrides: Record<string, number> = {}) {
     ) => overrides[key] ?? fallback,
   } as unknown as AgentOptionsApi;
 
-  const callbacks = {
-    close: vi.fn(async () => undefined),
-    lock: vi.fn(),
-    onPublish: vi.fn(),
-    onReload: vi.fn(),
-  };
-
-  const draft = useAgentDraft(form, options, t, callbacks);
-  return { callbacks, draft, form, options };
+  const draft = useAgentDraft(form, options, t);
+  return { draft, form, options };
 }
 
 describe('use-agent-draft', () => {
@@ -137,16 +130,16 @@ describe('use-agent-draft', () => {
   });
 
   it('打开新建时复位工作区并切回新增标题', async () => {
-    const { callbacks, draft, form } = createDraft();
+    const { draft, form } = createDraft();
     form.name = '遗留内容';
 
-    await draft.open(undefined, callbacks.close);
+    const ok = await draft.open(undefined);
 
+    expect(ok).toBe(true);
     expect(draft.isUpdate.value).toBe(false);
     expect(draft.title.value).toBe('pages.ai.agent.addTitle');
     expect(draft.loading.value).toBe(false);
     expect(draft.activeTab.value).toBe('basic');
     expect(form.name).toBe('');
-    expect(callbacks.close).not.toHaveBeenCalled();
   });
 });

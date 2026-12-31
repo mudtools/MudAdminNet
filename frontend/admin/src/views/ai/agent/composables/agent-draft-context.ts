@@ -207,28 +207,20 @@ export interface AgentOptionsApi {
   readonly upgradeSkill: (card: SkillCard) => void;
 }
 
-/** 壳注入的外部动作：草稿 composable 只回调，不持有弹窗 API */
-export interface AgentDraftCallbacks {
-  close: () => Promise<unknown>;
-  lock: (locked: boolean) => void;
-  onPublish: (agentId: ID) => void;
-  onReload: () => void;
-}
-
 /** 草稿保存结果：页面自动保存与手动保存共用，不吞掉结果 */
 export interface AgentDraftSaveOutcome {
   agentId?: ID;
   agentVersionId?: ID;
-  /** 乐观锁冲突（601） */
+  /** 保存后服务端返回的草稿行乐观锁版本 */
+  draftVersion?: number;
+  /** 乐观锁冲突（601）；版本已刷新，可由用户手动重试 */
   conflict: boolean;
   created: boolean;
   ok: boolean;
 }
 
-/** 保存选项：向导/自动保存可跳过整表校验或关闭动作 */
+/** 保存选项：自动保存跳过整表校验 */
 export interface AgentDraftSaveOptions {
-  close?: boolean;
-  publishGuide?: boolean;
   validate?: boolean;
 }
 
@@ -237,6 +229,8 @@ export interface AgentDraftApi {
   readonly activeTab: Ref<AgentDraftTabKey>;
   readonly agentVersionId: Ref<ID | undefined>;
   readonly assetVersion: Ref<number | undefined>;
+  /** 资产治理字段（名称/说明/图标/状态/适用端）相对加载基线是否有变化 */
+  readonly assetDirty: ComputedRef<boolean>;
   /** 当前编辑的资产主键（新建为 undefined），供选项过滤自身引用 */
   readonly currentAgentId: Ref<ID | undefined>;
   readonly draftVersion: Ref<number | undefined>;
@@ -251,7 +245,6 @@ export interface AgentDraftApi {
   readonly bindForm: (instance: unknown) => void;
   readonly bindFormBody: (element: unknown) => void;
   readonly buildConfig: () => AiAgentDraftConfig;
-  readonly confirm: () => Promise<void>;
   readonly saveDraft: (
     options?: AgentDraftSaveOptions,
   ) => Promise<AgentDraftSaveOutcome>;
@@ -269,16 +262,14 @@ export interface AgentDraftApi {
   /** 把当前表单视为已保存基线：模板预填等程序写入不应触发自动保存 */
   readonly markPristine: () => void;
   readonly numericRules: ComputedRef<Record<string, Rule[]>>;
-  readonly open: (
-    agentId: ID | undefined,
-    close: () => Promise<unknown>,
-  ) => Promise<void>;
+  readonly open: (agentId: ID | undefined) => Promise<boolean>;
   readonly openPreview: (sink: (payload: AgentPreviewPayload) => void) => void;
   readonly orchestrationAdvancedOpen: Ref<string[]>;
   readonly promptCreated: (promptKey?: string) => Promise<void>;
   readonly resetPromptVersion: () => void;
   readonly runtimeAdvancedOpen: Ref<string[]>;
   readonly saving: Ref<boolean>;
+  readonly sessionKey: Ref<number>;
   readonly setKnowledgeIds: (
     value: null | string | string[] | undefined,
   ) => void;
@@ -293,6 +284,8 @@ export interface AgentDraftContextValue {
   draft: AgentDraftApi;
   form: AgentDraftForm;
   options: AgentOptionsApi;
+  /** 保存统一入口（自动保存/手动保存/编排保存/发布前保存共用同一队列） */
+  saveNow: (validate: boolean) => Promise<AgentDraftSaveOutcome>;
   t: AgentDraftTranslate;
 }
 

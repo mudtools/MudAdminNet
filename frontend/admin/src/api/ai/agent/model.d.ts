@@ -192,11 +192,13 @@ export interface AiAgentDraftPayload {
   visibleDomains?: null | string;
 }
 
-/** 草稿保存结果（后端 SysAiAgentDraftResult） */
+/** 草稿保存结果（后端 SysAiAgentDraftResult）；draftVersion/assetVersion 为乐观锁版本 */
 export interface AiAgentDraftResult {
   agentId: ID;
   agentVersionId: ID;
   versionNo: number;
+  draftVersion?: number;
+  assetVersion?: number;
 }
 
 /**

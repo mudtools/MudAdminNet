@@ -11,6 +11,8 @@ import {
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 interface PublishActionDeps {
+  /** 图节点阻断定位：编辑页据此切到编排图并聚焦节点 */
+  onLocateNode?: (nodeId: string) => void;
   refresh: () => Promise<void> | void;
   router: { push: (target: string) => unknown };
   t: Translate;
@@ -42,12 +44,38 @@ function warningNode(
   ]);
 }
 
+/** 阻断项带节点标识且编辑页支持定位时渲染为可点击条目 */
+function blockingNode(
+  item: AiAgentPublishIssue,
+  t: Translate,
+  onLocateNode: PublishActionDeps['onLocateNode'],
+  close: () => void,
+) {
+  const nodeId = item.nodeId;
+  if (!nodeId || !onLocateNode) {
+    return h('div', item.message);
+  }
+  return h(
+    'a',
+    {
+      class: 'text-primary cursor-pointer hover:underline',
+      href: '#',
+      onClick: (event: MouseEvent) => {
+        event.preventDefault();
+        close();
+        onLocateNode(nodeId);
+      },
+    },
+    `${item.message}（${t('pages.ai.agent.orchLocateNode')}：${nodeId}）`,
+  );
+}
+
 /** 发布智能体：先取草稿乐观锁版本并做体检，Warning 需用户确认后继续 */
 export async function publishAgent(
   row: AiAgent,
   deps: PublishActionDeps,
 ): Promise<void> {
-  const { refresh, router, t } = deps;
+  const { onLocateNode, refresh, router, t } = deps;
   const draftVersionId = row.draftVersionId;
   if (!draftVersionId) {
     window.message.warning(t('pages.ai.agent.notPublishableDraft'));
@@ -62,10 +90,15 @@ export async function publishAgent(
   const check = await aiAgentPublishCheck(row.id, draftVersionId);
   const blocking = check.issues.filter((item) => item.level === 'blocking');
   if (blocking.length > 0) {
-    window.modal.error({
+    const instance = window.modal.error({
       content: h(
         'div',
-        blocking.map((item) => h('div', item.message)),
+        { class: 'flex flex-col gap-1' },
+        blocking.map((item) =>
+          blockingNode(item, t, onLocateNode, () => {
+            (instance as undefined | { destroy?: () => void })?.destroy?.();
+          }),
+        ),
       ),
       okText: t('pages.ai.agent.gotIt'),
       title: t('pages.ai.agent.publishCheckFailedTitle'),
@@ -84,11 +117,17 @@ export async function publishAgent(
     okText: t('pages.ai.agent.publish'),
     title: t('pages.ai.agent.publishTitle'),
     onOk: async () => {
-      await aiAgentPublish(row.id, {
-        agentVersionId: draftVersionId,
-        version: draftVersion,
-      });
-      await refresh();
+      try {
+        await aiAgentPublish(row.id, {
+          agentVersionId: draftVersionId,
+          version: draftVersion,
+        });
+        await refresh();
+      } catch (error) {
+        console.error(error);
+        window.message.error(t('pages.ai.agent.publishFailed'));
+        throw error;
+      }
     },
   });
 }

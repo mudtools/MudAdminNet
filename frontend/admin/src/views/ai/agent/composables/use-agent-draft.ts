@@ -4,7 +4,6 @@ import type { FormInstance } from 'antdv-next';
 
 import type {
   AgentDraftApi,
-  AgentDraftCallbacks,
   AgentDraftForm,
   AgentDraftSkillSubTab,
   AgentDraftTabKey,
@@ -34,15 +33,18 @@ export function useAgentDraft(
   form: AgentDraftForm,
   options: AgentOptionsApi,
   t: AgentDraftTranslate,
-  callbacks: AgentDraftCallbacks,
 ): AgentDraftApi {
   const isUpdate = ref(false);
   const loading = ref(false);
   const saving = ref(false);
+  /** 会话代次：每次打开/重载成功递增，编排工作区据此复位撤销栈与编译态 */
+  const sessionKey = ref(0);
   /** 内置智能体：配置可改，但资产不可删除 */
   const isBuiltIn = ref(false);
   /** 打开/保存成功时的表单快照，用于关闭前判断是否有未保存修改 */
   const initialSnapshot = ref('');
+  /** 资产治理字段加载/保存基线：独立于草稿配置判断是否需要资产更新 */
+  const assetSnapshot = ref('');
   /** 校验失败摘要：字段分散在 5 个 Tab，只靠切页容易"看不见报错" */
   const validationError = ref('');
   /** 表单容器：校验失败后滚动并聚焦到首个错误字段 */
@@ -64,8 +66,22 @@ export function useAgentDraft(
 
   const rules = useAgentDraftRules(form, options, t, isUpdate, currentAgentId);
 
-  function markPristine() {
-    initialSnapshot.value = JSON.stringify(form);
+  function markPristine(snapshot?: string) {
+    initialSnapshot.value = snapshot ?? JSON.stringify(form);
+  }
+
+  function serializeAssetFields() {
+    return JSON.stringify({
+      description: form.description,
+      icon: form.icon,
+      name: form.name,
+      status: form.status,
+      visibleDomains: form.visibleDomains,
+    });
+  }
+
+  function markAssetPristine() {
+    assetSnapshot.value = serializeAssetFields();
   }
 
   /** 复位打开路径的交互态（Tab、关键词、校验摘要） */
@@ -93,6 +109,9 @@ export function useAgentDraft(
 
   /** 是否有未保存的修改（关闭弹窗前提示，避免误丢 20+ 个字段的编辑） */
   const dirty = computed(() => JSON.stringify(form) !== initialSnapshot.value);
+  const assetDirty = computed(
+    () => isUpdate.value && serializeAssetFields() !== assetSnapshot.value,
+  );
 
   function focusFirstError(error: unknown) {
     focusFirstFormError(error, {
@@ -206,17 +225,20 @@ export function useAgentDraft(
     isBuiltIn,
     isUpdate,
     loading,
+    markAssetPristine,
     options,
     resetWorkspace,
+    sessionKey,
     t,
     markPristine,
   });
 
-  const { confirm, save } = useAgentDraftSave({
+  const { save } = useAgentDraftSave({
     agentVersionId,
+    assetDirty,
+    assetSnapshot,
     assetVersion,
     buildConfig,
-    callbacks,
     currentAgentId,
     draftVersion,
     focusFirstError,
@@ -225,6 +247,7 @@ export function useAgentDraft(
     formInstance,
     isUpdate,
     saving,
+    serializeAssetFields,
     t,
     markPristine,
     validationError,
@@ -234,11 +257,11 @@ export function useAgentDraft(
     activeTab,
     agentVersionId,
     applyConfig,
+    assetDirty,
     assetVersion,
     bindForm,
     bindFormBody,
     buildConfig,
-    confirm,
     contextRules: rules.contextRules,
     currentAgentId,
     dirty,
@@ -260,6 +283,7 @@ export function useAgentDraft(
     runtimeAdvancedOpen,
     saveDraft: save,
     saving,
+    sessionKey,
     setKnowledgeIds,
     skillSubTab,
     title,

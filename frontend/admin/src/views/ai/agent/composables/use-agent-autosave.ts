@@ -7,7 +7,15 @@ import type {
   AgentDraftTranslate,
 } from './agent-draft-context';
 
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 
 import {
@@ -37,6 +45,8 @@ export function useAgentAutosave(
   const { canAutosave, onCreated, t } = options;
   const saveState = ref<AgentSaveState>('saved');
   let autosaveTimer: number | undefined;
+  /** KeepAlive 激活态：停用页不调度/不触发自动保存 */
+  const active = ref(true);
 
   const saveStateText = computed(() => {
     const map: Record<AgentSaveState, string> = {
@@ -76,16 +86,10 @@ export function useAgentAutosave(
 
   async function performSave(
     validate: boolean,
-  ): Promise<AgentDraftSaveOutcome | undefined> {
-    if (draft.saving.value) {
-      return undefined;
-    }
+  ): Promise<AgentDraftSaveOutcome> {
+    clearTimer();
     saveState.value = 'saving';
-    const outcome = await draft.saveDraft({
-      close: false,
-      publishGuide: false,
-      validate,
-    });
+    const outcome = await draft.saveDraft({ validate });
     if (!outcome.ok) {
       saveState.value = outcome.conflict ? 'conflict' : 'failed';
       if (outcome.conflict) {
@@ -93,9 +97,17 @@ export function useAgentAutosave(
       }
       return outcome;
     }
-    saveState.value = 'saved';
     if (outcome.created && outcome.agentId) {
       await onCreated?.(outcome);
+    }
+    // 请求在途期间的表单改动不随本次保存并入基线，仍为脏态并继续自动保存
+    if (draft.dirty.value) {
+      saveState.value = 'unsaved';
+      if (active.value) {
+        scheduleAutosave();
+      }
+    } else {
+      saveState.value = 'saved';
     }
     return outcome;
   }
@@ -115,6 +127,9 @@ export function useAgentAutosave(
 
   function scheduleAutosave() {
     clearTimer();
+    if (!active.value) {
+      return;
+    }
     autosaveTimer = window.setTimeout(() => {
       autosaveTimer = undefined;
       void flushAutosave();
@@ -155,6 +170,18 @@ export function useAgentAutosave(
 
   onMounted(() => {
     window.addEventListener('beforeunload', handleBeforeUnload);
+  });
+
+  onActivated(() => {
+    active.value = true;
+    if (draft.dirty.value && saveState.value !== 'conflict') {
+      scheduleAutosave();
+    }
+  });
+
+  onDeactivated(() => {
+    active.value = false;
+    clearTimer();
   });
 
   onBeforeUnmount(() => {

@@ -28,19 +28,18 @@ export interface AgentDraftOpenDeps {
   isBuiltIn: Ref<boolean>;
   isUpdate: Ref<boolean>;
   loading: Ref<boolean>;
+  markAssetPristine: () => void;
   options: AgentOptionsApi;
   /** 复位 Tab / 校验摘要等交互态，保持打开路径唯一入口 */
   resetWorkspace: () => void;
+  sessionKey: Ref<number>;
   t: AgentDraftTranslate;
   markPristine: () => void;
 }
 
-/** 打开弹窗：复位 → 加载选项 → 有 agentId 时按草稿/已发布快照回填 */
+/** 打开编辑会话：复位 → 加载选项 → 有 agentId 时按草稿/已发布快照回填 */
 export function useAgentDraftOpen(deps: AgentDraftOpenDeps): {
-  open: (
-    agentId: ID | undefined,
-    close: () => Promise<unknown>,
-  ) => Promise<void>;
+  open: (agentId: ID | undefined) => Promise<boolean>;
 } {
   const {
     agentVersionId,
@@ -52,18 +51,17 @@ export function useAgentDraftOpen(deps: AgentDraftOpenDeps): {
     isBuiltIn,
     isUpdate,
     loading,
+    markAssetPristine,
     options,
     resetWorkspace,
+    sessionKey,
     markPristine,
   } = deps;
 
-  async function open(
-    agentId: ID | undefined,
-    close: () => Promise<unknown>,
-  ): Promise<void> {
+  async function open(agentId: ID | undefined): Promise<boolean> {
     loading.value = true;
     resetWorkspace();
-    currentAgentId.value = agentId;
+    currentAgentId.value = undefined;
     isBuiltIn.value = false;
     isUpdate.value = false;
     agentVersionId.value = undefined;
@@ -76,6 +74,7 @@ export function useAgentDraftOpen(deps: AgentDraftOpenDeps): {
       if (agentId) {
         isUpdate.value = true;
         const agent = await aiAgentInfo(agentId);
+        currentAgentId.value = agentId;
         isBuiltIn.value = agent?.isBuiltIn ?? false;
         assetVersion.value = agent?.version ?? undefined;
         Object.assign(form, {
@@ -115,13 +114,22 @@ export function useAgentDraftOpen(deps: AgentDraftOpenDeps): {
         }
       }
       markPristine();
+      markAssetPristine();
+      sessionKey.value += 1;
+      return true;
     } catch (error) {
-      // 详情加载失败：复位并关窗，避免停留在一张空白/过期的表单上被误保存
+      // 详情加载失败：复位且不伪造已加载身份，由页面保留错误态并允许重试
       console.error(error);
-      Object.assign(form, getDefaultValues());
+      currentAgentId.value = undefined;
       isUpdate.value = false;
+      isBuiltIn.value = false;
+      agentVersionId.value = undefined;
+      draftVersion.value = undefined;
+      assetVersion.value = undefined;
+      Object.assign(form, getDefaultValues());
       markPristine();
-      await close();
+      markAssetPristine();
+      return false;
     } finally {
       loading.value = false;
     }

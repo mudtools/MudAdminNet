@@ -1,14 +1,9 @@
 <script lang="ts" setup>
-import type { AiAgent } from '@/api/ai/agent/model';
-
-import type {
-  AgentDraftCallbacks,
-  AgentPreviewPayload,
-} from '../composables/agent-draft-context';
+import type { AgentPreviewPayload } from '../composables/agent-draft-context';
+import type { AgentEditOrchestrationHandle } from '../composables/use-agent-edit-actions';
 
 import { computed, h, onMounted, provide, reactive, ref } from 'vue';
 
-import { aiAgentInfo } from '@/api/ai/agent';
 import { Page, useVbenModal } from '@/components';
 import { useTabs } from '@/hooks';
 import {
@@ -40,14 +35,13 @@ import {
   AGENT_DRAFT_LABEL_COL,
   useAgentDraft,
 } from '../composables/use-agent-draft';
+import { useAgentEditActions } from '../composables/use-agent-edit-actions';
 import {
   AGENT_EDIT_SECTION_ICONS,
   AGENT_EDIT_SECTIONS,
-  AGENT_EDIT_TAKEN_OVER_KEYS,
   useAgentEditPage,
 } from '../composables/use-agent-edit-page';
 import { useAgentOptions } from '../composables/use-agent-options';
-import { publishAgent } from '../publish-action';
 import OrchestrationWorkspace from './orchestration/orchestration-workspace.vue';
 
 import '../components/agent-draft/agent-draft.css';
@@ -60,15 +54,6 @@ const { t } = useI18n() as unknown as {
 
 const form = reactive(getDefaultValues());
 
-const callbacks: AgentDraftCallbacks = {
-  close: async () => {
-    await page.router.push('/ai/agent');
-  },
-  lock: () => {},
-  onPublish: () => {},
-  onReload: () => {},
-};
-
 const options = useAgentOptions(
   form,
   () => ({
@@ -77,8 +62,8 @@ const options = useAgentOptions(
   }),
   t,
 );
-const draft = useAgentDraft(form, options, t, callbacks);
-const page = useAgentEditPage(form, draft, t, callbacks);
+const draft = useAgentDraft(form, options, t);
+const page = useAgentEditPage(form, draft, t);
 const autosave = useAgentAutosave(form, draft, {
   canAutosave: () =>
     form.name.trim().length > 0 && form.agentKey.trim().length > 0,
@@ -94,7 +79,6 @@ const {
   agentVersionId,
   bindForm,
   bindFormBody,
-  dirty,
   isBuiltIn,
   loading,
   saving,
@@ -102,12 +86,16 @@ const {
 } = draft;
 const { saveState, saveStateIcon, saveStateText } = autosave;
 
+/** 保存统一入口：供编排工作区与发布/版本流程复用同一队列 */
+function saveNow(validate: boolean) {
+  return autosave.performSave(validate);
+}
+
 const {
   activeLabelKey,
   activeSection,
-  router,
+  loadFailed,
   setStep,
-  setView,
   stepIndex,
   view,
   wizardMode,
@@ -121,11 +109,6 @@ const SECTION_COMPONENTS: Record<string, unknown> = {
   skills: AgentSkillsTab,
 };
 const activeComponent = computed(() => SECTION_COMPONENTS[activeSection.value]);
-const takenOver = computed(
-  () =>
-    form.orchestrationMode === 'graph' &&
-    AGENT_EDIT_TAKEN_OVER_KEYS.has(activeSection.value),
-);
 
 const [PromptModalComponent, promptModalApi] = useVbenModal({
   connectedComponent: PromptModal,
@@ -143,101 +126,47 @@ function createPrompt() {
   promptModalApi.open();
 }
 
-/** 切视图前先冲刷自动保存，避免未落盘修改在视图切换时被覆盖 */
-async function changeView(next: 'config' | 'graph') {
-  await autosave.flushAutosave();
-  setView(next);
-}
+const orchestrationRef = ref<AgentEditOrchestrationHandle>();
 
-/** 未映射项定位：切回配置视图并跳到对应分节 */
-async function handleLocate(sectionKey: string) {
-  const index = AGENT_EDIT_SECTIONS.findIndex(
-    (section) => section.key === sectionKey,
-  );
-  await changeView('config');
-  if (index >= 0) {
-    setStep(index);
-  }
-}
+const {
+  changeView,
+  handleLocate,
+  handlePreview,
+  handlePreviewEntry,
+  handlePublish,
+  handleRemoveOrchestration,
+  handleRetryLoad,
+  handleSave,
+  handleVersionReload,
+  handleVersions,
+  handleWizardFinish,
+  publishing,
+} = useAgentEditActions({
+  autosave,
+  draft,
+  form,
+  orchestrationRef,
+  page,
+  previewOpen: (payload: AgentPreviewPayload) => {
+    previewApi.setData(payload);
+    previewApi.open();
+  },
+  t,
+  versionModalApi,
+});
 
 async function handleCloseTab() {
   await closeCurrentTab();
 }
 
-async function handleSave() {
-  const outcome = await autosave.performSave(true);
-  if (outcome?.ok) {
-    window.message.success(t('pages.ai.agent.publishAfterSaveTitle'));
-  }
-}
-
-async function handlePreview(options?: {
-  onTrialStream?: AgentPreviewPayload['onTrialStream'];
-}) {
-  if (dirty.value && form.name.trim() && form.agentKey.trim()) {
-    const outcome = await autosave.performSave(false);
-    if (!outcome?.ok) {
-      return;
-    }
-  }
-  draft.openPreview((payload) => {
-    previewApi.setData({
-      ...payload,
-      onTrialStream: options?.onTrialStream,
-    });
-    previewApi.open();
-  });
-}
-
-const orchestrationRef = ref<{
-  openTrial: () => Promise<void>;
-  removeOrchestration: () => void;
-}>();
-
-function handleRemoveOrchestration() {
-  orchestrationRef.value?.removeOrchestration();
-}
-
-async function handlePreviewEntry() {
-  if (view.value === 'graph') {
-    await orchestrationRef.value?.openTrial();
-    return;
-  }
-  await handlePreview();
-}
-
-async function handlePublish() {
-  const outcome = await autosave.performSave(true);
-  const agentId = outcome?.ok
-    ? (outcome.agentId ?? draft.currentAgentId.value)
-    : undefined;
-  if (!agentId) {
-    return;
-  }
-  const row: AiAgent | null = await aiAgentInfo(agentId);
-  if (row) {
-    await publishAgent(row, { refresh: async () => {}, router, t });
-  }
-}
-
-function handleVersions() {
-  const agentId = draft.currentAgentId.value;
-  if (!agentId) {
-    return;
-  }
-  versionModalApi.setData({ agentId, name: form.name });
-  versionModalApi.open();
-}
-
-async function handleWizardFinish() {
-  const outcome = await autosave.performSave(true);
-  if (!outcome?.ok) {
-    return;
-  }
-  window.message.success(t('pages.ai.agent.editorFinishHint'));
-}
-
-provide(AGENT_DRAFT_CONTEXT_KEY, { createPrompt, draft, form, options, t });
+provide(AGENT_DRAFT_CONTEXT_KEY, {
+  createPrompt,
+  draft,
+  form,
+  options,
+  saveNow,
+  t,
+});
 
 onMounted(async () => {
   await page.openFromRoute();
@@ -335,8 +264,9 @@ onMounted(async () => {
           v-access:code="['ai:agent:publish']"
           size="small"
           type="primary"
-          :disabled="loading || !agentVersionId"
+          :disabled="loading || publishing || !agentVersionId"
           :icon="h(CloudUploadOutlined)"
+          :loading="publishing"
           @click="handlePublish"
         >
           {{ t('pages.ai.agent.publish') }}
@@ -395,6 +325,19 @@ onMounted(async () => {
       class="text-muted-foreground flex flex-1 items-center justify-center text-sm"
     >
       {{ t('pages.ai.agent.loading') }}
+    </div>
+    <div
+      v-else-if="loadFailed"
+      class="flex flex-1 flex-col items-center justify-center gap-3"
+    >
+      <Alert
+        :message="t('pages.ai.agent.editorLoadFailed')"
+        show-icon
+        type="error"
+      />
+      <a-button type="primary" @click="handleRetryLoad">
+        {{ t('pages.ai.agent.editorRetryLoad') }}
+      </a-button>
     </div>
     <Form
       v-else
@@ -483,23 +426,9 @@ onMounted(async () => {
                       />
                       {{ t(`pages.ai.agent.${activeLabelKey}`) }}
                     </div>
-                    <a-button
-                      v-if="takenOver"
-                      size="small"
-                      type="link"
-                      @click="changeView('graph')"
-                    >
-                      {{ t('pages.ai.agent.editorViewGraph') }}
-                    </a-button>
                   </div>
                   <div
-                    v-if="takenOver"
-                    class="border-primary/30 bg-primary/5 text-primary rounded-md border border-dashed px-3 py-2 text-xs"
-                  >
-                    {{ t('pages.ai.agent.orchestrationTakenOver') }}
-                  </div>
-                  <div
-                    v-else-if="
+                    v-if="
                       form.orchestrationMode === 'graph' &&
                       activeSection === 'interaction'
                     "
@@ -509,9 +438,7 @@ onMounted(async () => {
                   </div>
                 </div>
                 <div class="min-h-0 flex-1 overflow-y-auto p-4">
-                  <div :class="{ 'pointer-events-none opacity-60': takenOver }">
-                    <component :is="activeComponent" />
-                  </div>
+                  <component :is="activeComponent" />
                 </div>
               </div>
             </div>
@@ -553,6 +480,6 @@ onMounted(async () => {
     </Form>
     <PromptModalComponent @reload="draft.promptCreated" />
     <PreviewDialog />
-    <AgentVersionModalComponent @reload="() => {}" />
+    <AgentVersionModalComponent @reload="handleVersionReload" />
   </Page>
 </template>
