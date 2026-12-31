@@ -1,4 +1,4 @@
-export interface HttpResponse<T = any> {
+export interface HttpResponse<T = unknown> {
   code: number;
   data: T;
   errorCode?: string;

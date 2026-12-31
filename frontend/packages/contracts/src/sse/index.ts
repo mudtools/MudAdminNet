@@ -7,7 +7,7 @@ export interface DictChangedMessage {
   version: string;
 }
 
-export interface SSEMessage<T = any> {
+export interface SSEMessage<T = unknown> {
   data?: T;
   message: string;
   messageId: string;

@@ -1,5 +1,7 @@
 /** 文档中心契约：状态、动作、查询、DTO 与分享/回收站/报表模型。 */
 
+import type { PageQuery, PageResult } from '../pagination.js';
+
 export type DocumentStatus = 'Archived' | 'Draft' | 'Published';
 
 export type DocumentSubjectType = 'Dept' | 'Role' | 'User';
@@ -17,20 +19,11 @@ export type AllowedDocumentAction =
 /** 文档列表范围：全部 / 我的 / 共享给我 / 最近访问 / 我的收藏。 */
 export type DocumentScope = 'all' | 'favorite' | 'mine' | 'recent' | 'shared';
 
-/** 分页查询基础参数，与后端 PageQuery 对齐。 */
-export interface DocumentPageQueryBase {
-  isAsc?: string;
-  orderByColumn?: string;
-  pageNum?: number;
-  pageSize?: number;
-  [key: string]: any;
-}
+/** 分页查询基础参数，与后端 PageQuery 对齐（复用通用 `PageQuery`） */
+export type DocumentPageQueryBase = PageQuery;
 
-/** 分页结果，与后端 PageResult 对齐。 */
-export interface DocumentPageResult<T> {
-  rows: T[];
-  total: number;
-}
+/** 分页结果，与后端 PageResult 对齐（复用通用 `PageResult`） */
+export type DocumentPageResult<T> = PageResult<T>;
 
 export interface DocumentTagSummary {
   color: string;

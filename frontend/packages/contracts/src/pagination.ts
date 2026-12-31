@@ -3,7 +3,7 @@
  * @param rows 结果集
  * @param total 总数
  */
-export interface PageResult<T = any> {
+export interface PageResult<T> {
   rows: T[];
   total: number;
 }
@@ -27,5 +27,5 @@ export interface PageQuery {
   orderByColumn?: string;
   pageNum?: number;
   pageSize?: number;
-  [key: string]: any;
+  [key: string]: unknown;
 }

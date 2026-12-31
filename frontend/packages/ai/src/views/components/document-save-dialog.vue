@@ -31,9 +31,16 @@ watch(
   () => props.markdown,
   async (markdown) => {
     const seq = ++tableSeq;
-    const { extractMarkdownTables } = await import('../markdown-tables');
-    if (seq === tableSeq) {
-      tables.value = extractMarkdownTables(markdown);
+    try {
+      const { extractMarkdownTables } = await import('../markdown-tables');
+      if (seq === tableSeq) {
+        tables.value = extractMarkdownTables(markdown);
+      }
+    } catch {
+      // 动态模块加载失败时降级为仅 Word 导出，不阻断保存弹窗
+      if (seq === tableSeq) {
+        tables.value = [];
+      }
     }
   },
   { immediate: true },

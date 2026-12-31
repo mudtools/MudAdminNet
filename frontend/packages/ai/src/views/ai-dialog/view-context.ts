@@ -14,9 +14,16 @@ export function createAiViewContext(
       Boolean(props.platform.downloadCitation) &&
       (props.platform.canDownloadCitation?.() ??
         props.platform.hasPermission('ai:knowledge:read')),
-    downloadCitation: props.platform.downloadCitation,
-    loadCitationBlob: props.platform.loadCitationBlob,
-    openCitationSource: props.platform.openCitationSource,
+    /** 用 getter 读取最新 platform 方法，避免 props.platform 替换后仍指向旧实现 */
+    get downloadCitation() {
+      return props.platform.downloadCitation;
+    },
+    get loadCitationBlob() {
+      return props.platform.loadCitationBlob;
+    },
+    get openCitationSource() {
+      return props.platform.openCitationSource;
+    },
     confirm,
   };
 }

@@ -17,11 +17,11 @@ export {
 export type { HttpResponse } from './type.js';
 
 export type RuntimeAlovaGenerics = AlovaGenerics<
-  any,
-  any,
+  unknown,
+  unknown,
   RequestConfig,
-  any,
-  any
+  unknown,
+  unknown
 >;
 
 export type RuntimeAlova = Alova<RuntimeAlovaGenerics>;

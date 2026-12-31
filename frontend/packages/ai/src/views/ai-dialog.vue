@@ -6,7 +6,7 @@ import type { AiViewContext } from './provider';
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 
 import { useAiAttachments, useAiChat, useAiSessions } from '@mud/core/ai';
-import { Alert, Button, Spin } from 'antdv-next';
+import { Alert, Button, Drawer, Spin } from 'antdv-next';
 
 import AgentPicker from './agent-picker.vue';
 import { useAiDialogActions } from './ai-dialog/composables/use-ai-dialog-actions';
@@ -15,17 +15,19 @@ import { useAiDialogRuntime } from './ai-dialog/composables/use-ai-dialog-runtim
 import { useAiDialogSave } from './ai-dialog/composables/use-ai-dialog-save';
 import { useAiDialogSessions } from './ai-dialog/composables/use-ai-dialog-sessions';
 import { useAiDialogFeedbackStatus } from './ai-dialog/composables/use-ai-dialog-status';
+import { createHeaderBindings } from './ai-dialog/header-bindings';
 import { createModelNameResolver } from './ai-dialog/model-name';
-import { createAiDialogSessionControls } from './ai-dialog/session-controls';
 import { createSessionSidebarBindings } from './ai-dialog/sidebar-bindings';
 import { createAiViewContext } from './ai-dialog/view-context';
-import AiDialogOverlays from './components/ai-dialog-overlays.vue';
+import ChatCitationModal from './components/chat-citation-modal.vue';
 import ChatComposer from './components/chat-composer.vue';
 import ChatContextUsage from './components/chat-context-usage.vue';
 import ChatHeader from './components/chat-header.vue';
 import ChatMessageList from './components/chat-message-list.vue';
 import ChatReadiness from './components/chat-readiness.vue';
 import ChatStatusBar from './components/chat-status-bar.vue';
+import ConsentDialog from './components/consent-dialog.vue';
+import DocumentSaveDialog from './components/document-save-dialog.vue';
 import PendingActionCard from './components/pending-action-card.vue';
 import SessionSidebar from './components/session-sidebar.vue';
 import { AI_VIEW_CONTEXT } from './provider';
@@ -58,12 +60,21 @@ const chat = useAiChat({
 const sessionsState = useAiSessions(props.platform.api);
 const attachmentsState = useAiAttachments(props.platform.api.upload);
 const messageListRef = ref<AiDialogMessageList | undefined>(undefined);
+/** 首屏引导态：sessions 与 runtime 共享同一开关 */
+const picking = ref(false);
 
-const sessionControls = createAiDialogSessionControls();
-const actions = useAiDialogActions(chat, props, sessionControls);
+// 装配顺序：会话 → 动作 → 运行时 → 附件，直接传真实实现，不再先占位后回填
+const sessionsApi = useAiDialogSessions(chat, sessionsState, props, {
+  messageListRef,
+  picking,
+  // 延迟取用：回调只在用户选中卡片时触发，此时 attachments 已创建
+  quickSend: (text) => attachments.handleQuickSend(text),
+});
+const actions = useAiDialogActions(chat, props, sessionsApi);
 const runtime = useAiDialogRuntime(chat, props, props.platform, {
   confirmPlatform: actions.confirmPlatform,
-  sessionControls,
+  picking,
+  sessionControls: sessionsApi,
 });
 const attachments = useAiDialogAttachments(attachmentsState, chat, props, {
   attachmentEnabled: runtime.attachmentEnabled,
@@ -72,17 +83,8 @@ const attachments = useAiDialogAttachments(attachmentsState, chat, props, {
   draft: runtime.draft,
   messageListRef,
   refreshQuota: runtime.refreshQuota,
-  refreshSessionsIfVisible: sessionControls.refreshSessionsIfVisible,
+  refreshSessionsIfVisible: sessionsApi.refreshSessionsIfVisible,
 });
-const sessionsApi = useAiDialogSessions(chat, sessionsState, props, {
-  messageListRef,
-  picking: runtime.picking,
-  quickSend: attachments.handleQuickSend,
-});
-// sessions 就绪后回填会话侧回调（事件与 onMounted 均晚于这一步）
-sessionControls.invalidateSessionLoad = sessionsApi.invalidateSessionLoad;
-sessionControls.refreshSessions = sessionsApi.refreshSessions;
-sessionControls.refreshSessionsIfVisible = sessionsApi.refreshSessionsIfVisible;
 const save = useAiDialogSave(props.platform, chat.messages);
 
 provide<AiViewContext>(
@@ -91,7 +93,6 @@ provide<AiViewContext>(
 );
 
 const {
-  agentBoundModelKey,
   agentOptions,
   attachmentEnabled,
   basicChatFallback,
@@ -109,13 +110,8 @@ const {
   handleModelChange,
   handleRestoreModel,
   loadConfig,
-  modelLocked,
-  modelOptions,
-  picking,
   quota,
-  quotaHint,
   selectedAgentBasic,
-  selectedModelKey,
 } = runtime;
 
 /** 今日额度告警：有限维度剩余不足 10% 才橙色；否则（含双不限）中性常驻 */
@@ -167,12 +163,10 @@ const {
 } = save;
 
 const {
-  activeModelKey,
   agentId,
   clearError,
   clearNotice,
   contextUsage,
-  degradedFrom,
   effectiveParameters,
   error,
   messages,
@@ -190,6 +184,12 @@ const {
 } = chat;
 
 const sessionSidebarBindings = createSessionSidebarBindings(chat, sessionsApi);
+const headerBindings = createHeaderBindings({
+  chat,
+  props,
+  quotaLimited,
+  runtime,
+});
 
 /** 回答反馈与状态条装配：乐观更新 + 失败回滚，提示并入顶部状态条。 */
 const {
@@ -225,26 +225,7 @@ onBeforeUnmount(chat.abort);
   >
     <ChatHeader
       v-if="enabled"
-      :active-model-key="activeModelKey"
-      :compact="previewCompact"
-      :agent-model-key="agentBoundModelKey"
-      :agent-options="agentOptions"
-      :can-manage-models="canManageModels"
-      :config="config"
-      :debug-sampling="platform.debugSampling === true"
-      :degraded-from="degradedFrom"
-      :effective-parameters="effectiveParameters"
-      :history-enabled="showSessionSidebar"
-      :message-count="messages.length"
-      :model-locked="modelLocked"
-      :model-options="modelOptions"
-      :quota-hint="quotaHint"
-      :quota-limited="quotaLimited"
-      :scope-name="isScoped ? scopeName : ''"
-      :selected-agent-id="agentId"
-      :selected-model-key="selectedModelKey"
-      :show-agent-select="!isScoped && !lockAgent"
-      :streaming="streaming"
+      v-bind="headerBindings"
       @clear="handleClear"
       @open-history="openHistoryDrawer"
       @restore-model="handleRestoreModel"
@@ -380,23 +361,33 @@ onBeforeUnmount(chat.abort);
       </div>
     </Spin>
 
-    <AiDialogOverlays
-      :active-citation="activeCitation"
-      :citation-open="citationOpen"
-      :consent-open="consentOpen"
-      :consent-saving="consentSaving"
-      :history-open="historyOpen"
-      :save-dialog-busy="saveDialogBusy"
-      :save-dialog-markdown="saveDialogMarkdown"
-      :save-dialog-open="saveDialogOpen"
-      :save-dialog-title="saveDialogTitle"
-      :session-sidebar-bindings="sessionSidebarBindings"
-      @cancel-consent="handleConsentCancel"
-      @cancel-save="saveDialogOpen = false"
-      @close-history="historyOpen = false"
-      @confirm-consent="handleConsentConfirm"
-      @confirm-save="handleConfirmSaveDocument"
-      @update:citation-open="citationOpen = $event"
+    <Drawer
+      :open="historyOpen"
+      placement="left"
+      size="min(280px, 80vw)"
+      title="历史会话"
+      @close="historyOpen = false"
+    >
+      <SessionSidebar v-bind="sessionSidebarBindings" />
+    </Drawer>
+    <ConsentDialog
+      :loading="consentSaving"
+      :open="consentOpen"
+      @cancel="handleConsentCancel"
+      @confirm="handleConsentConfirm"
+    />
+    <DocumentSaveDialog
+      :default-title="saveDialogTitle"
+      :loading="saveDialogBusy"
+      :markdown="saveDialogMarkdown"
+      :open="saveDialogOpen"
+      @cancel="saveDialogOpen = false"
+      @confirm="handleConfirmSaveDocument"
+    />
+    <ChatCitationModal
+      :open="citationOpen"
+      :citation="activeCitation"
+      @update:open="citationOpen = $event"
     />
   </div>
 </template>

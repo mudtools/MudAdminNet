@@ -1,3 +1,4 @@
+import type { Notice } from '@/api/system/notice/model';
 import type { NotificationItem } from '@mud/contracts';
 
 import { computed, onMounted, ref } from 'vue';
@@ -59,7 +60,7 @@ export function useNotification() {
     // 预览通知公告
     if (item.type === 'notice' && item.extra) {
       // 改为发送消息
-      notificationMitt.emit('openModal', item.extra);
+      notificationMitt.emit('openModal', item.extra as Notice);
       return;
     }
     // 如果通知项有链接，点击时跳转

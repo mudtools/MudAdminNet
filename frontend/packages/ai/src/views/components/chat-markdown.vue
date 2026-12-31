@@ -21,6 +21,7 @@ import Prism from 'prismjs';
 
 import { copyText } from '../clipboard';
 import CitationHoverCard from './citation-hover-card.vue';
+import { useCitationHover } from './use-citation-hover';
 
 import 'prismjs/components/prism-bash';
 import 'prismjs/components/prism-csharp';
@@ -58,45 +59,49 @@ const emit = defineEmits<{
   (event: 'citationDetail', index: number): void;
 }>();
 
-/** 角标选择器：与 @mud/markdown 装饰器输出的 class 保持一致 */
-const CITE_SELECTOR = '.mud-md-cite';
-/** 悬浮卡根节点选择器：焦点落入卡片内时不收起 */
-const HOVER_CARD_SELECTOR = '.citation-hover-card';
-/** 移出角标后的宽限期，覆盖移向卡片时的空隙与路径 */
-const HIDE_DELAY_MS = 180;
+/** 角标选择器与悬浮卡交互统一收口到组合式函数 */
 
-const renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
+let renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
 const container = ref<HTMLElement>();
 const html = ref('');
 
-interface HoverState {
-  citation: AiChatCitation;
-  /** 1 基引用编号，与正文 [k] 一致 */
-  index: number;
-  rect: { bottom: number; left: number; top: number };
+const {
+  cancelHide,
+  handleDetail,
+  handleFocusIn,
+  handleFocusOut,
+  handleMouseOver,
+  hover,
+  scheduleHide,
+} = useCitationHover({
+  citations: () => props.citations,
+  container,
+  onDetail: (index) => emit('citationDetail', index),
+});
+
+function buildDecorator() {
+  return createMarkdownDecorator({
+    copyText,
+    // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
+    citationCount: () => props.citations?.length ?? 0,
+    // aria-label 带出编号与文件名；文件名缺失时只保留编号。
+    citationLabel: (index) => {
+      const citation = resolveCitation(props.citations ?? [], index);
+      return citation?.fileName
+        ? `引用 ${index} · ${citation.fileName}`
+        : `引用 ${index}`;
+    },
+    mermaid: props.mermaid ?? true,
+    onCitationClick: (index) => emit('citationClick', index),
+    highlight: (code, language) => {
+      if (language && Prism.languages[language]) {
+        Prism.highlightElement(code);
+      }
+    },
+  });
 }
 
-const hover = ref<HoverState | null>(null);
-
-const decorator = createMarkdownDecorator({
-  copyText,
-  // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
-  citationCount: () => props.citations?.length ?? 0,
-  // aria-label 带出编号与文件名；文件名缺失时只保留编号。
-  citationLabel: (index) => {
-    const citation = resolveCitation(props.citations ?? [], index);
-    return citation?.fileName
-      ? `引用 ${index} · ${citation.fileName}`
-      : `引用 ${index}`;
-  },
-  mermaid: props.mermaid ?? true,
-  onCitationClick: (index) => emit('citationClick', index),
-  highlight: (code, language) => {
-    if (language && Prism.languages[language]) {
-      Prism.highlightElement(code);
-    }
-  },
-});
+let decorator = buildDecorator();
 
 let disposed = false;
 
@@ -128,100 +133,6 @@ function resolveTruncatedFenceLine(): number | undefined {
   return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
 }
 
-let hideTimer: number | undefined;
-
-function cancelHide() {
-  if (hideTimer !== undefined) {
-    window.clearTimeout(hideTimer);
-    hideTimer = undefined;
-  }
-}
-
-/** 延迟收起：给指针从角标移到悬浮卡预留宽限期 */
-function scheduleHide() {
-  cancelHide();
-  hideTimer = window.setTimeout(() => {
-    hideTimer = undefined;
-    hideHover();
-  }, HIDE_DELAY_MS);
-}
-
-function hideHover() {
-  cancelHide();
-  hover.value = null;
-}
-
-function resolveHoverTarget(event: Event): HTMLElement | null {
-  const target = event.target;
-  if (!(target instanceof Element)) {
-    return null;
-  }
-  const el = target.closest(CITE_SELECTOR);
-  if (!(el instanceof HTMLElement) || !container.value?.contains(el)) {
-    return null;
-  }
-  return el;
-}
-
-function showHover(el: HTMLElement) {
-  const raw = Number(el.dataset.citeIndex);
-  const citation = resolveCitation(props.citations ?? [], raw);
-  if (!citation) {
-    hideHover();
-    return;
-  }
-  const rect = el.getBoundingClientRect();
-  hover.value = {
-    citation,
-    index: raw,
-    rect: { bottom: rect.bottom, left: rect.left, top: rect.top },
-  };
-}
-
-function handleMouseOver(event: MouseEvent) {
-  const el = resolveHoverTarget(event);
-  if (!el) {
-    scheduleHide();
-    return;
-  }
-  cancelHide();
-  showHover(el);
-}
-
-function handleFocusIn(event: FocusEvent) {
-  const el = resolveHoverTarget(event);
-  if (el) {
-    cancelHide();
-    showHover(el);
-  }
-}
-
-/** 焦点仍在角标或悬浮卡内（连续 Tab / 点「查看详情」）时不收起 */
-function handleFocusOut(event: FocusEvent) {
-  const next =
-    event.relatedTarget instanceof Element
-      ? event.relatedTarget.closest(`${CITE_SELECTOR}, ${HOVER_CARD_SELECTOR}`)
-      : null;
-  if (!next) {
-    hideHover();
-  }
-}
-
-function handleKeyDown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
-    hideHover();
-  }
-}
-
-function handleDetail() {
-  const current = hover.value;
-  if (!current) {
-    return;
-  }
-  hideHover();
-  emit('citationDetail', current.index);
-}
-
 watch(
   () => [props.content, props.streaming, props.citations?.length] as const,
   ([, streaming]) => {
@@ -234,9 +145,22 @@ watch(
   },
 );
 
+/** mermaid 开关是构造期选项：变化时重建渲染器与装饰器并立即重绘 */
+watch(
+  () => props.mermaid,
+  () => {
+    if (disposed) {
+      return;
+    }
+    decorator.dispose();
+    renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
+    decorator = buildDecorator();
+    paint();
+  },
+);
+
 onMounted(() => {
   paint();
-  window.addEventListener('keydown', handleKeyDown);
 });
 
 onBeforeUnmount(() => {
@@ -244,7 +168,6 @@ onBeforeUnmount(() => {
   cancelHide();
   scheduler.cancel();
   decorator.dispose();
-  window.removeEventListener('keydown', handleKeyDown);
 });
 </script>
 
