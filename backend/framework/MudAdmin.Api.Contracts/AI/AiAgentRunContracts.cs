@@ -147,6 +147,18 @@ public sealed record AiAgentRunTaskOptions(
     [JsonIgnore]
     public bool HasWriteToolWhitelist
         => WriteToolWhitelist?.Any(static tool => !string.IsNullOrWhiteSpace(tool)) == true;
+
+    /// <summary>
+    /// job_params 落库口径：camelCase 且省略 null 字段（Schema 的 additionalProperties=false 与类型校验不接受 null 属性值）。
+    /// 解析统一走 <see cref="Parse"/>（Storage 口径读取，忽略未知/空值差异）。
+    /// </summary>
+    private static readonly System.Text.Json.JsonSerializerOptions JobParamsJsonOptions =
+        MudAdmin.SharedKernel.Serialization.JsonDefaults.CreateStorage(
+            static options => options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+
+    /// <summary>序列化为 sys_job.job_params（只由后端调用，前端不接触 jobParams 文本）</summary>
+    public string ToJobParamsJson()
+        => System.Text.Json.JsonSerializer.Serialize(this, JobParamsJsonOptions);
 }
 
 /// <summary>任务参数字段名（job_params JSON 键；camelCase 由 JsonDefaults.Storage 保证）。</summary>

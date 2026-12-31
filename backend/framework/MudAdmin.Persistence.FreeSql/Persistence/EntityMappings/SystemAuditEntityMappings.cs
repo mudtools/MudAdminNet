@@ -108,7 +108,7 @@ public sealed class SystemAuditEntityMappings : FreeSqlEntityMappingsContributor
             a.Property(p => p.TriggerType).Name("trigger_type").IsNullable(false).StringLength(16).Position(7);
             a.Property(p => p.CronExpression).Name("cron_expression").IsNullable(true).StringLength(100).Position(8);
             a.Property(p => p.IntervalSeconds).Name("interval_seconds").IsNullable(true).Position(9);
-            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(2000).Position(10);
+            a.Property(p => p.JobParams).Name("job_params").IsNullable(true).StringLength(-1).Position(10);
             a.Property(p => p.MaxRetryTimes).Name("max_retry_times").IsNullable(true).Position(11);
             a.Property(p => p.RetryInterval).Name("retry_interval").IsNullable(true).Position(12);
             a.Property(p => p.Paused).Name("paused").IsNullable(false).Position(13);

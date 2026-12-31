@@ -298,12 +298,7 @@ internal static class SysJobCommandRules
             .ToArray();
         if (whitelist.Length > 0 && toolCatalog is not null)
         {
-            var registered = await toolCatalog.ListAsync(ct);
-            var allowed = registered
-                .Where(static item => item.WritesData
-                                      && !AiAgentRunReservedTools.MemoryWriteToolNames.Contains(item.Name))
-                .Select(static item => item.ToolKey)
-                .ToHashSet(StringComparer.Ordinal);
+            var allowed = await AiAgentRunToolPolicy.AllowedWriteToolKeysAsync(toolCatalog, ct);
             var invalid = whitelist.Where(key => !allowed.Contains(key)).ToArray();
             if (invalid.Length > 0)
             {

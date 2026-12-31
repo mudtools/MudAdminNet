@@ -51,8 +51,8 @@ public static class CustomJobConstants
     /// <summary>描述长度上限</summary>
     public const int MaxDescriptionLength = 200;
 
-    /// <summary>执行参数长度上限</summary>
-    public const int MaxJobParamsLength = 2000;
+    /// <summary>执行参数长度上限（AI 自动任务中文提示词经 Storage JSON 转义后仍需容纳 2000 字）</summary>
+    public const int MaxJobParamsLength = 20000;
 
     /// <summary>Cron 表达式长度上限</summary>
     public const int MaxCronExpressionLength = 100;
