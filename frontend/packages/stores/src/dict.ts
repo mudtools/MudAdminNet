@@ -116,11 +116,15 @@ export function dictToOptions(
   data: DictData[],
   formatNumber = false,
 ): DictOption[] {
-  return data.map((item) => ({
-    ...item,
-    label: item.dictLabel,
-    value: formatNumber ? Number(item.dictValue) : item.dictValue,
-  }));
+  return data.map((item) => {
+    const numeric = formatNumber ? Number(item.dictValue) : Number.NaN;
+    return {
+      ...item,
+      label: item.dictLabel,
+      // 非数字字典值保留原字符串，避免 formatNumber 把脏数据渲染成 NaN
+      value: Number.isNaN(numeric) ? item.dictValue : numeric,
+    };
+  });
 }
 
 export const useDictStore = defineStore('app-dict', () => {
@@ -135,16 +139,15 @@ export const useDictStore = defineStore('app-dict', () => {
   /** 批量取数待处理队列：类型 -> formatNumber；同一事件循环内累积，一次请求带回 */
   const batchPendingTypes = new Map<string, boolean>();
   let batchFlushScheduled = false;
+  /** 按类型递增的请求代次号：invalidate / reset 后迟到的响应据此丢弃 */
+  let requestSeq = 0;
+  const requestTokens = new Map<string, number>();
   /** 已知的服务端字典版本（变更计数）；与本地不一致时清空缓存重新拉取 */
   const dictVersion = ref(0);
 
   function getDictOptions(dictName: string): DictOption[] {
     if (!dictName) return [];
-    // 没有key 添加一个空数组
-    if (!dictOptionsMap.has(dictName)) {
-      dictOptionsMap.set(dictName, []);
-    }
-    // 这里拿到的就不可能为空了
+    // 只读：未命中返回共享空数组，不在读取时写入响应式 Map，避免渲染副作用触发额外依赖收集
     return dictOptionsMap.get(dictName) ?? [];
   }
 
@@ -156,6 +159,8 @@ export const useDictStore = defineStore('app-dict', () => {
     dictOptionsMap.clear();
     dictStateMap.clear();
     dictRetryAtMap.clear();
+    batchPendingTypes.clear();
+    requestTokens.clear();
     dictVersion.value = 0;
   }
 
@@ -205,6 +210,9 @@ export const useDictStore = defineStore('app-dict', () => {
     dictOptionsMap.delete(dictName);
     dictStateMap.delete(dictName);
     dictRetryAtMap.delete(dictName);
+    batchPendingTypes.delete(dictName);
+    // 删掉代次后，进行中的旧响应到达时会因代次不匹配被丢弃
+    requestTokens.delete(dictName);
   }
 
   /**
@@ -269,25 +277,34 @@ export const useDictStore = defineStore('app-dict', () => {
     if (batchFetcher) {
       // 交给批量调度：同一事件循环内的多个类型合并为一次请求，减少页面并发次数
       batchPendingTypes.set(dictName, formatNumber);
+      requestTokens.set(dictName, ++requestSeq);
       dictStateMap.set(dictName, 'loading');
       scheduleBatchFlush(batchFetcher);
       return cached;
     }
 
     dictStateMap.set(dictName, 'loading');
-    // 单飞由 dictStateMap 的 loading 态保证；请求结果只写缓存，不再额外维护进行中的 Promise
+    const token = ++requestSeq;
+    requestTokens.set(dictName, token);
     void Promise.resolve()
       .then(() => fetcher(dictName))
       .then((rows) => {
+        // 期间被 invalidate / reset 的类型不再写回，避免陈旧数据覆盖新状态
+        if (requestTokens.get(dictName) !== token) {
+          return;
+        }
+        requestTokens.delete(dictName);
         setDictInfo(dictName, rows, formatNumber);
         dictStateMap.set(dictName, 'ready');
       })
       .catch((error: unknown) => {
+        if (requestTokens.get(dictName) !== token) {
+          return;
+        }
+        requestTokens.delete(dictName);
         if (error instanceof UnauthorizedException) {
           // 会话失效：清掉该类型，登录后允许重新拉取
-          dictOptionsMap.delete(dictName);
-          dictStateMap.delete(dictName);
-          dictRetryAtMap.delete(dictName);
+          invalidateDict(dictName);
           return;
         }
         dictStateMap.set(dictName, 'error');
@@ -317,14 +334,18 @@ export const useDictStore = defineStore('app-dict', () => {
     const entries = [...batchPendingTypes.entries()];
     batchPendingTypes.clear();
     const types = entries.map(([type]) => type);
+    const tokens = new Map(
+      entries.map(([type]) => [type, requestTokens.get(type)]),
+    );
 
     try {
       const result = await batchFetcher(types);
       for (const [type, formatNumber] of entries) {
-        // 期间被 invalidate/重置的类型不再写回，避免陈旧数据落回缓存
-        if (!dictStateMap.has(type)) {
+        // 期间被 invalidate / 重置或重新发起请求的类型不再写回，避免陈旧数据落回缓存
+        if (requestTokens.get(type) !== tokens.get(type)) {
           continue;
         }
+        requestTokens.delete(type);
         setDictInfo(type, result[type] ?? [], formatNumber);
         dictStateMap.set(type, 'ready');
       }
@@ -332,16 +353,18 @@ export const useDictStore = defineStore('app-dict', () => {
       if (error instanceof UnauthorizedException) {
         // 会话失效：清掉本批全部类型，登录后允许重新拉取
         for (const [type] of entries) {
-          dictOptionsMap.delete(type);
-          dictStateMap.delete(type);
-          dictRetryAtMap.delete(type);
+          if (requestTokens.get(type) !== tokens.get(type)) {
+            continue;
+          }
+          invalidateDict(type);
         }
         return;
       }
       for (const [type] of entries) {
-        if (!dictStateMap.has(type)) {
+        if (requestTokens.get(type) !== tokens.get(type)) {
           continue;
         }
+        requestTokens.delete(type);
         dictStateMap.set(type, 'error');
         dictRetryAtMap.set(type, Date.now() + RETRY_COOLDOWN_MS);
       }
@@ -349,9 +372,7 @@ export const useDictStore = defineStore('app-dict', () => {
   }
 
   function $reset() {
-    /**
-     * doNothing
-     */
+    resetCache();
   }
 
   return {
@@ -409,20 +430,30 @@ export function startDictVersionSync(
   }
 
   const { fetcher, intervalMs = 60_000, isEnabled } = options;
+  // 在启动时绑定当前 Pinia 实例对应的 store，避免异步 tick 时依赖 activePinia
+  const store = useDictStore();
+  let ticking = false;
 
   const tick = async () => {
     if (isEnabled && !isEnabled()) {
       return;
     }
+    // 上一拍尚未返回时不叠加请求，防止慢响应乱序覆盖已对齐的版本
+    if (ticking) {
+      return;
+    }
+    ticking = true;
     try {
       const raw = await fetcher();
       if (raw === null || raw === undefined) {
         return;
       }
 
-      await useDictStore().syncDictVersion(Number(raw));
+      await store.syncDictVersion(Number(raw));
     } catch {
       // 版本校验失败不影响主流程：网络抖动时下一拍重试
+    } finally {
+      ticking = false;
     }
   };
 

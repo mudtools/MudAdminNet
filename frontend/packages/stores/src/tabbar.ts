@@ -74,16 +74,36 @@ export interface TabbarStoreDependencies {
  */
 const MAX_VISIT_HISTORY = 50;
 
+/** 刷新标签页时让离屏路由完成重建的等待时长 */
+const REFRESH_DELAY_MS = 200;
+
 export function createTabbarStore(dependencies: TabbarStoreDependencies) {
   const { openWindow, preferences, startProgress, stopProgress, storage } =
     dependencies;
+  /** 按路由名称递增的刷新代次：新刷新覆盖旧刷新，迟到的旧回调不再清理排除集 */
+  let refreshSeq = 0;
+  const pendingRefreshTokens = new Map<string, number>();
+
+  function beginRefresh(name: string) {
+    const token = ++refreshSeq;
+    pendingRefreshTokens.set(name, token);
+    return token;
+  }
+
+  function isLatestRefresh(name: string, token: number) {
+    return pendingRefreshTokens.get(name) === token;
+  }
+
+  function delay(ms: number) {
+    return new Promise<void>((resolve) => setTimeout(resolve, ms));
+  }
+
   function isVisitHistory() {
     return preferences.tabbar.visitHistory;
   }
 
   return defineStore('core-tabbar', {
-    actions: {
-      /**
+    actions: {      /**
        * Close tabs in bulk
        */
       async _bulkCloseByKeys(keys: string[]) {
@@ -371,9 +391,8 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
        * 根据tab的key获取tab
        * @param key
        */
-      getTabByKey(key: string) {
-        return this.getTabs.find((item) => getTabKeyFromTab(item) === key) as
-          TabDefinition | undefined;
+      getTabByKey(key: string): TabDefinition | undefined {
+        return this.getTabs.find((item) => getTabKeyFromTab(item) === key);
       },
       /**
        * @zh_CN 新窗口打开标签页
@@ -416,27 +435,43 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
           return await this.refreshByName(router);
         }
 
-        const { currentRoute } = router;
-        const { name } = currentRoute.value;
+        const name = router.currentRoute.value.name;
+        if (typeof name !== 'string') {
+          return;
+        }
 
-        this.excludeCachedTabs.add(name as string);
+        const token = beginRefresh(name);
+        this.excludeCachedTabs.add(name);
         this.renderRouteView = false;
         startProgress();
 
-        await new Promise((resolve) => setTimeout(resolve, 200));
-
-        this.excludeCachedTabs.delete(name as string);
-        this.renderRouteView = true;
-        stopProgress();
+        try {
+          await delay(REFRESH_DELAY_MS);
+        } finally {
+          // 被更新一次刷新接管时，由最新一次调用负责恢复缓存与进度条
+          if (isLatestRefresh(name, token)) {
+            pendingRefreshTokens.delete(name);
+            this.excludeCachedTabs.delete(name);
+            this.renderRouteView = true;
+            stopProgress();
+          }
+        }
       },
 
       /**
        * 根据路由名称刷新指定标签页
        */
       async refreshByName(name: string) {
+        const token = beginRefresh(name);
         this.excludeCachedTabs.add(name);
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        this.excludeCachedTabs.delete(name);
+        try {
+          await delay(REFRESH_DELAY_MS);
+        } finally {
+          if (isLatestRefresh(name, token)) {
+            pendingRefreshTokens.delete(name);
+            this.excludeCachedTabs.delete(name);
+          }
+        }
       },
 
       /**
@@ -525,7 +560,7 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
        * @param tab
        */
       async toggleTabPin(tab: TabDefinition) {
-        const affixTab = tab?.meta?.affixTab ?? false;
+        const affixTab = isAffixTab(tab);
 
         await (affixTab ? this.unpinTab(tab) : this.pinTab(tab));
       },
@@ -629,21 +664,35 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
         serializer: {
           serialize: JSON.stringify,
           deserialize(value: string) {
-            const parsed = JSON.parse(value);
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(value);
+            } catch {
+              // 持久化内容损坏时回退为初始状态，不得让 store 初始化直接抛错
+              return {};
+            }
+            if (!parsed || typeof parsed !== 'object') {
+              return {};
+            }
+            const state = parsed as {
+              tabs?: unknown;
+              visitHistory?: unknown;
+            };
             // Stack 类实例经 JSON 序列化后会变成普通对象 {dedup, items, maxSize}，
             // 丢失所有方法和 getter，需要重新构建 Stack 实例
             if (
-              parsed.visitHistory &&
-              !(parsed.visitHistory instanceof Stack)
+              state.visitHistory &&
+              !(state.visitHistory instanceof Stack) &&
+              typeof state.visitHistory === 'object'
             ) {
-              const raw = parsed.visitHistory;
+              const raw = state.visitHistory as { items?: unknown };
               const stack = createStack<string>(true, MAX_VISIT_HISTORY);
               if (Array.isArray(raw.items)) {
-                stack.push(...raw.items);
+                stack.push(...raw.items.filter((item): item is string => typeof item === 'string'));
               }
-              parsed.visitHistory = stack;
+              state.visitHistory = stack;
             }
-            return parsed;
+            return state;
           },
         },
       },
@@ -702,7 +751,7 @@ function cloneTab(route: TabDefinition): TabDefinition {
  * @param tab
  */
 function isAffixTab(tab: TabDefinition) {
-  return tab?.meta?.affixTab ?? false;
+  return tab?.meta?.affixTab === true;
 }
 
 /**
@@ -730,7 +779,7 @@ function getTabKey(tab: RouteLocationNormalized | RouteRecordNormalized) {
     ? query.pageKey[0]
     : query.pageKey;
   let rawKey;
-  if (pageKey) {
+  if (typeof pageKey === 'string' && pageKey) {
     rawKey = pageKey;
   } else {
     rawKey = fullPathKey === false ? path : (fullPath ?? path);

@@ -17,8 +17,6 @@
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
-    "dayjs": "catalog:",
-    "lodash-es": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"

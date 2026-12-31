@@ -55,6 +55,7 @@ export function createAccessStore(session: RuntimeSession) {
         this.isLockScreen = true;
         this.lockScreenPassword = password;
       },
+
       setAccessCodes(codes: string[]) {
         this.accessCodes = codes;
       },

@@ -141,6 +141,81 @@ describe('dict store 取数状态机', () => {
     await flush();
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+
+  it('invalidate 后重新拉取时，迟到旧响应不得覆盖新结果', async () => {
+    const store = useDictStore();
+    let resolveOld!: (value: DictData[]) => void;
+    const oldFetcher = vi.fn(
+      () =>
+        new Promise<DictData[]>((innerResolve) => {
+          resolveOld = innerResolve;
+        }),
+    );
+    const newFetcher = vi.fn().mockResolvedValue(rows('new'));
+
+    store.fetchDictOptions('race', oldFetcher);
+    await flush();
+    expect(store.isDictLoading('race')).toBe(true);
+
+    // 管理端修改导致失效，随后重新拉取并先返回新数据
+    store.invalidateDict('race');
+    store.fetchDictOptions('race', newFetcher);
+    await flush();
+    expect(store.getDictOptions('race').map((item) => item.value)).toEqual([
+      'new',
+    ]);
+
+    // 旧请求迟到：不得写回缓存或改写状态
+    resolveOld(rows('old'));
+    await flush();
+    expect(store.getDictOptions('race').map((item) => item.value)).toEqual([
+      'new',
+    ]);
+    expect(store.isDictLoading('race')).toBe(false);
+  });
+
+  it('批量请求中类型失效并重新拉取后，旧批量结果不覆盖新结果', async () => {
+    const store = useDictStore();
+    let resolveOldBatch!: (value: Record<string, DictData[]>) => void;
+    const oldBatch = vi.fn(
+      () =>
+        new Promise<Record<string, DictData[]>>((innerResolve) => {
+          resolveOldBatch = innerResolve;
+        }),
+    );
+    const newFetcher = vi.fn().mockResolvedValue(rows('new'));
+
+    store.fetchDictOptions('batch-race', vi.fn(), false, oldBatch);
+    await flush();
+    // 失效后改走单类型请求并先返回
+    store.invalidateDict('batch-race');
+    store.fetchDictOptions('batch-race', newFetcher);
+    await flush();
+    expect(
+      store.getDictOptions('batch-race').map((item) => item.value),
+    ).toEqual(['new']);
+
+    resolveOldBatch({ 'batch-race': rows('old') });
+    await flush();
+    expect(
+      store.getDictOptions('batch-race').map((item) => item.value),
+    ).toEqual(['new']);
+  });
+
+  it('$reset 清空缓存与加载状态', async () => {
+    const store = useDictStore();
+    store.setDictInfo('reset', rows('a'));
+    store.dictVersion = 9;
+    store.$reset();
+    expect(store.getDictOptions('reset')).toEqual([]);
+    expect(store.dictVersion).toBe(0);
+    expect(store.isDictLoading('reset')).toBe(false);
+  });
+
+  it('formatNumber 遇到非数字字典值保留原字符串而不是 NaN', () => {
+    const options = dictToOptions(rows('1', 'abc'), true);
+    expect(options.map((item) => item.value)).toEqual([1, 'abc']);
+  });
 });
 
 describe('dict store 批量取数', () => {

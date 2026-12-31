@@ -28,6 +28,6 @@ export interface MenuRecordRaw extends MenuRecordBadgeRaw {
   parent?: string;
   parents?: string[];
   path: string;
-  query?: Record<string, any>;
+  query?: Record<string, string>;
   show?: boolean;
 }
