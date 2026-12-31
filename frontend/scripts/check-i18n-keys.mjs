@@ -169,6 +169,9 @@ function main() {
   const missing = [];
   for (const relative of files) {
     const absolute = resolve(repoRoot, relative);
+    if (!existsSync(absolute)) {
+      continue;
+    }
     const full = readFileSync(absolute, 'utf8');
     let added = null;
     try {
