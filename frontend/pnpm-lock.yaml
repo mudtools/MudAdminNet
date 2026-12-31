@@ -1381,12 +1381,6 @@ importers:
       '@mud/ui':
         specifier: workspace:*
         version: link:../ui
-      '@vue-office/docx':
-        specifier: 'catalog:'
-        version: 1.6.3(vue-demi@0.14.10(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
-      '@vue-office/excel':
-        specifier: 'catalog:'
-        version: 1.7.14(vue-demi@0.14.10(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
       antdv-next:
         specifier: 1.8.2
         version: 1.8.2(vue@3.5.46(typescript@6.0.3))
@@ -1430,15 +1424,6 @@ importers:
 
   packages/contracts:
     dependencies:
-      '@alova/adapter-axios':
-        specifier: 'catalog:'
-        version: 2.0.19(alova@3.5.3)(axios@1.19.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2))
-      alova:
-        specifier: 'catalog:'
-        version: 3.5.3
-      axios:
-        specifier: 'catalog:'
-        version: 1.19.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       qs:
         specifier: 'catalog:'
         version: 6.15.3
@@ -1449,6 +1434,12 @@ importers:
       '@vben/tsconfig':
         specifier: workspace:*
         version: link:../../internal/tsconfig
+      alova:
+        specifier: 'catalog:'
+        version: 3.5.3
+      axios:
+        specifier: 'catalog:'
+        version: 1.19.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -3640,6 +3631,7 @@ packages:
 
   '@stylistic/stylelint-plugin@5.2.1':
     resolution: {integrity: sha512-BMRWJVtO16uADJmKcGi6mreei/QYdOviABXuaCeHEc3T3pxo4wFYYSvnxIoyiPVfDJqX+DxQdnGkuc6KxsRaSw==}
+    deprecated: Please upgrade to v5.3.1 or later.
     peerDependencies:
       stylelint: ^17.6.0
 
