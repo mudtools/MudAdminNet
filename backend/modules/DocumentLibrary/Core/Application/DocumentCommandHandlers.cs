@@ -964,6 +964,11 @@ public sealed class ImportDocumentsToKnowledgeCommandHandler(
         {
             throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
         }
+        // 与知识库上传同口径：旧版二进制 Office 先拦截并给出转换指引。
+        if (LegacyOfficeFormats.RejectionMessage(extension) is { } legacyMessage)
+        {
+            throw new ServiceException(legacyMessage);
+        }
         if (string.IsNullOrEmpty(extension)
             || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {

@@ -43,4 +43,31 @@ public sealed class DocumentMediaFormatsTests
     {
         Assert.Equal(128 * 1024 * 1024, new AiRagOptions().MaxDocumentBytes);
     }
+
+    [Theory]
+    [InlineData(".doc", ".docx")]
+    [InlineData(".DOC", ".docx")]
+    [InlineData(".xls", ".xlsx")]
+    [InlineData(".ppt", ".pptx")]
+    public void 旧版Office格式应给出转换指引(string extension, string target)
+    {
+        Assert.True(LegacyOfficeFormats.IsLegacy(extension));
+        var message = LegacyOfficeFormats.RejectionMessage(extension);
+        Assert.NotNull(message);
+        Assert.Contains(extension, message, StringComparison.Ordinal);
+        Assert.Contains(target, message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".docx")]
+    [InlineData(".xlsx")]
+    [InlineData(".pptx")]
+    [InlineData(".pdf")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void 新格式与空扩展名不应判为旧版Office(string? extension)
+    {
+        Assert.False(LegacyOfficeFormats.IsLegacy(extension));
+        Assert.Null(LegacyOfficeFormats.RejectionMessage(extension));
+    }
 }

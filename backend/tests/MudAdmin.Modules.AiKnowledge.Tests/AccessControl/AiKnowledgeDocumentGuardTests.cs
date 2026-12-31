@@ -108,6 +108,30 @@ public sealed class AiKnowledgeDocumentGuardTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(".doc", ".docx")]
+    [InlineData(".xls", ".xlsx")]
+    [InlineData(".ppt", ".pptx")]
+    public async Task 上传旧版Office格式应前置拒绝且不落文件(string extension, string target)
+    {
+        var store = StoreReturning(Knowledge("启用的库", AiKnowledgeStatus.Enabled));
+        var documentStore = Substitute.For<IAiKnowledgeDocumentStore>();
+        var fileWriter = Substitute.For<IKnowledgeFileWriter>();
+        var handler = UploadHandler(store, documentStore, fileWriter);
+
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
+            handler.Handle(new UploadAiKnowledgeDocumentCommand(KnowledgeId, $"旧档{extension}",
+                "application/octet-stream", 10, new MemoryStream("内容"u8.ToArray())), CancellationToken.None)
+                .AsTask());
+
+        Assert.Contains(extension, error.Message, StringComparison.Ordinal);
+        Assert.Contains(target, error.Message, StringComparison.Ordinal);
+        await fileWriter.DidNotReceive().WriteAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<long>(),
+            Arg.Any<Stream>(), ct: Arg.Any<CancellationToken>());
+        await documentStore.DidNotReceive().AddDocumentAsync(Arg.Any<AiKnowledgeDocument>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static UploadAiKnowledgeDocumentCommandHandler UploadHandler(IAiKnowledgeStore store,
         IAiKnowledgeDocumentStore documentStore, IKnowledgeFileWriter fileWriter)
     {

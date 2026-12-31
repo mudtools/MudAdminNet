@@ -52,6 +52,11 @@ public sealed partial class UploadAiKnowledgeDocumentCommandHandler(
         {
             throw new ServiceException($"{DocumentMediaFormats.RejectedMessage}：{extension}，知识库仅支持文档类文件");
         }
+        // 旧版二进制 Office 在解析器白名单之前拦截，给出明确的转换指引。
+        if (LegacyOfficeFormats.RejectionMessage(extension) is { } legacyMessage)
+        {
+            throw new ServiceException(legacyMessage);
+        }
         if (string.IsNullOrEmpty(extension)
             || !textExtractor.SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {

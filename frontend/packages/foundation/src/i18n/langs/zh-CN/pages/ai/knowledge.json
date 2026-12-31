@@ -175,6 +175,7 @@
   "detailGrantsLoadFailed": "授权摘要加载失败",
   "fileTypeUnsupported": "仅支持 {types}",
   "fileTypeAudioVideo": "不支持音视频文件（{extension}）",
+  "fileTypeLegacyOffice": "不支持旧版 Office 格式 {extension}，请先转换为 {target} 后上传",
   "fileTooLarge": "文件不能超过 {size} MB",
   "uploadFailed": "文档上传失败",
   "uploadSuccess": "已上传 {count} 个文档，进入索引队列",

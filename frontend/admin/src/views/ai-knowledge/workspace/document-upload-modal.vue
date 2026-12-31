@@ -94,6 +94,19 @@ const acceptTypes = computed(
   () => limits.value?.allowedExtensions.join(',') ?? '',
 );
 
+function legacyOfficeTarget(extension: string): null | string {
+  switch (extension) {
+    case '.doc':
+      return '.docx';
+    case '.ppt':
+      return '.pptx';
+    case '.xls':
+      return '.xlsx';
+    default:
+      return null;
+  }
+}
+
 function validateFile(file: File): null | string {
   const current = limits.value;
   if (!current) {
@@ -103,6 +116,14 @@ function validateFile(file: File): null | string {
   // 音视频先给专用文案，避免落入笼统的「不支持的文档类型」。
   if ((current.rejectedExtensions ?? []).includes(extension)) {
     return t('pages.ai.knowledge.fileTypeAudioVideo', { extension });
+  }
+  // 旧版二进制 Office：提交前给出明确转换目标，而不是等后端解析报错。
+  const legacyTarget = legacyOfficeTarget(extension);
+  if (legacyTarget !== null) {
+    return t('pages.ai.knowledge.fileTypeLegacyOffice', {
+      extension,
+      target: legacyTarget,
+    });
   }
   if (!current.allowedExtensions.includes(extension)) {
     return t('pages.ai.knowledge.fileTypeUnsupported', {

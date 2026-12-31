@@ -216,6 +216,9 @@ describe('知识库文档上传弹窗', () => {
     expect(state.shellProps.validate(file('a.mp4'))).toContain(
       'pages.ai.knowledge.fileTypeAudioVideo',
     );
+    expect(state.shellProps.validate(file('a.doc'))).toContain(
+      'pages.ai.knowledge.fileTypeLegacyOffice',
+    );
     expect(state.shellProps.validate(file('a.txt'))).toContain(
       'pages.ai.knowledge.fileTypeUnsupported',
     );

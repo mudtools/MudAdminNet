@@ -175,6 +175,7 @@
   "detailGrantsLoadFailed": "Failed to load grants summary",
   "fileTypeUnsupported": "Only {types} are supported",
   "fileTypeAudioVideo": "Audio/video files are not supported ({extension})",
+  "fileTypeLegacyOffice": "Legacy Office format {extension} is not supported; convert it to {target} first",
   "fileTooLarge": "File cannot exceed {size} MB",
   "uploadFailed": "Failed to upload document",
   "uploadSuccess": "{count} documents uploaded and queued for indexing",
