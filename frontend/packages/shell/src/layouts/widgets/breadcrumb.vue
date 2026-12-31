@@ -4,8 +4,8 @@ import type { IBreadcrumb } from '@mud/ui/adapter';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { HomeOutlined } from '@antdv-next/icons';
 import { VbenBreadcrumbView, VbenIconButton } from '@mud/ui/adapter';
+import { Home } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 
 const props = withDefaults(defineProps<Props>(), {
@@ -13,13 +13,13 @@ const props = withDefaults(defineProps<Props>(), {
   showIcon: false,
 });
 
-const { t: $t } = useI18n();
-
 interface Props {
   hideWhenOnlyOne?: boolean;
   showHome?: boolean;
   showIcon?: boolean;
 }
+
+const { t: $t } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -37,10 +37,11 @@ const breadcrumbs = computed((): IBreadcrumb[] => {
       continue;
     }
 
+    const rawTitle = title ?? name;
     resultBreadcrumb.push({
       icon: icon as IBreadcrumb['icon'],
       path: path || route.path,
-      title: title ? $t((title || name) as string) : '',
+      title: rawTitle ? $t(String(rawTitle)) : '',
     });
   }
   if (props.hideWhenOnlyOne && resultBreadcrumb.length === 1) {
@@ -62,7 +63,7 @@ function handleSelect(path: string) {
       :tooltip="$t('common.backToHome')"
       @click="handleSelect('/')"
     >
-      <HomeOutlined class="size-4" />
+      <Home class="size-4" />
     </VbenIconButton>
     <VbenBreadcrumbView
       v-if="breadcrumbs.length > 0"

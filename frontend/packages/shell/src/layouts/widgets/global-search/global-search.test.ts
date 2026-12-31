@@ -121,7 +121,7 @@ describe('GlobalSearch 无障碍', () => {
     expect(modalState.openCalls).toBe(1);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const input = document.querySelector<HTMLInputElement>(
-      'input[aria-label="搜索页面与导航"]',
+      'input[aria-label="ui.widgets.search.titleAria"]',
     );
     expect(input).not.toBeNull();
     expect(document.activeElement).toBe(input);

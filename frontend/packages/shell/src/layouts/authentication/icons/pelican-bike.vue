@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from '@mud/ui/locales';
+
 interface Props {
   /**
    * @zh_CN 无障碍标签
@@ -7,12 +9,18 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  alt: '鹈鹕骑车动画',
+  alt: '',
 });
+
+const { t: $t } = useI18n();
 </script>
 
 <template>
-  <div class="pelican-bike" role="img" :aria-label="props.alt">
+  <div
+    class="pelican-bike"
+    role="img"
+    :aria-label="props.alt || $t('ui.widgets.illustration.pelican')"
+  >
     <svg
       aria-hidden="true"
       class="pelican-bike__svg"

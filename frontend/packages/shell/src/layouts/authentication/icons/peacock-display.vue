@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from '@mud/ui/locales';
+
 interface Props {
   /**
    * @zh_CN 无障碍标签
@@ -6,9 +8,11 @@ interface Props {
   alt?: string;
 }
 
-withDefaults(defineProps<Props>(), {
-  alt: '孔雀开屏动画',
+const props = withDefaults(defineProps<Props>(), {
+  alt: '',
 });
+
+const { t: $t } = useI18n();
 
 const FEATHER_COUNT = 19;
 const FEATHER_STEP = 8;
@@ -49,7 +53,11 @@ const sparkles = [
 </script>
 
 <template>
-  <div class="peacock-display" role="img" :aria-label="alt">
+  <div
+    class="peacock-display"
+    role="img"
+    :aria-label="props.alt || $t('ui.widgets.illustration.peacock')"
+  >
     <span class="peacock-display__halo" aria-hidden="true"></span>
     <svg
       aria-hidden="true"

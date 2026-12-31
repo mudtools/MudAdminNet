@@ -81,13 +81,15 @@ const toggleOpen = () => {
 
 watch(() => props.enableShortcutKey, toggleKeydownListener);
 
+function removeKeydownListener() {
+  window.removeEventListener('keydown', preventDefaultBrowserSearchHotKey);
+}
+
 onMounted(() => {
   toggleKeydownListener();
-
-  onUnmounted(() => {
-    window.removeEventListener('keydown', preventDefaultBrowserSearchHotKey);
-  });
 });
+
+onUnmounted(removeKeydownListener);
 </script>
 
 <template>
@@ -104,7 +106,7 @@ onMounted(() => {
             ref="searchInputRef"
             v-model="keyword"
             :placeholder="$t('ui.widgets.search.searchNavigate')"
-            aria-label="搜索页面与导航"
+            :aria-label="$t('ui.widgets.search.titleAria')"
             type="search"
             class="ring-none placeholder:text-muted-foreground focus-visible:ring-ring/50 w-[80%] rounded-md border border-none bg-transparent p-2 pl-0 text-sm font-normal ring-0 ring-offset-transparent focus-visible:ring-2 focus-visible:outline-none"
           />
@@ -134,7 +136,7 @@ onMounted(() => {
       type="button"
       aria-haspopup="dialog"
       :aria-expanded="open"
-      aria-label="打开全局搜索"
+      :aria-label="$t('ui.widgets.search.openAria')"
       class="group md:bg-accent focus-visible:ring-ring/50 flex h-8 min-w-8 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
       @click="toggleOpen()"
     >

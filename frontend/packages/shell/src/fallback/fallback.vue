@@ -139,11 +139,16 @@ function refresh() {
 
 <template>
   <div class="flex-col-center size-full duration-300">
-    <img v-if="image" :src="image" class="md:1/3 w-1/2 lg:w-1/4" />
+    <img
+      v-if="image"
+      :alt="titleText"
+      :src="image"
+      class="md:w-1/3 w-1/2 lg:w-1/4"
+    />
     <component
       :is="fallbackIcon"
       v-else-if="fallbackIcon"
-      class="md:1/3 h-1/3 w-1/2 lg:w-1/4"
+      class="md:w-1/3 h-1/3 w-1/2 lg:w-1/4"
     />
     <div class="flex-col-center">
       <slot v-if="$slots.title" name="title"></slot>

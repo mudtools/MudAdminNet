@@ -23,7 +23,11 @@ async function handleUpdate(value: string | undefined) {
       locale,
     },
   });
-  await loadLocaleMessages(locale);
+  try {
+    await loadLocaleMessages(locale);
+  } catch (error) {
+    console.error('Failed to load locale messages', error);
+  }
 }
 </script>
 

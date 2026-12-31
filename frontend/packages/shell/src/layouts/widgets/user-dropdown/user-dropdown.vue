@@ -18,7 +18,7 @@ import { useShell } from '../../../context';
 import { LockScreenModal } from '../lock-screen';
 import { Preferences } from '../preferences';
 
-type AnyFunction = (...args: any[]) => any;
+type MenuHandler = (event?: MouseEvent) => unknown;
 
 type WindowWithPopup = Window & {
   modal?: Omit<ModalStaticFunctions, 'warn'>;
@@ -33,7 +33,7 @@ interface Props {
   enableShortcutKey?: boolean;
   /** 菜单数组 */
   menus?: Array<{
-    handler: AnyFunction;
+    handler: MenuHandler;
     icon?: Component | Function | string;
     iconClass?: string;
     text: string;
@@ -106,8 +106,6 @@ const enableLockScreenShortcutKey = computed(() => {
   return props.enableShortcutKey && globalLockScreenShortcutKey.value;
 });
 
-const enableShortcutKey = computed(() => props.enableShortcutKey);
-
 function handleOpenLock() {
   lockModalApi.open();
 }
@@ -138,26 +136,25 @@ function handleOpenSettings() {
   refPreferences.value?.open();
 }
 
-if (enableShortcutKey.value) {
-  const keys = useMagicKeys();
-  const logoutKey = keys['Alt+KeyQ'];
-  const lockKey = keys['Alt+KeyL'];
+// 快捷键监听始终注册，是否响应由 enableShortcutKey 动态门控（运行期可切换）
+const keys = useMagicKeys();
+const logoutKey = keys['Alt+KeyQ'];
+const lockKey = keys['Alt+KeyL'];
 
-  if (logoutKey) {
-    whenever(logoutKey, () => {
-      if (enableLogoutShortcutKey.value) {
-        handleLogout();
-      }
-    });
-  }
+if (logoutKey) {
+  whenever(logoutKey, () => {
+    if (enableLogoutShortcutKey.value) {
+      handleLogout();
+    }
+  });
+}
 
-  if (lockKey) {
-    whenever(lockKey, () => {
-      if (enableLockScreenShortcutKey.value) {
-        handleOpenLock();
-      }
-    });
-  }
+if (lockKey) {
+  whenever(lockKey, () => {
+    if (enableLockScreenShortcutKey.value) {
+      handleOpenLock();
+    }
+  });
 }
 </script>
 

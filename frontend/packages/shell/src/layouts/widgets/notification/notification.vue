@@ -45,9 +45,18 @@ const handleMakeAll = () => {
 };
 
 const currentTab = defineModel<string>('currentTab', { default: '' });
+const resolvedTab = computed(() => {
+  const values = props.tabList.map((tab) => tab.value);
+  if (values.length === 0) {
+    return '';
+  }
+  return values.includes(currentTab.value)
+    ? currentTab.value
+    : (values[0] ?? '');
+});
 const computedNotificationList = computed(() => {
   if (props.tabList.length === 0) return props.notifications;
-  return props.notifications.filter((item) => item.type === currentTab.value);
+  return props.notifications.filter((item) => item.type === resolvedTab.value);
 });
 </script>
 
@@ -97,17 +106,18 @@ const computedNotificationList = computed(() => {
           </Button>
         </div>
 
-        <div v-if="tabList">
+        <div v-if="tabList.length > 0">
           <Segmented
             :block="true"
-            v-model:value="currentTab"
+            :value="resolvedTab"
             :options="tabList.map((t) => ({ value: t.value, label: t.label }))"
+            @update:value="currentTab = $event"
           />
         </div>
 
         <VbenScrollbar
           v-if="computedNotificationList.length > 0"
-          :key="currentTab"
+          :key="resolvedTab"
         >
           <ul class="!flex max-h-[360px] w-full flex-col">
             <template v-for="item in computedNotificationList" :key="item.id">
@@ -124,6 +134,7 @@ const computedNotificationList = computed(() => {
                     class="relative flex size-10 shrink-0 overflow-hidden rounded-full"
                   >
                     <img
+                      :alt="item.title"
                       :src="item.avatar"
                       class="aspect-square size-full object-cover"
                     />

@@ -39,12 +39,37 @@ const bindProps = computed(() => {
       };
 });
 
+interface ViewTransitionLike {
+  finished: Promise<void>;
+  ready: Promise<void>;
+  skipTransition: () => void;
+}
+
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (
+    callback: () => Promise<void> | void,
+  ) => ViewTransitionLike;
+};
+
+let transitionRunning = false;
+
+function supportsViewTransition(): boolean {
+  const doc = document as ViewTransitionDocument;
+  return (
+    typeof doc.startViewTransition === 'function' &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function toggleTheme(event: MouseEvent) {
-  const isAppearanceTransition =
-    // @ts-expect-error - startViewTransition is not available in the current DOM lib target
-    document.startViewTransition &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!isAppearanceTransition || !event) {
+  const doc = document as ViewTransitionDocument;
+  const startViewTransition = doc.startViewTransition;
+  if (
+    !event ||
+    transitionRunning ||
+    !startViewTransition ||
+    !supportsViewTransition()
+  ) {
     isDark.value = !isDark.value;
     return;
   }
@@ -54,31 +79,45 @@ function toggleTheme(event: MouseEvent) {
     Math.max(x, innerWidth - x),
     Math.max(y, innerHeight - y),
   );
-  const transition = document.startViewTransition(async () => {
+  let transition: ViewTransitionLike;
+  try {
+    transition = startViewTransition(async () => {
+      isDark.value = !isDark.value;
+      await nextTick();
+    });
+  } catch {
     isDark.value = !isDark.value;
-    await nextTick();
+    return;
+  }
+  transitionRunning = true;
+  void transition.finished.finally(() => {
+    transitionRunning = false;
   });
-  transition.ready.then(() => {
-    const clipPath = [
-      `circle(0px at ${x}px ${y}px)`,
-      `circle(${endRadius}px at ${x}px ${y}px)`,
-    ];
-    const animate = document.documentElement.animate(
-      {
-        clipPath: isDark.value ? [...clipPath].toReversed() : clipPath,
-      },
-      {
-        duration: 450,
-        easing: 'ease-in',
-        pseudoElement: isDark.value
-          ? '::view-transition-old(root)'
-          : '::view-transition-new(root)',
-      },
-    );
-    animate.onfinish = () => {
-      transition.skipTransition();
-    };
-  });
+  void transition.ready
+    .then(() => {
+      const clipPath = [
+        `circle(0px at ${x}px ${y}px)`,
+        `circle(${endRadius}px at ${x}px ${y}px)`,
+      ];
+      const animate = document.documentElement.animate(
+        {
+          clipPath: isDark.value ? [...clipPath].toReversed() : clipPath,
+        },
+        {
+          duration: 450,
+          easing: 'ease-in',
+          pseudoElement: isDark.value
+            ? '::view-transition-old(root)'
+            : '::view-transition-new(root)',
+        },
+      );
+      animate.onfinish = () => {
+        transition.skipTransition();
+      };
+    })
+    .catch(() => {
+      // 过渡被跳过或取消时 ready 会 reject，动画缺失不应影响主题切换结果
+    });
 }
 </script>
 

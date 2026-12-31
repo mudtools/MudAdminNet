@@ -220,6 +220,23 @@ describe('Notification', () => {
     expect(root.textContent).not.toContain(notice.title);
   });
 
+  it('有 tabList 但未指定 currentTab 时默认展示首个分类', async () => {
+    const { root } = mountNotification(
+      {
+        notifications: [notice, todo],
+        tabList: [
+          { label: '通知', value: 'notice' },
+          { label: '待办', value: 'todo' },
+        ],
+      },
+      '',
+    );
+    await openNotification(root);
+
+    expect(root.textContent).toContain(notice.title);
+    expect(root.textContent).not.toContain(todo.title);
+  });
+
   it('没有通知时渲染空态并禁用全部已读', async () => {
     const { makeAll, root } = mountNotification({ notifications: [] });
     await openNotification(root);

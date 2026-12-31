@@ -49,6 +49,7 @@ export const shellContextKey: InjectionKey<ShellOptions> = Symbol('mud-shell');
 export function useShell(): ShellOptions {
   const options = inject(shellContextKey, null);
   if (!options) {
+    // i18n-ignore 组合根装配期内部错误，仅供开发排查
     throw new Error('Shell 依赖未由应用组合根提供');
   }
   return options;

@@ -32,7 +32,7 @@ const formData = ref({
   lockScreenPassword: '',
 });
 const formInstance = ref<FormInstance>();
-const passwordInput = ref();
+const passwordInput = ref<{ focus?: () => void }>();
 
 const formRules = computed(() => ({
   lockScreenPassword: [

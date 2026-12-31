@@ -35,7 +35,15 @@ const now = useNow();
 const meridiem = useDateFormat(now, 'A');
 const hour = useDateFormat(now, 'HH');
 const minute = useDateFormat(now, 'mm');
-const date = useDateFormat(now, 'YYYY-MM-DD dddd', { locales: locale.value });
+// 语言切换后按当前 locale 重新格式化日期，避免 setup 期捕获的初始语言失效
+const date = computed(() =>
+  new Intl.DateTimeFormat(locale.value, {
+    day: '2-digit',
+    month: '2-digit',
+    weekday: 'long',
+    year: 'numeric',
+  }).format(now.value),
+);
 
 const showUnlockForm = ref(false);
 const { lockScreenPassword } = storeToRefs(accessStore);
@@ -44,7 +52,7 @@ const formData = ref({
   password: '',
 });
 const formInstance = ref<FormInstance>();
-const passwordInput = ref();
+const passwordInput = ref<{ focus?: () => void }>();
 
 const formRules = computed(() => ({
   password: [
