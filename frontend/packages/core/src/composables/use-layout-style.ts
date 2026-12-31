@@ -10,13 +10,14 @@ import {
   CSS_VARIABLE_LAYOUT_HEADER_HEIGHT,
   getElementVisibleRect,
 } from '@mud/foundation';
-import { useCssVar, useDebounceFn } from '@vueuse/core';
+import { useCssVar } from '@vueuse/core';
 
 /**
  * @zh_CN content style
  */
 export function useLayoutContentStyle() {
   let resizeObserver: null | ResizeObserver = null;
+  let calcTimer: null | ReturnType<typeof setTimeout> = null;
   const contentElement = ref<HTMLDivElement | null>(null);
   const visibleDomRect = ref<null | VisibleDomRect>(null);
   const contentHeight = useCssVar(CSS_VARIABLE_LAYOUT_CONTENT_HEIGHT);
@@ -42,23 +43,40 @@ export function useLayoutContentStyle() {
     };
   });
 
-  const debouncedCalcHeight = useDebounceFn(
-    (_entries: ResizeObserverEntry[]) => {
-      visibleDomRect.value = getElementVisibleRect(contentElement.value);
-      contentHeight.value = `${visibleDomRect.value.height}px`;
-      contentWidth.value = `${visibleDomRect.value.width}px`;
-    },
-    16,
-  );
+  const recalc = () => {
+    visibleDomRect.value = getElementVisibleRect(contentElement.value);
+    contentHeight.value = `${visibleDomRect.value.height}px`;
+    contentWidth.value = `${visibleDomRect.value.width}px`;
+  };
+
+  const scheduleCalc = () => {
+    if (calcTimer !== null) {
+      clearTimeout(calcTimer);
+    }
+    calcTimer = setTimeout(() => {
+      calcTimer = null;
+      recalc();
+    }, 16);
+  };
+
+  const handleWindowResize = () => {
+    scheduleCalc();
+  };
 
   onMounted(() => {
+    window.addEventListener('resize', handleWindowResize);
     if (contentElement.value && !resizeObserver) {
-      resizeObserver = new ResizeObserver(debouncedCalcHeight);
+      resizeObserver = new ResizeObserver(() => scheduleCalc());
       resizeObserver.observe(contentElement.value);
     }
   });
 
   onUnmounted(() => {
+    window.removeEventListener('resize', handleWindowResize);
+    if (calcTimer !== null) {
+      clearTimeout(calcTimer);
+      calcTimer = null;
+    }
     resizeObserver?.disconnect();
     resizeObserver = null;
   });

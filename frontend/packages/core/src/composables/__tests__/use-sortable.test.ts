@@ -1,5 +1,7 @@
 import type { SortableOptions } from 'sortablejs';
 
+import { effectScope } from 'vue';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import { useSortable } from '../use-sortable';
@@ -29,7 +31,7 @@ describe('useSortable', () => {
 
     // Import sortablejs to access the mocked create function
     const Sortable =
-      // @ts-expect-error - This is a dynamic import
+      // @ts-expect-error - 该子路径模块缺少类型声明
       await import('sortablejs/modular/sortable.complete.esm.js');
 
     // Verify that Sortable.create was called with the correct parameters
@@ -43,5 +45,38 @@ describe('useSortable', () => {
         ...customOptions,
       }),
     );
+  });
+
+  it('重复初始化会销毁旧实例，作用域销毁时自动释放', async () => {
+    const mockElement = document.createElement('div') as HTMLDivElement;
+    const Sortable =
+      // @ts-expect-error - 该子路径模块缺少类型声明
+      await import('sortablejs/modular/sortable.complete.esm.js');
+    const createMock = vi.mocked(Sortable.default.create);
+    const destroyFirst = vi.fn();
+    const destroySecond = vi.fn();
+    createMock
+      .mockReturnValueOnce({ destroy: destroyFirst } as never)
+      .mockReturnValueOnce({ destroy: destroySecond } as never);
+
+    const scope = effectScope();
+    const api = scope.run(() => useSortable(mockElement));
+    if (!api) {
+      throw new Error('scope 未执行');
+    }
+
+    await api.initializeSortable();
+    expect(destroyFirst).not.toHaveBeenCalled();
+
+    await api.initializeSortable();
+    expect(destroyFirst).toHaveBeenCalledTimes(1);
+    expect(destroySecond).not.toHaveBeenCalled();
+
+    scope.stop();
+    expect(destroySecond).toHaveBeenCalledTimes(1);
+
+    // 显式销毁幂等，不重复调用
+    api.destroySortable();
+    expect(destroySecond).toHaveBeenCalledTimes(1);
   });
 });
