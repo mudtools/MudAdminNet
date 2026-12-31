@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import type {
   FlowTaskInfo,
-  NextNodeInfo,
-  WorkflowDirectoryUser,
   WorkflowExecutionForm,
   WorkflowTaskAction,
 } from '../../core/index.js';
 import type { WorkflowTaskActionInput } from '../composables/use-workflow-task-actions.js';
-import type { WorkflowAttachmentFile } from './WorkflowAttachmentCopy.vue';
 
-import { computed, reactive, ref, useSlots, watch } from 'vue';
+import { computed, ref, useSlots } from 'vue';
 
 import { FormActionBar } from '@mud/ui/business';
 import {
@@ -25,7 +22,7 @@ import {
 } from 'antdv-next';
 
 import { hasNodeButton, normalizeFieldPermissions } from '../../core/index.js';
-import { useWorkflowContext } from '../context.js';
+import { useActionDialog } from '../composables/use-action-dialog.js';
 import FormRender from '../start/FormRender.vue';
 import WorkflowAttachmentCopy from './WorkflowAttachmentCopy.vue';
 import WorkflowUserPicker from './WorkflowUserPicker.vue';
@@ -45,30 +42,34 @@ const emit = defineEmits<{
   'update:open': [open: boolean];
 }>();
 
-const { api } = useWorkflowContext();
 const slots = useSlots();
-const draft = reactive<WorkflowTaskActionInput>({});
 const formRef = ref<InstanceType<typeof FormRender>>();
-const rejectNodes = ref<NextNodeInfo[]>([]);
-const nextNodes = ref<NextNodeInfo[]>([]);
-const transferUser = ref<WorkflowDirectoryUser>();
-const copyUsers = ref<WorkflowDirectoryUser[]>([]);
-const uploadedFiles = ref<WorkflowAttachmentFile[]>([]);
 const attachmentsRef = ref<InstanceType<typeof WorkflowAttachmentCopy>>();
-const assigneeUsers = ref<Record<string, WorkflowDirectoryUser[]>>({});
-const picker = ref<{
-  allowUserIds?: string[];
-  multiple: boolean;
-  nodeCode?: string;
-  open: boolean;
-  selected: WorkflowDirectoryUser[];
-}>();
-const nodeLoading = ref(false);
-const nodeError = ref('');
-const validationError = ref('');
 /** 上传等待与表单校验期间本地置忙，避免确认按钮被连点发出第二次办理 */
 const submitting = ref(false);
-let nodeToken = 0;
+
+const {
+  assigneeNodes,
+  assigneeUsers,
+  confirmPicker,
+  copyUsers,
+  draft,
+  nodeError,
+  nodeLoading,
+  openAssigneePicker,
+  openTransferPicker,
+  picker,
+  rejectNodes,
+  transferUser,
+  uploadedFiles,
+  validationError,
+} = useActionDialog({
+  formData: () => props.formData,
+  mode: () => props.mode,
+  open: () => props.open,
+  task: () => props.task,
+  variables: () => props.variables,
+});
 
 const title = computed(() => {
   const labels: Record<WorkflowTaskAction, string> = {
@@ -106,91 +107,9 @@ const showReadonlyHint = computed(
     !hasFormEditorSlot.value &&
     !formContent.value,
 );
-const assigneeNodes = computed(() =>
-  nextNodes.value.filter(
-    (node) => node.nodeCode && Boolean(node.permissionFlag?.trim()),
-  ),
-);
 
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) return;
-    Object.keys(draft).forEach((key) => {
-      delete draft[key as keyof WorkflowTaskActionInput];
-    });
-    draft.formData = props.formData ? { ...props.formData } : undefined;
-    draft.variables = props.variables;
-    rejectNodes.value = [];
-    nextNodes.value = [];
-    transferUser.value = undefined;
-    copyUsers.value = [];
-    assigneeUsers.value = {};
-    uploadedFiles.value = [];
-    validationError.value = '';
-    nodeError.value = '';
-    void loadNodes();
-  },
-  { immediate: true },
-);
-
-async function loadNodes(): Promise<void> {
-  if (!props.open || props.mode === 'transfer') return;
-  const token = ++nodeToken;
-  nodeLoading.value = true;
-  nodeError.value = '';
-  try {
-    const result =
-      props.mode === 'reject'
-        ? await api.task.getBackNodes(
-            props.task.id,
-            props.task.nodeCode ?? undefined,
-          )
-        : hasNodeButton(props.task, 'pop')
-          ? await api.task.getNextNodes({ taskId: props.task.id })
-          : [];
-    if (token !== nodeToken) return;
-    if (props.mode === 'reject') rejectNodes.value = result;
-    else nextNodes.value = result;
-  } catch (cause) {
-    if (token === nodeToken) {
-      nodeError.value =
-        cause instanceof Error ? cause.message : '节点信息加载失败';
-    }
-  } finally {
-    if (token === nodeToken) nodeLoading.value = false;
-  }
-}
-
-function openTransferPicker(): void {
-  picker.value = {
-    multiple: false,
-    open: true,
-    selected: transferUser.value ? [transferUser.value] : [],
-  };
-}
-
-function openAssigneePicker(node: NextNodeInfo): void {
-  if (!node.nodeCode) return;
-  picker.value = {
-    allowUserIds: node.permissionFlag?.split(',').filter(Boolean),
-    multiple: true,
-    nodeCode: node.nodeCode,
-    open: true,
-    selected: assigneeUsers.value[node.nodeCode] ?? [],
-  };
-}
-
-function confirmPicker(users: WorkflowDirectoryUser[]): void {
-  const value = picker.value;
-  if (!value) return;
-  if (value.nodeCode) {
-    assigneeUsers.value[value.nodeCode] = users;
-  } else if (value.multiple) {
-    copyUsers.value = users;
-  } else {
-    transferUser.value = users[0];
-  }
+function assigneeUsersOf(node: { nodeCode?: null | string }) {
+  return node.nodeCode ? (assigneeUsers.value[node.nodeCode] ?? []) : [];
 }
 
 async function submit(): Promise<void> {
@@ -214,7 +133,7 @@ async function collectSubmitInput(): Promise<void> {
     return;
   }
   for (const node of assigneeNodes.value) {
-    if (!assigneeUsers.value[node.nodeCode!]?.length) {
+    if (!node.nodeCode || !assigneeUsers.value[node.nodeCode]?.length) {
       validationError.value = `请选择「${node.nodeName || node.nodeCode}」的办理人`;
       return;
     }
@@ -251,7 +170,6 @@ async function collectSubmitInput(): Promise<void> {
 
 <template>
   <Modal
-    :confirm-loading="busy"
     :footer="null"
     :mask-closable="!busy && !submitting"
     :open="open"
@@ -334,7 +252,7 @@ async function collectSubmitInput(): Promise<void> {
               >选择人员</Button
             >
             <Tag
-              v-for="user in assigneeUsers[node.nodeCode!] || []"
+              v-for="user in assigneeUsersOf(node)"
               :key="user.userId"
               color="blue"
             >
@@ -389,7 +307,7 @@ async function collectSubmitInput(): Promise<void> {
       <Button
         :disabled="submitting"
         :loading="busy"
-        :type="mode === 'reject' ? 'primary' : 'primary'"
+        type="primary"
         @click="submit"
       >
         {{ title }}

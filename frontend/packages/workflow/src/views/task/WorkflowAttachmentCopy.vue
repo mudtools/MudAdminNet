@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { WorkflowDirectoryUser } from '../../core/index.js';
 
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { Button, Space, Tag } from 'antdv-next';
 
@@ -35,7 +35,7 @@ const emit = defineEmits<{
 
 const { api } = useWorkflowContext();
 // 目录端口可选：宿主未提供上传能力时只展示抄送选择，不渲染附件区
-const directory = api.directory ?? {};
+const directory = computed(() => api.directory ?? {});
 const pickerOpen = ref(false);
 const uploading = ref(false);
 
@@ -58,10 +58,10 @@ async function upload(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = [...(input.files ?? [])];
   input.value = '';
-  if (files.length === 0 || !directory.uploadFiles) return;
+  if (files.length === 0 || !directory.value.uploadFiles) return;
   uploading.value = true;
   try {
-    const ids = await directory.uploadFiles(files);
+    const ids = await directory.value.uploadFiles(files);
     emit('update:files', [
       ...props.files,
       ...files

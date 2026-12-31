@@ -3,17 +3,22 @@ import type { TableColumnsType } from 'antdv-next';
 
 import type { LeaveVO } from '../../core/index.js';
 
-import { onScopeDispose, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
 import { DataTable } from '@mud/ui/business/data-table';
-import { Alert, Button, DatePicker, Input, Modal, Space } from 'antdv-next';
+import { Alert, Button, Input, Modal, Select, Space } from 'antdv-next';
 
-import { getLeaveTypeLabel, normalizeCalendarDate } from '../../core/index.js';
+import {
+  getLeaveTypeLabel,
+  leaveTypeOptions,
+  normalizeCalendarDate,
+} from '../../core/index.js';
+import { useAsyncGuard } from '../composables/async-guard.js';
 import { useWorkflowContext } from '../context.js';
 import LeaveStartView from './LeaveStartView.vue';
 
-const { api, hasAccess } = useWorkflowContext();
+const context = useWorkflowContext();
 const rows = ref<LeaveVO[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -30,11 +35,10 @@ const draft = reactive({
 });
 const modalOpen = ref(false);
 const editing = ref<LeaveVO>();
-let token = 0;
-let disposed = false;
+const guard = useAsyncGuard();
 
-const canCreate = hasAccess(['workflow:leave:add']);
-const canEdit = hasAccess(['workflow:leave:edit']);
+const canCreate = computed(() => context.hasAccess(['workflow:leave:add']));
+const canEdit = computed(() => context.hasAccess(['workflow:leave:edit']));
 const columns: TableColumnsType<LeaveVO> = [
   { dataIndex: 'applyCode', key: 'applyCode', title: '申请编号' },
   { dataIndex: 'leaveType', key: 'leaveType', title: '请假类型' },
@@ -51,28 +55,29 @@ const columns: TableColumnsType<LeaveVO> = [
 ];
 
 async function reload(): Promise<void> {
-  if (!api.leave) {
+  const leaveApi = context.api.leave;
+  if (!leaveApi) {
     error.value = '组合根未注入请假 API resolver';
     return;
   }
-  const current = ++token;
+  const current = guard.next();
   loading.value = true;
   error.value = '';
   try {
-    const result = await api.leave.list({
+    const result = await leaveApi.list({
       ...filters,
       pageNum: pageNum.value,
       pageSize,
     });
-    if (disposed || current !== token) return;
+    if (!guard.isCurrent(current)) return;
     rows.value = result.rows;
     total.value = result.total;
   } catch (cause) {
-    if (!disposed && current === token) {
+    if (guard.isCurrent(current)) {
       error.value = cause instanceof Error ? cause.message : '请假列表加载失败';
     }
   } finally {
-    if (!disposed && current === token) loading.value = false;
+    if (guard.isCurrent(current)) loading.value = false;
   }
 }
 
@@ -107,11 +112,6 @@ function changePage(page: number): void {
   void reload();
 }
 
-onScopeDispose(() => {
-  disposed = true;
-  token += 1;
-});
-
 void reload();
 </script>
 
@@ -142,8 +142,14 @@ void reload();
         <label
           class="flex flex-col gap-1 text-xs text-[var(--ant-color-text-secondary)]"
         >
-          发起日期
-          <DatePicker v-model:value="draft.leaveType" disabled />
+          请假类型
+          <Select
+            v-model:value="draft.leaveType"
+            allow-clear
+            class="w-36"
+            :options="leaveTypeOptions.map((item) => ({ ...item }))"
+            placeholder="请假类型"
+          />
         </label>
         <Space>
           <Button type="primary" @click="search">查询</Button>

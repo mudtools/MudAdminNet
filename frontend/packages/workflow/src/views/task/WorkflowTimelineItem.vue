@@ -2,7 +2,7 @@
 import type { WorkflowTimelineItemProjection } from '../../core/index.js';
 import type { WorkflowAttachment } from '../api.js';
 
-import { ref, watch } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
 import { Alert, Spin, Tag } from 'antdv-next';
@@ -18,26 +18,33 @@ const attachments = ref<WorkflowAttachment[]>([]);
 const loading = ref(false);
 const error = ref('');
 let token = 0;
+let disposed = false;
 
 async function loadAttachments(): Promise<void> {
   const ids = props.item.attachmentIds;
   const current = ++token;
   attachments.value = [];
   error.value = '';
+  loading.value = false;
   if (ids.length === 0) return;
   if (!api.directory.resolveAttachments) return;
   loading.value = true;
   try {
     const result = await api.directory.resolveAttachments(ids);
-    if (current === token) attachments.value = result;
+    if (!disposed && current === token) attachments.value = result;
   } catch (cause) {
-    if (current === token) {
+    if (!disposed && current === token) {
       error.value = cause instanceof Error ? cause.message : '附件加载失败';
     }
   } finally {
-    if (current === token) loading.value = false;
+    if (!disposed && current === token) loading.value = false;
   }
 }
+
+onScopeDispose(() => {
+  disposed = true;
+  token += 1;
+});
 
 watch(
   () => props.item.attachmentIds.join(','),
@@ -77,7 +84,7 @@ watch(
     <div v-if="item.attachmentIds.length > 0" class="space-y-1">
       <Spin v-if="loading" size="small" />
       <Alert v-else-if="error" :message="error" show-icon type="warning" />
-      <div v-else class="flex flex-wrap gap-2">
+      <div v-else-if="attachments.length > 0" class="flex flex-wrap gap-2">
         <a
           v-for="file in attachments"
           :key="file.url"
@@ -88,12 +95,14 @@ watch(
         >
           {{ file.name }}
         </a>
+      </div>
+      <div v-else class="flex flex-wrap gap-2">
         <Tag
-          v-for="fileId in attachments.length === 0 ? item.attachmentIds : []"
+          v-for="fileId in item.attachmentIds"
           :key="fileId"
           :bordered="false"
         >
-          {{ attachments.length > 0 ? '' : fileId }}
+          {{ fileId }}
         </Tag>
       </div>
     </div>

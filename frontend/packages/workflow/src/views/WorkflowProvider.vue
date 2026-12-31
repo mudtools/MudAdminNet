@@ -19,17 +19,28 @@ const props = defineProps<{
   openTaskList?: (kind: WorkflowTaskListKind) => void;
 }>();
 
+// 使用 getter 读取 props：宿主替换 api/回调后，消费方读取上下文时能追踪最新值
 provide(workflowContextKey, {
-  api: props.api,
+  get api() {
+    return props.api;
+  },
   hasAccess: (codes) => props.hasAccess?.(codes) ?? false,
-  i18n: props.i18n,
-  namespace: props.namespace || 'workflow',
-  openTaskList: props.openTaskList
-    ? (kind: WorkflowTaskListKind) => props.openTaskList?.(kind)
-    : undefined,
-  openOnlineStart: props.openOnlineStart
-    ? (definitionId: string) => props.openOnlineStart?.(definitionId)
-    : undefined,
+  get i18n() {
+    return props.i18n;
+  },
+  get namespace() {
+    return props.namespace || 'workflow';
+  },
+  get openTaskList() {
+    return props.openTaskList
+      ? (kind: WorkflowTaskListKind) => props.openTaskList?.(kind)
+      : undefined;
+  },
+  get openOnlineStart() {
+    return props.openOnlineStart
+      ? (definitionId: string) => props.openOnlineStart?.(definitionId)
+      : undefined;
+  },
 });
 </script>
 

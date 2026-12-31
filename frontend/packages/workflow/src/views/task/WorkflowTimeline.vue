@@ -13,7 +13,7 @@ defineProps<{
 <template>
   <Empty
     v-if="items.length === 0"
-    :description="items.length === 0 ? '暂无审批轨迹' : ''"
+    description="暂无审批轨迹"
     :image="Empty.PRESENTED_IMAGE_SIMPLE"
   />
   <Timeline v-else class="mt-4">

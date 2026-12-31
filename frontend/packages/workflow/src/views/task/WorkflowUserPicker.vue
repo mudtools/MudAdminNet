@@ -16,6 +16,7 @@ import {
   Tag,
 } from 'antdv-next';
 
+import { useAsyncGuard } from '../composables/async-guard.js';
 import { useWorkflowContext } from '../context.js';
 
 const props = defineProps<{
@@ -31,17 +32,18 @@ const emit = defineEmits<{
   'update:open': [open: boolean];
 }>();
 
-const { api } = useWorkflowContext();
+const context = useWorkflowContext();
 const keyword = ref('');
 const pageNum = ref(1);
 const pageSize = 10;
 const rows = ref<WorkflowDirectoryUser[]>([]);
 const total = ref(0);
-const pickedUsers = ref<WorkflowDirectoryUser[]>([]);
+/** 跨页选择缓存：按 userId 累积已选行，翻页不丢失 */
+const pickedMap = ref<Record<string, WorkflowDirectoryUser>>({});
 const selectedKeys = ref<string[]>([]);
 const loading = ref(false);
 const error = ref('');
-let token = 0;
+const guard = useAsyncGuard();
 
 const columns: TableColumnsType<WorkflowDirectoryUser> = [
   { dataIndex: 'userName', key: 'userName', title: '账号', width: 150 },
@@ -53,43 +55,46 @@ const allowed = computed(() => new Set(props.allowUserIds ?? []));
 const selectableRows = computed(() =>
   rows.value.filter((row) => isAllowed(row.userId)),
 );
+const pickedUsers = computed(() => Object.values(pickedMap.value));
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    token += 1;
+    guard.next();
     keyword.value = '';
     pageNum.value = 1;
-    pickedUsers.value = (props.selected ?? []).filter((row) =>
-      isAllowed(row.userId),
+    pickedMap.value = Object.fromEntries(
+      (props.selected ?? [])
+        .filter((row) => isAllowed(row.userId))
+        .map((row) => [row.userId, row]),
     );
-    selectedKeys.value = pickedUsers.value.map((row) => row.userId);
+    selectedKeys.value = Object.keys(pickedMap.value);
     void load();
   },
   { immediate: true },
 );
 
 async function load(): Promise<void> {
-  const current = ++token;
+  const current = guard.next();
   loading.value = true;
   error.value = '';
   try {
-    const result = await api.directory.listUsers({
+    const result = await context.api.directory.listUsers({
       keyword: keyword.value.trim() || undefined,
       pageNum: pageNum.value,
       pageSize,
       userIds: props.allowUserIds?.join(',') || undefined,
     });
-    if (current !== token) return;
+    if (!guard.isCurrent(current)) return;
     rows.value = result.rows;
     total.value = result.total;
   } catch (cause) {
-    if (current === token) {
+    if (guard.isCurrent(current)) {
       error.value = cause instanceof Error ? cause.message : '人员列表加载失败';
     }
   } finally {
-    if (current === token) loading.value = false;
+    if (guard.isCurrent(current)) loading.value = false;
   }
 }
 
@@ -106,27 +111,37 @@ function changePage(page: number): void {
 function changeSelection(
   keys: (number | string)[],
   selectedRows: WorkflowDirectoryUser[],
-) {
+): void {
+  const keySet = new Set(keys.map(String));
   const safeRows = selectedRows.filter((row) => isAllowed(row.userId));
   if (!props.multiple) {
-    pickedUsers.value = safeRows.slice(0, 1);
-    selectedKeys.value = pickedUsers.value.map((row) => row.userId);
+    pickedMap.value = Object.fromEntries(
+      safeRows.slice(0, 1).map((row) => [row.userId, row]),
+    );
+    selectedKeys.value = Object.keys(pickedMap.value);
     return;
   }
-  const map = new Map(
-    safeRows.map((row) => [String(row.userId), row] as const),
-  );
-  const keySet = new Set(keys.map(String));
-  for (const key of map.keys()) {
-    if (!keySet.has(key)) map.delete(key);
+  const next: Record<string, WorkflowDirectoryUser> = {};
+  for (const key of Object.keys(pickedMap.value)) {
+    const row = pickedMap.value[key];
+    if (row && keySet.has(key) && isAllowed(row.userId)) {
+      next[key] = row;
+    }
   }
-  pickedUsers.value = [...map.values()];
-  selectedKeys.value = pickedUsers.value.map((row) => row.userId);
+  for (const row of safeRows) {
+    if (keySet.has(String(row.userId))) {
+      next[row.userId] = row;
+    }
+  }
+  pickedMap.value = next;
+  selectedKeys.value = Object.keys(next);
 }
 
 function remove(userId: string): void {
-  pickedUsers.value = pickedUsers.value.filter((row) => row.userId !== userId);
-  selectedKeys.value = pickedUsers.value.map((row) => row.userId);
+  const next = { ...pickedMap.value };
+  delete next[userId];
+  pickedMap.value = next;
+  selectedKeys.value = Object.keys(next);
 }
 
 function confirm(): void {
@@ -190,6 +205,7 @@ function isAllowed(userId: string): boolean {
           total,
           onChange: changePage,
         }"
+        :preserve-selected-row-keys="true"
         :row-key="(row) => row.userId"
         :row-selection="{
           type: multiple ? 'checkbox' : 'radio',

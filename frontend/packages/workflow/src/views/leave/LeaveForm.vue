@@ -73,9 +73,12 @@ watch(
   { immediate: true },
 );
 
-function changeRange(_dates: Dayjs[] | null, values: [string, string]): void {
-  form.startDate = values[0] ?? '';
-  form.endDate = values[1] ?? '';
+function changeRange(
+  _dates: Dayjs[] | null,
+  values?: [string, string] | null,
+): void {
+  form.startDate = values?.[0] ?? '';
+  form.endDate = values?.[1] ?? '';
 }
 
 function values(): LeaveFormValues | null {

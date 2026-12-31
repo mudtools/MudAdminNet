@@ -35,7 +35,7 @@ const context = useWorkflowContext();
 const detail = useWorkflowTaskDetail({
   context,
   item: () => props.item,
-  panel: props.panel,
+  panel: () => props.panel,
 });
 const projection = detail.projection;
 
@@ -132,7 +132,7 @@ function openBusiness(): void {
           </div>
           <Alert
             v-if="item.formCustom !== 'Y' && item.formPath"
-            :message="`业务表单路由：${projection.businessRoute}。组合根可通过 form 插槽注册共享或业务只读组件。`"
+            :message="`当前业务表单路由：${projection.businessRoute}，请点击「打开业务表单」查看完整内容。`"
             class="mb-3"
             show-icon
             type="info"

@@ -53,13 +53,7 @@ const emit = defineEmits<{ select: [step: ApprovalStep] }>();
           @select="(target: ApprovalStep) => emit('select', target)"
         />
       </template>
-      <PreviewBranchBlock
-        v-else
-        :depth="depth"
-        :expanded="expanded"
-        :runtime="runtime"
-        :step="step"
-      >
+      <PreviewBranchBlock v-else :depth="depth" :runtime="runtime" :step="step">
         <template #branch="{ branch }">
           <PreviewStepList
             :depth="depth + 1"

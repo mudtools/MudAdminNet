@@ -13,6 +13,9 @@ import {
 import { formatDateTime } from '@mud/foundation';
 import { approvalStepSummary } from '@mud/workflow/core';
 import { Tag } from 'antdv-next';
+
+import { useAsyncGuard } from '../composables/async-guard.js';
+
 defineOptions({ name: 'PreviewApprovalCard' });
 
 const props = withDefaults(
@@ -52,23 +55,23 @@ const promptItems = computed(() => props.runtime?.promptContent?.info ?? []);
 
 /** 审批记录附件：ext 存 OSS id 列表（逗号分隔），与审批时间线保持一致 */
 const attachments = ref<Record<string, AttachmentInfo[]>>({});
+const guard = useAsyncGuard();
 
 watch(
   history,
   async (rows) => {
+    const token = guard.next();
+    attachments.value = {};
+    if (!props.resolveAttachments) return;
+    const resolver = props.resolveAttachments;
     await Promise.all(
       rows.map(async (item) => {
-        if (
-          !item.ext ||
-          attachments.value[item.id] ||
-          !props.resolveAttachments
-        ) {
+        if (!item.ext) {
           return;
         }
         try {
-          const files = await props.resolveAttachments(
-            item.ext.split(',').filter(Boolean),
-          );
+          const files = await resolver(item.ext.split(',').filter(Boolean));
+          if (!guard.isCurrent(token)) return;
           attachments.value = {
             ...attachments.value,
             [item.id]: files,
@@ -95,6 +98,7 @@ watch(
     :tabindex="selectable ? 0 : undefined"
     @click="selectable && emit('select', step)"
     @keydown.enter="selectable && emit('select', step)"
+    @keydown.space.prevent="selectable && emit('select', step)"
   >
     <div class="flex items-center gap-2">
       <span

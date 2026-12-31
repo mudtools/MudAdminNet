@@ -8,12 +8,13 @@ import type {
 
 import type { HandlerNameResolver } from './types';
 
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { CheckOutlined, UserOutlined } from '@antdv-next/icons';
 import { documentProgress, permissionSummary } from '@mud/workflow/core';
 import { Button, Tag } from 'antdv-next';
 
+import { useAsyncGuard } from '../composables/async-guard.js';
 import PreviewStepList from './PreviewStepList.vue';
 
 defineOptions({ name: 'FlowPreviewList' });
@@ -45,9 +46,11 @@ const expanded = ref(true);
 
 /** 办理人名称回显（权限标识 → 名称），预览与设计器保持一致 */
 const nameMap = ref<Record<string, string>>({});
-let disposed = false;
+const guard = useAsyncGuard();
 
 async function refreshNameMap() {
+  const token = guard.next();
+  nameMap.value = {};
   const flags = new Set<string>();
   for (const flag of props.document.applicant.permissionFlag ?? []) {
     if (flag) flags.add(flag);
@@ -67,7 +70,7 @@ async function refreshNameMap() {
   if (flags.size === 0 || !props.resolveHandlerNames) return;
   try {
     const feedback = await props.resolveHandlerNames([...flags]);
-    if (disposed) return;
+    if (!guard.isCurrent(token)) return;
     nameMap.value = Object.fromEntries(
       feedback
         .filter((item) => item.handlerName)
@@ -85,10 +88,6 @@ watch(
   },
   { immediate: true },
 );
-
-onBeforeUnmount(() => {
-  disposed = true;
-});
 
 const progress = computed(() => {
   if (!props.runtime) return null;

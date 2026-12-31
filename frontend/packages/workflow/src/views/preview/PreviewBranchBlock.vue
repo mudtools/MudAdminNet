@@ -9,8 +9,9 @@ import {
   branchTypeLabel,
   conditionSummary,
 } from '@mud/workflow/core';
-import { useMediaQuery } from '@vueuse/core';
 import { Tag } from 'antdv-next';
+
+import { useMediaQuery } from '../composables/use-media-query.js';
 
 defineOptions({ name: 'PreviewBranchBlock' });
 
@@ -18,11 +19,10 @@ const props = withDefaults(
   defineProps<{
     /** 嵌套深度：仅顶层分支使用横向泳道 */
     depth?: number;
-    expanded?: boolean;
     runtime?: PreviewRuntime;
     step: BranchStep;
   }>(),
-  { depth: 0, expanded: true, runtime: undefined },
+  { depth: 0, runtime: undefined },
 );
 
 const isWide = useMediaQuery('(min-width: 1024px)');

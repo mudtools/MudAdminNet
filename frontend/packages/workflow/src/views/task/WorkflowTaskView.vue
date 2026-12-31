@@ -5,7 +5,7 @@ import type {
   WorkflowTaskPanel,
 } from '../../core/index.js';
 
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import { Alert, Button, Empty, Input, Space } from 'antdv-next';
 
@@ -45,9 +45,9 @@ const draftFilters = reactive({
 const list = useWorkflowTaskList({
   context,
   filters,
-  markReadOnOpen: props.markReadOnOpen,
-  pageSize: props.pageSize,
-  panel: props.panel,
+  markReadOnOpen: () => props.markReadOnOpen,
+  pageSize: () => props.pageSize,
+  panel: () => props.panel,
 });
 
 const defaultTitles: Record<WorkflowTaskPanel, string> = {
@@ -79,13 +79,6 @@ async function handleCompleted(
   emit('completed', result);
   await list.reload();
 }
-
-watch(
-  () => list.selectedId.value,
-  (id) => {
-    if (props.markReadOnOpen && id) void list.selectItem(id);
-  },
-);
 </script>
 
 <template>
