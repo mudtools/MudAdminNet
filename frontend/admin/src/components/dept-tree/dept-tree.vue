@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { DeptTree } from '@/api/system/user/model';
-import type { Key } from 'antdv-next/dist/table/interface';
 
 import type { PropType } from 'vue';
 
 import { computed, onMounted, ref } from 'vue';
 
 import { getDeptTree } from '@/api/system/user';
-import { cloneDeep, listToTree, treeToList } from '@/utils';
+import { $t } from '@/locales';
 import {
   ApartmentOutlined,
   SyncOutlined,
@@ -60,34 +59,77 @@ const deptTreeArray = ref<DeptTreeArray>([]);
 /** 骨架屏加载 */
 const showTreeSkeleton = ref<boolean>(true);
 
+/** 请求序号：刷新与首次加载并发时只采纳最新响应 */
+let loadToken = 0;
+
 async function loadTree() {
+  const token = ++loadToken;
   showTreeSkeleton.value = true;
   searchValue.value = '';
   selectDeptId.value = [];
 
-  const ret = await props.api();
+  try {
+    const ret = await props.api();
+    if (token !== loadToken) {
+      return;
+    }
+    deptTreeArray.value = ret;
+  } catch (error) {
+    if (token !== loadToken) {
+      return;
+    }
+    console.error(error);
+    deptTreeArray.value = [];
+    window.message?.error($t('pages.system.user.deptLoadFailed'));
+  } finally {
+    if (token === loadToken) {
+      showTreeSkeleton.value = false;
+    }
+  }
+}
 
-  deptTreeArray.value = ret;
-  showTreeSkeleton.value = false;
+/** 保留命中节点及其祖先链，避免父节点被过滤后子节点成为孤儿 */
+function filterTree(nodes: DeptTreeArray, keyword: string): DeptTreeArray {
+  const result: DeptTreeArray = [];
+  for (const node of nodes) {
+    const lowerKeyword = keyword.toLowerCase();
+    const selfMatched = node.label.toLowerCase().includes(lowerKeyword);
+    const matchedChildren = node.children?.length
+      ? filterTree(node.children, keyword)
+      : [];
+    if (selfMatched) {
+      result.push(node);
+    } else if (matchedChildren.length > 0) {
+      result.push({ ...node, children: matchedChildren });
+    }
+  }
+  return result;
 }
 
 const deptTreeComputed = computed(() => {
-  if (!searchValue.value) {
+  const keyword = searchValue.value.trim();
+  if (!keyword) {
     return deptTreeArray.value;
   }
-  const toTree: DeptTreeArray = treeToList(cloneDeep(deptTreeArray.value), {
-    id: 'id',
-    pid: 'parentId',
-  });
-  toTree.forEach((i) => (i.children = []));
-  const filteredTree = toTree.filter((item: DeptTree) =>
-    item.label.toUpperCase().includes(searchValue.value.toUpperCase()),
-  );
-  return listToTree(filteredTree, {
-    id: 'id',
-    pid: 'parentId',
-  });
+  return filterTree(deptTreeArray.value, keyword);
 });
+
+/** 搜索高亮：按小写匹配定位，保留原文大小写 */
+function highlightLabel(label: string) {
+  const keyword = searchValue.value.trim();
+  if (!keyword) {
+    return null;
+  }
+  const index = label.toLowerCase().indexOf(keyword.toLowerCase());
+  if (index === -1) {
+    return null;
+  }
+  return {
+    after: label.slice(index + keyword.length),
+    before: label.slice(0, index),
+    match: label.slice(index, index + keyword.length),
+  };
+}
 
 async function handleReload() {
   await loadTree();
@@ -96,8 +138,8 @@ async function handleReload() {
 
 onMounted(loadTree);
 
-function handleSelect(keys: Key[]) {
-  emit('select', keys as string[]);
+function handleSelect(keys: (number | string)[]) {
+  emit('select', keys.map(String));
 }
 </script>
 
@@ -161,14 +203,12 @@ function handleSelect(keys: Key[]) {
                   v-else
                   class="text-[var(--ant-color-text-tertiary)]"
                 />
-                <span v-if="label.includes(searchValue)">
-                  {{ label.substring(0, label.indexOf(searchValue)) }}
-                  <span class="text-primary">{{ searchValue }}</span>
-                  {{
-                    label.substring(
-                      label.indexOf(searchValue) + searchValue.length,
-                    )
-                  }}
+                <span v-if="highlightLabel(label)">
+                  {{ highlightLabel(label)?.before }}
+                  <span class="text-primary">{{
+                    highlightLabel(label)?.match
+                  }}</span>
+                  {{ highlightLabel(label)?.after }}
                 </span>
                 <span v-else>{{ label }}</span>
               </span>

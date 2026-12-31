@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import type { CheckboxEmits } from 'antdv-next';
-import type { DataNode } from 'antdv-next/dist/tree/index';
+import type { CheckboxEmits, TreeDataNode } from 'antdv-next';
 
 import { computed, nextTick, onMounted, ref } from 'vue';
 
+import { $t } from '@/locales';
 import { treeToList } from '@/utils';
 import { Checkbox, Tree } from 'antdv-next';
+
+type CheckedKeys = (number | string)[];
+type CheckedKeysModel =
+  CheckedKeys | { checked: CheckedKeys; halfChecked: CheckedKeys };
 
 /** 需要禁止透传 */
 defineOptions({ inheritAttrs: false });
@@ -33,7 +37,7 @@ interface Props {
   /**
    * 树结构数据
    */
-  treeData?: DataNode[];
+  treeData?: TreeDataNode[];
 }
 
 /**
@@ -46,7 +50,9 @@ const expandStatus = ref(false);
 const selectAllStatus = ref(false);
 
 const associationText = computed(() => {
-  return checkStrictly.value ? '父子节点关联' : '父子节点独立';
+  return checkStrictly.value
+    ? $t('ui.treeSelect.linked')
+    : $t('ui.treeSelect.independent');
 });
 
 /**
@@ -64,35 +70,27 @@ const checkStrictly = defineModel<boolean>('checkStrictly', {
   default: () => true,
 });
 
-const computedCheckedKeys = computed<any>({
+const computedCheckedKeys = computed<CheckedKeysModel>({
   get() {
-    /**
-     * 严格模式(节点不关联)  需要返回{checked: string[] | number[], halfChecked: string[]}
-     * @see https://www.antdv.com/components/tree-cn#tree-props
-     */
-    if (!checkStrictly.value) {
-      return {
-        checked: [...checkedKeys.value],
-        halfChecked: [],
-      };
-    }
     return checkedKeys.value;
   },
-  set(v) {
-    // antdv-next 的 update:checkedKeys 恒为数组(对象形态会被拍平),
-    // 这里兼容对象/数组两种回传
-    if (Array.isArray(v)) {
-      checkedKeys.value = v;
+  set(value) {
+    // antdv-next 的 update:checkedKeys 恒为数组(对象形态会被拍平)，
+    // 这里兼容对象/数组两种回传；对象形态只取 checked，半选节点不并入勾选值
+    if (Array.isArray(value)) {
+      checkedKeys.value = value;
       return;
     }
-    checkedKeys.value = [...(v.checked ?? []), ...(v.halfChecked ?? [])];
+    checkedKeys.value = [...(value?.checked ?? [])];
   },
 });
 
 // 所有节点的ID
-const allKeys = computed(() => {
+const allKeys = computed<CheckedKeys>(() => {
   const idField = props.fieldNames.key;
-  return treeToList(props.treeData).map((item: any) => item[idField]);
+  return treeToList(props.treeData).map(
+    (item: Record<string, unknown>) => item[idField] as number | string,
+  );
 });
 
 function handleCheckedAllChange(e: Parameters<CheckboxEmits['change']>[0]) {
@@ -100,7 +98,7 @@ function handleCheckedAllChange(e: Parameters<CheckboxEmits['change']>[0]) {
   checkedKeys.value = e.target.checked ? allKeys.value : [];
 }
 
-const expandedKeys = ref<string[]>([]);
+const expandedKeys = ref<CheckedKeys>([]);
 function handleExpandOrCollapseAll() {
   expandStatus.value = !expandStatus.value;
   expandedKeys.value = expandStatus.value ? allKeys.value : [];
@@ -122,14 +120,9 @@ onMounted(async () => {
 
 <template>
   <div class="bg-background w-full rounded-lg border-[1px] p-[12px]">
-    <!-- <div class="flex flex-col gap-6 text-[13px]">
-      <div>computedCheckedKeys {{ computedCheckedKeys }}</div>
-      <div>checkedKeys {{ checkedKeys }}</div>
-    </div> -->
-
     <div class="flex items-center justify-between gap-2 border-b-[1px] pb-2">
       <div class="opacity-75">
-        <span>节点状态: </span>
+        <span>{{ $t('ui.treeSelect.nodeStatus') }} </span>
         <span :class="[checkStrictly ? 'text-primary' : 'text-red-500']">
           {{ associationText }}
         </span>
@@ -139,19 +132,19 @@ onMounted(async () => {
       class="flex flex-wrap items-center justify-between border-b-[1px] py-2"
     >
       <a-button size="small" @click="handleExpandOrCollapseAll">
-        展开/折叠全部
+        {{ $t('ui.treeSelect.expandCollapseAll') }}
       </a-button>
       <Checkbox
         v-model:checked="selectAllStatus"
         @change="handleCheckedAllChange"
       >
-        全选/取消全选
+        {{ $t('ui.treeSelect.selectAllOrDeselectAll') }}
       </Checkbox>
       <Checkbox
         v-model:checked="checkStrictly"
         @change="handleCheckStrictlyChange"
       >
-        父子节点关联
+        {{ $t('ui.treeSelect.checkStrictly') }}
       </Checkbox>
     </div>
     <div class="py-2">

@@ -2,6 +2,7 @@ import type { TreeImportAdapter } from '@/api/tree-import';
 
 import { flushPromises, mount } from '@vue/test-utils';
 
+import { message } from 'antdv-next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // 首个用例要承担弹窗组件与依赖的即时转换成本，并发门禁下容易击穿默认 5s 超时。
@@ -523,5 +524,80 @@ describe('树形批量导入弹窗', () => {
 
     const [content] = harness.downloadByData.mock.calls[0] as [string, string];
     expect(content).toContain('"含,逗号与""引号""的原因"');
+  });
+
+  it('解析请求失败给出错误提示并结束加载态', async () => {
+    const api = adapter({
+      parseExcel: vi.fn(async () => {
+        throw new Error('network error');
+      }),
+    });
+    const wrapper = await mountModal(api);
+
+    await chooseFile(wrapper, 'dept.xlsx');
+    await buttonByText(wrapper, '解析')?.trigger('click');
+    await flushPromises();
+
+    expect(message.error).toHaveBeenCalledWith('请求失败，请稍后重试');
+    expect(wrapper.findComponent({ name: 'Spin' }).props('spinning')).toBe(
+      false,
+    );
+    expect(wrapper.text()).not.toContain('解析预览');
+  });
+
+  it('旧请求迟到结束不得关闭新请求的加载态', async () => {
+    vi.useFakeTimers();
+    const resolvers: Array<(value: ReturnType<typeof preview>) => void> = [];
+    const api = adapter({
+      parseText: vi.fn(
+        () =>
+          new Promise<ReturnType<typeof preview>>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      ),
+    });
+    const wrapper = await mountModal(api);
+    await wrapper.find('.tab-header[data-index="1"]').trigger('click');
+    const textarea = wrapper.find('textarea');
+
+    await textarea.setValue('旧文本');
+    await vi.advanceTimersByTimeAsync(400);
+    await textarea.setValue('新文本');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(api.parseText).toHaveBeenCalledTimes(2);
+
+    // 旧请求先返回：新请求仍在途，loading 必须保持
+    resolveAt(resolvers, 0)(preview());
+    await flushPromises();
+    expect(wrapper.findComponent({ name: 'Spin' }).props('spinning')).toBe(
+      true,
+    );
+    expect(wrapper.text()).not.toContain('解析预览');
+
+    resolveAt(resolvers, 1)(preview());
+    await flushPromises();
+    expect(wrapper.findComponent({ name: 'Spin' }).props('spinning')).toBe(
+      false,
+    );
+    expect(wrapper.text()).toContain('解析预览');
+  });
+
+  it('导入请求失败给出提示并保持弹窗打开', async () => {
+    const api = adapter({
+      importExcel: vi.fn(async () => {
+        throw new Error('network error');
+      }),
+    });
+    const wrapper = await mountModal(api);
+
+    await chooseFile(wrapper, 'dept.xlsx');
+    await buttonByText(wrapper, '解析')?.trigger('click');
+    await flushPromises();
+    await buttonByText(wrapper, '确认导入')?.trigger('click');
+    await flushPromises();
+
+    expect(message.error).toHaveBeenCalledWith('请求失败，请稍后重试');
+    expect(wrapper.emitted('reload')).toBeUndefined();
+    expect(harness.close).not.toHaveBeenCalled();
   });
 });
