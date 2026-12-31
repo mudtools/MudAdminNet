@@ -31,7 +31,9 @@ class MemoryStorage implements Storage {
   }
 }
 
-function createDeps(overrides: Partial<Parameters<typeof createTabbarStore>[0]> = {}) {
+function createDeps(
+  overrides: Partial<Parameters<typeof createTabbarStore>[0]> = {},
+) {
   return {
     openWindow: vi.fn(),
     preferences: defaultPreferences,
@@ -54,10 +56,10 @@ describe('tabbar store', () => {
   it('持久化内容损坏时回退为空状态，不抛错', async () => {
     const storage = new MemoryStorage();
     storage.setItem('admin-core-tabbar', '{"tabs": [broken');
-    const pinia = await installStores(
-      { use: () => {} } as never,
-      { namespace: 'admin', storage },
-    );
+    const pinia = await installStores({ use: () => {} } as never, {
+      namespace: 'admin',
+      storage,
+    });
     setActivePinia(pinia);
     const useTabbar = createTabbarStore(createDeps({ storage }));
     const store = useTabbar();
@@ -102,10 +104,10 @@ describe('tabbar store', () => {
 
   it('installStores 命名空间隔离仍保持', async () => {
     const storage = createMemoryStorage();
-    const pinia = await installStores(
-      { use: () => {} } as never,
-      { namespace: 'tabbar-test', storage },
-    );
+    const pinia = await installStores({ use: () => {} } as never, {
+      namespace: 'tabbar-test',
+      storage,
+    });
     expect(pinia).toBeTruthy();
   });
 });

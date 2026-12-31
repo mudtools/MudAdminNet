@@ -114,9 +114,9 @@ describe('usePreferences 响应式与上下文', () => {
     expect(app.runWithContext(() => usePreferenceManager())).toBe(manager);
 
     const emptyApp = createApp({ render: () => null });
-    expect(() =>
-      emptyApp.runWithContext(() => usePreferenceManager()),
-    ).toThrow('偏好管理器未由应用组合根提供');
+    expect(() => emptyApp.runWithContext(() => usePreferenceManager())).toThrow(
+      '偏好管理器未由应用组合根提供',
+    );
     manager.dispose();
   });
 
@@ -197,7 +197,9 @@ describe('PreferenceManager 生命周期与缓存健壮性', () => {
     manager.dispose();
     await vi.advanceTimersByTimeAsync(300);
 
-    const stored = (await driver.getItem('dispose-test-preferences')) as null | {
+    const stored = (await driver.getItem(
+      'dispose-test-preferences',
+    )) as null | {
       value?: { theme?: { colorPrimary?: string } };
     };
     expect(stored?.value?.theme?.colorPrimary).not.toBe('#000000');

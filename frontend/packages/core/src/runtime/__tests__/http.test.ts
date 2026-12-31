@@ -410,7 +410,10 @@ describe('runtimeHttp', () => {
     const native = await http.get('/native', {
       isReturnNativeResponse: true,
     });
-    expect(native).toMatchObject({ data: { code: 200, msg: 'ok' }, status: 200 });
+    expect(native).toMatchObject({
+      data: { code: 200, msg: 'ok' },
+      status: 200,
+    });
 
     const blobHttp = createHttp(async (config) => ({
       config,

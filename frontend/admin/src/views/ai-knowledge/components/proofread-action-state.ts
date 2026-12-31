@@ -62,10 +62,7 @@ export function resolveProofreadActionState(input: {
   return {
     discardDisabled: loading || !workspace || !hasChanges,
     publishDisabled:
-      publishing ||
-      !workspace ||
-      workspace.hasActiveProofread ||
-      !hasChanges,
+      publishing || !workspace || workspace.hasActiveProofread || !hasChanges,
     restoreDisabled:
       loading ||
       !workspace ||

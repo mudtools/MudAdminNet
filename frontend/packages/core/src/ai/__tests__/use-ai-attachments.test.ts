@@ -193,16 +193,12 @@ describe('useAiAttachments', () => {
       (value) => progressChanges.push(value),
       { flush: 'sync' },
     );
-    watch(
-      store.ready,
-      (items) => readyChanges.push(items.length),
-      { flush: 'sync' },
-    );
-    watch(
-      store.uploading,
-      (value) => uploadingChanges.push(value),
-      { flush: 'sync' },
-    );
+    watch(store.ready, (items) => readyChanges.push(items.length), {
+      flush: 'sync',
+    });
+    watch(store.uploading, (value) => uploadingChanges.push(value), {
+      flush: 'sync',
+    });
 
     const pending = store.add(fileFor('进度.txt'), 5);
     await nextTick();

@@ -343,9 +343,9 @@ describe('useAiFeedback', () => {
 
     mocks.clear.mockRejectedValueOnce(new Error('取消失败'));
     const failed = setup([assistant({ feedback: previous })]);
-    await expect(
-      failed.feedback.clearFeedback('m-assistant'),
-    ).resolves.toBe(false);
+    await expect(failed.feedback.clearFeedback('m-assistant')).resolves.toBe(
+      false,
+    );
     expect(must(failed.messages.value[0]).feedback).toEqual(previous);
     expect(failed.feedback.error.value).toContain('取消失败');
   });

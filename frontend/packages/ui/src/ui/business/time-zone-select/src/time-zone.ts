@@ -78,7 +78,10 @@ const CITY_NAME_KEYS: Record<string, string> = {
   UTC: 'utc',
 };
 
-type TimeZoneTranslate = (key: string, params?: Record<string, unknown>) => string;
+type TimeZoneTranslate = (
+  key: string,
+  params?: Record<string, unknown>,
+) => string;
 
 const offsetCache = new Map<string, string>();
 let cachedTimeZones: string[] | undefined;

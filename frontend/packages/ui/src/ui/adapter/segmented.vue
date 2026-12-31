@@ -33,12 +33,7 @@ const options = computed(() =>
 
 <template>
   <div>
-    <Segmented
-      v-model:value="current"
-      :options="options"
-      block
-      class="mb-3"
-    />
+    <Segmented v-model:value="current" :options="options" block class="mb-3" />
     <template v-for="tab in tabs" :key="tab.value">
       <div v-show="current === tab.value">
         <slot :name="tab.value"></slot>

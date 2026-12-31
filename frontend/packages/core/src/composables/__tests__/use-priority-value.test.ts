@@ -39,9 +39,7 @@ function mountAndRead(options: { prop?: string; slot?: boolean }) {
 
 describe('usePriorityValue', () => {
   it('按 插槽 > attrs/props > state 的优先级取值', () => {
-    expect(mountAndRead({ prop: 'parent-value' }).result).toBe(
-      'parent-value',
-    );
+    expect(mountAndRead({ prop: 'parent-value' }).result).toBe('parent-value');
     expect(mountAndRead({}).result).toBe('state-value');
     expect(typeof mountAndRead({ slot: true }).result).toBe('function');
   });

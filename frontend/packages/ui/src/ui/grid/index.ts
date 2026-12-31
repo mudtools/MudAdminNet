@@ -9,10 +9,7 @@ import { VxeUI } from 'vxe-table';
 
 import { tableSeachClass } from '../business/styles';
 import { setupVbenVxeTable } from './init';
-import {
-  createPageCountSlot,
-  DEFAULT_PAGER_CONFIG,
-} from './pager-defaults';
+import { createPageCountSlot, DEFAULT_PAGER_CONFIG } from './pager-defaults';
 
 import 'vxe-table/styles/cssvar.scss';
 import 'vxe-pc-ui/styles/cssvar.scss';

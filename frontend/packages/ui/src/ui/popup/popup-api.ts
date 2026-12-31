@@ -148,11 +148,7 @@ export abstract class PopupApiBase<
     return this;
   }
 
-  setState(
-    stateOrFn:
-      | ((prev: TState) => Partial<TState>)
-      | Partial<TState>,
-  ) {
+  setState(stateOrFn: ((prev: TState) => Partial<TState>) | Partial<TState>) {
     // Store.setState 是整体替换：函数分支必须基于 prev 合并，否则会丢掉未返回的字段
     this.store.setState((prev) =>
       isFunction(stateOrFn)

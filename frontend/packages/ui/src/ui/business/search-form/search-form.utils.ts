@@ -50,9 +50,10 @@ export function buildSearchValues(
         // 多个 dayRange 字段共享 params 时合并，避免后者整体覆盖前者
         values.params = {
           ...baseParams,
-          ...toDayRangeParam(
-            [range[0], range[1]] as unknown as [FormatDate, FormatDate],
-          ),
+          ...toDayRangeParam([range[0], range[1]] as unknown as [
+            FormatDate,
+            FormatDate,
+          ]),
         };
       }
     }

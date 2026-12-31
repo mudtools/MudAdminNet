@@ -94,3 +94,10 @@ export interface SelectorDialogEmits {
   finish: [items: SelectorItem[], keys: string[]];
   'update:open': [open: boolean];
 }
+
+/** 选择弹窗向视图回传的事件出口：降级、完成提交与开关同步。 */
+export interface SelectorDialogEmitter {
+  degrade: () => void;
+  finish: (items: SelectorItem[], keys: string[]) => void;
+  updateOpen: (open: boolean) => void;
+}

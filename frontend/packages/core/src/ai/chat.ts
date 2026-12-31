@@ -417,10 +417,7 @@ export function useAiChat(deps: AiChatDeps) {
 
     // 传输失败后的补偿查询放在流状态落定之后（streaming 已复位），
     // 否则会被"运行中不恢复待办"的守卫直接跳过。
-    if (
-      transportFailed &&
-      generation === requestGeneration
-    ) {
+    if (transportFailed && generation === requestGeneration) {
       if (shouldRestoreWaiting) {
         void restoreWaitingAction();
       }

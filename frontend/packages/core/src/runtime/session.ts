@@ -143,7 +143,11 @@ export class RuntimeSession {
   }
 
   setAccessToken(token: null | string, expiresInSeconds?: null | number) {
-    if (token !== null && token === this.accessToken && expiresInSeconds === undefined) {
+    if (
+      token !== null &&
+      token === this.accessToken &&
+      expiresInSeconds === undefined
+    ) {
       // 同一令牌重复写入（如 store 状态回写）不得清掉已记录的有效期
       return;
     }

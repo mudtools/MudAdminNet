@@ -297,7 +297,8 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
       const config = request.config as RetryableRequestConfig;
       // 缺省配置只补齐未声明项，显式传入的 false/none 不得被默认值覆盖
       config.errorMessageMode ??= defaultRequestConfig.errorMessageMode;
-      config.isReturnNativeResponse ??= defaultRequestConfig.isReturnNativeResponse;
+      config.isReturnNativeResponse ??=
+        defaultRequestConfig.isReturnNativeResponse;
       config.isTransformResponse ??= defaultRequestConfig.isTransformResponse;
       config.successMessageMode ??= defaultRequestConfig.successMessageMode;
       config.withToken ??= defaultRequestConfig.withToken;

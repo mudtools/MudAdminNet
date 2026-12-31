@@ -17,7 +17,6 @@ withDefaults(defineProps<DescriptionsCardProps>(), {
 });
 
 const { t } = useMudI18n();
-
 </script>
 
 <template>

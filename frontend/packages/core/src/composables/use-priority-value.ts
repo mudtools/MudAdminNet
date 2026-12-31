@@ -10,10 +10,11 @@ type PriorityState = Readonly<Ref<object>> | undefined;
  * 依次从插槽、attrs、props、state 中获取值。
  * 注意：必须在组件 setup 上下文中调用（依赖当前实例的 slots/attrs/vnode.props）。
  */
-export function usePriorityValue<
-  T extends object,
-  K extends keyof T = keyof T,
->(key: K, props: T, state: PriorityState) {
+export function usePriorityValue<T extends object, K extends keyof T = keyof T>(
+  key: K,
+  props: T,
+  state: PriorityState,
+) {
   const instance = getCurrentInstance();
   const slots = useSlots();
   const attrs = useAttrs() as Record<string, unknown>;
@@ -28,9 +29,7 @@ export function usePriorityValue<
     }
     const propsKey =
       standardRawProps[key as string] === undefined ? undefined : props[key];
-    const stateRecord = state?.value as
-      | Record<string, unknown>
-      | undefined;
+    const stateRecord = state?.value as Record<string, unknown> | undefined;
 
     // slot可以关闭
     return getFirstNonNullOrUndefined<unknown>(
@@ -50,10 +49,7 @@ export function usePriorityValue<
 export function usePriorityValues<
   T extends object,
   S extends object = Record<string, unknown>,
->(
-  props: T,
-  state?: Readonly<Ref<S>>,
-): { [K in keyof T]: ComputedRef<T[K]> } {
+>(props: T, state?: Readonly<Ref<S>>): { [K in keyof T]: ComputedRef<T[K]> } {
   const result = Object.fromEntries(
     (Object.keys(props) as (keyof T)[]).map((key) => [
       key,

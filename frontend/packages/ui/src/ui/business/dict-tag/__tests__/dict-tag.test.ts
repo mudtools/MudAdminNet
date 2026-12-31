@@ -88,9 +88,9 @@ describe('DictTag', () => {
       },
       missingWarn: false,
     });
-    const label = tagSelectOptions((key) => enI18n.global.t(key) as string).find(
-      (item) => item.value === 'danger',
-    )?.label;
+    const label = tagSelectOptions(
+      (key) => enI18n.global.t(key) as string,
+    ).find((item) => item.value === 'danger')?.label;
     const wrapper = mount(label as never);
     expect(wrapper.text()).toContain('Danger (danger)');
   });

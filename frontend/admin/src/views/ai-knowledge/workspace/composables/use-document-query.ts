@@ -170,7 +170,9 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
 
   /** 校对同步是就绪文档的后台增量任务：当前页存在未终结同步态时按 5 秒轻量轮询 */
   const ProofreadPollInterval = 5000;
-  const pendingProofread = computed(() => hasPendingProofreadSync(currentRows.value));
+  const pendingProofread = computed(() =>
+    hasPendingProofreadSync(currentRows.value),
+  );
   let proofreadTimer: number | undefined;
   function stopProofreadPolling() {
     if (proofreadTimer) {
@@ -186,7 +188,10 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
   function restartProofreadPolling() {
     stopProofreadPolling();
     if (pendingProofread.value) {
-      proofreadTimer = window.setInterval(pollProofreadIfVisible, ProofreadPollInterval);
+      proofreadTimer = window.setInterval(
+        pollProofreadIfVisible,
+        ProofreadPollInterval,
+      );
     }
   }
   function handleProofreadVisibility() {

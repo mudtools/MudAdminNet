@@ -140,7 +140,10 @@ export function useVbenModal<TParentModalProps extends ModalProps = ModalProps>(
   return [Modal, extendedApi] as const;
 }
 
-async function checkProps(api: ExtendedModalApi, attrs: Record<string, unknown>) {
+async function checkProps(
+  api: ExtendedModalApi,
+  attrs: Record<string, unknown>,
+) {
   if (!attrs || Object.keys(attrs).length === 0) {
     return;
   }

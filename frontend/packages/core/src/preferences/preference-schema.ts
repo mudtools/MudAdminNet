@@ -7,7 +7,9 @@ import type {
 } from './types';
 
 function resolveNumericConstraint(value: unknown) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
 function isAlmostInteger(value: number, epsilon = Number.EPSILON * 10) {

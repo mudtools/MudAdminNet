@@ -12,12 +12,8 @@ describe('useNamespace', () => {
     expect(ns.e()).toBe('');
     expect(ns.m('primary')).toBe(`${ns.namespace}-button--primary`);
     expect(ns.m()).toBe('');
-    expect(ns.be('group', 'icon')).toBe(
-      `${ns.namespace}-button-group__icon`,
-    );
-    expect(ns.em('icon', 'small')).toBe(
-      `${ns.namespace}-button__icon--small`,
-    );
+    expect(ns.be('group', 'icon')).toBe(`${ns.namespace}-button-group__icon`);
+    expect(ns.em('icon', 'small')).toBe(`${ns.namespace}-button__icon--small`);
     expect(ns.bm('group', 'primary')).toBe(
       `${ns.namespace}-button-group--primary`,
     );

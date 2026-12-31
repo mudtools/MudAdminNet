@@ -15,7 +15,9 @@ export interface ProofreadStatusPollingOptions {
 }
 
 /** 校对抽屉状态轮询：同步中 3 秒紧跟、失败退化 15 秒、空闲 60 秒心跳，关闭即停。 */
-export function useProofreadStatusPolling(options: ProofreadStatusPollingOptions) {
+export function useProofreadStatusPolling(
+  options: ProofreadStatusPollingOptions,
+) {
   const { documentId, knowledgeId, open, workspace } = options;
   let statusTimer: null | ReturnType<typeof setTimeout> = null;
 

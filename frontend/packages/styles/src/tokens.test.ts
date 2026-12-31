@@ -36,7 +36,9 @@ describe('共享品牌令牌', () => {
     expect(() => readDesignToken(map, '--mud-color-missing')).toThrow(
       '缺少设计令牌：--mud-color-missing',
     );
-    expect(() => readDesignToken(parseDesignTokens('--mud-color-x: ;'), '--mud-color-x')).toThrow();
+    expect(() =>
+      readDesignToken(parseDesignTokens('--mud-color-x: ;'), '--mud-color-x'),
+    ).toThrow();
 
     const names = [...tokensCss.matchAll(/(--mud-[\w-]+)\s*:/g)].map(
       ([, name]) => name,

@@ -1,6 +1,11 @@
 import type { SelectorItem } from '@mud/selectors';
 
-import type { SelectorColumn, SelectorDialogProps, SelectorLabels } from './types';
+import type {
+  SelectorColumn,
+  SelectorDialogEmitter,
+  SelectorDialogProps,
+  SelectorLabels,
+} from './types';
 
 import { computed, onBeforeUnmount, ref, useSlots, watch } from 'vue';
 
@@ -10,12 +15,6 @@ import { message } from 'antdv-next';
 
 import { useVbenModal } from '../../popup';
 import { isRowInteractive, toTreeOptions } from './selector-dialog.helpers';
-
-export interface SelectorDialogEmitter {
-  degrade: () => void;
-  finish: (items: SelectorItem[], keys: string[]) => void;
-  updateOpen: (open: boolean) => void;
-}
 
 const PAGE_SIZE = 20;
 

@@ -59,9 +59,7 @@ function generateMenus(
 
     // 确定最终路径：redirect 仅在为字符串路径时参与菜单路径回退
     const redirectPath = typeof redirect === 'string' ? redirect : '';
-    const resultPath = hideChildrenInMenu
-      ? redirectPath || path
-      : link || path;
+    const resultPath = hideChildrenInMenu ? redirectPath || path : link || path;
 
     return {
       activeIcon,

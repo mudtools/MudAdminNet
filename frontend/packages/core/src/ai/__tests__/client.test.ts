@@ -2,7 +2,10 @@ import type { AiHttp } from '../client.js';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createDocumentApi, DOCUMENT_GENERATE_PATH } from '../../api/document.js';
+import {
+  createDocumentApi,
+  DOCUMENT_GENERATE_PATH,
+} from '../../api/document.js';
 import {
   AiApiPath,
   aiChatRunControlPath,
@@ -108,7 +111,9 @@ describe('createAiApi 端点与参数', () => {
     });
 
     await api.orchestrationPending('123');
-    expect(calls.at(-1)?.url).toBe(`${AiApiPath.OrchestrationRuns}/123/pending`);
+    expect(calls.at(-1)?.url).toBe(
+      `${AiApiPath.OrchestrationRuns}/123/pending`,
+    );
     await api.resumeOrchestration('123', 'run-key', { approved: true });
     expect(calls.at(-1)).toMatchObject({
       data: { payload: { approved: true }, runKey: 'run-key' },
@@ -237,7 +242,12 @@ describe('createAiApi 端点与参数', () => {
     const onUploadProgress = (
       call?.config as
         | undefined
-        | { onUploadProgress?: (event: { loaded: number; total?: number }) => void }
+        | {
+            onUploadProgress?: (event: {
+              loaded: number;
+              total?: number;
+            }) => void;
+          }
     )?.onUploadProgress;
     onUploadProgress?.({ loaded: 5, total: 10 });
     onUploadProgress?.({ loaded: 5 });
@@ -297,7 +307,11 @@ describe('知识库与文档端点客户端', () => {
   it('文档生成与 AI 客户端共用同一端点与载荷', async () => {
     const { calls, http } = fakeHttp();
     const documentApi = createDocumentApi(http);
-    const payload = { format: 'docx' as const, markdown: '# 标题', title: '标题' };
+    const payload = {
+      format: 'docx' as const,
+      markdown: '# 标题',
+      title: '标题',
+    };
     await documentApi.generate(payload);
     expect(calls.at(-1)).toMatchObject({
       data: payload,

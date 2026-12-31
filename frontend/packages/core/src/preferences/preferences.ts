@@ -13,7 +13,11 @@ import type {
 import { effectScope, markRaw, reactive, readonly, ref, watch } from 'vue';
 
 import { merge } from '@mud/foundation';
-import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core';
+import {
+  breakpointsTailwind,
+  useBreakpoints,
+  useMediaQuery,
+} from '@vueuse/core';
 
 import { MemoryStorageDriver, StorageManager } from '../cache/index.js';
 import { defaultPreferences } from './config';
@@ -280,11 +284,7 @@ class PreferenceManager {
 
   private async initializePreferences<
     TCustomPreferences extends object = CustomPreferencesRecord,
-  >({
-    namespace,
-    overrides,
-    extension,
-  }: InitialOptions<TCustomPreferences>) {
+  >({ namespace, overrides, extension }: InitialOptions<TCustomPreferences>) {
     // 使用命名空间初始化存储管理器
     this.cache = new StorageManager({
       driver: this.driver,
@@ -295,7 +295,8 @@ class PreferenceManager {
     this.initialPreferences = cloneDeep(
       merge({}, overrides, defaultPreferences),
     );
-    this.customPreferencesExtension = (extension ?? null) as null | PreferencesExtension<CustomPreferencesRecord>;
+    this.customPreferencesExtension = (extension ??
+      null) as null | PreferencesExtension<CustomPreferencesRecord>;
     this.initialCustomPreferences = resolveCustomPreferencesDefaults(
       this.customPreferencesExtension,
     );

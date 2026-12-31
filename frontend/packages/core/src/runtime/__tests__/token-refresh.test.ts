@@ -281,7 +281,12 @@ describe('令牌静默续期', () => {
       expect(onTokenChange).toHaveBeenLastCalledWith('remote-new');
 
       // 非 tokens 类型消息忽略
-      session.applyLoginResult({ access_token: 'keep', expire_in: 1800, refresh_token: 'keep-r', refresh_expire_in: 3600 });
+      session.applyLoginResult({
+        access_token: 'keep',
+        expire_in: 1800,
+        refresh_token: 'keep-r',
+        refresh_expire_in: 3600,
+      });
       channel?.onmessage?.({ data: { type: 'other' } } as MessageEvent);
       expect(session.accessToken).toBe('keep');
 

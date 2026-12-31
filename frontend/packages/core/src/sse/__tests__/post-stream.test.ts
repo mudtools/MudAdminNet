@@ -168,11 +168,7 @@ describe('postSseStream', () => {
   it('响应缺少 content-type 时仍按事件流读取', async () => {
     const events: string[] = [];
     const fetchImpl = vi.fn(async () =>
-      streamResponse(
-        ['data: {"done":true}\n\n'],
-        200,
-        '',
-      ),
+      streamResponse(['data: {"done":true}\n\n'], 200, ''),
     );
 
     await postSseStream({
@@ -184,13 +180,16 @@ describe('postSseStream', () => {
   });
 
   it('无响应体时抛出当前浏览器不支持流式响应', async () => {
-    const fetchImpl = vi.fn(async () => ({
-      body: null,
-      headers: new Headers({ 'content-type': 'text/event-stream' }),
-      ok: true,
-      status: 200,
-      text: async () => '',
-    }) as unknown as Response);
+    const fetchImpl = vi.fn(
+      async () =>
+        ({
+          body: null,
+          headers: new Headers({ 'content-type': 'text/event-stream' }),
+          ok: true,
+          status: 200,
+          text: async () => '',
+        }) as unknown as Response,
+    );
 
     await expect(
       postSseStream({

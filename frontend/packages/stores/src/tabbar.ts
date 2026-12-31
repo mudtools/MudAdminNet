@@ -109,7 +109,8 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
   }
 
   return defineStore('core-tabbar', {
-    actions: {      /**
+    actions: {
+      /**
        * Close tabs in bulk
        */
       async _bulkCloseByKeys(keys: string[]) {
@@ -696,7 +697,11 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
               const raw = state.visitHistory as { items?: unknown };
               const stack = createStack<string>(true, MAX_VISIT_HISTORY);
               if (Array.isArray(raw.items)) {
-                stack.push(...raw.items.filter((item): item is string => typeof item === 'string'));
+                stack.push(
+                  ...raw.items.filter(
+                    (item): item is string => typeof item === 'string',
+                  ),
+                );
               }
               state.visitHistory = stack;
             }

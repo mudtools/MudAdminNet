@@ -88,10 +88,7 @@ export function createChatPendingActions(ctx: ChatPendingActionContext) {
         snapshot.runKey,
         payload,
       );
-      if (
-        isCurrent(sid, generation) &&
-        pendingAction.value?.id === action.id
-      ) {
+      if (isCurrent(sid, generation) && pendingAction.value?.id === action.id) {
         clearPendingAction();
       }
       return {
@@ -171,10 +168,7 @@ export function createChatPendingActions(ctx: ChatPendingActionContext) {
     pendingActionBusy.value = true;
     try {
       const result = await ctx.api.confirmToolAction(action.id);
-      if (
-        isCurrent(sid, generation) &&
-        pendingAction.value?.id === action.id
-      ) {
+      if (isCurrent(sid, generation) && pendingAction.value?.id === action.id) {
         pendingAction.value = null;
       }
       return result;
@@ -204,10 +198,7 @@ export function createChatPendingActions(ctx: ChatPendingActionContext) {
     pendingActionBusy.value = true;
     try {
       const cancelled = await ctx.api.cancelToolAction(action.id);
-      if (
-        isCurrent(sid, generation) &&
-        pendingAction.value?.id === action.id
-      ) {
+      if (isCurrent(sid, generation) && pendingAction.value?.id === action.id) {
         pendingAction.value = null;
       }
       return cancelled;

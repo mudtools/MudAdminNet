@@ -268,9 +268,7 @@ describe('useAiSessions', () => {
 
     resolvers[1]?.({ rows: [summary('c')], total: 1 });
     await refresh;
-    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
-      'c',
-    ]);
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual(['c']);
     expect(session.total.value).toBe(1);
     expect(session.loading.value).toBe(false);
   });

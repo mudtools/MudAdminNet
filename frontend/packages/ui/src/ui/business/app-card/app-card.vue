@@ -20,7 +20,6 @@ withDefaults(defineProps<Props>(), {
 });
 
 const { t } = useMudI18n();
-
 </script>
 
 <template>

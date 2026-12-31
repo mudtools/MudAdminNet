@@ -491,9 +491,9 @@ describe('OCR 人工校对抽屉', () => {
     const wrapper = mountDrawer();
     await flushPromises();
 
-    expect(
-      wrapper.find('[data-role="proofread-sync-failed"]').exists(),
-    ).toBe(true);
+    expect(wrapper.find('[data-role="proofread-sync-failed"]').exists()).toBe(
+      true,
+    );
     await buttonByText(
       wrapper,
       'pages.ai.knowledge.proofread.retryPublish',
