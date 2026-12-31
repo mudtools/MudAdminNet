@@ -130,6 +130,31 @@ describe('智能体编辑页自动保存', () => {
     expect(saveDraft).toHaveBeenCalledTimes(1);
   });
 
+  it('并发冲突后修改表单不得恢复自动保存，手动保存可自愈', async () => {
+    const { api, dirty, form, saveDraft, wrapper } = createHarness();
+    saveDraft.mockResolvedValue({ conflict: true, created: false, ok: false });
+
+    form.name = '客服助手2';
+    await wrapper.vm.$nextTick();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(api.saveState.value).toBe('conflict');
+
+    form.name = '冲突后继续编辑';
+    await wrapper.vm.$nextTick();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(api.saveState.value).toBe('conflict');
+
+    saveDraft.mockImplementation(async () => {
+      dirty.value = false;
+      return { conflict: false, created: false, ok: true };
+    });
+    await api.performSave(true);
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    expect(api.saveState.value).toBe('saved');
+  });
+
   it('新建首次保存成功后通知路由替换为正式编辑地址', async () => {
     const { api, dirty, draft, saveDraft, onCreated } = createHarness();
     saveDraft.mockImplementation(async () => {

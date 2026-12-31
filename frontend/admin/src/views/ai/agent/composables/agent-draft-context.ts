@@ -296,7 +296,7 @@ export function useAgentDraftContext(): AgentDraftContextValue {
   const context = inject(AGENT_DRAFT_CONTEXT_KEY);
   if (!context) {
     throw new Error(
-      'AgentDraft context missing; use draft Tab components inside AgentDraftModal.',
+      'AgentDraft context missing; use draft Tab components inside the agent editor.',
     );
   }
   return context;

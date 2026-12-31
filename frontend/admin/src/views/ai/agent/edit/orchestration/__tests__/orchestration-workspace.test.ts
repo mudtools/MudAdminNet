@@ -200,6 +200,35 @@ describe('编排工作区生命周期', () => {
     expect((newNodes[0] as { name: string }).name).toBe('新会话节点');
   });
 
+  it('会话切换为无图配置时清空旧图编译问题', async () => {
+    api.aiOrchestrationCompile.mockResolvedValueOnce({
+      issues: [
+        {
+          code: 'NODE_PARAM_MISSING',
+          field: 'params.modelKey',
+          message: '旧图缺少模型',
+          nodeId: 'llm_1',
+        },
+      ],
+      semanticHash: 'hash',
+      success: false,
+    });
+    const h = mountWorkspace();
+    await flushPromises();
+    const canvas = h.wrapper.findComponent({ name: 'OrchestrationCanvas' });
+    const editor = canvas.props('editor') as {
+      issues: { value: unknown[] };
+    };
+    expect(editor.issues.value).toHaveLength(1);
+
+    h.form.orchestrationMode = 'config';
+    h.form.workflow = null;
+    h.draft.sessionKey.value += 1;
+    await flushPromises();
+
+    expect(editor.issues.value).toHaveLength(0);
+  });
+
   it('进入编排图后二次保存失败时回滚本地投影状态', async () => {
     const ctx = createContext();
     ctx.form.orchestrationMode = 'config';

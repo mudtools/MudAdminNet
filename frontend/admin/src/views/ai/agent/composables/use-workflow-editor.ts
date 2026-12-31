@@ -1,8 +1,6 @@
 import type {
   AiEdgeKind,
   AiNodeComponentDescriptor,
-  AiOrchestrationCompileIssue,
-  AiOrchestrationCompileResult,
   AiWorkflowEdge,
   AiWorkflowNode,
 } from '@mud/contracts/ai';
@@ -18,10 +16,7 @@ import type {
 
 import { computed, ref } from 'vue';
 
-import {
-  aiOrchestrationCompile,
-  aiOrchestrationComponents,
-} from '@/api/ai/orchestration';
+import { aiOrchestrationComponents } from '@/api/ai/orchestration';
 
 import {
   applyWorkflowPositions,
@@ -34,6 +29,7 @@ import {
   workflowNodeOptions,
   workflowVariablesOf,
 } from '../edit/orchestration/workflow-canvas-ops';
+import { useWorkflowCompile } from './use-workflow-compile';
 
 /** 与后端 AiWorkflowDsl.SupportedSchemaVersion 对齐（契约禁止运行时常量） */
 export const WORKFLOW_SCHEMA_VERSION = 1;
@@ -68,12 +64,9 @@ export function useWorkflowEditor(
 
   const selectedNodeId = ref('');
   const selectedEdgeIndex = ref(-1);
-  const compiling = ref(false);
-  const compileError = ref('');
-  const issues = ref<AiOrchestrationCompileIssue[]>([]);
-  const lastResult = ref<AiOrchestrationCompileResult | null>(null);
 
   const ensureWorkflow = () => ensureWorkflowDsl(form, WORKFLOW_SCHEMA_VERSION);
+  const compileState = useWorkflowCompile(ensureWorkflow, t);
 
   async function loadComponents() {
     if (componentsReady.value || componentsLoading.value) {
@@ -286,46 +279,22 @@ export function useWorkflowEditor(
     })),
   );
 
-  async function compile() {
-    const dsl = ensureWorkflow();
-    compiling.value = true;
-    compileError.value = '';
-    issues.value = [];
-    lastResult.value = null;
-    try {
-      const result = await aiOrchestrationCompile(dsl);
-      lastResult.value = result;
-      issues.value = result?.issues ?? [];
-      if (!result?.success) {
-        window.message.warning(
-          t('pages.ai.agent.compileFailedCount', {
-            count: issues.value.length,
-          }),
-        );
-      }
-    } catch (error) {
-      console.error(error);
-      compileError.value = t('pages.ai.agent.compileError');
-    } finally {
-      compiling.value = false;
-    }
-  }
-
   return {
     categories,
-    compileError,
-    compiling,
+    compileError: compileState.compileError,
+    compiling: compileState.compiling,
     componentsLoadFailed,
     componentsReady,
     descriptorOf,
     edgeKindOptions,
-    issues,
-    lastResult,
+    issues: compileState.issues,
+    lastResult: compileState.lastResult,
     nodeOptions,
     selectNode,
     selectEdge,
     selectedEdgeIndex,
     clearSelection,
+    resetCompileState: compileState.resetCompileState,
     selectedNode,
     selectedNodeId,
     setNodeDisplayName,
@@ -338,7 +307,7 @@ export function useWorkflowEditor(
     connectNodes,
     addEdge,
     addNode,
-    compile,
+    compile: compileState.compile,
     loadComponents,
     removeEdge,
     removeNode,

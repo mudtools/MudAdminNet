@@ -151,7 +151,12 @@ export function useAgentAutosave(
   watch(
     form,
     () => {
-      if (draft.loading.value || !draft.dirty.value) {
+      if (
+        draft.loading.value ||
+        !draft.dirty.value ||
+        saveState.value === 'conflict' ||
+        saveState.value === 'saving'
+      ) {
         return;
       }
       saveState.value = 'unsaved';
@@ -202,7 +207,8 @@ export function useAgentAutosave(
         cancelText: t('pages.ai.agent.continueEditing'),
         onCancel: () => resolve(false),
         onOk: async () => {
-          if (canAutosave()) {
+          // 冲突态下禁止离开时自动覆盖远端最新草稿，交由用户显式保存或放弃
+          if (canAutosave() && saveState.value !== 'conflict') {
             await performSave(false);
           }
           resolve(true);

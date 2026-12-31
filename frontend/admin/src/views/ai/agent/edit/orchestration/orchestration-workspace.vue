@@ -128,6 +128,7 @@ watch(
     history.reset();
     compiledOnEntry = false;
     editor.clearSelection();
+    editor.resetCompileState();
     resetTrial();
     warnings.value = [];
     if (form.orchestrationMode === 'graph' && form.workflow) {
@@ -153,6 +154,7 @@ async function enterOrchestration() {
   const previousMode = form.orchestrationMode;
   const previousWorkflow = form.workflow;
   let projected = false;
+  let persisted = false;
   try {
     const savedBefore = await saveOrchestrationQuietly(saveNow, t);
     const agentId = draft.currentAgentId.value;
@@ -175,6 +177,8 @@ async function enterOrchestration() {
       warnings.value = [];
       return;
     }
+    persisted = true;
+    projected = false;
     history.reset();
     await editor.loadComponents();
     window.message.success(t('pages.ai.agent.orchestrationLoaded'));
@@ -183,7 +187,8 @@ async function enterOrchestration() {
     canvasRef.value?.fitView();
   } catch (error) {
     console.error(error);
-    if (projected) {
+    // 仅本地投影尚未落库时回滚；已保存成功后的本地异常不再反写，避免前后端分叉
+    if (projected && !persisted) {
       form.orchestrationMode = previousMode;
       form.workflow = previousWorkflow;
       warnings.value = [];
@@ -204,7 +209,6 @@ function removeOrchestration() {
       const previousMode = form.orchestrationMode;
       const previousWorkflow = form.workflow;
       const previousWarnings = warnings.value;
-      resetTrial();
       form.orchestrationMode = 'config';
       form.workflow = null;
       warnings.value = [];
@@ -217,6 +221,7 @@ function removeOrchestration() {
         history.reset();
         return;
       }
+      resetTrial();
       emit('config');
     },
   });

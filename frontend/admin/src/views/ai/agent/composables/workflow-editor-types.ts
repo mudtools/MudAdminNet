@@ -47,6 +47,7 @@ export interface WorkflowEditorApi {
   readonly selectedEdgeIndex: Ref<number>;
   readonly selectEdge: (index: number) => void;
   readonly clearSelection: () => void;
+  readonly resetCompileState: () => void;
   readonly setNodeDisplayName: (displayName: null | string) => void;
   readonly setNodeName: (name: string) => void;
   readonly setNodeParent: (nodeId: string, parentId: null | string) => void;

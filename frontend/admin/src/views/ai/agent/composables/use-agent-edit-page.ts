@@ -37,7 +37,7 @@ export const AGENT_EDIT_SECTIONS: readonly AgentEditSection[] = [
   { key: 'interaction', titleKey: 'tabInteraction' },
 ];
 
-/** 图模式下由编排图接管的配置分节：表单只读并提示去编排视图修改 */
+/** 配置分节图标 */
 export const AGENT_EDIT_SECTION_ICONS: Record<
   AgentEditSection['key'],
   Component

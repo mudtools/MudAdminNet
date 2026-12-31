@@ -140,6 +140,8 @@ export function useAgentDraftSave(deps: AgentDraftSaveDeps): {
           });
           const latest = await aiAgentInfo(agentId);
           assetVersion.value = latest?.version ?? undefined;
+          // 资产字段已落库：即使随后草稿保存失败也不重复提交同一批资产变更
+          assetSnapshot.value = submittedAssetFields;
         }
         // 草稿已存在时必须携带草稿版本参与强 CAS；缺失时先按最新草稿对齐再提交
         if (agentVersionId.value && draftVersion.value === undefined) {
