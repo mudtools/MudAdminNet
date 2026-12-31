@@ -5,7 +5,8 @@ internal static class LayoutCleanNote
 {
     public static string? Build(LayoutCleanResult clean)
     {
-        if (clean.FilteredSpanCount == 0 && clean.TocRetainedPages.Count == 0)
+        if (clean.FilteredSpanCount == 0 && clean.TocRetainedPages.Count == 0
+            && clean.WatermarkSuspectCount == 0)
         {
             return null;
         }
@@ -24,6 +25,11 @@ internal static class LayoutCleanNote
         if (clean.RollbackPages.Count > 0)
         {
             parts.Add($"正文保留率不足已回滚：{string.Join("、", clean.RollbackPages)} 页");
+        }
+
+        if (clean.WatermarkSuspectCount > 0)
+        {
+            parts.Add($"疑似水印 {clean.WatermarkSuspectCount} 处（仅标记，未删除）");
         }
 
         return string.Join("；", parts);

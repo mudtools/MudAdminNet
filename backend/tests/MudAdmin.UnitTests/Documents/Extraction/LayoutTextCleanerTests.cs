@@ -86,6 +86,26 @@ public sealed class LayoutTextCleanerTests
         Assert.Contains(result.Sections, section => section.Text == toc);
     }
 
+    [Fact]
+    public void 中部跨页重复短文本应只标记疑似水印不删除()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section(Body(), 1, 300),
+            Section("内部资料", 1, 400),
+            Section(Body(), 2, 300),
+            Section("内部资料", 2, 400),
+            Section(Body(), 3, 300),
+            Section("内部资料", 3, 400)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3);
+
+        Assert.Equal(1, result.WatermarkSuspectCount);
+        Assert.Equal(6, result.Sections.Count);
+        Assert.Contains("疑似水印 1 处", LayoutCleanNote.Build(result), StringComparison.Ordinal);
+    }
+
     private static string Body() => new('甲', 200);
 
     private static DocumentSection Section(string text, int page, double top)

@@ -80,9 +80,31 @@ internal static class LayoutTextCleaner
         var filteredSpans = removed.Count;
         var filteredChars = original.Where((_, index) => removed.Contains(index))
             .Sum(section => section.Text.Length);
+        var watermarkSuspects = CountWatermarkSuspects(original, heights, removed);
         return new LayoutCleanResult(kept, filteredSpans, filteredChars,
             rollbackPages.Order().ToList(), tocRetained.Order().ToList(),
-            bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal);
+            bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal, watermarkSuspects);
+    }
+
+    /// <summary>低置信水印只计数不删除：中部正文区跨页重复短文本进入诊断，由后续人工/规则复核。</summary>
+    private static int CountWatermarkSuspects(List<DocumentSection> sections,
+        Dictionary<int, double> heights, HashSet<int> removed)
+    {
+        return sections.Select((section, index) => (section, index))
+            .Where(item => !removed.Contains(item.index) && IsCentralText(item.section, heights))
+            .GroupBy(item => Normalize(item.section.Text))
+            .Count(group => group.Select(item => item.section.Page).Distinct().Count() >= MinRepeatPages);
+    }
+
+    private static bool IsCentralText(DocumentSection section, Dictionary<int, double> heights)
+    {
+        if (section.Page is not { } page || !heights.TryGetValue(page, out var height)
+            || section.Top is null || section.Text.Length is < 4 or > MaxHeaderFooterChars)
+        {
+            return false;
+        }
+
+        return section.Top > height * BandRatio && section.Top < height * (1 - BandRatio);
     }
 
     private static void MarkRepeatedHeaders(List<DocumentSection> sections,
@@ -277,4 +299,5 @@ internal sealed record LayoutCleanResult(
     int FilteredCharCount,
     IReadOnlyList<int> RollbackPages,
     IReadOnlyList<int> TocRetainedPages,
-    double? BodyTextRetentionRatio);
+    double? BodyTextRetentionRatio,
+    int WatermarkSuspectCount = 0);
