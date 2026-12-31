@@ -18,6 +18,12 @@ const mocks = vi.hoisted(() => ({
   cancelAction: vi.fn(),
   pushPreempt: vi.fn(),
   pushStop: vi.fn(),
+  stopChat: vi.fn(),
+  appendChatInput: vi.fn(),
+  chatRunState: vi.fn(),
+  listOrchestrationRuns: vi.fn(),
+  orchestrationPending: vi.fn(),
+  resumeOrchestration: vi.fn(),
   logout: vi.fn(),
 }));
 
@@ -39,6 +45,15 @@ const api = {
   cancelToolAction: (...args: unknown[]) => mocks.cancelAction(...args),
   pushPreempt: (...args: unknown[]) => mocks.pushPreempt(...args),
   pushStop: (...args: unknown[]) => mocks.pushStop(...args),
+  stopChat: (...args: unknown[]) => mocks.stopChat(...args),
+  appendChatInput: (...args: unknown[]) => mocks.appendChatInput(...args),
+  chatRunState: (...args: unknown[]) => mocks.chatRunState(...args),
+  listOrchestrationRuns: (...args: unknown[]) =>
+    mocks.listOrchestrationRuns(...args),
+  orchestrationPending: (...args: unknown[]) =>
+    mocks.orchestrationPending(...args),
+  resumeOrchestration: (...args: unknown[]) =>
+    mocks.resumeOrchestration(...args),
   pushState: vi.fn().mockResolvedValue(null),
 } as unknown as AiApi;
 
@@ -124,6 +139,22 @@ describe('useAiChat', () => {
       errorCode: null,
     });
     mocks.logout.mockReset();
+    mocks.stopChat.mockReset().mockResolvedValue({
+      applied: true,
+      errorCode: null,
+      status: 'stopping',
+    });
+    mocks.appendChatInput
+      .mockReset()
+      .mockResolvedValue({ applied: true, errorCode: null });
+    mocks.chatRunState.mockReset().mockResolvedValue(null);
+    mocks.listOrchestrationRuns.mockReset().mockResolvedValue([]);
+    mocks.orchestrationPending.mockReset().mockResolvedValue(null);
+    mocks.resumeOrchestration.mockReset().mockResolvedValue({
+      advanced: true,
+      errorCode: null,
+      result: null,
+    });
     vi.mocked(api.contextUsage).mockReset().mockResolvedValue(null);
   });
 
@@ -1209,5 +1240,326 @@ describe('useAiChat', () => {
     deferreds[2]?.reject(new Error('network'));
     await third;
     expect(chat.contextUsage.value?.percent).toBe(0.5);
+  });
+
+  it('停止看门狗在切换作用域后不得中止新流', async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let call = 0;
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      call += 1;
+      if (call === 1) {
+        emit(options, {
+          sessionId: 's1',
+          delta: '旧',
+          done: false,
+          pushRunId: 5,
+        });
+        await firstGate;
+        emit(options, { sessionId: 's1', delta: '', done: true });
+        return;
+      }
+      emit(options, { sessionId: 's2', delta: '新会话开头', done: false });
+      await secondGate;
+      emit(options, { sessionId: 's2', delta: '结束', done: true });
+    });
+
+    const chat = useAiChat({ ...deps, pushStopTimeoutMs: 20 });
+    const sendingFirst = chat.send('旧问题');
+    await vi.waitFor(() => expect(chat.pushActive.value).toBe(true));
+    chat.stop('graceful');
+
+    chat.switchScope('kb-2');
+    const sendingSecond = chat.send('新问题');
+    await vi.waitFor(() =>
+      expect(
+        chat.messages.value.some((item) => item.content.includes('新会话开头')),
+      ).toBe(true),
+    );
+    releaseFirst();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    // 旧看门狗到期后新流仍在生成中
+    expect(chat.streaming.value).toBe(true);
+    releaseSecond();
+    await Promise.all([sendingFirst, sendingSecond]);
+    expect(chat.streaming.value).toBe(false);
+  });
+
+  it('切换作用域与智能体应清空提案、草稿与生效参数', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        effectiveParameters: { temperature: 0.5 },
+        modelKey: 'm1',
+        pendingAction: {
+          actionKind: 'document',
+          detailsJson: null,
+          id: 'p1',
+          runId: null,
+          summary: '提案',
+        },
+      });
+    });
+    const chat = useAiChat(deps);
+    chat.setAgent('agent-1');
+    await chat.send('问题');
+    expect(chat.pendingAction.value?.id).toBe('p1');
+    expect(chat.effectiveParameters.value).toEqual({ temperature: 0.5 });
+    chat.setWaitingDraft({ field: 'value' });
+
+    chat.switchScope('kb-9');
+    expect(chat.pendingAction.value).toBeNull();
+    expect(chat.waitingDraft.value).toEqual({});
+    expect(chat.effectiveParameters.value).toBeNull();
+    expect(chat.messages.value).toHaveLength(0);
+    expect(chat.knowledgeBaseId.value).toBe('kb-9');
+
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's2',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+        pendingAction: {
+          actionKind: 'document',
+          detailsJson: null,
+          id: 'p2',
+          runId: null,
+          summary: '提案2',
+        },
+      });
+    });
+    chat.setAgent(null);
+    chat.switchAgent('agent-2');
+    await chat.send('问题');
+    chat.setWaitingDraft({ field: 'value' });
+    chat.switchAgent('agent-3');
+    expect(chat.pendingAction.value).toBeNull();
+    expect(chat.waitingDraft.value).toEqual({});
+    expect(chat.notice.value).toContain('已切换智能体');
+  });
+
+  it('断线重连可恢复编排待办，且切换会话后迟到响应不覆盖', async () => {
+    mocks.listOrchestrationRuns.mockResolvedValue([
+      { runId: 'r1', status: 'WaitingForUser' },
+    ]);
+    mocks.orchestrationPending.mockResolvedValue({
+      pendingAction: {
+        actionKind: 'user_fillup',
+        detailsJson: '{}',
+        id: 'pa',
+        runId: 'r1',
+        summary: '待填',
+      },
+      runKey: 'k1',
+    });
+    const chat = useAiChat(deps);
+    chat.openSession('s1', 'm1', []);
+    await vi.waitFor(() => expect(chat.pendingAction.value?.id).toBe('pa'));
+    expect(chat.notice.value).toBe('待填');
+
+    const staleChat = useAiChat(deps);
+    const resolvers: Array<(value: unknown) => void> = [];
+    mocks.listOrchestrationRuns.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    mocks.orchestrationPending.mockClear();
+    staleChat.openSession('old', 'm1', []);
+    staleChat.openSession('new', 'm1', []);
+    expect(resolvers).toHaveLength(2);
+    resolvers[0]?.([{ runId: 'r-old', status: 'WaitingForUser' }]);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mocks.orchestrationPending).not.toHaveBeenCalled();
+    expect(staleChat.pendingAction.value).toBeNull();
+    resolvers[1]?.([]);
+  });
+
+  it('传输失败后按 runId 回源运行快照，切换会话后迟到快照不写回', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, { runId: 'run-1', sessionId: 's1' }, 'run');
+      throw new Error('network');
+    });
+    let resolveSnapshot!: (value: unknown) => void;
+    mocks.chatRunState.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSnapshot = resolve;
+        }),
+    );
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+    await vi.waitFor(() =>
+      expect(mocks.chatRunState).toHaveBeenCalledWith('run-1'),
+    );
+    chat.openSession('other', 'm1', []);
+    resolveSnapshot({ appendedCount: 2, runId: 'run-1', status: 'running' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(chat.chatRunId.value).toBeNull();
+    expect(chat.chatAppendedCount.value).toBe(0);
+
+    const currentChat = useAiChat(deps);
+    await currentChat.send('问题');
+    await vi.waitFor(() =>
+      expect(mocks.chatRunState).toHaveBeenCalledWith('run-1'),
+    );
+    resolveSnapshot({ appendedCount: 2, runId: 'run-1', status: 'running' });
+    await vi.waitFor(() => expect(currentChat.chatRunId.value).toBe('run-1'));
+    expect(currentChat.chatRunStatus.value).toBe('running');
+    expect(currentChat.chatAppendedCount.value).toBe(2);
+  });
+
+  it('运行中追加输入成功/失败与切换作用域后迟到回执不落账', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, { runId: 'run-9', sessionId: 's1' }, 'run');
+      await gate;
+      emit(options, { sessionId: 's1', delta: '答', done: true });
+    });
+
+    const chat = useAiChat(deps);
+    const sending = chat.send('问题');
+    await vi.waitFor(() => expect(chat.chatRunActive.value).toBe(true));
+
+    mocks.appendChatInput.mockResolvedValueOnce({
+      applied: true,
+      errorCode: null,
+    });
+    await expect(chat.appendInput(' 补充 ')).resolves.toBe(true);
+    expect(mocks.appendChatInput).toHaveBeenCalledWith('run-9', '补充');
+    expect(chat.chatAppendedCount.value).toBe(1);
+    expect(chat.notice.value).toContain('第 1 条');
+
+    mocks.appendChatInput.mockResolvedValueOnce({
+      applied: false,
+      errorCode: 'input_rejected',
+    });
+    await expect(chat.appendInput('坏')).resolves.toBe(false);
+    expect(chat.error.value).toBe('追加内容被拒绝，请修改后重试');
+
+    let resolveAppend!: (value: unknown) => void;
+    mocks.appendChatInput.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAppend = resolve;
+        }),
+    );
+    const late = chat.appendInput('迟到');
+    chat.switchScope('kb-x');
+    resolveAppend({ applied: true, errorCode: null });
+    await expect(late).resolves.toBe(false);
+    expect(chat.chatAppendedCount.value).toBe(0);
+
+    release();
+    await sending;
+  });
+
+  it('编排挂起确认提交草稿，填表取消仅本地收起', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '答',
+        done: true,
+        modelKey: 'm1',
+        pendingAction: {
+          actionKind: 'user_fillup',
+          detailsJson: '{}',
+          id: 'pa-1',
+          runId: 'run-7',
+          summary: '待填',
+        },
+      });
+    });
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+    expect(chat.pendingAction.value?.id).toBe('pa-1');
+
+    chat.setWaitingDraft({ name: '张三' });
+    mocks.orchestrationPending.mockResolvedValue({
+      pendingAction: null,
+      runKey: 'k1',
+    });
+    mocks.resumeOrchestration.mockResolvedValue({
+      advanced: true,
+      errorCode: null,
+      result: null,
+    });
+    const result = await chat.confirmPendingAction();
+    expect(result).toEqual({ message: '已提交，运行继续推进', success: true });
+    expect(mocks.resumeOrchestration).toHaveBeenCalledWith('run-7', 'k1', {
+      name: '张三',
+    });
+    expect(chat.pendingAction.value).toBeNull();
+    expect(chat.waitingDraft.value).toEqual({});
+
+    await chat.send('问题2');
+    mocks.orchestrationPending.mockClear();
+    mocks.resumeOrchestration.mockClear();
+    await expect(chat.cancelPendingAction()).resolves.toBe(true);
+    expect(chat.pendingAction.value).toBeNull();
+    expect(mocks.orchestrationPending).not.toHaveBeenCalled();
+    expect(mocks.resumeOrchestration).not.toHaveBeenCalled();
+  });
+
+  it('重新生成与编辑重发在回滚在途时防止并发重复请求', async () => {
+    let resolveRollback!: () => void;
+    mocks.rollback.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRollback = resolve;
+        }),
+    );
+    mockServerStream();
+    const chat = useAiChat(deps);
+    chat.openSession('s1', 'm1', [
+      { content: '问题', id: 'u1', role: 'user' },
+      { content: '旧答', id: 'a1', role: 'assistant', seq: 1 },
+    ]);
+
+    const first = chat.regenerate();
+    const second = chat.regenerate();
+    resolveRollback();
+    await Promise.all([first, second]);
+    expect(mocks.rollback).toHaveBeenCalledTimes(1);
+    expect(mocks.stream).toHaveBeenCalledTimes(1);
+
+    mocks.rollback.mockReset();
+    mocks.stream.mockReset();
+    let resolveEditRollback!: () => void;
+    mocks.rollback.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveEditRollback = resolve;
+        }),
+    );
+    mockServerStream();
+    chat.openSession('s2', 'm1', [
+      { content: '旧问题', id: 'u2', role: 'user' },
+      { content: '旧答2', id: 'a2', role: 'assistant', seq: 2 },
+    ]);
+    const editFirst = chat.editResend('u2', '新问题');
+    const editSecond = chat.editResend('u2', '另一个问题');
+    resolveEditRollback();
+    await Promise.all([editFirst, editSecond]);
+    expect(mocks.rollback).toHaveBeenCalledTimes(1);
+    expect(mocks.stream).toHaveBeenCalledTimes(1);
+    expect(lastStreamOptions().body.messages[0].content).toBe('新问题');
   });
 });
