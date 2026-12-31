@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LockScreen from './lock-screen.vue';
 
 const mocks = vi.hoisted(() => ({
-  lockScreenPassword: { value: undefined as string | undefined },
   setFields: vi.fn(),
   unlockScreen: vi.fn(),
   validate: vi.fn(),
+  verifyLockScreenPassword: vi.fn(),
 }));
 
 vi.mock('@mud/core/composables', () => ({
@@ -68,17 +68,11 @@ vi.mock('@vueuse/core', async () => {
   };
 });
 
-vi.mock('pinia', () => ({
-  storeToRefs: (store: { lockScreenPassword: unknown }) => ({
-    lockScreenPassword: store.lockScreenPassword,
-  }),
-}));
-
 vi.mock('../../../context', () => ({
   useShell: () => ({
     useAccessStore: () => ({
-      lockScreenPassword: mocks.lockScreenPassword,
       unlockScreen: mocks.unlockScreen,
+      verifyLockScreenPassword: mocks.verifyLockScreenPassword,
     }),
   }),
 }));
@@ -180,7 +174,9 @@ async function submitPassword(root: HTMLElement) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.lockScreenPassword.value = 'correct-password';
+  mocks.verifyLockScreenPassword.mockImplementation(
+    (password: string) => password === 'correct-password',
+  );
   mocks.validate.mockResolvedValue(undefined);
 });
 

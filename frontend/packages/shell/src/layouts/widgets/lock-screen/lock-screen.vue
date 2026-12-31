@@ -9,7 +9,6 @@ import { LockKeyhole } from '@mud/ui/icons';
 import { useI18n } from '@mud/ui/locales';
 import { useDateFormat, useNow } from '@vueuse/core';
 import { Form, FormItem, InputPassword } from 'antdv-next';
-import { storeToRefs } from 'pinia';
 
 import { useShell } from '../../../context';
 
@@ -46,7 +45,6 @@ const date = computed(() =>
 );
 
 const showUnlockForm = ref(false);
-const { lockScreenPassword } = storeToRefs(accessStore);
 
 const formData = ref({
   password: '',
@@ -63,13 +61,9 @@ const formRules = computed(() => ({
   ],
 }));
 
-const validPass = computed(
-  () => lockScreenPassword?.value === formData.value.password,
-);
-
 async function handleSubmit() {
   await formInstance.value?.validate();
-  if (validPass.value) {
+  if (accessStore.verifyLockScreenPassword(formData.value.password)) {
     accessStore.unlockScreen();
   } else {
     formInstance.value?.setFields([
