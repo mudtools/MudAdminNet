@@ -74,42 +74,28 @@ public sealed partial class AiKnowledgeCompileStore(
         {
             return [];
         }
-        var documents = await fsql.Select<AiKnowledgeDocument, AiKnowledgeBase>()
+        // 补偿判定下推到 SQL：只取「当前索引代次没有被有效编译行覆盖」的就绪文档。
+        // 若像旧实现那样先按 Id 截断再内存过滤，队尾被前 maxCount 篇就绪文档挡住的文档会永远得不到补投。
+        // 等价条件（无需补偿）：存在状态行 target=doc.gen 且（status 非 failed/skipped，或 artifact=doc.gen）。
+        var targets = await fsql.Select<AiKnowledgeDocument, AiKnowledgeBase>()
             .LeftJoin((document, knowledge) => document.KnowledgeId == knowledge.Id && knowledge.DelFlag == "0")
             .Where((document, knowledge) => document.DelFlag == "0"
                                            && document.Status == AiKnowledgeDocumentStatus.Ready
                                            && (knowledge.CompileEnabled == true
                                                || (knowledge.CompileEnabled == null && globalCompileEnabled)))
+            .Where((document, knowledge) => !fsql.Select<AiKnowledgeCompileState>()
+                .Where(state => state.DelFlag == "0"
+                                && state.DocumentId == document.Id
+                                && state.TargetIndexGeneration == document.IndexGeneration
+                                && (state.Status != AiKnowledgeCompileStatus.Failed
+                                    && state.Status != AiKnowledgeCompileStatus.Skipped
+                                    || state.ArtifactIndexGeneration == document.IndexGeneration))
+                .Any())
             .OrderBy((document, knowledge) => document.Id)
             .Limit(maxCount)
-            .ToListAsync((document, knowledge) => new { document.KnowledgeId, document.Id, document.IndexGeneration },
-                ct);
-        if (documents.Count == 0)
-        {
-            return [];
-        }
-
-        var documentIds = documents.Select(item => item.Id).Distinct().ToArray();
-        var states = await fsql.Select<AiKnowledgeCompileState>()
-            .Where(a => documentIds.Contains(a.DocumentId) && a.DelFlag == "0")
-            .ToListAsync(a => new { a.DocumentId, a.Status, a.TargetIndexGeneration, a.ArtifactIndexGeneration },
-                ct);
-        var stateByDocument = states.ToDictionary(item => item.DocumentId);
-
-        return documents.Where(document =>
-        {
-            if (!stateByDocument.TryGetValue(document.Id, out var state))
-            {
-                return true;
-            }
-            if (state.TargetIndexGeneration != document.IndexGeneration)
-            {
-                return true;
-            }
-            return state.Status is AiKnowledgeCompileStatus.Failed or AiKnowledgeCompileStatus.Skipped
-                   && state.ArtifactIndexGeneration != document.IndexGeneration;
-        }).Select(document => new AiKnowledgeCompileDocumentTarget(document.KnowledgeId, document.Id,
-            document.IndexGeneration)).ToList();
+            .ToListAsync((document, knowledge) => new AiKnowledgeCompileDocumentTarget(document.KnowledgeId,
+                document.Id, document.IndexGeneration), ct);
+        return targets;
     }
 
     public async Task<AiKnowledgeCompileState?> LoadStateAsync(long knowledgeId, long documentId,
@@ -229,7 +215,7 @@ public sealed partial class AiKnowledgeCompileStore(
             throw new ConcurrencyConflictException();
         }
 
-        await artifactWriter.DeleteArtifactsAsync(documentId, ct);
+        await artifactWriter.DeleteArtifactsAsync(knowledgeId, documentId, ct);
         await artifactWriter.InsertArtifactsAsync(nodes, pages, wiki, graph, knowledgeId, documentId, ct);
         await artifactWriter.InsertClaimsAsync(claims, ct);
     }
@@ -287,10 +273,14 @@ public sealed partial class AiKnowledgeCompileStore(
             return;
         }
 
+        // 达到单文档尝试上限的终态失败统一归类为 retry_exhausted，避免健康面板把"重试耗尽"统计成具体故障。
         var canRetry = retryable && state.AttemptCount < maxAttempts;
+        var effectiveErrorCode = state.AttemptCount >= maxAttempts
+            ? AiKnowledgeCompileErrorCodes.RetryExhausted
+            : errorCode;
         var affected = await fsql.Update<AiKnowledgeCompileState>()
             .Set(a => a.Status, canRetry ? AiKnowledgeCompileStatus.Pending : AiKnowledgeCompileStatus.Failed)
-            .Set(a => a.ErrorCode, errorCode)
+            .Set(a => a.ErrorCode, effectiveErrorCode)
             .Set(a => a.ErrorMessage, Truncate(message, AiKnowledgeCompileState.MaxErrorMessageLength))
             .Set(a => a.NextRetryAtUtc, canRetry ? finishedAtUtc.Add(retryDelay) : (DateTime?)null)
             .Set(a => a.FinishedAtUtc, canRetry ? (DateTime?)null : finishedAtUtc)
@@ -336,7 +326,7 @@ public sealed partial class AiKnowledgeCompileStore(
         if (state is null)
         {
             var created = AiKnowledgeCompileState.Create(knowledgeId, documentId);
-            created.MarkSkipped(errorCode, reason);
+            created.MarkSkipped(errorCode, reason, now);
             await fsql.Insert(created).ExecuteAffrowsAsync(ct);
             return;
         }
@@ -354,6 +344,8 @@ public sealed partial class AiKnowledgeCompileStore(
             .Set(a => a.LeaseOwner, (string?)null)
             .Set(a => a.LeaseUntil, (DateTime?)null)
             .Set(a => a.HeartbeatAtUtc, (DateTime?)null)
+            .Set(a => a.NextRetryAtUtc, (DateTime?)null)
+            .Set(a => a.FinishedAtUtc, now)
             .Set(a => a.Stage, (string?)null)
             .Set(a => a.Version + 1)
             .Set(a => a.UpdateTime, now)
@@ -419,7 +411,7 @@ public sealed partial class AiKnowledgeCompileStore(
 
     public async Task PurgeAsync(long knowledgeId, long documentId, CancellationToken ct = default)
     {
-        await artifactWriter.DeleteArtifactsAsync(documentId, ct);
+        await artifactWriter.DeleteArtifactsAsync(knowledgeId, documentId, ct);
         await fsql.Delete<AiKnowledgeCompileState>()
             .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
     }

@@ -12,15 +12,25 @@ public sealed class AiKnowledgeCompileArtifactWriter(IFreeSql fsql)
 {
     private const int InsertBatchSize = 200;
 
-    public async Task DeleteArtifactsAsync(long documentId, CancellationToken ct = default)
+    /// <summary>
+    /// 按「知识库 + 文档」删除产物：带上库主键既走得到库级索引，也避免仅按文档号误删同名跨库行的歧义。
+    /// </summary>
+    public async Task DeleteArtifactsAsync(long knowledgeId, long documentId, CancellationToken ct = default)
     {
-        await fsql.Delete<AiKnowledgeStructureNode>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgePageIndex>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeWiki>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeEntity>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeRelation>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeOntologyAssertion>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
-        await fsql.Delete<AiKnowledgeClaim>().Where(a => a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeStructureNode>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgePageIndex>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeWiki>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeEntity>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeRelation>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeOntologyAssertion>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
+        await fsql.Delete<AiKnowledgeClaim>()
+            .Where(a => a.KnowledgeId == knowledgeId && a.DocumentId == documentId).ExecuteAffrowsAsync(ct);
     }
 
     public async Task InsertArtifactsAsync(IReadOnlyList<AiKnowledgeStructureNode> nodes,

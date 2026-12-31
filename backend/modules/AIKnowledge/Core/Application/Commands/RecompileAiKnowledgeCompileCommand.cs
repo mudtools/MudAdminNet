@@ -33,6 +33,9 @@ public sealed partial class RecompileAiKnowledgeCompileCommandHandler(
     /// <summary>入队状态：已接受。</summary>
     private const string StatusAccepted = "accepted";
 
+    /// <summary>入队状态：文档尚未就绪。</summary>
+    private const string StatusNotReady = "not_ready";
+
     public async ValueTask<AiKnowledgeCompileEnqueueResult> Handle(RecompileAiKnowledgeCompileCommand command,
         CancellationToken cancellationToken)
     {
@@ -69,6 +72,11 @@ public sealed partial class RecompileAiKnowledgeCompileCommandHandler(
         if (document is null || document.KnowledgeId != command.KnowledgeId)
         {
             throw new ServiceException("知识文档不存在或不属于该知识库");
+        }
+        // 单篇重编面向"已就绪文档的补跑"：文档仍在索引/失败时入队只会在执行侧再被跳过，提前明确拒绝更诚实。
+        if (document.Status != AiKnowledgeDocumentStatus.Ready)
+        {
+            return new AiKnowledgeCompileEnqueueResult(false, 0, 0, StatusNotReady, "文档尚未就绪，请等待索引完成后再重编");
         }
         var single = await compileStore.RequestAsync(new CompileEnqueueIntent(command.KnowledgeId, document.Id,
             document.IndexGeneration, command.Force, AiKnowledgeCompileState.ManualPriority,

@@ -166,31 +166,10 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
         }
 
         Status = AiKnowledgeCompileStatus.Pending;
-        ClearLease();
-    }
-
-    /// <summary>抢占成功：写入新租约、消费排队侧 force，并记录本次执行快照。</summary>
-    public void MarkClaimed(string runToken, string leaseOwner, DateTime leaseUntil, DateTime nowUtc)
-    {
-        Status = AiKnowledgeCompileStatus.Compiling;
-        RunToken = Normalize(runToken, MaxRunTokenLength) ?? "";
-        LeaseOwner = Normalize(leaseOwner, MaxLeaseOwnerLength);
-        LeaseUntil = leaseUntil;
-        HeartbeatAtUtc = nowUtc;
-        StartedRunSeq = RequestedSeq;
-        RunningForce = RequestedForce;
-        RequestedForce = false;
-        AttemptCount++;
-        StartedAtUtc = nowUtc;
+        // 重新入队意味着上一轮执行结束：清空起止时间，避免面板把上次失败/完成时间显示成本轮排队时长。
+        StartedAtUtc = null;
         FinishedAtUtc = null;
-        Stage = null;
-    }
-
-    /// <summary>心跳续租。</summary>
-    public void MarkRenewed(DateTime leaseUntil, DateTime nowUtc)
-    {
-        LeaseUntil = leaseUntil;
-        HeartbeatAtUtc = nowUtc;
+        ClearLease();
     }
 
     /// <summary>写入产物并收口状态：<paramref name="nextStatus"/> 由调用方按目标序号判定。</summary>
@@ -224,41 +203,14 @@ public sealed class AiKnowledgeCompileState : ConcurrencyEntity
         ClearLease();
     }
 
-    /// <summary>置为跳过并保留降级分类；错误码与原因一并写入状态行。</summary>
-    public void MarkSkipped(string errorCode, string? reason)
+    /// <summary>置为跳过并保留降级分类；错误码、原因与结束时间一并写入状态行。</summary>
+    public void MarkSkipped(string errorCode, string? reason, DateTime finishedAtUtc)
     {
         Status = AiKnowledgeCompileStatus.Skipped;
         ErrorCode = Normalize(errorCode, MaxErrorCodeLength);
         ErrorMessage = Normalize(reason, MaxErrorMessageLength);
-        FinishedAtUtc = null;
-        ClearLease();
-    }
-
-    /// <summary>停机取消释放租约：回到 pending、立即可取，不增加退避也不消耗尝试次数。</summary>
-    public void MarkReleasedPending(DateTime nowUtc)
-    {
-        Status = AiKnowledgeCompileStatus.Pending;
-        NextRetryAtUtc = nowUtc;
-        ClearLease();
-    }
-
-    /// <summary>短暂延迟重试：文档正在重索引时退回 pending，保留尝试计数与已有产物事实。</summary>
-    public void MarkDeferred(DateTime nextRetryAtUtc)
-    {
-        Status = AiKnowledgeCompileStatus.Pending;
-        NextRetryAtUtc = nextRetryAtUtc;
-        Stage = null;
-        ClearLease();
-    }
-
-    /// <summary>代次已被刷新：把本任务目标切到新代次并释放当前租约，下一轮按新代次执行。</summary>
-    public void SupersedeTarget(int targetIndexGeneration, DateTime nowUtc)
-    {
-        TargetIndexGeneration = Math.Max(TargetIndexGeneration, targetIndexGeneration);
-        Status = AiKnowledgeCompileStatus.Pending;
-        NextRetryAtUtc = nowUtc;
-        ErrorCode = null;
-        ErrorMessage = null;
+        NextRetryAtUtc = null;
+        FinishedAtUtc = finishedAtUtc;
         ClearLease();
     }
 

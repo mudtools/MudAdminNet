@@ -11,7 +11,8 @@ public sealed class AiKnowledgeCompileWakeup
             new System.Threading.Channels.BoundedChannelOptions(1)
             {
                 FullMode = System.Threading.Channels.BoundedChannelFullMode.DropWrite,
-                SingleReader = true,
+                // 派发器可能有多个轮询读者（多实例/多 worker），读取侧不做单读者假设。
+                SingleReader = false,
                 SingleWriter = false
             });
 
