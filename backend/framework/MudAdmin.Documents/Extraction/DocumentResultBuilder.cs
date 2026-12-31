@@ -32,11 +32,15 @@ internal static class DocumentResultBuilder
 
     /// <summary>把结构化片段拼成全文并校验上限；截断时退化为单个整体片段以守住字符上限。</summary>
     internal static DocumentTextResult BuildFromSections(IReadOnlyList<DocumentSection> sections,
-        DocumentExtractionLimits limits)
+        DocumentExtractionLimits limits, bool mergeHyphens = false)
     {
         var normalized = sections
             .Select(section => section with { Text = Normalize(section.Text).Trim() })
             .ToList();
+        if (mergeHyphens)
+        {
+            normalized = HyphenLineMerger.Merge(normalized);
+        }
 
         // 空正文的区域片段（图形/表格/印章）必须存活到索引侧，否则该区域在知识库中彻底不存在；
         // 因此只判“是否完全没有文字”，不再把空片段过滤掉。

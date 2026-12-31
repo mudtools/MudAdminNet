@@ -152,11 +152,15 @@ internal sealed class PdfPageRun
             issue.Confidence, issue.Reason))
         .ToList();
 
-    public DocumentExtractionDiagnostics ToDiagnostics(DocumentExtractionLimits limits)
+    public DocumentExtractionDiagnostics ToDiagnostics(DocumentExtractionLimits limits,
+        int layoutFilteredSpanCount = 0, int layoutFilteredCharCount = 0,
+        IReadOnlyList<int>? layoutFilterRollbackPages = null, IReadOnlyList<int>? tocRetainedPages = null,
+        double? bodyTextRetentionRatio = null)
         => new(DocumentExtractionPipeline.Version, limits.OcrModelSize.ToString(), limits.Ocr.DigestKey,
             StructurePages, TableCount, FigureCount, SealCount, OrientationPages, UnwarpPages,
             OcrAverageConfidence, LowConfidenceLines, LowConfidencePages, PageIssues, [.. _degraded],
-            DescribedRegionCount, SkippedRegionCount);
+            DescribedRegionCount, SkippedRegionCount, layoutFilteredSpanCount, layoutFilteredCharCount,
+            layoutFilterRollbackPages, tocRetainedPages, bodyTextRetentionRatio);
 
     private sealed record PageIssue(int Page, string TextSource, int ElapsedMs, double? Confidence,
         string? Reason, bool LowConfidence);

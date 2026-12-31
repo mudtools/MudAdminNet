@@ -65,6 +65,10 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             sections = [.. merged.Sections]; lineGroups = [.. merged.LineGroups];
         }
 
+        // 版面护栏清洗放在跨页合并之后，避免行框组与分段下标错位；仍早于最终全文构建。
+        var layoutClean = LayoutTextCleaner.Clean(sections, pages, pipelineRun.Outcomes.Length);
+        sections = [.. layoutClean.Sections];
+
         if (logger.IsEnabled(LogLevel.Information))
         {
             var ocrModelSize = limits.OcrModelSize.ToString();
@@ -87,16 +91,20 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             };
         }
 
-        var result = DocumentResultBuilder.BuildFromSections(sections, limits) with { LineSnapshot = truncated ? null : PdfSectionLines.BuildSnapshot(sections, pages, lineGroups) };
+        var result = DocumentResultBuilder.BuildFromSections(sections, limits, mergeHyphens: true);
+        var layoutNote = LayoutCleanNote.Build(layoutClean);
         return result with
         {
+            LineSnapshot = truncated ? null : PdfSectionLines.BuildSnapshot(result.Sections, pages, lineGroups),
             Truncated = pipelineRun.PageCountTruncated || truncated || result.Truncated,
             OcrPages = distinctOcrPages,
             LayoutApplied = run.StructurePages > 0,
             UnreadablePages = unreadable,
-            Note = PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run,
-                pipelineRun.PageCountTruncated, limits.MaxPdfPages, truncated),
-            Diagnostics = run.ToDiagnostics(limits),
+            Note = LayoutCleanNote.Combine(PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run,
+                pipelineRun.PageCountTruncated, limits.MaxPdfPages, truncated), layoutNote),
+            Diagnostics = run.ToDiagnostics(limits, layoutClean.FilteredSpanCount,
+                layoutClean.FilteredCharCount, layoutClean.RollbackPages, layoutClean.TocRetainedPages,
+                layoutClean.BodyTextRetentionRatio),
         };
     }
 

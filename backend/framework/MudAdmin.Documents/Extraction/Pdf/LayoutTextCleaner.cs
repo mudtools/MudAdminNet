@@ -1,0 +1,280 @@
+using System.Text;
+
+using MudAdmin.Api.Contracts.Documents;
+
+namespace MudAdmin.Documents.Extraction.Pdf;
+
+/// <summary>
+/// 版面文本护栏清洗：跨页重复页眉页脚、底部页码与夹杂目录行在生成最终全文前剔除。
+/// <para>
+/// 每页执行正文保留率兜底：剔除过多或中部正文被误删时整页回滚，保证最坏情况不差于未清洗。
+/// 低置信水印只标记不删除；纯目录页原样保留并记录诊断。
+/// </para>
+/// </summary>
+internal static class LayoutTextCleaner
+{
+    private const double BandRatio = 0.08d;
+    private const int MaxHeaderFooterChars = 120;
+    private const int MinRepeatPages = 3;
+    private const double RollbackRemainingRatio = 0.5d;
+    private const int RollbackMinRemainingChars = 20;
+    private const double BodyRemovalRollbackRatio = 0.4d;
+
+    public static LayoutCleanResult Clean(IReadOnlyList<DocumentSection> sections,
+        IReadOnlyList<DocumentPageGeometry> pages, int totalPageCount)
+    {
+        var heights = pages.Where(page => page.Height > 0)
+            .ToDictionary(page => page.Page, page => page.Height);
+        var original = sections.ToList();
+        var removed = new HashSet<int>();
+        var rollbackPages = new List<int>();
+        var tocRetained = new List<int>();
+
+        MarkRepeatedHeaders(original, heights, removed);
+        MarkPageNumbers(original, heights, removed);
+
+        var toc = MarkTocLines(original, heights, removed, totalPageCount, tocRetained);
+        if (toc.Count > 0)
+        {
+            // 目录按行剔除会改变分段文本：重建受影响分段，保持其余字段不变
+            foreach (var (index, lines) in toc)
+            {
+                original[index] = original[index] with { Text = string.Join("\n", lines) };
+            }
+        }
+
+        // 逐页正文保留率兜底；异常页整页恢复
+        var pageChars = original.Select((section, index) => (section, index))
+            .Where(item => item.section.Page is { } page && heights.ContainsKey(page))
+            .GroupBy(item => item.section.Page!.Value)
+            .ToArray();
+        var bodyRemoved = 0;
+        var bodyTotal = 0;
+        foreach (var group in pageChars)
+        {
+            var page = group.Key;
+            var height = heights[page];
+            var total = group.Sum(item => item.section.Text.Length);
+            var removedChars = group.Where(item => removed.Contains(item.index))
+                .Sum(item => item.section.Text.Length);
+            var bodyZone = group.Where(item => !IsBand(item.section, height));
+            var pageBodyTotal = bodyZone.Sum(item => item.section.Text.Length);
+            var pageBodyRemoved = bodyZone.Where(item => removed.Contains(item.index))
+                .Sum(item => item.section.Text.Length);
+            bodyRemoved += pageBodyRemoved;
+            bodyTotal += pageBodyTotal;
+
+            if ((total > 0 && total - removedChars < Math.Max(RollbackMinRemainingChars, total * RollbackRemainingRatio))
+                || (pageBodyTotal > 0 && pageBodyRemoved > pageBodyTotal * BodyRemovalRollbackRatio))
+            {
+                foreach (var item in group)
+                {
+                    removed.Remove(item.index);
+                }
+
+                rollbackPages.Add(page);
+            }
+        }
+
+        var kept = original.Where((_, index) => !removed.Contains(index)).ToList();
+        var filteredSpans = removed.Count;
+        var filteredChars = original.Where((_, index) => removed.Contains(index))
+            .Sum(section => section.Text.Length);
+        return new LayoutCleanResult(kept, filteredSpans, filteredChars,
+            rollbackPages.Order().ToList(), tocRetained.Order().ToList(),
+            bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal);
+    }
+
+    private static void MarkRepeatedHeaders(List<DocumentSection> sections,
+        Dictionary<int, double> heights, HashSet<int> removed)
+    {
+        var candidates = sections.Select((section, index) => (section, index))
+            .Where(item => IsHeaderFooterCandidate(item.section, heights))
+            .GroupBy(item => Normalize(item.section.Text))
+            .Where(group => group.Count() >= MinRepeatPages)
+            .ToArray();
+        foreach (var group in candidates)
+        {
+            var ordered = group.OrderBy(item => item.section.Page).ToArray();
+            var firstPage = ordered[0].section.Page;
+            foreach (var (section, index) in ordered)
+            {
+                // 首页标题保护：同文本在首页出现时保留首现实例。
+                if (section.Page == firstPage)
+                {
+                    continue;
+                }
+
+                removed.Add(index);
+            }
+        }
+    }
+
+    private static void MarkPageNumbers(List<DocumentSection> sections,
+        Dictionary<int, double> heights, HashSet<int> removed)
+    {
+        for (var index = 0; index < sections.Count; index++)
+        {
+            var section = sections[index];
+            if (section.Page is not { } page || !heights.TryGetValue(page, out var height)
+                || section.Top is null || section.Top < height * (1 - BandRatio))
+            {
+                continue;
+            }
+
+            var trimmed = section.Text.Trim();
+            if (TryParsePageNumber(trimmed, out var number) && Math.Abs(number - page) <= 2)
+            {
+                removed.Add(index);
+            }
+        }
+    }
+
+    private static Dictionary<int, List<string>> MarkTocLines(List<DocumentSection> sections,
+        Dictionary<int, double> heights, HashSet<int> removed, int totalPages,
+        List<int> tocRetained)
+    {
+        var result = new Dictionary<int, List<string>>();
+        var pageRemoved = new Dictionary<int, int>();
+        var pageTotal = new Dictionary<int, int>();
+        for (var index = 0; index < sections.Count; index++)
+        {
+            var section = sections[index];
+            if (section.Page is not { } page || string.IsNullOrWhiteSpace(section.Text))
+            {
+                continue;
+            }
+
+            pageTotal[page] = pageTotal.GetValueOrDefault(page) + section.Text.Length;
+            var lines = section.Text.Split('\n').ToList();
+            var keptLines = new List<string>(lines.Count);
+            foreach (var line in lines)
+            {
+                if (IsTocLine(line, totalPages))
+                {
+                    pageRemoved[page] = pageRemoved.GetValueOrDefault(page) + line.Length;
+                }
+                else
+                {
+                    keptLines.Add(line);
+                }
+            }
+
+            if (pageRemoved.GetValueOrDefault(page) > 0)
+            {
+                result[index] = keptLines;
+            }
+        }
+
+        foreach (var (page, removedChars) in pageRemoved)
+        {
+            var total = pageTotal.GetValueOrDefault(page);
+            if (total <= 0)
+            {
+                continue;
+            }
+
+            var ratio = removedChars * 1d / total;
+            if (ratio >= 0.7d)
+            {
+                tocRetained.Add(page);
+                RemoveTocEditsForPage(result, sections, page);
+            }
+            else if (ratio is >= 0.3d and < 0.7d)
+            {
+                // 灰区保守保留：撤销本页已标记的目录行剔除
+                RemoveTocEditsForPage(result, sections, page);
+            }
+        }
+
+        return result;
+    }
+
+    private static void RemoveTocEditsForPage(Dictionary<int, List<string>> edits,
+        List<DocumentSection> sections, int page)
+    {
+        foreach (var index in edits.Keys.Where(index => sections[index].Page == page).ToList())
+        {
+            edits.Remove(index);
+        }
+    }
+
+    private static bool IsHeaderFooterCandidate(DocumentSection section,
+        Dictionary<int, double> heights)
+    {
+        if (section.Page is not { } page || !heights.TryGetValue(page, out var height)
+            || section.Top is null || string.IsNullOrWhiteSpace(section.Text)
+            || section.Text.Length > MaxHeaderFooterChars || section.HeadingLevel is not null)
+        {
+            return false;
+        }
+
+        return IsBand(section, height);
+    }
+
+    private static bool IsBand(DocumentSection section, double pageHeight)
+        => section.Top is { } top && (top <= pageHeight * BandRatio
+            || top >= pageHeight * (1 - BandRatio));
+
+    private static bool IsTocLine(string line, int totalPages)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.Length == 0 || trimmed.Length > 200)
+        {
+            return false;
+        }
+
+        var lastSpace = trimmed.LastIndexOf(' ');
+        var lastTab = trimmed.LastIndexOf('\t');
+        var split = Math.Max(lastSpace, lastTab);
+        if (split < 0 || !int.TryParse(trimmed[(split + 1)..], out var pageNumber)
+            || pageNumber < 1 || pageNumber > totalPages)
+        {
+            return false;
+        }
+
+        var leader = trimmed[..split];
+        return leader.Contains("....", StringComparison.Ordinal)
+            || leader.Contains("……", StringComparison.Ordinal)
+            || leader.Contains("…………", StringComparison.Ordinal)
+            || leader.Count(char.IsWhiteSpace) >= 4;
+    }
+
+    private static bool TryParsePageNumber(string text, out int number)
+    {
+        number = 0;
+        var value = text.Trim();
+        if (value.StartsWith('第') && value.EndsWith('页') && value.Length > 2)
+        {
+            value = value[1..^1];
+        }
+
+        value = value.Trim(['-', '—', '–', ' ', '\t']);
+        return int.TryParse(value, out number) && number >= 0;
+    }
+
+    private static string Normalize(string text)
+    {
+        var builder = new StringBuilder(text.Length);
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                continue;
+            }
+
+            builder.Append(char.ToLowerInvariant(ch));
+        }
+
+        return builder.ToString();
+    }
+}
+
+/// <summary>版面护栏清洗结果与汇总审计。</summary>
+internal sealed record LayoutCleanResult(
+    IReadOnlyList<DocumentSection> Sections,
+    int FilteredSpanCount,
+    int FilteredCharCount,
+    IReadOnlyList<int> RollbackPages,
+    IReadOnlyList<int> TocRetainedPages,
+    double? BodyTextRetentionRatio);

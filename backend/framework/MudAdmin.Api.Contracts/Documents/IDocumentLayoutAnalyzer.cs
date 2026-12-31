@@ -57,7 +57,9 @@ public sealed record DocumentLayoutRegion(
     double Right,
     double Bottom,
     int? Order = null,
-    IReadOnlyList<DocumentPoint>? Polygon = null)
+    IReadOnlyList<DocumentPoint>? Polygon = null,
+    /// <summary>栏归属：0=通栏/未分栏，1..n 为从左到右栏号；由版面分析阶段赋值。</summary>
+    int ColumnIndex = 0)
 {
     /// <summary>包围盒面积（pt²）：表格裁剪排序、区域归属打分共用。</summary>
     public double Area => Math.Max(0, Right - Left) * Math.Max(0, Bottom - Top);

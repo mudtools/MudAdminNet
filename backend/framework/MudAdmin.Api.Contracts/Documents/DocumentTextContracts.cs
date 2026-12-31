@@ -117,7 +117,17 @@ public sealed record DocumentExtractionDiagnostics(
     IReadOnlyList<DocumentPageDiagnostic> PageIssues,
     IReadOnlyList<string> DegradedReasons,
     int DescribedRegionCount = 0,
-    int SkippedRegionCount = 0);
+    int SkippedRegionCount = 0,
+    /// <summary>版面护栏清洗剔除的区域数（页眉页脚/页码/目录行）。</summary>
+    int LayoutFilteredSpanCount = 0,
+    /// <summary>版面护栏清洗剔除的字符数。</summary>
+    int LayoutFilteredCharCount = 0,
+    /// <summary>因正文保留率不足而整页回滚清洗的页码。</summary>
+    IReadOnlyList<int>? LayoutFilterRollbackPages = null,
+    /// <summary>判定为整页目录而原样保留的页码。</summary>
+    IReadOnlyList<int>? TocRetainedPages = null,
+    /// <summary>非页眉页脚正文保留率保守估算；无版面结构时为 null。</summary>
+    double? BodyTextRetentionRatio = null);
 
 /// <summary>
 /// 单页异常诊断：只登记异常页。<see cref="TextSource"/> 取 TextLayer/Ocr/Mixed/EmbeddedImage/None；<see cref="Reason"/> 无异常时 null。

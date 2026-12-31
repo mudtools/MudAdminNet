@@ -1,0 +1,98 @@
+using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Documents.Extraction.Pdf;
+
+namespace MudAdmin.UnitTests.Documents.Extraction;
+
+/// <summary>版面护栏清洗：跨页重复页眉页脚与页码剔除、目录整页保护、正文保留率回滚。</summary>
+public sealed class LayoutTextCleanerTests
+{
+    private const double PageHeight = 800;
+
+    [Fact]
+    public void 跨页重复页眉应仅保留首页实例()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("保密文件", 1, 20),
+            Section(Body(), 1, 100),
+            Section("保密文件", 2, 20),
+            Section(Body(), 2, 100),
+            Section("保密文件", 3, 20),
+            Section(Body(), 3, 100),
+            Section("保密文件", 4, 20),
+            Section(Body(), 4, 100)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(4), 4);
+
+        Assert.Equal(3, result.FilteredSpanCount);
+        Assert.DoesNotContain(result.Sections, section => section.Page == 4 && section.Text == "保密文件");
+        Assert.Contains(result.Sections, section => section.Page == 1 && section.Text == "保密文件");
+        Assert.Contains(result.Sections, section => section.Page == 2 && section.Text == Body());
+    }
+
+    [Fact]
+    public void 底部页码应按物理页接近度剔除()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("- 2 -", 2, 770),
+            Section(Body(), 2, 200),
+            Section("- 9 -", 2, 770)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3);
+
+        Assert.Equal(2, result.Sections.Count);
+        Assert.Contains(result.Sections, section => section.Text == Body());
+        // 与物理页差 7 页的孤立数字不判为页码，避免误删正文。
+        Assert.Contains(result.Sections, section => section.Text == "- 9 -");
+        Assert.Equal(1, result.FilteredSpanCount);
+    }
+
+    [Fact]
+    public void 单页绝大部分被剔除时应整页回滚()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("唯一正文", 1, 20),
+            Section("唯一正文", 2, 20),
+            Section("唯一正文", 3, 20),
+            Section("页码", 3, 770)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3);
+
+        Assert.Contains(result.RollbackPages, page => page == 3);
+        Assert.Contains(result.Sections, section => section.Page == 3 && section.Text == "唯一正文");
+    }
+
+    [Fact]
+    public void 整页目录应原样保留并记录页码()
+    {
+        var toc = string.Join("\n",
+            "第一章 概述 ....... 1",
+            "第二章 背景 ....... 5",
+            "第三章 目标 ....... 9");
+        var sections = new List<DocumentSection>
+        {
+            Section(toc, 2, 100),
+            Section("正文段落", 2, 600)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 10);
+
+        Assert.Contains(result.TocRetainedPages, page => page == 2);
+        Assert.Contains(result.Sections, section => section.Text == toc);
+    }
+
+    private static string Body() => new('甲', 200);
+
+    private static DocumentSection Section(string text, int page, double top)
+        => new(text, Page: page, Top: top);
+
+    private static DocumentPageGeometry[] Pages(int count)
+        => Enumerable.Range(1, count)
+            .Select(page => new DocumentPageGeometry(page, 600, PageHeight))
+            .ToArray();
+}
