@@ -53,9 +53,9 @@ public sealed class AiAgentRunEngineTests
         Assert.Equal(SysAiAgentRun.DeliveryDelivered, outcome.DeliveryStatus);
         Assert.Equal(SysAiAgentRun.StatusSucceeded, (await store.FindByIdAsync(1))!.Status);
         Assert.Equal(15, (await store.FindByIdAsync(1))!.UsedTokens);
-        Assert.Equal(new long[] { OwnerUserId }, messages.Recipients);
+        Assert.Equal([OwnerUserId], messages.Recipients);
         Assert.Contains("AI 自动任务完成", messages.Payload!.Message, StringComparison.Ordinal);
-        Assert.EndsWith("/ai/agent-run?id=1", messages.Payload.Path, StringComparison.Ordinal);
+        Assert.EndsWith("/ai-ops/agent-run?id=1", messages.Payload.Path, StringComparison.Ordinal);
     }
 
     /// <summary>creator 模式必须在请求作用域内把身份交给聊天链路（角色/部门/数据权限由既有装配决定）。</summary>
