@@ -8,12 +8,12 @@
  */
 export interface IconPickerGroup {
   icons: string[];
-  label: string;
+  labelKey: string;
 }
 
 export const ICON_PICKER_GROUPS: IconPickerGroup[] = [
   {
-    label: '文件与文档',
+    labelKey: 'ui.iconPicker.groups.file',
     icons: [
       'mdi:file-outline',
       'mdi:file-document-outline',
@@ -33,7 +33,7 @@ export const ICON_PICKER_GROUPS: IconPickerGroup[] = [
     ],
   },
   {
-    label: '办公与组织',
+    labelKey: 'ui.iconPicker.groups.office',
     icons: [
       'mdi:folder-outline',
       'mdi:folder-multiple-outline',
@@ -53,7 +53,7 @@ export const ICON_PICKER_GROUPS: IconPickerGroup[] = [
     ],
   },
   {
-    label: '媒体与内容',
+    labelKey: 'ui.iconPicker.groups.media',
     icons: [
       'mdi:image-outline',
       'mdi:video-outline',
@@ -73,7 +73,7 @@ export const ICON_PICKER_GROUPS: IconPickerGroup[] = [
     ],
   },
   {
-    label: '通用与系统',
+    labelKey: 'ui.iconPicker.groups.general',
     icons: [
       'mdi:home-outline',
       'mdi:view-grid-outline',
@@ -107,7 +107,7 @@ export const ICON_PICKER_GROUPS: IconPickerGroup[] = [
   },
   {
     // 与后端安装种子的菜单图标保持一致，编辑内置菜单时能在面板中直接命中
-    label: '系统内置',
+    labelKey: 'ui.iconPicker.groups.builtin',
     icons: [
       'ant-design:tool-outlined',
       'ant-design:user-outlined',

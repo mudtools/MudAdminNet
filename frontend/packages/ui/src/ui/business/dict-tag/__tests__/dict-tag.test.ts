@@ -1,10 +1,20 @@
 import type { DictData } from '@mud/contracts';
 
 import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
 
+import { ZH_CORE_MESSAGES } from '@mud/foundation/i18n/zh-core-messages';
 import { describe, expect, it } from 'vitest';
 
 import { DictTag, tagSelectOptions, tagTypes } from '..';
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'zh-CN',
+  messages: { 'zh-CN': ZH_CORE_MESSAGES },
+  missingWarn: false,
+});
+const t = (key: string) => i18n.global.t(key) as string;
 
 const dicts = [
   { dictLabel: '启用', dictValue: '1', listClass: 'primary' },
@@ -59,13 +69,29 @@ describe('DictTag', () => {
   });
 
   it('tagSelectOptions 返回带预设颜色的 Tag VNode', () => {
-    const options = tagSelectOptions();
+    const options = tagSelectOptions(t);
     expect(options.length).toBe(Object.keys(tagTypes).length);
 
     const primary = options.find((item) => item.value === 'primary');
     expect(primary).toBeDefined();
     const wrapper = mount(primary?.label as never);
     expect(wrapper.find('.ant-tag').exists()).toBe(true);
-    expect(wrapper.text()).toContain(tagTypes.primary?.label);
+    expect(wrapper.text()).toContain(t(tagTypes.primary.labelKey));
+  });
+
+  it('预设标签文案随语言切换', () => {
+    const enI18n = createI18n({
+      legacy: false,
+      locale: 'en-US',
+      messages: {
+        'en-US': { ui: { dictTag: { danger: 'Danger (danger)' } } },
+      },
+      missingWarn: false,
+    });
+    const label = tagSelectOptions((key) => enI18n.global.t(key) as string).find(
+      (item) => item.value === 'danger',
+    )?.label;
+    const wrapper = mount(label as never);
+    expect(wrapper.text()).toContain('Danger (danger)');
   });
 });

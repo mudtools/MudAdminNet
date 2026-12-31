@@ -67,7 +67,7 @@ function handleSelectTypeChange(e: RadioChangeEvent) {
       v-if="selectType === 'default'"
       v-model:value="color"
       :allow-clear="true"
-      :options="tagSelectOptions()"
+      :options="tagSelectOptions(t)"
       class="flex-1"
       :placeholder="$t('pages.system.dict.data.stylePlaceholder')"
       @deselect="$emit('deselect')"

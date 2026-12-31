@@ -2,7 +2,7 @@
  * 时区数据与展示（纯函数，供公共组件与表单默认值复用）：
  * - 选项来源：浏览器 `Intl.supportedValuesOf('timeZone')` 的 IANA 全量列表，不支持时退化为常用清单；
  * - 偏移按「当前时刻」计算并缓存，仅作选择提示（夏令时会让同一时区在不同日期呈现不同偏移）；
- * - 展示形如 `上海 · Asia/Shanghai（UTC+08:00）`：中文简名只覆盖常用时区，其余仅显示 IANA 标识。
+ * - 展示形如 `上海 · Asia/Shanghai（UTC+08:00）`：本地化简名只覆盖常用时区，其余仅显示 IANA 标识。
  */
 
 export interface TimeZoneOption {
@@ -44,39 +44,41 @@ const FALLBACK_TIME_ZONES = [
   'Africa/Johannesburg',
 ];
 
-/** 常用时区的中文简名，便于中文关键字搜索；缺失时只显示 IANA 标识 */
-const ZH_NAMES: Record<string, string> = {
-  'Africa/Cairo': '开罗',
-  'Africa/Johannesburg': '约翰内斯堡',
-  'America/Chicago': '芝加哥',
-  'America/Denver': '丹佛',
-  'America/Los_Angeles': '洛杉矶',
-  'America/New_York': '纽约',
-  'America/Sao_Paulo': '圣保罗',
-  'Asia/Bangkok': '曼谷',
-  'Asia/Chongqing': '重庆',
-  'Asia/Dubai': '迪拜',
-  'Asia/Hong_Kong': '香港',
-  'Asia/Jakarta': '雅加达',
-  'Asia/Kolkata': '印度',
-  'Asia/Macau': '澳门',
-  'Asia/Riyadh': '利雅得',
-  'Asia/Seoul': '首尔',
-  'Asia/Shanghai': '上海',
-  'Asia/Singapore': '新加坡',
-  'Asia/Taipei': '台北',
-  'Asia/Tokyo': '东京',
-  'Australia/Perth': '珀斯',
-  'Australia/Sydney': '悉尼',
-  'Europe/Berlin': '柏林',
-  'Europe/London': '伦敦',
-  'Europe/Madrid': '马德里',
-  'Europe/Moscow': '莫斯科',
-  'Europe/Paris': '巴黎',
-  'Europe/Rome': '罗马',
-  'Pacific/Auckland': '奥克兰',
-  UTC: '协调世界时',
+/** 常用时区的展示简名对应的词条尾段，便于按语言搜索；缺失时只显示 IANA 标识 */
+const CITY_NAME_KEYS: Record<string, string> = {
+  'Africa/Cairo': 'cairo',
+  'Africa/Johannesburg': 'johannesburg',
+  'America/Chicago': 'chicago',
+  'America/Denver': 'denver',
+  'America/Los_Angeles': 'losAngeles',
+  'America/New_York': 'newYork',
+  'America/Sao_Paulo': 'saoPaulo',
+  'Asia/Bangkok': 'bangkok',
+  'Asia/Chongqing': 'chongqing',
+  'Asia/Dubai': 'dubai',
+  'Asia/Hong_Kong': 'hongKong',
+  'Asia/Jakarta': 'jakarta',
+  'Asia/Kolkata': 'kolkata',
+  'Asia/Macau': 'macau',
+  'Asia/Riyadh': 'riyadh',
+  'Asia/Seoul': 'seoul',
+  'Asia/Shanghai': 'shanghai',
+  'Asia/Singapore': 'singapore',
+  'Asia/Taipei': 'taipei',
+  'Asia/Tokyo': 'tokyo',
+  'Australia/Perth': 'perth',
+  'Australia/Sydney': 'sydney',
+  'Europe/Berlin': 'berlin',
+  'Europe/London': 'london',
+  'Europe/Madrid': 'madrid',
+  'Europe/Moscow': 'moscow',
+  'Europe/Paris': 'paris',
+  'Europe/Rome': 'rome',
+  'Pacific/Auckland': 'auckland',
+  UTC: 'utc',
 };
+
+type TimeZoneTranslate = (key: string, params?: Record<string, unknown>) => string;
 
 const offsetCache = new Map<string, string>();
 let cachedTimeZones: string[] | undefined;
@@ -135,11 +137,15 @@ export function getTimeZoneOffset(timeZone: string): string {
   return offset;
 }
 
-/** 时区展示文案：`上海 · Asia/Shanghai（UTC+08:00）` */
-export function getTimeZoneLabel(timeZone: string): string {
-  const zhName = ZH_NAMES[timeZone];
+/** 时区展示文案：`上海 · Asia/Shanghai（UTC+08:00）`；未注入翻译函数时只显示 IANA 标识与偏移 */
+export function getTimeZoneLabel(
+  timeZone: string,
+  t?: TimeZoneTranslate,
+): string {
+  const key = CITY_NAME_KEYS[timeZone];
+  const cityName = key && t ? t(`ui.timeZoneSelect.cities.${key}`) : '';
   const offset = getTimeZoneOffset(timeZone);
-  const head = zhName ? `${zhName} · ${timeZone}` : timeZone;
+  const head = cityName ? `${cityName} · ${timeZone}` : timeZone;
   return offset ? `${head}（${offset}）` : head;
 }
 
@@ -170,10 +176,10 @@ export function listTimeZones(): string[] {
   return cachedTimeZones;
 }
 
-/** 时区下拉选项：值为 IANA 标识，文案含中文简名与当前偏移，支持按任一关键字搜索 */
-export function getTimeZoneOptions(): TimeZoneOption[] {
+/** 时区下拉选项：值为 IANA 标识，文案含本地化简名与当前偏移，支持按任一关键字搜索 */
+export function getTimeZoneOptions(t?: TimeZoneTranslate): TimeZoneOption[] {
   return listTimeZones().map((timeZone) => ({
-    label: getTimeZoneLabel(timeZone),
+    label: getTimeZoneLabel(timeZone, t),
     value: timeZone,
   }));
 }

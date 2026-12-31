@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DescriptionsCardProps } from './types';
 
+import { useMudI18n } from '@mud/ui/locales';
 import { Alert, Descriptions, Empty, Spin } from 'antdv-next';
 
 import { Page } from '../page';
@@ -9,11 +10,14 @@ defineOptions({ name: 'DescriptionsCard' });
 
 withDefaults(defineProps<DescriptionsCardProps>(), {
   bordered: false,
-  emptyText: '暂无数据',
+  emptyText: '',
   error: '',
   items: () => [],
   loading: false,
 });
+
+const { t } = useMudI18n();
+
 </script>
 
 <template>
@@ -29,7 +33,7 @@ withDefaults(defineProps<DescriptionsCardProps>(), {
       />
       <Empty
         v-else-if="!loading"
-        :description="emptyText"
+        :description="emptyText || t('common.noData')"
         :image="Empty.PRESENTED_IMAGE_SIMPLE"
       />
     </Spin>

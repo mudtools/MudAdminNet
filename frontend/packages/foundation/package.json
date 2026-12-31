@@ -28,6 +28,10 @@
       "types": "./src/i18n/index.ts",
       "default": "./src/i18n/index.ts"
     },
+    "./i18n/zh-core-messages": {
+      "types": "./src/i18n/zh-core-messages.ts",
+      "default": "./src/i18n/zh-core-messages.ts"
+    },
     "./utils": {
       "types": "./src/utils/index.ts",
       "default": "./src/utils/index.ts"

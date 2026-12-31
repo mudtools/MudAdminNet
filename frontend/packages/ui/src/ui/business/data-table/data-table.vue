@@ -3,6 +3,7 @@ import type { TableColumnsType, TableProps } from 'antdv-next';
 
 import { computed, useSlots } from 'vue';
 
+import { useMudI18n } from '@mud/ui/locales';
 import { Empty, Table } from 'antdv-next';
 
 defineOptions({ name: 'DataTable', inheritAttrs: false });
@@ -24,8 +25,10 @@ const props = withDefaults(
   {
     autoHeight: true,
     dataSource: () => [],
-    emptyText: '暂无数据',
+    emptyText: '',
     loading: false,
+    /** 显式给默认值避开 props 含 false 时的布尔转换，避免未传 pagination 被解析成关闭分页 */
+    pagination: () => ({}),
     rowKey: 'id',
     size: 'middle',
   },
@@ -34,6 +37,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   change: [pagination: any, filters: any, sorter: any, extra: any];
 }>();
+
+const { t } = useMudI18n();
 
 const slots = useSlots();
 
@@ -54,7 +59,7 @@ const mergedPagination = computed(() => {
   return {
     showSizeChanger: true,
     showQuickJumper: true,
-    showTotal: (total: number) => `共 ${total} 条`,
+    showTotal: (total: number) => t('ui.dataTable.total', { total }),
     ...pagination,
   };
 });
@@ -96,7 +101,7 @@ function handleChange(pagination: any, filters: any, sorter: any, extra: any) {
       <template #emptyText>
         <slot name="emptyText">
           <Empty
-            :description="emptyText"
+            :description="emptyText || t('common.noData')"
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
           />
         </slot>

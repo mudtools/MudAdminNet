@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue';
 
 import { IconifyIcon, X } from '@mud/ui/icons';
+import { useMudI18n } from '@mud/ui/locales';
 import { Input, Popover } from 'antdv-next';
 
 import { ICON_PICKER_GROUPS, ICON_PICKER_ICON_SET } from './icon-catalog';
@@ -27,11 +28,13 @@ const props = withDefaults(
     allowClear: true,
     disabled: false,
     modelValue: '',
-    placeholder: '选择图标',
+    placeholder: '',
   },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+
+const { t } = useMudI18n();
 
 const open = ref(false);
 const keyword = ref('');
@@ -58,15 +61,24 @@ const showExtraIcon = computed(
   () => Boolean(extraIcon.value) && !keyword.value.trim(),
 );
 
+const localizedGroups = computed(() =>
+  ICON_PICKER_GROUPS.map((group) => ({
+    ...group,
+    label: t(group.labelKey),
+  })),
+);
+
 const groups = computed(() => {
   const search = keyword.value.trim().toLowerCase();
   if (!search) {
-    return ICON_PICKER_GROUPS;
+    return localizedGroups.value;
   }
-  return ICON_PICKER_GROUPS.map((group) => ({
-    ...group,
-    icons: group.icons.filter((icon) => icon.toLowerCase().includes(search)),
-  })).filter((group) => group.icons.length > 0);
+  return localizedGroups.value
+    .map((group) => ({
+      ...group,
+      icons: group.icons.filter((icon) => icon.toLowerCase().includes(search)),
+    }))
+    .filter((group) => group.icons.length > 0);
 });
 
 const total = computed(() =>
@@ -104,7 +116,7 @@ function handleOpenChange(next: boolean) {
         <Input
           v-model:value="keyword"
           allow-clear
-          placeholder="搜索图标…"
+          :placeholder="t('ui.iconPicker.search')"
           size="small"
         />
         <div class="mt-2 max-h-[264px] overflow-y-auto pr-1">
@@ -113,7 +125,9 @@ function handleOpenChange(next: boolean) {
             class="mb-2"
             data-test="icon-picker-current"
           >
-            <div class="text-muted-foreground mb-1 text-xs">当前值</div>
+            <div class="text-muted-foreground mb-1 text-xs">
+              {{ t('ui.iconPicker.current') }}
+            </div>
             <div class="grid grid-cols-8 gap-1">
               <button
                 type="button"
@@ -125,7 +139,7 @@ function handleOpenChange(next: boolean) {
               </button>
             </div>
           </div>
-          <div v-for="group in groups" :key="group.label" class="mb-2">
+          <div v-for="group in groups" :key="group.labelKey" class="mb-2">
             <div class="text-muted-foreground mb-1 text-xs">
               {{ group.label }}
             </div>
@@ -149,7 +163,7 @@ function handleOpenChange(next: boolean) {
             v-if="total === 0 && !showExtraIcon"
             class="text-muted-foreground py-6 text-center text-xs"
           >
-            没有匹配的图标
+            {{ t('ui.iconPicker.empty') }}
           </div>
         </div>
       </div>
@@ -157,7 +171,7 @@ function handleOpenChange(next: boolean) {
     <Input
       class="w-full cursor-pointer"
       :disabled="disabled"
-      :placeholder="placeholder"
+      :placeholder="placeholder || t('ui.iconPicker.placeholder')"
       readonly
       :value="currentIcon"
     >

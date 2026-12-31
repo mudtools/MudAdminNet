@@ -1,8 +1,18 @@
 import { mount } from '@vue/test-utils';
+import { createI18n } from 'vue-i18n';
 
+import { ZH_CORE_MESSAGES } from '@mud/foundation/i18n/zh-core-messages';
 import { describe, expect, it, vi } from 'vitest';
 
 import IconPicker from '../index.vue';
+
+const i18n = createI18n({
+  legacy: false,
+  locale: 'zh-CN',
+  messages: { 'zh-CN': ZH_CORE_MESSAGES },
+  missingWarn: false,
+});
+const globalConfig = { plugins: [i18n] };
 
 vi.mock('antdv-next', async () => {
   const { h } = await import('vue');
@@ -65,9 +75,13 @@ function iconButtons(wrapper: ReturnType<typeof mount>) {
   return wrapper.findAll('.popover-content button');
 }
 
+function mountPicker(props: Record<string, unknown> = {}) {
+  return mount(IconPicker, { global: globalConfig, props });
+}
+
 describe('图标选择器', () => {
   it('默认展示全部分组与候选图标', () => {
-    const wrapper = mount(IconPicker);
+    const wrapper = mountPicker();
 
     expect(wrapper.findAll('.popover-content').length).toBeGreaterThan(0);
     expect(wrapper.text()).toContain('文件与文档');
@@ -76,7 +90,7 @@ describe('图标选择器', () => {
   });
 
   it('按名称搜索时只保留匹配图标', async () => {
-    const wrapper = mount(IconPicker);
+    const wrapper = mountPicker();
 
     const search = wrapper.find('.popover-content input.input-el');
     await search.setValue('word');
@@ -87,7 +101,7 @@ describe('图标选择器', () => {
   });
 
   it('搜索无结果时展示空态', async () => {
-    const wrapper = mount(IconPicker);
+    const wrapper = mountPicker();
 
     await wrapper
       .find('.popover-content input.input-el')
@@ -98,7 +112,7 @@ describe('图标选择器', () => {
   });
 
   it('点击图标回传 Iconify 名称', async () => {
-    const wrapper = mount(IconPicker, { props: { modelValue: '' } });
+    const wrapper = mountPicker({ modelValue: '' });
 
     await wrapper.find('[title="mdi:file-pdf-box"]').trigger('click');
 
@@ -108,9 +122,7 @@ describe('图标选择器', () => {
   });
 
   it('再次点击已选图标可取消选择', async () => {
-    const wrapper = mount(IconPicker, {
-      props: { modelValue: 'mdi:file-pdf-box' },
-    });
+    const wrapper = mountPicker({ modelValue: 'mdi:file-pdf-box' });
 
     await wrapper.find('[title="mdi:file-pdf-box"]').trigger('click');
 
@@ -118,9 +130,7 @@ describe('图标选择器', () => {
   });
 
   it('清空按钮回传空值', async () => {
-    const wrapper = mount(IconPicker, {
-      props: { modelValue: 'mdi:file-pdf-box' },
-    });
+    const wrapper = mountPicker({ modelValue: 'mdi:file-pdf-box' });
 
     await wrapper.find('.clear-stub').trigger('click');
 
@@ -128,7 +138,7 @@ describe('图标选择器', () => {
   });
 
   it('把菜单默认值 "#" 视为未设置', () => {
-    const wrapper = mount(IconPicker, { props: { modelValue: '#' } });
+    const wrapper = mountPicker({ modelValue: '#' });
 
     const trigger = wrapper.findAll('.input-stub')[0];
     expect(trigger?.find('input').attributes('value')).toBe('');
@@ -139,7 +149,7 @@ describe('图标选择器', () => {
   });
 
   it('候选外的历史图标单列为「当前值」并可取消', async () => {
-    const wrapper = mount(IconPicker, { props: { modelValue: 'svg:qq' } });
+    const wrapper = mountPicker({ modelValue: 'svg:qq' });
 
     const trigger = wrapper.findAll('.input-stub')[0];
     expect(trigger?.find('input').attributes('value')).toBe('svg:qq');
@@ -152,9 +162,7 @@ describe('图标选择器', () => {
   });
 
   it('候选内的图标不会重复出现在「当前值」分组', () => {
-    const wrapper = mount(IconPicker, {
-      props: { modelValue: 'mdi:file-pdf-box' },
-    });
+    const wrapper = mountPicker({ modelValue: 'mdi:file-pdf-box' });
 
     expect(wrapper.find('[data-test="icon-picker-current"]').exists()).toBe(
       false,

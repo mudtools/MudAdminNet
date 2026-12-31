@@ -48,7 +48,83 @@
   },
   "iconPicker": {
     "placeholder": "选择一个图标",
-    "search": "搜索图标..."
+    "search": "搜索图标...",
+    "current": "当前值",
+    "empty": "没有匹配的图标",
+    "groups": {
+      "file": "文件与文档",
+      "office": "办公与组织",
+      "media": "媒体与内容",
+      "general": "通用与系统",
+      "builtin": "系统内置"
+    }
+  },
+  "dataTable": {
+    "total": "共 {total} 条"
+  },
+  "pager": {
+    "totalPages": "共 {page} 页"
+  },
+  "appCard": {
+    "emptyDescription": "暂无说明"
+  },
+  "optionsTag": {
+    "unknown": "未知"
+  },
+  "documentPreview": {
+    "reload": "重新加载"
+  },
+  "timeZoneSelect": {
+    "placeholder": "跟随系统默认时区",
+    "runtime": "本机时区（前端运行时）",
+    "all": "全部时区",
+    "current": "当前值",
+    "cities": {
+      "cairo": "开罗",
+      "johannesburg": "约翰内斯堡",
+      "chicago": "芝加哥",
+      "denver": "丹佛",
+      "losAngeles": "洛杉矶",
+      "newYork": "纽约",
+      "saoPaulo": "圣保罗",
+      "bangkok": "曼谷",
+      "chongqing": "重庆",
+      "dubai": "迪拜",
+      "hongKong": "香港",
+      "jakarta": "雅加达",
+      "kolkata": "印度",
+      "macau": "澳门",
+      "riyadh": "利雅得",
+      "seoul": "首尔",
+      "shanghai": "上海",
+      "singapore": "新加坡",
+      "taipei": "台北",
+      "tokyo": "东京",
+      "perth": "珀斯",
+      "sydney": "悉尼",
+      "berlin": "柏林",
+      "london": "伦敦",
+      "madrid": "马德里",
+      "moscow": "莫斯科",
+      "paris": "巴黎",
+      "rome": "罗马",
+      "auckland": "奥克兰",
+      "utc": "协调世界时"
+    }
+  },
+  "dictTag": {
+    "cyan": "cyan",
+    "danger": "危险(danger)",
+    "default": "默认(default)",
+    "green": "green",
+    "info": "信息(info)",
+    "orange": "orange",
+    "pink": "pink",
+    "primary": "主要(primary)",
+    "purple": "purple",
+    "red": "red",
+    "success": "成功(success)",
+    "warning": "警告(warning)"
   },
   "jsonViewer": {
     "copy": "复制",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cn } from '@mud/foundation';
+import { useMudI18n } from '@mud/ui/locales';
 
 interface Props {
   /** 卡片描述，未提供时展示占位文案 */
@@ -17,6 +18,9 @@ withDefaults(defineProps<Props>(), {
   disabled: false,
   title: '',
 });
+
+const { t } = useMudI18n();
+
 </script>
 
 <template>
@@ -30,7 +34,7 @@ withDefaults(defineProps<Props>(), {
   >
     <h3 class="text-foreground m-0 text-base font-semibold">{{ title }}</h3>
     <p class="text-muted-foreground min-h-10 text-sm">
-      {{ description || '暂无说明' }}
+      {{ description || t('ui.appCard.emptyDescription') }}
     </p>
     <div v-if="$slots.action" class="mt-auto">
       <slot name="action"></slot>

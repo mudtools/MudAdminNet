@@ -48,7 +48,83 @@
   },
   "iconPicker": {
     "placeholder": "Select an icon",
-    "search": "Search icon..."
+    "search": "Search icon...",
+    "current": "Current value",
+    "empty": "No matching icons",
+    "groups": {
+      "file": "Files & documents",
+      "office": "Office & organization",
+      "media": "Media & content",
+      "general": "General & system",
+      "builtin": "System built-in"
+    }
+  },
+  "dataTable": {
+    "total": "Total {total} items"
+  },
+  "pager": {
+    "totalPages": "Total {page} pages"
+  },
+  "appCard": {
+    "emptyDescription": "No description"
+  },
+  "optionsTag": {
+    "unknown": "Unknown"
+  },
+  "documentPreview": {
+    "reload": "Reload"
+  },
+  "timeZoneSelect": {
+    "placeholder": "Follow system default time zone",
+    "runtime": "Local time zone (runtime)",
+    "all": "All time zones",
+    "current": "Current value",
+    "cities": {
+      "cairo": "Cairo",
+      "johannesburg": "Johannesburg",
+      "chicago": "Chicago",
+      "denver": "Denver",
+      "losAngeles": "Los Angeles",
+      "newYork": "New York",
+      "saoPaulo": "São Paulo",
+      "bangkok": "Bangkok",
+      "chongqing": "Chongqing",
+      "dubai": "Dubai",
+      "hongKong": "Hong Kong",
+      "jakarta": "Jakarta",
+      "kolkata": "India",
+      "macau": "Macau",
+      "riyadh": "Riyadh",
+      "seoul": "Seoul",
+      "shanghai": "Shanghai",
+      "singapore": "Singapore",
+      "taipei": "Taipei",
+      "tokyo": "Tokyo",
+      "perth": "Perth",
+      "sydney": "Sydney",
+      "berlin": "Berlin",
+      "london": "London",
+      "madrid": "Madrid",
+      "moscow": "Moscow",
+      "paris": "Paris",
+      "rome": "Rome",
+      "auckland": "Auckland",
+      "utc": "Coordinated Universal Time"
+    }
+  },
+  "dictTag": {
+    "cyan": "cyan",
+    "danger": "Danger (danger)",
+    "default": "Default (default)",
+    "green": "green",
+    "info": "Info (info)",
+    "orange": "orange",
+    "pink": "pink",
+    "primary": "Primary (primary)",
+    "purple": "purple",
+    "red": "red",
+    "success": "Success (success)",
+    "warning": "Warning (warning)"
   },
   "jsonViewer": {
     "copy": "Copy",

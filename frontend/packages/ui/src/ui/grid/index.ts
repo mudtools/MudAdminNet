@@ -9,7 +9,10 @@ import { VxeUI } from 'vxe-table';
 
 import { tableSeachClass } from '../business/styles';
 import { setupVbenVxeTable } from './init';
-import { DEFAULT_PAGER_CONFIG } from './pager-defaults';
+import {
+  createPageCountSlot,
+  DEFAULT_PAGER_CONFIG,
+} from './pager-defaults';
 
 import 'vxe-table/styles/cssvar.scss';
 import 'vxe-pc-ui/styles/cssvar.scss';
@@ -37,19 +40,21 @@ export function withDefaultVxeGridOptions<T extends Record<string, any>>(
     // 单元测试可能未安装 i18n 插件，取不到实例时跳过翻译即可
     let i18n: null | {
       locale: unknown;
-      t: (key: string) => unknown;
+      t: (key: string, params?: Record<string, unknown>) => unknown;
     } = null;
     try {
       i18n = useI18n() as unknown as {
         locale: unknown;
-        t: (key: string) => unknown;
+        t: (key: string, params?: Record<string, unknown>) => unknown;
       };
     } catch {
       i18n = null;
     }
     const safeI18n = i18n;
     if (safeI18n) {
-      const t = (key: string) => safeI18n.t(key) as string;
+      const t = (key: string, params?: Record<string, unknown>) =>
+        safeI18n.t(key, params) as string;
+      applyPagerI18n(options, t);
       const titles: Array<{ column: { title?: string }; key: string }> = [];
       collectI18nTitles(options.columns, titles);
       for (const item of titles) {
@@ -69,6 +74,28 @@ export function withDefaultVxeGridOptions<T extends Record<string, any>>(
   }
 
   return options;
+}
+
+/** 页面自定义了 pageCount 插槽时保持原样，否则注入当前 i18n 实例的总页数文案 */
+function applyPagerI18n<T extends Record<string, any>>(
+  options: VxeGridProps<T>,
+  t: (key: string, params?: Record<string, unknown>) => string,
+) {
+  const pagerConfig = options.pagerConfig;
+  if (!pagerConfig || typeof pagerConfig !== 'object') {
+    return;
+  }
+  const slots =
+    pagerConfig.slots && typeof pagerConfig.slots === 'object'
+      ? pagerConfig.slots
+      : {};
+  if (slots.pageCount) {
+    return;
+  }
+  options.pagerConfig = {
+    ...pagerConfig,
+    slots: { ...slots, pageCount: createPageCountSlot(t) },
+  };
 }
 
 function collectI18nTitles(
