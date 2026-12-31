@@ -7,19 +7,16 @@ import { computed, shallowRef, watch } from 'vue';
 
 import { cn } from '@mud/foundation';
 import { brandTokens } from '@mud/styles/theme';
+import { useMudI18n } from '@mud/ui/locales';
 import { Editor } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import { Button, ColorPicker, Select, Spin, Tooltip, Upload } from 'antdv-next';
-// 内部 API：读取/重置 Form.Item 注入的校验状态 context
-import {
-  NoFormStyle,
-  useFormItemInputContext,
-} from 'antdv-next/dist/form/context';
 
 import { createExtensions } from './extensions';
+import { NoFormStyle, useFormItemInputContext } from './form-context';
 import { getComparableValue, getEditorValue } from './helpers';
 import { useTiptapStyles } from './styles';
-import { blockOptions, useTiptapToolbar } from './toolbar';
+import { useTiptapToolbar } from './toolbar';
 import { defaultUploadImage, useTiptapUpload } from './upload';
 
 defineOptions({
@@ -33,7 +30,6 @@ const props = withDefaults(defineProps<TiptapProps>(), {
   maxHeight: 640,
   minHeight: 260,
   output: 'html',
-  placeholder: '请输入内容',
   toolbar: true,
 });
 
@@ -44,6 +40,8 @@ const emit = defineEmits<{
   mounted: [editor: Editor];
 }>();
 
+const { t } = useMudI18n();
+
 const content = defineModel<TiptapModelValue>('modelValue', {
   default: '',
 });
@@ -52,6 +50,7 @@ const editorRef = shallowRef<Editor | null>(null);
 const isUploading = shallowRef(false);
 
 const {
+  blockOptions,
   buttonClass,
   currentBlock,
   currentTextColor,
@@ -98,7 +97,10 @@ const editor = useEditor({
   editorProps: {
     handlePaste,
   },
-  extensions: createExtensions(props),
+  extensions: createExtensions({
+    ...props,
+    placeholder: props.placeholder ?? t('ui.tiptap.placeholder'),
+  }),
   onBlur: ({ editor }) => {
     emit('blur', editor);
   },
@@ -211,14 +213,14 @@ defineExpose({
       <div
         class="border-border bg-muted/30 flex flex-wrap items-center gap-1 border-b p-2"
         role="toolbar"
-        aria-label="Tiptap 编辑器工具栏"
+        :aria-label="t('ui.tiptap.aria.toolbar')"
       >
         <Select
           :value="currentBlock"
           size="small"
           :options="blockOptions"
           :disabled="disabled || isUploading"
-          aria-label="段落格式"
+          :aria-label="t('ui.tiptap.aria.blockFormat')"
           :styles="{ root: { width: '112px' } }"
           @change="setBlock"
         />
@@ -316,7 +318,10 @@ defineExpose({
       </div>
     </NoFormStyle>
 
-    <Spin :spinning="isUploading" description="图片上传中...">
+    <Spin
+      :spinning="isUploading"
+      :description="t('ui.tiptap.upload.uploadingImage')"
+    >
       <EditorContent
         v-if="editor"
         :editor="editor"

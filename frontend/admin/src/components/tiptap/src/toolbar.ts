@@ -1,27 +1,22 @@
 import type { Ref } from 'vue';
 
-import { computed, h, ref } from 'vue';
+import type {
+  ToolbarBlock,
+  ToolbarItem,
+  ToolbarMark,
+  ToolbarNode,
+  ToolbarTextAlign,
+} from './toolbar-types';
+
+import { computed, ref } from 'vue';
 
 import { cn } from '@mud/foundation';
+import { useMudI18n } from '@mud/ui/locales';
 import { Editor } from '@tiptap/core';
-import { Input } from 'antdv-next';
 
-export type ToolbarBlock =
-  'heading-1' | 'heading-2' | 'heading-3' | 'paragraph';
-export type ToolbarMark =
-  'bold' | 'code' | 'highlight' | 'italic' | 'link' | 'strike' | 'underline';
-export type ToolbarNode =
-  'blockquote' | 'bulletList' | 'codeBlock' | 'orderedList';
-export type ToolbarTextAlign = '' | 'center' | 'left' | 'right';
-
-export interface ToolbarItem {
-  action: () => Promise<void> | void;
-  icon: string;
-  isActive: () => boolean;
-  isDisabled?: () => boolean;
-  key: string;
-  label: string;
-}
+import { promptString } from './prompts';
+import { buildBlockOptions, buildToolbarGroups } from './toolbar-items';
+import { safeImageUrl, safeLinkUrl } from './url';
 
 interface ToolbarState {
   align: ToolbarTextAlign;
@@ -58,26 +53,8 @@ const defaultToolbarState: ToolbarState = {
   },
 };
 
-export const blockOptions: { label: string; value: ToolbarBlock }[] = [
-  {
-    label: '正文',
-    value: 'paragraph',
-  },
-  {
-    label: '标题 1',
-    value: 'heading-1',
-  },
-  {
-    label: '标题 2',
-    value: 'heading-2',
-  },
-  {
-    label: '标题 3',
-    value: 'heading-3',
-  },
-];
-
 export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
+  const { t } = useMudI18n();
   const toolbarState = ref<ToolbarState>(defaultToolbarState);
 
   const currentBlock = computed(() => {
@@ -87,6 +64,8 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
   const currentTextColor = computed(() => {
     return toolbarState.value.color;
   });
+
+  const blockOptions = computed(() => buildBlockOptions(t));
 
   function getCurrentBlock(target: Editor): ToolbarBlock {
     if (target.isActive('heading', { level: 1 })) {
@@ -185,63 +164,6 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
     syncToolbarState(target);
   }
 
-  function noop() {}
-
-  interface PromptStringOptions {
-    content?: string;
-    defaultValue?: string;
-    title: string;
-  }
-
-  /**
-   * 基于 window.modal.confirm 的输入型 prompt
-   * 取消返回 undefined，确认返回输入值
-   */
-  function promptString(
-    options: PromptStringOptions,
-  ): Promise<string | undefined> {
-    const value = ref(options.defaultValue ?? '');
-    const resolver = {
-      resolve: (_: string | undefined) => {},
-    };
-    let done = false;
-
-    const finish = (
-      result: string | undefined,
-      instance: { destroy: () => void },
-    ) => {
-      if (done) {
-        return;
-      }
-      done = true;
-      instance.destroy();
-      resolver.resolve(result);
-    };
-
-    const promise = new Promise<string | undefined>((r) => {
-      resolver.resolve = r;
-    });
-
-    const instance = window.modal.confirm({
-      autoFocusButton: null,
-      content: () =>
-        h(Input, {
-          autofocus: true,
-          placeholder: options.content,
-          value: value.value,
-          'onUpdate:value': (v: string) => {
-            value.value = v;
-          },
-          onPressEnter: () => finish(value.value, instance),
-        }),
-      onCancel: () => finish(undefined, instance),
-      onOk: () => finish(value.value, instance),
-      title: options.title,
-    });
-
-    return promise;
-  }
-
   function setBlock(value: ToolbarBlock) {
     runCommand((target) => {
       const chain = target.chain().focus();
@@ -274,9 +196,9 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
     const previousHref = target.getAttributes('link').href as
       string | undefined;
     const href = await promptString({
-      content: '请输入链接地址',
+      content: t('ui.tiptap.prompts.link'),
       defaultValue: previousHref ?? 'https://',
-      title: '链接地址',
+      title: t('ui.tiptap.prompts.linkTitle'),
     });
 
     if (href === undefined) {
@@ -291,12 +213,18 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
       return;
     }
 
+    const hrefUrl = safeLinkUrl(nextHref);
+    if (!hrefUrl) {
+      window.message.warning(t('ui.tiptap.prompts.linkInvalid'));
+      return;
+    }
+
     runCommand((target) => {
       target
         .chain()
         .focus()
         .extendMarkRange('link')
-        .setLink({ href: nextHref })
+        .setLink({ href: hrefUrl })
         .run();
     });
   }
@@ -341,17 +269,20 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
 
   async function insertImageByUrl() {
     const src = await promptString({
-      content: '请输入图片地址',
+      content: t('ui.tiptap.prompts.image'),
       defaultValue: 'https://',
-      title: '图片地址',
+      title: t('ui.tiptap.prompts.imageTitle'),
     });
 
     if (src === undefined) {
       return;
     }
 
-    const nextSrc = src.trim();
+    const nextSrc = safeImageUrl(src);
     if (!nextSrc) {
+      if (src.trim()) {
+        window.message.warning(t('ui.tiptap.prompts.imageUrlInvalid'));
+      }
       return;
     }
 
@@ -360,208 +291,21 @@ export function useTiptapToolbar(options: UseTiptapToolbarOptions) {
     });
   }
 
-  const toolbarGroups: ToolbarItem[][] = [
-    [
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().toggleBold().run()),
-        icon: 'icon-[lucide--bold]',
-        isActive: () => isMarkActive('bold'),
-        key: 'bold',
-        label: '加粗',
-      },
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().toggleItalic().run()),
-        icon: 'icon-[lucide--italic]',
-        isActive: () => isMarkActive('italic'),
-        key: 'italic',
-        label: '斜体',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleUnderline().run(),
-          ),
-        icon: 'icon-[lucide--underline]',
-        isActive: () => isMarkActive('underline'),
-        key: 'underline',
-        label: '下划线',
-      },
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().toggleStrike().run()),
-        icon: 'icon-[lucide--strikethrough]',
-        isActive: () => isMarkActive('strike'),
-        key: 'strike',
-        label: '删除线',
-      },
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().toggleCode().run()),
-        icon: 'icon-[lucide--code]',
-        isActive: () => isMarkActive('code'),
-        key: 'code',
-        label: '行内代码',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleHighlight().run(),
-          ),
-        icon: 'icon-[lucide--highlighter]',
-        isActive: () => isMarkActive('highlight'),
-        key: 'highlight',
-        label: '高亮',
-      },
-      {
-        action: noop,
-        icon: 'icon-[lucide--paintbrush]',
-        isActive: () => !!currentTextColor.value,
-        key: 'textColor',
-        label: '文字颜色',
-      },
-    ],
-    [
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleBulletList().run(),
-          ),
-        icon: 'icon-[lucide--list]',
-        isActive: () => isNodeActive('bulletList'),
-        key: 'bulletList',
-        label: '无序列表',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleOrderedList().run(),
-          ),
-        icon: 'icon-[lucide--list-ordered]',
-        isActive: () => isNodeActive('orderedList'),
-        key: 'orderedList',
-        label: '有序列表',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleBlockquote().run(),
-          ),
-        icon: 'icon-[lucide--quote]',
-        isActive: () => isNodeActive('blockquote'),
-        key: 'blockquote',
-        label: '引用',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().toggleCodeBlock().run(),
-          ),
-        icon: 'icon-[lucide--square-code]',
-        isActive: () => isNodeActive('codeBlock'),
-        key: 'codeBlock',
-        label: '代码块',
-      },
-    ],
-    [
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().setTextAlign('left').run(),
-          ),
-        icon: 'icon-[lucide--align-left]',
-        isActive: () => isTextAlignActive('left'),
-        key: 'alignLeft',
-        label: '左对齐',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().setTextAlign('center').run(),
-          ),
-        icon: 'icon-[lucide--align-center]',
-        isActive: () => isTextAlignActive('center'),
-        key: 'alignCenter',
-        label: '居中',
-      },
-      {
-        action: () =>
-          runCommand((target) =>
-            target.chain().focus().setTextAlign('right').run(),
-          ),
-        icon: 'icon-[lucide--align-right]',
-        isActive: () => isTextAlignActive('right'),
-        key: 'alignRight',
-        label: '右对齐',
-      },
-    ],
-    [
-      {
-        action: setLink,
-        icon: 'icon-[lucide--link]',
-        isActive: () => isMarkActive('link'),
-        key: 'link',
-        label: '链接',
-      },
-      {
-        action: () => {
-          runCommand((target) => {
-            target.chain().focus().extendMarkRange('link').unsetLink().run();
-          });
-        },
-        icon: 'icon-[lucide--unlink]',
-        isActive: () => false,
-        key: 'unlink',
-        label: '取消链接',
-      },
-      {
-        action: insertImageByUrl,
-        icon: 'icon-[lucide--image-plus]',
-        isActive: () => false,
-        key: 'imageUrl',
-        label: '图片地址',
-      },
-      {
-        action: noop,
-        icon: 'icon-[lucide--upload]',
-        isActive: () => false,
-        key: 'imageUpload',
-        label: '上传图片',
-      },
-    ],
-    [
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().undo().run()),
-        icon: 'icon-[lucide--undo-2]',
-        isActive: () => false,
-        key: 'undo',
-        label: '撤销',
-      },
-      {
-        action: () =>
-          runCommand((target) => target.chain().focus().redo().run()),
-        icon: 'icon-[lucide--redo-2]',
-        isActive: () => false,
-        key: 'redo',
-        label: '重做',
-      },
-      {
-        action: () => {
-          runCommand((target) => {
-            target.chain().focus().unsetAllMarks().clearNodes().run();
-          });
-        },
-        icon: 'icon-[lucide--eraser]',
-        isActive: () => false,
-        key: 'clear',
-        label: '清除格式',
-      },
-    ],
-  ];
+  const toolbarGroups = computed(() =>
+    buildToolbarGroups({
+      getCurrentTextColor: () => currentTextColor.value,
+      insertImageByUrl,
+      isMarkActive,
+      isNodeActive,
+      isTextAlignActive,
+      runCommand,
+      setLink,
+      t,
+    }),
+  );
 
   return {
+    blockOptions,
     buttonClass,
     currentBlock,
     currentTextColor,

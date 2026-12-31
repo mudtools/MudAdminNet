@@ -3,14 +3,19 @@ import type { NodeViewRendererProps } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 
 const minImageWidth = 80;
+/** 仅接受数字 + 可选 px/% 单位，阻断把样式片段拼进 style 属性 */
+const widthValuePattern = /^\d+(?:\.\d+)?(?:px|%)?$/;
 
 function getSizeValue(value: unknown) {
-  if (typeof value === 'number') {
+  if (typeof value === 'number' && Number.isFinite(value)) {
     return `${value}px`;
   }
 
-  if (typeof value === 'string' && value.trim()) {
-    return value;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (widthValuePattern.test(trimmed)) {
+      return trimmed;
+    }
   }
 
   return undefined;
@@ -21,7 +26,8 @@ function parseSizeValue(value: null | string) {
     return null;
   }
 
-  return value.trim() || null;
+  const trimmed = value.trim();
+  return widthValuePattern.test(trimmed) ? trimmed : null;
 }
 
 function getElementWidth(element: HTMLElement) {
@@ -135,6 +141,9 @@ function createResizableImageView({
       .run();
   };
 
+  /** 拖拽结束/取消时移除 document 上的临时监听，组件销毁时也要兜底清理 */
+  let activeDragCleanup: (() => void) | null = null;
+
   const handlePointerDown = (event: PointerEvent) => {
     if (!editor.isEditable) {
       return;
@@ -142,6 +151,7 @@ function createResizableImageView({
 
     event.preventDefault();
     event.stopPropagation();
+    activeDragCleanup?.();
 
     const startX = event.clientX;
     const startWidth = image.getBoundingClientRect().width;
@@ -153,16 +163,22 @@ function createResizableImageView({
       image.style.width = `${Math.max(minImageWidth, startWidth + deltaX)}px`;
     };
 
-    const handlePointerUp = (upEvent: PointerEvent) => {
-      upEvent.preventDefault();
+    const cleanup = () => {
+      activeDragCleanup = null;
       wrapper.classList.remove('is-resizing');
       hideHandle();
       document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerUp);
       document.removeEventListener('pointercancel', handlePointerUp);
+    };
+
+    const handlePointerUp = (upEvent: PointerEvent) => {
+      upEvent.preventDefault();
+      cleanup();
       updateWidth(image.getBoundingClientRect().width);
     };
 
+    activeDragCleanup = cleanup;
     document.addEventListener('pointermove', handlePointerMove);
     document.addEventListener('pointerup', handlePointerUp);
     document.addEventListener('pointercancel', handlePointerUp);
@@ -175,6 +191,7 @@ function createResizableImageView({
 
   return {
     destroy() {
+      activeDragCleanup?.();
       handle.removeEventListener('pointerdown', handlePointerDown);
       wrapper.removeEventListener('mouseenter', showHandle);
       wrapper.removeEventListener('mouseleave', hideHandle);
