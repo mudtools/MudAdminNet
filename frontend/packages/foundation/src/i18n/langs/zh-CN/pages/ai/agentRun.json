@@ -42,10 +42,6 @@
   "detailErrorMessage": "错误信息",
   "detailResultSummary": "结果摘要",
   "autoTask": {
-    "tab": {
-      "tasks": "自动任务",
-      "runs": "运行记录"
-    },
     "listTitle": "自动任务",
     "searchPlaceholder": "搜索任务名称",
     "filterAgentAll": "全部智能体",
@@ -75,9 +71,7 @@
     "deleteConfirm": "将删除任务定义「{name}」，不影响历史运行记录，确认继续？",
     "loadFailed": "自动任务加载失败",
     "optionsLoadFailed": "表单配置加载失败",
-    "runsPresetFilter": "当前仅查看任务「{name}」的运行记录",
-    "runsPresetFilterNoName": "当前仅查看任务 {jobId} 的运行记录",
-    "runsClearFilter": "清除筛选",
+    "runsPresetChip": "任务：{name}",
     "runsEmptyHint": "任务运行后，执行结果会出现在这里",
     "status": {
       "enabled": "已启用",

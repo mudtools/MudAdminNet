@@ -35,13 +35,16 @@ const props = withDefaults(
   defineProps<{
     /** 从任务列表下钻预筛的运行任务主键（字符串雪花 ID） */
     jobId?: string;
-    /** 预筛任务名称，仅用于横幅展示 */
+    /** 预筛任务名称，仅用于预筛标签展示 */
     jobName?: string;
   }>(),
   { jobId: undefined, jobName: undefined },
 );
 
-const emit = defineEmits<{ clearFilter: [] }>();
+const emit = defineEmits<{
+  changeFilter: [jobId: string];
+  clearFilter: [];
+}>();
 
 const { t } = useI18n() as unknown as {
   t: (key: string) => string;
@@ -174,9 +177,16 @@ watch(
 );
 
 function handleSubmit(values: Record<string, any>) {
-  if (props.jobId && !String(values.jobId ?? '').trim()) {
-    emit('clearFilter');
-    return;
+  const jobId = String(values.jobId ?? '').trim();
+  if (props.jobId) {
+    if (!jobId) {
+      emit('clearFilter');
+      return;
+    }
+    if (jobId !== props.jobId) {
+      emit('changeFilter', jobId);
+      return;
+    }
   }
   void reload(values);
 }
@@ -202,7 +212,7 @@ onMounted(async () => {
   const details = await aiAgentRunInfo(String(id));
   detailModalApi.setData(details);
   detailModalApi.open();
-  // 处理完直达参数后清掉 id，避免 Tab 切换重建时重复弹出详情
+  // 处理完直达参数后清掉 id，避免刷新或返回时重复弹出详情
   await router.replace({ query: { ...route.query, id: undefined } });
 });
 
@@ -251,23 +261,6 @@ function handleRemove(row: AiAgentRunListItem) {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <div
-      v-if="jobId"
-      class="border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
-    >
-      <span>
-        {{
-          jobName
-            ? $t('pages.ai.agentRun.autoTask.runsPresetFilter', {
-                name: jobName,
-              })
-            : $t('pages.ai.agentRun.autoTask.runsPresetFilterNoName', { jobId })
-        }}
-      </span>
-      <Button size="small" type="link" @click="emit('clearFilter')">
-        {{ $t('pages.ai.agentRun.autoTask.runsClearFilter') }}
-      </Button>
-    </div>
     <Spin
       :delay="300"
       size="large"
@@ -298,8 +291,22 @@ function handleRemove(row: AiAgentRunListItem) {
             class="pt-0 pb-2"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.ai.agentRun.listTitle') }}
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.ai.agentRun.listTitle') }}
+                </div>
+                <Tag
+                  v-if="jobId"
+                  closable
+                  color="blue"
+                  @close="emit('clearFilter')"
+                >
+                  {{
+                    $t('pages.ai.agentRun.autoTask.runsPresetChip', {
+                      name: jobName || jobId,
+                    })
+                  }}
+                </Tag>
               </div>
             </template>
             <template #status="{ row }">

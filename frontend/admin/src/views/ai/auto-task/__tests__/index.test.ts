@@ -3,7 +3,7 @@ import { h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import AutoTaskTab from '../auto-task-tab.vue';
+import AutoTaskPage from '../index.vue';
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -23,7 +23,14 @@ const state = vi.hoisted(() => ({
     open: vi.fn(),
     setData: vi.fn(),
   },
+  router: {
+    push: vi.fn(),
+  },
   search: { values: {} as Record<string, any> },
+}));
+
+vi.mock('vue-router', () => ({
+  useRouter: () => state.router,
 }));
 
 vi.mock('@/api/ai/auto-task', () => ({
@@ -78,6 +85,13 @@ vi.mock('@mud/foundation', () => ({
 vi.mock('@/components', async () => {
   const { h } = await import('vue');
   return {
+    Page: {
+      name: 'PageStub',
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('main', null, slots.default?.()),
+    },
     useVbenModal: () => [
       {
         name: 'ModalHost',
@@ -279,7 +293,7 @@ const baseTask = {
 const modalConfirm = vi.fn();
 
 function mountTab() {
-  return mount(AutoTaskTab, {
+  return mount(AutoTaskPage, {
     global: {
       directives: { access: {} },
       stubs: { 'action-button': ActionButton },
@@ -412,9 +426,9 @@ describe('AI 自动任务列表', () => {
     await flushPromises();
 
     await findButton(wrapper, '查看运行记录')?.trigger('click');
-    expect(wrapper.emitted('viewRuns')?.[0]?.[0]).toEqual({
-      jobId: '5001',
-      jobName: '每日告警日报',
+    expect(state.router.push).toHaveBeenCalledWith({
+      path: '/ai/agent-run',
+      query: { jobId: '5001', jobName: '每日告警日报' },
     });
 
     await findButton(wrapper, '编辑')?.trigger('click');

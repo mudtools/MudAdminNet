@@ -1,58 +1,47 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 
 import { Page } from '@/components';
-import { TabPane, Tabs } from 'antdv-next';
 
 import AgentRunRecords from './agent-run-records.vue';
-import AutoTaskTab from './auto-task-tab.vue';
 
 const route = useRoute();
-const activeTab = ref(
-  route.query.id || route.query.tab === 'runs' ? 'runs' : 'tasks',
-);
-const runsJobId = ref<string | undefined>();
-const runsJobName = ref<string | undefined>();
+const router = useRouter();
 
-/** 从任务列表「查看运行记录」下钻：切到运行记录 Tab 并带任务预筛 */
-function showRuns(payload: { jobId: string; jobName: string }) {
-  runsJobId.value = payload.jobId;
-  runsJobName.value = payload.jobName;
-  activeTab.value = 'runs';
-}
+/** 任务预筛走路由 query，刷新与分享可复现；推送直达的 ?id= 由运行记录页自行消费 */
+const runsJobId = computed(() => {
+  const value = route.query.jobId;
+  return value ? String(value) : undefined;
+});
+const runsJobName = computed(() => {
+  const value = route.query.jobName;
+  return value ? String(value) : undefined;
+});
 
 function clearRunsFilter() {
-  runsJobId.value = undefined;
-  runsJobName.value = undefined;
+  const query = { ...route.query };
+  delete query.jobId;
+  delete query.jobName;
+  void router.replace({ path: route.path, query });
+}
+
+/** 手动改填任务 ID 时同步路由 query，未知任务名回退为任务 ID 展示 */
+function changeRunsFilter(jobId: string) {
+  void router.replace({
+    path: route.path,
+    query: { ...route.query, jobId, jobName: undefined },
+  });
 }
 </script>
 
 <template>
   <Page :auto-content-height="true">
-    <div
-      class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg p-4"
-    >
-      <Tabs
-        v-model:active-key="activeTab"
-        class="h-full min-h-0"
-        :classes="{
-          body: 'h-full min-h-0',
-          content: 'h-full min-h-0',
-        }"
-        destroy-on-hidden
-      >
-        <TabPane key="tasks" :tab="$t('pages.ai.agentRun.autoTask.tab.tasks')">
-          <AutoTaskTab @view-runs="showRuns" />
-        </TabPane>
-        <TabPane key="runs" :tab="$t('pages.ai.agentRun.autoTask.tab.runs')">
-          <AgentRunRecords
-            :job-id="runsJobId"
-            :job-name="runsJobName"
-            @clear-filter="clearRunsFilter"
-          />
-        </TabPane>
-      </Tabs>
-    </div>
+    <AgentRunRecords
+      :job-id="runsJobId"
+      :job-name="runsJobName"
+      @change-filter="changeRunsFilter"
+      @clear-filter="clearRunsFilter"
+    />
   </Page>
 </template>

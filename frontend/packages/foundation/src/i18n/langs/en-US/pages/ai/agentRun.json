@@ -42,10 +42,6 @@
   "detailErrorMessage": "Error Message",
   "detailResultSummary": "Result Summary",
   "autoTask": {
-    "tab": {
-      "tasks": "Auto Tasks",
-      "runs": "Run Records"
-    },
     "listTitle": "Auto Tasks",
     "searchPlaceholder": "Search task name",
     "filterAgentAll": "All agents",
@@ -75,9 +71,7 @@
     "deleteConfirm": "Task definition \"{name}\" will be deleted. Historical run records are kept. Continue?",
     "loadFailed": "Failed to load auto tasks",
     "optionsLoadFailed": "Failed to load form configuration",
-    "runsPresetFilter": "Showing run records of task \"{name}\" only",
-    "runsPresetFilterNoName": "Showing run records of task {jobId} only",
-    "runsClearFilter": "Clear Filter",
+    "runsPresetChip": "Task: {name}",
     "runsEmptyHint": "Execution results will appear here after the task runs",
     "status": {
       "enabled": "Enabled",
