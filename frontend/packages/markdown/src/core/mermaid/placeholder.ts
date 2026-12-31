@@ -31,11 +31,12 @@ export type MermaidState =
 export const MERMAID_STATE_ATTR = 'data-mermaid-state';
 export const MERMAID_TRUNCATED_ATTR = 'data-mermaid-truncated';
 
-/** 提示文案（中文，统一使用 textContent 写入）。 */
+/** 提示文案（中文默认值，统一使用 textContent 写入）。 */
 export const MERMAID_MESSAGES = {
   copy: '复制源码',
   copied: '已复制',
   copyFailed: '复制失败',
+  diagramAriaLabel: 'Mermaid 图表',
   loadFailed: '图表组件加载失败，已显示源码',
   retry: '重试',
   showCode: '查看源码',
@@ -47,6 +48,56 @@ export const MERMAID_MESSAGES = {
   truncated: '图表内容不完整，已保留源码',
 } as const;
 
+export type MermaidMessages = { [K in keyof typeof MERMAID_MESSAGES]: string };
+
+/** 共享包可注入的界面文案，端侧可传入 i18n 结果覆盖默认中文。 */
+export interface MarkdownLabels {
+  /** 引用角标缺少自定义名称时的兜底（index 为 1 基编号） */
+  citationFallback: (index: number) => string;
+  /** 普通代码块复制按钮 */
+  copy: string;
+  copied: string;
+  copyFailed: string;
+  /** 正文超长截断提示 */
+  contentTruncated: string;
+  /** Mermaid 图表提示与按钮文案 */
+  mermaid: MermaidMessages;
+}
+
+/** 端侧可注入的部分文案覆盖（mermaid 可按字段覆盖）。 */
+export type MarkdownLabelsInput = Partial<Omit<MarkdownLabels, 'mermaid'>> & {
+  mermaid?: Partial<MermaidMessages>;
+};
+
+export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = {
+  citationFallback: (index) => `查看引用 ${index}`,
+  copy: '复制',
+  copied: '已复制',
+  copyFailed: '复制失败',
+  contentTruncated: '内容过长，已截断显示',
+  mermaid: MERMAID_MESSAGES,
+};
+
+/** 合并端侧注入文案与默认值；`mermaid` 按字段覆盖，避免缺字段时露出 undefined。 */
+export function resolveMarkdownLabels(
+  labels?: MarkdownLabelsInput,
+): MarkdownLabels {
+  return {
+    ...DEFAULT_MARKDOWN_LABELS,
+    ...labels,
+    mermaid: { ...MERMAID_MESSAGES, ...labels?.mermaid },
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 export function isMermaidFence(info: string): boolean {
   return /^mermaid(?:\s|$)/i.test((info ?? '').trim());
 }
@@ -56,22 +107,27 @@ export function isMermaidFence(info: string): boolean {
  *
  * @param sourceHtml 已转义的源码文本
  * @param options.truncated 围栏未闭合（仅在流式结束后判定）
+ * @param options.messages 界面文案（默认中文）
  */
 export function renderMermaidPlaceholder(
   sourceHtml: string,
-  options: { truncated?: boolean } = {},
+  options: {
+    messages?: Partial<MermaidMessages>;
+    truncated?: boolean;
+  } = {},
 ): string {
+  const messages = { ...MERMAID_MESSAGES, ...options.messages };
   const truncatedAttr =
     options.truncated === true ? ` ${MERMAID_TRUNCATED_ATTR}="true"` : '';
   return [
     `<figure class="${MERMAID_FIGURE_CLASS}" ${MERMAID_STATE_ATTR}="pending"${truncatedAttr}>`,
-    `<div class="${MERMAID_CANVAS_CLASS}" role="img" aria-label="Mermaid 图表" hidden></div>`,
+    `<div class="${MERMAID_CANVAS_CLASS}" role="img" aria-label="${escapeHtml(messages.diagramAriaLabel)}" hidden></div>`,
     `<pre class="${MERMAID_SOURCE_CLASS}"><code class="language-mermaid">${sourceHtml}</code></pre>`,
     `<p class="${MERMAID_NOTE_CLASS}" hidden></p>`,
     `<figcaption class="${MERMAID_BAR_CLASS}" hidden>`,
-    '<button type="button" data-mermaid-action="toggle" aria-expanded="false">查看源码</button>',
-    '<button type="button" data-mermaid-action="copy">复制源码</button>',
-    '<button type="button" data-mermaid-action="retry" hidden>重试</button>',
+    `<button type="button" data-mermaid-action="toggle" aria-expanded="false">${escapeHtml(messages.showCode)}</button>`,
+    `<button type="button" data-mermaid-action="copy">${escapeHtml(messages.copy)}</button>`,
+    `<button type="button" data-mermaid-action="retry" hidden>${escapeHtml(messages.retry)}</button>`,
     '</figcaption>',
     '</figure>',
   ].join('');

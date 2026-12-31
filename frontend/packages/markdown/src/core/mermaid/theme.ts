@@ -324,8 +324,10 @@ export function mermaidThemeSignature(theme: MermaidTheme): string {
  * 每个装饰器实例各自订阅：实例数很少，MutationObserver 成本可忽略，
  * 这样无需模块级订阅者注册表，`dispose()` 后不会残留监听。
  */
-export function watchMermaidTheme(onChange: () => void): () => void {
-  const doc = globalThis.document;
+export function watchMermaidTheme(
+  onChange: () => void,
+  doc: Document | undefined = globalThis.document,
+): () => void {
   if (!doc?.documentElement || typeof MutationObserver !== 'function') {
     return () => {};
   }

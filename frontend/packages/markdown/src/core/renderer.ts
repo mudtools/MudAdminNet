@@ -8,11 +8,14 @@
  *
  * Mermaid 只在这里产出**占位结构**，不做任何异步；真正的渲染在装饰层。
  */
+import type { MarkdownLabelsInput } from './mermaid/placeholder.js';
+
 import MarkdownIt from 'markdown-it';
 
 import {
   isMermaidFence,
   renderMermaidPlaceholder,
+  resolveMarkdownLabels,
 } from './mermaid/placeholder.js';
 import { isSafeUrl } from './url-policy.js';
 
@@ -30,6 +33,8 @@ export interface ChatMarkdownOptions {
   maxLength?: number;
   /** 是否把 ```mermaid 渲染为图表占位（默认 true）。 */
   mermaid?: boolean;
+  /** 界面文案覆盖（端侧可传入 i18n 结果）。 */
+  labels?: MarkdownLabelsInput;
 }
 
 /** 单次渲染的运行期参数（不参与实例配置）。 */
@@ -45,7 +50,9 @@ export interface ChatMarkdownRenderer {
   render(markdown: string, options?: ChatMarkdownRenderOptions): string;
 }
 
-const DEFAULT_OPTIONS: Required<ChatMarkdownOptions> = {
+type ResolvedOptions = Required<Omit<ChatMarkdownOptions, 'labels'>>;
+
+const DEFAULT_OPTIONS: ResolvedOptions = {
   allowRemoteImages: false,
   breaks: true,
   maxLength: MAX_MARKDOWN_LENGTH,
@@ -57,7 +64,16 @@ const DEFAULT_OPTIONS: Required<ChatMarkdownOptions> = {
 export function createChatMarkdown(
   options: ChatMarkdownOptions = {},
 ): ChatMarkdownRenderer {
-  const opts = { ...DEFAULT_OPTIONS, ...options };
+  const opts: ResolvedOptions = {
+    allowRemoteImages:
+      options.allowRemoteImages ?? DEFAULT_OPTIONS.allowRemoteImages,
+    breaks: options.breaks ?? DEFAULT_OPTIONS.breaks,
+    maxLength: options.maxLength ?? DEFAULT_OPTIONS.maxLength,
+    mermaid: options.mermaid ?? DEFAULT_OPTIONS.mermaid,
+    openLinksInNewTab:
+      options.openLinksInNewTab ?? DEFAULT_OPTIONS.openLinksInNewTab,
+  };
+  const labels = resolveMarkdownLabels(options.labels);
   const md = new MarkdownIt({
     breaks: opts.breaks,
     html: false,
@@ -137,6 +153,7 @@ export function createChatMarkdown(
     const truncatedLine = (env as ChatMarkdownRenderOptions | undefined)
       ?.truncatedFenceLine;
     return renderMermaidPlaceholder(escapeHtml(token.content), {
+      messages: labels.mermaid,
       truncated:
         truncatedLine !== undefined && truncatedLine === token.map?.[0],
     });
@@ -154,7 +171,7 @@ export function createChatMarkdown(
         renderOptions ?? {},
       );
       return truncated
-        ? `${html}<p class="mud-md-truncated">内容过长，已截断显示</p>`
+        ? `${html}<p class="mud-md-truncated">${escapeHtml(labels.contentTruncated)}</p>`
         : html;
     },
   };

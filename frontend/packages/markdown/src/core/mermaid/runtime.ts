@@ -177,6 +177,11 @@ function buildConfig(theme: MermaidTheme): Record<string, unknown> {
 function loadMermaid(): Promise<MermaidLike> {
   loader ??= import('mermaid').then(
     (module) => module.default as unknown as MermaidLike,
+    (error: unknown) => {
+      // 动态加载失败可能是瞬时网络问题：清空缓存，下次仍可重试
+      loader = null;
+      throw error;
+    },
   );
   return loader;
 }
@@ -190,17 +195,35 @@ function ensureInitialized(mermaid: MermaidLike, theme: MermaidTheme) {
   initializedSignature = signature;
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  onTimeout?: () => void,
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    let settled = false;
     const timer = setTimeout(() => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      onTimeout?.();
       reject(new MermaidTimeoutError());
     }, timeoutMs);
     promise.then(
       (value) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
         clearTimeout(timer);
         resolve(value);
       },
       (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
         clearTimeout(timer);
         reject(error);
       },
@@ -284,11 +307,21 @@ async function runTask(task: MermaidTask) {
       task.onError('syntax');
       return;
     }
-    const { svg } = await withTimeout(
-      mermaid.render(id, source),
-      task.timeoutMs,
-    );
-    const safeSvg = await sanitizeMermaidSvg(svg);
+    if (task.isStale()) {
+      return;
+    }
+    const renderPromise = mermaid.render(id, source);
+    const { svg } = await withTimeout(renderPromise, task.timeoutMs, () => {
+      // 超时只放弃写回；底层 render 结束或失败后统一清理临时节点，避免残留
+      void renderPromise.then(
+        () => cleanupTempNodes(id, task.doc),
+        () => cleanupTempNodes(id, task.doc),
+      );
+    });
+    if (task.isStale()) {
+      return;
+    }
+    const safeSvg = await sanitizeMermaidSvg(svg, task.doc);
     if (!safeSvg) {
       failures.add(key);
       task.onError('syntax');
@@ -301,8 +334,13 @@ async function runTask(task: MermaidTask) {
     task.onSuccess(safeSvg);
   } catch (error) {
     cleanupTempNodes(id, task.doc);
+    if (error instanceof MermaidTimeoutError) {
+      // 超时属于瞬时错误，不写入失败缓存，允许后续内容直接重试
+      task.onError('timeout');
+      return;
+    }
     failures.add(key);
-    task.onError(error instanceof MermaidTimeoutError ? 'timeout' : 'syntax');
+    task.onError('syntax');
   }
 }
 

@@ -8,15 +8,25 @@ export interface MarkdownTable {
   rows: string[][];
 }
 
+/** 表格分隔行：允许对齐冒号与连字符，至少包含一个连字符。 */
+const SEPARATOR_PATTERN = /^\|?[\s:|-]*-[\s:|-]*\|[\s:|-]*$/;
+
 /** 提取全部表格；没有表格时返回空数组（调用方据此禁用 xlsx，避免生成只有表头的空表）。 */
 export function extractMarkdownTables(markdown: string): MarkdownTable[] {
-  const lines = (markdown ?? '').split('\n');
+  const lines = (markdown ?? '')
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .split('\n');
   const tables: MarkdownTable[] = [];
   let index = 0;
   while (index < lines.length) {
     const line = lines[index]?.trim() ?? '';
     const next = lines[index + 1]?.trim() ?? '';
-    if (!line.startsWith('|') || !/^\|?[\s:|-]+\|[\s:|-]*$/.test(next)) {
+    if (
+      !line.startsWith('|') ||
+      !next.startsWith('|') ||
+      !SEPARATOR_PATTERN.test(next)
+    ) {
       index += 1;
       continue;
     }
@@ -46,10 +56,25 @@ export function extractMarkdownTables(markdown: string): MarkdownTable[] {
   return tables;
 }
 
+/** 按未转义的竖线切分单元格，`\|` 还原为字面竖线。 */
 function splitRow(line: string): string[] {
-  return line
-    .replace(/^\|/, '')
-    .replace(/\|$/, '')
-    .split('|')
-    .map((cell) => cell.trim());
+  const text = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  const cells: string[] = [];
+  let current = '';
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '\\' && text[index + 1] === '|') {
+      current += '|';
+      index += 1;
+      continue;
+    }
+    if (char === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += char ?? '';
+  }
+  cells.push(current.trim());
+  return cells;
 }

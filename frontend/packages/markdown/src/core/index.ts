@@ -19,8 +19,18 @@ export {
   DEFAULT_MERMAID_OPTIONS,
   MermaidRenderError,
 } from './mermaid/index.js';
-export type { MermaidState } from './mermaid/placeholder.js';
-export { isMermaidFence, MERMAID_MESSAGES } from './mermaid/placeholder.js';
+export type {
+  MarkdownLabels,
+  MarkdownLabelsInput,
+  MermaidMessages,
+  MermaidState,
+} from './mermaid/placeholder.js';
+export {
+  DEFAULT_MARKDOWN_LABELS,
+  isMermaidFence,
+  MERMAID_MESSAGES,
+  resolveMarkdownLabels,
+} from './mermaid/placeholder.js';
 export type { MermaidTheme, MermaidThemeMode } from './mermaid/theme.js';
 export type { ChatMarkdownOptions, ChatMarkdownRenderer } from './renderer.js';
 export {

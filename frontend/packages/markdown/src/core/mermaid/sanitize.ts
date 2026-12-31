@@ -39,19 +39,24 @@ export function blockEventAttributes(
   }
 }
 
-/** DOMPurify 链接钩子：与 Markdown 链接策略保持一致。 */
+/** DOMPurify 链接钩子：与 Markdown 链接策略保持一致（href/xlink:href 分别判定）。 */
 export function applyLinkPolicy(anchor: Element): void {
-  const href = anchor.getAttribute('href');
-  if (href === null) {
-    return;
+  let hasSafe = false;
+  for (const name of ['href', 'xlink:href']) {
+    const value = anchor.getAttribute(name);
+    if (value === null) {
+      continue;
+    }
+    if (isSafeUrl(value)) {
+      hasSafe = true;
+      continue;
+    }
+    anchor.removeAttribute(name);
   }
-  if (!isSafeUrl(href)) {
-    anchor.removeAttribute('href');
-    anchor.removeAttribute('xlink:href');
-    return;
+  if (hasSafe) {
+    anchor.setAttribute('target', '_blank');
+    anchor.setAttribute('rel', 'noopener noreferrer');
   }
-  anchor.setAttribute('target', '_blank');
-  anchor.setAttribute('rel', 'noopener noreferrer');
 }
 
 /**
@@ -60,7 +65,10 @@ export function applyLinkPolicy(anchor: Element): void {
  * @param svg Mermaid `render()` 返回的 SVG 字符串
  * @returns 净化后的 SVG 字符串；输入不是 SVG 时返回空串（调用方降级为源码）
  */
-export async function sanitizeMermaidSvg(svg: string): Promise<string> {
+export async function sanitizeMermaidSvg(
+  svg: string,
+  doc: Document | undefined = globalThis.document,
+): Promise<string> {
   if (!/<svg[\s>]/i.test(svg ?? '')) {
     return '';
   }
@@ -80,8 +88,9 @@ export async function sanitizeMermaidSvg(svg: string): Promise<string> {
 
   purify.addHook('uponSanitizeAttribute', attributeHook);
   purify.addHook('afterSanitizeAttributes', afterHook);
+  let purified: string;
   try {
-    return String(
+    purified = String(
       purify.sanitize(svg, {
         ADD_TAGS: ['foreignObject'],
         FORBID_TAGS: ['embed', 'iframe', 'object', 'script'],
@@ -93,4 +102,37 @@ export async function sanitizeMermaidSvg(svg: string): Promise<string> {
     purify.removeHook('uponSanitizeAttribute', attributeHook);
     purify.removeHook('afterSanitizeAttributes', afterHook);
   }
+  if (!purified) {
+    return '';
+  }
+  return enforceSvgPolicy(purified, doc);
+}
+
+const DANGEROUS_TAGS = new Set(['embed', 'iframe', 'object', 'script']);
+
+/**
+ * 净化结果兜底：逐元素再剥离事件属性与实际危险标签、收敛链接协议。
+ * 不依赖 DOMPurify 钩子在特殊 DOM 实现（如测试环境）下的触发细节。
+ */
+function enforceSvgPolicy(svg: string, doc: Document | undefined): string {
+  if (!doc) {
+    return svg;
+  }
+  const container = doc.createElement('div');
+  container.innerHTML = svg;
+  for (const element of Array.from(container.querySelectorAll('*'))) {
+    if (DANGEROUS_TAGS.has(element.tagName.toLowerCase())) {
+      element.remove();
+      continue;
+    }
+    for (const attribute of Array.from(element.attributes)) {
+      if (/^on/i.test(attribute.name)) {
+        element.removeAttribute(attribute.name);
+      }
+    }
+    if (element.tagName.toLowerCase() === 'a') {
+      applyLinkPolicy(element);
+    }
+  }
+  return container.innerHTML;
 }
