@@ -9,23 +9,23 @@
   },
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
     "./branding": {
-      "types": "./src/branding/index.d.ts",
+      "types": "./src/branding/index.ts",
       "default": "./src/branding/index.ts"
     },
     "./cache": {
-      "types": "./src/cache/index.d.ts",
+      "types": "./src/cache/index.ts",
       "default": "./src/cache/index.ts"
     },
     "./composables": {
-      "types": "./src/composables/index.d.ts",
+      "types": "./src/composables/index.ts",
       "default": "./src/composables/index.ts"
     },
     "./preferences": {
-      "types": "./src/preferences/index.d.ts",
+      "types": "./src/preferences/index.ts",
       "default": "./src/preferences/index.ts"
     },
     "./ai": {
@@ -33,7 +33,7 @@
       "default": "./src/ai/index.ts"
     },
     "./sse": {
-      "types": "./src/sse/index.d.ts",
+      "types": "./src/sse/index.ts",
       "default": "./src/sse/index.ts"
     }
   },
@@ -45,14 +45,10 @@
     "@vueuse/core": "catalog:",
     "alova": "catalog:",
     "axios": "catalog:",
-    "dayjs": "catalog:",
-    "lodash-es": "catalog:",
-    "pinia": "catalog:",
     "sortablejs": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {
-    "@types/lodash-es": "catalog:",
     "@types/sortablejs": "catalog:",
     "@vben/tsconfig": "workspace:*",
     "happy-dom": "catalog:",
