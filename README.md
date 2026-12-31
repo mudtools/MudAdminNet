@@ -2,13 +2,66 @@
 
 **简体中文** | [English](README_EN.md)
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![.NET 10/11](https://img.shields.io/badge/.NET-10%20%2F%2011-512BD4)](https://dotnet.microsoft.com/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)](https://vuejs.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Docker-lightgrey)](#部署)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#参与贡献)
+
+**一套 .NET 底座，三端交付，AI 原生。** 以统一身份权限与业务底座为地基，内置受控智能体编排、可溯源 RAG 知识库、工作流与文档中心，面向单组织私有化部署的企业应用平台。
+
+- 🧠 **AI 原生**：受控智能体编排 + 可溯源 RAG 知识库；AI 写动作一律「提案 + 确认」，人在回路。
+- 🧩 **一套底座，三端交付**：管理端 / 业务工作台 / 移动端共享 12 个 `@mud/*` 包，请求、会话、权限与 UI 统一收敛。
+- 🔒 **私有化 & 可审计**：字段级加密、行级授权、全量审计；.NET 全栈承载，不保留 Java 双栈或分流网关。
+- ⚙️ **工程级底座**：DDD + CQRS + FreeSql，多库方言、多执行端调度、Outbox / Inbox 与自动化质量门禁。
+
+> **🚀 在线体验 Demo：[demo.mudtools.cn](https://demo.mudtools.cn/)** —— 无需部署，即刻试用三端：管理端 `/admin/` · 业务端 `/biz/` · 移动 H5 `/m/`
+
+<details>
+<summary>📖 项目简介与阅读指引</summary>
+
 源于 Java [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x 的 **.NET 10/11 + Vue 3** 全量重写，已演进为面向单组织私有化部署的 **AI 原生企业应用平台**：以统一身份权限与业务底座为地基，以受控智能体编排与可溯源 RAG 知识库为核心，内置工作流、文档中心与三端应用，AI 写动作一律「提案 + 确认」、人在回路（详见 [docs/产品概览.md](docs/产品概览.md)）。
 
 后端为 **DDD + CQRS（Mediator）+ FreeSql** 分层架构，前端是以 `frontend/` 为根的 **pnpm workspace**：管理端由 **bell-plus / Vben 5.7** 演进而来，另有业务工作台与 Vant + Capacitor 移动端，十二个共享包统一请求、会话、存储、UI、AI、文档与工程化能力。项目以 **.NET 全量承载**，不保留 Java 双栈或分流网关。
 
 > 动手改代码前读 [AGENTS.md](AGENTS.md)（硬约束、命令与阅读路由）；后端分层 / CQRS / 事务细节见 [backend/AGENTS.md](backend/AGENTS.md)，前端见 [frontend/README.md](frontend/README.md)。
 
-> **在线 Demo 站点：https://demo.mudtools.cn/** （三端入口：`/admin/` 管理端 · `/biz/` 业务端 · `/m/` 移动 H5）
+</details>
+
+<details>
+<summary>🧭 目录</summary>
+
+- [为什么选择 MudAdmin.Net](#为什么选择-mudadminnet)
+- [能力总览](#能力总览)
+- [界面预览](#界面预览)
+- [技术栈](#技术栈)
+- [仓库结构](#仓库结构)
+- [环境要求](#环境要求)
+- [快速开始](#快速开始)
+- [测试与门禁](#测试与门禁)
+- [部署](#部署)
+- [配置治理](#配置治理)
+- [文档](#文档)
+- [开源致谢](#开源致谢)
+- [参与贡献](#参与贡献)
+- [约定](#约定)
+
+</details>
+
+---
+
+## 为什么选择 MudAdmin.Net
+
+| 维度 | 传统 RuoYi-Vue-Plus 类后台 | MudAdmin.Net |
+| --- | --- | --- |
+| 技术栈 | Java 单体 | **.NET 10/11 全量承载**（DDD + CQRS + FreeSql），无 Java 双栈 |
+| AI 能力 | 需自行集成 | **受控智能体编排** + 多模型 / 工具授权 / 双向 MCP，AI 写动作「提案 + 确认」 |
+| 知识库 | 无 | **可溯源 RAG**：多格式抽取、混合召回、重排、引用回溯、行级授权 |
+| 交付形态 | 单一管理后台 | **一套底座、三端交付**：管理端 / 业务工作台 / 移动端 |
+| 业务能力 | 基础 CRUD | 工作流、文档中心、在线表单、代码生成、单据编号开箱即用 |
+| 隐私与合规 | 依赖外网服务 | **全私有化**：字段级加密、统一审计、默认不外联 |
+
+> 一句话：要在 .NET 上落地一个「私有化 + AI 原生 + 三端」的企业平台，MudAdmin.Net 把地基、AI 与业务能力一次给全。
 
 ---
 
@@ -60,7 +113,7 @@
 
 ## 界面预览
 
-以下截图来自管理端运行时，按功能分组展示。
+以下截图取自**管理端**运行时，按功能分组展示。业务工作台与移动端界面可在[在线 Demo](https://demo.mudtools.cn/)直接体验。
 
 ### 登录与工作台
 
@@ -86,9 +139,13 @@
 
 ### AI 对话与模型管理
 
-|                          AI 对话                           |                         AI 模型                          |                           AI 模型编辑                            |
-| :--------------------------------------------------------: | :------------------------------------------------------: | :--------------------------------------------------------------: |
-| <img src="images/assistant.png" alt="AI 对话" width="300"> | <img src="images/aimodel.png" alt="AI 模型" width="300"> | <img src="images/aimodeledit.png" alt="AI 模型编辑" width="300"> |
+|                          AI 对话                           |                              对话详情                               |
+| :--------------------------------------------------------: | :-----------------------------------------------------------------: |
+| <img src="images/assistant.png" alt="AI 对话" width="300"> | <img src="images/assistant-dialog.png" alt="对话详情" width="300"> |
+
+|                         AI 模型                          |                           AI 模型编辑                            |
+| :------------------------------------------------------: | :--------------------------------------------------------------: |
+| <img src="images/aimodel.png" alt="AI 模型" width="300"> | <img src="images/aimodeledit.png" alt="AI 模型编辑" width="300"> |
 
 ### AI 智能体与工具
 
@@ -247,6 +304,14 @@ mudadmin/
 ---
 
 ## 快速开始
+
+拿到项目后，按你的目标选择最短路径：
+
+| 路径 | 适合谁 | 入口 |
+| --- | --- | --- |
+| 🚀 在线 Demo | 先看效果，0 成本 | 直接访问 [demo.mudtools.cn](https://demo.mudtools.cn/)，无需部署 |
+| 🐳 一键拉起（需 Docker） | 快速本地体验 | `dotnet run --project hosts/MudAdmin.AppHost`（见下方「1. 一键拉起依赖」） |
+| 💻 源码开发 | 二次开发 / 贡献 | 见下方「2. 启动后端」→「4. 启动前端」 |
 
 ### 1. 一键拉起依赖（推荐，需 Docker）
 
@@ -468,6 +533,15 @@ pnpm check:artifacts   # 构建产物完整性
   详细改造记录见 [frontend/admin/changelog.md](frontend/admin/changelog.md)。
 - 各上游项目的许可条款请以其仓库中的 `LICENSE` 为准；本仓库在此基础上所作的修改版权归本项目维护者。
 - 本仓库自身以 **MIT** 许可发布（见 [LICENSE](LICENSE)）；上游版权与许可声明集中登记在 [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)。
+
+---
+
+## 参与贡献
+
+- **反馈与建议**：欢迎通过 Issue / Pull Request 参与改进。
+- **版本变更**：见 [CHANGELOG.md](CHANGELOG.md)。
+- **产品规划**：定位与规划见 [docs/产品概览.md](docs/产品概览.md)。
+- **提交前**：请先阅读 [AGENTS.md](AGENTS.md) 的硬约束与命令门禁。
 
 ---
 

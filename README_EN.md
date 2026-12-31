@@ -2,11 +2,66 @@
 
 [简体中文](README.md) | **English**
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![.NET 10/11](https://img.shields.io/badge/.NET-10%20%2F%2011-512BD4)](https://dotnet.microsoft.com/)
+[![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883)](https://vuejs.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Docker-lightgrey)](#deployment)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
+
+**One .NET foundation, three clients, AI-native.** Built on a unified identity, permission and business foundation, it ships governed agent orchestration, traceable RAG knowledge, workflow and a document center — an enterprise application platform for single-organization private deployment.
+
+- 🧠 **AI-native**: governed agent orchestration + traceable RAG knowledge; AI write actions always "propose + confirm", keeping humans in the loop.
+- 🧩 **One foundation, three clients**: admin console / business workbench / mobile app share the twelve `@mud/*` packages, unifying request, session, permissions and UI.
+- 🔒 **Private & auditable**: field-level encryption, row-level grants and full audit; fully on .NET with no Java dual stack or routing gateway.
+- ⚙️ **Engineering-grade foundation**: DDD + CQRS + FreeSql, multi-dialect database, multi-executor scheduling, Outbox / Inbox and automated quality gates.
+
+> **🚀 Live demo: [demo.mudtools.cn](https://demo.mudtools.cn/)** — no deployment needed; try all three clients: admin `/admin/` · business `/biz/` · mobile H5 `/m/`
+
+<details>
+<summary>📖 Overview & reading guide</summary>
+
 Originating as a **.NET 10/11 + Vue 3** rewrite of the Java project [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 6.x, MudAdmin.Net has evolved into an **AI-native enterprise application platform** for single-organization private deployment: built on unified identity, permissions and business foundation, centered on governed agent orchestration and traceable RAG knowledge, with workflow, document center and three client apps included. AI write actions always require an explicit proposal and human confirmation (see [docs/产品概览.md](docs/产品概览.md)).
 
 The backend follows a **DDD + CQRS (Mediator) + FreeSql** layered architecture. The frontend is a **pnpm workspace** rooted at `frontend/`: the admin console evolves from **bell-plus / Vben 5.7**, alongside a business workbench and a Vant + Capacitor mobile app, with twelve shared packages unifying request, session, storage, UI, AI, document and tooling capabilities. The project is **fully implemented on .NET** — there is no Java dual stack and no routing gateway.
 
 > Read [AGENTS.md](AGENTS.md) before changing code (hard constraints, commands, reading routes); backend layering / CQRS / transaction details live in [backend/AGENTS.md](backend/AGENTS.md), frontend in [frontend/README.md](frontend/README.md).
+
+</details>
+
+<details>
+<summary>🧭 Table of contents</summary>
+
+- [Why MudAdmin.Net](#why-mudadminnet)
+- [Capabilities](#capabilities)
+- [Screenshots](#screenshots)
+- [Tech stack](#tech-stack)
+- [Repository layout](#repository-layout)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Tests and gates](#tests-and-gates)
+- [Deployment](#deployment)
+- [Configuration governance](#configuration-governance)
+- [Documentation](#documentation)
+- [Open source acknowledgements](#open-source-acknowledgements)
+- [Contributing](#contributing)
+- [Conventions](#conventions)
+
+</details>
+
+---
+
+## Why MudAdmin.Net
+
+| Dimension | Typical RuoYi-Vue-Plus style admin | MudAdmin.Net |
+| --- | --- | --- |
+| Stack | Java monolith | **.NET 10/11 end-to-end** (DDD + CQRS + FreeSql), no Java dual stack |
+| AI | Integrate on your own | **Governed agent orchestration** + multi-model / tool authorization / two-way MCP; write actions always "propose + confirm" |
+| Knowledge base | None | **Traceable RAG**: multi-format extraction, hybrid retrieval, reranking, citation traceback, row-level grants |
+| Delivery | A single admin console | **One foundation, three clients**: admin / business workbench / mobile |
+| Business | Basic CRUD | Workflow, document center, online forms, code generation and bill numbering out of the box |
+| Privacy | Relies on external services | **Fully private**: field-level encryption, unified audit, no outbound by default |
+
+> In short: to ship a "private + AI-native + three-client" enterprise platform on .NET, MudAdmin.Net gives you the foundation, the AI and the business capabilities all at once.
 
 ---
 
@@ -58,7 +113,7 @@ The architecture is organized in five layers — **delivery entrances** (admin c
 
 ## Screenshots
 
-The following screenshots were captured from the running admin console, grouped by feature.
+The following screenshots are captured from the **admin console** runtime, grouped by feature. The business workbench and mobile UI can be tried directly in the [live demo](https://demo.mudtools.cn/).
 
 ### Sign-in and dashboard
 
@@ -84,9 +139,13 @@ The following screenshots were captured from the running admin console, grouped 
 
 ### AI chat and model management
 
-|                          AI chat                           |                         AI models                          |                           Model editor                            |
-| :--------------------------------------------------------: | :--------------------------------------------------------: | :---------------------------------------------------------------: |
-| <img src="images/assistant.png" alt="AI chat" width="300"> | <img src="images/aimodel.png" alt="AI models" width="300"> | <img src="images/aimodeledit.png" alt="Model editor" width="300"> |
+|                          AI chat                           |                             Conversation                              |
+| :--------------------------------------------------------: | :-------------------------------------------------------------------: |
+| <img src="images/assistant.png" alt="AI chat" width="300"> | <img src="images/assistant-dialog.png" alt="Conversation" width="300"> |
+
+|                         AI models                          |                           Model editor                            |
+| :--------------------------------------------------------: | :---------------------------------------------------------------: |
+| <img src="images/aimodel.png" alt="AI models" width="300"> | <img src="images/aimodeledit.png" alt="Model editor" width="300"> |
 
 ### AI agents and tools
 
@@ -245,6 +304,14 @@ Layer dependencies and assembly boundaries are enforced by `backend/tests/MudAdm
 ---
 
 ## Quick start
+
+Pick the shortest path for your goal:
+
+| Path | For | Entry |
+| --- | --- | --- |
+| 🚀 Live demo | Evaluate quickly at zero cost | Open [demo.mudtools.cn](https://demo.mudtools.cn/), no deployment |
+| 🐳 One-command bring-up (Docker) | Fast local trial | `dotnet run --project hosts/MudAdmin.AppHost` (see "1. Bring up dependencies" below) |
+| 💻 Source development | Extension / contribution | "2. Start the backend" → "4. Start the frontend" below |
 
 ### 1. Bring up dependencies (recommended, requires Docker)
 
@@ -464,6 +531,15 @@ This repository builds on the following open source projects as behavioural refe
   detailed change history is in [frontend/admin/changelog.md](frontend/admin/changelog.md).
 - License terms of each upstream project are governed by the `LICENSE` in its own repository; modifications made here are copyright of this project's maintainers.
 - This repository itself is released under the **MIT** license (see [LICENSE](LICENSE)); upstream copyright and license notices are collected in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+
+---
+
+## Contributing
+
+- **Feedback & suggestions**: issues and pull requests are welcome.
+- **Release history**: see [CHANGELOG_EN.md](CHANGELOG_EN.md).
+- **Product roadmap**: see [docs/产品概览.md](docs/产品概览.md).
+- **Before submitting**: read the hard constraints and gates in [AGENTS.md](AGENTS.md).
 
 ---
 
