@@ -21,14 +21,13 @@ import { Button, Input, message, Select, Space, Table, Tag } from 'antdv-next';
 
 import {
   AUTO_TASK_PAGE_SIZE,
-  autoTaskErrorMessage,
   autoTaskStatusColor,
   autoTaskStatusLabel,
   deriveAutoTaskStatus,
   formatSchedule,
-  mapAutoTaskError,
   AUTO_TASK_MESSAGE_NS as NS,
 } from './auto-task';
+import { autoTaskErrorMessage, mapAutoTaskError } from './auto-task-errors';
 import AutoTaskFormModal from './auto-task-form-modal.vue';
 
 const emit = defineEmits<{

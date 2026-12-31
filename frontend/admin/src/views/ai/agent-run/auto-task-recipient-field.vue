@@ -7,7 +7,8 @@ import { aiAutoTaskRecipients } from '@/api/ai/auto-task';
 import { useI18n } from '@mud/ui/locales';
 import { message, Select } from 'antdv-next';
 
-import { autoTaskErrorMessage, AUTO_TASK_MESSAGE_NS as NS } from './auto-task';
+import { AUTO_TASK_MESSAGE_NS as NS } from './auto-task';
+import { autoTaskErrorMessage } from './auto-task-errors';
 
 const props = withDefaults(
   defineProps<{
