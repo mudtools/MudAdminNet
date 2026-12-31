@@ -16,9 +16,12 @@ vi.mock('cropperjs', () => {
     image: any;
     options: any;
     selection: any;
+    src: string;
 
-    constructor(_img: HTMLImageElement, options: any) {
+    constructor(img: HTMLImageElement, options: any) {
       this.options = options;
+      // 构造时 Cropper 会同步读取 img.src，用于验证图源切换的时序
+      this.src = img.getAttribute('src') ?? '';
       this.image = {
         $center: vi.fn(),
         $image: { naturalHeight: 400, naturalWidth: 400 },
@@ -124,6 +127,8 @@ describe('CropperImage', () => {
     await wrapper.setProps({ src: 'https://example.com/b.png' });
 
     expect(harness.instances).toHaveLength(2);
+    expect(harness.instances[0].src).toBe('https://example.com/a.png');
+    expect(harness.instances[1].src).toBe('https://example.com/b.png');
     expect(first.destroy).toHaveBeenCalledTimes(1);
     expect(first.image.removeEventListener).toHaveBeenCalledWith(
       'transform',

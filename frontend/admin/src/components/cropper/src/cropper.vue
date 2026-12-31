@@ -18,6 +18,7 @@ import Cropper from 'cropperjs';
 
 import {
   buildCropperTemplate,
+  centerWhenStable,
   normalizeCssSize,
   renderCroppedDataUrl,
 } from './cropper-utils';
@@ -72,6 +73,7 @@ const getWrapperStyle = computed((): CSSProperties => ({
 let destroyed = false;
 /** 每次销毁/重建递增：旧实例迟到的 ready 结果不得作用到新实例 */
 let initToken = 0;
+let mounted = false;
 let rafId: null | number = null;
 const cleanupListeners: (() => void)[] = [];
 
@@ -88,17 +90,27 @@ function destroyCropper() {
   cropper.value = null;
 }
 
-onMounted(init);
+onMounted(() => {
+  mounted = true;
+  init();
+});
 
-onUnmounted(destroyCropper);
+onUnmounted(() => {
+  mounted = false;
+  destroyCropper();
+});
 
 watch(
   () => props.src,
   () => {
+    if (!mounted) {
+      return;
+    }
     destroyCropper();
-    destroyed = false;
     init();
   },
+  // 等 img 的 src 属性完成 patch 后再重建，Cropper 构造时同步读取 element.src
+  { flush: 'post' },
 );
 
 function init() {
@@ -139,18 +151,17 @@ function init() {
       if (destroyed || token !== initToken) {
         return;
       }
-      // v2 的初始自动居中($center)依赖 getBoundingClientRect 读取 canvas 的实时
-      // 像素尺寸。若此刻容器正处于弹窗进场动画(transform: scale)中,读到的是被
-      // 缩放的中间态,算出的居中平移量每次都不同 → 图片落点随机。这里等容器尺寸
-      // 连续两帧稳定(动画结束)后再主动重新居中并复位选区,消除竞态。
-      centerWhenStable(() => {
-        const active = cropper.value;
-        if (destroyed || token !== initToken || !active) {
-          return;
-        }
-        realTimeCroppered();
-        emit('ready', active);
-      });
+      centerWhenStable(
+        () => cropper.value,
+        () => !destroyed && token === initToken,
+        (tick) => {
+          rafId = requestAnimationFrame(tick);
+        },
+        (active) => {
+          realTimeCroppered();
+          emit('ready', active);
+        },
+      );
     })
     .catch(() => {
       if (destroyed || token !== initToken) {
@@ -159,41 +170,6 @@ function init() {
       // 图片加载失败,交给上层给出可见反馈(关 loading + 提示)。
       emit('readyError');
     });
-}
-
-// 等 canvas 尺寸稳定后重新居中图片、复位选区,规避进场动画期间的居中竞态
-function centerWhenStable(done: () => void) {
-  let prevKey = '';
-  let stableCount = 0;
-  const tick = () => {
-    rafId = null;
-    if (destroyed) {
-      return;
-    }
-    const instance = cropper.value;
-    const image = instance?.getCropperImage();
-    const canvas = instance?.getCropperCanvas();
-    if (!instance || !image || !canvas) {
-      return;
-    }
-    const rect = canvas.getBoundingClientRect();
-    const key = `${rect.width}x${rect.height}x${rect.x}x${rect.y}`;
-    if (key === prevKey) {
-      stableCount += 1;
-    } else {
-      stableCount = 0;
-      prevKey = key;
-    }
-    // 连续两帧尺寸/位置不变即认为动画结束、布局稳定
-    if (stableCount >= 2) {
-      image.$center('contain');
-      instance.getCropperSelection()?.$reset();
-      done();
-      return;
-    }
-    rafId = requestAnimationFrame(tick);
-  };
-  rafId = requestAnimationFrame(tick);
 }
 
 // 实时预览输出上限:右侧预览容器 220px,256px 足够清晰且 png 编码快,避免每帧
@@ -205,10 +181,11 @@ async function realTimeCroppered() {
   if (!props.realTimePreview) {
     return;
   }
+  const token = initToken;
   const instance = cropper.value;
   const selection = instance?.getCropperSelection();
   const imgBase64 = await croppered(PREVIEW_MAX_SIZE);
-  if (!imgBase64 || !selection) {
+  if (token !== initToken || !imgBase64 || !selection) {
     return;
   }
   emit('cropend', {
@@ -224,6 +201,7 @@ async function realTimeCroppered() {
 
 // event: return base64 and width and height information after cropping
 async function croppered(maxSize?: number): Promise<string> {
+  const token = initToken;
   const instance = cropper.value;
   const selection = instance?.getCropperSelection();
   if (!instance || !selection) {
@@ -233,7 +211,7 @@ async function croppered(maxSize?: number): Promise<string> {
     circled: props.circled,
     maxSize,
   });
-  if (failed) {
+  if (failed && token === initToken) {
     emit('cropendError');
   }
   return dataUrl;

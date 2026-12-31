@@ -104,6 +104,50 @@ export async function getRoundedCanvas(
   return canvas;
 }
 
+/**
+ * 等 canvas 尺寸稳定后重新居中图片、复位选区,规避进场动画期间的居中竞态。
+ * v2 的初始自动居中($center)依赖 getBoundingClientRect 读取 canvas 的实时像素
+ * 尺寸;若此刻容器正处于弹窗进场动画(transform: scale)中,读到的是被缩放的中间
+ * 态,算出的居中平移量每次都不同 → 图片落点随机。这里等容器尺寸/位置连续两帧
+ * 不变(动画结束)后再主动重新居中并复位选区。
+ */
+export function centerWhenStable(
+  getInstance: () => Cropper | null | undefined,
+  isActive: () => boolean,
+  schedule: (callback: FrameRequestCallback) => void,
+  onCentered: (instance: Cropper) => void,
+) {
+  let prevKey = '';
+  let stableCount = 0;
+  const tick = () => {
+    if (!isActive()) {
+      return;
+    }
+    const instance = getInstance();
+    const image = instance?.getCropperImage();
+    const canvas = instance?.getCropperCanvas();
+    if (!instance || !image || !canvas) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const key = `${rect.width}x${rect.height}x${rect.x}x${rect.y}`;
+    if (key === prevKey) {
+      stableCount += 1;
+    } else {
+      stableCount = 0;
+      prevKey = key;
+    }
+    if (stableCount >= 2) {
+      image.$center('contain');
+      instance.getCropperSelection()?.$reset();
+      onCentered(instance);
+      return;
+    }
+    schedule(tick);
+  };
+  schedule(tick);
+}
+
 export interface RenderCropResult {
   dataUrl: string;
   failed: boolean;
