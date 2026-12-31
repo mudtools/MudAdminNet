@@ -11,7 +11,7 @@ namespace MudAdmin.ContractTests;
 /// <list type="bullet">
 /// <item>种子里的按钮权限码必须被某个控制器动作使用（否则是孤儿权限点，永远授了也没用）；</item>
 /// <item>反过来，AI 各域的权限码必须有对应按钮种子（否则超管之外无法授权）；</item>
-/// <item>AI 治理页统一挂在「AI 管理」目录且可见（知识库已升级为一级目录、单独校验），权限码必须与 list 端点实际使用的一致。</item>
+/// <item>AI 配置 / AI 运营页统一挂在各自一级目录且可见（知识库已升级为一级目录、单独校验），权限码必须与 list 端点实际使用的一致。</item>
 /// </list>
 /// 说明：<c>SeedPermissionCoverageTests</c> 在 <c>MudAdmin.Modules.Workflow.Tests</c> 只覆盖 workflow 模块，
 /// 核心段（含 <c>ai:*</c>）此前没有任何门禁，故在此补齐。
@@ -49,18 +49,23 @@ public sealed class SeedPermissionCoverageTests
             .ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>「AI 管理」目录下的菜单：菜单权限码 / 菜单名 / 组件路径</summary>
-    public static TheoryData<string, string, string> AiDirMenus => new()
+    /// <summary>「AI 配置」目录下的菜单（搭建与接入）：菜单权限码 / 菜单名 / 组件路径</summary>
+    public static TheoryData<string, string, string> AiConfigDirMenus => new()
     {
         { "ai:model:list", "AI 模型", "ai/model/index" },
         { "ai:prompt:query", "提示词资产", "ai/prompt/index" },
         { "ai:tool:list", "工具授权", "ai/tool/index" },
         { "ai:agent:query", "AI 智能体", "ai/agent/index" },
-        { "ai:usage:list", "用量分析", "ai/usage/index" },
-        { "ai:quota:list", "额度管理", "ai/quota/index" },
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
         { "ai:memory:query", "AI 记忆", "ai/memory/index" },
-        { "ai:skill:list", "AI 技能", "ai/skill/index" },
+        { "ai:skill:list", "AI 技能", "ai/skill/index" }
+    };
+
+    /// <summary>「AI 运营」目录下的菜单（计量、成本、定时执行、观测与质量）：菜单权限码 / 菜单名 / 组件路径</summary>
+    public static TheoryData<string, string, string> AiOpsDirMenus => new()
+    {
+        { "ai:usage:list", "用量分析", "ai/usage/index" },
+        { "ai:quota:list", "额度管理", "ai/quota/index" },
         { "ai:auto-task:list", "AI 自动任务", "ai/auto-task/index" },
         { "ai:agent-run:list", "运行记录", "ai/agent-run/index" },
         { "ai:eval:list", "回归评测", "ai/eval/index" }
@@ -85,20 +90,33 @@ public sealed class SeedPermissionCoverageTests
     }
 
     [Theory]
-    [MemberData(nameof(AiDirMenus))]
-    public void AI管理菜单必须挂在AI目录且可见_权限码与物理组件一致(string perms, string name, string component)
+    [MemberData(nameof(AiConfigDirMenus))]
+    public void AI配置菜单必须挂在AI配置目录且可见_权限码与物理组件一致(string perms, string name, string component)
+    {
+        AssertAiMenu(InstallSeedData.AiDirId, perms, name, component);
+    }
+
+    [Theory]
+    [MemberData(nameof(AiOpsDirMenus))]
+    public void AI运营菜单必须挂在AI运营目录且可见_权限码与物理组件一致(string perms, string name, string component)
+    {
+        AssertAiMenu(InstallSeedData.AiOpsDirId, perms, name, component);
+    }
+
+    private static void AssertAiMenu(long parentId, string perms, string name, string component)
     {
         var menu = InstallSeedData.Menus.Single(item => item.Perms == perms && item.Type == "C");
 
-        Assert.Equal(InstallSeedData.AiDirId, menu.ParentId);
+        Assert.Equal(parentId, menu.ParentId);
         Assert.Equal(name, menu.Name);
         Assert.Equal(component, menu.Component);
         Assert.False(menu.Hidden);
     }
 
     [Theory]
-    [MemberData(nameof(AiDirMenus))]
-    public void AI管理菜单权限码必须有对应按钮种子且被基线收录(string perms, string name, string component)
+    [MemberData(nameof(AiConfigDirMenus))]
+    [MemberData(nameof(AiOpsDirMenus))]
+    public void AI治理菜单权限码必须有对应按钮种子且被基线收录(string perms, string name, string component)
     {
         _ = name;
         _ = component;
@@ -140,21 +158,26 @@ public sealed class SeedPermissionCoverageTests
             .ToList();
 
         Assert.True(stragglers.Count == 0,
-            "以下 AI 菜单仍挂在「系统管理」目录，应迁至「AI 管理」：\n  " + string.Join("\n  ", stragglers));
+            "以下 AI 菜单仍挂在「系统管理」目录，应迁至「AI 配置」/「AI 运营」：\n  " + string.Join("\n  ", stragglers));
     }
 
     [Fact]
-    public void AI管理目录下全部菜单必须可见且子项数量符合预期()
+    public void AI配置与运营目录下全部菜单必须可见且子项数量符合预期()
     {
-        var children = InstallSeedData.Menus
+        var configChildren = InstallSeedData.Menus
             .Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C" && !menu.Hidden)
             .ToList();
+        var opsChildren = InstallSeedData.Menus
+            .Where(menu => menu.ParentId == InstallSeedData.AiOpsDirId && menu.Type == "C" && !menu.Hidden)
+            .ToList();
 
-        // 合并口径：知识库已升为一级目录，技能、额度管理、自动任务、运行记录与回归评测均为 AI 管理下的子页，可见子页共 12 个。
-        Assert.Equal(12, children.Count);
-        Assert.All(children, menu => Assert.False(menu.Hidden));
+        // 拆分口径：AI 配置（搭建与接入）7 个子页，AI 运营（计量/成本/定时执行/观测/质量）5 个子页；知识库为独立一级目录。
+        Assert.Equal(7, configChildren.Count);
+        Assert.Equal(5, opsChildren.Count);
+        Assert.All(configChildren, menu => Assert.False(menu.Hidden));
+        Assert.All(opsChildren, menu => Assert.False(menu.Hidden));
 
-        // 编辑智能体是隐藏路由标签页：挂在 AI 管理目录下、复用编辑权限、不进入侧栏。
+        // 编辑智能体是隐藏路由标签页：挂在 AI 配置目录下、复用编辑权限、不进入侧栏。
         var editMenu = Assert.Single(InstallSeedData.Menus,
             menu => menu.Type == "C" && menu.Path == "agent-edit/index/:agentId");
         Assert.Equal(InstallSeedData.AiDirId, editMenu.ParentId);
