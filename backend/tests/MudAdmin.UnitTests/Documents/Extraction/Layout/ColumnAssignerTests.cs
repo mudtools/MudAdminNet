@@ -7,7 +7,6 @@ namespace MudAdmin.UnitTests.Documents.Extraction.Layout;
 public sealed class ColumnAssignerTests
 {
     private const double PageWidth = 600;
-    private const double PageHeight = 800;
 
     [Fact]
     public void 双栏正文应分配从左到右栏号()
@@ -20,7 +19,7 @@ public sealed class ColumnAssignerTests
             Region(320, 200, 590, 240)
         };
 
-        var assigned = ColumnAssigner.Assign(regions, PageWidth, PageHeight);
+        var assigned = ColumnAssigner.Assign(regions, PageWidth);
 
         Assert.Equal(1, assigned[0].ColumnIndex);
         Assert.Equal(2, assigned[1].ColumnIndex);
@@ -38,7 +37,7 @@ public sealed class ColumnAssignerTests
             Region(320, 300, 590, 340)
         };
 
-        var assigned = ColumnAssigner.Assign(regions, PageWidth, PageHeight);
+        var assigned = ColumnAssigner.Assign(regions, PageWidth);
 
         Assert.Equal(0, assigned[1].ColumnIndex);
     }
@@ -52,7 +51,22 @@ public sealed class ColumnAssignerTests
             Region(10, 200, 590, 240)
         };
 
-        var assigned = ColumnAssigner.Assign(single, PageWidth, PageHeight);
+        var assigned = ColumnAssigner.Assign(single, PageWidth);
+
+        Assert.All(assigned, region => Assert.Equal(0, region.ColumnIndex));
+    }
+
+    [Fact]
+    public void 栏缝切出过窄列时应降级单栏()
+    {
+        // 空隙贴近页左缘会把页面切成 30pt + 570pt 两列，说明它是正文内部留白而非栏界
+        var regions = new List<DocumentLayoutRegion>
+        {
+            Region(10, 100, 20, 140),
+            Region(40, 100, 200, 140)
+        };
+
+        var assigned = ColumnAssigner.Assign(regions, PageWidth);
 
         Assert.All(assigned, region => Assert.Equal(0, region.ColumnIndex));
     }

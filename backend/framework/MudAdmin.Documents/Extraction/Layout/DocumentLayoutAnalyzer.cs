@@ -93,7 +93,7 @@ public sealed partial class DocumentLayoutAnalyzer : IDocumentLayoutAnalyzer, ID
                 .ToList();
             LayoutLabelMapper.RelabelFigureTitles(regions);
             // 栏归属只影响阅读顺序，不改变区域几何与语义；无法识别栏缝时保持通栏。
-            regions = ColumnAssigner.Assign(regions, page.PageWidth, page.PageHeight);
+            regions = ColumnAssigner.Assign(regions, page.PageWidth);
 
             var notes = new List<string>(2);
             var tables = load.Table is null

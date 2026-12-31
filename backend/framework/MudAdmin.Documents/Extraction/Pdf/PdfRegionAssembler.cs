@@ -160,10 +160,17 @@ internal static class PdfRegionAssembler
             {
                 Top = section.Top ?? region.Top,
                 Left = section.Left ?? region.Left,
+                // 栏归属随片段输出，供页内去重按“同页同栏”判定（跨栏相同文本一律保留）
+                ColumnIndex = region.ColumnIndex,
             };
         }
         var bounds = normalized.ToSourceBounds(region.Left, region.Top, region.Right, region.Bottom);
-        return section with { Top = bounds.Top, Left = bounds.Left };
+        return section with
+        {
+            Top = bounds.Top,
+            Left = bounds.Left,
+            ColumnIndex = region.ColumnIndex,
+        };
     }
 
     /// <summary>OCR 行框（归一化）→ 归一化空间的页面 pt 片段（排序/归属都在该空间内完成）。</summary>

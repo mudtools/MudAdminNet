@@ -71,8 +71,10 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         lineGroups = [.. dedup.Groups];
 
         // 版面护栏清洗放在跨页合并与区域去重之后，避免行框组与分段下标错位；仍早于最终全文构建。
-        var layoutClean = LayoutTextCleaner.Clean(sections, pages, pipelineRun.Outcomes.Length);
+        // 清洗会剔除整段，行框组必须同步收缩，否则最终快照因“组数 != 段数”被丢弃。
+        var layoutClean = LayoutTextCleaner.Clean(sections, pages, pipelineRun.Outcomes.Length, lineGroups);
         sections = [.. layoutClean.Sections];
+        lineGroups = [.. layoutClean.Groups];
         var auditItems = new List<LayoutFilterAuditItem>(dedup.AuditItems.Count
             + (layoutClean.AuditItems?.Count ?? 0));
         auditItems.AddRange(dedup.AuditItems);

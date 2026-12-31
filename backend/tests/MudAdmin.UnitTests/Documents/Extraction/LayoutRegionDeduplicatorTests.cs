@@ -93,8 +93,49 @@ public sealed class LayoutRegionDeduplicatorTests
         Assert.All(withoutGeometry.Groups, group => Assert.Empty(group));
     }
 
-    private static DocumentSection Section(string text, int page, double? confidence)
-        => new(text, Page: page, Confidence: confidence);
+    [Fact]
+    public void 跨栏且几何重叠的相同文本必须保留()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("结论：有效", 1, 0.9, columnIndex: 1),
+            Section("结论：有效", 1, 0.9, columnIndex: 2)
+        };
+        var groups = new List<IReadOnlyList<DocumentLineBox>>
+        {
+            Lines(100, 10, 220, 30, 0.9),
+            Lines(150, 12, 270, 32, 0.9)
+        };
+
+        var result = LayoutRegionDeduplicator.Dedupe(sections, groups);
+
+        Assert.Equal(2, result.Sections.Count);
+        Assert.Equal(0, result.RemovedSpanCount);
+    }
+
+    [Fact]
+    public void 同栏重叠的相同文本仍应去重()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("结论：有效", 1, 0.9, columnIndex: 1),
+            Section("结论：有效", 1, 0.8, columnIndex: 1)
+        };
+        var groups = new List<IReadOnlyList<DocumentLineBox>>
+        {
+            Lines(100, 10, 220, 30, 0.9),
+            Lines(102, 11, 222, 31, 0.8)
+        };
+
+        var result = LayoutRegionDeduplicator.Dedupe(sections, groups);
+
+        var kept = Assert.Single(result.Sections);
+        Assert.Equal(0.9, kept.Confidence!.Value);
+    }
+
+    private static DocumentSection Section(string text, int page, double? confidence,
+        int columnIndex = 0)
+        => new(text, Page: page, Confidence: confidence, ColumnIndex: columnIndex);
 
     private static IReadOnlyList<DocumentLineBox> Lines(double left, double top, double right,
         double bottom, double score)

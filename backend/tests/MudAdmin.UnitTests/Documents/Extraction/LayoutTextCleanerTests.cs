@@ -134,6 +134,72 @@ public sealed class LayoutTextCleanerTests
         Assert.Contains(result.AuditItems!, item => item.Reason == "toc_page_retained" && item.Page == 3);
     }
 
+    [Fact]
+    public void 目录行剔除致正文损失超阈值应整页回滚并恢复原文()
+    {
+        var tocLine = "第一章 节标题 " + new string('.', 20) + " 1";
+        var body = new string('正', 40);
+        var mixed = tocLine + "\n" + body;
+        var sections = new List<DocumentSection>
+        {
+            Section(new string('说', 40), 2, 20),
+            Section(mixed, 2, 100)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3);
+
+        Assert.Contains(result.RollbackPages, page => page == 2);
+        Assert.Contains(result.Sections, section => section.Page == 2 && section.Text == mixed);
+    }
+
+    [Fact]
+    public void 不足三页出现的重复文本不得当作页眉剔除()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("内部通知", 1, 20),
+            Section("内部通知", 1, 30),
+            Section("内部通知", 2, 20)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3);
+
+        Assert.Equal(0, result.FilteredSpanCount);
+        Assert.Equal(3, result.Sections.Count);
+    }
+
+    [Fact]
+    public void 清洗剔除分段后行框组应同步收缩()
+    {
+        var sections = new List<DocumentSection>
+        {
+            Section("保密文件", 1, 20),
+            Section("保密文件", 2, 20),
+            Section("保密文件", 3, 20),
+            Section(Body(), 1, 100),
+            Section(Body(), 2, 100),
+            Section(Body(), 3, 100)
+        };
+        var groups = new List<IReadOnlyList<DocumentLineBox>>
+        {
+            new List<DocumentLineBox> { new("页眉", 10, 20, 80, 30, 0.9) },
+            new List<DocumentLineBox> { new("页眉", 10, 20, 80, 30, 0.9) },
+            new List<DocumentLineBox> { new("页眉", 10, 20, 80, 30, 0.9) },
+            new List<DocumentLineBox> { new("正文", 10, 100, 200, 120, 0.9) },
+            new List<DocumentLineBox> { new("正文", 10, 100, 200, 120, 0.9) },
+            new List<DocumentLineBox> { new("正文", 10, 100, 200, 120, 0.9) }
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 3, groups);
+
+        Assert.Equal(4, result.Sections.Count);
+        Assert.Equal(4, result.Groups.Count);
+        Assert.Same(groups[0], result.Groups[0]);
+        Assert.Same(groups[3], result.Groups[1]);
+        Assert.Same(groups[4], result.Groups[2]);
+        Assert.Same(groups[5], result.Groups[3]);
+    }
+
     private static string Body() => new('甲', 200);
 
     private static DocumentSection Section(string text, int page, double top)

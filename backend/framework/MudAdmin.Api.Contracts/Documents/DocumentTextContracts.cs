@@ -69,7 +69,12 @@ public sealed record DocumentSection(
     /// 媒体引用的原图对象主键覆盖；为 null 时取文档源对象。
     /// 图片型附件自身即原图，需指向附件对象而非主文档，避免缩略图引用回错源。
     /// </summary>
-    long? MediaSourceOssId = null);
+    long? MediaSourceOssId = null,
+    /// <summary>
+    /// 栏归属：0=通栏/未分栏（或无版面结构），1..n 为从左到右栏号；由装配阶段从版面区域复制。
+    /// 页内去重只在同栏之间判定，跨栏相同文本一律保留。
+    /// </summary>
+    int ColumnIndex = 0);
 
 /// <summary>
 /// 单页几何（显示 pt 尺寸，左上角原点）；与 <c>IDocumentPageRenderer</c> 的渲染页宽高同口径。

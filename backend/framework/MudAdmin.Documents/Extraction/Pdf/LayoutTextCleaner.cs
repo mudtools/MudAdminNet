@@ -21,10 +21,13 @@ internal static class LayoutTextCleaner
     private const double BodyRemovalRollbackRatio = 0.4d;
 
     public static LayoutCleanResult Clean(IReadOnlyList<DocumentSection> sections,
-        IReadOnlyList<DocumentPageGeometry> pages, int totalPageCount)
+        IReadOnlyList<DocumentPageGeometry> pages, int totalPageCount,
+        IReadOnlyList<IReadOnlyList<DocumentLineBox>>? lineGroups = null)
     {
         var heights = pages.Where(page => page.Height > 0)
             .ToDictionary(page => page.Page, page => page.Height);
+        // 分段为不可变记录：目录行重写只替换列表元素引用，入参恒为原文，回滚据此整页恢复
+        var source = sections;
         var original = sections.ToList();
         var removed = new HashSet<int>();
         var rollbackPages = new List<int>();
@@ -58,20 +61,24 @@ internal static class LayoutTextCleaner
             var total = group.Sum(item => item.section.Text.Length);
             var removedChars = group.Where(item => removed.Contains(item.index))
                 .Sum(item => item.section.Text.Length);
-            var bodyZone = group.Where(item => !IsBand(item.section, height));
-            var pageBodyTotal = bodyZone.Sum(item => item.section.Text.Length);
-            var pageBodyRemoved = bodyZone.Where(item => removed.Contains(item.index))
-                .Sum(item => item.section.Text.Length);
+            var bodyZone = group.Where(item => !IsBand(item.section, height)).ToList();
+            // 正文损失同时计入整段剔除与目录行重写：original 已应用目录行编辑，source 保留原文
+            var pageBodyOriginal = bodyZone.Sum(item => source[item.index].Text.Length);
+            var pageBodyAfter = bodyZone.Where(item => !removed.Contains(item.index))
+                .Sum(item => original[item.index].Text.Length);
+            var pageBodyRemoved = pageBodyOriginal - pageBodyAfter;
             bodyRemoved += pageBodyRemoved;
-            bodyTotal += pageBodyTotal;
+            bodyTotal += pageBodyOriginal;
 
             if ((total > 0 && total - removedChars < Math.Max(RollbackMinRemainingChars, total * RollbackRemainingRatio))
-                || (pageBodyTotal > 0 && pageBodyRemoved > pageBodyTotal * BodyRemovalRollbackRatio))
+                || (pageBodyOriginal > 0 && pageBodyRemoved > pageBodyOriginal * BodyRemovalRollbackRatio))
             {
                 AddAudit(audit, "layout_filter_rollback", group.First().section);
                 foreach (var item in group)
                 {
                     removed.Remove(item.index);
+                    // 整页恢复原文：本页已生效的目录行重写一并撤销
+                    original[item.index] = source[item.index];
                 }
 
                 rollbackPages.Add(page);
@@ -79,11 +86,15 @@ internal static class LayoutTextCleaner
         }
 
         var kept = original.Where((_, index) => !removed.Contains(index)).ToList();
+        // 行框组随分段同步收缩，保持“行组数 == 分段数”，避免快照因数量错位被丢弃
+        var keptGroups = lineGroups is null
+            ? []
+            : lineGroups.Where((_, index) => index < original.Count && !removed.Contains(index)).ToList();
         var filteredSpans = removed.Count;
         var filteredChars = original.Where((_, index) => removed.Contains(index))
             .Sum(section => section.Text.Length);
         var watermarkSuspects = CountWatermarkSuspects(original, heights, removed);
-        return new LayoutCleanResult(kept, filteredSpans, filteredChars,
+        return new LayoutCleanResult(kept, keptGroups, filteredSpans, filteredChars,
             rollbackPages.Order().ToList(), tocRetained.Order().ToList(),
             bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal, watermarkSuspects, audit);
     }
@@ -115,7 +126,8 @@ internal static class LayoutTextCleaner
         var candidates = sections.Select((section, index) => (section, index))
             .Where(item => IsHeaderFooterCandidate(item.section, heights))
             .GroupBy(item => Normalize(item.section.Text))
-            .Where(group => group.Count() >= MinRepeatPages)
+            // 跨页重复证据按“不同页数”计：同一页内多次出现只是段内重复，不构成页眉
+            .Where(group => group.Select(item => item.section.Page).Distinct().Count() >= MinRepeatPages)
             .ToArray();
         foreach (var group in candidates)
         {
@@ -123,7 +135,7 @@ internal static class LayoutTextCleaner
             var firstPage = ordered[0].section.Page;
             foreach (var (section, index) in ordered)
             {
-                // 首页标题保护：同文本在首页出现时保留首现实例。
+                // 首页整页保护：同一文本出现在首页时保留该页全部实例（首页多为封面/大标题），其余页剔除。
                 if (section.Page == firstPage)
                 {
                     continue;
@@ -272,7 +284,6 @@ internal static class LayoutTextCleaner
         var leader = trimmed[..split];
         return leader.Contains("....", StringComparison.Ordinal)
             || leader.Contains("……", StringComparison.Ordinal)
-            || leader.Contains("…………", StringComparison.Ordinal)
             || leader.Count(char.IsWhiteSpace) >= 4;
     }
 
@@ -324,6 +335,8 @@ internal static class LayoutTextCleaner
 /// <summary>版面护栏清洗结果与逐框审计明细。</summary>
 internal sealed record LayoutCleanResult(
     IReadOnlyList<DocumentSection> Sections,
+    /// <summary>与 <see cref="Sections"/> 同序同长的行框组；未传入行框组时为空。</summary>
+    IReadOnlyList<IReadOnlyList<DocumentLineBox>> Groups,
     int FilteredSpanCount,
     int FilteredCharCount,
     IReadOnlyList<int> RollbackPages,

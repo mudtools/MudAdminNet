@@ -7,7 +7,7 @@ namespace MudAdmin.Documents.Extraction.Pdf;
 /// <summary>
 /// 页内区域去重：同页同栏几何重叠的完全相同文本或子串包含文本只保留信息更完整的一份。
 /// <para>
-/// 跨页、无行框、几何不重叠的相同文本一律保留，避免双栏同文与合法重复条款被误删。
+/// 跨页、跨栏、无行框、几何不重叠的相同文本一律保留，避免双栏同文与合法重复条款被误删。
 /// </para>
 /// </summary>
 internal static class LayoutRegionDeduplicator
@@ -41,7 +41,9 @@ internal static class LayoutRegionDeduplicator
             for (var second = first + 1; second < sections.Count; second++)
             {
                 if (removed[second] || bounds[second] is not { } secondBox
-                    || sections[first].Page is null || sections[first].Page != sections[second].Page)
+                    || sections[first].Page is null || sections[first].Page != sections[second].Page
+                    // 跨栏相同文本不判重：左右栏常有相同的公式符号说明、栏目词或重复条款
+                    || sections[first].ColumnIndex != sections[second].ColumnIndex)
                 {
                     continue;
                 }

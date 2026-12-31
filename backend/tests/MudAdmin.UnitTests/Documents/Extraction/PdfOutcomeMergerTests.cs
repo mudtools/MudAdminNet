@@ -123,6 +123,34 @@ public sealed class PdfOutcomeMergerTests
         Assert.Null(result.LineSnapshot);
     }
 
+    [Fact]
+    public void 版面清洗剔除分段后仍应产出对齐的行快照()
+    {
+        using var overflow = new CancellationTokenSource();
+        var body = new string('正', 40);
+        var outcome = new PdfPageOutcome(1, "TextLayer",
+            [new DocumentSection(body, Page: 1, Top: 100),
+             new DocumentSection("- 1 -", Page: 1, Top: 770)],
+            0, 1, null, false, false, new PdfPageTally())
+        {
+            Lines = new PdfSectionLines.PdfPageLineData(
+                new DocumentPageGeometry(1, 600, 800),
+                [new List<DocumentLineBox> { new(body, 10, 100, 200, 120, null) },
+                 new List<DocumentLineBox> { new("- 1 -", 10, 770, 60, 790, null) }])
+        };
+        var run = new PdfPipelineRun([outcome], [1], false);
+
+        var result = Merge(run, overflow);
+
+        // 清洗删掉页码段后行框组必须同步收缩，否则“组数 != 段数”会让整份快照被丢弃
+        var snapshot = result.LineSnapshot;
+        Assert.NotNull(snapshot);
+        var group = Assert.Single(snapshot.SectionGroups);
+        Assert.Equal(0, group.GroupIndex);
+        Assert.Equal(body, Assert.Single(group.Lines).Text);
+        Assert.DoesNotContain(result.Sections, section => section.Text == "- 1 -");
+    }
+
     private static DocumentTextResult Merge(PdfPipelineRun run, CancellationTokenSource overflow,
         int maxChars = 10_000, bool engineAvailable = true, int maxPdfPages = 10)
     {

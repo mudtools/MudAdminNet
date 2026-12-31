@@ -5,7 +5,7 @@ namespace MudAdmin.Documents.Extraction.Layout;
 /// <summary>
 /// 栏归属分配：按区域包围盒在水平方向的覆盖空隙识别栏缝，给正文/图表区域标记从左到右栏号。
 /// <para>
-/// 通栏（宽度超过页宽 75%）保持 <c>ColumnIndex=0</c>，作为阅读流分段边界；栏宽过窄或找不到稳定栏缝时降级单栏。
+/// 通栏（宽度超过页宽 75%）保持 <c>ColumnIndex=0</c>，作为阅读流分段边界；切分出任一过窄列或找不到稳定栏缝时降级单栏。
 /// </para>
 /// </summary>
 internal static class ColumnAssigner
@@ -16,7 +16,7 @@ internal static class ColumnAssigner
     private const int MaxColumns = 3;
 
     public static List<DocumentLayoutRegion> Assign(IReadOnlyList<DocumentLayoutRegion> regions,
-        double pageWidth, double pageHeight)
+        double pageWidth)
     {
         var result = regions.ToList();
         if (regions.Count <= 1 || pageWidth <= 0)
@@ -24,14 +24,13 @@ internal static class ColumnAssigner
             return result;
         }
 
-        var fullWidth = new bool[result.Count];
         var candidates = new List<int>();
         for (var index = 0; index < result.Count; index++)
         {
             var width = result[index].Right - result[index].Left;
+            // 通栏与零宽区域不参与栏缝识别，保持 ColumnIndex=0 作为阅读流分段边界
             if (width > pageWidth * FullWidthRatio || width <= 0)
             {
-                fullWidth[index] = true;
                 continue;
             }
 
@@ -50,13 +49,12 @@ internal static class ColumnAssigner
         }
 
         var columnCount = Math.Min(MaxColumns, gutters.Count + 1);
-        var averageWidth = pageWidth / columnCount;
-        if (averageWidth < pageWidth * MinColumnWidthRatio)
+        var splits = gutters.Take(columnCount - 1).OrderBy(value => value).ToArray();
+        // 栏缝切出过窄列说明空隙是正文内部留白而非栏界，降级单栏避免错位归属
+        if (ColumnWidths(splits, pageWidth).Any(width => width < pageWidth * MinColumnWidthRatio))
         {
             return result;
         }
-
-        var splits = gutters.Take(columnCount - 1).OrderBy(value => value).ToArray();
         var centers = candidates.Select(index => result[index].CenterX).ToArray();
         var centroids = ColumnCenterClusterer.Refine(centers, InitialCentroids(splits, pageWidth));
         var refined = IsValidCentroids(centroids, columnCount);
@@ -70,6 +68,20 @@ internal static class ColumnAssigner
         }
 
         return result;
+    }
+
+    /// <summary>按栏缝切分得到各列宽度（首列自页左缘起、末列至页右缘止）。</summary>
+    private static double[] ColumnWidths(double[] splits, double pageWidth)
+    {
+        var widths = new double[splits.Length + 1];
+        for (var index = 0; index < widths.Length; index++)
+        {
+            var left = index == 0 ? 0d : splits[index - 1];
+            var right = index == splits.Length ? pageWidth : splits[index];
+            widths[index] = right - left;
+        }
+
+        return widths;
     }
 
     private static double[] InitialCentroids(double[] splits, double pageWidth)
