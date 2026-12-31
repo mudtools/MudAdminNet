@@ -2,7 +2,7 @@
 import VueOfficePdf from '@vue-office/pdf';
 
 defineOptions({ name: 'DocumentPdfRenderer' });
-defineProps<{ src: string }>();
+defineProps<{ fileName?: string; src: string }>();
 </script>
 
 <template>

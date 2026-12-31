@@ -34,6 +34,7 @@ const props = withDefaults(
   { recycled: false },
 );
 
+const emit = defineEmits<{ error: [message: string] }>();
 const DocxRenderer = defineAsyncComponent(() => import('./renderers/docx.vue'));
 const ExcelRenderer = defineAsyncComponent(
   () => import('./renderers/excel.vue'),
@@ -84,18 +85,28 @@ const renderer = computed<Component | undefined>(() => {
 
 const {
   error: blobError,
-  load,
+  load: loadBlob,
   loading,
   objectUrl,
 } = useDocumentBlob({
-  api: props.api,
+  api: computed(() => props.api),
   documentId: () => props.documentId,
   enabled,
-  loadBlob: props.loadBlob,
+  loadBlob: computed(() => props.loadBlob),
   password: () => props.password,
   recycled: () => props.recycled,
   shareCode: () => props.shareCode,
 });
+
+async function load() {
+  renderError.value = '';
+  await loadBlob();
+}
+
+function handleRendererError(message: string) {
+  renderError.value = message;
+  emit('error', message);
+}
 
 const status = computed(() => {
   if (previewKind.value === 'legacy-excel') {
@@ -137,12 +148,12 @@ const statusMessage = computed(() => {
 });
 
 watch(
-  () => [
-    props.documentId,
-    props.shareCode,
-    props.password,
-    props.recycled,
-    suffix.value,
+  [
+    () => props.documentId,
+    () => props.shareCode,
+    () => props.password,
+    () => props.recycled,
+    suffix,
   ],
   () => {
     renderError.value = '';
@@ -150,7 +161,7 @@ watch(
 );
 
 onErrorCaptured((error) => {
-  renderError.value = error instanceof Error ? error.message : '文档渲染失败';
+  handleRendererError(error instanceof Error ? error.message : '文档渲染失败');
   return false;
 });
 
@@ -161,10 +172,10 @@ defineExpose({ load, status, statusMessage });
   <div class="flex h-full min-h-0 flex-col gap-3">
     <component
       :is="renderer"
-      v-if="objectUrl && renderer"
-      :file-name="fileName"
+      v-if="status === 'ready' && objectUrl && renderer"
+      :file-name="fileName ?? ''"
       :src="objectUrl"
-      @error="renderError = $event"
+      @error="handleRendererError"
     />
     <div
       v-else-if="status === 'empty'"

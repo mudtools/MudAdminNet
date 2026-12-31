@@ -38,7 +38,7 @@ import type {
   DocumentUpdatePayload,
   DocumentUploadPayload,
 } from '@mud/contracts/document';
-import type { AlovaInstanceType } from '@mud/contracts/http';
+import type { AlovaInstanceType, NativeResponse } from '@mud/contracts/http';
 
 import { ContentTypeEnum } from '@mud/contracts/http';
 
@@ -171,18 +171,18 @@ export function createDocumentApi(http: AlovaInstanceType) {
 
     /** 下载文档分类树导入模板（含填写说明） */
     documentCategoryImportTemplate() {
-      return http.get<Blob>(`${Api.root}/category/import/template`, {
-        ...exportRequestConfig,
-        isReturnNativeResponse: true,
-      });
+      return http.get<NativeResponse<Blob>>(
+        `${Api.root}/category/import/template`,
+        { ...exportRequestConfig, isReturnNativeResponse: true },
+      );
     },
 
     /** 导出当前分类树为可编辑底稿 */
     documentCategoryImportTreeTemplate() {
-      return http.get<Blob>(`${Api.root}/category/import/tree-template`, {
-        ...exportRequestConfig,
-        isReturnNativeResponse: true,
-      });
+      return http.get<NativeResponse<Blob>>(
+        `${Api.root}/category/import/tree-template`,
+        { ...exportRequestConfig, isReturnNativeResponse: true },
+      );
     },
 
     /** 解析分类导入文件，只预览不落库 */

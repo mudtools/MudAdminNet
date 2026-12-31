@@ -1,21 +1,26 @@
-import type { MaybeRefOrGetter } from 'vue';
+import type { MaybeRef, MaybeRefOrGetter } from 'vue';
 
 import type { DocumentApi } from '../api/index.js';
 
-import { onBeforeUnmount, ref, shallowRef, toValue, watch } from 'vue';
+import { onBeforeUnmount, ref, shallowRef, toValue, unref, watch } from 'vue';
 
 export interface UseDocumentBlobOptions {
-  api?: Pick<
-    DocumentApi,
-    'documentPreview' | 'documentPublicShareContent' | 'documentRecyclePreview'
+  api?: MaybeRef<
+    | Pick<
+        DocumentApi,
+        | 'documentPreview'
+        | 'documentPublicShareContent'
+        | 'documentRecyclePreview'
+      >
+    | undefined
   >;
   documentId?: MaybeRefOrGetter<null | string | undefined>;
   enabled?: MaybeRefOrGetter<boolean>;
   /**
    * 自定义原文读取（如知识库原文内容接口）；提供时优先于 api，也不再强制要求 documentId。
-   * 该函数不参与响应式依赖，调用方应传入稳定引用，变更后显式调用返回的 load()。
+   * 支持响应式引用或稳定函数引用，变更后会自动重新加载；卸载/重载时通过 signal 传递取消信号。
    */
-  loadBlob?: () => Promise<Blob>;
+  loadBlob?: MaybeRef<((signal?: AbortSignal) => Promise<Blob>) | undefined>;
   password?: MaybeRefOrGetter<null | string | undefined>;
   recycled?: MaybeRefOrGetter<boolean>;
   shareCode?: MaybeRefOrGetter<null | string | undefined>;
@@ -28,6 +33,7 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
   const loading = ref(false);
   const error = ref('');
   let requestVersion = 0;
+  let controller: AbortController | undefined;
 
   function releaseObjectUrl() {
     if (objectUrl.value) {
@@ -36,15 +42,20 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
     }
   }
 
-  async function fetchBlob(): Promise<Blob> {
-    const { api, loadBlob } = options;
+  function abortActive() {
+    controller?.abort();
+    controller = undefined;
+  }
+
+  async function fetchBlob(signal: AbortSignal): Promise<Blob> {
+    const loadBlob = unref(options.loadBlob);
     if (loadBlob) {
-      return loadBlob();
+      return loadBlob(signal);
     }
+    const api = unref(options.api);
     if (!api) {
       throw new Error('缺少预览接口配置');
     }
-    const documentId = toValue(options.documentId) as string;
     const shareCode = toValue(options.shareCode);
     if (shareCode) {
       return api.documentPublicShareContent({
@@ -53,6 +64,10 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
         password: toValue(options.password),
       });
     }
+    const documentId = toValue(options.documentId);
+    if (!documentId) {
+      throw new Error('缺少文档标识，无法加载预览内容');
+    }
     return toValue(options.recycled ?? false)
       ? api.documentRecyclePreview(documentId)
       : api.documentPreview(documentId);
@@ -60,6 +75,7 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
 
   async function load() {
     const version = ++requestVersion;
+    abortActive();
     releaseObjectUrl();
     blob.value = undefined;
     error.value = '';
@@ -71,14 +87,17 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
 
     const documentId = toValue(options.documentId);
     const shareCode = toValue(options.shareCode);
-    if (!options.loadBlob && !documentId && !shareCode) {
+    if (!unref(options.loadBlob) && !documentId && !shareCode) {
       error.value = '缺少文档标识，无法加载预览内容';
+      loading.value = false;
       return;
     }
 
+    const activeController = new AbortController();
+    controller = activeController;
     loading.value = true;
     try {
-      const result = await fetchBlob();
+      const result = await fetchBlob(activeController.signal);
       if (version !== requestVersion) {
         return;
       }
@@ -92,6 +111,9 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
     } finally {
       if (version === requestVersion) {
         loading.value = false;
+        if (controller === activeController) {
+          controller = undefined;
+        }
       }
     }
   }
@@ -103,6 +125,8 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
       () => toValue(options.password),
       () => toValue(options.recycled ?? false),
       () => toValue(options.enabled ?? true),
+      () => unref(options.api),
+      () => unref(options.loadBlob),
     ],
     () => void load(),
     { immediate: true },
@@ -110,6 +134,7 @@ export function useDocumentBlob(options: UseDocumentBlobOptions) {
 
   onBeforeUnmount(() => {
     requestVersion += 1;
+    abortActive();
     releaseObjectUrl();
   });
 

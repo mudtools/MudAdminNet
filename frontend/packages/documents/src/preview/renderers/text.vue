@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 
 defineOptions({ name: 'DocumentTextRenderer' });
-const props = defineProps<{ fileName: string; src: string }>();
+const props = defineProps<{ fileName?: string; src: string }>();
 
 const text = ref('');
 const loading = ref(false);
@@ -12,22 +12,34 @@ let controller: AbortController | undefined;
 let requestVersion = 0;
 const MAX_TEXT_LENGTH = 2 * 1024 * 1024;
 
+function isAbortError(caught: unknown) {
+  return (
+    typeof caught === 'object' &&
+    caught !== null &&
+    'name' in caught &&
+    caught.name === 'AbortError'
+  );
+}
+
 watch(
-  () => props.src,
-  async (src) => {
+  [() => props.fileName, () => props.src],
+  async ([, src]) => {
     const version = ++requestVersion;
     controller?.abort();
-    controller = new AbortController();
+    controller = undefined;
     text.value = '';
     error.value = '';
     truncated.value = false;
     if (!src) {
+      loading.value = false;
       return;
     }
 
+    const activeController = new AbortController();
+    controller = activeController;
     loading.value = true;
     try {
-      const response = await fetch(src, { signal: controller.signal });
+      const response = await fetch(src, { signal: activeController.signal });
       if (!response.ok) {
         throw new Error('文本内容读取失败');
       }
@@ -37,7 +49,7 @@ watch(
       }
       truncated.value = content.length > MAX_TEXT_LENGTH;
       text.value = content.slice(0, MAX_TEXT_LENGTH);
-      if (props.fileName.toLowerCase().endsWith('.json')) {
+      if (props.fileName?.toLowerCase().endsWith('.json')) {
         try {
           text.value = JSON.stringify(JSON.parse(text.value), null, 2);
         } catch {
@@ -45,16 +57,16 @@ watch(
         }
       }
     } catch (caught) {
-      if (
-        version === requestVersion &&
-        !(caught instanceof DOMException && caught.name === 'AbortError')
-      ) {
+      if (version === requestVersion && !isAbortError(caught)) {
         error.value =
           caught instanceof Error ? caught.message : '文本内容读取失败';
       }
     } finally {
       if (version === requestVersion) {
         loading.value = false;
+        if (controller === activeController) {
+          controller = undefined;
+        }
       }
     }
   },
@@ -64,6 +76,7 @@ watch(
 onBeforeUnmount(() => {
   requestVersion += 1;
   controller?.abort();
+  controller = undefined;
 });
 </script>
 

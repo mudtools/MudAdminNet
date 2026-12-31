@@ -4,7 +4,7 @@ import VueOfficeExcel from '@vue-office/excel';
 import '@vue-office/excel/lib/v3/index.css';
 
 defineOptions({ name: 'DocumentExcelRenderer' });
-defineProps<{ src: string }>();
+defineProps<{ fileName?: string; src: string }>();
 </script>
 
 <template>
