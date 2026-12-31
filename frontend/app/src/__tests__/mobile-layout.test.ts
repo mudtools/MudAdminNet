@@ -16,6 +16,7 @@ import {
   sessionKey,
 } from '@/types/injection';
 import { createAppEventBus } from '@/utils/event-bus';
+import { brandSettings } from '@mud/core/branding';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const unreadMessages = vi.fn();
@@ -149,6 +150,8 @@ beforeEach(() => {
 afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount();
   document.body.replaceChildren();
+  brandSettings.name = 'MudAdmin.net';
+  brandSettings.platform = '';
   vi.useRealTimers();
 });
 
@@ -272,5 +275,44 @@ describe('移动端外壳布局', () => {
     await flush();
     expect(document.title).toBe('我的 - MudAdmin.net APP端');
     expect(root.querySelector('.mobile-content')).not.toBeNull();
+  });
+
+  it('角标刷新并发时旧响应晚到不覆盖新值', async () => {
+    let resolveFirst!: (value: number) => void;
+    unreadMessages
+      .mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(8);
+    const { root } = await mountLayout('/');
+    events.emit('messages:changed', undefined);
+    await flush();
+    expect(badgeText(tab(root, '消息'))).toBe('8');
+
+    resolveFirst(99);
+    await flush();
+    expect(badgeText(tab(root, '消息'))).toBe('8');
+  });
+
+  it('登出后重新登录会重拉品牌参数，不沿用上一账号品牌', async () => {
+    httpGet.mockImplementation(async (url: string) => {
+      if (url.includes('sys.brand.name')) return 'Acme';
+      if (url.includes('sys.brand.platform')) return '运营平台';
+      return null;
+    });
+    const { root } = await mountLayout('/');
+    await flush();
+    expect(httpGet).toHaveBeenCalledTimes(2);
+
+    events.emit('session:changed', false);
+    events.emit('session:changed', true);
+    await flush();
+
+    expect(httpGet).toHaveBeenCalledTimes(4);
+    expect(document.title).toContain('Acme 运营平台');
+    expect(root).toBeTruthy();
   });
 });

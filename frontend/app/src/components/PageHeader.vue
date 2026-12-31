@@ -15,7 +15,7 @@ const appName = useAppName();
 const pageTitle = computed(
   () => props.title || String(route.meta.title || appName.value),
 );
-const showBack = computed(() => props.back || route.name === 'task-detail');
+const showBack = computed(() => props.back);
 
 function goBack() {
   if (window.history.length > 1) router.back();

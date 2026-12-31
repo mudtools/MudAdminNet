@@ -1,23 +1,17 @@
-<script lang="ts">
-// 品牌参数是会话级常量：至少成功读到一次后不再重复请求，避免每次布局挂载都打两个配置接口
-</script>
-
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { Tabbar, TabbarItem } from '@/adapters/mobile-ui';
 import { useAppName } from '@/composables/use-app-name';
+import { useBrandSettings } from '@/composables/use-brand-settings';
 import { useTabbarBadges } from '@/composables/use-tabbar-badges';
 import { $t as t } from '@/locales';
-import { useRuntime } from '@/utils/inject';
-import { loadBrandSettings } from '@mud/core/branding';
-let brandLoaded = false;
 
 const route = useRoute();
-const runtime = useRuntime();
 const appName = useAppName();
 const { badges } = useTabbarBadges();
+useBrandSettings();
 
 const cachedViews = ['HomeView', 'TaskListView', 'MessagesView', 'ProfileView'];
 
@@ -52,18 +46,6 @@ const items = computed(() => [
     to: { name: 'profile' },
   },
 ]);
-
-// 登录后按系统参数覆盖品牌名（读取失败时保持构建期默认值）
-onMounted(() => {
-  if (brandLoaded) return;
-  void loadBrandSettings(async (key) => {
-    const value = await runtime.http.get<string>(
-      `/system/config/configKey/${key}`,
-    );
-    brandLoaded = true;
-    return value;
-  });
-});
 
 const pageTitle = computed(() => {
   const title = route.meta.title;

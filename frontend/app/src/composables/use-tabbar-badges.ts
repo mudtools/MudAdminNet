@@ -19,39 +19,49 @@ export function useTabbarBadges() {
   const session = useSession();
   const badges = reactive({ pending: 0, unread: 0 });
   let disposed = false;
+  let refreshSequence = 0;
+  let removers: (() => void)[] = [];
 
   async function refresh() {
     if (disposed || !session.authenticated || !network.online) return;
+    const sequence = ++refreshSequence;
     const [messages, tasks] = await Promise.allSettled([
       api.unreadMessages(),
       api.tasks('wait', { pageNum: 1, pageSize: 1 }),
     ]);
-    if (disposed) return;
+    // 连续事件触发的旧响应可能晚到：只允许最新一轮刷新落值
+    if (disposed || sequence !== refreshSequence) return;
     if (messages.status === 'fulfilled') badges.unread = messages.value;
     if (tasks.status === 'fulfilled') badges.pending = tasks.value.total;
   }
 
-  const removers = [
-    events.on('messages:changed', () => void refresh()),
-    events.on('message:received', () => void refresh()),
-    events.on('network:change', (online) => {
-      if (online) void refresh();
-    }),
-    events.on('app:resume', () => void refresh()),
-    events.on('session:changed', (enabled) => {
-      if (enabled) {
-        void refresh();
-        return;
-      }
-      badges.pending = 0;
-      badges.unread = 0;
-    }),
-  ];
+  onMounted(() => {
+    // 监听挂在挂载期，避免 setup 抛错时注册了监听却等不到卸载清理
+    removers = [
+      events.on('messages:changed', () => void refresh()),
+      events.on('message:received', () => void refresh()),
+      events.on('network:change', (online) => {
+        if (online) void refresh();
+      }),
+      events.on('app:resume', () => void refresh()),
+      events.on('session:changed', (enabled) => {
+        if (enabled) {
+          void refresh();
+          return;
+        }
+        refreshSequence += 1;
+        badges.pending = 0;
+        badges.unread = 0;
+      }),
+    ];
+    void refresh();
+  });
 
-  onMounted(() => void refresh());
   onUnmounted(() => {
     disposed = true;
+    refreshSequence += 1;
     removers.forEach((remove) => remove());
+    removers = [];
   });
 
   return { badges, refresh };
