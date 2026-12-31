@@ -97,7 +97,7 @@ vi.mock('antdv-next', async () => {
         () =>
           h('div', slots.default?.()),
     },
-    message: { error: vi.fn(), success: vi.fn() },
+    message: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
     Select: SelectMock,
     Spin: {
       name: 'Spin',
@@ -322,6 +322,69 @@ describe('ResourceGrantEditor', () => {
     const before = wrapper.findAll('.rounded-lg').length;
     await addRow(wrapper);
     expect(wrapper.findAll('.rounded-lg')).toHaveLength(before);
+  });
+
+  it('继承授权的用户主体水合完成后响应式显示名称', async () => {
+    const wrapper = mountEditor({
+      config: {
+        items: [],
+        inherited: [
+          {
+            groupId: '500',
+            groupName: '根分类',
+            items: [{ actions: '1', subjectId: '42', subjectType: 2 }],
+          },
+        ],
+        resourceId: '42',
+        resourceType: 'document',
+        version: 1,
+      },
+      readonly: true,
+    });
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Alice');
+    });
+  });
+
+  it('批量追加用户时跳过重复项且同批重复只追加一次', async () => {
+    const wrapper = mountEditor({});
+    await flushPromises();
+    const selectors = wrapper.findAllComponents({ name: 'SelectorField' });
+    const batchSelector = required(selectors.at(-1), '缺少批量选择用户控件');
+    batchSelector.vm.$emit('update:modelValue', ['43', '43']);
+    await flushPromises();
+
+    const items = wrapper.vm.getItems();
+    expect(items).toHaveLength(2);
+    expect(items.map((item: { subjectId: string }) => item.subjectId)).toEqual([
+      '42',
+      '43',
+    ]);
+  });
+
+  it('角色或部门选项单侧失败时另一侧仍可用', async () => {
+    const roleApi = await import('@/api/system/role');
+    const userApi = await import('@/api/system/user');
+    vi.mocked(roleApi.roleOptionSelect).mockRejectedValueOnce(
+      new Error('role failed'),
+    );
+    vi.mocked(userApi.getDeptTree).mockResolvedValueOnce([
+      { id: 9, label: '研发中心' } as any,
+    ]);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const wrapper = mountEditor({});
+    await flushPromises();
+
+    const rows = wrapper.findAll('.rounded-lg');
+    await pickSubjectType(required(rows[0], '缺少第 1 行'), '部门');
+    const deptSelect = required(
+      wrapper.findAll('.rounded-lg')[0]?.findAll('.mock-select')[1],
+      '缺少主体选择器',
+    );
+    expect(deptSelect.text()).toContain('研发中心');
+    consoleError.mockRestore();
   });
 
   it('限制模式提示限制语义', () => {

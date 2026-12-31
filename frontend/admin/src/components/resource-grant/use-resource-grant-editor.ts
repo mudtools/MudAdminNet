@@ -5,6 +5,7 @@ import type {
   ResourceGrantInheritedGroup,
   ResourceGrantItemPayload,
 } from '@/api/security/resource-grant';
+import type { DeptTree } from '@/api/system/user/model';
 
 import type { GrantEditorOption } from './resource-grant-utils';
 
@@ -19,11 +20,19 @@ import {
   userSelectorLabels,
   userStatusOptions,
 } from '@/components/selectors';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { hydrateSelectorItems, readCachedItem } from '@mud/selectors';
 import { useMudI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
-import { flattenDepts, messageOf } from './resource-grant-utils';
+import {
+  buildGrantActions,
+  collectNewUserKeys,
+  findOptionLabel,
+  flattenDepts,
+  messageOf,
+  toggleActionBits,
+} from './resource-grant-utils';
 
 export interface GrantEditorRow {
   actions: string;
@@ -44,6 +53,8 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
   const roleOptions = ref<GrantEditorOption[]>([]);
   const deptOptions = ref<GrantEditorOption[]>([]);
   const inherited = ref<ResourceGrantInheritedGroup[]>([]);
+  /** 继承授权里的用户主体只有 ID，水合完成后写入响应式映射驱动名称刷新 */
+  const userLabels = ref<Record<string, string>>({});
   /** 用户主体走通用选择器：名称、搜索、部门树都由数据源提供 */
   const userSource = createUserSelectorSource();
   /** 批量追加用户的临时选择，追加完立即清空 */
@@ -52,11 +63,7 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
   let lookupToken = 0;
 
   const actions = computed<ResourceGrantActionOption[]>(() =>
-    (props.descriptor?.actions ?? []).map((action) => ({
-      bit: action.bit,
-      code: action.code,
-      label: action.name,
-    })),
+    buildGrantActions(props.descriptor),
   );
 
   const allowedSubjects = computed<number[]>(
@@ -99,6 +106,7 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
         subjectType: item.subjectType,
       }));
       inherited.value = config?.inherited ?? [];
+      userLabels.value = {};
       void loadLookups();
     },
     { immediate: true },
@@ -117,9 +125,16 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
       ),
     ];
     try {
+      // 角色与部门选项相互独立：一侧失败只降级为空列表，不连带丢掉另一侧
       const [roles, depts] = await Promise.all([
-        roleOptionSelect(),
-        getDeptTree(),
+        roleOptionSelect().catch((caught) => {
+          console.error(caught);
+          return [];
+        }),
+        getDeptTree().catch((caught) => {
+          console.error(caught);
+          return [] as DeptTree[];
+        }),
       ]);
       if (token !== lookupToken) {
         return;
@@ -130,12 +145,24 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
       }));
       deptOptions.value = flattenDepts(depts);
       if (inheritedUserIds.length > 0) {
-        await hydrateSelectorItems(userSource, inheritedUserIds).catch(
-          () => undefined,
-        );
+        const hydrated = await hydrateSelectorItems(
+          userSource,
+          inheritedUserIds,
+        ).catch((caught) => {
+          console.error(caught);
+          return null;
+        });
+        if (token !== lookupToken) {
+          return;
+        }
+        if (hydrated) {
+          userLabels.value = Object.fromEntries(
+            hydrated.items.map((item) => [item.key, item.label]),
+          );
+        }
       }
     } catch (caught) {
-      if (token === lookupToken) {
+      if (token === lookupToken && !isRequestNotifiedError(caught)) {
         message.error(
           messageOf(caught, t('component.resourceGrant.loadFailed')),
         );
@@ -192,12 +219,7 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
   /** 批量选人：已存在的主体跳过，剩余每个用户追加一行 */
   function appendUsers(value: string | string[] | undefined) {
     const keys = Array.isArray(value) ? value : value ? [value] : [];
-    const exists = new Set(
-      rows.value
-        .filter((row) => row.subjectType === GrantSubject.User)
-        .map((row) => row.subjectId),
-    );
-    const added = keys.filter((key) => key && !exists.has(key));
+    const added = collectNewUserKeys(rows.value, keys, GrantSubject.User);
     for (const key of added) {
       rows.value.push({
         actions: actions.value[0]?.bit ?? '1',
@@ -237,13 +259,8 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
   }
 
   function toggleAll(row: GrantEditorRow) {
-    const checked = !hasAll(row);
-    let mask = Number(row.actions);
-    for (const action of actions.value) {
-      const bit = Number(action.bit);
-      mask = checked ? mask | bit : mask & ~bit;
-    }
-    row.actions = String(mask);
+    const bits = actions.value.map((action) => action.bit);
+    row.actions = toggleActionBits(row.actions, bits, !hasAll(row));
   }
 
   function inheritedActions(group: ResourceGrantInheritedGroup) {
@@ -274,7 +291,8 @@ export function useResourceGrantEditor(props: ResourceGrantEditorProps) {
           : [];
     // 用户名称与选择器共享同一份会话缓存（查询/水合都会写入），未命中时回落 ID
     return (
-      options.find((item) => String(item.value) === String(subjectId))?.label ??
+      findOptionLabel(options, subjectId) ??
+      userLabels.value[subjectId] ??
       readCachedItem(userSource.id, subjectId)?.label ??
       String(subjectId)
     );
