@@ -3,6 +3,7 @@
 
 /* 共享包的 Vue 类名位于应用根目录之外，需显式纳入扫描。 */
 @source '../../../ai/src';
+@source '../../../documents/src';
 @source '../../../shell/src';
 @source '../../../ui/src';
 @source '../../../workflow/src';
@@ -68,7 +69,6 @@
   --color-header: var(--ant-color-bg-container);
   --color-heavy: hsl(var(--heavy));
   --color-heavy-foreground: hsl(var(--heavy-foreground));
-  --color-main: hsl(var(--main));
   --color-overlay: var(--ant-color-bg-mask);
   --color-overlay-content: hsl(var(--overlay-content));
   --color-sidebar: var(--ant-color-bg-container);

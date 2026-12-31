@@ -19,7 +19,7 @@
       "default": "./src/index.ts"
     },
     "./antdv.css": {
-      "types": "./src/antdv-next/index.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/antdv-next/index.css"
     },
     "./design": {
@@ -27,27 +27,27 @@
       "default": "./src/design/index.ts"
     },
     "./design/theme.css": {
-      "types": "./src/design/theme.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/design/theme.css"
     },
     "./global": {
-      "types": "./src/global/index.scss",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/global/index.scss"
     },
     "./tokens.css": {
-      "types": "./src/tokens.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/tokens.css"
     },
     "./tokens-dark.css": {
-      "types": "./src/tokens-dark.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/tokens-dark.css"
     },
     "./tailwind.css": {
-      "types": "./src/tailwind.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/tailwind.css"
     },
     "./mobile.css": {
-      "types": "./src/mobile.css",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/mobile.css"
     },
     "./theme": {
@@ -58,7 +58,6 @@
   "dependencies": {},
   "devDependencies": {
     "@vben/tsconfig": "workspace:*",
-    "happy-dom": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import packageJson from '../package.json';
-import { brandTokens } from './theme';
+import { brandTokens, parseDesignTokens, readDesignToken } from './theme';
 import themeSource from './theme.ts?raw';
 
+import darkTokensCss from './design/design-tokens/dark.css?raw';
+import defaultTokensCss from './design/design-tokens/default.css?raw';
 import themeCss from './design/theme.css?raw';
 import mobileCss from './mobile.css?raw';
 import tokensDarkCss from './tokens-dark.css?raw';
@@ -21,9 +23,52 @@ describe('共享品牌令牌', () => {
   });
 
   it('Tailwind 显式扫描应用目录之外的共享包', () => {
+    expect(themeCss).toContain("@source '../../../ai/src';");
+    expect(themeCss).toContain("@source '../../../documents/src';");
     expect(themeCss).toContain("@source '../../../shell/src';");
     expect(themeCss).toContain("@source '../../../ui/src';");
     expect(themeCss).toContain("@source '../../../workflow/src';");
+  });
+
+  it('令牌解析：缺值/空值抛错，重复定义会被单测拦截', () => {
+    const map = parseDesignTokens(':root { --mud-color-x: 1px; }');
+    expect(readDesignToken(map, '--mud-color-x')).toBe('1px');
+    expect(() => readDesignToken(map, '--mud-color-missing')).toThrow(
+      '缺少设计令牌：--mud-color-missing',
+    );
+    expect(() => readDesignToken(parseDesignTokens('--mud-color-x: ;'), '--mud-color-x')).toThrow();
+
+    const names = [...tokensCss.matchAll(/(--mud-[\w-]+)\s*:/g)].map(
+      ([, name]) => name,
+    );
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('Tailwind 语义色只做变量桥接，禁止直接写色值', () => {
+    const entries = [...themeCss.matchAll(/(--color-[\w-]+):\s*([^;]+);/g)];
+
+    expect(entries.length).toBeGreaterThan(50);
+    for (const [, name, value] of entries) {
+      expect(
+        (value ?? '').trim(),
+        `${name} 必须通过 --ant-* / --mud-* / legacy token 桥接`,
+      ).toMatch(/^(?:var\(--(?:ant|mud)-[\w-]+\)|hsl\(var\(--[\w-]+\)\))$/);
+    }
+  });
+
+  it('legacy 令牌桥接在浅色与暗色主题中都有定义', () => {
+    const legacyRefs = new Set(
+      [...themeCss.matchAll(/hsl\(var\((--[\w-]+)\)\)/g)].map(
+        ([, name]) => name,
+      ),
+    );
+
+    expect(legacyRefs.size).toBeGreaterThan(0);
+    for (const name of legacyRefs) {
+      const pattern = new RegExp(`${name}\\s*:`);
+      expect(defaultTokensCss, `${name} 缺少浅色定义`).toMatch(pattern);
+      expect(darkTokensCss, `${name} 缺少暗色定义`).toMatch(pattern);
+    }
   });
 
   it('颜色字面量只存在于 tokens.css，TS 从同一 CSS 解析', () => {

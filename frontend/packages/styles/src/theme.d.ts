@@ -1,3 +1,8 @@
+export declare function parseDesignTokens(css: string): Map<string, string>;
+export declare function readDesignToken(
+  tokens: ReadonlyMap<string, string>,
+  name: string,
+): string;
 export declare const brandTokens: {
   chartPalette: string[];
   cyan: string;

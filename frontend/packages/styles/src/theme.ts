@@ -1,18 +1,34 @@
 import tokens from './tokens.css?inline';
 
-const tokenValues = new Map(
-  [...tokens.matchAll(/(--mud-[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [
-    name,
-    value?.trim() ?? '',
-  ]),
-);
+/**
+ * 将令牌 CSS 解析为「名称 -> 值」映射；导出供单测校验解析与缺令牌语义。
+ * @param css 令牌样式表文本
+ */
+export function parseDesignTokens(css: string): Map<string, string> {
+  return new Map(
+    [...css.matchAll(/(--mud-[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [
+      name as string,
+      value?.trim() ?? '',
+    ]),
+  );
+}
 
-function readToken(name: string) {
-  const value = tokenValues.get(name);
+/** 读取令牌值，缺失或为空时抛错，避免静默产出空样式。 */
+export function readDesignToken(
+  tokens: ReadonlyMap<string, string>,
+  name: string,
+): string {
+  const value = tokens.get(name);
   if (!value) {
     throw new Error(`缺少设计令牌：${name}`);
   }
   return value;
+}
+
+const tokenValues = parseDesignTokens(tokens);
+
+function readToken(name: string) {
+  return readDesignToken(tokenValues, name);
 }
 
 const primary = readToken('--mud-color-primary');
