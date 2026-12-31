@@ -1,4 +1,4 @@
-import type { Ref } from 'vue';
+import type { MaybeRef, MaybeRefOrGetter } from 'vue';
 
 import type {
   WorkflowListItem,
@@ -7,24 +7,24 @@ import type {
 } from '../../core/index.js';
 import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, ref, toValue, watch } from 'vue';
 
 import { useWorkflowContext } from '../context.js';
+import { useAsyncGuard } from './async-guard.js';
 
 export interface UseWorkflowTaskListOptions {
   api?: WorkflowApiResolver;
   context?: WorkflowViewContext;
-  filters?: Ref<Record<string, unknown>>;
+  filters?: MaybeRef<Record<string, unknown> | undefined>;
   immediate?: boolean;
-  markReadOnOpen?: boolean;
-  pageSize?: number;
-  panel: WorkflowTaskPanel;
+  markReadOnOpen?: MaybeRefOrGetter<boolean>;
+  pageSize?: MaybeRefOrGetter<number>;
+  panel: MaybeRefOrGetter<WorkflowTaskPanel>;
 }
 
 export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
   const context = options.context ?? useWorkflowContext();
-  const api = options.api ?? context.api;
-  const pageSize = Math.max(1, options.pageSize ?? 10);
+  const resolveApi = () => options.api ?? context.api;
   const items = ref<WorkflowListItem[]>([]);
   const selectedId = ref<null | string>();
   const loading = ref(false);
@@ -36,13 +36,18 @@ export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
   const selectedItem = computed(
     () => items.value.find((item) => item.id === selectedId.value) ?? null,
   );
-  let token = 0;
-  let disposed = false;
+  const guard = useAsyncGuard();
+  const pendingReads = new Set<string>();
+
+  function resolvePageSize(): number {
+    return Math.max(1, toValue(options.pageSize) ?? 10);
+  }
 
   async function fetchPage(
     query: WorkflowPageQuery,
   ): Promise<{ rows: WorkflowListItem[]; total: number }> {
-    switch (options.panel) {
+    const api = resolveApi();
+    switch (toValue(options.panel)) {
       case 'copies': {
         return api.task.pageCopies(query);
       }
@@ -59,15 +64,15 @@ export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
   }
 
   async function reload(): Promise<void> {
-    const current = ++token;
+    const current = guard.next();
     loading.value = true;
     loadingMore.value = false;
     error.value = '';
     try {
       const result = await fetchPage(
-        buildQuery(options.filters?.value, 1, pageSize),
+        buildQuery(toValue(options.filters), 1, resolvePageSize()),
       );
-      if (disposed || current !== token) return;
+      if (!guard.isCurrent(current)) return;
       items.value = result.rows;
       total.value = result.total;
       pageNum.value = 1;
@@ -76,61 +81,67 @@ export function useWorkflowTaskList(options: UseWorkflowTaskListOptions) {
       } else if (!items.value.some((item) => item.id === selectedId.value)) {
         selectedId.value = items.value[0]?.id;
       }
+      if (selectedId.value) {
+        void markItemRead(selectedId.value);
+      }
     } catch (cause) {
-      if (disposed || current !== token) return;
+      if (!guard.isCurrent(current)) return;
       error.value = toErrorMessage(cause, '任务列表加载失败');
     } finally {
-      if (!disposed && current === token) loading.value = false;
+      if (guard.isCurrent(current)) loading.value = false;
     }
   }
 
   async function loadMore(): Promise<void> {
     if (loading.value || loadingMore.value || !hasMore.value) return;
-    const current = token;
+    const current = guard.next();
     const nextPage = pageNum.value + 1;
     loadingMore.value = true;
     try {
       const result = await fetchPage(
-        buildQuery(options.filters?.value, nextPage, pageSize),
+        buildQuery(toValue(options.filters), nextPage, resolvePageSize()),
       );
-      if (disposed || current !== token) return;
+      if (!guard.isCurrent(current)) return;
       const existing = new Set(items.value.map((item) => item.id));
       items.value.push(...result.rows.filter((item) => !existing.has(item.id)));
       total.value = result.total;
       pageNum.value = nextPage;
     } catch (cause) {
-      if (disposed || current !== token) return;
+      if (!guard.isCurrent(current)) return;
       error.value = toErrorMessage(cause, '更多任务加载失败');
     } finally {
-      if (!disposed && current === token) loadingMore.value = false;
+      if (guard.isCurrent(current)) loadingMore.value = false;
+    }
+  }
+
+  async function markItemRead(id: string): Promise<void> {
+    if (!toValue(options.markReadOnOpen)) return;
+    const item = items.value.find((row) => row.id === id);
+    if (!item || !('ccUnread' in item) || !item.ccUnread) return;
+    if (pendingReads.has(id)) return;
+    pendingReads.add(id);
+    try {
+      await resolveApi().task.markCcRead(item.id);
+      item.ccUnread = false;
+    } catch (cause) {
+      error.value = toErrorMessage(cause, '标记抄送已读失败');
+    } finally {
+      pendingReads.delete(id);
     }
   }
 
   async function selectItem(id: string): Promise<void> {
     selectedId.value = id;
-    if (!options.markReadOnOpen) return;
-    const item = items.value.find((row) => row.id === id);
-    if (!item || !('ccUnread' in item) || !item.ccUnread) return;
-    try {
-      await api.task.markCcRead(item.id);
-      item.ccUnread = false;
-    } catch (cause) {
-      error.value = toErrorMessage(cause, '标记抄送已读失败');
-    }
+    await markItemRead(id);
   }
 
   watch(
-    () => [options.filters?.value, options.panel, pageSize],
+    () => [toValue(options.filters), toValue(options.panel), resolvePageSize()],
     () => {
       void reload();
     },
     { deep: true, immediate: options.immediate ?? true },
   );
-
-  onScopeDispose(() => {
-    disposed = true;
-    token += 1;
-  });
 
   return {
     error,

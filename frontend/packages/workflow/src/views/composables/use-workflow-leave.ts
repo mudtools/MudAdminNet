@@ -24,6 +24,7 @@ import {
 } from '../../core/index.js';
 import { recordWorkflowStartUsage } from '../../core/start-history.js';
 import { useWorkflowContext } from '../context.js';
+import { useAsyncGuard } from './async-guard.js';
 
 export interface WorkflowLeaveSubmitResult {
   leave: LeaveVO;
@@ -45,7 +46,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   const submitting = ref(false);
   const error = ref('');
   const leave = ref<LeaveVO | null>(options.initialValue ?? null);
-  let loadToken = 0;
+  const guard = useAsyncGuard();
   let startIntent: null | { attemptId: string; signature: string } = null;
 
   function leaveApi(): WorkflowLeaveApi {
@@ -59,17 +60,18 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     id: ID = options.leaveId ?? leave.value?.id ?? '',
   ): Promise<void> {
     if (id === '') return;
-    const token = ++loadToken;
+    const token = guard.next();
     loading.value = true;
     error.value = '';
     try {
       const result = await leaveApi().get(id);
-      if (token === loadToken) leave.value = result;
+      if (guard.isCurrent(token)) leave.value = result;
     } catch (cause) {
-      if (token === loadToken)
+      if (guard.isCurrent(token)) {
         error.value = toErrorMessage(cause, '请假详情加载失败');
+      }
     } finally {
-      if (token === loadToken) loading.value = false;
+      if (guard.isCurrent(token)) loading.value = false;
     }
   }
 
@@ -91,9 +93,16 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     return result;
   }
 
-  async function saveDraft(values: LeaveFormValues): Promise<LeaveVO> {
+  function beginSubmit(): void {
+    if (submitting.value) {
+      throw new Error('操作尚未完成，请稍后重试');
+    }
     submitting.value = true;
     error.value = '';
+  }
+
+  async function saveDraft(values: LeaveFormValues): Promise<LeaveVO> {
+    beginSubmit();
     try {
       return await save(values);
     } catch (cause) {
@@ -107,8 +116,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   async function submitAndStart(
     values: LeaveFormValues,
   ): Promise<WorkflowLeaveSubmitResult> {
-    submitting.value = true;
-    error.value = '';
+    beginSubmit();
     try {
       const definitionId = options.definitionId?.();
       const saved = await save(values);
@@ -147,7 +155,8 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   function reset(): void {
     leave.value = null;
     error.value = '';
-    loadToken += 1;
+    guard.next();
+    loading.value = false;
     startIntent = null;
   }
 

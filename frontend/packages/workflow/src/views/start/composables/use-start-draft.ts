@@ -1,4 +1,10 @@
+import type { MaybeRefOrGetter } from 'vue';
+
 import type { StartableDefinition } from '../../../core/index.js';
+
+import { onBeforeUnmount, ref, toValue } from 'vue';
+
+import { message } from 'antdv-next';
 
 export interface StartDraft {
   formData: Record<string, unknown>;
@@ -75,4 +81,134 @@ export function isStartDraftStale(
     currentFormVersionId &&
     draft.formVersionId !== currentFormVersionId,
   );
+}
+
+export interface UseStartDraftOptions {
+  /** 用户确认按当前版本恢复草稿时，由页面写回标题与表单初始值 */
+  applyDraft: (draft: StartDraft) => void;
+  definition: MaybeRefOrGetter<null | StartableDefinition | undefined>;
+  formData: () => Record<string, unknown>;
+  formVersionId: MaybeRefOrGetter<string>;
+  hasSuccess: MaybeRefOrGetter<boolean>;
+  /** 详情到位但本地无草稿时，由页面重置为全新表单 */
+  onNoDraft: () => void;
+  storageNamespace: MaybeRefOrGetter<string>;
+  title: MaybeRefOrGetter<string>;
+}
+
+/** 本地草稿状态机：输入防抖自动保存、离开前落盘、恢复确认与版本失配提示。 */
+export function useStartDraft(options: UseStartDraftOptions) {
+  const draft = ref<StartDraft>();
+  const draftOpen = ref(false);
+  const draftStale = ref(false);
+  const draftMode = ref<'confirm' | 'prompt'>('prompt');
+  let dirty = false;
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function draftKey(): string {
+    const item = toValue(options.definition);
+    const namespace = toValue(options.storageNamespace).trim() || 'workflow';
+    return item ? startDraftKey(namespace, item) : '';
+  }
+
+  function clearDraftTimer() {
+    if (draftTimer) {
+      clearTimeout(draftTimer);
+      draftTimer = undefined;
+    }
+  }
+
+  function saveDraft() {
+    clearDraftTimer();
+    const versionId = toValue(options.formVersionId);
+    if (
+      !dirty ||
+      toValue(options.hasSuccess) ||
+      !toValue(options.definition) ||
+      !versionId
+    ) {
+      return;
+    }
+    writeStartDraft(draftKey(), {
+      title: toValue(options.title),
+      formData: options.formData(),
+      updatedAt: Date.now(),
+      formVersionId: versionId,
+    });
+    dirty = false;
+  }
+
+  function saveDraftNow() {
+    if (!toValue(options.definition)) return;
+    dirty = true;
+    saveDraft();
+    if (!dirty) message.success('草稿已保存');
+  }
+
+  function markDirty() {
+    dirty = true;
+    clearDraftTimer();
+    draftTimer = setTimeout(saveDraft, 400);
+  }
+
+  function discardDraft() {
+    dirty = false;
+    clearDraftTimer();
+    draftMode.value = 'prompt';
+    if (toValue(options.definition)) removeStartDraft(draftKey());
+    draftOpen.value = false;
+  }
+
+  /** 详情到位后判定草稿：版本失配只提示，不阻止继续填写。 */
+  function inspectDraft() {
+    const versionId = toValue(options.formVersionId);
+    if (!toValue(options.definition) || !versionId) return;
+    const stored = readStartDraft(draftKey());
+    if (!stored) {
+      options.onNoDraft();
+      return;
+    }
+    draft.value = stored;
+    draftStale.value = isStartDraftStale(stored, versionId);
+    draftMode.value = 'prompt';
+    draftOpen.value = true;
+  }
+
+  function continueDraft() {
+    // 旧版本草稿不静默恢复：先进入确认模式，由用户选择按新版本继续或清空重填
+    if (draftStale.value && draftMode.value === 'prompt') {
+      draftMode.value = 'confirm';
+      return;
+    }
+    const stored = draft.value;
+    draftOpen.value = false;
+    draftMode.value = 'prompt';
+    if (!stored) return;
+    options.applyDraft(stored);
+  }
+
+  /** 页面重置为全新表单时丢弃未落盘的防抖任务与脏标记 */
+  function resetDraftState() {
+    clearDraftTimer();
+    dirty = false;
+  }
+
+  onBeforeUnmount(() => {
+    clearDraftTimer();
+    saveDraft();
+  });
+
+  return {
+    continueDraft,
+    discardDraft,
+    draft,
+    draftMode,
+    draftOpen,
+    draftStale,
+    inspectDraft,
+    markDirty,
+    resetDraftState,
+    saveDraft,
+    saveDraftNow,
+  };
 }

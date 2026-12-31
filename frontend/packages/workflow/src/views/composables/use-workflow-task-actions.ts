@@ -51,7 +51,7 @@ export function useWorkflowTaskActions(
   options: UseWorkflowTaskActionsOptions = {},
 ) {
   const context = options.context ?? useWorkflowContext();
-  const api = options.api ?? context.api;
+  const resolveApi = () => options.api ?? context.api;
   const submitting = ref(false);
   const error = ref<Error | null>(null);
   const lastResult = ref<null | WorkflowTaskActionResult>(null);
@@ -137,6 +137,7 @@ export function useWorkflowTaskActions(
     };
 
     try {
+      const api = resolveApi();
       if (action === 'approve' || action === 'reject') {
         await submitApproval(action, task, input, meta);
       } else if (action === 'transfer') {
@@ -169,6 +170,7 @@ export function useWorkflowTaskActions(
     input: WorkflowTaskActionInput,
     meta: WorkflowWriteMeta,
   ): Promise<void> {
+    const api = resolveApi();
     if (task.formCustom === 'Y') {
       const query: ExecuteHandleQuery = {
         message: input.message,

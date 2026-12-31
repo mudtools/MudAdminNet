@@ -9,10 +9,11 @@ import type {
 } from '../../core/index.js';
 import type { WorkflowApiResolver, WorkflowViewContext } from '../api.js';
 
-import { computed, onScopeDispose, ref, toValue, watch } from 'vue';
+import { computed, ref, toValue, watch } from 'vue';
 
 import { projectWorkflowDetail } from '../../core/workflow-projection.js';
 import { useWorkflowContext } from '../context.js';
+import { useAsyncGuard } from './async-guard.js';
 
 export interface UseWorkflowTaskDetailOptions {
   api?: WorkflowApiResolver;
@@ -20,21 +21,19 @@ export interface UseWorkflowTaskDetailOptions {
   hasEditAccess?: (codes: string[]) => boolean;
   immediate?: boolean;
   item: MaybeRefOrGetter<null | WorkflowListItem>;
-  panel: WorkflowTaskPanel;
+  panel: MaybeRefOrGetter<WorkflowTaskPanel>;
 }
 
 export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
   const context = options.context ?? useWorkflowContext();
-  const api = options.api ?? context.api;
+  const resolveApi = () => options.api ?? context.api;
   const taskDetail = ref<FlowTaskInfo | null>(null);
   const flowInfo = ref<FlowInfoResponse | null>(null);
   const executionForm = ref<null | WorkflowExecutionForm>(null);
   const formError = ref('');
   const error = ref('');
   const loading = ref(false);
-  const reloadToken = ref(0);
-  let requestToken = 0;
-  let disposed = false;
+  const guard = useAsyncGuard();
 
   const projection = computed(() => {
     const item = toValue(options.item);
@@ -46,7 +45,7 @@ export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
             options.hasEditAccess ?? ((codes) => context.hasAccess(codes))
           )(['workflow:task:edit']),
           item,
-          panel: options.panel,
+          panel: toValue(options.panel),
           taskDetail: taskDetail.value,
         })
       : null;
@@ -54,7 +53,8 @@ export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
 
   async function reload(): Promise<void> {
     const item = toValue(options.item);
-    const token = ++requestToken;
+    const panel = toValue(options.panel);
+    const token = guard.next();
     taskDetail.value = null;
     flowInfo.value = null;
     executionForm.value = null;
@@ -66,17 +66,16 @@ export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
     }
 
     loading.value = true;
+    const api = resolveApi();
     const errors: string[] = [];
     const flowRequest = item.businessId
       ? api.task.flowInfo(item.businessId)
       : Promise.resolve(null);
     const taskRequest =
-      options.panel === 'waiting'
-        ? api.task.getTask(item.id)
-        : Promise.resolve(null);
+      panel === 'waiting' ? api.task.getTask(item.id) : Promise.resolve(null);
     const formRequest =
       item.formCustom === 'Y'
-        ? api.task.loadForm(formSource(options.panel), item.id)
+        ? api.task.loadForm(formSource(panel), item.id)
         : Promise.resolve(null);
 
     const [flowResult, taskResult, formResult] = await Promise.allSettled([
@@ -84,7 +83,7 @@ export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
       taskRequest,
       formRequest,
     ]);
-    if (disposed || token !== requestToken) return;
+    if (!guard.isCurrent(token)) return;
 
     if (flowResult.status === 'fulfilled') {
       flowInfo.value = flowResult.value;
@@ -106,17 +105,12 @@ export function useWorkflowTaskDetail(options: UseWorkflowTaskDetailOptions) {
   }
 
   watch(
-    () => [toValue(options.item), options.panel, reloadToken.value],
+    () => [toValue(options.item), toValue(options.panel)],
     () => {
       void reload();
     },
     { immediate: options.immediate ?? true },
   );
-
-  onScopeDispose(() => {
-    disposed = true;
-    requestToken += 1;
-  });
 
   return {
     error,
