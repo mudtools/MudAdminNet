@@ -259,10 +259,11 @@ public sealed partial class IndexEmbeddingService(
                 buffer[d] = (float)(weight * title[d] + (1d - weight) * content[d]);
             }
 
+            // 加权只改变向量数值，不改变该块原有的状态、原因码与裁剪事实：
+            // 标题向量本次可用却给正常块盖“文件名不可用”会把降级统计与界面提示带偏。
             merged[index] = item with
             {
-                Vector = new ReadOnlyMemory<float>(buffer),
-                ReasonCode = item.ReasonCode ?? AiKnowledgeVectorReasonCodes.FileNameUnavailable
+                Vector = new ReadOnlyMemory<float>(buffer)
             };
         }
 

@@ -117,7 +117,7 @@ public sealed partial class IndexChunkBuilder(
         {
             throw new ServiceException(
                 $"当前向量存储「{vectorOptions.Value.Provider}」仅支持不超过 {maxChunks} 分段的知识库" +
-                $"（本库将产出 {chunkCount} 段），请切换 PgVector/Qdrant 或拆分知识库");
+                $"（本库将向量化 {chunkCount} 个可见分段，不含隐藏父块），请切换 PgVector/Qdrant 或拆分知识库");
         }
     }
 

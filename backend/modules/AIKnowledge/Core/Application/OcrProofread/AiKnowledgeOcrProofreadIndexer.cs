@@ -163,7 +163,8 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
         textChunks = AiKnowledgeMediaRefBinder.Apply(assembled.MediaRefs, textChunks);
         var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
         var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
-        chunkBuilder.EnsureBuiltInCapacity(textChunks.Count);
+        // 与主索引同口径：隐藏父行不参与向量化，不计入内置向量容量。
+        chunkBuilder.EnsureBuiltInCapacity(visibleChunks.Length);
         var enhancement = await enrichmentPipeline.EnhanceChunksAsync(document.Id, document.OwnerId,
             enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
         var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);

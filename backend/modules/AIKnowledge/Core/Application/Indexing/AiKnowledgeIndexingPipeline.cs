@@ -115,7 +115,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
             var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
-            chunkBuilder.EnsureBuiltInCapacity(textChunks.Count);
+            // 容量口径与复用/校对路径一致：只统计参与向量化的可见分段，隐藏父行不做 embedding、不计入。
+            chunkBuilder.EnsureBuiltInCapacity(visibleChunks.Length);
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
                 context.Plan.ChunkEnd, ct);
             await progressReporter.CheckCancelAsync(lease, ct);

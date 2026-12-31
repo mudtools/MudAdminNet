@@ -217,6 +217,25 @@ public sealed class IndexEmbeddingServiceTests
     }
 
     [Fact]
+    public async Task 正常加权不得给有效块写入缺向量原因码()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 0, 1 })
+                    .ToArray()));
+        var service = CreateService(cache: EmptyCache(), rag: new AiRagOptions { FileNameEmbdWeight = 0.25 });
+        var content = new[] { Outcome(0, new float[] { 1, 0 }) };
+
+        var merged = await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "文件.txt", content,
+            10, CancellationToken.None);
+
+        // 标题向量可用且加权成功：原因码必须保持为空，避免把正常块统计成“文件名不可用”降级。
+        Assert.Null(merged[0].ReasonCode);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.Embedded, merged[0].Status);
+    }
+
+    [Fact]
     public async Task 批次因超窗被拒时应按比例阶梯逐块重发而非整批失败()
     {
         var longText = new string('长', 200);
