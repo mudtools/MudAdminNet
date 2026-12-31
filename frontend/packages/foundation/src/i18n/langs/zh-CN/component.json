@@ -13,6 +13,7 @@
     "btn_zoom_in": "放大",
     "btn_zoom_out": "缩小",
     "preview": "预览",
+    "noImage": "请先选择图片",
     "imageLoadError": "图片加载失败,请重新选择图片"
   },
   "notice": {
@@ -65,5 +66,30 @@
     "retry": "重试",
     "close": "关闭",
     "empty": "尚未选择文件，拖拽或点击上方区域添加文档"
+  },
+  "resourceGrant": {
+    "loadFailed": "授权主体选项加载失败",
+    "partialSkipped": "部分用户已在授权列表中，已自动跳过",
+    "subjectRequired": "请为每行授权选择主体",
+    "actionRequired": "每行授权至少选择一个动作",
+    "duplicateSubject": "同一主体不能重复配置，请合并动作勾选",
+    "restrictiveHint": "授权为限制模式：一旦配置授权行，仅被授权主体可执行动作；未配置时按资源默认策略兜底。",
+    "additiveHint": "授权为加法模型：所有者 / 超级管理员按资源规则放行；保存后整体覆盖当前资源的直接授权。",
+    "empty": "尚未配置显式授权，将按资源默认策略兜底",
+    "subjectType": "主体类型",
+    "subject": "授权主体",
+    "subjectPlaceholder": "搜索或选择授权主体",
+    "selectUserTitle": "选择授权用户",
+    "batchPlaceholder": "批量选择用户，选完即追加到授权列表",
+    "batchTitle": "批量添加用户授权",
+    "add": "添加授权主体",
+    "remove": "移除",
+    "selectAll": "全选",
+    "inheritedTitle": "继承授权（只读）",
+    "inheritedHint": "继承授权来自上级分类，需在对应分类上修改。",
+    "subjectEveryone": "全员",
+    "subjectUser": "用户",
+    "subjectDept": "部门",
+    "subjectRole": "角色"
   }
 }

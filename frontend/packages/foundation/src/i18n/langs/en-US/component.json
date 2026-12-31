@@ -13,6 +13,7 @@
     "btn_zoom_in": "Zoom in",
     "btn_zoom_out": "Zoom out",
     "preview": "Preview",
+    "noImage": "Select an image first",
     "imageLoadError": "Failed to load image, please select another one"
   },
   "notice": {
@@ -65,5 +66,30 @@
     "retry": "Retry",
     "close": "Close",
     "empty": "No files selected yet; drag and drop or click the area above to add documents"
+  },
+  "resourceGrant": {
+    "loadFailed": "Failed to load grant subject options",
+    "partialSkipped": "Some users are already in the grant list and were skipped",
+    "subjectRequired": "Select a subject for each grant row",
+    "actionRequired": "Select at least one action for each grant row",
+    "duplicateSubject": "The same subject cannot be configured twice; merge its actions instead",
+    "restrictiveHint": "Restrictive grants: once grant rows exist, only granted subjects can perform the actions; without rows the resource default policy applies.",
+    "additiveHint": "Additive grants: owners / super administrators pass resource rules; saving replaces all direct grants for this resource.",
+    "empty": "No explicit grants configured; the resource default policy applies",
+    "subjectType": "Subject type",
+    "subject": "Grant subject",
+    "subjectPlaceholder": "Search or select a grant subject",
+    "selectUserTitle": "Select grant user",
+    "batchPlaceholder": "Batch select users; selected users are appended to the grant list",
+    "batchTitle": "Batch add user grants",
+    "add": "Add grant subject",
+    "remove": "Remove",
+    "selectAll": "Select all",
+    "inheritedTitle": "Inherited grants (read-only)",
+    "inheritedHint": "Inherited grants come from parent categories and must be changed there.",
+    "subjectEveryone": "Everyone",
+    "subjectUser": "User",
+    "subjectDept": "Dept",
+    "subjectRole": "Role"
   }
 }

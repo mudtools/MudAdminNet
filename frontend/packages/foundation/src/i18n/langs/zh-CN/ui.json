@@ -65,7 +65,11 @@
     "placeholder": "请输入内容...",
     "prompts": {
       "image": "请输入图片地址",
-      "link": "请输入链接地址"
+      "link": "请输入链接地址",
+      "imageTitle": "图片地址",
+      "linkTitle": "链接地址",
+      "linkInvalid": "链接地址仅支持 http/https/mailto 或站内相对路径",
+      "imageUrlInvalid": "图片地址仅支持 http/https 或站内相对路径"
     },
     "toolbar": {
       "bold": "加粗",
@@ -96,13 +100,20 @@
       "preview": "预览",
       "undo": "撤销",
       "redo": "重做",
-      "clear": "清除"
+      "clear": "清除",
+      "highlight": "高亮",
+      "clearFormat": "清除格式"
     },
     "upload": {
       "fileTooLarge": "文件大小超出限制",
       "fileTypeNotAllowed": "不支持的文件类型",
       "onlySingleImage": "仅支持单张图片上传，已选取第一张",
-      "uploadFailed": "上传失败"
+      "uploadFailed": "上传失败",
+      "uploadingImage": "图片上传中..."
+    },
+    "aria": {
+      "blockFormat": "段落格式",
+      "toolbar": "Tiptap 编辑器工具栏"
     }
   },
   "fallback": {
@@ -164,5 +175,13 @@
       "backToLogin": "返回登录",
       "entry": "进入系统"
     }
+  },
+  "treeSelect": {
+    "nodeStatus": "节点状态:",
+    "linked": "父子节点关联",
+    "independent": "父子节点独立",
+    "expandCollapseAll": "展开/折叠全部",
+    "selectAllOrDeselectAll": "全选/取消全选",
+    "checkStrictly": "父子节点关联"
   }
 }

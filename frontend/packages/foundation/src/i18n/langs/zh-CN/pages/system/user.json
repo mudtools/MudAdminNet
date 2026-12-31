@@ -50,6 +50,7 @@
   "newPasswordPlaceholder": "请输入新的密码, 密码长度为5 - 20",
   "deptList": "部门列表",
   "noDeptData": "无部门数据",
+  "deptLoadFailed": "部门加载失败，请稍后重试",
   "authRoleTitle": "分配角色",
   "authRoleSave": "保存",
   "authRoleSuccess": "角色分配成功",

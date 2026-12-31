@@ -65,7 +65,11 @@
     "placeholder": "Please enter content...",
     "prompts": {
       "image": "Enter image URL",
-      "link": "Enter link URL"
+      "link": "Enter link URL",
+      "imageTitle": "Image URL",
+      "linkTitle": "Link URL",
+      "linkInvalid": "Links support only http/https/mailto or site-relative paths",
+      "imageUrlInvalid": "Images support only http/https or site-relative paths"
     },
     "toolbar": {
       "bold": "Bold",
@@ -96,13 +100,20 @@
       "preview": "Preview",
       "undo": "Undo",
       "redo": "Redo",
-      "clear": "Clear"
+      "clear": "Clear",
+      "highlight": "Highlight",
+      "clearFormat": "Clear Format"
     },
     "upload": {
       "fileTooLarge": "File size exceeds the limit",
       "fileTypeNotAllowed": "File type is not allowed",
       "onlySingleImage": "Only single image upload is supported, the first one is selected",
-      "uploadFailed": "Upload Failed"
+      "uploadFailed": "Upload Failed",
+      "uploadingImage": "Uploading image..."
+    },
+    "aria": {
+      "blockFormat": "Block format",
+      "toolbar": "Tiptap editor toolbar"
     }
   },
   "fallback": {
@@ -164,5 +175,13 @@
       "backToLogin": "Back to login",
       "entry": "Enter the system"
     }
+  },
+  "treeSelect": {
+    "nodeStatus": "Node state:",
+    "linked": "Linked parent/child",
+    "independent": "Independent parent/child",
+    "expandCollapseAll": "Expand / collapse all",
+    "selectAllOrDeselectAll": "Select / deselect all",
+    "checkStrictly": "Link parent and child nodes"
   }
 }

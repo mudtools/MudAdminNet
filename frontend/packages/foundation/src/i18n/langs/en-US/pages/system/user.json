@@ -50,6 +50,7 @@
   "newPasswordPlaceholder": "Enter a new password with 5 to 20 characters",
   "deptList": "Department List",
   "noDeptData": "No department data",
+  "deptLoadFailed": "Failed to load departments, please try again",
   "authRoleTitle": "Assign Roles",
   "authRoleSave": "Save",
   "authRoleSuccess": "Roles assigned successfully",

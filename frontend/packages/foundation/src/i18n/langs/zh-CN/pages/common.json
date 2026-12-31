@@ -40,6 +40,8 @@
   "createTime": "创建时间",
   "order": "排序",
   "deleteConfirm": "确认删除？",
+  "confirmStatusUpdate": "确认要更新状态吗？",
+  "updateStatusFailed": "状态更新失败，请稍后重试",
   "deleteSelected": "确认删除选中的 {count} 条记录吗？",
   "adminDomain": "管理端",
   "bizDomain": "业务端 / APP",
@@ -79,6 +81,7 @@
     "chooseFileFirst": "请先选择要导入的 Excel 文件",
     "importSuccess": "导入成功，共写入 {count} 个节点",
     "importFailed": "导入失败：{count} 行存在错误，未写入任何数据",
+    "requestFailed": "请求失败，请稍后重试",
     "fixErrorsHint": "存在错误行，修正后重新解析再导入"
   },
   "noData": "暂无数据"

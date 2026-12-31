@@ -40,6 +40,8 @@
   "createTime": "Created At",
   "order": "Sort",
   "deleteConfirm": "Delete this record?",
+  "confirmStatusUpdate": "Are you sure you want to update the status?",
+  "updateStatusFailed": "Failed to update status, please try again",
   "deleteSelected": "Delete the {count} selected records?",
   "adminDomain": "Admin",
   "bizDomain": "Business / APP",
@@ -79,6 +81,7 @@
     "chooseFileFirst": "Select an Excel file to import first",
     "importSuccess": "Import finished: {count} nodes written",
     "importFailed": "Import failed: {count} rows have errors, nothing was written",
+    "requestFailed": "Request failed, please try again later",
     "fixErrorsHint": "Fix the error rows, parse again, then import"
   },
   "noData": "No data"

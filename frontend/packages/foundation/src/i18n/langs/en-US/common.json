@@ -26,7 +26,8 @@
   "export": {
     "title": "Export",
     "loading": "Exporting...",
-    "canceled": "Export has been cancelled."
+    "canceled": "Export has been cancelled.",
+    "failed": "Export failed, please try again"
   },
   "brand": {
     "adminSubtitle": "Platform Admin",
