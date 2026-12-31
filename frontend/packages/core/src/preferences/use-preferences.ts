@@ -1,11 +1,17 @@
 import type { PreferenceManager } from './preferences';
 
-import { computed } from 'vue';
+import { computed, readonly, ref } from 'vue';
 
 import { diff } from '@mud/foundation';
 
 import { usePreferenceManager } from './context.js';
 import { isDarkTheme } from './update-css-variables.js';
+
+/** 全局快捷键开关是固定能力（非用户偏好），模块级只读 ref 避免每次调用重复创建 computed */
+const GLOBAL_SEARCH_SHORTCUT_KEY = readonly(ref(true));
+const GLOBAL_LOGOUT_SHORTCUT_KEY = readonly(ref(true));
+const GLOBAL_ESCAPE_SHORTCUT_KEY = readonly(ref(false));
+const GLOBAL_LOCK_SCREEN_SHORTCUT_KEY = readonly(ref(true));
 
 function usePreferences(manager?: PreferenceManager) {
   const preferenceManager = manager ?? usePreferenceManager();
@@ -170,25 +176,11 @@ function usePreferences(manager?: PreferenceManager) {
     return headerIsHidden && sidebarIsHidden && !isFullContent.value;
   });
 
-  /**
-   * @zh_CN 是否启用全局搜索快捷键（默认启用）
-   */
-  const globalSearchShortcutKey = computed(() => true);
-
-  /**
-   * @zh_CN 是否启用全局注销快捷键（默认启用）
-   */
-  const globalLogoutShortcutKey = computed(() => true);
-
-  /**
-   * @zh_CN 是否启用全局关闭快捷键（默认不启用）
-   */
-  const globalEscapeShortcutKey = computed(() => false);
-
-  /**
-   * @zh_CN 是否启用全局锁屏快捷键（默认启用）
-   */
-  const globalLockScreenShortcutKey = computed(() => true);
+  /** 全局搜索/注销/关闭/锁屏快捷键开关均为固定能力，直接复用模块级只读 ref */
+  const globalSearchShortcutKey = GLOBAL_SEARCH_SHORTCUT_KEY;
+  const globalLogoutShortcutKey = GLOBAL_LOGOUT_SHORTCUT_KEY;
+  const globalEscapeShortcutKey = GLOBAL_ESCAPE_SHORTCUT_KEY;
+  const globalLockScreenShortcutKey = GLOBAL_LOCK_SCREEN_SHORTCUT_KEY;
 
   /**
    * @zh_CN 偏好设置按钮位置

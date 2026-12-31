@@ -1,25 +1,27 @@
 import type { DeepPartial } from '@mud/foundation';
 
+import type { EffectScope } from 'vue';
+
 import type { IStorageDriver } from '../cache/index.js';
 import type {
-  CustomPreferencesField,
   CustomPreferencesRecord,
   InitialOptions,
   Preferences,
   PreferencesExtension,
 } from './types';
 
-import { markRaw, reactive, readonly, watch } from 'vue';
+import { effectScope, markRaw, reactive, readonly, watch } from 'vue';
 
-import { isMacOs, merge } from '@mud/foundation';
-import {
-  breakpointsTailwind,
-  useBreakpoints,
-  useDebounceFn,
-} from '@vueuse/core';
+import { merge } from '@mud/foundation';
+import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core';
 
 import { MemoryStorageDriver, StorageManager } from '../cache/index.js';
 import { defaultPreferences } from './config';
+import {
+  resolveCustomPreferencesDefaults,
+  sanitizeCustomPreferences,
+} from './preference-schema';
+import { applyColorMode, applyPlatformDataset } from './preferences-dom';
 import { updateCSSVariables } from './update-css-variables';
 
 const STORAGE_KEYS = {
@@ -29,15 +31,55 @@ const STORAGE_KEYS = {
   THEME: 'preferences-theme',
 } as const;
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 深拷贝普通对象/数组，切断与默认配置、调用方入参和缓存对象的引用共享 */
+function cloneDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneDeep(item)) as T;
+  }
+  if (isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [key, cloneDeep(nested)]),
+    ) as T;
+  }
+  return value;
+}
+
+/**
+ * 将源对象深度写入目标对象且保留下层对象引用：
+ * 偏好状态里的 `app` 等嵌套对象被 usePreferences 持有，若整体替换引用会丢响应式。
+ */
+function assignDeep(target: object, source: object): void {
+  const targetRecord = target as Record<string, unknown>;
+  for (const [key, value] of Object.entries(source)) {
+    const current = targetRecord[key];
+    if (isPlainObject(value) && isPlainObject(current)) {
+      assignDeep(current, value);
+    } else if (isPlainObject(value)) {
+      targetRecord[key] = cloneDeep(value);
+    } else if (Array.isArray(value)) {
+      targetRecord[key] = [...value];
+    } else {
+      targetRecord[key] = value;
+    }
+  }
+}
+
 class PreferenceManager {
   private cache: StorageManager;
-  private customPreferencesExtension: null | PreferencesExtension<any> = null;
+  private customPreferencesExtension: null | PreferencesExtension<CustomPreferencesRecord> =
+    null;
   private customState = reactive<CustomPreferencesRecord>({});
-  private debouncedSave: () => void;
   private readonly driver?: IStorageDriver;
   private initialCustomPreferences: CustomPreferencesRecord = {};
-  private initialPreferences: Preferences = defaultPreferences;
+  private initialPreferences: Preferences = cloneDeep(defaultPreferences);
+  private initPromise: null | Promise<void> = null;
   private isInitialized = false;
+  private saveTimer: null | ReturnType<typeof setTimeout> = null;
+  private scope: EffectScope | null = null;
   private state: Preferences;
 
   constructor(driver?: IStorageDriver) {
@@ -47,8 +89,8 @@ class PreferenceManager {
     });
     // 构造函数不再同步读取缓存，使用默认值初始化
     // 真正的缓存加载在 initPreferences 中完成（已经是 async）
-    this.state = reactive<Preferences>({ ...defaultPreferences });
-    this.debouncedSave = useDebounceFn(() => this.saveToCache(), 150);
+    // 深拷贝默认值：merge 单源时不复制嵌套对象，浅拷贝会让多个管理器共享 app/theme
+    this.state = reactive<Preferences>(cloneDeep(defaultPreferences));
   }
 
   /**
@@ -58,6 +100,16 @@ class PreferenceManager {
     await Promise.all(
       Object.values(STORAGE_KEYS).map((key) => this.cache.removeItem(key)),
     );
+  };
+
+  /** 释放监听与计时器：组件卸载 / 测试销毁管理器时调用，避免全局 watch 与 matchMedia 泄漏 */
+  dispose = () => {
+    this.scope?.stop();
+    this.scope = null;
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
   };
 
   /**
@@ -120,21 +172,126 @@ class PreferenceManager {
     overrides,
     extension,
   }: InitialOptions<TCustomPreferences>) => {
-    // 防止重复初始化
+    // 防止重复初始化与并发初始化
     if (this.isInitialized) {
       return;
     }
+    if (this.initPromise) {
+      await this.initPromise;
+      return;
+    }
+    const task = this.initializePreferences({
+      namespace,
+      overrides,
+      extension,
+    });
+    this.initPromise = task;
+    try {
+      await task;
+    } finally {
+      if (this.initPromise === task) {
+        this.initPromise = null;
+      }
+    }
+  };
 
+  /**
+   * 重置偏好设置到初始状态
+   */
+  resetPreferences = async () => {
+    // 将状态重置为初始偏好设置（保留嵌套对象引用以维持响应式）
+    assignDeep(this.state, this.initialPreferences);
+    this.replaceCustomPreferences(this.initialCustomPreferences);
+
+    // 保存偏好设置至缓存
+    await this.saveToCache();
+
+    // 直接触发 UI 更新
+    this.handleUpdates(this.state);
+  };
+
+  /**
+   * 更新扩展偏好设置
+   * @param updates - 要更新的扩展偏好设置
+   */
+  updateCustomPreferences = (updates: DeepPartial<object>) => {
+    if (!this.customPreferencesExtension) {
+      return;
+    }
+
+    const sanitizedUpdates = sanitizeCustomPreferences(
+      this.customPreferencesExtension,
+      updates as DeepPartial<CustomPreferencesRecord>,
+    );
+
+    if (Object.keys(sanitizedUpdates).length === 0) {
+      return;
+    }
+
+    this.replaceCustomPreferences(
+      merge({}, sanitizedUpdates, markRaw(this.customState)),
+    );
+    this.scheduleSave();
+  };
+
+  /**
+   * 更新偏好设置
+   * @param updates - 要更新的偏好设置
+   */
+  updatePreferences = (updates: DeepPartial<Preferences>) => {
+    // 深度合并更新内容和当前状态
+    const mergedState = merge({}, updates, markRaw(this.state));
+    assignDeep(this.state, mergedState);
+
+    // 根据更新的值执行更新
+    this.handleUpdates(updates);
+
+    // 保存到缓存（fire-and-forget，通过 debounce 控制频率）
+    this.scheduleSave();
+  };
+
+  private cloneValue<T>(value: T): T {
+    return cloneDeep(value);
+  }
+
+  /**
+   * 处理更新
+   * @param updates - 更新的偏好设置
+   */
+  private handleUpdates(updates: DeepPartial<Preferences>) {
+    const { theme, app } = updates;
+
+    if (theme && Object.keys(theme).length > 0) {
+      updateCSSVariables(this.state);
+    }
+
+    if (
+      app &&
+      (Reflect.has(app, 'colorGrayMode') || Reflect.has(app, 'colorWeakMode'))
+    ) {
+      applyColorMode(this.state);
+    }
+  }
+
+  private async initializePreferences<
+    TCustomPreferences extends object = CustomPreferencesRecord,
+  >({
+    namespace,
+    overrides,
+    extension,
+  }: InitialOptions<TCustomPreferences>) {
     // 使用命名空间初始化存储管理器
     this.cache = new StorageManager({
       driver: this.driver,
       prefix: namespace,
     });
 
-    // 合并初始偏好设置：前面的对象优先，后面的对象仅补齐缺失字段
-    this.initialPreferences = merge({}, overrides, defaultPreferences);
-    this.customPreferencesExtension = extension ?? null;
-    this.initialCustomPreferences = this.resolveCustomPreferencesDefaults(
+    // 合并初始偏好设置：前面的对象优先，后面的对象仅补齐缺失字段；深拷贝避免污染默认值与调用方入参
+    this.initialPreferences = cloneDeep(
+      merge({}, overrides, defaultPreferences),
+    );
+    this.customPreferencesExtension = (extension ?? null) as null | PreferencesExtension<CustomPreferencesRecord>;
+    this.initialCustomPreferences = resolveCustomPreferencesDefaults(
       this.customPreferencesExtension,
     );
 
@@ -168,7 +325,10 @@ class PreferenceManager {
     this.replaceCustomPreferences(
       merge(
         {},
-        this.sanitizeCustomPreferences(cachedCustom),
+        sanitizeCustomPreferences(
+          this.customPreferencesExtension,
+          cachedCustom,
+        ),
         this.initialCustomPreferences,
       ),
     );
@@ -178,161 +338,9 @@ class PreferenceManager {
     this.setupWatcher();
 
     // 初始化平台标识
-    this.initPlatform();
+    applyPlatformDataset();
 
     this.isInitialized = true;
-  };
-
-  /**
-   * 重置偏好设置到初始状态
-   */
-  resetPreferences = async () => {
-    // 将状态重置为初始偏好设置
-    Object.assign(this.state, this.initialPreferences);
-    this.replaceCustomPreferences(this.initialCustomPreferences);
-
-    // 保存偏好设置至缓存
-    await this.saveToCache();
-
-    // 直接触发 UI 更新
-    this.handleUpdates(this.state);
-  };
-
-  /**
-   * 更新扩展偏好设置
-   * @param updates - 要更新的扩展偏好设置
-   */
-  updateCustomPreferences = (updates: DeepPartial<object>) => {
-    if (!this.customPreferencesExtension) {
-      return;
-    }
-
-    const sanitizedUpdates = this.sanitizeCustomPreferences(
-      updates as DeepPartial<CustomPreferencesRecord>,
-    );
-
-    if (Object.keys(sanitizedUpdates).length === 0) {
-      return;
-    }
-
-    this.replaceCustomPreferences(
-      merge({}, sanitizedUpdates, markRaw(this.customState)),
-    );
-    this.debouncedSave();
-  };
-
-  /**
-   * 更新偏好设置
-   * @param updates - 要更新的偏好设置
-   */
-  updatePreferences = (updates: DeepPartial<Preferences>) => {
-    // 深度合并更新内容和当前状态
-    const mergedState = merge({}, updates, markRaw(this.state));
-    Object.assign(this.state, mergedState);
-
-    // 根据更新的值执行更新
-    this.handleUpdates(updates);
-
-    // 保存到缓存（fire-and-forget，通过 debounce 控制频率）
-    this.debouncedSave();
-  };
-
-  private cloneValue<T>(value: T): T {
-    if (Array.isArray(value)) {
-      return value.map((item) => this.cloneValue(item)) as T;
-    }
-
-    if (value && typeof value === 'object') {
-      return Object.fromEntries(
-        Object.entries(value as Record<string, unknown>).map(
-          ([key, nestedValue]) => [key, this.cloneValue(nestedValue)],
-        ),
-      ) as T;
-    }
-
-    return value;
-  }
-
-  /**
-   * 处理更新
-   * @param updates - 更新的偏好设置
-   */
-  private handleUpdates(updates: DeepPartial<Preferences>) {
-    const { theme, app } = updates;
-
-    if (theme && Object.keys(theme).length > 0) {
-      updateCSSVariables(this.state);
-    }
-
-    if (
-      app &&
-      (Reflect.has(app, 'colorGrayMode') || Reflect.has(app, 'colorWeakMode'))
-    ) {
-      this.updateColorMode(this.state);
-    }
-  }
-
-  /**
-   * 初始化平台标识
-   */
-  private initPlatform() {
-    document.documentElement.dataset.platform = isMacOs() ? 'macOs' : 'window';
-  }
-
-  private isAlmostInteger(value: number, epsilon = Number.EPSILON * 10) {
-    return Math.abs(value - Math.round(value)) < epsilon;
-  }
-
-  private isValidCustomPreferenceValue(
-    field: CustomPreferencesField,
-    value: unknown,
-  ) {
-    switch (field.component) {
-      case 'number': {
-        if (typeof value !== 'number' || !Number.isFinite(value)) {
-          return false;
-        }
-
-        const max = this.resolveNumericConstraint(field.componentProps?.max);
-        const min = this.resolveNumericConstraint(field.componentProps?.min);
-        const step = this.resolveNumericConstraint(field.componentProps?.step);
-
-        if (min !== undefined && value < min) {
-          return false;
-        }
-
-        if (max !== undefined && value > max) {
-          return false;
-        }
-
-        if (step !== undefined) {
-          if (step <= 0) {
-            return false;
-          }
-
-          const stepBase = min ?? 0;
-          const stepCount = (value - stepBase) / step;
-
-          if (!this.isAlmostInteger(stepCount)) {
-            return false;
-          }
-        }
-
-        return true;
-      }
-      case 'select': {
-        return (
-          typeof value === 'string' &&
-          field.options.some((option) => option.value === value)
-        );
-      }
-      case 'switch': {
-        return typeof value === 'boolean';
-      }
-      default: {
-        return typeof value === 'string';
-      }
-    }
   }
 
   /**
@@ -358,57 +366,12 @@ class PreferenceManager {
     Object.assign(this.customState, preferences);
   }
 
-  private resolveCustomPreferencesDefaults(
-    extension: null | PreferencesExtension<any>,
-  ) {
-    if (!extension) {
-      return {};
-    }
-
-    const result: CustomPreferencesRecord = {};
-
-    for (const field of extension.fields) {
-      result[field.key] = field.defaultValue;
-    }
-
-    return result;
-  }
-
-  private resolveNumericConstraint(value: unknown) {
-    return typeof value === 'number' && Number.isFinite(value)
-      ? value
-      : undefined;
-  }
-
-  private sanitizeCustomPreferences(
-    updates: DeepPartial<CustomPreferencesRecord>,
-  ) {
-    if (!this.customPreferencesExtension) {
-      return {};
-    }
-
-    const result: CustomPreferencesRecord = {};
-
-    for (const field of this.customPreferencesExtension.fields) {
-      const value = updates[field.key];
-
-      if (
-        value !== undefined &&
-        this.isValidCustomPreferenceValue(field, value)
-      ) {
-        result[field.key] = value;
-      }
-    }
-
-    return result;
-  }
-
   /**
    * 保存偏好设置到缓存
    */
   private async saveToCache() {
     try {
-      await this.cache.setItem(STORAGE_KEYS.MAIN, this.state);
+      await this.cache.setItem(STORAGE_KEYS.MAIN, this.cloneValue(this.state));
       await this.cache.setItem(STORAGE_KEYS.LOCALE, this.state.app.locale);
       await this.cache.setItem(STORAGE_KEYS.THEME, this.state.theme.mode);
 
@@ -425,33 +388,44 @@ class PreferenceManager {
     }
   }
 
+  private scheduleSave() {
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer);
+    }
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.saveToCache();
+    }, 150);
+  }
+
   /**
    * 监听状态和系统偏好设置的变化
    */
   private setupWatcher() {
-    if (this.isInitialized) {
+    if (this.isInitialized || typeof window === 'undefined') {
       return;
     }
 
-    // 监听断点，判断是否移动端
-    const breakpoints = useBreakpoints(breakpointsTailwind);
-    const isMobile = breakpoints.smaller('md');
+    // 用 effectScope 托管全局 watch / 媒体查询监听，dispose 时统一停止
+    this.scope = effectScope();
+    this.scope.run(() => {
+      // 监听断点，判断是否移动端
+      const breakpoints = useBreakpoints(breakpointsTailwind);
+      const isMobile = breakpoints.smaller('md');
 
-    watch(
-      () => isMobile.value,
-      (val) => {
-        this.updatePreferences({
-          app: { isMobile: val },
-        });
-      },
-      { immediate: true },
-    );
+      watch(
+        () => isMobile.value,
+        (val) => {
+          this.updatePreferences({
+            app: { isMobile: val },
+          });
+        },
+        { immediate: true },
+      );
 
-    // 监听系统主题偏好设置变化
-    window
-      .matchMedia('(prefers-color-scheme: dark)')
-      .addEventListener('change', ({ matches: isDark }) => {
-        // 仅在自动模式下跟随系统主题
+      // 监听系统主题偏好设置变化（仅在自动模式下跟随系统主题）
+      const isSystemDark = useMediaQuery('(prefers-color-scheme: dark)');
+      watch(isSystemDark, (isDark) => {
         if (this.state.theme.mode === 'auto') {
           // 先应用实际的主题
           this.updatePreferences({
@@ -463,18 +437,7 @@ class PreferenceManager {
           });
         }
       });
-  }
-
-  /**
-   * 更新页面颜色模式（灰色、色弱）
-   * @param preference - 偏好设置
-   */
-  private updateColorMode(preference: Preferences) {
-    const { colorGrayMode, colorWeakMode } = preference.app;
-    const dom = document.documentElement;
-
-    dom.classList.toggle('invert-mode', colorWeakMode);
-    dom.classList.toggle('grayscale-mode', colorGrayMode);
+    });
   }
 }
 

@@ -38,7 +38,7 @@ interface BaseCustomPreferencesField<
   TKey extends string = string,
   TValue extends CustomPreferencesValue = CustomPreferencesValue,
 > {
-  componentProps?: Record<string, any>;
+  componentProps?: Record<string, unknown>;
   defaultValue: TValue;
   disabled?: boolean;
   key: TKey;
