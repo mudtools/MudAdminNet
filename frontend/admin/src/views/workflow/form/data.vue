@@ -4,6 +4,7 @@
 - 动态列来自 /workflow/form/{id}/fields，按 formId 缓存，切换表单重建列
 -->
 <script setup lang="ts">
+import type { PageQuery } from '@/api/common';
 import type { User } from '@/api/system/user/model';
 import type {
   FlowFormDataQueryBo,
@@ -288,10 +289,11 @@ const gridOptions = withDefaultVxeGridOptions<FlowFormDataVo>({
         }
         await ensureColumns(formId);
         void loadStatistics(formId);
-        const params: FlowFormDataQueryBo & {
-          pageNum: number;
-          pageSize: number;
-        } = {
+        const params: FlowFormDataQueryBo &
+          PageQuery & {
+            pageNum: number;
+            pageSize: number;
+          } = {
           ...buildQuery(values),
           pageNum: page.currentPage,
           pageSize: page.pageSize,
