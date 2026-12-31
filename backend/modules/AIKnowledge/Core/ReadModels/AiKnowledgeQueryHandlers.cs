@@ -122,7 +122,7 @@ IFreeSql fsql,
 IAiKnowledgeStore store,
 IAiKnowledgeAccessGuard accessGuard,
 IAiKnowledgeOcrSnapshotStore snapshotStore,
-IAiKnowledgeOcrCorrectionStore correctionStore,
+IAiKnowledgeOcrPublishTaskStore publishTaskStore,
 IDocumentDownloadAccessReader documentDownloadAccess)
 : IQueryHandler<GetAiKnowledgeDocumentsQuery, PageResult<AiKnowledgeDocumentVo>>
 {
@@ -159,11 +159,8 @@ IDocumentDownloadAccessReader documentDownloadAccess)
         var documentIds = rows.Select(row => row.Id).ToList();
         var snapshotDocumentIds = new HashSet<long>(await snapshotStore.ListSnapshotDocumentIdsAsync(
             documentIds, cancellationToken));
-        var activeDocumentIds = new HashSet<long>(
-            from correction in await correctionStore.GetCorrectionsByDocumentIdsAsync(documentIds,
-                cancellationToken)
-            where correction.IsActive
-            select correction.DocumentId);
+        // 是否存在未终结校对任务：必须按任务状态统计，不能复用 correction.IsActive（发布后长期为 true 的启用标记）。
+        var activeDocumentIds = await publishTaskStore.GetActiveTaskDocumentIdsAsync(documentIds, cancellationToken);
         var items = rows.Select(row =>
         {
             var vo = AiKnowledgeMapping.ToDocumentVo(row);
@@ -245,6 +242,17 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             .ToListAsync(g => new { g.Key.Status, g.Key.VectorSyncStatus, Count = g.Count() }, cancellationToken);
         var counts = AiKnowledgeDocumentCounts.FromGroups(
             groups.Select(group => (group.Status, (string?)group.VectorSyncStatus, group.Count)));
+        // 校对增量发布不改文档主状态，只在文档行写校对同步态；计入同步中口径以驱动工作台轮询与摘要刷新。
+        var proofreadSyncing = await fsql.Select<AiKnowledgeDocument>()
+            .Where(a => a.KnowledgeId == entity.Id
+                        && a.Status == AiKnowledgeDocumentStatus.Ready
+                        && (a.ProofreadSyncStatus == AiKnowledgeProofreadSyncStatus.Pending
+                            || a.ProofreadSyncStatus == AiKnowledgeProofreadSyncStatus.Processing
+                            || a.ProofreadSyncStatus == AiKnowledgeProofreadSyncStatus.Syncing)
+                        && (a.VectorSyncStatus == null
+                            || (a.VectorSyncStatus != AiKnowledgeVectorSyncStatus.Pending
+                                && a.VectorSyncStatus != AiKnowledgeVectorSyncStatus.Syncing)))
+            .CountAsync(cancellationToken);
 
         var indexingRows = await fsql.Select<AiKnowledgeDocument>()
             .Where(a => a.KnowledgeId == entity.Id
@@ -278,7 +286,7 @@ public sealed class GetAiKnowledgeWorkspaceQueryHandler(
             DocumentCount = counts.Total,
             ReadyDocumentCount = counts.Ready,
             FailedDocumentCount = counts.Failed,
-            SyncingDocumentCount = counts.Syncing,
+            SyncingDocumentCount = counts.Syncing + (int)proofreadSyncing,
             IndexingDocuments = indexingRows
                 .Select(row => new AiKnowledgeIndexingDocumentVo(row.Id, row.FileName, row.IndexStage,
                     row.IndexProgress, row.CancelRequested))

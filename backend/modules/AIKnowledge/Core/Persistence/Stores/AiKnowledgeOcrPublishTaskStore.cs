@@ -24,6 +24,23 @@ public sealed class AiKnowledgeOcrPublishTaskStore(IFreeSql fsql, IIdGenerator i
             .FirstAsync(ct);
 
     /// <inheritdoc />
+    public async Task<IReadOnlySet<long>> GetActiveTaskDocumentIdsAsync(IReadOnlyCollection<long> documentIds,
+        CancellationToken ct = default)
+    {
+        if (documentIds.Count == 0)
+        {
+            return new HashSet<long>();
+        }
+        var rows = await fsql.Select<AiKnowledgeOcrPublishTask>()
+            .Where(a => documentIds.Contains(a.DocumentId)
+                        && (a.Status == AiKnowledgeOcrPublishTaskStatus.Pending
+                            || a.Status == AiKnowledgeOcrPublishTaskStatus.Processing
+                            || a.Status == AiKnowledgeOcrPublishTaskStatus.VectorSyncing))
+            .ToListAsync(a => a.DocumentId, ct);
+        return rows.ToHashSet();
+    }
+
+    /// <inheritdoc />
     public async Task SaveTaskAsync(AiKnowledgeOcrPublishTask task, int? expectedVersion,
         CancellationToken ct = default)
     {

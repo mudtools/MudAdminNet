@@ -378,7 +378,7 @@ public sealed class AiKnowledgeDocumentWorkspaceTests : IDisposable
     {
         var handler = new GetAiKnowledgeDocumentsQueryHandler(_fsql, Repository(knowledgeId),
             guard ?? AllowGuard(), Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
-            Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+            Substitute.For<IAiKnowledgeOcrPublishTaskStore>(),
             Substitute.For<IDocumentDownloadAccessReader>());
         return await handler.Handle(
             new GetAiKnowledgeDocumentsQuery(knowledgeId, page, keyword, status, vectorSyncStatus, onlyFailed),

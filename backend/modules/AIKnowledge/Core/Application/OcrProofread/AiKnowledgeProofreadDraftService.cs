@@ -146,7 +146,7 @@ public sealed class AiKnowledgeProofreadDraftService(
 
         var task = await CreateTaskAsync(context, correction, AiKnowledgeOcrPublishMode.Correction, payloadHash,
             ct);
-        await documentStore.AcceptProofreadPublishAsync(context.Document.Id, true, NowUtc, ct);
+        await documentStore.AcceptProofreadPublishAsync(context.Document.Id, NowUtc, ct);
         return new AiKnowledgeOcrProofreadPublishVo { TaskId = task.Id, ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Pending };
     }
 
@@ -164,7 +164,7 @@ public sealed class AiKnowledgeProofreadDraftService(
         await correctionStore.SaveCorrectionAsync(correction, version, ct);
 
         var task = await CreateTaskAsync(context, correction, AiKnowledgeOcrPublishMode.Restore, "none", ct);
-        await documentStore.AcceptProofreadPublishAsync(context.Document.Id, false, NowUtc, ct);
+        await documentStore.AcceptProofreadPublishAsync(context.Document.Id, NowUtc, ct);
         return new AiKnowledgeOcrProofreadPublishVo { TaskId = task.Id, ProofreadSyncStatus = AiKnowledgeProofreadSyncStatus.Pending };
     }
 
@@ -175,7 +175,7 @@ public sealed class AiKnowledgeProofreadDraftService(
         AiKnowledgeOcrCorrection correction, CancellationToken ct)
     {
         var draftPages = ProofreadJson.DecodePayload(correction.DraftJson);
-        var status = ResolveStatus(correction, draftPages.Count);
+        var status = AiKnowledgeProofreadState.ResolveStatus(correction);
         await documentStore.SetProofreadStatusAsync(context.Document.Id, status, NowUtc, ct);
         return new AiKnowledgeOcrProofreadSaveResultVo
         {
@@ -393,13 +393,6 @@ public sealed class AiKnowledgeProofreadDraftService(
         }
         return true;
     }
-
-    private static string ResolveStatus(AiKnowledgeOcrCorrection correction, int draftPageCount)
-        => draftPageCount > 0
-            ? AiKnowledgeProofreadStatus.Draft
-            : correction.IsActive
-                ? AiKnowledgeProofreadStatus.Active
-                : AiKnowledgeProofreadStatus.None;
 
     private async Task<AiKnowledgeOcrPublishTask> CreateTaskAsync(ProofreadContext context,
         AiKnowledgeOcrCorrection correction, string mode, string payloadHash, CancellationToken ct)

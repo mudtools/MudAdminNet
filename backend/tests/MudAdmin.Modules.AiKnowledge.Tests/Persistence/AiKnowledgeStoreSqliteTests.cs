@@ -221,7 +221,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store,
                 AiKnowledgeAccessGuardFactory.Create(_fsql, currentUser),
                 Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
-                Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                Substitute.For<IAiKnowledgeOcrPublishTaskStore>(),
                 Substitute.For<IDocumentDownloadAccessReader>())
             .Handle(new GetAiKnowledgeDocumentsQuery(hidden.Id, new PageQuery()), default);
         var reader = new AiKnowledgeContentReader(_fsql, store, knowledgeStore,
@@ -276,7 +276,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
 
         // 列表能力位与同一判定一致。
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard,
-                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrPublishTaskStore>(),
                 downloadAccess)
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         var importedVo = Assert.Single(documents.Rows, row => row.Id == imported.Id);
@@ -289,7 +289,7 @@ public sealed class AiKnowledgeStoreSqliteTests : IDisposable
             .Returns(new HashSet<long> { 902 });
         Assert.NotNull(await reader.GetForUserAsync(1, false, knowledge.Id, imported.Id));
         var granted = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, store, guard,
-                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                Substitute.For<IAiKnowledgeOcrSnapshotStore>(), Substitute.For<IAiKnowledgeOcrPublishTaskStore>(),
                 downloadAccess)
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         Assert.True(Assert.Single(granted.Rows, row => row.Id == imported.Id).CanDownloadOriginal);

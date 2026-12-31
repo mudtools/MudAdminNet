@@ -36,8 +36,8 @@ public interface IAiKnowledgeDocumentStore
     Task SetProofreadStatusAsync(long documentId, string proofreadStatus, DateTime nowUtc,
         CancellationToken ct = default);
 
-    /// <summary>接受校对发布：置待同步态并推进生效状态。</summary>
-    Task AcceptProofreadPublishAsync(long documentId, bool isActive, DateTime nowUtc,
+    /// <summary>接受校对发布：仅置待同步态；校对状态在任务完成后原子更新。</summary>
+    Task AcceptProofreadPublishAsync(long documentId, DateTime nowUtc,
         CancellationToken ct = default);
 
     /// <summary>知识库下直传文档的 OSS 主键（SourceDocumentId 为 NULL）；文档中心导入的文件不在此列。</summary>

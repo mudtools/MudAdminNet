@@ -332,7 +332,7 @@ public sealed class AiKnowledgeDocumentStore(
     }
 
     /// <inheritdoc />
-    public async Task AcceptProofreadPublishAsync(long documentId, bool isActive, DateTime nowUtc,
+    public async Task AcceptProofreadPublishAsync(long documentId, DateTime nowUtc,
         CancellationToken ct = default)
     {
         var document = await fsql.Select<AiKnowledgeDocument>().Where(a => a.Id == documentId).FirstAsync(ct);
@@ -340,9 +340,8 @@ public sealed class AiKnowledgeDocumentStore(
         {
             return;
         }
-        document.AcceptProofreadPublish(isActive, nowUtc);
+        document.AcceptProofreadPublish(nowUtc);
         await fsql.Update<AiKnowledgeDocument>()
-            .Set(a => a.ProofreadStatus, document.ProofreadStatus)
             .Set(a => a.ProofreadSyncStatus, document.ProofreadSyncStatus)
             .Set(a => a.ProofreadSyncError, document.ProofreadSyncError)
             .Set(a => a.UpdateTime, nowUtc)
