@@ -55,8 +55,16 @@ const items = computed<DescriptionsProps['items']>(() => {
 watch(
   () => [props.businessId, props.leave],
   () => {
+    if (props.leave) {
+      leaveState.reset();
+      return;
+    }
     const id = parseLeaveId(props.businessId);
-    if (!props.leave && id) void leaveState.load(id);
+    if (id) {
+      void leaveState.load(id);
+      return;
+    }
+    leaveState.reset();
   },
   { immediate: true },
 );

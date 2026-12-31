@@ -33,9 +33,9 @@ const emit = defineEmits<{
   validationError: [message: string];
 }>();
 
-const { api } = useWorkflowContext();
+const context = useWorkflowContext();
 // 目录端口可选：宿主未提供上传能力时只展示抄送选择，不渲染附件区
-const directory = computed(() => api.directory ?? {});
+const directory = computed(() => context.api.directory ?? {});
 const pickerOpen = ref(false);
 const uploading = ref(false);
 

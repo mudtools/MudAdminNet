@@ -132,10 +132,12 @@ async function collectSubmitInput(): Promise<void> {
     validationError.value = '请填写驳回意见';
     return;
   }
-  for (const node of assigneeNodes.value) {
-    if (!node.nodeCode || !assigneeUsers.value[node.nodeCode]?.length) {
-      validationError.value = `请选择「${node.nodeName || node.nodeCode}」的办理人`;
-      return;
+  if (props.mode === 'approve' || props.mode === 'reject') {
+    for (const node of assigneeNodes.value) {
+      if (!node.nodeCode || !assigneeUsers.value[node.nodeCode]?.length) {
+        validationError.value = `请选择「${node.nodeName || node.nodeCode}」的办理人`;
+        return;
+      }
     }
   }
   if (attachmentsRef.value?.isUploading()) {
@@ -152,14 +154,17 @@ async function collectSubmitInput(): Promise<void> {
     if (!props.open) return;
     draft.formData = renderer?.getData() ?? draft.formData;
   }
-  emit('submit', {
-    ...draft,
-    assigneeMap: Object.fromEntries(
-      Object.entries(assigneeUsers.value).map(([nodeCode, users]) => [
+  const assigneeMap = Object.fromEntries(
+    Object.entries(assigneeUsers.value)
+      .filter(([, users]) => users.length > 0)
+      .map(([nodeCode, users]) => [
         nodeCode,
         users.map((user) => user.userId).join(','),
       ]),
-    ),
+  );
+  emit('submit', {
+    ...draft,
+    assigneeMap,
     fileId: attachmentsRef.value?.fileId(),
     flowCopyList: attachmentsRef.value?.flowCopyList(),
     message: draft.message?.trim() || undefined,

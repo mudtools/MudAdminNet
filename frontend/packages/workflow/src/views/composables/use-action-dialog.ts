@@ -69,6 +69,7 @@ export function useActionDialog(options: UseActionDialogOptions) {
     copyUsers.value = [];
     assigneeUsers.value = {};
     uploadedFiles.value = [];
+    picker.value = undefined;
     validationError.value = '';
     nodeError.value = '';
   }
@@ -76,7 +77,9 @@ export function useActionDialog(options: UseActionDialogOptions) {
   async function loadNodes(): Promise<void> {
     const mode = options.mode();
     const task = options.task();
-    if (!options.open() || mode === 'transfer') return;
+    if (!options.open() || mode === 'transfer' || mode === 'claim') {
+      return;
+    }
     const token = guard.next();
     nodeLoading.value = true;
     nodeError.value = '';
@@ -107,6 +110,7 @@ export function useActionDialog(options: UseActionDialogOptions) {
       if (!open) {
         guard.next();
         nodeLoading.value = false;
+        picker.value = undefined;
         return;
       }
       resetDraft();
@@ -126,7 +130,10 @@ export function useActionDialog(options: UseActionDialogOptions) {
   function openAssigneePicker(node: NextNodeInfo): void {
     if (!node.nodeCode) return;
     picker.value = {
-      allowUserIds: node.permissionFlag?.split(',').filter(Boolean),
+      allowUserIds: node.permissionFlag
+        ?.split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
       multiple: true,
       nodeCode: node.nodeCode,
       open: true,

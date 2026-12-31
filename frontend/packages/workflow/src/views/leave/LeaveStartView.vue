@@ -57,10 +57,11 @@ const started = ref<null | WorkflowLeaveSubmitResult>(null);
 const applicantTask = ref<FlowTaskInfo | null>(null);
 const dialogOpen = ref(false);
 const formKey = ref(0);
+const fallbackInitial = ref<LeaveVO | undefined>(props.initialValue);
 const leaveFormRef = ref<InstanceType<typeof LeaveForm>>();
 
-const initialValue = computed(
-  () => leaveState.leave.value ?? props.initialValue,
+const formInitialValue = computed(
+  () => leaveState.leave.value ?? fallbackInitial.value,
 );
 const busy = computed(
   () =>
@@ -78,6 +79,13 @@ watch(
     if (id !== undefined && id !== '') void leaveState.load(id);
   },
   { immediate: true },
+);
+
+watch(
+  () => props.initialValue,
+  (value) => {
+    fallbackInitial.value = value;
+  },
 );
 
 async function submit(values: LeaveFormValues): Promise<void> {
@@ -125,6 +133,7 @@ async function completeApplicant(
 
 function reset(): void {
   leaveState.reset();
+  fallbackInitial.value = undefined;
   started.value = null;
   applicantTask.value = null;
   dialogOpen.value = false;
@@ -170,7 +179,7 @@ defineExpose({
         <LeaveForm
           ref="leaveFormRef"
           :key="formKey"
-          :initial-value="initialValue"
+          :initial-value="formInitialValue"
           :show-footer="!started && !externalFooter"
           :submitting="busy"
           @cancel="emit('cancel')"

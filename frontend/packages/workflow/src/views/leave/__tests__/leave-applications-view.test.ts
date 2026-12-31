@@ -198,4 +198,20 @@ describe('请假申请列表', () => {
 
     expect(wrapper.text()).toContain('组合根未注入请假 API resolver');
   });
+
+  it('弹窗内取消按钮关闭弹窗且不再依赖外层确认', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '发起请假')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.modal').exists()).toBe(true);
+
+    await wrapper.findComponent({ name: 'LeaveStartView' }).vm.$emit('cancel');
+    await flushPromises();
+
+    expect(wrapper.find('.modal').exists()).toBe(false);
+  });
 });

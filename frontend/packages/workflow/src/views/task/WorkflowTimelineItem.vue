@@ -7,13 +7,13 @@ import { onScopeDispose, ref, watch } from 'vue';
 import { formatDateTime } from '@mud/foundation';
 import { Alert, Spin, Tag } from 'antdv-next';
 
-import { useWorkflowApi } from '../context.js';
+import { useWorkflowContext } from '../context.js';
 
 const props = defineProps<{
   item: WorkflowTimelineItemProjection;
 }>();
 
-const api = useWorkflowApi();
+const context = useWorkflowContext();
 const attachments = ref<WorkflowAttachment[]>([]);
 const loading = ref(false);
 const error = ref('');
@@ -27,10 +27,11 @@ async function loadAttachments(): Promise<void> {
   error.value = '';
   loading.value = false;
   if (ids.length === 0) return;
-  if (!api.directory.resolveAttachments) return;
+  const resolveAttachments = context.api.directory.resolveAttachments;
+  if (!resolveAttachments) return;
   loading.value = true;
   try {
-    const result = await api.directory.resolveAttachments(ids);
+    const result = await resolveAttachments(ids);
     if (!disposed && current === token) attachments.value = result;
   } catch (cause) {
     if (!disposed && current === token) {

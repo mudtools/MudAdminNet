@@ -186,4 +186,36 @@ describe('办理弹窗状态机', () => {
     expect(dialog.copyUsers.value).toEqual([user]);
     scope.stop();
   });
+
+  it('认领模式不请求下一节点也不产生办理人校验项', async () => {
+    const { context, getNextNodes } = createContext();
+    const { dialog, scope } = mountDialog(context, {
+      mode: 'claim',
+      task: task('task-1', { buttonList: ['pop'] }),
+    });
+    await flushPromises();
+
+    expect(getNextNodes).not.toHaveBeenCalled();
+    expect(dialog.assigneeNodes.value).toEqual([]);
+    expect(dialog.nodeLoading.value).toBe(false);
+    scope.stop();
+  });
+
+  it('办理人权限标识去空白，关闭弹窗时清理人员选择器', async () => {
+    const { context } = createContext();
+    const { dialog, open, scope } = mountDialog(context);
+    await flushPromises();
+
+    dialog.openAssigneePicker({
+      nodeCode: 'n1',
+      nodeType: 1,
+      permissionFlag: ' u1 , u2 ',
+    } as NextNodeInfo);
+    expect(dialog.picker.value?.allowUserIds).toEqual(['u1', 'u2']);
+
+    open.value = false;
+    await nextTick();
+    expect(dialog.picker.value).toBeUndefined();
+    scope.stop();
+  });
 });

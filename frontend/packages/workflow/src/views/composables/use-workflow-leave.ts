@@ -41,15 +41,17 @@ export interface UseWorkflowLeaveOptions {
 
 export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   const context = options.context ?? useWorkflowContext();
-  const api = options.api ?? context.api;
+  const resolveApi = () => options.api ?? context.api;
   const loading = ref(false);
   const submitting = ref(false);
   const error = ref('');
   const leave = ref<LeaveVO | null>(options.initialValue ?? null);
   const guard = useAsyncGuard();
+  let leaveId: ID | undefined = options.leaveId;
   let startIntent: null | { attemptId: string; signature: string } = null;
 
   function leaveApi(): WorkflowLeaveApi {
+    const api = resolveApi();
     if (!api.leave) {
       throw new Error('组合根未注入工作流请假 API resolver');
     }
@@ -57,9 +59,10 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
   }
 
   async function load(
-    id: ID = options.leaveId ?? leave.value?.id ?? '',
+    id: ID = leaveId ?? leave.value?.id ?? '',
   ): Promise<void> {
     if (id === '') return;
+    leaveId = id;
     const token = guard.next();
     loading.value = true;
     error.value = '';
@@ -84,7 +87,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
       ...values,
       leaveDays: days,
     };
-    const id = leave.value?.id ?? options.leaveId;
+    const id = leave.value?.id ?? leaveId;
     const result =
       id !== undefined && id !== ''
         ? await leaveApi().update({ ...data, id })
@@ -120,6 +123,7 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
     try {
       const definitionId = options.definitionId?.();
       const saved = await save(values);
+      const api = resolveApi();
       const startContext = await api.task.startContext(LEAVE_FLOW_CODE);
       const request = buildLeaveStartRequest(saved, startContext);
       const signature = startIntentSignature(request);
@@ -154,9 +158,11 @@ export function useWorkflowLeave(options: UseWorkflowLeaveOptions = {}) {
 
   function reset(): void {
     leave.value = null;
+    leaveId = undefined;
     error.value = '';
     guard.next();
     loading.value = false;
+    submitting.value = false;
     startIntent = null;
   }
 

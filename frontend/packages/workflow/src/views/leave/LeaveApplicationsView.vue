@@ -191,15 +191,18 @@ void reload();
 
     <Modal
       v-model:open="modalOpen"
+      :footer="null"
       :title="editing ? '编辑请假申请' : '发起请假申请'"
       width="820px"
-      @ok="closeAndReload"
+      @cancel="modalOpen = false"
     >
       <LeaveStartView
         v-if="modalOpen"
         :key="editing?.id || 'new'"
         :initial-value="editing"
         :leave-id="editing?.id"
+        :show-heading="false"
+        @cancel="modalOpen = false"
         @completed="closeAndReload"
         @draft="closeAndReload"
       />
