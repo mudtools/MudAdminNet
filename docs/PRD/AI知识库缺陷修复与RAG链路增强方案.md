@@ -1767,10 +1767,10 @@ public interface IAiKnowledgeCompileStore
 - **WP-2（`KB-P0-06`~`09`）**：`AiKnowledgeCompileRequestChannel` 已物理删除，改为 `ai_knowledge_compile_state` 单表任务 + `RequestedSeq`/`RunToken`/租约 CAS + 事务内先 fencing 后删插产物 + `IndexGeneration` 绑定；健康/产物 VO、契约与前端 `pending`/`compiling` 轮询、编译面板字段均已对齐。本次额外修复：索引完成后编译入队失败会反向拖垮索引结果、digest 复用被多余 `Ready` 状态限制、租约候选读取大字段。
 - **WP-4（`KB-P1-06`）**：父块 `ParentChunkContext(Content, TokenCount)` 随父正文读出，`PromotedKnowledgeCandidate.FeedTokenCount` 参与预算与 `ContextTokens` 计量，`CitationTokenBudget` 与 `MaxContextTokens` 双重取严，首条超限保底留痕；父块读取补 `Ready` 过滤。
 - **WP-6（部分，`KB-P1-07`）**：`.doc/.xls/.ppt` 在知识库上传与文档中心导入前置拦截并给出转换目标文案；前端上传弹窗本地预检与 i18n 同步；`docs/需求说明-06` 按已落地变更同步（向量状态、编译队列/租约/digest v5、解析档拆分、tokenizer 口径、容量口径、引用预算）。
+- **WP-3（`KB-P1-01`~`04`）**：新增不可变 `EffectiveChunkingSpec` 作为唯一生效切块快照，主流水线/校对管线/摘要统一消费；显式 `content_kind`（text/table/placeholder/hidden_parent）贯通切块、坐标契约、占位护栏与向量输入；坐标契约恒开并删除 `ChunkCoordinateStrict`，父子父行区间对齐子块并集并校验包含关系；QA 回落统一写 `qa_shape_fallback:` 注记并进文档降级诊断；父子目标下界硬校验；`IndexDigest` 升 v7 / 分块内核 v4 / 嵌入输入契约 v2。
 
 ### 18.2 未实施（开工时按正文执行）
 
-- **WP-3（`KB-P1-01`~`04`）**：`EffectiveChunkingSpec` 单一事实源、显式 `content_kind`、坐标契约恒校验并删除 `ChunkCoordinateStrict`、非管线 QA 回落写 `notes`、父子目标单位与包含关系校验、`IndexDigest` 升 v7/v4/v2。
 - **WP-5（`KB-P1-05`）**：PDF 栏归属、栏内保序、护栏清洗（页眉页脚/目录/水印）、断词合并与诊断审计。
 - **WP-7 / P2（`KB-P2-01`~`03`）**：评测集、Embedding usage 校准、RAPTOR 变体；默认关闭项，未开工。
 
