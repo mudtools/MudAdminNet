@@ -1372,6 +1372,9 @@ importers:
       '@mud/core':
         specifier: workspace:*
         version: link:../core
+      '@mud/documents':
+        specifier: workspace:*
+        version: link:../documents
       '@mud/foundation':
         specifier: workspace:*
         version: link:../foundation
@@ -1528,9 +1531,15 @@ importers:
       '@vue-office/pdf':
         specifier: 'catalog:'
         version: 2.0.10(vue-demi@0.14.10(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
+      antdv-next:
+        specifier: 1.8.2
+        version: 1.8.2(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
+      vue-i18n:
+        specifier: 'catalog:'
+        version: 11.4.23(vue@3.5.46(typescript@6.0.3))
     devDependencies:
       '@vben/tsconfig':
         specifier: workspace:*
@@ -1761,12 +1770,6 @@ importers:
       '@mud/foundation':
         specifier: workspace:*
         version: link:../foundation
-      dayjs:
-        specifier: 'catalog:'
-        version: 1.11.23
-      lodash-es:
-        specifier: 'catalog:'
-        version: 4.18.1
       pinia:
         specifier: 4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.46(typescript@6.0.3))
@@ -1804,9 +1807,6 @@ importers:
       '@vben/tsconfig':
         specifier: workspace:*
         version: link:../../internal/tsconfig
-      happy-dom:
-        specifier: 'catalog:'
-        version: 21.0.4
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -1837,9 +1837,6 @@ importers:
       '@mud/core':
         specifier: workspace:*
         version: link:../core
-      '@mud/documents':
-        specifier: workspace:*
-        version: link:../documents
       '@mud/foundation':
         specifier: workspace:*
         version: link:../foundation
@@ -1861,21 +1858,12 @@ importers:
       antdv-next:
         specifier: 1.8.2
         version: 1.8.2(vue@3.5.46(typescript@6.0.3))
-      clsx:
-        specifier: 2.1.1
-        version: 2.1.1
       dayjs:
         specifier: 'catalog:'
         version: 1.11.23
       lodash-es:
         specifier: 'catalog:'
         version: 4.18.1
-      nprogress:
-        specifier: 'catalog:'
-        version: 0.2.0
-      tailwind-merge:
-        specifier: 'catalog:'
-        version: 3.6.0
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
