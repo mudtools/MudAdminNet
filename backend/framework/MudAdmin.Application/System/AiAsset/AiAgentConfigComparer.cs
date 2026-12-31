@@ -137,6 +137,11 @@ public static partial class AiAgentConfigComparer
                          .OrderBy(item => item, StringComparer.Ordinal))
             {
                 var childPath = PropertyPath(path, name);
+                // 画布布局坐标只影响编辑视图，不参与配置语义差异
+                if (string.Equals(childPath, "$.workflow.layout", StringComparison.Ordinal))
+                {
+                    continue;
+                }
                 var hasBase = baseObject.TryGetPropertyValue(name, out var baseValue);
                 var hasTarget = targetObject.TryGetPropertyValue(name, out var targetValue);
                 if (!hasBase)

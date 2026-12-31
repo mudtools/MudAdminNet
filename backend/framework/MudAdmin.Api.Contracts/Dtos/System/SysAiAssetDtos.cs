@@ -188,7 +188,13 @@ public sealed class SysAiAgentVersionVo
     public DateTime? UpdateTime { get; set; }
 }
 
-public sealed record SysAiAgentDraftResult(long AgentId, long AgentVersionId, int VersionNo);
+/// <summary>草稿保存/回滚结果：DraftVersion/AssetVersion 为草稿行与资产行的乐观锁版本，调用方原样回写即可连续保存。</summary>
+public sealed record SysAiAgentDraftResult(long AgentId, long AgentVersionId, int VersionNo)
+{
+    public int DraftVersion { get; init; } = 1;
+
+    public int AssetVersion { get; init; } = 1;
+}
 
 public sealed class SysAiAssetDeleteBo
 {

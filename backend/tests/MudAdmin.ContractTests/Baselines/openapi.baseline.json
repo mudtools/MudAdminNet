@@ -13386,6 +13386,8 @@
     "SysAiAgentDraftResult": {
       "agentId": "any",
       "agentVersionId": "any",
+      "assetVersion": "union(integer|string)",
+      "draftVersion": "union(integer|string)",
       "versionNo": "union(integer|string)"
     },
     "SysAiAgentPublishBo": {

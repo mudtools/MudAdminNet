@@ -201,8 +201,10 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         Assert.NotNull(draft);
         Assert.Equal(2, result.VersionNo);
         Assert.Equal(SysAiAgentVersion.Draft, draft.Status);
-        Assert.Equal(source.ConfigJson, draft.ConfigJson);
-        Assert.Equal(source.ConfigHash, draft.ConfigHash);
+        // 回滚草稿剥离源快照冻结的提示词正文，哈希按草稿 JSON 重算
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson));
+        Assert.Equal(AiAgentConfigJson.ComputeHash(draft.ConfigJson), draft.ConfigHash);
+        Assert.Equal(draft.Version, result.DraftVersion);
         Assert.Equal([700, 701], await agents.GetKnowledgeIdsAsync(draft.Id));
         Assert.Equal(SysAiAgentVersion.Published, (await agents.GetVersionAsync(source.Id))!.Status);
         Assert.Equal(source.Id, (await agents.GetPublishedAsync(agent.Id))!.Id);
@@ -542,7 +544,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 未编辑回滚草稿发布应继续使用冻结提示词()
+    public async Task 回滚草稿剥离冻结正文并按当前提示词重新解析发布()
     {
         var (agent, prompt, source) = await PublishAsync();
         var agents = Agents();
@@ -553,21 +555,45 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         var result = await rollback.Handle(new RollbackSysAiAgentCommand(agent.Id, source.Id, agent.Version ?? 1),
             CancellationToken.None);
         var draft = (await agents.GetVersionAsync(result.AgentVersionId))!;
-        await prompts.DeleteAsync(prompt);
-        var publisher = Publisher(agents, prompts);
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson));
+        Assert.Equal(draft.Version, result.DraftVersion);
 
-        await publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
+        prompt.UpdateDetails(prompt.Name, "最新正文", null);
+        Assert.True(await prompts.UpdateAsync(prompt));
+
+        // 提示词升版后，回滚草稿未改锁定版本时必须阻断而不是静默沿用旧正文
+        var conflict = await Assert.ThrowsAsync<ServiceException>(() =>
+            Publisher(agents, prompts).Handle(
+                new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None).AsTask());
+        Assert.Contains("提示词", conflict.Message);
+        Assert.Contains("已更新到 v2", conflict.Message);
+
+        var saved = await new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>(), new NullAiAgentSubAgentStore(),
+            new NullAiAgentSkillStore()).Handle(
+            new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
+            {
+                AgentId = agent.Id,
+                AgentVersionId = draft.Id,
+                DraftVersion = draft.Version,
+                Config = Config() with { Prompt = new AiAgentPromptReference("system.assistant", 2) }
+            }), CancellationToken.None);
+        var savedDraft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(savedDraft.ConfigJson));
+
+        await Publisher(agents, prompts)
+            .Handle(new PublishSysAiAgentCommand(agent.Id, savedDraft.Id, savedDraft.Version ?? 1),
+                CancellationToken.None);
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp, new AiAgentSubAgentStore(_fsql), new NullAiAgentSkillStore());
         var published = await runtime.GetAsync(agent.Id);
-
         Assert.NotNull(published);
-        Assert.Equal("冻结正文", published.Config.Prompt.Content);
-        Assert.Equal(draft.Id, published.AgentVersionId);
+        Assert.Equal("最新正文", published.Config.Prompt.Content);
+        Assert.Equal(savedDraft.Id, published.AgentVersionId);
         Assert.Equal(SysAiAgentVersion.Archived, (await agents.GetVersionAsync(source.Id))!.Status);
     }
 
     [Fact]
-    public async Task 回滚草稿修改无关参数后仍应保留冻结提示词()
+    public async Task 回滚草稿修改无关参数后仍按当前提示词发布()
     {
         var (_, prompt, source) = await PublishAsync();
         var agents = Agents();
@@ -578,10 +604,7 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
                 new NullAiAgentSkillStore())
             .Handle(new RollbackSysAiAgentCommand(source.AgentId, source.Id, agent.Version ?? 1), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(rollbackResult.AgentVersionId))!;
-        agent = (await agents.GetAsync(source.AgentId))!;
-        prompt.UpdateDetails("更新后的提示词", "实时正文", null);
-        Assert.True(await prompts.UpdateAsync(prompt));
-        Assert.True(await prompts.DeleteAsync(prompt));
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson));
         var config = Config() with
         {
             Parameters = new AiAgentModelParameters(0.7, 0.9, 2_000)
@@ -595,12 +618,12 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
                 AgentId = agent.Id,
                 AgentVersionId = draft.Id,
                 DraftVersion = draft.Version,
-                Version = agent.Version,
                 Config = config
             }), CancellationToken.None);
         var savedDraft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
-        Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(savedDraft.ConfigJson)!.Content);
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(savedDraft.ConfigJson));
+        Assert.Equal(draft.Version + 1, saved.DraftVersion);
         await Publisher(agents, prompts)
             .Handle(new PublishSysAiAgentCommand(agent.Id, savedDraft.Id, savedDraft.Version ?? 1),
                 CancellationToken.None);
@@ -609,12 +632,11 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 从已发布快照新建草稿后修改参数仍应保留冻结提示词()
+    public async Task 从已发布快照新建草稿后修改参数仍按当前提示词发布()
     {
         var (agent, prompt, _) = await PublishAsync();
         var agents = Agents();
         var prompts = Prompts();
-        Assert.True(await prompts.DeleteAsync(prompt));
         var config = Config() with
         {
             Parameters = new AiAgentModelParameters(0.6, 0.9, 2_000)
@@ -626,12 +648,11 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
             new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
             {
                 AgentId = agent.Id,
-                Version = agent.Version,
                 Config = config
             }), CancellationToken.None);
         var draft = (await agents.GetVersionAsync(saved.AgentVersionId))!;
 
-        Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson)!.Content);
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(draft.ConfigJson));
         await Publisher(agents, prompts)
             .Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1), CancellationToken.None);
         var runtime = new AiAgentRuntimeReader(_fsql, _knowledge, _mcp, new AiAgentSubAgentStore(_fsql), new NullAiAgentSkillStore());
@@ -717,13 +738,14 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 修改草稿允许显式空说明清空且保留其它缺省展示字段()
+    public async Task 修改草稿不触碰资产治理字段且保留资产现状()
     {
         var (agent, _, _) = await PublishAsync();
         var agents = Agents();
         agent.UpdateDetails("保留名称", "保留说明", "1");
         Assert.True(await agents.UpdateAsync(agent));
         agent = (await agents.GetAsync(agent.Id))!;
+        var assetVersionBefore = agent.Version;
         var handler = new SysAiAgentDraftCommandHandler(agents, _mcp,
             Substitute.For<IAiKnowledgeBindingAuthorizer>(), new NullAiAgentSubAgentStore(),
             new NullAiAgentSkillStore());
@@ -731,15 +753,61 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         await handler.Handle(new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
         {
             AgentId = agent.Id,
-            Version = agent.Version,
             Description = string.Empty,
+            Status = "0",
             Config = Config()
         }), CancellationToken.None);
 
         var updated = (await agents.GetAsync(agent.Id))!;
         Assert.Equal("保留名称", updated.Name);
-        Assert.Null(updated.Description);
+        Assert.Equal("保留说明", updated.Description);
         Assert.Equal("1", updated.Status);
+        Assert.Equal(assetVersionBefore, updated.Version);
+    }
+
+    [Fact]
+    public async Task 已存在草稿时缺少草稿版本标识必须拒绝避免弱化CAS()
+    {
+        var (agent, _, _) = await PublishAsync();
+        var agents = Agents();
+        var (json, hash) = AiAgentConfigCodec.SerializeDraft(Config());
+        var existing = SysAiAgentVersion.CreateDraft(agent.Id, 2, json, hash);
+        existing.Id = ++_nextId;
+        await agents.AddVersionAsync(existing);
+        var handler = new SysAiAgentDraftCommandHandler(agents, _mcp,
+            Substitute.For<IAiKnowledgeBindingAuthorizer>(), new NullAiAgentSubAgentStore(),
+            new NullAiAgentSkillStore());
+
+        // 无 AgentVersionId 且已有草稿：拒绝，要求刷新
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => handler.Handle(
+            new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo { AgentId = agent.Id, Config = Config() }),
+            CancellationToken.None).AsTask());
+        // 带 AgentVersionId 但缺 DraftVersion：拒绝，不走弱 CAS
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => handler.Handle(
+            new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
+            {
+                AgentId = agent.Id,
+                AgentVersionId = existing.Id,
+                Config = Config()
+            }), CancellationToken.None).AsTask());
+        // 陈旧 DraftVersion：拒绝
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => handler.Handle(
+            new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
+            {
+                AgentId = agent.Id,
+                AgentVersionId = existing.Id,
+                DraftVersion = (existing.Version ?? 1) + 1,
+                Config = Config()
+            }), CancellationToken.None).AsTask());
+
+        var saved = await handler.Handle(new UpdateSysAiAgentDraftCommand(new SysAiAgentDraftBo
+        {
+            AgentId = agent.Id,
+            AgentVersionId = existing.Id,
+            DraftVersion = existing.Version,
+            Config = Config() with { Parameters = new AiAgentModelParameters(0.8, 0.9, 2_000) }
+        }), CancellationToken.None);
+        Assert.Equal((existing.Version ?? 1) + 1, saved.DraftVersion);
     }
 
     [Fact]
@@ -755,10 +823,13 @@ public sealed class AiAgentVersionOperationTests : IAsyncLifetime
         await agents.ReplaceKnowledgeRefsAsync(draft.Id, config.Knowledge!.Ids!);
         var publisher = Publisher(agents, Prompts());
 
-        await Assert.ThrowsAsync<ConcurrencyConflictException>(() =>
+        var error = await Assert.ThrowsAsync<ServiceException>(() =>
             publisher.Handle(new PublishSysAiAgentCommand(agent.Id, draft.Id, draft.Version ?? 1),
                 CancellationToken.None).AsTask());
 
+        Assert.IsNotType<ConcurrencyConflictException>(error);
+        Assert.Contains("已更新到 v1", error.Message);
+        Assert.Contains("v2", error.Message);
         Assert.Equal(SysAiAgentVersion.Draft, (await agents.GetVersionAsync(draft.Id))!.Status);
     }
 

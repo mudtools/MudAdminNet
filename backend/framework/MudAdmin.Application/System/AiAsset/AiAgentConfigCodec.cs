@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MudAdmin.Application.System;
-using System.Text.Json.Nodes;
 
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Dtos.System;
@@ -48,28 +47,6 @@ public static class AiAgentConfigCodec
     {
         var json = AiAgentConfigJson.Serialize(AiAgentConfigJsonCodec.WithoutReferences(
             AiAgentConfigNormalizer.Normalize(config, DraftReferences(config.Knowledge?.Ids))));
-        return (json, AiAgentConfigJson.ComputeHash(json));
-    }
-
-    public static (string Json, string Hash) SerializeDraft(AiAgentDraftConfig config,
-        AiAgentPromptSnapshot? frozenPrompt)
-    {
-        var normalized = AiAgentConfigNormalizer.Normalize(config,
-            DraftReferences(config.Knowledge?.Ids));
-        var (json, hash) = SerializeDraft(normalized);
-        if (frozenPrompt is null || normalized.Prompt is null
-            || !string.Equals(normalized.Prompt.PromptKey, frozenPrompt.PromptKey, StringComparison.Ordinal)
-            || normalized.Prompt.Version != frozenPrompt.Version)
-        {
-            return (json, hash);
-        }
-
-        var node = JsonNode.Parse(json) as JsonObject
-                   ?? throw new ServiceException("智能体配置必须是 JSON 对象");
-        var prompt = node["prompt"] as JsonObject ?? new JsonObject();
-        prompt["content"] = frozenPrompt.Content;
-        node["prompt"] = prompt;
-        json = node.ToJsonString();
         return (json, AiAgentConfigJson.ComputeHash(json));
     }
 

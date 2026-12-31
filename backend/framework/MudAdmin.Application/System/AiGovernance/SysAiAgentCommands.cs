@@ -8,6 +8,7 @@ using MudAdmin.Application.System.Ports;
 using MudAdmin.Domain.AI;
 using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Exceptions;
+using MudAdmin.SharedKernel.Utils;
 
 using MudAdmin.Application.AI.Ports;
 namespace MudAdmin.Application.System;
@@ -233,15 +234,23 @@ public sealed class SysAiAgentDraftCommandHandler(
 
         var config = AiAgentConfigCodec.Parse(body);
         await EnsureKnowledgeBindingAsync(config.Knowledge?.Ids ?? [], cancellationToken);
+        // 草稿不携带冻结提示词正文：发布时按引用与锁定版本解析并统一冻结
         var serialized = AiAgentConfigCodec.SerializeDraft(config);
         var refs = AiAgentVersionRefs.From(config);
         var agent = SysAiAgent.Create(body.AgentKey, body.Name, body.Description, body.Status,
             visibleDomains: body.VisibleDomains, icon: body.Icon);
-        if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
+        try
+        {
+            if (await repository.ExistsByKeyAsync(agent.AgentKey, null, cancellationToken))
+            {
+                throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
+            }
+            await repository.AddAsync(agent, cancellationToken);
+        }
+        catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
         {
             throw new ServiceException($"智能体标识'{agent.AgentKey}'已存在");
         }
-        await repository.AddAsync(agent, cancellationToken);
         return await SaveVersionAsync(body, agent, null, serialized, refs, cancellationToken);
     }
 
@@ -259,19 +268,9 @@ public sealed class SysAiAgentDraftCommandHandler(
         var agent = await repository.GetAsync(agentId, cancellationToken)
                      ?? throw new ServiceException("智能体不存在，无法保存草稿");
         var existingVersion = await ResolveUpdateSourceAsync(body, agent.Id, cancellationToken);
-        var frozenPrompt = existingVersion is null
-            ? null : AiAgentConfigCodec.GetFrozenPrompt(existingVersion.ConfigJson);
-        var serialized = AiAgentConfigCodec.SerializeDraft(config, frozenPrompt);
+        var serialized = AiAgentConfigCodec.SerializeDraft(config);
         var refs = AiAgentVersionRefs.From(config);
-        agent.MarkExpectedVersion(body.Version);
-        agent.UpdateDetails(body.Name ?? agent.Name, body.Description ?? agent.Description,
-            body.Status ?? agent.Status);
-        agent.UpdateVisibleDomains(body.VisibleDomains);
-        agent.UpdateIcon(body.Icon);
-        if (!await repository.UpdateAsync(agent, cancellationToken))
-        {
-            throw new ConcurrencyConflictException();
-        }
+        // 草稿保存只写配置维度，资产治理字段走独立资产更新命令与独立 CAS
         var targetVersion = existingVersion?.Status == SysAiAgentVersion.Draft ? existingVersion : null;
         return await SaveVersionAsync(body, agent, targetVersion, serialized, refs, cancellationToken);
     }
@@ -281,8 +280,13 @@ public sealed class SysAiAgentDraftCommandHandler(
     {
         if (body.AgentVersionId is not { } versionId)
         {
-            return await repository.GetDraftAsync(agentId, cancellationToken)
-                   ?? await repository.GetPublishedAsync(agentId, cancellationToken);
+            // 无草稿标识仅允许「从已发布快照新建草稿」；已存在草稿时必须由前端带草稿版本参与强 CAS，
+            // 否则陈旧客户端会静默覆盖他人刚保存的草稿
+            if (await repository.GetDraftAsync(agentId, cancellationToken) is not null)
+            {
+                throw new ConcurrencyConflictException("草稿已被其他操作修改，请刷新后重试");
+            }
+            return await repository.GetPublishedAsync(agentId, cancellationToken);
         }
 
         var version = await repository.GetVersionAsync(versionId, cancellationToken)
@@ -316,14 +320,22 @@ public sealed class SysAiAgentDraftCommandHandler(
         {
             var versionNo = await repository.GetNextVersionNoAsync(agent.Id, cancellationToken);
             version = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, serialized.Json, serialized.Hash);
-            await repository.AddVersionAsync(version, cancellationToken);
+            try
+            {
+                await repository.AddVersionAsync(version, cancellationToken);
+            }
+            catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
+            {
+                throw new ConcurrencyConflictException("草稿已被并发创建，请刷新后重试");
+            }
         }
         else
         {
-            if (body.DraftVersion.HasValue)
+            if (body.DraftVersion is not { } draftVersion)
             {
-                version.MarkExpectedVersion(body.DraftVersion);
+                throw new ConcurrencyConflictException("草稿数据版本缺失，请刷新后重试");
             }
+            version.MarkExpectedVersion(draftVersion);
             version.UpdateDraft(serialized.Json, serialized.Hash);
             if (!await repository.UpdateVersionAsync(version, cancellationToken))
             {
@@ -337,7 +349,11 @@ public sealed class SysAiAgentDraftCommandHandler(
         // 子智能体与技能引用与知识/MCP 同口径：关系表唯一真相，快照 JSON 不保存 ID
         await subAgentStore.ReplaceRefsAsync(version.Id, refs.SubAgentIds, cancellationToken);
         await skillStore.ReplaceRefsAsync(version.Id, refs.SkillVersionIds, cancellationToken);
-        return new SysAiAgentDraftResult(agent.Id, version.Id, version.VersionNo);
+        return new SysAiAgentDraftResult(agent.Id, version.Id, version.VersionNo)
+        {
+            DraftVersion = version.Version ?? 1,
+            AssetVersion = agent.Version ?? 1
+        };
     }
 }
 
@@ -370,11 +386,7 @@ public sealed class PublishSysAiAgentCommandHandler(
             .ToArray();
         if (blocking.Length > 0)
         {
-            if (blocking.Any(item => item.Code == "prompt_version_conflict"))
-            {
-                throw new ConcurrencyConflictException(blocking[0].Message);
-            }
-            throw new ServiceException(blocking[0].Message);
+            throw new ServiceException(string.Join("；", blocking.Select(item => item.Message)));
         }
         var draft = validation.Draft;
         var promptSnapshot = validation.Prompt!;
@@ -449,14 +461,34 @@ public sealed class RollbackSysAiAgentCommandHandler(
             throw new ConcurrencyConflictException();
         }
 
+        // 回滚草稿剥离源快照冻结的提示词正文，发布时按当前提示词引用与锁定版本重新解析
+        var sourceSubAgentIds = await subAgentStore.GetSubAgentIdsAsync(source.Id, cancellationToken);
+        var sourceSkillBindings = await skillStore.GetBindingsAsync(source.Id, cancellationToken);
+        var sourceConfig = AiAgentConfigCodec.Parse(new SysAiAgentDraftBo
+        {
+            ConfigJson = source.ConfigJson,
+            KnowledgeIds = sourceKnowledgeIds
+        }, sourceSubAgentIds, sourceSkillBindings.Select(binding => binding.SkillVersionId).ToArray());
+        var serialized = AiAgentConfigCodec.SerializeDraft(sourceConfig);
         var versionNo = await repository.GetNextVersionNoAsync(agent.Id, cancellationToken);
-        var draft = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, source.ConfigJson, source.ConfigHash);
-        await repository.AddVersionAsync(draft, cancellationToken);
+        var draft = SysAiAgentVersion.CreateDraft(agent.Id, versionNo, serialized.Json, serialized.Hash);
+        try
+        {
+            await repository.AddVersionAsync(draft, cancellationToken);
+        }
+        catch (Exception ex) when (DbErrorUtils.IsUniqueViolation(ex))
+        {
+            throw new ConcurrencyConflictException("草稿已被并发创建，请刷新后重试");
+        }
         await repository.ReplaceKnowledgeRefsAsync(draft.Id, sourceKnowledgeIds, cancellationToken);
         await mcpStore.CopyServerRefsAsync(source.Id, draft.Id, cancellationToken);
         await subAgentStore.CopyRefsAsync(source.Id, draft.Id, cancellationToken);
         await skillStore.CopyRefsAsync(source.Id, draft.Id, cancellationToken);
-        return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo);
+        return new SysAiAgentDraftResult(agent.Id, draft.Id, draft.VersionNo)
+        {
+            DraftVersion = draft.Version ?? 1,
+            AssetVersion = agent.Version ?? 1
+        };
     }
 }
 

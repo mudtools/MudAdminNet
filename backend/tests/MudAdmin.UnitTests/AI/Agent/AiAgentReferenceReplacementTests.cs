@@ -70,7 +70,7 @@ public sealed class AiAgentReferenceReplacementTests
     {
         AgentId = withAgent ? AgentId : null,
         AgentVersionId = withAgent ? VersionId : null,
-        Version = 1,
+        DraftVersion = withAgent ? 1 : null,
         AgentKey = "ref-agent",
         Name = "引用替换",
         Config = HierarchicalConfig(),

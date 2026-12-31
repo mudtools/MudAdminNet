@@ -261,20 +261,13 @@ public sealed class AiAgentConfigSchemaTests
     }
 
     [Fact]
-    public void 仅提示词引用未变化时保留冻结正文()
+    public void 草稿序列化一律不携带冻结提示词正文()
     {
         var config = ValidConfig();
-        var frozen = new AiAgentPromptSnapshot("system.assistant", 1, "冻结正文");
 
-        var preserved = AiAgentConfigCodec.SerializeDraft(config, frozen);
-        var changedVersion = AiAgentConfigCodec.SerializeDraft(
-            config with { Prompt = new AiAgentPromptReference("system.assistant", 2) }, frozen);
-        var changedKey = AiAgentConfigCodec.SerializeDraft(
-            config with { Prompt = new AiAgentPromptReference("system.other", 1) }, frozen);
+        var (draftJson, _) = AiAgentConfigCodec.SerializeDraft(config);
 
-        Assert.Equal("冻结正文", AiAgentConfigCodec.GetFrozenPrompt(preserved.Json)!.Content);
-        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(changedVersion.Json));
-        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(changedKey.Json));
+        Assert.Null(AiAgentConfigCodec.GetFrozenPrompt(draftJson));
     }
 
     [Fact]

@@ -115,8 +115,8 @@ public sealed class UpdateSysAiAgentDraftCommandValidator : AbstractValidator<Up
         RuleFor(x => x.Body).Must(x => x.Config is not null || !string.IsNullOrWhiteSpace(x.ConfigJson))
             .WithMessage("智能体配置不能为空");
         RuleFor(x => x.Body.ConfigJson).MaximumLength(200_000).WithMessage("智能体配置 JSON 过长");
-        RuleFor(x => x.Body.Version).NotNull().WithMessage("数据版本不能为空，请刷新后重试")
-            .GreaterThanOrEqualTo(1).WithMessage("数据版本非法，请刷新后重试");
+        RuleFor(x => x.Body).Must(x => !x.AgentVersionId.HasValue || x.DraftVersion.HasValue)
+            .WithMessage("草稿数据版本不能为空，请刷新后重试");
         RuleFor(x => x.Body.DraftVersion).GreaterThanOrEqualTo(1).When(x => x.Body.DraftVersion.HasValue)
             .WithMessage("草稿版本非法");
         RuleForEach(x => x.Body.KnowledgeIds!).GreaterThan(0).When(x => x.Body.KnowledgeIds is not null)

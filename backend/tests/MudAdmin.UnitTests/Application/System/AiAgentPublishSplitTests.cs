@@ -83,21 +83,25 @@ public sealed class AiAgentPublishSplitTests
     }
 
     [Fact]
-    public async Task 提示词规则_冻结提示词优先且不读仓储()
+    public async Task 提示词规则_草稿一律按引用解析忽略冻结正文()
     {
         var draft = Draft(prompt: new AiAgentPromptReference("system.assistant", 2));
         var json = AiAgentConfigCodec.Freeze(draft,
-            new AiAgentPromptSnapshot("system.assistant", 2, "冻结正文")).Json;
+            new AiAgentPromptSnapshot("system.assistant", 2, "旧冻结正文")).Json;
         var prompts = Substitute.For<ISysAiPromptRepository>();
+        var prompt = SysAiPrompt.Create("system.assistant", "系统助手", "最新正文", null);
+        prompt.Version = 2;
+        prompts.GetByKeyAsync("system.assistant", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<SysAiPrompt?>(prompt));
         var rule = new PromptPublishRule(prompts);
 
         var result = await rule.EvaluateAsync(Context(draft, version: Version(json)), CancellationToken.None);
 
         Assert.Empty(result.Issues);
         Assert.NotNull(result.Prompt);
-        Assert.Equal("冻结正文", result.Prompt!.Content);
+        Assert.Equal("最新正文", result.Prompt!.Content);
         Assert.Equal(2, result.Prompt.Version);
-        await prompts.DidNotReceiveWithAnyArgs().GetByKeyAsync(default!, default);
+        await prompts.Received(1).GetByKeyAsync("system.assistant", Arg.Any<CancellationToken>());
     }
 
     [Fact]
