@@ -23,6 +23,8 @@ import { mermaidThemeSignature, watchMermaidTheme } from '../mermaid/theme.js';
 
 export interface MermaidDecoratorOptions {
   copyText: (text: string) => Promise<void>;
+  /** 装饰器实例标识：实例重建后替换旧工具条，避免沿用旧节点监听 */
+  instanceId: string;
   labels: MarkdownLabels;
   mermaid?: boolean | MermaidOptions;
   /** 测试注入：跳过动态 import 与真实布局 */
@@ -84,6 +86,7 @@ export function createMermaidDecorator(
 
   let disposed = false;
   let currentRoot: HTMLElement | null = null;
+  let currentStreaming = false;
   let watchedDoc: Document | null = null;
   let observer: IntersectionObserver | null = null;
   let unwatchTheme: (() => void) | null = null;
@@ -149,6 +152,10 @@ export function createMermaidDecorator(
   function fail(figure: Element, error: unknown) {
     setState(figure, 'error');
     setNote(figure, failureMessage(error, labels), true);
+    const source = figure.querySelector<HTMLElement>(MERMAID_SOURCE_SELECTOR);
+    if (source) {
+      source.hidden = false;
+    }
     const bar = figure.querySelector<HTMLElement>(MERMAID_BAR_SELECTOR);
     if (bar) {
       bar.hidden = false;
@@ -168,8 +175,18 @@ export function createMermaidDecorator(
   }
 
   function bindBar(figure: Element) {
-    const bar = figure.querySelector<HTMLElement>(MERMAID_BAR_SELECTOR);
-    if (!bar || boundBars.has(bar)) {
+    let bar = figure.querySelector<HTMLElement>(MERMAID_BAR_SELECTOR);
+    if (!bar) {
+      return;
+    }
+    if (bar.dataset.decorator !== options.instanceId) {
+      // 组件重建后旧装饰器已释放：克隆替换工具条以丢弃旧节点事件监听
+      const fresh = bar.cloneNode(true) as HTMLElement;
+      bar.replaceWith(fresh);
+      bar = fresh;
+    }
+    bar.dataset.decorator = options.instanceId;
+    if (boundBars.has(bar)) {
       return;
     }
     boundBars.add(bar);
@@ -180,10 +197,19 @@ export function createMermaidDecorator(
     if (copyButton) {
       let cancelReset: (() => void) | null = null;
       copyButton.addEventListener('click', async () => {
+        if (disposed) {
+          return;
+        }
         try {
           await options.copyText(readSource(figure));
+          if (disposed) {
+            return;
+          }
           copyButton.textContent = messages.copied;
         } catch {
+          if (disposed) {
+            return;
+          }
           copyButton.textContent = messages.copyFailed;
         }
         cancelReset?.();
@@ -196,6 +222,9 @@ export function createMermaidDecorator(
     bar
       .querySelector('[data-mermaid-action="toggle"]')
       ?.addEventListener('click', (event) => {
+        if (disposed) {
+          return;
+        }
         const button = event.currentTarget as HTMLButtonElement;
         const canvas = figure.querySelector<HTMLElement>(
           MERMAID_CANVAS_SELECTOR,
@@ -218,6 +247,9 @@ export function createMermaidDecorator(
     bar
       .querySelector('[data-mermaid-action="retry"]')
       ?.addEventListener('click', () => {
+        if (disposed) {
+          return;
+        }
         const source = readSource(figure);
         const root = currentRoot ?? (figure as HTMLElement);
         const theme = resolveThemeForRoot(root, mermaidOptions);
@@ -330,7 +362,15 @@ export function createMermaidDecorator(
     if (figures.length === 0) {
       return;
     }
+    for (const figure of figures) {
+      bindBar(figure);
+    }
     ensureThemeWatch();
+    if (themeSignature === null) {
+      themeSignature = mermaidThemeSignature(
+        resolveThemeForRoot(root, mermaidOptions),
+      );
+    }
 
     let used = figures.filter((figure) =>
       COUNTED_STATES.has(readState(figure) ?? ''),
@@ -416,7 +456,7 @@ export function createMermaidDecorator(
         setNote(figure, '', false);
         setState(figure, 'pending');
       }
-      collect(current, false);
+      collect(current, currentStreaming);
     }, doc);
   }
 
@@ -425,6 +465,7 @@ export function createMermaidDecorator(
       return;
     }
     currentRoot = root;
+    currentStreaming = streaming;
     collect(root, streaming);
   }
 

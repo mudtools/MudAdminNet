@@ -206,7 +206,7 @@ describe('MarkdownContent', () => {
     });
     await flushPromises();
     expect(wrapper.find('.mud-md-cite').attributes('aria-label')).toBe(
-      '查看引用 1',
+      '引用 1',
     );
 
     await wrapper.setProps({

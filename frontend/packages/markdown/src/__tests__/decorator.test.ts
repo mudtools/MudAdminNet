@@ -483,6 +483,16 @@ describe('引用角标', () => {
     );
     decorator.dispose();
   });
+
+  it('C-08 默认角标可访问名称为「引用 k」', () => {
+    const decorator = createMarkdownDecorator({ citationCount: 1 });
+    const root = createRoot('见[1]');
+    decorator.decorate(root);
+    expect(root.querySelector('.mud-md-cite')?.getAttribute('aria-label')).toBe(
+      '引用 1',
+    );
+    decorator.dispose();
+  });
 });
 
 describe('代码块装饰', () => {
@@ -698,5 +708,59 @@ describe('Mermaid 异常与竞态', () => {
     expect(observed.size).toBe(1);
     decorator.dispose();
     expect(observed.size).toBe(0);
+  });
+
+  it('流式期间主题变化不触发渲染，结束帧再按新主题渲染', async () => {
+    const { calls, port } = createPort();
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+
+    decorator.decorate(root, { streaming: true });
+    expect(calls).toHaveLength(0);
+    document.documentElement.classList.add('dark');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(0);
+
+    decorator.decorate(root, { streaming: false });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]?.theme.mode).toBe('dark');
+    decorator.dispose();
+  });
+
+  it('装饰器重建复用已完成 DOM 时重新绑定工具条且同主题变化不重绘', async () => {
+    const { calls, port } = createPort();
+    const first = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+    first.decorate(root, { streaming: false });
+    const figure = must(root.querySelector('figure'));
+    await vi.waitFor(() => expect(stateOf(figure)).toBe('done'));
+    expect(calls).toHaveLength(1);
+    first.dispose();
+
+    const copyText = vi.fn().mockResolvedValue(undefined);
+    const secondPort = createPort();
+    const second = createMarkdownDecorator({
+      copyText,
+      mermaidPort: secondPort.port,
+    });
+    second.decorate(root, { streaming: false });
+    expect(secondPort.calls).toHaveLength(0);
+
+    must(copyOf(figure)).click();
+    await vi.waitFor(() =>
+      expect(copyText).toHaveBeenCalledWith(
+        expect.stringContaining('flowchart TD'),
+      ),
+    );
+
+    const style = document.createElement('style');
+    document.head.append(style);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(secondPort.calls).toHaveLength(0);
+    } finally {
+      style.remove();
+    }
+    second.dispose();
   });
 });

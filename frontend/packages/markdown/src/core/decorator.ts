@@ -72,6 +72,7 @@ export function createMarkdownDecorator(
 
   const mermaidDecorator = createMermaidDecorator({
     copyText: copy,
+    instanceId,
     labels,
     mermaid: options.mermaid,
     mermaidPort: options.mermaidPort,

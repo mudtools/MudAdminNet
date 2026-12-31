@@ -70,7 +70,7 @@ export type MarkdownLabelsInput = Partial<Omit<MarkdownLabels, 'mermaid'>> & {
 };
 
 export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = {
-  citationFallback: (index) => `查看引用 ${index}`,
+  citationFallback: (index) => `引用 ${index}`,
   copy: '复制',
   copied: '已复制',
   copyFailed: '复制失败',
@@ -78,15 +78,32 @@ export const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = {
   mermaid: MERMAID_MESSAGES,
 };
 
-/** 合并端侧注入文案与默认值；`mermaid` 按字段覆盖，避免缺字段时露出 undefined。 */
+/** 合并端侧注入文案与默认值；逐字段空值回退，避免显式 undefined 覆盖默认文案。 */
 export function resolveMarkdownLabels(
   labels?: MarkdownLabelsInput,
 ): MarkdownLabels {
   return {
-    ...DEFAULT_MARKDOWN_LABELS,
-    ...labels,
-    mermaid: { ...MERMAID_MESSAGES, ...labels?.mermaid },
+    citationFallback:
+      labels?.citationFallback ?? DEFAULT_MARKDOWN_LABELS.citationFallback,
+    copy: labels?.copy ?? DEFAULT_MARKDOWN_LABELS.copy,
+    copied: labels?.copied ?? DEFAULT_MARKDOWN_LABELS.copied,
+    copyFailed: labels?.copyFailed ?? DEFAULT_MARKDOWN_LABELS.copyFailed,
+    contentTruncated:
+      labels?.contentTruncated ?? DEFAULT_MARKDOWN_LABELS.contentTruncated,
+    mermaid: {
+      ...MERMAID_MESSAGES,
+      ...stripUndefined(labels?.mermaid),
+    },
   };
+}
+
+function stripUndefined<T extends object>(value: T | undefined): Partial<T> {
+  if (!value) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter(([, item]) => item !== undefined),
+  ) as Partial<T>;
 }
 
 function escapeHtml(value: string): string {
