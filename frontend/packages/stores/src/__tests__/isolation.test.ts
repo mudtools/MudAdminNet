@@ -166,8 +166,27 @@ describe('shared stores', () => {
     expect(tabStorageB.getItem('admin-core-tabbar')).toBeNull();
   });
 
-  it('setup store 抛错不得中断整轮重置', () => {
-    const pinia = createPinia();
+  it('锁屏口令即锁屏状态，校验与解锁共用同一数据源', () => {
+    const session = new RuntimeSession('lock', createMemoryStorage());
+    const useAccess = createAccessStore(session);
+    setActivePinia(createPinia());
+    const access = useAccess();
+
+    expect(access.isLockScreen).toBe(false);
+    access.lockScreen('secret');
+    expect(access.isLockScreen).toBe(true);
+    expect(access.verifyLockScreenPassword('wrong')).toBe(false);
+    expect(access.verifyLockScreenPassword('secret')).toBe(true);
+    access.unlockScreen();
+    expect(access.isLockScreen).toBe(false);
+    expect(access.verifyLockScreenPassword('secret')).toBe(false);
+  });
+
+  it('setup store 抛错不得中断整轮重置', async () => {
+    const pinia = await installStores(createApp(), {
+      namespace: 'probe',
+      storage: createMemoryStorage(),
+    });
     setActivePinia(pinia);
     // 先注册未实现 $reset 的 setup store：pinia 会对它抛错，后续 store 仍须被重置
     const useBroken = defineStore('probe-setup-without-reset', () => ({

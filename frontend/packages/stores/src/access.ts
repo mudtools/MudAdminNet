@@ -14,7 +14,7 @@ interface AccessState {
   accessRoutes: RouteRecordRaw[];
   accessToken: AccessToken;
   isAccessChecked: boolean;
-  isLockScreen: boolean;
+  /** 空值表示未锁屏；非空即为当前锁屏口令，避免与 isLockScreen 布尔字段双源不一致 */
   lockScreenPassword?: string;
   loginExpired: boolean;
 }
@@ -52,7 +52,6 @@ export function createAccessStore(session: RuntimeSession) {
         return findMenu(this.accessMenus, path);
       },
       lockScreen(password: string) {
-        this.isLockScreen = true;
         this.lockScreenPassword = password;
       },
 
@@ -83,13 +82,22 @@ export function createAccessStore(session: RuntimeSession) {
         this.accessToken = session.accessToken;
       },
       unlockScreen() {
-        this.isLockScreen = false;
         this.lockScreenPassword = undefined;
       },
+      verifyLockScreenPassword(password: string) {
+        return (
+          this.lockScreenPassword !== undefined &&
+          this.lockScreenPassword === password
+        );
+      },
+    },
+    getters: {
+      isLockScreen: (state: AccessState): boolean =>
+        state.lockScreenPassword !== undefined,
     },
     persist: {
-      // 锁屏状态与口令只留在内存：持久化等于把口令明文写进 localStorage，
-      // 而只持久化 isLockScreen 又会在刷新后因口令丢失而永久锁死。
+      // 锁屏口令只留在内存：持久化等于把口令明文写进 localStorage，
+      // 刷新后因口令丢失又会永久锁死。
       pick: ['accessCodes'],
     },
     state: (): AccessState => ({
@@ -98,7 +106,6 @@ export function createAccessStore(session: RuntimeSession) {
       accessRoutes: [],
       accessToken: session.accessToken,
       isAccessChecked: false,
-      isLockScreen: false,
       lockScreenPassword: undefined,
       loginExpired: false,
     }),

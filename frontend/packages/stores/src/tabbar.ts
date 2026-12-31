@@ -98,6 +98,12 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
     return new Promise<void>((resolve) => setTimeout(resolve, ms));
   }
 
+  function readNumber(value: unknown, fallback: number) {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? value
+      : fallback;
+  }
+
   function isVisitHistory() {
     return preferences.tabbar.visitHistory;
   }
@@ -174,8 +180,10 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
         if (tabIndex === -1) {
           const maxCount = preferences.tabbar.maxCount;
           // 获取动态路由打开数，超过 0 即代表需要控制打开数
-          const maxNumOfOpenTab = (routeTab?.meta?.maxNumOfOpenTab ??
-            -1) as number;
+          const maxNumOfOpenTab = readNumber(
+            routeTab?.meta?.maxNumOfOpenTab,
+            -1,
+          );
           // 如果动态路由层级大于 0 了，那么就要限制该路由的打开数限制了
           // 获取到已经打开的动态路由数, 判断是否大于某一个值
           if (
@@ -634,8 +642,8 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
         const affixTabs = this.tabs.filter((tab) => isAffixTab(tab));
 
         return affixTabs.toSorted((a, b) => {
-          const orderA = (a.meta?.affixTabOrder ?? 0) as number;
-          const orderB = (b.meta?.affixTabOrder ?? 0) as number;
+          const orderA = readNumber(a.meta?.affixTabOrder, 0);
+          const orderB = readNumber(b.meta?.affixTabOrder, 0);
           return orderA - orderB;
         });
       },

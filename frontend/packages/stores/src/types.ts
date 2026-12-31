@@ -9,7 +9,6 @@ export interface TabDefinition extends RouteLocationNormalized {
 export type ExRouteRecordRaw = RouteRecordRaw & {
   parent?: string;
   parents?: string[];
-  path?: any;
 };
 
 export interface MenuRecordBadgeRaw {

@@ -10,9 +10,22 @@ export interface InitStoreOptions {
   storage: RuntimeStorage;
 }
 
+interface ResettableStore {
+  $id?: string;
+  $reset?: () => void;
+}
+
+/** 经 Pinia 公开插件接口记录各实例创建的 store，避免读取内部私有注册表 */
+const storeRegistry = new WeakMap<Pinia, Set<ResettableStore>>();
+
 export async function installStores(app: App, options: InitStoreOptions) {
   const { createPersistedState } = await import('pinia-plugin-persistedstate');
   const pinia = createPinia();
+  const trackedStores = new Set<ResettableStore>();
+  storeRegistry.set(pinia, trackedStores);
+  pinia.use(({ store }) => {
+    trackedStores.add(store);
+  });
   const { namespace, storage } = options;
   pinia.use(
     createPersistedState({
@@ -24,24 +37,15 @@ export async function installStores(app: App, options: InitStoreOptions) {
   return pinia;
 }
 
-/**
- * Pinia 没有「遍历全部 store」的公开 API，只把内部注册表 `_s` 声明成带类型的字段，
- * 避免用 `as any` 读私有字段；运行时行为与直接读 `pinia._s` 完全一致。
- */
-interface PiniaStoreRegistry {
-  _s: Map<string, { $id?: string; $reset?: () => void }>;
-}
-
-function registeredStores(pinia: Pinia) {
-  return (pinia as unknown as PiniaStoreRegistry)._s;
-}
-
 export function resetPiniaStores(pinia: Pinia | undefined) {
   if (!pinia) {
     return;
   }
-  const allStores = registeredStores(pinia);
-  for (const [, store] of allStores) {
+  const allStores = storeRegistry.get(pinia);
+  if (!allStores) {
+    return;
+  }
+  for (const store of allStores) {
     try {
       store.$reset?.();
     } catch (error) {
