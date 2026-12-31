@@ -18,7 +18,6 @@ import {
   aiKnowledgeProofreadMarkReviewed,
   aiKnowledgeProofreadPublish,
   aiKnowledgeProofreadRestoreMachine,
-  aiKnowledgeProofreadStatus,
   aiKnowledgeProofreadWorkspace,
 } from '@/api/ai/knowledge';
 import {
@@ -47,6 +46,10 @@ import {
 } from 'antdv-next';
 
 import {
+  resolveProofreadActionState,
+  resolveProofreadStatusTag,
+} from './proofread-action-state';
+import {
   autoMergeParagraphs,
   createPageState,
   reduceProofreadEditor,
@@ -58,6 +61,7 @@ import {
   isProofreadVersionConflict,
   useProofreadDraftSync,
 } from './use-proofread-draft-sync';
+import { useProofreadStatusPolling } from './use-proofread-status-polling';
 
 const props = defineProps<{
   documentId: ID;
@@ -88,6 +92,8 @@ const saveError = ref('');
 const conflictOpen = ref(false);
 const publishing = ref(false);
 const reviewing = ref(false);
+/** 存在尚未落盘/尚未在服务端体现的本地编辑，用于发布按钮禁用判定 */
+const hasLocalEdits = ref(false);
 
 const states = ref(new Map<number, ProofreadEditorState>());
 const undoMergeStates = ref(new Map<number, ProofreadEditorState>());
@@ -102,9 +108,19 @@ const sync = useProofreadDraftSync({
   documentId: toRef(() => props.documentId),
   getVersion: () => version.value,
   knowledgeId: toRef(() => props.knowledgeId),
-  onSaved: () => {
+  onSaved: (_page, _version, result) => {
     lastSavedAt.value = new Date();
     saveError.value = '';
+    if (result?.proofreadStatus) {
+      hasLocalEdits.value = false;
+      if (workspace.value) {
+        workspace.value = {
+          ...workspace.value,
+          hasUnpublishedDraft: result.proofreadStatus === 'draft',
+          proofreadStatus: result.proofreadStatus,
+        };
+      }
+    }
   },
   onSaveFailed: (error) => {
     const text = error instanceof Error ? error.message : String(error);
@@ -125,36 +141,7 @@ const modifiedCount = computed(
       (item) => item.modified || item.origin === 'manual',
     ).length,
 );
-const statusTag = computed(() => {
-  const target = workspace.value;
-  if (!target) {
-    return null;
-  }
-  if (target.proofreadSyncStatus === 'failed') {
-    return { color: 'red', key: 'pages.ai.knowledge.proofread.syncFailed' };
-  }
-  if (
-    target.hasActiveProofread ||
-    target.proofreadSyncStatus === 'pending' ||
-    target.proofreadSyncStatus === 'processing' ||
-    target.proofreadSyncStatus === 'syncing'
-  ) {
-    return { color: 'blue', key: 'pages.ai.knowledge.proofread.syncPending' };
-  }
-  if (target.proofreadStatus === 'active') {
-    return {
-      color: 'green',
-      key: 'pages.ai.knowledge.proofread.activeApplied',
-    };
-  }
-  if (target.proofreadStatus === 'draft') {
-    return {
-      color: 'orange',
-      key: 'pages.ai.knowledge.proofread.draftUnpublished',
-    };
-  }
-  return null;
-});
+const statusTag = computed(() => resolveProofreadStatusTag(workspace.value));
 
 /** 适应宽度：按左栏可视宽折算缩放，使页图恰好铺满而不出现横向滚动 */
 const fitZoom = computed(() => {
@@ -170,6 +157,16 @@ const canvasZoom = computed(() =>
 /** 当前页是否已标记核对：右栏标题行的状态开关 */
 const pageReviewed = computed(() => reviewedPages.value.has(page.value));
 const canUndoMerge = computed(() => undoMergeStates.value.has(page.value));
+/** 底栏动作可用性与同步失败提示，规则收敛在 proofread-action-state */
+const actionState = computed(() =>
+  resolveProofreadActionState({
+    hasLocalEdits: hasLocalEdits.value,
+    loading: loading.value,
+    publishing: publishing.value,
+    t,
+    workspace: workspace.value,
+  }),
+);
 
 function clearUndo(pageNumber: number) {
   if (!undoMergeStates.value.has(pageNumber)) {
@@ -201,6 +198,7 @@ function applyAction(action: ProofreadEditorAction) {
   }
   // 任意手动编辑都会改变状态快照，撤销目标随之失效，避免回滚丢失后续改动
   clearUndo(page.value);
+  hasLocalEdits.value = true;
   const next = reduceProofreadEditor(state, action);
   states.value = new Map(states.value).set(page.value, next);
   sync.rememberPage(page.value, next, baselines.value.get(page.value) ?? []);
@@ -219,6 +217,7 @@ function autoMergePage() {
     return;
   }
   undoMergeStates.value = new Map(undoMergeStates.value).set(page.value, state);
+  hasLocalEdits.value = true;
   states.value = new Map(states.value).set(page.value, result.state);
   sync.rememberPage(
     page.value,
@@ -241,6 +240,7 @@ function undoAutoMerge() {
     return;
   }
   clearUndo(page.value);
+  hasLocalEdits.value = true;
   states.value = new Map(states.value).set(page.value, snapshot);
   sync.rememberPage(
     page.value,
@@ -269,6 +269,7 @@ async function loadWorkspace(targetPage?: number) {
       return;
     }
     workspace.value = result.workspace;
+    hasLocalEdits.value = false;
     page.value = result.workspace.currentPage;
     setVersion(result.workspace.version);
     reviewedPages.value = new Set(result.workspace.reviewedPages ?? []);
@@ -294,65 +295,13 @@ async function loadWorkspace(targetPage?: number) {
   }
 }
 
-async function loadStatus() {
-  if (!props.open || document.hidden || !workspace.value) {
-    return null;
-  }
-  const targetDocumentId = props.documentId;
-  try {
-    const status = await aiKnowledgeProofreadStatus(
-      props.knowledgeId,
-      targetDocumentId,
-    );
-    // 请求期间抽屉已关闭或切换了文档：丢弃过期状态，避免污染当前工作区
-    if (!props.open || props.documentId !== targetDocumentId) {
-      return null;
-    }
-    workspace.value = { ...workspace.value, ...status };
-    return status;
-  } catch {
-    // 状态轮询失败不打断编辑，退避后重试
-    return null;
-  }
-}
+const { scheduleStatusRefresh, stopStatusPolling } = useProofreadStatusPolling({
+  documentId: toRef(() => props.documentId),
+  knowledgeId: toRef(() => props.knowledgeId),
+  open: toRef(() => props.open),
+  workspace,
+});
 
-/** 轮询节奏：同步中 3s 紧跟；失败退避 15s； idle/failed 60s 一次心跳 */
-function scheduleStatusRefresh(delay: number) {
-  if (statusTimer) {
-    clearTimeout(statusTimer);
-  }
-  statusTimer = setTimeout(() => {
-    statusTimer = null;
-    void runStatusTick();
-  }, delay);
-}
-
-async function runStatusTick() {
-  if (!props.open || !workspace.value) {
-    return;
-  }
-  if (document.hidden) {
-    // 标签页隐藏时暂停请求但保持计时器存活，回到页面后能自动恢复轮询
-    scheduleStatusRefresh(15_000);
-    return;
-  }
-  const status = await loadStatus();
-  // 请求期间抽屉已关闭：不再续期计时器，避免关闭后仍在轮询
-  if (!props.open) {
-    return;
-  }
-  if (status === null) {
-    scheduleStatusRefresh(15_000);
-    return;
-  }
-  const syncing =
-    status.proofreadSyncStatus === 'pending' ||
-    status.proofreadSyncStatus === 'processing' ||
-    status.proofreadSyncStatus === 'syncing';
-  scheduleStatusRefresh(syncing ? 3_000 : 60_000);
-}
-
-let statusTimer: null | ReturnType<typeof setTimeout> = null;
 watch(
   () => props.open,
   (open) => {
@@ -360,10 +309,7 @@ watch(
       revokeImage();
       workspaceToken += 1;
       loading.value = false;
-      if (statusTimer) {
-        clearTimeout(statusTimer);
-        statusTimer = null;
-      }
+      stopStatusPolling();
       return;
     }
     void loadWorkspace();
@@ -483,8 +429,14 @@ async function publish() {
       props.documentId,
       version.value,
     );
+    hasLocalEdits.value = false;
     if (workspace.value) {
-      workspace.value = { ...workspace.value, ...result };
+      workspace.value = {
+        ...workspace.value,
+        ...result,
+        hasActiveProofread: true,
+        hasUnpublishedDraft: false,
+      };
     }
     // 发布不返回新版本号：版本已在保存链路更新，直接沿用当前值
     setVersion(version.value);
@@ -500,6 +452,15 @@ async function publish() {
   } finally {
     publishing.value = false;
   }
+}
+
+/** 发布前二次确认：明确跳 OCR 重建、旧索引可用与可能产生模型调用 */
+function confirmPublish() {
+  Modal.confirm({
+    title: t('pages.ai.knowledge.proofread.publishConfirmTitle'),
+    content: t('pages.ai.knowledge.proofread.publishConfirmTip'),
+    onOk: () => publish(),
+  });
 }
 
 async function discardDraft() {
@@ -587,9 +548,6 @@ function resolveConflict(reload: boolean) {
 
 onBeforeUnmount(() => {
   revokeImage();
-  if (statusTimer) {
-    clearTimeout(statusTimer);
-  }
   paneObserver?.disconnect();
   sync.clear();
 });
@@ -689,6 +647,21 @@ onBeforeUnmount(() => {
         :message="loadError"
         class="shrink-0"
       />
+      <div
+        v-if="actionState.syncFailed"
+        class="flex shrink-0 items-center gap-2"
+        data-role="proofread-sync-failed"
+      >
+        <Alert
+          type="error"
+          show-icon
+          :message="actionState.syncFailedMessage"
+          class="min-w-0 flex-1"
+        />
+        <Button size="small" @click="publish">
+          {{ t('pages.ai.knowledge.proofread.retryPublish') }}
+        </Button>
+      </div>
 
       <Spin
         :spinning="loading"
@@ -806,6 +779,7 @@ onBeforeUnmount(() => {
           <Button
             size="small"
             class="proofread-footer-btn"
+            :disabled="actionState.restoreDisabled"
             @click="restoreMachine"
           >
             <template #icon><RollbackOutlined /></template>
@@ -819,6 +793,7 @@ onBeforeUnmount(() => {
             size="small"
             danger
             class="proofread-footer-btn is-danger"
+            :disabled="actionState.discardDisabled"
             @click="discardDraft"
           >
             <template #icon><DeleteOutlined /></template>
@@ -837,9 +812,9 @@ onBeforeUnmount(() => {
             size="small"
             type="primary"
             class="proofread-footer-btn is-publish"
-            :disabled="workspace?.hasActiveProofread || publishing"
+            :disabled="actionState.publishDisabled"
             :loading="publishing"
-            @click="publish"
+            @click="confirmPublish"
           >
             <template #icon><CloudUploadOutlined /></template>
             {{ t('pages.ai.knowledge.proofread.publish') }}

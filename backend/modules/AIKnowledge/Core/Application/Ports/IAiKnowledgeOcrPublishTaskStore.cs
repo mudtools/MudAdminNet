@@ -10,6 +10,10 @@ public interface IAiKnowledgeOcrPublishTaskStore
     /// <summary>取文档下最新未被取代的任务，用于校验旧任务不得覆盖新任务结果。</summary>
     Task<AiKnowledgeOcrPublishTask?> GetLatestActiveTaskAsync(long documentId, CancellationToken ct = default);
 
+    /// <summary>批量取存在未终结校对任务（待执行/处理中/向量同步中）的文档号，供列表状态徽章使用。</summary>
+    Task<IReadOnlySet<long>> GetActiveTaskDocumentIdsAsync(IReadOnlyCollection<long> documentIds,
+        CancellationToken ct = default);
+
     /// <summary>写入任务：期望版本为空时插入，否则按乐观锁覆盖既有行。</summary>
     Task SaveTaskAsync(AiKnowledgeOcrPublishTask task, int? expectedVersion, CancellationToken ct = default);
 

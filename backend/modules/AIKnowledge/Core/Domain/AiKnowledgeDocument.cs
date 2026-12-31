@@ -523,11 +523,10 @@ public sealed class AiKnowledgeDocument : LogicalDeleteEntity, IAggregateRoot
         UpdateTime = nowUtc;
     }
 
-    /// <summary>接受校对发布：进入待同步态并把生效状态推进为 active/none。</summary>
-    public void AcceptProofreadPublish(bool isActive, DateTime nowUtc)
+    /// <summary>接受校对发布：仅进入待同步态，校对状态待发布任务完成后由收口逻辑推进。</summary>
+    public void AcceptProofreadPublish(DateTime nowUtc)
     {
         RequestProofreadSync(nowUtc);
-        ProofreadStatus = isActive ? AiKnowledgeProofreadStatus.Active : AiKnowledgeProofreadStatus.None;
     }
 
     /// <summary>请求发布校对更新：仅已就绪文档可进入待同步态。</summary>

@@ -573,6 +573,44 @@ describe('知识库文档面板入口与来源', () => {
     expect(fileCells[1]?.text()).not.toContain('未读出');
   });
 
+  it('校对状态徽章区分更新中/已生效/草稿/失败并悬浮展示失败原因', async () => {
+    state.rows = [
+      documentRow({
+        hasActiveProofread: true,
+        id: '1',
+        proofreadStatus: 'draft',
+        proofreadSyncStatus: 'pending',
+      }),
+      documentRow({
+        id: '2',
+        proofreadStatus: 'active',
+        proofreadSyncStatus: 'idle',
+      }),
+      documentRow({
+        id: '3',
+        proofreadStatus: 'draft',
+        proofreadSyncStatus: 'idle',
+      }),
+      documentRow({
+        id: '4',
+        proofreadStatus: 'draft',
+        proofreadSyncError: '向量同步超时',
+        proofreadSyncStatus: 'failed',
+      }),
+    ];
+    const wrapper = await mountPanel();
+
+    const fileCells = wrapper.findAll('[data-col="fileName"]');
+    expect(fileCells[0]?.text()).toContain('校对更新中');
+    expect(fileCells[1]?.text()).toContain('人工校对已生效');
+    expect(fileCells[2]?.text()).toContain('草稿未发布');
+    expect(fileCells[3]?.text()).toContain('校对更新失败');
+    const failedTips = fileCells[3]
+      ?.findAll('[data-tip]')
+      .map((node) => node.attributes('data-tip'));
+    expect(failedTips).toContain('向量同步超时');
+  });
+
   it('按增强档位重跑收进「更多」下拉，二次确认后按 Enhanced 提交', async () => {
     state.rows = [documentRow()];
     api.aiKnowledgeReprocess.mockResolvedValue(undefined);

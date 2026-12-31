@@ -4,15 +4,18 @@ using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Context;
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Api.Contracts.Persistence;
+using MudAdmin.Api.Contracts.Querying;
 using MudAdmin.Modules.AiKnowledge.Application.AccessControl;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
+using MudAdmin.Modules.AiKnowledge.Application.Queries;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.Modules.AiKnowledge.Dtos;
 using MudAdmin.Modules.AiKnowledge.Events;
 using MudAdmin.Modules.AiKnowledge.Persistence.Indexing;
 using MudAdmin.Modules.AiKnowledge.Persistence.Stores;
 using MudAdmin.Modules.AiKnowledge.Persistence;
+using MudAdmin.Modules.AiKnowledge.ReadModels;
 using MudAdmin.Modules.AiKnowledge.Tests.Testing;
 using MudAdmin.Persistence.FreeSql.Persistence;
 using MudAdmin.SharedKernel.Domain;
@@ -181,6 +184,81 @@ public sealed class AiKnowledgeProofreadDraftServiceTests : IDisposable
         var applicable = await source.LoadApplicableAsync(document.Id, document.OssId, snapshot.SourceSha256);
         Assert.NotNull(applicable);
         Assert.Equal(snapshot.Id, applicable!.Snapshot.Id);
+    }
+
+    [Fact]
+    public async Task 发布后标记已核对应保持生效态而不回退草稿()
+    {
+        var (knowledge, document) = await AddReadyDocumentAsync();
+        var snapshot = await AddSnapshotAsync(knowledge.Id, document);
+        var service = CreateService();
+        var context = await service.LoadAsync(knowledge.Id, document.Id);
+        await service.SavePageAsync(context, 1, 1,
+        [
+            new ProofreadItemBo
+            {
+                ItemType = AiKnowledgeOcrProofreadShape.LineItemType,
+                OriginLineIds = ["g0l0"],
+                Text = "发布文本",
+                Left = 1,
+                Top = 2,
+                Right = 90,
+                Bottom = 20
+            }
+        ]);
+        var publishContext = await service.LoadAsync(knowledge.Id, document.Id);
+        await service.PublishAsync(publishContext, 1);
+        var afterPublish = await service.LoadAsync(knowledge.Id, document.Id);
+        var saved = await service.MarkReviewedAsync(afterPublish, 1, afterPublish.Correction!.Version ?? 1, true);
+
+        Assert.Equal(AiKnowledgeProofreadStatus.Active, saved.ProofreadStatus);
+        Assert.False(AiKnowledgeProofreadState.HasUnpublishedDraft(await _correctionStore.GetCorrectionAsync(document.Id)));
+        var row = await _documentStore.GetDocumentAsync(document.Id);
+        Assert.Equal(AiKnowledgeProofreadStatus.Active, row!.ProofreadStatus);
+        Assert.Equal(AiKnowledgeProofreadSyncStatus.Pending, row.ProofreadSyncStatus);
+        Assert.NotNull(snapshot);
+    }
+
+    [Fact]
+    public async Task 列表校对更新中只按未终结任务判定而非启用标记()
+    {
+        var (knowledge, document) = await AddReadyDocumentAsync();
+        await AddSnapshotAsync(knowledge.Id, document);
+        var service = CreateService();
+        var context = await service.LoadAsync(knowledge.Id, document.Id);
+        await service.SavePageAsync(context, 1, 1,
+        [
+            new ProofreadItemBo
+            {
+                ItemType = AiKnowledgeOcrProofreadShape.LineItemType,
+                OriginLineIds = ["g0l0"],
+                Text = "发布文本",
+                Left = 1,
+                Top = 2,
+                Right = 90,
+                Bottom = 20
+            }
+        ]);
+        var publishContext = await service.LoadAsync(knowledge.Id, document.Id);
+        await service.PublishAsync(publishContext, 1);
+
+        var guard = Substitute.For<IAiKnowledgeAccessGuard>();
+        guard.CanAccessAsync(Arg.Any<long>(), Arg.Any<long>(), Arg.Any<CancellationToken>()).Returns(true);
+        var knowledgeStore = Substitute.For<IAiKnowledgeStore>();
+        knowledgeStore.GetAsync(knowledge.Id, Arg.Any<CancellationToken>()).Returns(knowledge);
+        var handler = new GetAiKnowledgeDocumentsQueryHandler(_fsql, knowledgeStore, guard,
+            _snapshotStore, _publishTaskStore, Substitute.For<IDocumentDownloadAccessReader>());
+
+        var pending = await handler.Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
+        Assert.True(Assert.Single(pending.Rows, row => row.Id == document.Id).HasActiveProofread);
+
+        await _fsql.Update<AiKnowledgeOcrPublishTask>()
+            .Set(a => a.Status, AiKnowledgeOcrPublishTaskStatus.Succeeded)
+            .Where(a => a.DocumentId == document.Id).ExecuteAffrowsAsync();
+        var done = await handler.Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
+        var row = Assert.Single(done.Rows, item => item.Id == document.Id);
+        Assert.False(row.HasActiveProofread);
+        Assert.True(await _correctionStore.GetCorrectionAsync(document.Id) is { IsActive: true });
     }
 
     [Fact]

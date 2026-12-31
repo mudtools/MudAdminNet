@@ -3,7 +3,10 @@
  * 发布前由抽屉调用 flush()，确保脏页全部落库再发起发布。
  */
 
-import type { AiKnowledgeProofreadItem } from '@/api/ai/knowledge/model';
+import type {
+  AiKnowledgeProofreadItem,
+  AiKnowledgeProofreadSaveResult,
+} from '@/api/ai/knowledge/model';
 import type { ID } from '@/api/common';
 
 import type { Ref } from 'vue';
@@ -31,7 +34,11 @@ export interface ProofreadDraftSyncOptions {
   /** 读取当前已确认的草稿版本（冲突检测基准） */
   getVersion: () => number;
   knowledgeId: Ref<ID>;
-  onSaved?: (page: number, version: number) => void;
+  onSaved?: (
+    page: number,
+    version: number,
+    result?: AiKnowledgeProofreadSaveResult,
+  ) => void;
   onSaveFailed?: (error: unknown) => void;
   /** 保存成功后回写最新版本 */
   setVersion: (version: number) => void;
@@ -64,11 +71,29 @@ export function isProofreadVersionConflict(error: unknown): boolean {
 
 type TimerHandle = ReturnType<typeof setTimeout>;
 
-/** 页内草稿行转契约项；锁定块未解锁时不参与重建，直接过滤 */
+/** 页内草稿行转契约项：锁定块必须原样随提交携带，否则后端重建会丢失其页内顺序与基线比对。 */
 function toSaveItems(state: ProofreadEditorState): AiKnowledgeProofreadItem[] {
-  return state.items
-    .filter((line) => line.itemType === 'line')
-    .map((line) => ({
+  return state.items.map((line) => {
+    if (line.itemType === 'lockedSection') {
+      return {
+        bottom: null,
+        convertibleTable: line.convertibleTable,
+        itemType: 'lockedSection',
+        left: null,
+        lockedKind: line.lockedKind ?? null,
+        modified: false,
+        needsReview: false,
+        origin: 'baseline',
+        originGroupKey: line.originGroupKey,
+        originLineIds: [],
+        right: null,
+        score: null,
+        tableLines: null,
+        text: '',
+        top: null,
+      };
+    }
+    return {
       bottom: line.box?.bottom ?? null,
       convertibleTable: false,
       itemType: 'line',
@@ -84,7 +109,8 @@ function toSaveItems(state: ProofreadEditorState): AiKnowledgeProofreadItem[] {
       tableLines: null,
       text: line.text,
       top: line.box?.top ?? null,
-    }));
+    };
+  });
 }
 
 export function useProofreadDraftSync(
@@ -137,7 +163,7 @@ export function useProofreadDraftSync(
       options.setVersion(version);
       // 只要仍有其他页未落盘，就不能触发保存成功回调（否则会清掉失败提示）
       if ([...pages.values()].every((item) => !item.dirty)) {
-        options.onSaved?.(page, version);
+        options.onSaved?.(page, version, result);
       }
       return true;
     } catch (caught) {

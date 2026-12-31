@@ -266,7 +266,7 @@ public sealed class AiKnowledgeDocumentStoreSqliteTests : IDisposable
 
         var documents = await new GetAiKnowledgeDocumentsQueryHandler(_fsql, _store, guard,
                 Substitute.For<IAiKnowledgeOcrSnapshotStore>(),
-                Substitute.For<IAiKnowledgeOcrCorrectionStore>(),
+                Substitute.For<IAiKnowledgeOcrPublishTaskStore>(),
                 Substitute.For<IDocumentDownloadAccessReader>())
             .Handle(new GetAiKnowledgeDocumentsQuery(knowledge.Id, new PageQuery()), default);
         Assert.DoesNotContain(documents.Rows, row => row.Id == document.Id);

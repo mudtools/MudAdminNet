@@ -38,6 +38,7 @@ public sealed class GetAiKnowledgeProofreadWorkspaceQueryHandler(
             ProofreadJson.DecodeGroups(snapshot.GroupsJson),
             ProofreadJson.DecodeSectionProps(snapshot.SectionPropsJson),
             draftPages,
+            AiKnowledgeProofreadState.HasUnpublishedDraft(correction),
             AiKnowledgeOcrProofreadWorkspace.ParsePages(correction?.ReviewedPages),
             IsActive(task),
             correction?.Version ?? 1,

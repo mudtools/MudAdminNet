@@ -188,13 +188,29 @@ function proofreadStatusOf(row: AiKnowledgeDocument) {
                 })
               }}
             </button>
-            <span
-              v-if="proofreadStatusOf(row)"
-              class="shrink-0 text-[11px]"
-              :class="[proofreadStatusOf(row)?.className]"
-            >
-              {{ $t(proofreadStatusOf(row)!.key) }}
-            </span>
+            <template v-if="proofreadStatusOf(row)">
+              <Tooltip
+                v-if="row.proofreadSyncStatus === 'failed'"
+                :title="
+                  row.proofreadSyncError ||
+                  $t('pages.ai.knowledge.proofread.statusFailed')
+                "
+              >
+                <button
+                  class="shrink-0 cursor-pointer text-[11px] text-red-500 underline decoration-dashed underline-offset-2 hover:text-red-600"
+                  @click="ctx.openProofread(row)"
+                >
+                  {{ $t(proofreadStatusOf(row)!.key) }}
+                </button>
+              </Tooltip>
+              <span
+                v-else
+                class="shrink-0 text-[11px]"
+                :class="[proofreadStatusOf(row)?.className]"
+              >
+                {{ $t(proofreadStatusOf(row)!.key) }}
+              </span>
+            </template>
           </div>
         </div>
       </template>

@@ -102,6 +102,19 @@ export function canDownloadOriginal(document: {
   return document.status === 'Ready' && document.canDownloadOriginal === true;
 }
 
+/** 校对同步态是否仍在推进：驱动文档列表轻量轮询与失败定位 */
+export function hasPendingProofreadSync(
+  rows: Array<{ hasActiveProofread?: boolean; proofreadSyncStatus?: string }>,
+): boolean {
+  return rows.some(
+    (row) =>
+      row.hasActiveProofread === true ||
+      row.proofreadSyncStatus === 'pending' ||
+      row.proofreadSyncStatus === 'processing' ||
+      row.proofreadSyncStatus === 'syncing',
+  );
+}
+
 /**
  * 来源展示（B-5）：`sourceDocumentId` 有值为文档中心导入，否则为知识库直传。
  *

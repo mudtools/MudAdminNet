@@ -5,7 +5,7 @@ import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
 import type { ComponentPublicInstance, Ref } from 'vue';
 
-import { ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { aiKnowledgeDocuments } from '@/api/ai/knowledge';
 import {
@@ -14,6 +14,7 @@ import {
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
 
+import { hasPendingProofreadSync } from '../../utils/helpers';
 import { stageParams } from '../utils/document-presenters';
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
@@ -119,6 +120,8 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
   /** 当前查询是否带筛选条件（决定空态展示「无匹配」还是「未上传」） */
   const filtersActive = ref(false);
   const selectedRows = ref<AiKnowledgeDocument[]>([]);
+  /** 最近一次查询返回的当前页行，供校对同步态轮询判定使用 */
+  const currentRows = ref<AiKnowledgeDocument[]>([]);
 
   const gridOptions = withDefaultVxeGridOptions<AiKnowledgeDocument>({
     checkboxConfig: { highlight: true, reserve: false },
@@ -138,12 +141,14 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
           filtersActive.value = Boolean(
             values.keyword?.trim() || (values.stage && values.stage !== 'all'),
           );
-          return await aiKnowledgeDocuments(knowledgeId.value, {
+          const result = await aiKnowledgeDocuments(knowledgeId.value, {
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             keyword: values.keyword?.trim() || undefined,
             ...stageParams(values.stage),
           });
+          currentRows.value = result.rows ?? [];
+          return result;
         },
       },
     },
@@ -162,6 +167,42 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
     tableRef,
     syncSelectedRows,
   );
+
+  /** 校对同步是就绪文档的后台增量任务：当前页存在未终结同步态时按 5 秒轻量轮询 */
+  const ProofreadPollInterval = 5000;
+  const pendingProofread = computed(() => hasPendingProofreadSync(currentRows.value));
+  let proofreadTimer: number | undefined;
+  function stopProofreadPolling() {
+    if (proofreadTimer) {
+      window.clearInterval(proofreadTimer);
+      proofreadTimer = undefined;
+    }
+  }
+  function pollProofreadIfVisible() {
+    if (document.visibilityState !== 'hidden') {
+      refresh();
+    }
+  }
+  function restartProofreadPolling() {
+    stopProofreadPolling();
+    if (pendingProofread.value) {
+      proofreadTimer = window.setInterval(pollProofreadIfVisible, ProofreadPollInterval);
+    }
+  }
+  function handleProofreadVisibility() {
+    if (document.visibilityState === 'visible' && pendingProofread.value) {
+      refresh();
+    }
+  }
+  watch(pendingProofread, restartProofreadPolling);
+  onMounted(() => {
+    document.addEventListener('visibilitychange', handleProofreadVisibility);
+    restartProofreadPolling();
+  });
+  onBeforeUnmount(() => {
+    stopProofreadPolling();
+    document.removeEventListener('visibilitychange', handleProofreadVisibility);
+  });
 
   /** 当前页刷新（保留页码，用于摘要变化/操作后） */
   function refresh() {
@@ -217,6 +258,7 @@ export function useDocumentQuery(deps: DocumentQueryDeps) {
     reload,
     selectedRows,
     clearFilter,
+    currentRows,
   };
 }
 

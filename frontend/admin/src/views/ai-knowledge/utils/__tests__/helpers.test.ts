@@ -6,6 +6,7 @@ import {
   documentSourceOf,
   documentStageOf,
   formatSize,
+  hasPendingProofreadSync,
   pickReprocessableDocuments,
 } from '../helpers';
 
@@ -150,5 +151,18 @@ describe('来源展示', () => {
     expect(
       documentSourceOf(row as { sourceDocumentId?: null | string }),
     ).toEqual(expected);
+  });
+});
+
+describe('校对同步态轮询判定', () => {
+  it.each([
+    [[{ proofreadSyncStatus: 'idle' }], false],
+    [[{ proofreadSyncStatus: 'pending' }], true],
+    [[{ proofreadSyncStatus: 'processing' }], true],
+    [[{ proofreadSyncStatus: 'syncing' }], true],
+    [[{ hasActiveProofread: true }], true],
+    [[{ proofreadSyncStatus: 'failed' }], false],
+  ])('%o → %s', (rows, expected) => {
+    expect(hasPendingProofreadSync(rows)).toBe(expected);
   });
 });
