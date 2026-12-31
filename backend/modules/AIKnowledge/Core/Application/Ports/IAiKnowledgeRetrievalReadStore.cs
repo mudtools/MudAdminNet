@@ -14,9 +14,9 @@ public interface IAiKnowledgeRetrievalReadStore
 
     /// <summary>
     /// 读取隐藏父行正文（父子检索提升用）；键为 (文档ID, 父块键)，缺失的键不在结果中。
-    /// 父块键内容哈希自父块正文，跨代次同键即同文，无需按代次过滤。
+    /// 只返回已发布 <c>Ready</c> 文档、与当前发布目标同代的隐藏父行。
     /// </summary>
-    Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(
+    Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), ParentChunkContext>> ListParentContentsAsync(
         IReadOnlyCollection<long> documentIds, IReadOnlyCollection<string> parentKeys,
         CancellationToken ct = default);
 
@@ -51,6 +51,15 @@ public interface IAiKnowledgeRetrievalReadStore
 }
 
 public sealed record AiKnowledgeEmbeddingTarget(long KnowledgeId, string EmbeddingModelKey);
+
+/// <summary>
+/// 父子提升用的父块上下文：正文与落库 token 数。
+/// <para>
+/// token 预算必须按实际喂给模型的 <see cref="Content"/> 计量，而不是命中子块的 token 数，
+/// 否则父块远大于子块时预算护栏会失效。
+/// </para>
+/// </summary>
+public sealed record ParentChunkContext(long ChunkId, string Content, int TokenCount);
 
 /// <summary>库级检索口径：<see cref="VectorSimilarityWeight"/> 为 null 时沿用全局；<see cref="VectorOnly"/> 为 null 时按全局混合检索开关。</summary>
 public sealed record AiKnowledgeRetrievalSetting(long KnowledgeId, double? VectorSimilarityWeight, bool? VectorOnly,

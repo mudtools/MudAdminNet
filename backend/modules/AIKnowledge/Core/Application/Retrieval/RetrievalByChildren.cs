@@ -2,12 +2,14 @@ using MudAdmin.Modules.AiKnowledge.Application.Ports;
 
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
-/// <summary>父子检索提升后的候选：<see cref="Feed"/> 为喂给模型的正文（父块正文或子块原文）。</summary>
+/// <summary>父子检索提升后的候选：<see cref="Feed"/> 为喂给模型的正文（父块正文或子块原文），
+/// <see cref="FeedTokenCount"/> 为与 <see cref="Feed"/> 等价的 token 计量，预算只认这个值。</summary>
 public sealed record PromotedKnowledgeCandidate(
     AiKnowledgeCitationRow Row,
     double Score,
     string Feed,
-    int ChildCount);
+    int ChildCount,
+    int FeedTokenCount);
 
 /// <summary>
 /// 父子检索提升：命中子块后按父块键聚合，喂父块正文、引用仍指向子块。
@@ -20,7 +22,7 @@ public static class RetrievalByChildren
 {
     public static IReadOnlyList<PromotedKnowledgeCandidate> Promote(
         IReadOnlyList<(AiKnowledgeCitationRow Row, double Score)> candidates,
-        IReadOnlyDictionary<(long DocumentId, string ParentKey), string> parentContents)
+        IReadOnlyDictionary<(long DocumentId, string ParentKey), ParentChunkContext> parentContents)
     {
         if (candidates.Count == 0)
         {
@@ -37,7 +39,7 @@ public static class RetrievalByChildren
             if (string.IsNullOrEmpty(parentKey) || !parentContents.ContainsKey((row.DocumentId, parentKey)))
             {
                 // 无父块键（短文档整篇成块）或父行缺失：按子块原文喂，不做提升。
-                result.Add((new PromotedKnowledgeCandidate(row, score, row.Content, 1), index));
+                result.Add((new PromotedKnowledgeCandidate(row, score, row.Content, 1, row.TokenCount), index));
                 continue;
             }
 
@@ -61,8 +63,12 @@ public static class RetrievalByChildren
                     best = item;
                 }
             }
-            result.Add((new PromotedKnowledgeCandidate(best.Row, sum / group.Count,
-                parentContents[groupKey], group.Count), best.Index));
+
+            var parent = parentContents[groupKey];
+            // 父块 token 数以落库值为准；脏数据（<=0）时用字符数保守上界折算，绝不因计量为 0 绕过预算。
+            var feedTokens = parent.TokenCount > 0 ? parent.TokenCount : EstimateTokens(parent.Content);
+            result.Add((new PromotedKnowledgeCandidate(best.Row, sum / group.Count, parent.Content, group.Count,
+                feedTokens), best.Index));
         }
 
         return result
@@ -71,4 +77,8 @@ public static class RetrievalByChildren
             .Select(a => a.Candidate)
             .ToArray();
     }
+
+    /// <summary>父块 token 数缺失时的保守上界（每 2 字符至少 1 token），仅用于异常脏数据的兜底计量。</summary>
+    private static int EstimateTokens(string text)
+        => string.IsNullOrEmpty(text) ? 1 : Math.Max(1, (text.Length + 1) / 2);
 }

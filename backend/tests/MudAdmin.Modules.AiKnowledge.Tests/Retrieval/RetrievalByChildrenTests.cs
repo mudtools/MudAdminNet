@@ -18,13 +18,15 @@ public sealed class RetrievalByChildrenTests
             (Row(1, "子块一", "p1"), 0.9),
             (Row(2, "子块二", "p1"), 0.5)
         };
-        var parents = new Dictionary<(long DocumentId, string ParentKey), string> { [(1, "p1")] = "父块正文" };
+        var parents = new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>
+            { [(1, "p1")] = new ParentChunkContext(900, "父块正文", 600) };
 
         var promoted = RetrievalByChildren.Promote(candidates, parents);
 
         var single = Assert.Single(promoted);
         Assert.Equal(1, single.Row.ChunkId);
         Assert.Equal("父块正文", single.Feed);
+        Assert.Equal(600, single.FeedTokenCount);
         Assert.Equal(0.7, single.Score, 6);
         Assert.Equal(2, single.ChildCount);
     }
@@ -39,10 +41,14 @@ public sealed class RetrievalByChildrenTests
         };
 
         var promoted = RetrievalByChildren.Promote(candidates,
-            new Dictionary<(long DocumentId, string ParentKey), string>());
+            new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>());
 
         Assert.Equal(2, promoted.Count);
-        Assert.All(promoted, candidate => Assert.Equal(candidate.Row.Content, candidate.Feed));
+        Assert.All(promoted, candidate =>
+        {
+            Assert.Equal(candidate.Row.Content, candidate.Feed);
+            Assert.Equal(candidate.Row.TokenCount, candidate.FeedTokenCount);
+        });
     }
 
     [Fact]
@@ -51,10 +57,12 @@ public sealed class RetrievalByChildrenTests
         var candidates = new (AiKnowledgeCitationRow, double)[] { (Row(1, "整篇", null), 0.9) };
 
         var promoted = RetrievalByChildren.Promote(candidates,
-            new Dictionary<(long DocumentId, string ParentKey), string> { [(1, "p1")] = "父块正文" });
+            new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>
+                { [(1, "p1")] = new ParentChunkContext(900, "父块正文", 600) });
 
         var single = Assert.Single(promoted);
         Assert.Equal("整篇", single.Feed);
+        Assert.Equal(single.Row.TokenCount, single.FeedTokenCount);
         Assert.Equal(1, single.ChildCount);
     }
 
@@ -66,10 +74,10 @@ public sealed class RetrievalByChildrenTests
             (Row(1, "文档一子块", "p1", documentId: 1), 0.9),
             (Row(2, "文档二子块", "p1", documentId: 2), 0.8)
         };
-        var parents = new Dictionary<(long DocumentId, string ParentKey), string>
+        var parents = new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>
         {
-            [(1, "p1")] = "文档一父块",
-            [(2, "p1")] = "文档二父块"
+            [(1, "p1")] = new ParentChunkContext(901, "文档一父块", 300),
+            [(2, "p1")] = new ParentChunkContext(902, "文档二父块", 400)
         };
 
         var promoted = RetrievalByChildren.Promote(candidates, parents);
@@ -88,10 +96,10 @@ public sealed class RetrievalByChildrenTests
             (Row(2, "A2", "pa"), 0.3),
             (Row(3, "B1", "pb"), 0.8)
         };
-        var parents = new Dictionary<(long DocumentId, string ParentKey), string>
+        var parents = new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>
         {
-            [(1, "pa")] = "父块A",
-            [(1, "pb")] = "父块B"
+            [(1, "pa")] = new ParentChunkContext(903, "父块A", 500),
+            [(1, "pb")] = new ParentChunkContext(904, "父块B", 500)
         };
 
         var promoted = RetrievalByChildren.Promote(candidates, parents);

@@ -54,15 +54,16 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
                 MediaRefsJson: chunk.MediaRefsJson), ct);
     }
 
-    public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), string>> ListParentContentsAsync(
-        IReadOnlyCollection<long> documentIds, IReadOnlyCollection<string> parentKeys,
-        CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<(long DocumentId, string ParentKey), ParentChunkContext>>
+        ListParentContentsAsync(
+            IReadOnlyCollection<long> documentIds, IReadOnlyCollection<string> parentKeys,
+            CancellationToken ct = default)
     {
         var documents = documentIds.Distinct().ToArray();
         var keys = parentKeys.Where(key => !string.IsNullOrEmpty(key)).Distinct().ToArray();
         if (documents.Length == 0 || keys.Length == 0)
         {
-            return new Dictionary<(long DocumentId, string ParentKey), string>();
+            return new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>();
         }
         var rows = await fsql.Select<AiKnowledgeChunk, AiKnowledgeDocument, AiKnowledgeVectorTarget>()
             .InnerJoin((chunk, document, target) => chunk.DocumentId == document.Id)
@@ -71,14 +72,16 @@ public sealed class AiKnowledgeRetrievalReadStore(IFreeSql fsql) : IAiKnowledgeR
             .Where((chunk, document, target) => documents.Contains(chunk.DocumentId)
                 && keys.Contains(chunk.ParentKey!)
                 && !chunk.IsVisible
-                && chunk.IndexGeneration == target.IndexGeneration)
-            .ToListAsync((chunk, document, target) => new { chunk.DocumentId, chunk.ParentKey, chunk.Content }, ct);
-        var map = new Dictionary<(long DocumentId, string ParentKey), string>(rows.Count);
+                && chunk.IndexGeneration == target.IndexGeneration
+                && document.Status == AiKnowledgeDocumentStatus.Ready)
+            .ToListAsync((chunk, document, target) => new { chunk.Id, chunk.DocumentId, chunk.ParentKey, chunk.Content,
+                chunk.TokenCount }, ct);
+        var map = new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>(rows.Count);
         foreach (var row in rows)
         {
             if (!string.IsNullOrEmpty(row.ParentKey))
             {
-                map[(row.DocumentId, row.ParentKey)] = row.Content;
+                map[(row.DocumentId, row.ParentKey)] = new ParentChunkContext(row.Id, row.Content, row.TokenCount);
             }
         }
         return map;

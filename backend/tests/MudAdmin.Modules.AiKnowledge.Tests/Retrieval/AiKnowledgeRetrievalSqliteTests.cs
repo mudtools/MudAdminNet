@@ -148,7 +148,8 @@ public sealed class AiKnowledgeRetrievalSqliteTests : IDisposable
         var item = Assert.Single(preview.Items);
         Assert.Equal(300, item.ChunkId);
         Assert.Contains(preview.Trace!.Stages,
-            stage => stage.Stage == "context" && stage.Note == "token预算裁剪");
+            stage => stage.Stage == "context" && stage.Note != null
+                     && stage.Note.StartsWith("token预算裁剪", StringComparison.Ordinal));
     }
 
     [Fact]

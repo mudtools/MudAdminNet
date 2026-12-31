@@ -78,14 +78,14 @@ public sealed class RetrievalCitationAssembler(
         var citable = ordered.Where(a => !string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
 
         var promoted = citable
-            .Select(a => new PromotedKnowledgeCandidate(a.Row, a.Score, a.Row.Content, 1))
+            .Select(a => new PromotedKnowledgeCandidate(a.Row, a.Score, a.Row.Content, 1, a.Row.TokenCount))
             .ToArray();
         var groupedRows = citable.Where(a => !string.IsNullOrEmpty(a.Row.ParentKey))
             .Select(a => a.Row)
             .ToArray();
         if (groupedRows.Length > 0)
         {
-            IReadOnlyDictionary<(long DocumentId, string ParentKey), string> parents;
+            IReadOnlyDictionary<(long DocumentId, string ParentKey), ParentChunkContext> parents;
             try
             {
                 parents = await readStore.ListParentContentsAsync(
@@ -94,7 +94,7 @@ public sealed class RetrievalCitationAssembler(
             }
             catch (Exception) when (!timeoutToken.IsCancellationRequested)
             {
-                parents = new Dictionary<(long DocumentId, string ParentKey), string>();
+                parents = new Dictionary<(long DocumentId, string ParentKey), ParentChunkContext>();
                 trace.AddStage("retrieval_by_children", ordered.Count, ordered.Count,
                     "父行读取失败，退回子块正文");
             }
@@ -113,24 +113,38 @@ public sealed class RetrievalCitationAssembler(
         var request = plan.Request;
         var budget = Math.Clamp(request.MaxContextChars, 500, 200_000);
         // 请求级预算优先（graph 检索节点按 显式放大），为空回落全局选项；<=0 视为不限制。
-        var tokenBudget = request.CitationTokenBudget ?? rag.CitationContextTokenBudget;
+        var configuredTokenBudget = request.CitationTokenBudget ?? rag.CitationContextTokenBudget;
+        // 提升后喂模型的是父块全文，预算必须同时受 CitationTokenBudget 与 MaxContextTokens 双重硬约束。
+        var tokenBudget = rag.MaxContextTokens > 0 && configuredTokenBudget > 0
+            ? Math.Min(configuredTokenBudget, rag.MaxContextTokens)
+            : configuredTokenBudget > 0
+                ? configuredTokenBudget
+                : rag.MaxContextTokens;
         var context = new StringBuilder("<knowledge_context>");
         var citations = new List<AiChatCitation>();
         var contextBlocks = new List<AiKnowledgeContextBlock>();
         var citationNo = 0;
         var contextTokens = 0L;
         var tokenTrimmed = false;
+        var firstOversized = false;
         foreach (var candidate in promoted)
         {
             var (row, score, feed) = (candidate.Row, candidate.Score, candidate.Feed);
             var index = ++citationNo;
+            // 首条保底：不因单条超限把证据清空；但超限必须留痕，禁止静默撑爆上下文。
             if (tokenBudget > 0 && citations.Count > 0
-                && contextTokens + row.TokenCount > tokenBudget)
+                && contextTokens + candidate.FeedTokenCount > tokenBudget)
             {
                 citationNo--;
                 tokenTrimmed = true;
                 break;
             }
+
+            if (tokenBudget > 0 && citations.Count == 0 && candidate.FeedTokenCount > tokenBudget)
+            {
+                firstOversized = true;
+            }
+
             var prefix = $"[ID:{index}] 知识库：{row.KnowledgeName}；文件：{row.FileName}\n";
             var remaining = budget - context.Length;
             var feedLength = Math.Min(feed.Length, remaining - prefix.Length - 30);
@@ -146,7 +160,8 @@ public sealed class RetrievalCitationAssembler(
                 : row.Content;
             var snippet = bodyText.Length <= body.Length ? bodyText : bodyText[..body.Length];
             context.Append(prefix).Append(body).Append('\n');
-            contextTokens += row.TokenCount;
+            // 与模型实际收到的 <knowledge_context> 正文严格一致：按 Feed（提升后的父块）计量。
+            contextTokens += candidate.FeedTokenCount;
             contextBlocks.Add(new AiKnowledgeContextBlock(citations.Count, body));
             var highlights = AiSnippetHighlighter.Compute(
                 snippet, AiKnowledgeKeywordSearch.Tokenize(request.Question));
@@ -156,7 +171,11 @@ public sealed class RetrievalCitationAssembler(
                 row.Top, row.Left, highlights.Count == 0 ? null : highlights));
         }
         trace.AddStage("context", promoted.Length, citations.Count,
-            citations.Count < promoted.Length ? (tokenTrimmed ? "token预算裁剪" : "字符预算裁剪") : null);
+            citations.Count < promoted.Length
+                ? (tokenTrimmed ? $"token预算裁剪（{contextTokens} token）" : "字符预算裁剪")
+                : firstOversized
+                    ? "首条父块上下文超过 token 预算，按保底策略保留 1 条"
+                    : null);
         if (citations.Count > 0)
         {
             context.Append("</knowledge_context>");
