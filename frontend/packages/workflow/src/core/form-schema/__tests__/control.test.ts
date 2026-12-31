@@ -66,7 +66,7 @@ describe('声明式联动', () => {
         },
       ]),
     );
-    expect(schema.rule[0].control).toEqual([
+    expect((schema.rule[0] as any).control).toEqual([
       { value: 'other', rule: ['desc'], method: 'display' },
     ]);
     expect(validateFormRule(schema)).toEqual([]);

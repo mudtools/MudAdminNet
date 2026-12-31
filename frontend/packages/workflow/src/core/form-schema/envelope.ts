@@ -1,6 +1,10 @@
 /** 包装解析/序列化：schemaVersion/engine/engineVersion/rule/option 的唯一入口。 */
 
-import type { FormRuleSchema, ParseFormRuleOptions } from './types.js';
+import type {
+  FormRuleSchema,
+  ParseFormRuleOptions,
+  RuleNode,
+} from './types.js';
 
 import { DEFAULT_ENGINE_VERSION, ENGINE, SCHEMA_VERSION } from './manifest.js';
 
@@ -34,7 +38,7 @@ export function parseFormRule(
     }
     return emptyFormRule();
   }
-  let parsed: any;
+  let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
@@ -43,35 +47,37 @@ export function parseFormRule(
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('表单内容必须是 JSON 对象');
   }
-  if (parsed.schemaVersion !== SCHEMA_VERSION) {
+  const record = parsed as Record<string, unknown>;
+  if (record.schemaVersion !== SCHEMA_VERSION) {
     throw new Error(`表单内容 schemaVersion 必须为 ${SCHEMA_VERSION}`);
   }
-  if (parsed.engine !== ENGINE) {
+  if (record.engine !== ENGINE) {
     throw new Error(`表单内容 engine 必须为 ${ENGINE}`);
   }
-  if (!Array.isArray(parsed.rule)) {
+  if (!Array.isArray(record.rule)) {
     throw new Error('表单内容缺少 rule 数组');
   }
   if (
-    parsed.engineVersion !== undefined &&
-    typeof parsed.engineVersion !== 'string'
+    record.engineVersion !== undefined &&
+    typeof record.engineVersion !== 'string'
   ) {
     throw new Error('表单内容 engineVersion 必须是字符串');
   }
   if (
-    parsed.option !== undefined &&
-    (!parsed.option ||
-      typeof parsed.option !== 'object' ||
-      Array.isArray(parsed.option))
+    record.option !== undefined &&
+    (!record.option ||
+      typeof record.option !== 'object' ||
+      Array.isArray(record.option))
   ) {
     throw new Error('表单内容 option 必须是对象');
   }
   return {
-    schemaVersion: parsed.schemaVersion,
-    engine: parsed.engine,
-    engineVersion: parsed.engineVersion ?? DEFAULT_ENGINE_VERSION,
-    rule: parsed.rule,
-    option: parsed.option ?? {},
+    schemaVersion: SCHEMA_VERSION,
+    engine: ENGINE,
+    engineVersion:
+      (record.engineVersion as string | undefined) ?? DEFAULT_ENGINE_VERSION,
+    rule: record.rule as RuleNode[],
+    option: (record.option as Record<string, unknown> | undefined) ?? {},
   };
 }
 

@@ -1,5 +1,7 @@
 /** 计算图 / 控件图 / 校验项形状校验。 */
 
+import type { RuleNode } from './types.js';
+
 import { collectFormulaDefinitions } from '../formula.js';
 import {
   MAX_PATTERN_LENGTH,
@@ -12,9 +14,12 @@ import { subRulesOf } from './tree.js';
 import { validateControl } from './validate-control.js';
 
 /** 公式引用与循环校验（根层字段；布局容器 children 同层展开）。 */
-export function validateCalculationGraph(nodes: any[], errors: string[]): void {
+export function validateCalculationGraph(
+  nodes: RuleNode[],
+  errors: string[],
+): void {
   const fields = new Set<string>();
-  const collectFields = (items: any[]) => {
+  const collectFields = (items: RuleNode[]) => {
     for (const node of Array.isArray(items) ? items : []) {
       if (!node || typeof node !== 'object') {
         continue;
@@ -68,10 +73,13 @@ export function validateCalculationGraph(nodes: any[], errors: string[]): void {
 }
 
 /** 联动目标按同一数据作用域校验：布局 children 展开，子表 props.rule 独立成层。 */
-export function validateControlGraph(nodes: any[], errors: string[]): void {
-  const scopeNodes: any[] = [];
+export function validateControlGraph(
+  nodes: RuleNode[],
+  errors: string[],
+): void {
+  const scopeNodes: RuleNode[] = [];
   const fields = new Set<string>();
-  const collectScope = (items: any[]) => {
+  const collectScope = (items: RuleNode[]) => {
     for (const node of Array.isArray(items) ? items : []) {
       if (!node || typeof node !== 'object' || Array.isArray(node)) {
         continue;
@@ -88,7 +96,12 @@ export function validateControlGraph(nodes: any[], errors: string[]): void {
   collectScope(nodes);
   for (const node of scopeNodes) {
     if (node.control !== undefined) {
-      validateControl(node.control, node.field ?? node.type, errors, fields);
+      validateControl(
+        node.control,
+        typeof node.field === 'string' ? node.field : String(node.type ?? ''),
+        errors,
+        fields,
+      );
     }
     const rules = subRulesOf(node);
     if (rules) {
@@ -99,7 +112,7 @@ export function validateControlGraph(nodes: any[], errors: string[]): void {
 
 /** 字段校验规则形状校验：与后端 ValidateValidation 同口径，未登记 mode 直接拒绝。 */
 export function validateValidateEntry(
-  validate: any,
+  validate: unknown,
   label: string,
   errors: string[],
 ): void {
@@ -172,22 +185,23 @@ export function validateValidateEntry(
 }
 
 function readNumber(
-  entry: any,
+  entry: Record<string, unknown>,
   name: string,
   label: string,
   errors: string[],
 ): number | undefined {
-  if (entry[name] === undefined) {
+  const value = entry[name];
+  if (value === undefined) {
     return undefined;
   }
-  if (typeof entry[name] !== 'number' || !Number.isFinite(entry[name])) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
     errors.push(`字段 ${label} 的校验 ${name} 必须是数字`);
     return undefined;
   }
-  return entry[name];
+  return value;
 }
 
-function isValidTrigger(trigger: any): boolean {
+function isValidTrigger(trigger: unknown): boolean {
   if (typeof trigger === 'string') {
     return VALIDATE_TRIGGERS.includes(trigger);
   }

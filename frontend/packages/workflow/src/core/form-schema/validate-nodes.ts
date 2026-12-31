@@ -1,5 +1,7 @@
 /** 节点/子规则/字段重复/危险键校验：与后端 WorkflowFormRuleValidator 同口径。 */
 
+import type { RuleNode } from './types.js';
+
 import { CALCULATE_KEYS, validateFormulaExpression } from '../formula.js';
 import {
   ALLOWED_KEYS,
@@ -26,7 +28,7 @@ const FORBIDDEN_KEY_SET = new Set(
 );
 
 export function validateNodes(
-  nodes: any[],
+  nodes: unknown[],
   depth: number,
   errors: string[],
   getCount: () => number,
@@ -61,55 +63,56 @@ export function validateNodes(
       errors.push('表单控件节点必须是 JSON 对象');
       continue;
     }
-    if (typeof node.type !== 'string') {
+    const record = node as RuleNode;
+    if (typeof record.type !== 'string') {
       errors.push('表单控件缺少 type');
       continue;
     }
-    if (!(ALLOWED_TYPES as readonly string[]).includes(node.type)) {
+    if (!(ALLOWED_TYPES as readonly string[]).includes(record.type)) {
       errors.push(
-        `字段 ${node.field ?? node.type} 不允许使用 ${node.type} 类型`,
+        `字段 ${String(record.field ?? record.type)} 不允许使用 ${record.type} 类型`,
       );
     }
-    const label = node.field ?? node.type;
-    const isSubForm = SUBFORM_TYPES.has(node.type);
-    const rules = subRulesOf(node);
+    const label = typeof record.field === 'string' ? record.field : record.type;
+    const isSubForm = SUBFORM_TYPES.has(record.type);
+    const rules = subRulesOf(record);
     if (isSubForm) {
-      if (node.children !== undefined) {
+      if (record.children !== undefined) {
         errors.push(`字段 ${label} 的子规则必须放在 props.rule`);
       }
-      if (typeof node.field !== 'string') {
+      if (typeof record.field !== 'string') {
         errors.push(`字段 ${label} 缺少 field`);
       }
-      if (node.props?.rule !== undefined && !rules) {
+      if (record.props?.rule !== undefined && !rules) {
         errors.push(`字段 ${label} 的 props.rule 必须是数组`);
       }
-    } else if (node.props?.rule !== undefined) {
+    } else if (record.props?.rule !== undefined) {
       errors.push(`字段 ${label} 不允许在 props 中定义 rule`);
     }
-    if (node.type === 'upload') {
-      if (node.children !== undefined) {
+    if (record.type === 'upload') {
+      if (record.children !== undefined) {
         errors.push(`字段 ${label} 是附件控件，不能包含子节点`);
       }
-      if (isPlainRecord(node.props)) {
-        for (const key of Object.keys(node.props)) {
+      if (isPlainRecord(record.props)) {
+        for (const key of Object.keys(record.props)) {
           if (!UPLOAD_PROP_KEYS.has(key)) {
             errors.push(`字段 ${label} 的附件属性 ${key} 不允许`);
           }
         }
       }
     }
-    if (node.type === 'remoteSelect') {
-      if (!isPlainRecord(node.props)) {
+    if (record.type === 'remoteSelect') {
+      if (!isPlainRecord(record.props)) {
         errors.push(`字段 ${label} 的远程选择控件必须配置 props.sourceKey`);
       } else {
-        for (const key of Object.keys(node.props)) {
+        for (const key of Object.keys(record.props)) {
           if (!REMOTE_SELECT_PROP_KEYS.has(key)) {
             errors.push(`字段 ${label} 的远程选择属性 ${key} 不允许`);
           }
         }
         if (
-          typeof node.props.sourceKey !== 'string' ||
-          !REMOTE_SOURCE_KEY_PATTERN.test(node.props.sourceKey)
+          typeof record.props.sourceKey !== 'string' ||
+          !REMOTE_SOURCE_KEY_PATTERN.test(record.props.sourceKey)
         ) {
           errors.push(
             `字段 ${label} 的远程数据源 sourceKey 非法：只允许字母开头、字母/数字/下划线/短横线`,
@@ -117,18 +120,18 @@ export function validateNodes(
         }
       }
     }
-    if (node.type === 'billCode') {
+    if (record.type === 'billCode') {
       if (insideSubForm) {
         errors.push(`字段 ${label} 是单据编号控件，不能放在子表单或分组内`);
       }
-      if (node.children !== undefined) {
+      if (record.children !== undefined) {
         errors.push(`字段 ${label} 是单据编号控件，不能包含子节点`);
       }
-      if (typeof node.field !== 'string') {
+      if (typeof record.field !== 'string') {
         errors.push(`字段 ${label} 必须声明 field`);
       }
-      if (isPlainRecord(node.props)) {
-        for (const [key, value] of Object.entries(node.props)) {
+      if (isPlainRecord(record.props)) {
+        for (const [key, value] of Object.entries(record.props)) {
           if (!BILL_CODE_PROP_KEYS.includes(key)) {
             errors.push(`字段 ${label} 的单据编号属性 ${key} 不允许`);
             continue;
@@ -159,46 +162,59 @@ export function validateNodes(
         }
       }
     }
-    for (const key of Object.keys(node)) {
+    for (const key of Object.keys(record)) {
       if (isForbidden(key)) {
-        errors.push(`字段 ${node.field ?? node.type} 不允许使用 ${key} 属性`);
+        errors.push(
+          `字段 ${String(record.field ?? record.type)} 不允许使用 ${key} 属性`,
+        );
       } else if (key === 'props') {
-        validateForbiddenDeep(node.props, node.field ?? node.type, errors);
+        validateForbiddenDeep(
+          record.props,
+          String(record.field ?? record.type),
+          errors,
+        );
       } else if (
         !['calculate', 'control', 'info', 'validate'].includes(key) &&
         !(ALLOWED_KEYS as readonly string[]).includes(key)
       ) {
-        errors.push(`字段 ${node.field ?? node.type} 包含未允许的键 ${key}`);
+        errors.push(
+          `字段 ${String(record.field ?? record.type)} 包含未允许的键 ${key}`,
+        );
       }
     }
-    if (node.calculate !== undefined) {
+    if (record.calculate !== undefined) {
       if (!allowCalculate) {
         errors.push(`字段 ${label} 所在子表单不支持公式计算`);
-      } else if (typeof node.field !== 'string') {
+      } else if (typeof record.field !== 'string') {
         errors.push('公式只能配置在绑定字段的控件上');
-      } else if (NON_CALCULABLE_TYPES.has(node.type)) {
-        errors.push(`字段 ${node.field} 的类型 ${node.type} 不支持公式计算`);
-      } else {
-        validateCalculate(node.calculate, label, errors);
-      }
-    }
-    if (node.field !== undefined) {
-      if (typeof node.field !== 'string' || !FIELD_PATTERN.test(node.field)) {
+      } else if (NON_CALCULABLE_TYPES.has(record.type)) {
         errors.push(
-          `字段 ${String(node.field)} 名称非法：仅允许字母/数字/下划线`,
+          `字段 ${record.field} 的类型 ${record.type} 不支持公式计算`,
         );
-      } else if (fields.has(node.field)) {
-        errors.push(`字段 ${node.field} 在同一层级重复`);
       } else {
-        fields.add(node.field);
+        validateCalculate(record.calculate, label, errors);
       }
     }
-    if (node.validate !== undefined) {
-      validateValidateEntry(node.validate, label, errors);
+    if (record.field !== undefined) {
+      if (
+        typeof record.field !== 'string' ||
+        !FIELD_PATTERN.test(record.field)
+      ) {
+        errors.push(
+          `字段 ${String(record.field)} 名称非法：仅允许字母/数字/下划线`,
+        );
+      } else if (fields.has(record.field)) {
+        errors.push(`字段 ${record.field} 在同一层级重复`);
+      } else {
+        fields.add(record.field);
+      }
     }
-    if (Array.isArray(node.children)) {
+    if (record.validate !== undefined) {
+      validateValidateEntry(record.validate, label, errors);
+    }
+    if (Array.isArray(record.children)) {
       validateNodes(
-        node.children,
+        record.children,
         depth + 1,
         errors,
         getCount,
@@ -223,36 +239,41 @@ export function validateNodes(
   }
 }
 
-function isPlainRecord(value: unknown): value is Record<string, any> {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** 公式配置形状校验：只允许共享词表内的 expr/strict，表达式走同一语法子集。 */
-function validateCalculate(calculate: any, label: string, errors: string[]) {
+function validateCalculate(
+  calculate: unknown,
+  label: string,
+  errors: string[],
+) {
   if (!calculate || typeof calculate !== 'object' || Array.isArray(calculate)) {
     errors.push(`字段 ${label} 的 calculate 必须是对象`);
     return;
   }
-  for (const key of Object.keys(calculate)) {
+  const record = calculate as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
     if (!CALCULATE_KEYS.includes(key)) {
       errors.push(`字段 ${label} 的 calculate 包含未允许的键 ${key}`);
     }
   }
-  if (typeof calculate.expr !== 'string' || !calculate.expr.trim()) {
+  if (typeof record.expr !== 'string' || !record.expr.trim()) {
     errors.push(`字段 ${label} 的公式表达式不能为空`);
   } else {
-    const message = validateFormulaExpression(calculate.expr);
+    const message = validateFormulaExpression(record.expr);
     if (message) {
       errors.push(`字段 ${label} 的公式表达式非法：${message}`);
     }
   }
-  if (calculate.strict !== undefined && typeof calculate.strict !== 'boolean') {
+  if (record.strict !== undefined && typeof record.strict !== 'boolean') {
     errors.push(`字段 ${label} 的 calculate.strict 必须是布尔值`);
   }
 }
 
 function validateForbiddenDeep(
-  value: any,
+  value: unknown,
   field: string,
   errors: string[],
 ): void {

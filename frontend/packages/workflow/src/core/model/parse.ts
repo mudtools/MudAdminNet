@@ -203,8 +203,12 @@ export function parseDefinition(def: DefJson): FlowDocument {
     startExt,
     startListenerType: start.listenerType,
     startListenerPath: start.listenerPath,
-    ...(hasNodeEvent(start as unknown as Record<string, any>)
-      ? { startEvent: pickNodeEvent(start as unknown as Record<string, any>) }
+    ...(hasNodeEvent(start as unknown as Record<string, unknown>)
+      ? {
+          startEvent: pickNodeEvent(
+            start as unknown as Record<string, unknown>,
+          ),
+        }
       : {}),
     version: def.version,
     isPublish: def.isPublish,
@@ -222,10 +226,10 @@ export function parseDefinition(def: DefJson): FlowDocument {
       listenerType: applicantNode.listenerType,
       listenerPath: applicantNode.listenerPath,
       ext: parseExt(applicantNode.ext),
-      ...(hasNodeEvent(applicantNode as unknown as Record<string, any>)
+      ...(hasNodeEvent(applicantNode as unknown as Record<string, unknown>)
         ? {
             event: pickNodeEvent(
-              applicantNode as unknown as Record<string, any>,
+              applicantNode as unknown as Record<string, unknown>,
             ),
           }
         : {}),
@@ -763,8 +767,8 @@ function parseApproval(node: NodeJson): ApprovalStep {
   if (node.listenerType) step.listenerType = node.listenerType;
   if (node.listenerPath) step.listenerPath = node.listenerPath;
   // 事件字段只透传不编辑：不读取的话，保存时必然丢失
-  if (hasNodeEvent(node as unknown as Record<string, any>)) {
-    step.event = pickNodeEvent(node as unknown as Record<string, any>);
+  if (hasNodeEvent(node as unknown as Record<string, unknown>)) {
+    step.event = pickNodeEvent(node as unknown as Record<string, unknown>);
   }
   return step;
 }

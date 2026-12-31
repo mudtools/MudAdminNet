@@ -3,17 +3,17 @@
 import type { FormFieldMeta, FormRuleSchema } from './types.js';
 
 import { deriveFieldDescriptor } from '../form-field-descriptor.js';
-import { subRulesOf } from './tree.js';
+import { isRuleNode, subRulesOf } from './tree.js';
 
 /** 递归 children 与子表单 props.rule，布局容器继承当前累积路径。 */
 export function extractFormFields(schema: FormRuleSchema): FormFieldMeta[] {
   const result: FormFieldMeta[] = [];
-  const walk = (nodes: any[], parent?: string, insideSubForm = false) => {
+  const walk = (nodes: unknown[], parent?: string, insideSubForm = false) => {
     if (!Array.isArray(nodes)) {
       return;
     }
     for (const node of nodes) {
-      if (!node || typeof node !== 'object' || Array.isArray(node)) {
+      if (!isRuleNode(node)) {
         continue;
       }
       const path =

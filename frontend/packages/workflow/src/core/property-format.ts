@@ -163,9 +163,9 @@ export interface ExtChildItem {
  * 下拉/选择框（type 3/4）未赋值时按 dict.selected 回填；多选兼容逗号分隔字符串。
  */
 export function initExtDefaults(
-  ext: Record<string, any>,
+  ext: Record<string, unknown>,
   childs: ExtChildItem[],
-): Record<string, any> {
+): Record<string, unknown> {
   const result = { ...ext };
   for (const item of childs) {
     if (![3, 4].includes(item.type) || !item.dict || !item.code) continue;
@@ -210,7 +210,7 @@ export type NodeEventFields = Partial<
 
 /** 从节点对象中提取四个事件字段（空值不保留，便于判定"是否存在事件配置"） */
 export function pickNodeEvent(
-  source?: null | Record<string, any>,
+  source?: null | Record<string, unknown>,
 ): NodeEventFields {
   const result: NodeEventFields = {};
   if (!source) {
@@ -226,7 +226,7 @@ export function pickNodeEvent(
 }
 
 /** 是否存在任一事件字段 */
-export function hasNodeEvent(source?: null | Record<string, any>): boolean {
+export function hasNodeEvent(source?: null | Record<string, unknown>): boolean {
   return Object.keys(pickNodeEvent(source)).length > 0;
 }
 
@@ -258,7 +258,7 @@ export function formatNodeEventLabel(event?: NodeEventFields | null): string {
  * 未来新增需要透传的字段，只需扩 <see cref="NODE_EVENT_FIELDS"/>。
  * 注意：按 nodeCode 匹配，设计器里改了节点编码会被视为"新节点"（与"删旧建新"语义一致）。
  */
-export function mergeNodeEvents<T extends { nodeList?: any[] }>(
+export function mergeNodeEvents<T extends { nodeList?: unknown[] }>(
   original: null | T | undefined,
   next: T,
 ): T {
@@ -268,15 +268,23 @@ export function mergeNodeEvents<T extends { nodeList?: any[] }>(
     return next;
   }
 
-  const byCode = new Map<string, Record<string, any>>();
-  for (const node of originalNodes) {
-    if (node?.nodeCode) {
+  const byCode = new Map<string, Record<string, unknown>>();
+  for (const raw of originalNodes) {
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const node = raw as Record<string, unknown>;
+    if (node.nodeCode) {
       byCode.set(String(node.nodeCode), node);
     }
   }
 
-  for (const node of nextNodes) {
-    const source = node?.nodeCode
+  for (const raw of nextNodes) {
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const node = raw as Record<string, unknown>;
+    const source = node.nodeCode
       ? byCode.get(String(node.nodeCode))
       : undefined;
     if (!source) {

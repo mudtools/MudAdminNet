@@ -743,15 +743,24 @@ export function evaluateFormula(
   }
 }
 
+interface FormulaRuleNode {
+  calculate?: { expr?: unknown; strict?: unknown };
+  children?: unknown[];
+  display?: unknown;
+  field?: unknown;
+  hidden?: unknown;
+}
+
 /** 收集根层公式定义（布局容器 children 同层展开） */
 export function collectFormulaDefinitions(
-  nodes: any[],
+  nodes: unknown[],
   target: FormulaDefinition[] = [],
 ): FormulaDefinition[] {
-  for (const node of Array.isArray(nodes) ? nodes : []) {
-    if (!node || typeof node !== 'object') {
+  for (const raw of Array.isArray(nodes) ? nodes : []) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       continue;
     }
+    const node = raw as FormulaRuleNode;
     if (Array.isArray(node.children)) {
       collectFormulaDefinitions(node.children, target);
     }
@@ -828,15 +837,15 @@ function sameValue(left: unknown, right: unknown): boolean {
  * 引用缺失时把目标置空；隐藏字段跳过；求值失败保留原值（服务端最终校验）。
  */
 export function applyFormulaValues(
-  nodes: any[],
-  data: Record<string, any>,
-): { changed: boolean; values: Record<string, any> } {
+  nodes: unknown[],
+  data: Record<string, unknown>,
+): { changed: boolean; values: Record<string, unknown> } {
   const definitions = collectFormulaDefinitions(nodes);
   if (definitions.length === 0) {
     return { changed: false, values: {} };
   }
-  const values: Record<string, any> = { ...(data ?? {}) };
-  const changes: Record<string, any> = {};
+  const values: Record<string, unknown> = { ...(data ?? {}) };
+  const changes: Record<string, unknown> = {};
   for (const definition of orderDefinitions(definitions)) {
     if (!definition.visible) {
       continue;

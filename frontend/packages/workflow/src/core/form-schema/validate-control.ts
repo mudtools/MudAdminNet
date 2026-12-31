@@ -12,7 +12,7 @@ import {
  * 且必须在同一数据作用域内存在。
  */
 export function validateControl(
-  control: any,
+  control: unknown,
   label: string,
   errors: string[],
   fields: Set<string>,
@@ -26,16 +26,17 @@ export function validateControl(
       errors.push(`字段 ${label} 的 control 条目必须是对象`);
       continue;
     }
-    for (const key of Object.keys(entry)) {
+    const record = entry as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
       if (!CONTROL_KEYS.includes(key)) {
         errors.push(`字段 ${label} 的 control 条目包含未允许的键 ${key}`);
       }
     }
-    if (!Array.isArray(entry.rule) || entry.rule.length === 0) {
+    if (!Array.isArray(record.rule) || record.rule.length === 0) {
       errors.push(`字段 ${label} 的 control 条目 rule 必须是非空字段数组`);
     } else {
       const targets = new Set<string>();
-      for (const target of entry.rule) {
+      for (const target of record.rule) {
         if (typeof target !== 'string' || !FIELD_PATTERN.test(target)) {
           errors.push(`字段 ${label} 的 control 目标字段名非法`);
         } else if (!fields.has(target)) {
@@ -51,35 +52,40 @@ export function validateControl(
         }
       }
     }
-    if (entry.condition === 'empty' || entry.condition === 'notEmpty') {
-      if (entry.value !== undefined) {
+    if (record.condition === 'empty' || record.condition === 'notEmpty') {
+      if (record.value !== undefined) {
         errors.push(`字段 ${label} 的空值联动不需要配置 value`);
       }
-    } else if (entry.value === undefined) {
+    } else if (record.value === undefined) {
       errors.push(`字段 ${label} 的 control 比较条件必须配置 value`);
     } else if (
-      ['in', 'notIn'].includes(entry.condition) &&
-      !Array.isArray(entry.value)
+      ['in', 'notIn'].includes(String(record.condition)) &&
+      !Array.isArray(record.value)
     ) {
       errors.push(`字段 ${label} 的 in/notIn 联动 value 必须是数组`);
     } else if (
-      !['in', 'notIn'].includes(entry.condition) &&
-      entry.value !== null &&
-      typeof entry.value === 'object'
+      !['in', 'notIn'].includes(String(record.condition)) &&
+      record.value !== null &&
+      typeof record.value === 'object'
     ) {
       errors.push(`字段 ${label} 的比较联动 value 必须是标量`);
     }
-    if (entry.method !== undefined && !CONTROL_METHODS.includes(entry.method)) {
+    if (
+      record.method !== undefined &&
+      (typeof record.method !== 'string' ||
+        !CONTROL_METHODS.includes(record.method))
+    ) {
       errors.push(
-        `字段 ${label} 的 control method 不支持：${String(entry.method)}`,
+        `字段 ${label} 的 control method 不支持：${String(record.method)}`,
       );
     }
     if (
-      entry.condition !== undefined &&
-      !CONTROL_CONDITIONS.includes(entry.condition)
+      record.condition !== undefined &&
+      (typeof record.condition !== 'string' ||
+        !CONTROL_CONDITIONS.includes(record.condition))
     ) {
       errors.push(
-        `字段 ${label} 的 control condition 不支持：${String(entry.condition)}`,
+        `字段 ${label} 的 control condition 不支持：${String(record.condition)}`,
       );
     }
   }

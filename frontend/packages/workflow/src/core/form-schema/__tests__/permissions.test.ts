@@ -59,8 +59,8 @@ describe('applyFieldPermissions', () => {
       reason: 'readonly',
       days: 'hidden',
     });
-    expect(schema.rule[0].props.disabled).toBe(true);
-    expect(schema.rule[1].display).toBe(false);
+    expect((schema.rule[0] as any).props.disabled).toBe(true);
+    expect((schema.rule[1] as any).display).toBe(false);
     expect((validRule.rule[0] as any).props).toBeUndefined();
   });
 
@@ -68,7 +68,7 @@ describe('applyFieldPermissions', () => {
     const schema = applyFieldPermissions(validRule as any, {
       reason: 'required',
     });
-    expect(schema.rule[0].validate).toEqual([{ required: true }]);
+    expect((schema.rule[0] as any).validate).toEqual([{ required: true }]);
   });
 
   it('无权限声明时原样返回', () => {
@@ -89,13 +89,15 @@ describe('applyFieldPermissions', () => {
     const applied = applyFieldPermissions(nested as any, {
       'items.amount': 'readonly',
     });
-    expect(applied.rule[0].props.rule[0].props.disabled).toBe(true);
+    expect(((applied.rule[0] as any).props as any).rule[0].props.disabled).toBe(
+      true,
+    );
 
     const deep = applyFieldPermissions(subformRule as any, {
       'items.amount': 'readonly',
       'items.meta.note': 'hidden',
     });
-    const children = deep.rule[0].props.rule;
+    const children = ((deep.rule[0] as any).props as any).rule;
     expect(children[0].props.disabled).toBe(true);
     expect(children[1].props.rule[0].display).toBe(false);
     expect((subformRule.rule[0] as any).props.rule[0].props).toBeUndefined();

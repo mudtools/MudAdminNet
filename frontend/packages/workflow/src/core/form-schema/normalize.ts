@@ -1,12 +1,13 @@
 /** 设计器产物 ↔ 存储契约归一化：$required/effect/内部键/函数值只在保存前收敛一次。 */
 
-import type { FormRuleSchema } from './types.js';
+import type { FormRuleSchema, RuleNode } from './types.js';
 
 import {
   normalizeBillCodeProps,
   normalizeRemoteSelectProps,
   normalizeUploadProps,
 } from './normalize-props.js';
+import { isRuleNode } from './tree.js';
 
 const DESIGNER_INTERNAL_KEYS = new Set([
   '__fc__',
@@ -42,14 +43,14 @@ export function toDesignerRule(schema: FormRuleSchema): FormRuleSchema {
   };
 }
 
-function normalizeRuleNode(node: any): any {
+function normalizeRuleNode(node: RuleNode): RuleNode {
   if (!node || typeof node !== 'object' || Array.isArray(node)) {
     return node;
   }
 
-  const next: any = {};
-  let required: any;
-  let effect: any;
+  const next: Record<string, unknown> = {};
+  let required: unknown;
+  let effect: unknown;
   for (const [key, value] of Object.entries(node)) {
     if (typeof value === 'function') {
       continue;
@@ -78,16 +79,19 @@ function normalizeRuleNode(node: any): any {
     next.validate = validate;
   }
 
+  const effectRequired = isRuleNode(effect) ? effect.required : undefined;
   const requiredRule =
     buildRequiredRule(required, next) ??
-    buildRequiredRule(effect?.required, next);
-  next.validate = mergeRequiredRule(validate, requiredRule);
-  if (next.validate.length === 0) {
+    buildRequiredRule(effectRequired, next);
+  let mergedValidate = mergeRequiredRule(validate, requiredRule);
+  if (mergedValidate.length === 0) {
     delete next.validate;
+  } else {
+    next.validate = mergedValidate;
   }
 
   if (next.type === 'datePicker' || next.type === 'timePicker') {
-    const props = { ...(next.props ?? {}) };
+    const props = { ...(isRuleNode(next.props) ? next.props : {}) };
     if (!props.valueFormat) {
       props.valueFormat =
         next.type === 'datePicker' ? 'YYYY-MM-DD' : 'HH:mm:ss';
@@ -104,37 +108,40 @@ function normalizeRuleNode(node: any): any {
   if (next.type === 'billCode') {
     next.props = normalizeBillCodeProps(next.props);
     // 必填对客户端无意义：取号发生在服务端提交之后，保留必填会误拦前端提交
-    if (Array.isArray(next.validate)) {
-      next.validate = next.validate.filter(
-        (item: any) =>
-          !(
-            item &&
-            typeof item === 'object' &&
-            (item.required === true || item.mode === 'required')
-          ),
-      );
-      if (next.validate.length === 0) {
-        delete next.validate;
-      }
+    mergedValidate = mergedValidate.filter(
+      (item: unknown) =>
+        !(
+          item &&
+          typeof item === 'object' &&
+          ((item as Record<string, unknown>).required === true ||
+            (item as Record<string, unknown>).mode === 'required')
+        ),
+    );
+    if (mergedValidate.length === 0) {
+      delete next.validate;
+    } else {
+      next.validate = mergedValidate;
     }
   }
 
   if (Array.isArray(next.children)) {
-    next.children = next.children.map(normalizeRuleNode);
+    next.children = next.children.map((child) =>
+      isRuleNode(child) ? normalizeRuleNode(child) : child,
+    );
   }
-  return next;
+  return next as RuleNode;
 }
 
 /** 声明式联动条目归一化：丢弃函数值，未知键原样保留交校验器报错。 */
-function normalizeControl(value: any): any {
+function normalizeControl(value: unknown): unknown {
   if (!Array.isArray(value)) {
     return value;
   }
-  return value.map((entry: any) => {
+  return value.map((entry: unknown) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       return entry;
     }
-    const next: any = {};
+    const next: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(entry)) {
       if (typeof item === 'function') {
         continue;
@@ -146,11 +153,11 @@ function normalizeControl(value: any): any {
 }
 
 /** 控件属性归一化：丢弃函数值，子表单 props.rule 递归归一化。 */
-function normalizeProps(props: any): any {
+function normalizeProps(props: unknown): unknown {
   if (!props || typeof props !== 'object' || Array.isArray(props)) {
     return props;
   }
-  const next: any = {};
+  const next: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(props)) {
     if (typeof value === 'function') {
       continue;
@@ -158,59 +165,70 @@ function normalizeProps(props: any): any {
     next[key] = value;
   }
   if (Array.isArray(next.rule)) {
-    next.rule = next.rule.map(normalizeRuleNode);
+    next.rule = next.rule.map((child) =>
+      isRuleNode(child) ? normalizeRuleNode(child) : child,
+    );
   }
   return next;
 }
 
-function toDesignerRuleNode(node: any): any {
+function toDesignerRuleNode(node: RuleNode): RuleNode {
   if (!node || typeof node !== 'object' || Array.isArray(node)) {
     return node;
   }
-  const next: any = { ...node };
+  const next: Record<string, unknown> = { ...node };
   if (next.validate !== undefined && !Array.isArray(next.validate)) {
-    return next;
+    return next as RuleNode;
   }
-  const validate = Array.isArray(next.validate) ? [...next.validate] : [];
+  const validate: unknown[] = Array.isArray(next.validate)
+    ? [...next.validate]
+    : [];
   const requiredRules = validate.filter(isRequiredRule);
   if (next.type !== 'billCode' && requiredRules.length > 0) {
-    const message = requiredRules[0]?.message;
+    const message = (requiredRules[0] as Record<string, unknown> | undefined)
+      ?.message;
     next.$required =
       typeof message === 'string' && message.trim() ? message.trim() : true;
   }
-  const remaining = validate.filter((item: any) => !isRequiredRule(item));
+  const remaining = validate.filter((item) => !isRequiredRule(item));
   if (remaining.length > 0) {
     next.validate = remaining;
   } else {
     delete next.validate;
   }
   if (Array.isArray(next.children)) {
-    next.children = next.children.map(toDesignerRuleNode);
+    next.children = next.children.map((child) =>
+      isRuleNode(child) ? toDesignerRuleNode(child) : child,
+    );
   }
-  if (Array.isArray(next.props?.rule)) {
+  const props = isRuleNode(next.props) ? next.props : undefined;
+  if (props && Array.isArray(props.rule)) {
     next.props = {
-      ...next.props,
-      rule: next.props.rule.map(toDesignerRuleNode),
+      ...props,
+      rule: props.rule.map((child) =>
+        isRuleNode(child) ? toDesignerRuleNode(child) : child,
+      ),
     };
   }
-  return next;
+  return next as RuleNode;
 }
 
-export function isRequiredRule(item: any): boolean {
+export function isRequiredRule(item: unknown): boolean {
   return Boolean(
     item &&
     typeof item === 'object' &&
     !Array.isArray(item) &&
-    (item.required === true || item.mode === 'required'),
+    ((item as Record<string, unknown>).required === true ||
+      (item as Record<string, unknown>).mode === 'required'),
   );
 }
 
 /** 必填只保留一条真值；设计器标记与字段权限都通过此入口合并。 */
 export function mergeRequiredRule(
-  validate: any[],
+  validate: unknown[],
   requiredRule?: null | { message: string; required: true },
-): any[] {
-  const result = [...validate];
+): unknown[] {
+  const result: unknown[] = [...validate];
   const indexes = result.flatMap((item, index) =>
     isRequiredRule(item) ||
     (item && typeof item === 'object' && 'required' in item)
@@ -224,7 +242,13 @@ export function mergeRequiredRule(
       const [first] = indexes;
       // 已有必填条目自成口径（含自定义提示），只收敛真值与重复项
       if (first !== undefined) {
-        result[first] = { ...result[first], required: true };
+        const current = result[first];
+        result[first] = {
+          ...(current && typeof current === 'object'
+            ? (current as Record<string, unknown>)
+            : {}),
+          required: true,
+        };
       }
       for (const index of indexes.slice(1).reverse()) {
         result.splice(index, 1);
@@ -246,17 +270,17 @@ export function mergeRequiredRule(
 }
 
 /** 校验规则条目归一化：设计器 mode 写法转存储键，notRequired 直接丢弃。 */
-function normalizeValidateEntries(validate: any): any[] {
+function normalizeValidateEntries(validate: unknown): unknown[] {
   if (!Array.isArray(validate)) {
     return [];
   }
-  const result: any[] = [];
+  const result: unknown[] = [];
   for (const item of validate) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       result.push(item);
       continue;
     }
-    const { mode, ...rest } = item;
+    const { mode, ...rest } = item as Record<string, unknown>;
     if (mode === 'notRequired') {
       continue;
     }
@@ -275,8 +299,8 @@ function normalizeValidateEntries(validate: any): any[] {
 
 /** 必填标记 → 校验规则（false/空视为非必填）。 */
 function buildRequiredRule(
-  required: any,
-  node: any,
+  required: unknown,
+  node: Record<string, unknown>,
 ): null | { message: string; required: true } {
   if (
     required === undefined ||

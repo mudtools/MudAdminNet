@@ -2,12 +2,33 @@
 
 import type { WorkflowFieldDescriptor } from '../form-field-descriptor.js';
 
+/**
+ * 规则节点：后端存储的动态 JSON，已知键给出宽松类型，其余键保留 unknown。
+ * 运行期读写前需用 `isRuleNode` 与 `typeof`/`Array.isArray` 收窄。
+ */
+export interface RuleNode {
+  [key: string]: unknown;
+  $required?: unknown;
+  calculate?: { expr?: unknown; strict?: unknown };
+  children?: RuleNode[];
+  control?: unknown;
+  display?: boolean;
+  effect?: { required?: unknown };
+  field?: string;
+  hidden?: boolean;
+  options?: unknown;
+  props?: Record<string, unknown>;
+  title?: string;
+  type?: string;
+  validate?: unknown;
+}
+
 export interface FormRuleSchema {
   schemaVersion: number;
   engine: string;
   engineVersion: string;
-  rule: any[];
-  option: Record<string, any>;
+  rule: RuleNode[];
+  option: Record<string, unknown>;
 }
 
 /** 字段提取统一返回工作流描述符，不再降级为字段名字符串。 */

@@ -44,7 +44,7 @@ export function validateFormRule(schema: FormRuleSchema): string[] {
  * 空值跳过（必填由 required 处理）。用于双端共享用例集对照，运行期仍由 form-create 校验。
  */
 export function evaluateValidation(
-  validate: any,
+  validate: unknown,
   value: unknown,
 ): { message?: string; valid: boolean } {
   if (!Array.isArray(validate) || isEmptyValidationValue(value)) {

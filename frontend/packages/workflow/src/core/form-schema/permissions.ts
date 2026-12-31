@@ -1,9 +1,9 @@
 /** 字段权限：应用（hidden/readonly/required）、解析与提交前剥离 hidden。 */
 
-import type { FieldPermissionMap, FormRuleSchema } from './types.js';
+import type { FieldPermissionMap, FormRuleSchema, RuleNode } from './types.js';
 
 import { mergeRequiredRule } from './normalize.js';
-import { cloneJson, removeByPath, subRulesOf } from './tree.js';
+import { cloneJson, isRuleNode, removeByPath, subRulesOf } from './tree.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -21,11 +21,11 @@ export function applyFieldPermissions(
   if (!permissions || Object.keys(permissions).length === 0) {
     return schema;
   }
-  const cloneNode = (node: any, parent?: string): any => {
+  const cloneNode = (node: RuleNode, parent?: string): RuleNode => {
     if (!node || typeof node !== 'object') {
       return node;
     }
-    const next = { ...node };
+    const next: Record<string, unknown> = { ...node };
     const path =
       typeof node.field === 'string'
         ? parent
@@ -37,7 +37,10 @@ export function applyFieldPermissions(
       if (mode === 'hidden') {
         next.display = false;
       } else if (mode === 'readonly') {
-        next.props = { ...(node.props ?? {}), disabled: true };
+        next.props = {
+          ...(isRecord(node.props) ? node.props : {}),
+          disabled: true,
+        };
       } else if (mode === 'required') {
         const validate = Array.isArray(node.validate) ? node.validate : [];
         next.validate = mergeRequiredRule(validate, {
@@ -49,22 +52,26 @@ export function applyFieldPermissions(
     const childParent =
       typeof node.field === 'string' ? (path ?? node.field) : parent;
     if (Array.isArray(node.children)) {
-      next.children = node.children.map((child: any) =>
-        cloneNode(child, childParent),
+      next.children = node.children.map((child) =>
+        isRuleNode(child) ? cloneNode(child, childParent) : child,
       );
     }
     const rules = subRulesOf(node);
     if (rules) {
       next.props = {
-        ...(node.props ?? {}),
-        rule: rules.map((child: any) => cloneNode(child, childParent)),
+        ...(isRecord(node.props) ? node.props : {}),
+        rule: rules.map((child) =>
+          isRuleNode(child) ? cloneNode(child, childParent) : child,
+        ),
       };
     }
-    return next;
+    return next as RuleNode;
   };
   return {
     ...schema,
-    rule: (schema.rule ?? []).map((node: any) => cloneNode(node)),
+    rule: (schema.rule ?? []).map((node) =>
+      isRuleNode(node) ? cloneNode(node) : node,
+    ),
   };
 }
 
@@ -98,9 +105,9 @@ export function parseFieldPermissions(
  * 键为 parent.child 路径；子表单数组按行剥离，不消耗路径段。
  */
 export function stripHiddenFields(
-  data: Record<string, any>,
+  data: Record<string, unknown>,
   permissions?: FieldPermissionMap | null,
-): Record<string, any> {
+): Record<string, unknown> {
   if (!permissions) {
     return data;
   }

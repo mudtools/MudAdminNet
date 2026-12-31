@@ -61,8 +61,8 @@ describe('设计器必填与联动归一化', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0]).not.toHaveProperty('$required');
-    expect(schema.rule[0]).not.toHaveProperty('validate');
+    expect(schema.rule[0] as any).not.toHaveProperty('$required');
+    expect(schema.rule[0] as any).not.toHaveProperty('validate');
     expect(validateFormRule(schema)).toEqual([]);
   });
 
@@ -73,8 +73,8 @@ describe('设计器必填与联动归一化', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0]).not.toHaveProperty('$required');
-    expect(schema.rule[0].validate).toEqual([
+    expect(schema.rule[0] as any).not.toHaveProperty('$required');
+    expect((schema.rule[0] as any).validate).toEqual([
       { message: '请输入事由', required: true },
     ]);
     expect(validateFormRule(schema)).toEqual([]);
@@ -92,7 +92,7 @@ describe('设计器必填与联动归一化', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0].validate).toEqual([
+    expect((schema.rule[0] as any).validate).toEqual([
       { message: '请填写事由', required: true },
     ]);
   });
@@ -110,8 +110,8 @@ describe('设计器必填与联动归一化', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0].validate).toHaveLength(1);
-    expect(schema.rule[0].validate[0].message).toBe('自定义文案');
+    expect((schema.rule[0] as any).validate).toHaveLength(1);
+    expect((schema.rule[0] as any).validate[0].message).toBe('自定义文案');
   });
 
   it('多条 required 真值在设计器与存储之间往返时收敛为一条', () => {
@@ -129,14 +129,14 @@ describe('设计器必填与联动归一化', () => {
         },
       ]) as any,
     );
-    expect(normalized.rule[0].validate).toEqual([
+    expect((normalized.rule[0] as any).validate).toEqual([
       { message: '第一条', required: true },
       { pattern: '^.+$' },
     ]);
 
     const designer = toDesignerRule(normalized);
-    expect(designer.rule[0].$required).toBe('第一条');
-    expect(designer.rule[0].validate).toEqual([{ pattern: '^.+$' }]);
+    expect((designer.rule[0] as any).$required).toBe('第一条');
+    expect((designer.rule[0] as any).validate).toEqual([{ pattern: '^.+$' }]);
   });
 
   it('effect 只保留 required，其余远程数据源与联动被丢弃', () => {
@@ -151,8 +151,8 @@ describe('设计器必填与联动归一化', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0]).not.toHaveProperty('effect');
-    expect(schema.rule[0].validate).toEqual([
+    expect(schema.rule[0] as any).not.toHaveProperty('effect');
+    expect((schema.rule[0] as any).validate).toEqual([
       { message: '请输入城市', required: true },
     ]);
     expect(validateFormRule(schema)).toEqual([]);
@@ -178,13 +178,13 @@ describe('设计器内部键清理', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0]).not.toHaveProperty('name');
-    expect(schema.rule[0]).not.toHaveProperty('_fc_drag_tag');
-    expect(schema.rule[0]).not.toHaveProperty('_fc_id');
-    expect(schema.rule[0]).not.toHaveProperty('__fc__');
-    expect(schema.rule[0]).not.toHaveProperty('key');
-    expect(schema.rule[0].class).toBe('my-input');
-    expect(schema.rule[0].id).toBe('reason-input');
+    expect(schema.rule[0] as any).not.toHaveProperty('name');
+    expect(schema.rule[0] as any).not.toHaveProperty('_fc_drag_tag');
+    expect(schema.rule[0] as any).not.toHaveProperty('_fc_id');
+    expect(schema.rule[0] as any).not.toHaveProperty('__fc__');
+    expect(schema.rule[0] as any).not.toHaveProperty('key');
+    expect((schema.rule[0] as any).class).toBe('my-input');
+    expect((schema.rule[0] as any).id).toBe('reason-input');
     expect(validateFormRule(schema)).toEqual([]);
   });
 
@@ -200,7 +200,7 @@ describe('设计器内部键清理', () => {
       ]) as any,
     );
 
-    expect(schema.rule[0].validate[0].required).toBe(true);
+    expect((schema.rule[0] as any).validate[0].required).toBe(true);
     expect(validateFormRule(schema)).toEqual([]);
   });
 
@@ -241,7 +241,7 @@ describe('设计器内部键清理', () => {
       ]) as any,
     );
 
-    const group = schema.rule[0];
+    const group = schema.rule[0] as any;
     expect(group).not.toHaveProperty('name');
     expect(group.props).not.toHaveProperty('onBeforeRemove');
     expect(group.props.title).toBe('第{index}页');
@@ -269,10 +269,10 @@ describe('设计器内部键清理', () => {
       option: {},
     } as any);
 
-    expect(schema.rule[0].$required).toBe(true);
-    expect(schema.rule[0].validate).toBeUndefined();
+    expect((schema.rule[0] as any).$required).toBe(true);
+    expect((schema.rule[0] as any).validate).toBeUndefined();
     const back = normalizeFormRule(schema as any);
-    expect(back.rule[0].validate).toEqual([
+    expect((back.rule[0] as any).validate).toEqual([
       { message: '请输入事由', required: true },
     ]);
   });
@@ -291,7 +291,7 @@ describe('受控属性归一化', () => {
       }),
     );
 
-    expect(schema.rule[0].props).toEqual({
+    expect((schema.rule[0] as any).props).toEqual({
       multiple: false,
       maxCount: 20,
       accept: 'image/*',
@@ -310,7 +310,7 @@ describe('受控属性归一化', () => {
         placeholder: '请选择城市',
       }),
     );
-    expect(schema.rule[0].props).toEqual({
+    expect((schema.rule[0] as any).props).toEqual({
       sourceKey: 'city-list',
       clearable: false,
       disabled: true,
@@ -328,7 +328,7 @@ describe('受控属性归一化', () => {
         action: '/take',
       }),
     );
-    expect(schema.rule[0].props).toEqual({
+    expect((schema.rule[0] as any).props).toEqual({
       ruleCode: 'LEAVE_APPLY',
       placeholder: '提交后自动生成',
       disabled: true,
@@ -349,8 +349,8 @@ describe('受控属性归一化', () => {
         },
       ],
     });
-    expect(schema.rule[0].$required).toBeUndefined();
-    expect(schema.rule[0].validate).toBeUndefined();
+    expect((schema.rule[0] as any).$required).toBeUndefined();
+    expect((schema.rule[0] as any).validate).toBeUndefined();
   });
 });
 
@@ -371,7 +371,7 @@ describe('校验声明归一化', () => {
         },
       ]) as any,
     );
-    expect(schema.rule[0].validate).toEqual([
+    expect((schema.rule[0] as any).validate).toEqual([
       { pattern: '^\\d+$', message: '只能填数字' },
       { min: 1 },
       { required: true, message: '必填' },
