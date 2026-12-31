@@ -141,9 +141,7 @@ async function runRecompile(target: 'all' | AiKnowledgeCompileStateVo) {
             target.documentId,
           );
     const accepted = result.status === 'accepted';
-    message[accepted ? 'success' : 'warning'](
-      resolveRebuildMessage(result, t),
-    );
+    message[accepted ? 'success' : 'warning'](resolveRebuildMessage(result, t));
     await load(true);
     emit('changed');
   } catch (caught) {

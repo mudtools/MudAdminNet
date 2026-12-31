@@ -188,12 +188,14 @@ describe('compile-artifacts-drawer', () => {
   it('过期产物提示基于旧索引代次', async () => {
     const wrapper = await mountDrawer(
       true,
-      artifacts({ artifactIndexGeneration: 1, stale: true, targetReady: false }),
+      artifacts({
+        artifactIndexGeneration: 1,
+        stale: true,
+        targetReady: false,
+      }),
     );
 
-    expect(wrapper.text()).toContain(
-      '产物基于旧索引代次，正在重编',
-    );
+    expect(wrapper.text()).toContain('产物基于旧索引代次，正在重编');
   });
 
   it('截断时提示仅展示部分产物', async () => {

@@ -16,11 +16,7 @@ export type AiKnowledgeCompileId = string;
 
 /** 编译状态（与后端 `AiKnowledgeCompileStatus` 对齐；与索引状态相互独立） */
 export type AiKnowledgeCompileStatus =
-  | 'compiling'
-  | 'failed'
-  | 'pending'
-  | 'ready'
-  | 'skipped';
+  'compiling' | 'failed' | 'pending' | 'ready' | 'skipped';
 
 /** 重编请求接收状态（后端入队结果 status 字段，与文档编译状态机解耦） */
 export type AiKnowledgeCompileEnqueueStatus = 'accepted' | 'disabled';

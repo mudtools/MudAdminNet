@@ -163,6 +163,8 @@ export function compileErrorCodeLabel(
       return t('pages.ai.knowledge.compileErrorCompileDisabled');
     case 'document_not_ready':
       return t('pages.ai.knowledge.compileErrorDocumentNotReady');
+    case 'failed':
+      return t('pages.ai.knowledge.compileErrorFailed');
     case 'graph_skipped':
       return t('pages.ai.knowledge.compileErrorGraphSkipped');
     case 'lease_expired':
@@ -173,8 +175,6 @@ export function compileErrorCodeLabel(
       return t('pages.ai.knowledge.compileErrorParseEmpty');
     case 'retry_exhausted':
       return t('pages.ai.knowledge.compileErrorRetryExhausted');
-    case 'failed':
-      return t('pages.ai.knowledge.compileErrorFailed');
     default:
       return code ?? '';
   }
@@ -189,7 +189,7 @@ export function hasPreviousArtifactHint(row: AiKnowledgeCompileStateVo) {
 }
 
 /** UTC 字符串格式化为本地时间（精确到秒）；无效值返回空串 */
-export function formatUtcTime(value: null | undefined | string) {
+export function formatUtcTime(value: null | string | undefined) {
   if (!value) {
     return '';
   }

@@ -376,9 +376,7 @@ describe('compile-panel 状态双标识与详情', () => {
   it('目标代次就绪时状态标签改为「目标已就绪」', async () => {
     const wrapper = await mountPanel();
 
-    expect(wrapper.find('[data-col="status"]').text()).toContain(
-      '目标已就绪',
-    );
+    expect(wrapper.find('[data-col="status"]').text()).toContain('目标已就绪');
   });
 
   it('排队且存在旧产物时提示上一代产物可用', async () => {
@@ -568,10 +566,7 @@ describe('compile-panel 重编结果提示', () => {
       status: 'accepted',
     });
     const wrapper = await mountPanel();
-    const rebuild = buttonByText(
-      wrapper,
-      '整库重新编译',
-    );
+    const rebuild = buttonByText(wrapper, '整库重新编译');
 
     await rebuild?.trigger('click');
     await flushPromises();
@@ -591,10 +586,7 @@ describe('compile-panel 重编结果提示', () => {
       status: 'accepted',
     });
     const wrapper = await mountPanel();
-    const rebuild = buttonByText(
-      wrapper,
-      '整库重新编译',
-    );
+    const rebuild = buttonByText(wrapper, '整库重新编译');
 
     await rebuild?.trigger('click');
     await flushPromises();
@@ -614,10 +606,7 @@ describe('compile-panel 重编结果提示', () => {
       status: 'disabled',
     });
     const wrapper = await mountPanel();
-    const rebuild = buttonByText(
-      wrapper,
-      '整库重新编译',
-    );
+    const rebuild = buttonByText(wrapper, '整库重新编译');
 
     await rebuild?.trigger('click');
     await flushPromises();

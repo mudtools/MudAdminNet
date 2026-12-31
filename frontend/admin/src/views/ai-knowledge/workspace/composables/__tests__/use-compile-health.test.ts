@@ -38,7 +38,12 @@ let latest: ReturnType<typeof useCompileHealth>;
 const Panel = defineComponent({
   name: 'CompileHealthProbe',
   setup() {
-    latest = useCompileHealth(() => '77', () => 0, '加载失败', 5000);
+    latest = useCompileHealth(
+      () => '77',
+      () => 0,
+      '加载失败',
+      5000,
+    );
     return () => h('div');
   },
 });
@@ -113,8 +118,7 @@ describe('use-compile-health 激活生命周期', () => {
     const active = ref(true);
     const Host = defineComponent({
       setup() {
-        return () =>
-          hKeeAlive(active.value);
+        return () => hKeeAlive(active.value);
       },
     });
     function hKeeAlive(active: boolean) {
@@ -140,8 +144,7 @@ describe('use-compile-health 激活生命周期', () => {
     const active = ref(true);
     const Host = defineComponent({
       setup() {
-        return () =>
-          h(KeepAlive, null, active.value ? [h(Panel)] : []);
+        return () => h(KeepAlive, null, active.value ? [h(Panel)] : []);
       },
     });
     mount(Host);
