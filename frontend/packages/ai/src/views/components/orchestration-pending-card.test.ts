@@ -103,6 +103,58 @@ describe('OrchestrationPendingCard', () => {
     ]);
   });
 
+  it('切换待办后重置草稿，不把上一条待办的输入带入新表单', async () => {
+    const wrapper = mount(OrchestrationPendingCard, {
+      props: { action: build({ formSchemaJson: formSchema }) },
+    });
+    const email = wrapper
+      .findAll('input')
+      .find((node) => node.attributes('type') === 'text');
+    await email?.setValue('old@b.c');
+
+    await wrapper.setProps({
+      action: build({
+        id: 'p-2',
+        nodeId: 'g',
+        runId: 8,
+        formSchemaJson: formSchema,
+      }),
+    });
+
+    const reset = wrapper
+      .findAll('input')
+      .find((node) => node.attributes('type') === 'text');
+    expect((reset?.element as HTMLInputElement).value).toBe('');
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('提交'));
+    expect(submit?.attributes('disabled')).toBeDefined();
+  });
+
+  it('schema 声明默认值时回填草稿并允许直接提交默认值', async () => {
+    const wrapper = mount(OrchestrationPendingCard, {
+      props: {
+        action: build({
+          requiredFields: ['amount'],
+          formSchemaJson: JSON.stringify({
+            properties: {
+              amount: { default: 5, title: '金额', type: 'number' },
+              email: { title: '邮箱', type: 'string' },
+            },
+            required: ['amount'],
+          }),
+        }),
+      },
+    });
+
+    const submit = wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('提交'));
+    expect(submit?.attributes('disabled')).toBeUndefined();
+    await submit?.trigger('click');
+    expect(wrapper.emitted('confirm')).toEqual([[{ amount: 5 }]]);
+  });
+
   it('_schema_损坏时降级为无字段提示且仍可提交空载荷', async () => {
     const wrapper = mount(OrchestrationPendingCard, {
       props: { action: build({ formSchemaJson: '{不是合法 JSON' }) },

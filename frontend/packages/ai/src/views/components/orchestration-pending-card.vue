@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AiPendingAction } from '@mud/contracts/ai';
 
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 
 import { Button, Tag } from 'antdv-next';
 
@@ -63,6 +63,30 @@ const requiredFields = computed(
 );
 
 const draft = reactive<Record<string, unknown>>({});
+
+/** 切换待办或 schema 变化时重置草稿，回填 schema 显式声明的默认值 */
+function resetDraft() {
+  for (const key of Object.keys(draft)) {
+    delete draft[key];
+  }
+  for (const [name, definition] of Object.entries(
+    schema.value.properties ?? {},
+  )) {
+    if (definition.default !== undefined) {
+      draft[name] = definition.default;
+    }
+  }
+}
+
+watch(
+  () => [
+    props.action.runId,
+    props.action.actionKind,
+    props.action.formSchemaJson,
+  ],
+  resetDraft,
+  { immediate: true },
+);
 
 /** 必填未填满时禁用提交；服务端仍是唯一权威，前端只做即时回显 */
 const canSubmit = computed(() =>
