@@ -311,7 +311,7 @@ public sealed class AiKnowledgeDocumentStore(
                 a.StartPosition, a.EndPosition, a.Heading, a.HeadingLevel, a.Page, a.Top, a.Left, a.ParentKey,
                 a.IsVisible, a.PrefixText, a.Keywords, a.Questions, a.SemanticSource, a.SemanticDescription,
                 a.Summary, a.SourceKind, a.PipelineVersionId, a.MediaRefsJson, a.EmbeddingInputJson,
-                a.Vector, a.VectorStatus, a.VectorReasonCode, a.VectorDimension), ct);
+                a.Vector, a.VectorStatus, a.VectorReasonCode, a.VectorDimension, a.ContentKind), ct);
     }
 
     /// <inheritdoc />

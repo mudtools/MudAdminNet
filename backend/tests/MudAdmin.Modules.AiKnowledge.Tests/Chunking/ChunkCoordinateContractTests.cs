@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
 
@@ -85,8 +86,20 @@ public sealed class ChunkCoordinateContractTests
         else
         {
             Assert.Contains(chunks, chunk => !chunk.IsVisible);
-            Assert.All(chunks, chunk => Assert.False(string.IsNullOrEmpty(chunk.ParentKey)));
-            Assert.All(chunks.Where(chunk => !chunk.IsVisible), chunk => Assert.Equal(string.Empty, chunk.PrefixText));
+            Assert.All(chunks.Where(chunk => !chunk.IsVisible),
+                chunk =>
+                {
+                    Assert.Equal(ChunkContentKind.HiddenParent, chunk.ContentKind);
+                    Assert.Equal(string.Empty, chunk.PrefixText);
+                });
+            // 父行区间必须恰好等于其可见子块并集边界。
+            var parents = chunks.Where(chunk => !chunk.IsVisible).ToArray();
+            Assert.All(parents, parent =>
+            {
+                var children = chunks.Where(chunk => chunk.IsVisible && chunk.ParentKey == parent.ParentKey);
+                Assert.Equal(children.Min(chunk => chunk.StartPosition), parent.StartPosition);
+                Assert.Equal(children.Max(chunk => chunk.EndPosition), parent.EndPosition);
+            });
         }
     }
 
@@ -148,21 +161,51 @@ public sealed class ChunkCoordinateContractTests
     }
 
     [Fact]
-    public void 关闭严格开关后不再校验坐标契约()
+    public void 占位块允许零长区间且正文等于前缀()
     {
-        var rag = Options.Create(new AiRagOptions
+        var text = "前文正文";
+        var chunks = new List<TextChunk>
         {
-            ChunkingStrategy = AiRagOptions.ChunkingStrategyRecursive,
-            ChunkTargetChars = 50,
-            ChunkOverlapChars = 0,
-            ChunkCoordinateStrict = false
-        });
-        var chunker = new KnowledgeChunker(rag);
-        var text = string.Concat(Enumerable.Repeat("契约开关。", 30));
+            new()
+            {
+                Text = "前文正文", PrefixText = "前文正文", ChunkIndex = 0,
+                StartPosition = 0, EndPosition = 0, ContentKind = ChunkContentKind.Placeholder
+            }
+        };
 
-        var chunks = chunker.Chunk(new ChunkRequest([], text));
+        ChunkCoordinateContract.Verify(text, chunks);
+    }
 
-        Assert.NotEmpty(chunks);
+    [Fact]
+    public void 非占位块出现零长正文区间应抛出领域异常()
+    {
+        var text = "前文正文";
+        var chunks = new List<TextChunk>
+        {
+            new() { Text = "前文正文", PrefixText = "", ChunkIndex = 0, StartPosition = 0, EndPosition = 0 }
+        };
+
+        var exception = Assert.Throws<DomainException>(() => ChunkCoordinateContract.Verify(text, chunks));
+
+        Assert.Contains("仅占位块允许零长", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 占位块正文超出前缀应抛出领域异常()
+    {
+        var text = "前文正文";
+        var chunks = new List<TextChunk>
+        {
+            new()
+            {
+                Text = "凭空多出的正文", PrefixText = "前文正文", ChunkIndex = 0,
+                StartPosition = 0, EndPosition = 0, ContentKind = ChunkContentKind.Placeholder
+            }
+        };
+
+        var exception = Assert.Throws<DomainException>(() => ChunkCoordinateContract.Verify(text, chunks));
+
+        Assert.Contains("零长占位块", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -209,6 +252,31 @@ public sealed class ChunkCoordinateContractTests
         Assert.Contains("回退", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void 子块超出隐藏父行区间时应抛出领域异常()
+    {
+        const string text = "甲乙丙丁戊己庚辛";
+        var parentKey = "parent-key";
+        var broken = new List<TextChunk>
+        {
+            new()
+            {
+                Text = "甲乙丙丁", PrefixText = "", ChunkIndex = 0,
+                StartPosition = 0, EndPosition = 4, ParentKey = parentKey,
+                IsVisible = false, ContentKind = ChunkContentKind.HiddenParent
+            },
+            new()
+            {
+                Text = "戊己庚辛", PrefixText = "", ChunkIndex = 1,
+                StartPosition = 4, EndPosition = 8, ParentKey = parentKey, IsVisible = true
+            }
+        };
+
+        var exception = Assert.Throws<DomainException>(() => ChunkCoordinateContract.Verify(text, broken));
+
+        Assert.Contains("未覆盖子块实际区间", exception.Message, StringComparison.Ordinal);
+    }
+
     private static KnowledgeChunker CreateChunker(string strategyName, bool parentChild)
         => new(Options.Create(new AiRagOptions
         {
@@ -221,8 +289,7 @@ public sealed class ChunkCoordinateContractTests
             ParentChildEnabled = parentChild,
             ParentChunkTargetChars = 180,
             SemanticBreakpointPercentile = 0.25,
-            SemanticCrossSectionBreak = true,
-            ChunkCoordinateStrict = true
+            SemanticCrossSectionBreak = true
         }));
 
     private static void AssertInvariants(string fullText, IReadOnlyList<TextChunk> chunks)

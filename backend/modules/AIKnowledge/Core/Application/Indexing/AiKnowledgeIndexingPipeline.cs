@@ -90,12 +90,15 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             await progressReporter.ReportProgressAsync(lease, AiKnowledgeIndexProgress.StageChunking,
                 context.Plan.ParseEnd, ct);
             await progressReporter.CheckCancelAsync(lease, ct);
-            var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
             // 单事实源：库绑定管线后策略完全由管线快照决定（含是否需要句向量），库级预设不再参与。
-            var policy = chunkBuilder.CreatePolicy(knowledge, document, prepared.Pipeline, sizing);
+            var chunkSpec = prepared.ChunkSpec
+                ?? EffectiveChunkingSpec.Resolve(knowledge, limits, prepared.Pipeline,
+                    IndexDigest.ComputeManualBoundariesHash(document.ManualBoundariesJson),
+                    context.TokenizerAssetId);
+            var policy = chunkSpec.ToChunkPolicy(document, prepared.Pipeline);
             IReadOnlyList<SentenceVector>? sentenceVectors = null;
             stage = "embedding";
-            if (chunkBuilder.RequiresSentenceEmbeddings(policy))
+            if (IndexChunkBuilder.RequiresSentenceEmbeddings(chunkSpec))
             {
                 var sentences = chunkBuilder.SplitSentences(extracted.Text, policy);
                 var sentenceOutcomes = await vectorComputationService.EmbedRawAsync(model,
@@ -108,9 +111,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             }
             var chunkNotes = new List<string>();
             var tokenFallbackNotes = new List<string>();
-            var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge, prepared.Pipeline);
-            var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, prepared.Pipeline,
-                lease.FileName, extracted, sizing, sentenceVectors, chunkNotes);
+            var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, prepared.Pipeline, chunkSpec,
+                lease.FileName, extracted, sentenceVectors, chunkNotes);
             // 多模态引用：锚点坐标与分段同口径，绑定在可见分块上（隐藏父行不携带）
             textChunks = AiKnowledgeMediaRefBinder.Apply(prepared.MediaRefs, textChunks);
             var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
@@ -125,7 +127,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             var metadata = await enrichmentPipeline.ExtractMetadataAsync(lease.DocumentId, document.OwnerId,
                 knowledge.MetadataSchemaJson, extracted.Text, ct);
             var enhancement = await enrichmentPipeline.EnhanceChunksAsync(lease.DocumentId, document.OwnerId,
-                enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
+                enhanceInput, limits, chunkSpec.AutoQuestions, limits.AutoSummary, ct);
             stage = "embedding";
             var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
             var vectorResult = await vectorComputationService.ComputeAsync(model, knowledge.EmbeddingModelKey,
@@ -148,9 +150,10 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                                 vectorResult.DegradedSummaryText))))));
             var diagnostics = AiKnowledgeExtractionDiagnostics.FromPages(extracted.OcrPages,
                 extracted.UnreadablePages, extracted.OcrFailureKind, extracted.Diagnostics);
-            // 切块降级注记（如语义预设缺句向量）并入文档诊断，保证「实际生效来源」在治理端可见。
+            // 切块降级注记（语义预设缺句向量、QA 形态未识别）并入文档诊断，保证「实际生效来源」在治理端可见。
             var chunkingFallbacks = chunkNotes
-                .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal))
+                .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal)
+                    || note.StartsWith(ChunkingNoteCodes.QaShapeFallback, StringComparison.Ordinal))
                 .ToArray();
             if (chunkingFallbacks.Length > 0)
             {
@@ -299,7 +302,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
             else
             {
                 missingIndexes.Add(visibleIndex);
-                missingTexts.Add(AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary));
+                missingTexts.Add(AiChunkVectorText.Resolve(chunk.Content, chunk.Keywords, chunk.Summary,
+                    chunk.ContentKind ?? ChunkContentKind.Text));
             }
 
             visibleIndex++;
@@ -335,7 +339,7 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                     chunk.PrefixText, chunk.Keywords, chunk.Questions, chunk.SemanticSource,
                     chunk.SemanticDescription, chunk.Summary, chunk.SourceKind, chunk.PipelineVersionId,
                     chunk.MediaRefsJson, chunk.EmbeddingInputJson, AiKnowledgeChunkVectorStatus.NotApplicableHidden,
-                    null, 0);
+                    null, 0, chunk.ContentKind ?? ChunkContentKind.Text);
                 continue;
             }
 
@@ -346,7 +350,8 @@ public sealed partial class AiKnowledgeIndexingPipeline(
                 chunk.Top, chunk.Left, chunk.ParentKey, true, chunk.PrefixText, chunk.Keywords, chunk.Questions,
                 chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, chunk.SourceKind,
                 chunk.PipelineVersionId, chunk.MediaRefsJson, chunk.EmbeddingInputJson, outcome.Status,
-                outcome.ReasonCode, outcome.HasVector ? vector.Length / sizeof(float) : 0);
+                outcome.ReasonCode, outcome.HasVector ? vector.Length / sizeof(float) : 0,
+                chunk.ContentKind ?? ChunkContentKind.Text);
         }
 
         await progressReporter.CheckCancelAsync(lease, ct);

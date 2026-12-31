@@ -1,4 +1,6 @@
 using MudAdmin.Api.Contracts.AI;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
@@ -60,7 +62,7 @@ public sealed class AiKnowledgeIndexDigestTests
         Assert.NotEqual(none, corrected);
         Assert.NotEqual(corrected, other);
         Assert.NotEqual(none, other);
-        Assert.Equal(IndexDigest.DigestSchemaVersion, 6);
+        Assert.Equal(IndexDigest.DigestSchemaVersion, 7);
     }
 
     [Fact]
@@ -78,8 +80,14 @@ public sealed class AiKnowledgeIndexDigestTests
         configured.ChangeTableRowsPerChunk(4);
         configured.ChangeChunkSizing(800, 100);
 
-        var baseline = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: chunkInputs);
-        var changed = Digest(Content, configured, new AiRagOptions(), chunkInputs: chunkInputs);
+        var snapshot = AiKnowledgeChunkPipelineExecution.BuildTemplateSnapshot(
+            new ChunkPolicy(Preset: AiKnowledgeChunkingPresets.One));
+        var pipeline = AiKnowledgeChunkPipelineExecution.FromTemplate(7, "hash-a", snapshot);
+
+        var baseline = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: chunkInputs,
+            pipeline: pipeline);
+        var changed = Digest(Content, configured, new AiRagOptions(), chunkInputs: chunkInputs,
+            pipeline: pipeline);
 
         Assert.Equal(baseline, changed);
     }
@@ -100,13 +108,18 @@ public sealed class AiKnowledgeIndexDigestTests
     [Fact]
     public void 切块管线版本或哈希变化应改变摘要()
     {
+        var snapshot = AiKnowledgeChunkPipelineExecution.BuildTemplateSnapshot(
+            new ChunkPolicy(Preset: AiKnowledgeChunkingPresets.One));
         var baseline = Digest(Content, Knowledge(), new AiRagOptions(),
-            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash));
+            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash),
+            pipeline: AiKnowledgeChunkPipelineExecution.FromTemplate(7, "hash-a", snapshot));
 
         var versionChanged = Digest(Content, Knowledge(), new AiRagOptions(),
-            chunkInputs: new IndexDigest.DocumentChunkInputs(8, "hash-a", IndexDigest.NoProofreadHash));
+            chunkInputs: new IndexDigest.DocumentChunkInputs(8, "hash-a", IndexDigest.NoProofreadHash),
+            pipeline: AiKnowledgeChunkPipelineExecution.FromTemplate(8, "hash-a", snapshot));
         var hashChanged = Digest(Content, Knowledge(), new AiRagOptions(),
-            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-b", IndexDigest.NoProofreadHash));
+            chunkInputs: new IndexDigest.DocumentChunkInputs(7, "hash-b", IndexDigest.NoProofreadHash),
+            pipeline: AiKnowledgeChunkPipelineExecution.FromTemplate(7, "hash-b", snapshot));
 
         Assert.NotEqual(baseline, versionChanged);
         Assert.NotEqual(baseline, hashChanged);
@@ -285,10 +298,15 @@ public sealed class AiKnowledgeIndexDigestTests
 
     private static string Digest(ReadOnlySpan<byte> content, AiKnowledgeBase knowledge, AiRagOptions rag,
         string? ocrMode = null, IndexDigest.DocumentParseInputs? parseInputs = null,
-        IndexDigest.DocumentChunkInputs? chunkInputs = null, string? tokenizerAssetId = null)
+        IndexDigest.DocumentChunkInputs? chunkInputs = null, string? tokenizerAssetId = null,
+        AiKnowledgeChunkPipelineExecution? pipeline = null)
         => IndexDigest.ComputeIndexDigest(content, knowledge, ocrMode ?? AiKnowledgeOcrMode.Default, rag,
             parseInputs ?? new IndexDigest.DocumentParseInputs("local", true), chunkInputs ?? default,
-            tokenizerAssetId: tokenizerAssetId);
+            tokenizerAssetId: tokenizerAssetId,
+            chunkSpec: pipeline is null
+                ? null
+                : EffectiveChunkingSpec.Resolve(knowledge, rag, pipeline,
+                    chunkInputs?.ManualBoundariesHash, tokenizerAssetId));
 
     private static AiKnowledgeBase Knowledge()
         => AiKnowledgeBase.Create("测试库", null, "embedding-model", 1, "KB0001");

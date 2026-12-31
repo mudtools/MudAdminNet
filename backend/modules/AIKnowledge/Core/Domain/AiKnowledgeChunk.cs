@@ -162,6 +162,9 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>DSL 管线版本主键；自动切块为 <c>null</c>。</summary>
     public long? PipelineVersionId { get; set; }
 
+    /// <summary>块内容类别：<see cref="ChunkContentKind"/> 闭合值，与 <see cref="SourceKind"/> 正交。</summary>
+    public string ContentKind { get; set; } = ChunkContentKind.Text;
+
     /// <summary>
     /// 块级媒体引用 JSON（图片 UTF-16 偏移锚点 + OSS 缩略图键）；无媒体或未启用时为 <c>null</c>。
     /// <para>媒体描述只参与关键词通道，不作为可引用正文。</para>
@@ -188,7 +191,8 @@ public sealed class AiKnowledgeChunk : AuditableEntity
         string? questions = null, string? semanticSource = null, string? semanticDescription = null,
         string? summary = null, string? sourceKind = null, long? pipelineVersionId = null,
         string? mediaRefsJson = null, string? embeddingInputJson = null,
-        string? vectorStatus = null, string? vectorReasonCode = null, int vectorDimension = 0)
+        string? vectorStatus = null, string? vectorReasonCode = null, int vectorDimension = 0,
+        string? contentKind = null)
     {
         if (documentId <= 0 || knowledgeId <= 0 || chunkNo < 1 || indexGeneration < 1)
         {
@@ -242,6 +246,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
                 ? Truncate(vectorReasonCode, AiKnowledgeVectorReasonCodes.MaxLength)
                 : null,
             VectorDimension = dimension,
+            ContentKind = ResolveContentKind(isVisible, contentKind),
             StartPosition = startPosition,
             EndPosition = endPosition,
             Heading = heading,
@@ -304,6 +309,21 @@ public sealed class AiKnowledgeChunk : AuditableEntity
                 or AiKnowledgeChunkVectorStatus.FailedWindow => vectorStatus!,
             _ => throw new DomainException("缺向量分段必须显式标记缺向量状态与原因码")
         };
+    }
+
+    /// <summary>归一内容类别：隐藏父行固定为 hidden_parent；可见块缺省为 text，未知取值直接拒绘。</summary>
+    private static string ResolveContentKind(bool isVisible, string? contentKind)
+    {
+        if (!isVisible)
+        {
+            return ChunkContentKind.HiddenParent;
+        }
+
+        return string.IsNullOrWhiteSpace(contentKind)
+            ? ChunkContentKind.Text
+            : contentKind.Trim() is { Length: > 0 } trimmed && ChunkContentKind.IsValid(trimmed)
+                ? trimmed
+                : throw new DomainException($"未知的分段内容类别：{contentKind}");
     }
 
     /// <summary>去掉首尾空白并按列宽截断；空白输入返回 <c>null</c>。</summary>

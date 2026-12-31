@@ -5,12 +5,9 @@ using MudAdmin.Modules.AiKnowledge.Domain;
 namespace MudAdmin.Modules.AiKnowledge.Application.Retrieval;
 
 /// <summary>
-/// 零长度语义占位块的统一判定与护栏：区域视觉描述等机器语义块只携带关键词/描述，
+/// 零长度语义占位块的统一判定与护栏：区域视觉描述、图片页锚点等机器语义块只携带关键词/描述，
 /// 与正文块同权竞争 TopK/重排名额会稀释正文召回，故在召回入口过滤、排序链路降权、占比设上限。
-/// <para>
-/// 占位判定唯一口径为块级 <see cref="AiKnowledgeChunk.SemanticSource"/>（非空即机器语义来源），
-/// 不新增 <c>source=semantic_placeholder</c> 字段，诊断直接复用该标记。
-/// </para>
+/// <para>占位判定唯一口径为块级 <see cref="AiKnowledgeCitationRow.ContentKind"/>（占位类别），正文为空作为旧行兼容兼底。</para>
 /// </summary>
 public static class AiKnowledgePlaceholderPolicy
 {
@@ -20,10 +17,9 @@ public static class AiKnowledgePlaceholderPolicy
     /// <summary>占位块降权系数：其分数来自关键词/描述通道，不与正文向量分同权。</summary>
     public const double ScorePenalty = 0.8d;
 
-    /// <summary>占位块判定：正文为空，或带机器语义来源标记。</summary>
+    /// <summary>占位块判定：显式占位类别优先；旧行无类别时以空正文兼容。</summary>
     public static bool IsPlaceholder(AiKnowledgeCitationRow row)
-        => string.IsNullOrWhiteSpace(row.Content)
-           || !string.IsNullOrWhiteSpace(row.SemanticSource);
+        => row.ContentKind == ChunkContentKind.Placeholder || string.IsNullOrWhiteSpace(row.Content);
 
     /// <summary>关键词通道命中：融合去重后由 <see cref="AiVectorMatch.KeywordHit"/> 携带，兼容未打标的旧调用。</summary>
     public static bool IsKeywordHit(AiVectorMatch match)
@@ -89,7 +85,7 @@ public static class AiKnowledgePlaceholderPolicy
 
         var sources = candidates
             .Where(a => IsPlaceholder(a.Row) && !dropped.Contains(a.Row.ChunkId))
-            .GroupBy(a => string.IsNullOrWhiteSpace(a.Row.SemanticSource) ? "empty" : a.Row.SemanticSource!)
+            .GroupBy(a => string.IsNullOrWhiteSpace(a.Row.SemanticSource) ? a.Row.ContentKind : a.Row.SemanticSource!)
             .Select(g => $"{g.Key}×{g.Count()}")
             .ToArray();
 

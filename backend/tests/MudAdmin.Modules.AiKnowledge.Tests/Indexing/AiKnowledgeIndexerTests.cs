@@ -451,7 +451,7 @@ public sealed class AiKnowledgeIndexerTests
         Assert.NotNull(completed);
         var hidden = completed.Chunks.Where(chunk => !chunk.IsVisible).ToArray();
         var visible = completed.Chunks.Where(chunk => chunk.IsVisible).ToArray();
-        Assert.NotEmpty(hidden);
+        Assert.True(hidden.Length > 0, $"隐藏父行为空：total={completed.Chunks.Count}，visible={visible.Length}");
         Assert.NotEmpty(visible);
         Assert.All(hidden, chunk =>
         {

@@ -68,9 +68,9 @@ public sealed class RetrievalCitationAssembler(
         var skippedPlaceholders = ordered.Where(a => string.IsNullOrWhiteSpace(a.Row.Content)).ToArray();
         if (skippedPlaceholders.Length > 0)
         {
-            // 占位来源在 trace 中可区分：按块级语义来源标记聚合展示。
+            // 占位来源在 trace 中可区分：优先按显式内容类别，无来源时回落类别名。
             var sources = skippedPlaceholders
-                .GroupBy(a => string.IsNullOrWhiteSpace(a.Row.SemanticSource) ? "empty" : a.Row.SemanticSource!)
+                .GroupBy(a => string.IsNullOrWhiteSpace(a.Row.SemanticSource) ? a.Row.ContentKind : a.Row.SemanticSource!)
                 .Select(g => $"{g.Key}×{g.Count()}");
             trace.AddStage("citation_empty_content", ordered.Count, ordered.Count - skippedPlaceholders.Length,
                 $"空正文语义占位块已跳过（{string.Join("，", sources)}），不作为引用");

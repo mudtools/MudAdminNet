@@ -131,14 +131,16 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
         var embeddingBudget = new EmbeddingBudget(
             Math.Clamp(limits.EmbedBudgetBlocksPerDocument, 0, int.MaxValue),
             TimeSpan.FromSeconds(Math.Max(0, limits.EmbedBudgetTotalSeconds)));
-        var sizing = new ChunkSizingOverride(knowledge.ChunkTargetChars, knowledge.ChunkOverlapChars);
         // 单事实源：与主索引链路同一口径加载库级 active 管线，摘要/分块身份保持一致。
         var pipeline = AiKnowledgeChunkPipelineExecution.FromEntity(
             await pipelineStore.GetActiveAsync(knowledge.Id, ct));
-        var policy = chunkBuilder.CreatePolicy(knowledge, document, pipeline, sizing);
+        // 与主索引同一份生效策略快照：句向量门控、增强开关与摘要取值完全一致。
+        var chunkSpec = EffectiveChunkingSpec.Resolve(knowledge, limits, pipeline,
+            IndexDigest.ComputeManualBoundariesHash(document.ManualBoundariesJson), model.TokenizerAssetId);
+        var policy = chunkSpec.ToChunkPolicy(document, pipeline);
         IReadOnlyList<SentenceVector>? sentenceVectors = null;
         var embeddingNotes = new List<string>();
-        if (chunkBuilder.RequiresSentenceEmbeddings(policy))
+        if (IndexChunkBuilder.RequiresSentenceEmbeddings(chunkSpec))
         {
             var sentences = chunkBuilder.SplitSentences(assembled.Result.Text, policy);
             var sentenceOutcomes = await embeddingService.EmbedTextsWithOutcomeAsync(model,
@@ -157,16 +159,15 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
 
         var chunkNotes = new List<string>();
         var tokenFallbackNotes = new List<string>();
-        var qaPreset = IndexChunkBuilder.IsQaPreset(knowledge, pipeline);
-        var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, pipeline, document.FileName,
-            assembled.Result, sizing, sentenceVectors, chunkNotes);
+        var textChunks = chunkBuilder.ChunkForIndex(knowledge, document, pipeline, chunkSpec,
+            document.FileName, assembled.Result, sentenceVectors, chunkNotes);
         textChunks = AiKnowledgeMediaRefBinder.Apply(assembled.MediaRefs, textChunks);
         var visibleChunks = IndexChunkBuilder.VisibleChunks(textChunks);
         var enhanceInput = IndexChunkBuilder.EnhanceInputs(visibleChunks);
         // 与主索引同口径：隐藏父行不参与向量化，不计入内置向量容量。
         chunkBuilder.EnsureBuiltInCapacity(visibleChunks.Length);
         var enhancement = await enrichmentPipeline.EnhanceChunksAsync(document.Id, document.OwnerId,
-            enhanceInput, limits, qaPreset ? false : knowledge.AutoQuestions, limits.AutoSummary, ct);
+            enhanceInput, limits, chunkSpec.AutoQuestions, limits.AutoSummary, ct);
         var visibleTexts = IndexChunkBuilder.ResolveVectorTexts(visibleChunks, enhancement);
         // 与主索引共用同一向量计算入口：预算、超窗阶梯、文件名加权与逐块状态口径完全一致。
         var vectorResult = await vectorComputationService.ComputeAsync(model, knowledge.EmbeddingModelKey,
@@ -185,7 +186,8 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
                 knowledge.EmbeddingModelKey, model.Dimension!.Value), tokenFallbackNotes);
         // 与主索引同一口径：切块/tokenizer 降级注记并入文档诊断，保证校对结果在治理端同样可见。
         var chunkingFallbacks = chunkNotes
-            .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal))
+            .Where(note => note.StartsWith("chunking_fallback=", StringComparison.Ordinal)
+                || note.StartsWith(ChunkingNoteCodes.QaShapeFallback, StringComparison.Ordinal))
             .ToArray();
         var tokenizerFallbacks = tokenFallbackNotes
             .Where(note => note.StartsWith("tokenizer_fallback=", StringComparison.Ordinal))
@@ -213,7 +215,7 @@ public sealed partial class AiKnowledgeOcrProofreadIndexer(
             new IndexDigest.DocumentParseInputs(snapshot.ParseProfile, document.AttachIndexEnabled),
             new IndexDigest.DocumentChunkInputs(pipeline?.PipelineVersionId, pipeline?.Hash,
                 IndexDigest.ComputeManualBoundariesHash(document.ManualBoundariesJson)),
-            effectiveHash, tokenizerAssetId: model.TokenizerAssetId);
+            effectiveHash, tokenizerAssetId: model.TokenizerAssetId, chunkSpec: chunkSpec);
         var targetGeneration = Math.Max(task.TargetGeneration, document.IndexGeneration + 1);
         task.PublishDigest = publishDigest;
         task.BaseTargetId = document.PublishedTargetId;

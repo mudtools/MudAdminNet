@@ -1,3 +1,5 @@
+using MudAdmin.Modules.AiKnowledge.Domain;
+
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
@@ -93,6 +95,12 @@ public sealed record TextChunk
     /// 由门面按生效配置补写，策略内部保持为空。
     /// </summary>
     public string? SourceKind { get; init; }
+
+    /// <summary>
+    /// 块内容类别（text/table/placeholder/hidden_parent）：坐标契约、占位治理与容量口径的唯一依据，
+    /// 与 <see cref="SourceKind"/> 正交。
+    /// </summary>
+    public string ContentKind { get; init; } = ChunkContentKind.Text;
 
     /// <summary>产出本块的切块管线版本主键；自动切块为空。</summary>
     public long? PipelineVersionId { get; init; }

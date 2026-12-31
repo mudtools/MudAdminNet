@@ -1,10 +1,12 @@
+using MudAdmin.Modules.AiKnowledge.Domain;
+
 namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 
 /// <summary>
 /// 块坐标契约自检：对策略产出的块逐条校验不变量，违反即抛领域异常。
 /// <para>
-/// 由 <see cref="KnowledgeChunker"/> 在 <c>Ai:Rag:ChunkCoordinateStrict=true</c> 时对每次索引执行，
-/// 比"启动期抽样"更强（覆盖每一份文档、每一种策略），且不需要额外的宿主接线。
+/// 恒开执行、不提供关闭开关：分块出口必须产出可回链的精确坐标，否则检索定位与引用区间都不可信。
+/// 零长区间只允许无语义正文的占位块（Text 只能等于前缀），其余块必须覆盖非空正文区间。
 /// </para>
 /// </summary>
 internal static class ChunkCoordinateContract
@@ -14,17 +16,26 @@ internal static class ChunkCoordinateContract
         for (var index = 0; index < chunks.Count; index++)
         {
             var chunk = chunks[index];
-            // 允许零长块：纯图形/印章区域经语义占位后区间为空，但其 Content 也必须为空；
-            // 有正文的块仍必须满足 End > Start，否则就是坐标错位。
             if (chunk.StartPosition < 0 || chunk.EndPosition < chunk.StartPosition
                 || chunk.EndPosition > fullText.Length)
             {
                 throw new DomainException(
                     $"分块 #{index} 的坐标区间 [{chunk.StartPosition}, {chunk.EndPosition}) 非法");
             }
-            if (chunk.EndPosition > chunk.StartPosition && chunk.Text.Length == 0)
+
+            // 占位块允许锚定零长区间（纯图形/印章/图片页上下文锚点），但除前缀外不能凭空携带正文。
+            if (chunk.ContentKind == ChunkContentKind.Placeholder)
             {
-                throw new DomainException($"分块 #{index} 的坐标区间非空但正文为空，坐标契约被破坏");
+                if (chunk.StartPosition == chunk.EndPosition
+                    && !string.Equals(chunk.Text, chunk.PrefixText, StringComparison.Ordinal))
+                {
+                    throw new DomainException($"分块 #{index} 为零长占位块，正文必须等于前缀文本");
+                }
+            }
+            else if (chunk.EndPosition <= chunk.StartPosition)
+            {
+                throw new DomainException(
+                    $"分块 #{index} 的坐标区间为零长且内容类别为 {chunk.ContentKind}，仅占位块允许零长区间");
             }
 
             var body = fullText[chunk.StartPosition..chunk.EndPosition];
@@ -37,6 +48,29 @@ internal static class ChunkCoordinateContract
             if (index > 0 && chunk.StartPosition < chunks[index - 1].StartPosition)
             {
                 throw new DomainException($"分块 #{index} 的起始偏移回退，块顺序与文档顺序不一致");
+            }
+        }
+
+        // 父子包含关系：隐藏父行区间必须恰好等于其可见子块区间的并集边界，保证喂父块正文一定覆盖命中子块原文。
+        var parents = chunks.Where(chunk => !chunk.IsVisible && chunk.ParentKey is not null)
+            .GroupBy(chunk => chunk.ParentKey!)
+            .ToDictionary(group => group.Key, group => group.First());
+        var childBounds = chunks.Where(chunk => chunk.IsVisible && chunk.ParentKey is not null)
+            .GroupBy(chunk => chunk.ParentKey!);
+        foreach (var bounds in childBounds)
+        {
+            if (!parents.TryGetValue(bounds.Key, out var parent))
+            {
+                throw new DomainException($"可见子块的父块不存在或未标记隐藏：{bounds.Key}");
+            }
+
+            var expectedStart = bounds.Min(chunk => chunk.StartPosition);
+            var expectedEnd = bounds.Max(chunk => chunk.EndPosition);
+            if (parent.StartPosition != expectedStart || parent.EndPosition != expectedEnd)
+            {
+                throw new DomainException(
+                    $"父块 {bounds.Key} 的坐标区间 [{parent.StartPosition}, {parent.EndPosition}) " +
+                    $"未覆盖子块实际区间 [{expectedStart}, {expectedEnd})");
             }
         }
     }

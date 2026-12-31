@@ -120,12 +120,14 @@ public sealed class QaChunkingTests
         Assert.True(QaChunkParser.IsQaContent("如何退款,联系在线客服\n如何开票,在订单页申请"));
 
         var chunker = CreateChunker();
+        var notes = new List<string>();
         var chunks = chunker.Chunk(
             new ChunkRequest([], "全文没有任何分隔符也没有表格", FileName: "faq.txt"),
-            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa });
+            new ChunkPolicy { Preset = AiKnowledgeChunkingPresets.Qa }, notes);
 
         Assert.NotEmpty(chunks);
         Assert.All(chunks, chunk => Assert.DoesNotContain("问题：", chunk.Text, StringComparison.Ordinal));
+        Assert.Contains(notes, note => note.StartsWith("qa_shape_fallback:", StringComparison.Ordinal));
     }
 
     private static KnowledgeChunker CreateChunker()

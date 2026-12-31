@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
 using MudAdmin.Modules.AiKnowledge.Domain;
@@ -77,7 +78,8 @@ public sealed record PreparedDocument(
     string? MediaMetaJson = null,
     IReadOnlyList<DocumentMediaRef>? MediaRefs = null,
     AiKnowledgeOcrSnapshot? Baseline = null,
-    AiKnowledgeChunkPipelineExecution? Pipeline = null);
+    AiKnowledgeChunkPipelineExecution? Pipeline = null,
+    EffectiveChunkingSpec? ChunkSpec = null);
 
 /// <summary>索引期文本注记合并：空串视为缺省，非空以分号连接。</summary>
 public static class IndexingText

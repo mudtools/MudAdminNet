@@ -107,4 +107,6 @@ public sealed record AiKnowledgeReusableChunk(
     /// <summary>上一代缺向量原因码。</summary>
     string? VectorReasonCode = null,
     /// <summary>上一代向量维度；无有效向量为 0。</summary>
-    int VectorDimension = 0);
+    int VectorDimension = 0,
+    /// <summary>上一代块内容类别：text/table/placeholder/hidden_parent，复用时原样保留。</summary>
+    string? ContentKind = null);

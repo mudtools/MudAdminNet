@@ -231,6 +231,9 @@ public sealed class AiKnowledgeEntityMappings : IEntityMappingContributor
             // 换模型或改权重后据此精确判定需要重算的块。
             a.Property(p => p.EmbeddingInputJson).Name("embedding_input_json").IsNullable(true)
                 .StringLength(-1).Position(34);
+            // 块内容类别：坐标契约、占位治理与容量口径按它分支，与 source_kind 正交。
+            a.Property(p => p.ContentKind).Name("content_kind").IsNullable(false)
+                .StringLength(MudAdmin.Modules.AiKnowledge.Domain.ChunkContentKind.MaxLength).Position(38);
             // 父子隐藏父行：父行 is_visible=false，不参与召回与向量同步。
             a.Property(p => p.IsVisible).Name("is_visible").IsNullable(false).Position(24);
             a.Property(p => p.ParentKey).Name("parent_key").IsNullable(true)

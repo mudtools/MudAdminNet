@@ -10,16 +10,12 @@ namespace MudAdmin.Modules.AiKnowledge.Application.Chunking;
 /// </summary>
 internal static class KnowledgeChunkPostProcessor
 {
-    /// <summary>区域语义应用 + 坐标回填 + 可选坐标契约自检。</summary>
-    public static IReadOnlyList<TextChunk> Finalize(ChunkRequest request, IReadOnlyList<TextChunk> source,
-        bool coordinateStrict)
+    /// <summary>区域语义应用 + 坐标回填 + 恒开坐标契约自检。</summary>
+    public static IReadOnlyList<TextChunk> Finalize(ChunkRequest request, IReadOnlyList<TextChunk> source)
     {
         var filled = ChunkCoordinateFiller.Fill(request.Sections, request.Text,
             RegionSemanticApplier.Apply(request.Sections, request.Text, source));
-        if (coordinateStrict)
-        {
-            ChunkCoordinateContract.Verify(request.Text, filled);
-        }
+        ChunkCoordinateContract.Verify(request.Text, filled);
 
         return filled;
     }

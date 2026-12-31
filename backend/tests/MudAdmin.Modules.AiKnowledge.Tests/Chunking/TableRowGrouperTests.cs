@@ -1,5 +1,6 @@
 using MudAdmin.Api.Contracts.Documents;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
+using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 
 using Microsoft.Extensions.Options;
@@ -53,6 +54,21 @@ public sealed class TableRowGrouperTests
     }
 
     [Fact]
+    public void 表格预设切片应显式标记表格内容类别()
+    {
+        var table = BuildTable(7);
+        var chunker = CreateChunker(AiRagOptions.ChunkingStrategyRecursive, parentChild: false);
+
+        var request = new ChunkRequest(
+            [new DocumentSection(table, Kind: DocumentSectionKind.Table)], table);
+        var chunks = chunker.Chunk(request,
+            new ChunkPolicy(Preset: AiKnowledgeChunkingPresets.Table, TableRowsPerChunk: 2));
+
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.Equal(ChunkContentKind.Table, chunk.ContentKind));
+    }
+
+    [Fact]
     public void 非表格文本不应被当作表格分组()
     {
         const string text = "普通段落第一行。\n普通段落第二行。";
@@ -102,7 +118,15 @@ public sealed class TableRowGrouperTests
         const string text = "正文";
         var chunks = new List<TextChunk>
         {
-            new() { Text = string.Empty, PrefixText = string.Empty, ChunkIndex = 0, StartPosition = 0, EndPosition = 0 }
+            new()
+            {
+                Text = string.Empty,
+                PrefixText = string.Empty,
+                ChunkIndex = 0,
+                StartPosition = 0,
+                EndPosition = 0,
+                ContentKind = ChunkContentKind.Placeholder
+            }
         };
 
         ChunkCoordinateContract.Verify(text, chunks);
@@ -120,7 +144,7 @@ public sealed class TableRowGrouperTests
         var exception = Assert.Throws<MudAdmin.SharedKernel.Exceptions.DomainException>(
             () => ChunkCoordinateContract.Verify(text, chunks));
 
-        Assert.Contains("正文为空", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("正文与坐标区间不一致", exception.Message, StringComparison.Ordinal);
     }
 
     private static KnowledgeChunker CreateChunker(string strategyName, bool parentChild)
@@ -130,7 +154,6 @@ public sealed class TableRowGrouperTests
             ChunkTargetChars = 60,
             ChunkOverlapChars = 0,
             ParentChildEnabled = parentChild,
-            ParentChunkTargetChars = 180,
-            ChunkCoordinateStrict = true
+            ParentChunkTargetChars = 180
         }));
 }

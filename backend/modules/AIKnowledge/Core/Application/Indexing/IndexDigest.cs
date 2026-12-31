@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Options;
 using MudAdmin.SharedKernel.Serialization;
@@ -20,13 +21,14 @@ internal static class IndexDigest
     internal const int VisionRenderDpi = 150;
     internal const int EnhancedMaxOcrPages = 300;
     internal const int EnhancedOcrBudgetSeconds = 300;
-    internal const int ChunkKernelVersion = 3;
+    internal const int ChunkKernelVersion = 4;
     internal const int HiddenParentModelVersion = 1;
 
     /// <summary>
-    /// embedding_input 落库契约版本（FR-KB-02）：字段集或语义变更时递增，与 digest schema 版本解耦。
+    /// embedding_input 落库契约版本：字段集或语义变更时递增，与 digest schema 版本解耦。
+    /// v2 起占位块按显式内容类别回退摘要/关键词，且快照 fields 与向量输入口径一致。
     /// </summary>
-    internal const int EmbeddingInputContractVersion = 1;
+    internal const int EmbeddingInputContractVersion = 2;
 
     /// <summary>未应用人工校对的载荷指纹占位。</summary>
     internal const string NoProofreadHash = "none";
@@ -34,12 +36,11 @@ internal static class IndexDigest
     /// <summary>
     /// digest schema 版本锚点：字段序列整体升代。
     /// <para>
-    /// v5 纳入人工校对生效载荷指纹；v6 纳入切块管线版本/哈希、manual 人工边界指纹，
-    /// 并预留 tokenizer 资产 id 与 embedding_input 契约版本两个输入位——Phase 2
-    /// （FR-KB-01/02）只切换取值来源，不改变字段语义，因此不再升代。
+    /// v5 纳入人工校对生效载荷指纹；v6 纳入切块管线版本/哈希、manual 人工边界指纹；
+    /// v7 纳入显式块内容类别语义与父子区间对齐后的分块内核。字段语义变更时必须递增本版本，禁止读取旧版摘要。
     /// </para>
     /// </summary>
-    internal const int DigestSchemaVersion = 6;
+    internal const int DigestSchemaVersion = 7;
 
     /// <summary>知识文档行上参与 digest 的解析相关输入。</summary>
     /// <param name="ParseProfile">实际生效解析档：local/mineru/docling。</param>
@@ -71,12 +72,13 @@ internal static class IndexDigest
     internal static string ComputeIndexDigest(ReadOnlySpan<byte> content,
         MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeBase knowledge, string ocrMode, AiRagOptions rag,
         DocumentParseInputs parseInputs, DocumentChunkInputs chunkInputs = default,
-        string effectiveProofreadHash = NoProofreadHash, string? tokenizerAssetId = null)
+        string effectiveProofreadHash = NoProofreadHash, string? tokenizerAssetId = null,
+        EffectiveChunkingSpec? chunkSpec = null)
     {
         var contentSha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content))
             .ToLowerInvariant();
         return ComputeIndexDigestFromSha256(contentSha256, knowledge, ocrMode, rag, parseInputs, chunkInputs,
-            effectiveProofreadHash, tokenizerAssetId);
+            effectiveProofreadHash, tokenizerAssetId, chunkSpec);
     }
 
     /// <summary>
@@ -85,21 +87,15 @@ internal static class IndexDigest
     internal static string ComputeIndexDigestFromSha256(string contentSha256,
         MudAdmin.Modules.AiKnowledge.Domain.AiKnowledgeBase knowledge, string ocrMode, AiRagOptions rag,
         DocumentParseInputs parseInputs, DocumentChunkInputs chunkInputs = default,
-        string effectiveProofreadHash = NoProofreadHash, string? tokenizerAssetId = null)
+        string effectiveProofreadHash = NoProofreadHash, string? tokenizerAssetId = null,
+        EffectiveChunkingSpec? chunkSpec = null)
     {
-        var (targetChars, overlapChars) = AiKnowledgeChunkSizing.Resolve(knowledge.ChunkTargetChars,
-            knowledge.ChunkOverlapChars, rag.ChunkTargetChars, rag.ChunkOverlapChars);
-        // 未设置人工边界与显式 none 同值：空指纹统一折叠为占位符，避免调用方传 null 时产出第二套口径。
-        var manualBoundariesHash = string.IsNullOrWhiteSpace(chunkInputs.ManualBoundariesHash)
-            ? NoProofreadHash
-            : chunkInputs.ManualBoundariesHash;
-        // 库级 active 绑定存在时，管线快照为唯一切块事实源：库级切块字段全部中和（不参与摘要）。
-        var pipelineBound = chunkInputs.PipelineVersionId is not null;
-        if (pipelineBound)
-        {
-            targetChars = 0;
-            overlapChars = 0;
-        }
+        // 摘要只序列化生效切块策略的固定字段投影：执行、门控与摘要共用同一实例，杜绝各处重复推导。
+        var spec = chunkSpec ?? EffectiveChunkingSpec.Resolve(knowledge, rag, null,
+            chunkInputs.ManualBoundariesHash, tokenizerAssetId);
+        var manualBoundariesHash = spec.ManualBoundariesHash is null
+            ? NormalizeManualHash(chunkInputs.ManualBoundariesHash)
+            : spec.ManualBoundariesHash;
         // 字段序列是显式枚举：新增输入必须在此登记并递增 DigestSchemaVersion，禁止整体序列化 Options。
         var config = JsonSerializer.Serialize(new
         {
@@ -108,32 +104,30 @@ internal static class IndexDigest
             HiddenParentModelVersion,
             PipelineVersion = DocumentExtractionPipeline.Version,
             knowledge.EmbeddingModelKey,
-            TargetChars = targetChars,
-            OverlapChars = overlapChars,
-            ChunkingPreset = pipelineBound ? null : knowledge.ChunkingPreset,
-            ChunkOverlapPercent = pipelineBound ? (int?)null : knowledge.ChunkOverlapPercent,
-            rag.ChunkOverlappedPercent,
-            rag.ChunkDelimiters,
-            rag.ChunkChildrenDelimiters,
-            rag.TableContextSize,
-            rag.ImageContextSize,
-            rag.ChunkingStrategy,
-            ParentChildEnabled = pipelineBound ? false : knowledge.ParentChild ?? rag.ParentChildEnabled,
-            rag.ParentChunkTargetChars,
-            rag.ChunkTargetTokens,
-            rag.ChunkOverlapTokens,
-            rag.SemanticBreakpointPercentile,
-            rag.SemanticCrossSectionBreak,
-            rag.AutoKeywords,
-            TableRowsPerChunk = pipelineBound ? (int?)null : knowledge.TableRowsPerChunk,
-            AutoQuestions = pipelineBound
-                ? false
-                : string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa,
-                    StringComparison.OrdinalIgnoreCase)
-                    ? false
-                    : (knowledge.AutoQuestions ?? rag.AutoQuestions),
-            rag.AutoSummary,
-            rag.ChunkTokenizerModel,
+            // 只序列化最终有效执行值；Source 仅用于溯源展示，不参与摘要，避免来源标签变化误触发重建。
+            spec.PipelineVersionId,
+            spec.PipelineHash,
+            spec.Strategy,
+            spec.ChunkingPreset,
+            spec.SizingUnit,
+            TargetChars = spec.TargetChars,
+            OverlapChars = spec.OverlapChars,
+            TargetTokens = spec.TargetTokens,
+            OverlapTokens = spec.OverlapTokens,
+            spec.ChunkOverlapPercent,
+            spec.Delimiters,
+            spec.ChildrenDelimiters,
+            spec.TableContextSize,
+            spec.ImageContextSize,
+            spec.TableRowsPerChunk,
+            spec.ParentChildEnabled,
+            spec.ParentTargetChars,
+            spec.AutoKeywords,
+            spec.AutoQuestions,
+            spec.AutoSummary,
+            spec.SemanticBreakpointPercentile,
+            spec.SemanticCrossSectionBreak,
+            spec.ChunkTokenizerModel,
             knowledge.MetadataSchemaJson,
             OcrMode = AiKnowledgeOcrMode.Normalize(ocrMode),
             EffectiveProofreadHash = NormalizeProofreadHash(effectiveProofreadHash),
@@ -146,10 +140,7 @@ internal static class IndexDigest
             VisionTranscriptionEnabled = AiKnowledgeOcrMode.IsVision(ocrMode)
                 ? rag.VisionTranscriptionEnabled
                 : (bool?)null,
-            chunkInputs.PipelineVersionId,
-            chunkInputs.PipelineHash,
             manualBoundariesHash,
-            // FR-KB-01/02 取值来源：模型卡 TokenizerAssetId（未配置为 null）；契约版本固定，值源切换不再升代。
             TokenizerAssetId = tokenizerAssetId,
             EmbeddingInputContractVersion = EmbeddingInputContractVersion,
         }, JsonDefaults.Web);
@@ -158,6 +149,9 @@ internal static class IndexDigest
         hash.AppendData(Encoding.UTF8.GetBytes(config));
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
+
+    private static string NormalizeManualHash(string? value)
+        => string.IsNullOrWhiteSpace(value) ? NoProofreadHash : value;
 
     private static string NormalizeProofreadHash(string value)
         => string.IsNullOrWhiteSpace(value) ? NoProofreadHash : value.Trim();

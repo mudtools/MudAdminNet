@@ -25,6 +25,9 @@ public sealed partial class IndexChunkBuilder(
 
     public bool RequiresSentenceEmbeddings(ChunkPolicy policy) => chunker.RequiresSentenceEmbeddings(policy);
 
+    /// <summary>按生效策略快照判定句向量需求，门控与切块不再各自推导。</summary>
+    public static bool RequiresSentenceEmbeddings(EffectiveChunkingSpec spec) => spec.RequiresSentenceEmbeddings;
+
     public IReadOnlyList<SentenceSpan> SplitSentences(string text, ChunkSizingOverride sizing)
         => chunker.SplitSentences(text, sizing);
 
@@ -37,50 +40,19 @@ public sealed partial class IndexChunkBuilder(
             .Select((sentence, index) => new SentenceVector(sentence, embeddings[index]))
             .ToArray();
 
-    /// <summary>
-    /// 生效预设是否为问答形态：库绑定管线后以快照/DSL 算子为准（单事实源），
-    /// 未绑定时沿用库级预设。用于抑制重复的自动生成问题。
-    /// </summary>
-    public static bool IsQaPreset(AiKnowledgeBase knowledge, AiKnowledgeChunkPipelineExecution? pipeline)
-    {
-        if (pipeline?.TemplatePolicy?.Preset is { } templatePreset)
-        {
-            return string.Equals(templatePreset, AiKnowledgeChunkingPresets.Qa,
-                StringComparison.OrdinalIgnoreCase);
-        }
-        if (pipeline?.Dsl is { } dsl)
-        {
-            return dsl.Operators.Any(op => op is QaParseOperator);
-        }
-
-        return string.Equals(knowledge.ChunkingPreset, AiKnowledgeChunkingPresets.Qa,
-            StringComparison.OrdinalIgnoreCase);
-    }
-
     public IReadOnlyList<TextChunk> ChunkForIndex(AiKnowledgeBase knowledge, AiKnowledgeDocument document,
-        AiKnowledgeChunkPipelineExecution? pipeline, string fileName, DocumentTextResult extracted,
-        ChunkSizingOverride sizing, IReadOnlyList<SentenceVector>? sentenceVectors,
+        AiKnowledgeChunkPipelineExecution? pipeline, EffectiveChunkingSpec spec, string fileName,
+        DocumentTextResult extracted, IReadOnlyList<SentenceVector>? sentenceVectors,
         ICollection<string> chunkNotes)
     {
-        return chunker.Chunk(
+        var chunks = chunker.Chunk(
             new ChunkRequest(extracted.Sections, extracted.Text, sentenceVectors, fileName,
                 knowledge.Id, document.Id),
-            CreatePolicy(knowledge, document, pipeline, sizing),
+            spec.ToChunkPolicy(document, pipeline),
             chunkNotes);
-    }
-
-    /// <summary>
-    /// 构造生效切块策略：绑定管线时管线快照覆盖库级预设/调参；manual 边界从文档行解析（索引期再做坐标契约复验）。
-    /// </summary>
-    public ChunkPolicy CreatePolicy(AiKnowledgeBase knowledge, AiKnowledgeDocument document,
-        AiKnowledgeChunkPipelineExecution? pipeline, ChunkSizingOverride sizing)
-    {
-        var parentChild = knowledge.ParentChild ?? ragOptions.Value.ParentChildEnabled;
-        var manualBoundaries = string.IsNullOrWhiteSpace(document.ManualBoundariesJson)
-            ? null
-            : AiKnowledgeManualChunkBoundaries.Parse(document.ManualBoundariesJson!);
-        return new ChunkPolicy(knowledge.ChunkingPreset, sizing, knowledge.ChunkOverlapPercent,
-            parentChild, knowledge.TableRowsPerChunk, pipeline, manualBoundaries);
+        // 落库前二次校验：后处理（媒体引用/增强）不得改写坐标，且父子包含关系必须成立。
+        ChunkCoordinateContract.Verify(extracted.Text, chunks);
+        return chunks;
     }
 
     public static TextChunk[] VisibleChunks(IReadOnlyList<TextChunk> textChunks)
@@ -88,7 +60,7 @@ public sealed partial class IndexChunkBuilder(
 
     public static string[] EnhanceInputs(TextChunk[] visibleChunks)
         => visibleChunks
-            .Select(chunk => AiChunkVectorText.Resolve(chunk.Text, chunk.Keywords))
+            .Select(chunk => AiChunkVectorText.Resolve(chunk.Text, chunk.Keywords, contentKind: chunk.ContentKind))
             .ToArray();
 
     public static string[] ResolveVectorTexts(TextChunk[] visibleChunks, AiKnowledgeChunkEnhanceResult? enhancement)
@@ -100,7 +72,7 @@ public sealed partial class IndexChunkBuilder(
                 ? items[index].Summary
                 : null;
             texts[index] = AiChunkVectorText.Resolve(visibleChunks[index].Text, visibleChunks[index].Keywords,
-                summary);
+                summary, visibleChunks[index].ContentKind);
         }
         return texts;
     }
@@ -177,7 +149,8 @@ public sealed partial class IndexChunkBuilder(
                 chunk.MediaRefsJson, embeddingInputJson,
                 chunk.IsVisible ? outcome.Status : AiKnowledgeChunkVectorStatus.NotApplicableHidden,
                 chunk.IsVisible ? outcome.ReasonCode : null,
-                chunk.IsVisible && outcome.HasVector ? vector.Length / sizeof(float) : 0);
+                chunk.IsVisible && outcome.HasVector ? vector.Length / sizeof(float) : 0,
+                chunk.ContentKind);
         }
         return chunks;
 
@@ -231,7 +204,7 @@ public sealed partial class IndexChunkBuilder(
 
     private static List<string> ResolveVectorFields(TextChunk chunk, string? summary)
     {
-        if (!string.IsNullOrWhiteSpace(chunk.Text))
+        if (chunk.ContentKind != ChunkContentKind.Placeholder && !string.IsNullOrWhiteSpace(chunk.Text))
         {
             return string.IsNullOrWhiteSpace(summary) ? [chunk.Text] : [summary, chunk.Text];
         }

@@ -64,30 +64,42 @@ internal static class ParentChildChunker
                 var parentStart = region.Start + parent.StartPosition;
                 var parentEnd = region.Start + parent.EndPosition;
                 var parentBody = text[parentStart..parentEnd];
-                var parentKey = CreateParentKey(knowledgeId, documentId, parentOrdinal++, parentBody);
-                // 父行占用正常 chunk_no（唯一索引要求），IsVisible=false 使其默认不进候选。
-                result.Add(new TextChunk
-                {
-                    Text = prefix + parentBody,
-                    PrefixText = prefix,
-                    ChunkIndex = result.Count,
-                    StartPosition = parentStart,
-                    EndPosition = parentEnd,
-                    Heading = region.Heading,
-                    HeadingLevel = region.HeadingLevel,
-                    Page = region.Page,
-                    ParentKey = parentKey,
-                    IsVisible = false,
-                    SemanticDescription = region.SemanticDescription,
-                    RegionLabel = region.RegionLabel
-                });
                 var childOptions = options with
                 {
                     // 子块分隔符独立可配；未配置时沿用父级分隔符表，保持既有行为。
                     Delimiters = options.ChildrenDelimiters ?? options.Delimiters,
                     SentenceVectors = SliceSentenceVectors(options.SentenceVectors, parentStart, parentEnd)
                 };
-                foreach (var child in childStrategy.Chunk(parentBody, childOptions))
+                var children = childStrategy.Chunk(parentBody, childOptions);
+                if (children.Count == 0)
+                {
+                    continue;
+                }
+
+                // 父行坐标对齐子块实际并集边界：递归策略会裁剪首尾空白，若父行保留原始区间，
+                // 喂给模型的父正文就包含命中子块之外的空白且无法与坐标契约闭合。
+                var parentContentStart = parentStart + children.Min(child => child.StartPosition);
+                var parentContentEnd = parentStart + children.Max(child => child.EndPosition);
+                var parentContent = text[parentContentStart..parentContentEnd];
+                var parentKey = CreateParentKey(knowledgeId, documentId, parentOrdinal++, parentBody);
+                // 父行占用正常 chunk_no（唯一索引要求），IsVisible=false 使其默认不进候选。
+                result.Add(new TextChunk
+                {
+                    Text = prefix + parentContent,
+                    PrefixText = prefix,
+                    ChunkIndex = result.Count,
+                    StartPosition = parentContentStart,
+                    EndPosition = parentContentEnd,
+                    Heading = region.Heading,
+                    HeadingLevel = region.HeadingLevel,
+                    Page = region.Page,
+                    ParentKey = parentKey,
+                    IsVisible = false,
+                    SemanticDescription = region.SemanticDescription,
+                    RegionLabel = region.RegionLabel,
+                    ContentKind = MudAdmin.Modules.AiKnowledge.Domain.ChunkContentKind.HiddenParent
+                });
+                foreach (var child in children)
                 {
                     result.Add(child with
                     {

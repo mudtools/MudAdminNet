@@ -47,8 +47,26 @@ public sealed class PipelineSingleSourceRegressionTests
         var dsl = AiKnowledgeChunkPipelineExecution.FromDsl(8, "hash-qa",
             "{\"version\":1,\"operators\":[{\"op\":\"qa_parse\"}]}");
 
-        Assert.True(IndexChunkBuilder.IsQaPreset(knowledge, dsl));
-        Assert.False(IndexChunkBuilder.IsQaPreset(knowledge, null));
+        var spec = EffectiveChunkingSpec.Resolve(knowledge, new AiRagOptions(), dsl);
+        Assert.Equal(AiKnowledgeChunkingPresets.Qa, spec.ChunkingPreset);
+        Assert.False(spec.AutoQuestions);
+    }
+
+    [Fact]
+    public void DSL问答算子回落应写入统一注记前缀()
+    {
+        var chunker = new KnowledgeChunker(Options.Create(new AiRagOptions()));
+        var execution = AiKnowledgeChunkPipelineExecution.FromDsl(8, "hash-qa",
+            "{\"version\":1,\"operators\":[{\"op\":\"qa_parse\"}]}");
+        var policy = new ChunkPolicy(Pipeline: execution);
+        var notes = new List<string>();
+
+        var chunks = chunker.Chunk(
+            new ChunkRequest([], string.Concat(Enumerable.Repeat("合同正文。", 30)), FileName: "合同.txt"),
+            policy, notes);
+
+        Assert.NotEmpty(chunks);
+        Assert.Contains(notes, note => note.StartsWith("qa_shape_fallback:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -58,7 +76,8 @@ public sealed class PipelineSingleSourceRegressionTests
         var template = AiKnowledgeChunkPipelineExecution.FromTemplate(9, "hash-template-qa",
             "{\"version\":1,\"preset\":\"qa\"}");
 
-        Assert.True(IndexChunkBuilder.IsQaPreset(knowledge, template));
+        var spec = EffectiveChunkingSpec.Resolve(knowledge, new AiRagOptions(), template);
+        Assert.Equal(AiKnowledgeChunkingPresets.Qa, spec.ChunkingPreset);
     }
 
     private static AiKnowledgeBase Knowledge(string preset)

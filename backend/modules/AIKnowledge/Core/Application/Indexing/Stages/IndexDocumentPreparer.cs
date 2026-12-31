@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Api.Contracts.Documents;
+using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
 using MudAdmin.Modules.AiKnowledge.Application.OcrProofread;
 using MudAdmin.Modules.AiKnowledge.Application.Ports;
@@ -47,6 +48,9 @@ public sealed partial class IndexDocumentPreparer(
         var activePipeline = context.ActivePipeline;
         var chunkInputs = new IndexDigest.DocumentChunkInputs(activePipeline?.PipelineVersionId,
             activePipeline?.Hash, IndexDigest.ComputeManualBoundariesHash(document.ManualBoundariesJson));
+        // 生效切块策略一次解析：digest、句向量门控、增强开关与父子目标校验共用同一快照。
+        var chunkSpec = EffectiveChunkingSpec.Resolve(knowledge, limits, activePipeline,
+            chunkInputs.ManualBoundariesHash, tokenizerAssetId);
         // 已发布人工载荷参与分块时，预抽取短路不可用：合并结果依赖新机器基线，
         // 必须完成抽取与合并后再按最终 digest 判复用。
         var applicableProofread = await proofreadSource.LoadApplicableAsync(document.Id, document.OssId,
@@ -58,7 +62,7 @@ public sealed partial class IndexDocumentPreparer(
         {
             var knownDigest = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge, document.OcrMode,
                 limits, new IndexDigest.DocumentParseInputs(requested, document.AttachIndexEnabled), chunkInputs,
-                tokenizerAssetId: tokenizerAssetId);
+                tokenizerAssetId: tokenizerAssetId, chunkSpec: chunkSpec);
             if (await CanReuseGenerationAsync(document, knownDigest, lease.FileName, ct))
             {
                 var reusable = await documentStore.ListReusableChunksAsync(document.Id,
@@ -66,7 +70,8 @@ public sealed partial class IndexDocumentPreparer(
                 reuseChecked = true;
                 if (reusable.Count > 0)
                 {
-                    return new PreparedDocument(limits, knownDigest, null, reusable, Pipeline: activePipeline);
+                    return new PreparedDocument(limits, knownDigest, null, reusable, Pipeline: activePipeline,
+                        ChunkSpec: chunkSpec);
                 }
             }
         }
@@ -145,7 +150,7 @@ public sealed partial class IndexDocumentPreparer(
         // digest 必须在「实际生效档位 + 生效校对载荷」确定后计算：外部档回落本地或人工合并都会改变输入。
         var digest = IndexDigest.ComputeIndexDigestFromSha256(contentSha256, knowledge, document.OcrMode, limits,
             new IndexDigest.DocumentParseInputs(effectiveProfile, document.AttachIndexEnabled), chunkInputs,
-            effectiveProofreadHash, tokenizerAssetId: tokenizerAssetId);
+            effectiveProofreadHash, tokenizerAssetId: tokenizerAssetId, chunkSpec: chunkSpec);
         context.Digest = digest;
         // 回落场景：上一代同为生效本地档且内容未变时可复用（通常首次请求没有旧分段，判定成本低）
         if (!reuseChecked && await CanReuseGenerationAsync(document, digest, lease.FileName, ct))
@@ -154,12 +159,13 @@ public sealed partial class IndexDocumentPreparer(
                 document.IndexGeneration - 1, ct);
             if (reusable.Count > 0)
             {
-                return new PreparedDocument(limits, digest, null, reusable, Pipeline: activePipeline);
+                return new PreparedDocument(limits, digest, null, reusable, Pipeline: activePipeline,
+                    ChunkSpec: chunkSpec);
             }
         }
         return new PreparedDocument(limits, digest, extracted, null, attachments.MediaMetaJson,
             resultMediaRefs, BuildBaseline(document, lease, contentSha256, machineExtracted, machineMediaRefs),
-            activePipeline);
+            activePipeline, chunkSpec);
     }
 
     private static bool MatchesPreviousGeneration(AiKnowledgeDocument document, string digest)

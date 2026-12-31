@@ -638,9 +638,6 @@ public int CitationContextTokenBudget { get; set; } = 4_000;
     /// <summary>语义分块是否强制在结构化片段边界断块，避免跨章节合并丢失标题与页码</summary>
     public bool SemanticCrossSectionBreak { get; set; } = true;
 
-    /// <summary>块坐标契约自检：开启时逐块校验，违反即索引失败；关闭仅用于排障</summary>
-    public bool ChunkCoordinateStrict { get; set; } = true;
-
     /// <summary>多轮查询改写总开关：关闭后直接使用用户原文</summary>
     public bool QueryCondenseEnabled { get; set; } = true;
 

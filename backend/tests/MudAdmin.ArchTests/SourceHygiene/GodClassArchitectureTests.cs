@@ -1688,7 +1688,9 @@ public sealed class GodClassArchitectureTests
         ["ChunkRequest"] = 60,
         ["ChunkPolicy"] = 60,
         ["ChunkSizingOverride"] = 60,
-        ["PrecedingText"] = 60
+        ["PrecedingText"] = 60,
+        ["ChunkingNoteCodes"] = 40,
+        ["EffectiveChunkingSpec"] = 260
     };
 
     /// <summary>

@@ -264,8 +264,7 @@ public sealed class AiKnowledgeChunkQueryTests : IDisposable
             ChunkTargetTokens = 20,
             ChunkOverlapTokens = 0,
             ParentChildEnabled = parentChild,
-            ParentChunkTargetChars = 120,
-            ChunkCoordinateStrict = true
+            ParentChunkTargetChars = 120
         }));
         var textChunks = chunker.Chunk(new ChunkRequest([], fullText));
         var chunks = textChunks.Select((chunk, index) =>

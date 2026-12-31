@@ -104,7 +104,8 @@ internal static class RegionSemanticApplier
         IsVisible = true,
         SemanticDescription = region.SemanticDescription,
         RegionLabel = region.RegionLabel,
-        Keywords = RegionKeywordText(region.SemanticDescription)
+        Keywords = RegionKeywordText(region.SemanticDescription),
+        ContentKind = MudAdmin.Modules.AiKnowledge.Domain.ChunkContentKind.Placeholder
     };
 
     /// <summary>

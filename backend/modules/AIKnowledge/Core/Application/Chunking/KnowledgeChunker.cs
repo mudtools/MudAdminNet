@@ -61,8 +61,7 @@ public sealed partial class KnowledgeChunker(
 
             var manualChunks = AiKnowledgeManualChunkBoundaries.MaterializeWithAutoFill(
                 request.Text, policy.ManualBoundaries, options);
-            return KnowledgeChunkPostProcessor.Finalize(request, manualChunks,
-                ragOptions.Value.ChunkCoordinateStrict);
+            return KnowledgeChunkPostProcessor.Finalize(request, manualChunks);
         }
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Dsl))
         {
@@ -82,7 +81,7 @@ public sealed partial class KnowledgeChunker(
         {
             // one：整文件一块（预发布阶段按预设语义直出，不再二次切分）。
             return KnowledgeChunkPostProcessor.Finalize(request,
-                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)], ragOptions.Value.ChunkCoordinateStrict);
+                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)]);
         }
         if (IsPreset(policy.Preset, AiKnowledgeChunkingPresets.Qa))
         {
@@ -99,18 +98,18 @@ public sealed partial class KnowledgeChunker(
                     }
                     notes?.Add($"问答分块跳过 {qa.SkippedPairs} 行无效内容");
                 }
-                return KnowledgeChunkPostProcessor.Finalize(request, qa.Chunks,
-                    ragOptions.Value.ChunkCoordinateStrict);
+                return KnowledgeChunkPostProcessor.Finalize(request, qa.Chunks);
             }
 
             // 未识别为问答形态：明确提示并回落通用策略，不把普通长文硬拆成问答。
             if (logger is not null) Log.QaShapeFallback(logger, request.FileName ?? string.Empty);
+            notes?.Add($"{ChunkingNoteCodes.QaShapeFallback} 未识别到问答结构，已按递归分块策略处理");
         }
         // 通用短路：全文不超过一个目标块时直接整篇成块，避免 1 段碎片（对所有预设与全局策略生效）。
         if (text.Length <= options.TargetChars)
         {
             return KnowledgeChunkPostProcessor.Finalize(request,
-                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)], ragOptions.Value.ChunkCoordinateStrict);
+                [KnowledgeChunkPostProcessor.WholeDocumentChunk(text)]);
         }
 
         var parentChildEnabled = policy.ParentChild ?? ragOptions.Value.ParentChildEnabled;
@@ -135,8 +134,7 @@ public sealed partial class KnowledgeChunker(
                 policy.TableRowsPerChunk.Value, options, strategy);
             if (tableChunks is not null)
             {
-                return KnowledgeChunkPostProcessor.Finalize(request, tableChunks,
-                    ragOptions.Value.ChunkCoordinateStrict);
+                return KnowledgeChunkPostProcessor.Finalize(request, tableChunks);
             }
         }
 
@@ -148,8 +146,7 @@ public sealed partial class KnowledgeChunker(
                 ? ParentChildChunker.Chunk(request.Sections, text, strategy, options,
                     request.KnowledgeId, request.DocumentId, ragOptions.Value.ParentChunkTargetChars)
                 : strategy.ChunkSections(request.Sections, text, options);
-        return KnowledgeChunkPostProcessor.Finalize(request, chunks,
-            ragOptions.Value.ChunkCoordinateStrict);
+        return KnowledgeChunkPostProcessor.Finalize(request, chunks);
     }
 
     /// <summary>
@@ -173,8 +170,7 @@ public sealed partial class KnowledgeChunker(
                 logger, notes);
             return KnowledgeChunkPostProcessor.Finalize(request,
                 KnowledgeChunkPostProcessor.Stamp(chunks, AiKnowledgeChunk.SourceKindDsl,
-                    execution.PipelineVersionId),
-                ragOptions.Value.ChunkCoordinateStrict);
+                    execution.PipelineVersionId));
         }
 
         // template：快照即生效策略；绑定后库级字段一律不参与（单事实源），未声明字段回落全局默认。

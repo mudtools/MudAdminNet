@@ -54,7 +54,8 @@ internal static class TablePresetChunker
                         Top = region.Top,
                         Left = region.Left,
                         SemanticDescription = region.SemanticDescription,
-                        RegionLabel = region.RegionLabel
+                        RegionLabel = region.RegionLabel,
+                        ContentKind = MudAdmin.Modules.AiKnowledge.Domain.ChunkContentKind.Table
                     });
                 }
 

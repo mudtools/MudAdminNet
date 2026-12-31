@@ -111,7 +111,8 @@ public static partial class AiKnowledgeChunkPipelineInterpreter
         }
         catch (DomainException exception)
         {
-            notes?.Add($"问答成块未识别到问答对内容形态（{exception.Message}），已回落递归字符分块");
+            notes?.Add(
+                $"{ChunkingNoteCodes.QaShapeFallback} 未识别到问答结构，已按递归分块策略处理（{exception.Message}）");
             return new RecursiveChunkingStrategy().Chunk(context.Text, context.Options);
         }
     }

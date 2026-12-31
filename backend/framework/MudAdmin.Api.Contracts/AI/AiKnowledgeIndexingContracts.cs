@@ -38,7 +38,9 @@ public sealed record AiKnowledgeIndexChunk(
     /// <summary>缺向量原因码；有效向量为 null。</summary>
     string? VectorReasonCode = null,
     /// <summary>向量维度；无有效向量为 0。</summary>
-    int VectorDimension = 0);
+    int VectorDimension = 0,
+    /// <summary>块内容类别：text/table/placeholder/hidden_parent，与切块来源正交。</summary>
+    string ContentKind = "text");
 
 /// <summary>
 /// 索引期 embedding 输入上下文：主流水线与校对发布链路在切块前解析一次（模型卡 + 文件名权重），

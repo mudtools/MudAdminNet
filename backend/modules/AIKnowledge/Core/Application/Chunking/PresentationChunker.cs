@@ -47,7 +47,8 @@ internal static partial class PresentationChunker
                             HeadingLevel = region.HeadingLevel,
                             Page = region.Page,
                             SemanticDescription = region.SemanticDescription,
-                            RegionLabel = region.RegionLabel
+                            RegionLabel = region.RegionLabel,
+                            ContentKind = MudAdmin.Modules.AiKnowledge.Domain.ChunkContentKind.Placeholder
                         });
                     }
                 }

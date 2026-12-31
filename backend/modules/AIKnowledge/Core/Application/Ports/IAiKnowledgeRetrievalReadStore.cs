@@ -100,7 +100,9 @@ public sealed record AiKnowledgeCitationRow(
     /// </summary>
     string? SemanticSource = null,
     /// <summary>块级多模态引用 JSON（UTF-16 锚点 + 原图/缩略图对象主键）；无引用时为 null。</summary>
-    string? MediaRefsJson = null);
+    string? MediaRefsJson = null,
+    /// <summary>块内容类别：text/table/placeholder/hidden_parent；占位治理与展示按它判定。</summary>
+    string ContentKind = "text");
 
 /// <summary>文档元数据行（检索前过滤用）；<see cref="MetaFieldsJson"/> 为 JSON 对象，缺失时为 null。</summary>
 public sealed record AiKnowledgeDocumentMetaRow(

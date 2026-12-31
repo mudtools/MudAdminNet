@@ -46,6 +46,7 @@ public sealed class RegionSemanticsChunkingTests
 
         var placeholder = Assert.Single(chunks, chunk => chunk.Text.Length == 0);
         Assert.True(placeholder.IsVisible);
+        Assert.Equal(ChunkContentKind.Placeholder, placeholder.ContentKind);
         Assert.Equal("image", placeholder.RegionLabel);
         Assert.Equal(FigureDescription, placeholder.SemanticDescription);
         Assert.Equal(FigureDescription, placeholder.Keywords);
@@ -128,7 +129,7 @@ public sealed class RegionSemanticsChunkingTests
                 RegionLabel: "image", SemanticDescription: "示意图"),
             new DocumentSection("第二段正文。" + new string('乙', 20), Page: 2));
 
-        // 默认 ChunkCoordinateStrict=true，任何不变量破坏都会在此抛领域异常。
+        // 坐标契约恒开，任何不变量破坏都会在此抛领域异常。
         var chunks = CreateChunker(targetChars: 20).Chunk(new ChunkRequest(sections, text));
 
         Assert.Contains(chunks, chunk => chunk.Text.Length == 0);
@@ -157,6 +158,15 @@ public sealed class RegionSemanticsChunkingTests
     public void 向量文本应正文优先并在空正文时回退到摘要或关键词(
         string content, string? keywords, string? summary, string expected)
         => Assert.Equal(expected, AiChunkVectorText.Resolve(content, keywords, summary));
+
+    [Fact]
+    public void 占位块即使带前缀正文也只能用摘要与关键词做向量输入()
+    {
+        var text = AiChunkVectorText.Resolve("区域描述前缀", "示意图", "摘要",
+            ChunkContentKind.Placeholder);
+
+        Assert.Equal("摘要\n示意图", text);
+    }
 
     [Fact]
     public void 空正文分段缺少关键词应被领域拒绝()
