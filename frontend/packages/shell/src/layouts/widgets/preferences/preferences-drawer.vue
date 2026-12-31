@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import type {
-  ContentCompactType,
-  CustomPreferencesRecord,
-  LayoutHeaderModeType,
-  LayoutType,
-  PreferencesButtonPositionType,
-  ThemeModeType,
-} from '@mud/core/preferences';
+import type { CustomPreferencesRecord } from '@mud/core/preferences';
 import type { SegmentedItem } from '@mud/ui/adapter';
 import type { SupportedLanguagesType } from '@mud/ui/locales';
 
@@ -35,82 +28,10 @@ import {
   ThemeColor,
   Widget,
 } from './blocks';
+import { createPreferenceBinder } from './preferences-binding';
 
 const emit = defineEmits<{ clearPreferencesAndLogout: [] }>();
 
-const appLocale = defineModel<SupportedLanguagesType>('appLocale');
-const appDynamicTitle = defineModel<boolean>('appDynamicTitle');
-const appLayout = defineModel<LayoutType>('appLayout');
-const appColorGrayMode = defineModel<boolean>('appColorGrayMode');
-const appColorWeakMode = defineModel<boolean>('appColorWeakMode');
-const appContentCompact = defineModel<ContentCompactType>('appContentCompact');
-const appWatermark = defineModel<boolean>('appWatermark');
-const appWatermarkContent = defineModel<string>('appWatermarkContent');
-const appEnableCheckUpdates = defineModel<boolean>('appEnableCheckUpdates');
-const appEnableStickyPreferencesNavigationBar = defineModel<boolean>(
-  'appEnableStickyPreferencesNavigationBar',
-);
-const appPreferencesButtonPosition = defineModel<PreferencesButtonPositionType>(
-  'appPreferencesButtonPosition',
-);
-
-const transitionProgress = defineModel<boolean>('transitionProgress');
-const transitionName = defineModel<string>('transitionName');
-const transitionLoading = defineModel<boolean>('transitionLoading');
-const transitionEnable = defineModel<boolean>('transitionEnable');
-
-const themeColorError = defineModel<string>('themeColorError');
-const themeColorPrimary = defineModel<string>('themeColorPrimary');
-const themeColorSuccess = defineModel<string>('themeColorSuccess');
-const themeColorWarning = defineModel<string>('themeColorWarning');
-const themeMode = defineModel<ThemeModeType>('themeMode');
-const themeSemiDarkSidebar = defineModel<boolean>('themeSemiDarkSidebar');
-const themeSemiDarkSidebarSub = defineModel<boolean>('themeSemiDarkSidebarSub');
-
-const sidebarEnable = defineModel<boolean>('sidebarEnable');
-const sidebarWidth = defineModel<number>('sidebarWidth');
-const sidebarCollapsed = defineModel<boolean>('sidebarCollapsed');
-const sidebarAutoActivateChild = defineModel<boolean>(
-  'sidebarAutoActivateChild',
-);
-const sidebarExpandOnHover = defineModel<boolean>('sidebarExpandOnHover');
-const sidebarCollapsedButton = defineModel<boolean>('sidebarCollapsedButton');
-const sidebarFixedButton = defineModel<boolean>('sidebarFixedButton');
-const headerEnable = defineModel<boolean>('headerEnable');
-const headerMode = defineModel<LayoutHeaderModeType>('headerMode');
-
-const breadcrumbEnable = defineModel<boolean>('breadcrumbEnable');
-const breadcrumbShowIcon = defineModel<boolean>('breadcrumbShowIcon');
-const breadcrumbShowHome = defineModel<boolean>('breadcrumbShowHome');
-const breadcrumbHideOnlyOne = defineModel<boolean>('breadcrumbHideOnlyOne');
-
-const tabbarEnable = defineModel<boolean>('tabbarEnable');
-const tabbarShowIcon = defineModel<boolean>('tabbarShowIcon');
-const tabbarShowMore = defineModel<boolean>('tabbarShowMore');
-const tabbarShowMaximize = defineModel<boolean>('tabbarShowMaximize');
-const tabbarPersist = defineModel<boolean>('tabbarPersist');
-const tabbarVisitHistory = defineModel<boolean>('tabbarVisitHistory');
-const tabbarDraggable = defineModel<boolean>('tabbarDraggable');
-const tabbarWheelable = defineModel<boolean>('tabbarWheelable');
-const tabbarStyleType = defineModel<string>('tabbarStyleType');
-const tabbarMaxCount = defineModel<number>('tabbarMaxCount');
-const tabbarMiddleClickToClose = defineModel<boolean>(
-  'tabbarMiddleClickToClose',
-);
-
-const navigationSplit = defineModel<boolean>('navigationSplit');
-const navigationAccordion = defineModel<boolean>('navigationAccordion');
-
-// const logoVisible = defineModel<boolean>('logoVisible');
-
-const widgetGlobalSearch = defineModel<boolean>('widgetGlobalSearch');
-const widgetFullscreen = defineModel<boolean>('widgetFullscreen');
-const widgetLanguageToggle = defineModel<boolean>('widgetLanguageToggle');
-const widgetNotification = defineModel<boolean>('widgetNotification');
-const widgetThemeToggle = defineModel<boolean>('widgetThemeToggle');
-const widgetSidebarToggle = defineModel<boolean>('widgetSidebarToggle');
-const widgetLockScreen = defineModel<boolean>('widgetLockScreen');
-const widgetRefresh = defineModel<boolean>('widgetRefresh');
 const {
   customPreferences,
   diffCustomPreference,
@@ -124,12 +45,97 @@ const {
   isSideMode,
   isSideNav,
   preferences,
+  updatePreferences,
 } = usePreferences();
 
 const { t: $t } = useI18n();
 const { loadLocaleMessages } = useLocaleRuntime();
 const { clearCache, resetPreferences, updateCustomPreferences } =
   usePreferenceManager();
+
+/**
+ * 生成单个偏好字段的双向绑定：读取统一取当前偏好，写入走 updatePreferences 增量补丁，
+ * 模板继续使用与字段语义一致的 v-model 名称，不再依赖反射 props/v-on。
+ */
+const bindPreference = createPreferenceBinder(preferences, updatePreferences);
+
+const appLocale = computed<SupportedLanguagesType>({
+  get: () => preferences.app.locale,
+  set: (locale) => {
+    updatePreferences({ app: { locale } });
+    void loadLocaleMessages(locale).catch((error) => {
+      console.error('Failed to load locale messages', error);
+    });
+  },
+});
+const appDynamicTitle = bindPreference('app', 'dynamicTitle');
+const appLayout = bindPreference('app', 'layout');
+const appColorGrayMode = bindPreference('app', 'colorGrayMode');
+const appColorWeakMode = bindPreference('app', 'colorWeakMode');
+const appContentCompact = bindPreference('app', 'contentCompact');
+const appWatermark = bindPreference('app', 'watermark');
+const appWatermarkContent = bindPreference('app', 'watermarkContent');
+const appEnableCheckUpdates = bindPreference('app', 'enableCheckUpdates');
+const appEnableStickyPreferencesNavigationBar = bindPreference(
+  'app',
+  'enableStickyPreferencesNavigationBar',
+);
+const appPreferencesButtonPosition = bindPreference(
+  'app',
+  'preferencesButtonPosition',
+);
+
+const transitionProgress = bindPreference('transition', 'progress');
+const transitionName = bindPreference('transition', 'name');
+const transitionLoading = bindPreference('transition', 'loading');
+const transitionEnable = bindPreference('transition', 'enable');
+
+const themeColorError = bindPreference('theme', 'colorError');
+const themeColorPrimary = bindPreference('theme', 'colorPrimary');
+const themeColorSuccess = bindPreference('theme', 'colorSuccess');
+const themeColorWarning = bindPreference('theme', 'colorWarning');
+const themeMode = bindPreference('theme', 'mode');
+const themeSemiDarkSidebar = bindPreference('theme', 'semiDarkSidebar');
+const themeSemiDarkSidebarSub = bindPreference('theme', 'semiDarkSidebarSub');
+
+const sidebarEnable = bindPreference('sidebar', 'enable');
+const sidebarWidth = bindPreference('sidebar', 'width');
+const sidebarCollapsed = bindPreference('sidebar', 'collapsed');
+const sidebarAutoActivateChild = bindPreference('sidebar', 'autoActivateChild');
+const sidebarExpandOnHover = bindPreference('sidebar', 'expandOnHover');
+const sidebarCollapsedButton = bindPreference('sidebar', 'collapsedButton');
+const sidebarFixedButton = bindPreference('sidebar', 'fixedButton');
+const headerEnable = bindPreference('header', 'enable');
+const headerMode = bindPreference('header', 'mode');
+
+const breadcrumbEnable = bindPreference('breadcrumb', 'enable');
+const breadcrumbShowIcon = bindPreference('breadcrumb', 'showIcon');
+const breadcrumbShowHome = bindPreference('breadcrumb', 'showHome');
+const breadcrumbHideOnlyOne = bindPreference('breadcrumb', 'hideOnlyOne');
+
+const tabbarEnable = bindPreference('tabbar', 'enable');
+const tabbarShowIcon = bindPreference('tabbar', 'showIcon');
+const tabbarShowMore = bindPreference('tabbar', 'showMore');
+const tabbarShowMaximize = bindPreference('tabbar', 'showMaximize');
+const tabbarPersist = bindPreference('tabbar', 'persist');
+const tabbarVisitHistory = bindPreference('tabbar', 'visitHistory');
+const tabbarDraggable = bindPreference('tabbar', 'draggable');
+const tabbarWheelable = bindPreference('tabbar', 'wheelable');
+const tabbarStyleType = bindPreference('tabbar', 'styleType');
+const tabbarMaxCount = bindPreference('tabbar', 'maxCount');
+const tabbarMiddleClickToClose = bindPreference('tabbar', 'middleClickToClose');
+
+const navigationSplit = bindPreference('navigation', 'split');
+const navigationAccordion = bindPreference('navigation', 'accordion');
+
+const widgetGlobalSearch = bindPreference('widget', 'globalSearch');
+const widgetFullscreen = bindPreference('widget', 'fullscreen');
+const widgetLanguageToggle = bindPreference('widget', 'languageToggle');
+const widgetNotification = bindPreference('widget', 'notification');
+const widgetThemeToggle = bindPreference('widget', 'themeToggle');
+const widgetSidebarToggle = bindPreference('widget', 'sidebarToggle');
+const widgetLockScreen = bindPreference('widget', 'lockScreen');
+const widgetRefresh = bindPreference('widget', 'refresh');
 
 const [Drawer] = useVbenDrawer();
 
@@ -205,17 +211,25 @@ const showBreadcrumbConfig = computed(() => {
 });
 
 async function handleClearCache() {
-  await resetPreferences();
-  await clearCache();
-  emit('clearPreferencesAndLogout');
+  try {
+    await resetPreferences();
+    await clearCache();
+    emit('clearPreferencesAndLogout');
+  } catch (error) {
+    console.error('Failed to clear preferences', error);
+  }
 }
 
 async function handleReset() {
   if (!mergedDiffPreference.value) {
     return;
   }
-  await resetPreferences();
-  await loadLocaleMessages(preferences.app.locale);
+  try {
+    await resetPreferences();
+    await loadLocaleMessages(preferences.app.locale);
+  } catch (error) {
+    console.error('Failed to reset preferences', error);
+  }
 }
 
 function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {

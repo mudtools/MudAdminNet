@@ -4,10 +4,6 @@ export { default as LanguageToggle } from './language-toggle.vue';
 export { default as AuthenticationLayoutToggle } from './layout-toggle.vue';
 export { LockScreen, LockScreenModal } from './lock-screen';
 export { Notification, type NotificationItem } from './notification';
-export {
-  Preferences,
-  PreferencesButton,
-  useOpenPreferences,
-} from './preferences';
+export { Preferences, PreferencesButton } from './preferences';
 export { ThemeToggle } from './theme-toggle';
 export { UserDropdown } from './user-dropdown';

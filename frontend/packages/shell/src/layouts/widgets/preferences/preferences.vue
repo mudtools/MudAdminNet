@@ -1,28 +1,21 @@
-<script lang="ts" setup>
-import { computed } from 'vue';
-
-import { usePreferences } from '@mud/core/preferences';
-import { capitalizeFirstLetter } from '@mud/foundation';
+<script setup lang="ts">
 import { VbenButton } from '@mud/ui/adapter';
 import { Settings } from '@mud/ui/icons';
-import { useI18n, useLocaleRuntime } from '@mud/ui/locales';
+import { useI18n } from '@mud/ui/locales';
 import { useVbenDrawer } from '@mud/ui/popup';
 
 import PreferencesDrawer from './preferences-drawer.vue';
-
-const props = withDefaults(defineProps<Props>(), {
-  showButton: true,
-});
-const emit = defineEmits<{ clearPreferencesAndLogout: [] }>();
-const { t: $t } = useI18n();
-const { loadLocaleMessages } = useLocaleRuntime();
 
 interface Props {
   /** 是否显示按钮 */
   showButton?: boolean;
 }
 
-const { preferences, updatePreferences } = usePreferences();
+const props = withDefaults(defineProps<Props>(), {
+  showButton: true,
+});
+const emit = defineEmits<{ clearPreferencesAndLogout: [] }>();
+const { t: $t } = useI18n();
 
 const [Drawer, drawerApi] = useVbenDrawer({
   connectedComponent: PreferencesDrawer,
@@ -32,51 +25,11 @@ const [Drawer, drawerApi] = useVbenDrawer({
 defineExpose({
   open: () => drawerApi.open(),
 });
-
-/**
- * preferences 转成 vue props
- * preferences.widget.fullscreen=>widgetFullscreen
- */
-const attrs = computed(() => {
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(preferences)) {
-    for (const [subKey, subValue] of Object.entries(value)) {
-      result[`${key}${capitalizeFirstLetter(subKey)}`] = subValue;
-    }
-  }
-  return result;
-});
-
-/**
- * preferences 转成 vue listener
- * preferences.widget.fullscreen=>@update:widgetFullscreen
- */
-const listen = computed(() => {
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(preferences)) {
-    if (typeof value === 'object') {
-      for (const subKey of Object.keys(value)) {
-        result[`update:${key}${capitalizeFirstLetter(subKey)}`] = (
-          val: any,
-        ) => {
-          updatePreferences({ [key]: { [subKey]: val } });
-          if (key === 'app' && subKey === 'locale') {
-            loadLocaleMessages(val);
-          }
-        };
-      }
-    } else {
-      result[key] = value;
-    }
-  }
-  return result;
-});
 </script>
 <template>
   <div>
     <Drawer
-      v-bind="{ ...$attrs, ...attrs }"
-      v-on="listen"
+      v-bind="$attrs"
       @clear-preferences-and-logout="emit('clearPreferencesAndLogout')"
     />
 

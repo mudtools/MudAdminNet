@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LayoutType } from '@mud/core/preferences';
 
-import { onMounted } from 'vue';
+import { computed } from 'vue';
 
 import { useI18n } from '@mud/ui/locales';
 
@@ -21,25 +21,20 @@ const sidebarAutoActivateChild = defineModel<boolean>(
 const sidebarCollapsed = defineModel<boolean>('sidebarCollapsed');
 const sidebarExpandOnHover = defineModel<boolean>('sidebarExpandOnHover');
 
-const sidebarButtons = defineModel<string[]>('sidebarButtons');
 const sidebarCollapsedButton = defineModel<boolean>('sidebarCollapsedButton');
 const sidebarFixedButton = defineModel<boolean>('sidebarFixedButton');
 
-onMounted(() => {
-  const buttons = sidebarButtons.value ?? [];
-  if (sidebarCollapsedButton.value && !buttons.includes('collapsed')) {
-    buttons.push('collapsed');
-  }
-  if (sidebarFixedButton.value && !buttons.includes('fixed')) {
-    buttons.push('fixed');
-  }
+/** 按钮偏好只保留 collapsedButton/fixedButton 两个真实来源，避免双向派生漂移。 */
+const sidebarButtons = computed<string[]>({
+  get: () => [
+    ...(sidebarCollapsedButton.value ? ['collapsed'] : []),
+    ...(sidebarFixedButton.value ? ['fixed'] : []),
+  ],
+  set: (value) => {
+    sidebarCollapsedButton.value = value.includes('collapsed');
+    sidebarFixedButton.value = value.includes('fixed');
+  },
 });
-
-const handleCheckboxChange = () => {
-  const buttons = sidebarButtons.value ?? [];
-  sidebarCollapsedButton.value = !!buttons.includes('collapsed');
-  sidebarFixedButton.value = !!buttons.includes('fixed');
-};
 </script>
 
 <template>
@@ -76,7 +71,6 @@ const handleCheckboxChange = () => {
     ]"
     multiple
     v-model="sidebarButtons"
-    :on-btn-click="handleCheckboxChange"
   >
     {{ $t('preferences.sidebar.buttons') }}
   </CheckboxItem>

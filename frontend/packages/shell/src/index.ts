@@ -30,7 +30,6 @@ export {
   Preferences,
   PreferencesButton,
   ThemeToggle,
-  useOpenPreferences,
   UserDropdown,
 } from './layouts/widgets/index.js';
 export {

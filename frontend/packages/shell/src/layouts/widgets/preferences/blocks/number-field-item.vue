@@ -9,6 +9,7 @@ import { InputNumber } from 'antdv-next';
 
 defineOptions({
   name: 'PreferenceNumberFieldItem',
+  inheritAttrs: false,
 });
 
 withDefaults(
@@ -56,6 +57,11 @@ const slots = useSlots();
       </VbenTooltip>
     </span>
 
-    <InputNumber v-model:value="inputValue" v-bind="$attrs" class="w-41.25" />
+    <InputNumber
+      v-model:value="inputValue"
+      v-bind="$attrs"
+      class="w-41.25"
+      :placeholder="placeholder"
+    />
   </div>
 </template>

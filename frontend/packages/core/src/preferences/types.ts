@@ -347,6 +347,9 @@ interface Preferences {
 
 type PreferencesKeys = keyof Preferences;
 
+/** 偏好更新的局部补丁类型（偏好消费方统一使用该类型做增量写回）。 */
+type PreferencePatch = DeepPartial<Preferences>;
+
 interface InitialOptions<
   TCustomPreferences extends object = CustomPreferencesRecord,
 > {
@@ -377,6 +380,7 @@ export type {
   LogoPreferences,
   NavigationPreferences,
   PageTransitionType,
+  PreferencePatch,
   Preferences,
   PreferencesButtonPositionType,
   PreferencesExtension,
