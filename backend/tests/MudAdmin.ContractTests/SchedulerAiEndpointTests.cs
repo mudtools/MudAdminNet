@@ -27,6 +27,10 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("GET", "/ai/usage/records?days=7&modelKey=m1&scene=chat")]
     [InlineData("DELETE", "/ai/session/demo")]
     [InlineData("DELETE", "/ai/model/1")]
+    [InlineData("GET", "/ai/auto-task/list")]
+    [InlineData("GET", "/ai/auto-task/options")]
+    [InlineData("GET", "/ai/auto-task/recipients?keyword=z")]
+    [InlineData("POST", "/ai/auto-task/preview")]
     public async Task 新增读端点匿名访问应返回业务码401(string method, string path)
     {
         using var client = factory.CreateClient();
@@ -54,6 +58,10 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("/ai/model/changeStatus", """{"id":1,"status":"1"}""")]
     [InlineData("/ai/model/setDefault", """{"id":1}""")]
     [InlineData("/ai/model/test", """{"id":1}""")]
+    [InlineData("/ai/auto-task", """{"jobName":"每日告警日报","agentId":"1","taskPrompt":"汇总告警","schedule":{"kind":"manual"},"paused":true}""")]
+    [InlineData("/ai/auto-task/1761900000000000001/pause", "{}")]
+    [InlineData("/ai/auto-task/1761900000000000001/resume", "{}")]
+    [InlineData("/ai/auto-task/1761900000000000001/trigger", "{}")]
     public async Task 写端点匿名访问应返回业务码401(string path, string body)
     {
         using var client = factory.CreateClient();
@@ -92,6 +100,16 @@ public sealed class SchedulerAiEndpointTests(ApiHostFactory factory) : IClassFix
     [InlineData("put", "/ai/model/setDefault")]
     [InlineData("post", "/ai/model/test")]
     [InlineData("delete", "/ai/model/{ids}")]
+    [InlineData("get", "/ai/auto-task/list")]
+    [InlineData("get", "/ai/auto-task/options")]
+    [InlineData("get", "/ai/auto-task/recipients")]
+    [InlineData("post", "/ai/auto-task/preview")]
+    [InlineData("post", "/ai/auto-task")]
+    [InlineData("put", "/ai/auto-task/{jobId}")]
+    [InlineData("post", "/ai/auto-task/{jobId}/pause")]
+    [InlineData("post", "/ai/auto-task/{jobId}/resume")]
+    [InlineData("post", "/ai/auto-task/{jobId}/trigger")]
+    [InlineData("delete", "/ai/auto-task/{jobId}")]
     public async Task 调度中心与AI端点应存在于OpenAPI文档(string method, string path)
     {
         var document = await factory.GetOpenApiDocumentAsync();
