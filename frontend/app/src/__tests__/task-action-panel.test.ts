@@ -8,6 +8,10 @@ import { createApp, nextTick } from 'vue';
 import TaskActionPanel from '@/components/TaskActionPanel.vue';
 import { networkKey, projectionKey, runtimeKey } from '@/types/injection';
 import { TaskStaleError } from '@/utils/errors';
+import {
+  WORKFLOW_TASK_ALREADY_PROCESSED,
+  WorkflowTaskActionError,
+} from '@mud/workflow/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mobileUi = vi.hoisted(() => ({ showToast: vi.fn() }));
@@ -408,5 +412,87 @@ describe('TaskActionPanel', () => {
     await flush();
 
     expect(panel.signature).not.toHaveBeenCalled();
+  });
+
+  it('目标弹窗内提交失败时在弹窗内展示错误并保留重试入口', async () => {
+    const panel = mountPanel();
+    panel.transfer.mockRejectedValueOnce(new Error('服务端拒绝'));
+    button(panel.root, '转办').click();
+    await flush();
+
+    const target = document.querySelector<HTMLButtonElement>('.target');
+    target?.click();
+    await nextTick();
+    document.querySelector<HTMLButtonElement>('.target-confirm')?.click();
+    await flush();
+
+    const error = document.querySelector('.target-error');
+    expect(error?.textContent?.trim()).toBeTruthy();
+    expect(
+      document.querySelector('[role="dialog"]')?.contains(error ?? null),
+    ).toBe(true);
+    expect(panel.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('办理成功后清空意见与草稿，避免同一任务重载后旧意见被再次提交', async () => {
+    const panel = mountPanel();
+    await setOpinion(panel.root, '同意办理');
+    expect(
+      window.localStorage.getItem(
+        'task-panel-test:task-draft:9007199254740993',
+      ),
+    ).toBe('同意办理');
+
+    button(panel.root, '同意').click();
+    await flush();
+
+    expect(panel.onSuccess).toHaveBeenCalled();
+    expect(panel.root.querySelector('textarea')?.value ?? '').toBe('');
+    expect(
+      window.localStorage.getItem(
+        'task-panel-test:task-draft:9007199254740993',
+      ),
+    ).toBeNull();
+  });
+
+  it('挂载时恢复该任务的本地草稿', async () => {
+    window.localStorage.setItem(
+      'task-panel-test:task-draft:9007199254740993',
+      '上次未提交',
+    );
+    const panel = mountPanel();
+    await flush();
+
+    expect(panel.root.querySelector('textarea')?.value).toBe('上次未提交');
+  });
+
+  it('只读或失效任务不渲染办理面板', () => {
+    const readOnly = mountPanel({ readOnly: true });
+    expect(readOnly.root.querySelector('.action-panel')).toBeNull();
+
+    const invalid = mountPanel({ invalidReason: '流程已撤回' });
+    expect(invalid.root.querySelector('.action-panel')).toBeNull();
+  });
+
+  it('ALREADY_PROCESSED 提示已处理并清理幂等意图', async () => {
+    const panel = mountPanel();
+    panel.complete.mockRejectedValueOnce(
+      new WorkflowTaskActionError(
+        WORKFLOW_TASK_ALREADY_PROCESSED,
+        '相同请求正在办理',
+      ),
+    );
+
+    button(panel.root, '同意').click();
+    await flush();
+
+    expect(panel.onStale).toHaveBeenCalledTimes(1);
+    expect(panel.onSuccess).not.toHaveBeenCalled();
+    expect(
+      window.localStorage.getItem(
+        'task-panel-test:task-intent:9007199254740993',
+      ),
+    ).toBeNull();
+    expect(mobileUi.showToast).toHaveBeenCalled();
   });
 });

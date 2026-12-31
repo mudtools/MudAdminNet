@@ -4,7 +4,7 @@ import type {
   SelectorSource,
 } from '@mud/selectors';
 
-import { createApp, nextTick } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 
 import { clearSelectorCache } from '@mud/selectors';
 import {
@@ -310,5 +310,107 @@ describe('移动端选择抽屉', () => {
 
     expect(source.calls.map((call) => call.pageNum)).toEqual([1, 2]);
     expect(root.querySelectorAll('.selector-sheet__item')).toHaveLength(3);
+  });
+
+  it('多选达到上限后禁用未选项，仍允许取消已选项', async () => {
+    const source = fakeSource({
+      1: {
+        rows: [
+          { key: '1', label: '张三' },
+          { key: '2', label: '李四' },
+        ],
+        total: 2,
+      },
+    });
+    const root = mountSheet(source, { maxSelect: 1 });
+    await settle();
+
+    requireElement(
+      root.querySelector<HTMLButtonElement>('.selector-sheet__item'),
+      '选项一',
+    ).dispatchEvent(new Event('click'));
+    await settle();
+
+    const second = root.querySelectorAll<HTMLButtonElement>(
+      '.selector-sheet__item',
+    )[1];
+    expect(second?.disabled).toBe(true);
+    requireElement(second, '选项二').dispatchEvent(new Event('click'));
+    await settle();
+    expect(root.querySelector('.selector-sheet__done')?.textContent).toContain(
+      '（1）',
+    );
+  });
+
+  it('数据源变化后重建 store 并按新数据源重新查询', async () => {
+    const sourceA = fakeSource({
+      1: { rows: [{ key: 'a', label: '旧数据源' }], total: 1 },
+    });
+    const sourceB = fakeSource({
+      1: { rows: [{ key: 'b', label: '新数据源' }], total: 1 },
+    });
+    const currentSource = ref(sourceA);
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(SelectorSheet, {
+            modelValue: true,
+            source: currentSource.value,
+          });
+      },
+    });
+    const app = createApp(Wrapper);
+    app.config.globalProperties.$t = (key: string) => key;
+    app.mount(root);
+    apps.push(app);
+    await settle();
+
+    expect(root.textContent).toContain('旧数据源');
+    currentSource.value = sourceB;
+    await settle();
+
+    expect(sourceB.calls).toHaveLength(1);
+    expect(root.textContent).toContain('新数据源');
+    expect(root.textContent).not.toContain('旧数据源');
+  });
+
+  it('打开请求在途时关闭，不再补做已选水合', async () => {
+    let resolveSearch!: (page: SelectorPage) => void;
+    const source = fakeSource({});
+    source.search = vi.fn(
+      () =>
+        new Promise<SelectorPage>((resolve) => {
+          resolveSearch = resolve;
+        }),
+    );
+    const modelValue = ref(true);
+    const root = document.createElement('div');
+    document.body.append(root);
+    roots.push(root);
+    const Wrapper = defineComponent({
+      setup() {
+        return () =>
+          h(SelectorSheet, {
+            initialKeys: ['9'],
+            modelValue: modelValue.value,
+            source,
+          });
+      },
+    });
+    const app = createApp(Wrapper);
+    app.config.globalProperties.$t = (key: string) => key;
+    app.mount(root);
+    apps.push(app);
+    await settle(1);
+
+    modelValue.value = false;
+    await nextTick();
+    resolveSearch({ rows: [], total: 0 });
+    await settle();
+
+    expect(source.resolveCalls).toEqual([]);
   });
 });

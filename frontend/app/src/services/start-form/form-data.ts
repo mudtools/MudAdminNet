@@ -55,5 +55,5 @@ export function applyStartFormFormulas(
   rule: unknown[],
   data: Record<string, unknown>,
 ): { changed: boolean; values: Record<string, unknown> } {
-  return applyFormulaValues(rule as any[], data as Record<string, any>);
+  return applyFormulaValues(rule, data);
 }

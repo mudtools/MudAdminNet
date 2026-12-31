@@ -25,7 +25,9 @@ defineEmits<{
       @input="
         $emit('update:modelValue', ($event.target as HTMLInputElement).value)
       "
-      @keydown.enter.prevent="$emit('search', modelValue)"
+      @keydown.enter.prevent="
+        $emit('search', ($event.target as HTMLInputElement).value)
+      "
     />
     <button
       v-if="modelValue"

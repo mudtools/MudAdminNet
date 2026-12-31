@@ -3,16 +3,13 @@ import type {
   SelectorItem,
   SelectorMode,
   SelectorSource,
-  SelectorStore,
 } from '@mud/selectors';
-
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 
 import { Button, Icon, Loading } from '@/adapters/mobile-ui';
 import MudEmptyState from '@/components/MudEmptyState.vue';
 import MudSearchBar from '@/components/MudSearchBar.vue';
 import MudSheet from '@/components/MudSheet.vue';
-import { createSelectorStore } from '@mud/selectors';
+import { useSelectorSheet } from '@/composables/use-selector-sheet';
 
 const props = withDefaults(
   defineProps<{
@@ -38,76 +35,27 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
 }>();
 
-const store = shallowRef<SelectorStore>();
-const sentinel = ref<HTMLElement | null>(null);
-/** 触底加载用 IntersectionObserver；不支持时退回「加载更多」按钮。 */
-const canObserve = typeof IntersectionObserver !== 'undefined';
-let observer: IntersectionObserver | undefined;
-
-const rows = computed<SelectorItem[]>(() => store.value?.rows.value ?? []);
-const selectedKeys = computed<string[]>(
-  () => store.value?.selectedKeys.value ?? [],
-);
-const selectedCount = computed(() => selectedKeys.value.length);
-const hasMore = computed(() => store.value?.hasMore.value ?? false);
-const loading = computed(() => store.value?.loading.value ?? false);
-const error = computed(() => store.value?.error.value ?? '');
-const keyword = computed({
-  get: () => store.value?.keyword.value ?? '',
-  set: (value: string) => store.value?.setKeyword(value),
-});
-
-function ensureStore(): SelectorStore {
-  if (!store.value) {
-    store.value = createSelectorStore({
-      append: true,
-      maxSelect: props.maxSelect,
-      mode: props.mode,
-      pageSize: props.pageSize,
-      source: props.source,
-    });
-  }
-  return store.value;
-}
-
-function observeSentinel(element: HTMLElement | null) {
-  if (!canObserve || !element) {
-    return;
-  }
-  // sentinel 随列表增删重建，重建前先断开旧观察器，避免同一页被重复触发加载
-  disconnect();
-  observer = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) {
-      void loadMore();
-    }
-  });
-  observer.observe(element);
-}
-
-function disconnect() {
-  observer?.disconnect();
-  observer = undefined;
-}
-
-async function loadMore() {
-  const current = store.value;
-  if (!current || current.loading.value || !current.hasMore.value) {
-    return;
-  }
-  await current.setPage(current.pageNum.value + 1);
-}
-
-async function open() {
-  const current = ensureStore();
-  current.reset();
-  current.setSelected(props.initialKeys);
-  await Promise.all([current.search(), current.loadGroups()]);
-  await current.resolveMissing();
-}
+const {
+  canObserve,
+  close,
+  error,
+  hasMore,
+  keyword,
+  limitReached,
+  loadMore,
+  loading,
+  pick: toggleItem,
+  rows,
+  search,
+  selectedCount,
+  selectedKeys,
+  setSentinel,
+  snapshot,
+} = useSelectorSheet(props);
 
 function onSheetUpdate(value: boolean) {
   if (!value) {
-    close();
+    closeSheet();
     return;
   }
   if (!props.modelValue) {
@@ -115,57 +63,29 @@ function onSheetUpdate(value: boolean) {
   }
 }
 
-function close() {
-  disconnect();
+function closeSheet() {
+  close();
   emit('update:modelValue', false);
 }
 
 function finish() {
-  const current = store.value;
-  if (!current) {
-    close();
+  const data = snapshot();
+  if (!data) {
+    closeSheet();
     return;
   }
-  emit('finish', current.items.value, [...current.selectedKeys.value]);
-  close();
+  emit('finish', data.items, data.keys);
+  closeSheet();
 }
 
-async function pick(item: SelectorItem) {
-  const current = store.value;
-  if (!current) {
-    return;
-  }
-  if (!current.toggle(item)) {
+function pick(item: SelectorItem) {
+  if (!toggleItem(item)) {
     return;
   }
   if (props.mode === 'single') {
     finish();
   }
 }
-
-watch(
-  () => props.modelValue,
-  (value) => {
-    if (value) {
-      void open();
-    } else {
-      disconnect();
-    }
-  },
-  { immediate: true },
-);
-
-// sentinel 在首屏列表渲染完成后才出现，用 watch 跟随元素生命周期挂载/重建观察器，
-// 避免 open() 的 await 期间元素不存在导致观察器永远挂不上
-watch(sentinel, (element) => {
-  observeSentinel(element);
-});
-
-onBeforeUnmount(() => {
-  disconnect();
-  store.value?.destroy();
-  store.value = undefined;
-});
 </script>
 
 <template>
@@ -177,13 +97,13 @@ onBeforeUnmount(() => {
     <MudSearchBar
       :model-value="keyword"
       :placeholder="$t('pages.components.selector.searchName')"
-      @search="store?.search()"
+      @search="search"
       @update:model-value="keyword = $event"
     />
 
     <p v-if="error" class="selector-sheet__error" role="alert">
       {{ error }}
-      <button type="button" @click="store?.search()">
+      <button type="button" @click="search">
         {{ $t('pages.components.selector.retry') }}
       </button>
     </p>
@@ -201,9 +121,7 @@ onBeforeUnmount(() => {
         :key="item.key"
         class="selector-sheet__item"
         :class="{ 'is-selected': selectedKeys.includes(item.key) }"
-        :disabled="
-          store?.limitReached.value && !selectedKeys.includes(item.key)
-        "
+        :disabled="limitReached && !selectedKeys.includes(item.key)"
         type="button"
         @click="pick(item)"
       >
@@ -213,7 +131,7 @@ onBeforeUnmount(() => {
         </span>
         <Icon v-if="selectedKeys.includes(item.key)" name="success" size="16" />
       </button>
-      <div ref="sentinel" class="selector-sheet__sentinel">
+      <div :ref="setSentinel" class="selector-sheet__sentinel">
         <Loading v-if="loading" size="20px" />
         <button
           v-else-if="hasMore && !canObserve"
