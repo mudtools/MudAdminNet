@@ -1,16 +1,12 @@
 <script setup lang="ts">
+/* eslint-disable vue/no-v-html */
 import type { AiChatCitation } from '@mud/contracts/ai';
 
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { MarkdownLabelsInput } from '../core/mermaid/placeholder.js';
 
-import { createMarkdownDecorator } from '../core/decorator.js';
-import { isMermaidFence } from '../core/mermaid/placeholder.js';
-import { createChatMarkdown } from '../core/renderer.js';
-import { createPaintScheduler } from '../core/scheduler.js';
-import {
-  findUnclosedFence,
-  normalizeStreamingMarkdown,
-} from '../core/stream.js';
+import { ref } from 'vue';
+
+import { useMarkdownContent } from './use-markdown-content.js';
 
 // Mermaid 图表共享样式：走 JS 引入由 Vite 样式管线处理；`<style src>` 外链写法在
 // Vite 8 + plugin-vue 6 下 transformStyle 取不到 descriptor，会直接抛错拖垮整个组件。
@@ -26,6 +22,10 @@ const props = withDefaults(
     citations?: null | readonly AiChatCitation[];
     /** Markdown 正文。 */
     content: string;
+    /** 代码块高亮回调（PC 注入 Prism；APP 不传）。 */
+    highlight?: (code: HTMLElement, language: null | string) => void;
+    /** 界面文案覆盖（端侧可传入 i18n 结果）。 */
+    labels?: MarkdownLabelsInput;
     /** 是否渲染 ```mermaid 图表（默认开启）。 */
     mermaid?: boolean;
     /** 是否仍在流式输出：为 true 时按 rAF + 80ms 节流重渲染。 */
@@ -44,79 +44,26 @@ const emit = defineEmits<{
   (event: 'citationClick', index: number): void;
 }>();
 
-/** 渲染器按组件实例复用：解析器配置固定，不必每次更新都重建。 */
-const renderer = createChatMarkdown({
-  allowRemoteImages: props.allowRemoteImages,
-  mermaid: props.mermaid,
-});
-
-/** 装饰器按组件实例创建：流式整树重写后旧任务由 isStale 丢弃。 */
-const decorator = createMarkdownDecorator({
-  // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
-  citationCount: () => props.citations?.length ?? 0,
-  citationLabel: (index) => props.citationLabel?.(index),
-  mermaid: props.mermaid,
-  onCitationClick: (index) => emit('citationClick', index),
-});
+const handleCitationClick = (index: number) => emit('citationClick', index);
 
 const root = ref<HTMLElement>();
-const html = ref('');
 
-let disposed = false;
-
-const scheduler = createPaintScheduler(paint, 80);
-
-function paint() {
-  if (disposed) {
-    return;
-  }
-  html.value = props.content
-    ? renderer.render(normalizeStreamingMarkdown(props.content), {
-        truncatedFenceLine: resolveTruncatedFenceLine(),
-      })
-    : '';
-  // 即使 html 未变化（如仅 streaming 翻转为 false），也要在 DOM 落地后重跑装饰，
-  // 否则"结束帧无内容变化"时 pending 图表永远不会被渲染。
-  void nextTick(() => {
-    if (!disposed && root.value) {
-      decorator.decorate(root.value, { streaming: props.streaming });
-    }
-  });
-}
-
-/** 流式结束后才判定未闭合围栏：流式期间提示"内容不完整"是噪音。 */
-function resolveTruncatedFenceLine(): number | undefined {
-  if (props.streaming || !props.content) {
-    return undefined;
-  }
-  const unclosed = findUnclosedFence(normalizeStreamingMarkdown(props.content));
-  return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
-}
-
-watch(
-  () => [props.content, props.streaming, props.citations?.length] as const,
-  ([, streaming]) => {
-    if (streaming) {
-      scheduler.schedule();
-      return;
-    }
-    // 结束帧立即渲染，避免最后一段内容停在节流队列里
-    scheduler.flush();
-  },
-);
-
-onMounted(paint);
-
-onBeforeUnmount(() => {
-  disposed = true;
-  scheduler.cancel();
-  decorator.dispose();
+const { html } = useMarkdownContent({
+  allowRemoteImages: () => props.allowRemoteImages,
+  citationLabel: () => props.citationLabel,
+  citations: () => props.citations,
+  content: () => props.content,
+  highlight: () => props.highlight,
+  labels: () => props.labels,
+  mermaid: () => props.mermaid,
+  onCitationClick: () => handleCitationClick,
+  root,
+  streaming: () => props.streaming,
 });
 </script>
 
 <template>
   <!-- 渲染结果由 markdown-it 在 html:false + 协议白名单下生成，不接受外部 HTML -->
-  <!-- eslint-disable-next-line vue/no-v-html -->
   <div
     ref="root"
     class="mud-markdown"

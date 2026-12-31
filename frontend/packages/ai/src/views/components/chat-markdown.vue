@@ -6,17 +6,8 @@
 /* eslint-disable vue/no-v-html */
 import type { AiChatCitation } from '@mud/contracts/ai';
 
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-
 import { resolveCitation } from '@mud/core/ai';
-import {
-  createChatMarkdown,
-  createMarkdownDecorator,
-  createPaintScheduler,
-  findUnclosedFence,
-  isMermaidFence,
-  normalizeStreamingMarkdown,
-} from '@mud/markdown';
+import { useMarkdownContent } from '@mud/markdown/vue';
 import Prism from 'prismjs';
 
 import { copyText } from '../clipboard';
@@ -61,9 +52,32 @@ const emit = defineEmits<{
 
 /** 角标选择器与悬浮卡交互统一收口到组合式函数 */
 
-let renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
-const container = ref<HTMLElement>();
-const html = ref('');
+const citationLabel = (index: number) => {
+  const citation = resolveCitation(props.citations ?? [], index);
+  return citation?.fileName
+    ? `引用 ${index} · ${citation.fileName}`
+    : `引用 ${index}`;
+};
+
+const handleCitationClick = (index: number) => emit('citationClick', index);
+
+const highlightCode = (code: HTMLElement, language: null | string) => {
+  if (language && Prism.languages[language]) {
+    Prism.highlightElement(code);
+  }
+};
+
+const { html, root: container } = useMarkdownContent({
+  allowRemoteImages: () => false,
+  citationLabel: () => citationLabel,
+  citations: () => props.citations,
+  content: () => props.content,
+  copyText: () => copyText,
+  highlight: () => highlightCode,
+  mermaid: () => props.mermaid ?? true,
+  onCitationClick: () => handleCitationClick,
+  streaming: () => props.streaming ?? false,
+});
 
 const {
   cancelHide,
@@ -77,97 +91,6 @@ const {
   citations: () => props.citations,
   container,
   onDetail: (index) => emit('citationDetail', index),
-});
-
-function buildDecorator() {
-  return createMarkdownDecorator({
-    copyText,
-    // citations 是流式补帧数据：用 getter 读取最新值，避免重建装饰器丢掉 Mermaid 状态。
-    citationCount: () => props.citations?.length ?? 0,
-    // aria-label 带出编号与文件名；文件名缺失时只保留编号。
-    citationLabel: (index) => {
-      const citation = resolveCitation(props.citations ?? [], index);
-      return citation?.fileName
-        ? `引用 ${index} · ${citation.fileName}`
-        : `引用 ${index}`;
-    },
-    mermaid: props.mermaid ?? true,
-    onCitationClick: (index) => emit('citationClick', index),
-    highlight: (code, language) => {
-      if (language && Prism.languages[language]) {
-        Prism.highlightElement(code);
-      }
-    },
-  });
-}
-
-let decorator = buildDecorator();
-
-let disposed = false;
-
-const scheduler = createPaintScheduler(paint, 80);
-
-function paint() {
-  if (disposed) {
-    return;
-  }
-  html.value = props.content
-    ? renderer.render(normalizeStreamingMarkdown(props.content), {
-        truncatedFenceLine: resolveTruncatedFenceLine(),
-      })
-    : '';
-  // html 未变化时（仅 streaming 翻转为 false）也要重跑装饰，否则 pending 图表不会渲染
-  void nextTick(() => {
-    if (!disposed && container.value) {
-      decorator.decorate(container.value, { streaming: props.streaming });
-    }
-  });
-}
-
-/** 流式结束后才判定未闭合围栏。 */
-function resolveTruncatedFenceLine(): number | undefined {
-  if (props.streaming || !props.content) {
-    return undefined;
-  }
-  const unclosed = findUnclosedFence(normalizeStreamingMarkdown(props.content));
-  return unclosed && isMermaidFence(unclosed.info) ? unclosed.line : undefined;
-}
-
-watch(
-  () => [props.content, props.streaming, props.citations?.length] as const,
-  ([, streaming]) => {
-    if (streaming) {
-      scheduler.schedule();
-      return;
-    }
-    // 结束帧立即渲染：避免最后一段内容停在节流队列里
-    scheduler.flush();
-  },
-);
-
-/** mermaid 开关是构造期选项：变化时重建渲染器与装饰器并立即重绘 */
-watch(
-  () => props.mermaid,
-  () => {
-    if (disposed) {
-      return;
-    }
-    decorator.dispose();
-    renderer = createChatMarkdown({ mermaid: props.mermaid ?? true });
-    decorator = buildDecorator();
-    paint();
-  },
-);
-
-onMounted(() => {
-  paint();
-});
-
-onBeforeUnmount(() => {
-  disposed = true;
-  cancelHide();
-  scheduler.cancel();
-  decorator.dispose();
 });
 </script>
 
