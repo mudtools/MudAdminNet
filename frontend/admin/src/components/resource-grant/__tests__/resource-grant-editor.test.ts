@@ -314,6 +314,16 @@ describe('ResourceGrantEditor', () => {
     );
   });
 
+  it('描述符未声明可用主体类型时不追加空行', async () => {
+    const wrapper = mountEditor({
+      descriptor: { ...documentSchema, allowedSubjects: [] },
+    });
+    await flushPromises();
+    const before = wrapper.findAll('.rounded-lg').length;
+    await addRow(wrapper);
+    expect(wrapper.findAll('.rounded-lg')).toHaveLength(before);
+  });
+
   it('限制模式提示限制语义', () => {
     const wrapper = mountEditor({
       descriptor: {
