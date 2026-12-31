@@ -6,7 +6,7 @@ import { computed } from 'vue';
 import { documentApi } from '@/api/document';
 import { DownloadOutlined } from '@antdv-next/icons';
 import { saveBlobFile, useDocumentDownload } from '@mud/documents/preview';
-import { DocumentPreview } from '@mud/ui/business/document-preview';
+import { DocumentPreview } from '@mud/documents/preview-shell';
 import { Button, message, Modal, Space } from 'antdv-next';
 
 const props = defineProps<{

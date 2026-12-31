@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { documentApi } from '@/api/document';
-import { DocumentPreview } from '@mud/ui/business/document-preview';
+import { DocumentPreview } from '@mud/documents/preview-shell';
 
 defineOptions({ name: 'OfficePreview' });
 

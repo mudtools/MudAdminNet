@@ -29,11 +29,11 @@
 | `@mud/foundation`  | 加密算法、i18n 数据、文档与核心纯函数                                                                   | `.`、`./core`、`./document`、`./encryption`、`./i18n`                    |
 | `@mud/stores`      | Pinia 状态与持久化                                                                                     | `.`                                                                      |
 | `@mud/styles`      | 设计令牌、Tailwind 主题、antdv 覆盖与全局样式                                                          | `.`、`./design/*`、`./tokens.css`、`./tailwind.css`、`./antdv.css`、`./mobile.css` |
-| `@mud/ui`          | PC 共享 UI：页面骨架、搜索表单、数据表格、文档预览、图标选择、弹窗、布局等                              | `.`、`./business/*`、`./grid`、`./kit`、`./layout`、`./menu`、`./tabs`   |
+| `@mud/ui`          | PC 共享 UI：页面骨架、搜索表单、数据表格、图标选择、弹窗、布局等                                       | `.`、`./business/*`、`./grid`、`./kit`、`./layout`、`./menu`、`./tabs`   |
 | `@mud/shell`       | PC 应用外壳：路由、访问控制、认证、个人中心、错误兜底与通用挂件                                        | `.`、`./access`、`./auth`、`./router`、`./profile`、`./widgets`、`./fallback` |
 | `@mud/workflow`    | 工作流 API、核心逻辑、设计器 / 办理视图与发起中心                                                      | `.`、`./api`、`./core`、`./provider`、`./views`、`./views/start`         |
 | `@mud/ai`          | 三端复用的 AI 对话视图与视图级 composable                                                              | `.`、`./views`                                                           |
-| `@mud/documents`   | 文档 API、Office / PDF / 图片 / 文本预览与公开分享                                                     | `.`、`./api`、`./preview`、`./share`                                     |
+| `@mud/documents`   | 文档 API、Office / PDF / 图片 / 文本预览、PC 预览壳与公开分享                                          | `.`、`./api`、`./preview`、`./preview-shell`、`./share`                  |
 | `@mud/markdown`    | 无 UI 依赖的对话 Markdown 解析、安全策略与装饰管线（含 Mermaid）；`./vue` 提供渲染组件与双端共享编排 composable（支持文案/高亮/复制注入） | `.`、`./vue`、`./style.css`                                              |
 | `@mud/selectors`   | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI）                                            | `.`                                                                      |
 

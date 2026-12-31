@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { DocumentApi } from '@mud/documents/api';
+import type { DocumentApi } from '../api';
 
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
-import { DocumentPreviewContent } from '@mud/documents/preview';
 import { Alert, Button, Spin } from 'antdv-next';
+
+import { DocumentPreviewContent } from '../preview';
 
 const props = withDefaults(
   defineProps<{
@@ -21,6 +23,8 @@ const props = withDefaults(
   }>(),
   { recycled: false },
 );
+
+const { t } = useI18n();
 
 const contentRef = ref<InstanceType<typeof DocumentPreviewContent>>();
 
@@ -70,7 +74,7 @@ defineExpose({ retry, status, statusMessage });
       <DocumentPreviewContent ref="contentRef" v-bind="props" />
     </Spin>
     <Button v-if="status === 'error'" class="shrink-0" @click="retry">
-      重新加载
+      {{ t('ui.documentPreview.reload') }}
     </Button>
   </div>
 </template>

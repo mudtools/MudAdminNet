@@ -20,6 +20,10 @@
       "types": "./src/preview/index.ts",
       "default": "./src/preview/index.ts"
     },
+    "./preview-shell": {
+      "types": "./src/preview-shell/index.ts",
+      "default": "./src/preview-shell/index.ts"
+    },
     "./share": {
       "types": "./src/share/index.ts",
       "default": "./src/share/index.ts"
@@ -32,7 +36,9 @@
     "@vue-office/docx": "catalog:",
     "@vue-office/excel": "catalog:",
     "@vue-office/pdf": "catalog:",
-    "vue": "catalog:"
+    "antdv-next": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:"
   },
   "devDependencies": {
     "@vben/tsconfig": "workspace:*",

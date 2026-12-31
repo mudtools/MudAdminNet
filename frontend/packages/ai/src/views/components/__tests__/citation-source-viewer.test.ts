@@ -6,7 +6,7 @@ import CitationSourceViewer from '../citation-source-viewer.vue';
 
 const blobFn = vi.hoisted(() => vi.fn());
 
-vi.mock('@mud/ui/business/document-preview', async () => {
+vi.mock('@mud/documents/preview-shell', async () => {
   const { h } = await import('vue');
   return {
     DocumentPreview: {

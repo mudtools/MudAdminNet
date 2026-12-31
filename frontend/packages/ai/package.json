@@ -21,6 +21,7 @@
     "@antdv-next/icons": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
+    "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/markdown": "workspace:*",
     "@mud/ui": "workspace:*",

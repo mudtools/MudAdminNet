@@ -48,10 +48,6 @@
       "types": "./src/ui/business/dict-tag/index.ts",
       "default": "./src/ui/business/dict-tag/index.ts"
     },
-    "./business/document-preview": {
-      "types": "./src/ui/business/document-preview/index.ts",
-      "default": "./src/ui/business/document-preview/index.ts"
-    },
     "./business/global": {
       "types": "./src/ui/business/global/index.d.ts",
       "default": "./src/ui/business/global/index.ts"
@@ -139,7 +135,6 @@
     "@iconify/vue": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
-    "@mud/documents": "workspace:*",
     "@mud/foundation": "workspace:*",
     "@mud/selectors": "workspace:*",
     "@mud/stores": "workspace:*",
@@ -147,11 +142,8 @@
     "@vueuse/core": "catalog:",
     "@vxe-ui/plugin-render-antd": "catalog:",
     "antdv-next": "catalog:",
-    "clsx": "catalog:",
     "dayjs": "catalog:",
     "lodash-es": "catalog:",
-    "nprogress": "catalog:",
-    "tailwind-merge": "catalog:",
     "vue": "catalog:",
     "vue-i18n": "catalog:",
     "vxe-pc-ui": "catalog:",

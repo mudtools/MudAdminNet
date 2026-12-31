@@ -15,7 +15,7 @@ import {
   isTextLikeFileName,
   resolvePdfPageNumber,
 } from '@mud/core/ai';
-import { DocumentPreview } from '@mud/ui/business/document-preview';
+import { DocumentPreview } from '@mud/documents/preview-shell';
 import { Alert, Button, message, Spin, Tag } from 'antdv-next';
 
 import PdfPageViewer from './pdf-page-viewer.vue';

@@ -10,7 +10,7 @@ const documentApi = vi.hoisted(() => ({
 
 vi.mock('@/api/document', () => ({ documentApi }));
 
-vi.mock('@mud/ui/business/document-preview', () => ({
+vi.mock('@mud/documents/preview-shell', () => ({
   DocumentPreview: {
     name: 'DocumentPreview',
     props: [
