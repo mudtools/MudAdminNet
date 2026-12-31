@@ -1,18 +1,31 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+
 import { Icon } from '@/adapters/mobile-ui';
 import { $t as t } from '@/locales';
-import { useNetwork } from '@/utils/inject';
+import { useAppEventBus, useNetwork } from '@/utils/inject';
 
 const network = useNetwork();
+const events = useAppEventBus();
+// network.online 是普通 getter，必须经 network:change 同步到 ref 才会触发重渲染
+const offline = ref(!network.online);
+let removeNetworkListener: (() => void) | undefined;
+
+onMounted(() => {
+  offline.value = !network.online;
+  removeNetworkListener = events.on('network:change', (online) => {
+    offline.value = !online;
+  });
+});
+
+onBeforeUnmount(() => {
+  removeNetworkListener?.();
+  removeNetworkListener = undefined;
+});
 </script>
 
 <template>
-  <div
-    v-if="!network.online"
-    class="network-banner"
-    role="status"
-    aria-live="polite"
-  >
+  <div v-if="offline" class="network-banner" role="status" aria-live="polite">
     <Icon name="warning-o" />
     <span>{{ t('pages.app.common.networkOfflineBanner') }}</span>
   </div>

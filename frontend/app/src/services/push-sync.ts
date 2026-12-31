@@ -41,7 +41,7 @@ export function createPushSync(options: PushSyncOptions) {
       return;
     }
     const token = pendingPushToken;
-    pushTokenTask = (async () => {
+    const task = (async () => {
       try {
         await options.reportPushToken?.(token);
         if (pendingPushToken === token) pendingPushToken = undefined;
@@ -50,10 +50,15 @@ export function createPushSync(options: PushSyncOptions) {
         notifyPushTokenFailure();
       }
     })();
+    pushTokenTask = task;
     try {
-      await pushTokenTask;
+      await task;
     } finally {
-      pushTokenTask = undefined;
+      if (pushTokenTask === task) pushTokenTask = undefined;
+    }
+    // 在途期间到达的新令牌只在 pending 里覆盖，不补发就会永远丢失；失败时同令牌不重试。
+    if (!disposed && pendingPushToken && pendingPushToken !== token) {
+      await flushPushToken();
     }
   }
 

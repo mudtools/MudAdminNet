@@ -97,7 +97,7 @@ app/
 ## 会话与安全
 
 - `src/session/controller.ts` 统一管理登录、引导、登出、**refresh token 一次性轮换**与设备 ID。
-- 401 时先尝试 `/auth/refresh`：成功后重载当前页面重放请求；`sessionStorage` 限制最多 2 次，超过进入会话过期页，避免无限重载。
+- 401 时先尝试 `/auth/refresh`：成功后重载当前页面重放请求；`sessionStorage` 限制最多 2 次，超过进入会话过期页，避免无限重载。续期请求单飞共享结果，并在登出/重登后丢弃迟到响应，避免二次轮换或回写已失效会话。
 - 存储命名空间为 `VITE_APP_NAMESPACE-${环境}`，**不包含版本号**，保证升级后令牌、偏好、设备 ID 与幂等意图继续可用。
 - 访问令牌通过 `Authorization: Bearer` 传递，SSE 令牌不进 URL；请求头同时携带 `ClientID`（`mud-app-2026`）与 `X-Client-Version`。
 - 平台级错误码由 `@mud/core` 的 `createPlatformErrorHandler` 统一映射为提示、403 或会话清理。

@@ -271,4 +271,52 @@ describe('SSE 会话事件', () => {
     expect(reportPushToken).not.toHaveBeenCalled();
     sync.destroy();
   });
+
+  it('上报在途期间到达的新令牌会继续补发，不被旧任务吞掉', async () => {
+    let finishFirst: (() => void) | undefined;
+    const reportPushToken = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    const runtime = {
+      session: { accessToken: 'token' },
+      sse: {
+        createConnection: vi.fn(() => ({ close: vi.fn() })),
+        enabled: true,
+        registerStopHandler: vi.fn(),
+      },
+    } as unknown as ApplicationRuntime;
+    const eventBus = createAppEventBus();
+    const sync = createPushSync({
+      eventBus,
+      isOnline: () => true,
+      onExpire: vi.fn(),
+      reportPushToken,
+      runtime,
+    });
+
+    eventBus.emit('push:token', 'token-1');
+    await Promise.resolve();
+    expect(reportPushToken).toHaveBeenCalledTimes(1);
+    expect(reportPushToken).toHaveBeenCalledWith('token-1');
+
+    eventBus.emit('push:token', 'token-2');
+    expect(sync.getPushToken()).toBe('token-2');
+    expect(reportPushToken).toHaveBeenCalledTimes(1);
+
+    finishFirst?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(reportPushToken).toHaveBeenCalledTimes(2);
+    expect(reportPushToken).toHaveBeenNthCalledWith(2, 'token-2');
+    expect(sync.getPushToken()).toBe('token-2');
+    await sync.retryPushToken();
+    expect(reportPushToken).toHaveBeenCalledTimes(2);
+    sync.destroy();
+  });
 });

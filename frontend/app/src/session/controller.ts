@@ -96,6 +96,7 @@ export function createSessionController(
   const refreshTokenKey = 'refresh-token';
   const refreshExpireKey = 'refresh-expire-in';
   let requestVersion = 0;
+  let refreshTask: Promise<boolean> | undefined;
 
   const authenticated = () => Boolean(options.runtime.session.accessToken);
   const notify = () => {
@@ -124,9 +125,41 @@ export function createSessionController(
     );
   };
 
+  async function performRefresh(): Promise<boolean> {
+    const token = options.storage.getItem(refreshTokenKey);
+    if (!token) {
+      return false;
+    }
+    // 刷新令牌已过期时不再打一次必失败的请求，直接落到会话过期页。
+    const remaining = refreshRemainingSeconds();
+    if (remaining !== null && remaining <= 0) {
+      return false;
+    }
+    // 记录发起时的会话版本：期间发生登出/重登则丢弃迟到响应，避免旧令牌回写复活会话。
+    const version = requestVersion;
+    try {
+      const result = await options.api.refreshToken(token);
+      if (version !== requestVersion) {
+        return false;
+      }
+      // 服务端轮换：必须一次性替换 access/refresh 两个令牌，旧 refresh token 立即失效
+      if (!result?.access_token || !result?.refresh_token) {
+        return false;
+      }
+      // 先写持久化令牌再写内存访问令牌，存储失败不留下只换了一半的会话
+      options.storage.setItem(refreshTokenKey, result.refresh_token);
+      writeRefreshExpire(result.refresh_expire_in);
+      options.runtime.session.setAccessToken(result.access_token);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** 清本端状态（令牌 / store / 状态机）；实时连接由会话清理编排先停 */
   const resetSessionState = (reason: 'expired' | 'logout') => {
     requestVersion += 1;
+    refreshTask = undefined;
     options.storage.removeItem(refreshTokenKey);
     options.storage.removeItem(refreshExpireKey);
     options.runtime.session.clear();
@@ -240,28 +273,17 @@ export function createSessionController(
       clearSession('expired');
     },
     async refresh() {
-      const token = options.storage.getItem(refreshTokenKey);
-      if (!token) {
-        return false;
+      // 多路 401 共用同一次续期：服务端 refresh_token 一次性轮换，重复请求会让后到者必败。
+      if (refreshTask) {
+        return refreshTask;
       }
-      // 刷新令牌已过期时不再打一次必失败的请求，直接落到会话过期页。
-      const remaining = refreshRemainingSeconds();
-      if (remaining !== null && remaining <= 0) {
-        return false;
-      }
-      try {
-        const result = await options.api.refreshToken(token);
-        // 服务端轮换：必须一次性替换 access/refresh 两个令牌，旧 refresh token 立即失效
-        if (!result?.access_token || !result?.refresh_token) {
-          return false;
+      const task = performRefresh().finally(() => {
+        if (refreshTask === task) {
+          refreshTask = undefined;
         }
-        options.runtime.session.setAccessToken(result.access_token);
-        options.storage.setItem(refreshTokenKey, result.refresh_token);
-        writeRefreshExpire(result.refresh_expire_in);
-        return true;
-      } catch {
-        return false;
-      }
+      });
+      refreshTask = task;
+      return task;
     },
     hasPermission(permission) {
       // 与 PC 两端 use-access 语义对齐：超管持有通配权限码，不因未逐项授权而被拦。
@@ -278,6 +300,7 @@ export function createSessionController(
       try {
         const result = await options.api.login(params, controller.deviceId);
         requestVersion += 1;
+        refreshTask = undefined;
         options.runtime.session.setAccessToken(result.access_token);
         pendingAccessToken = true;
         options.storage.setItem(refreshTokenKey, result.refresh_token);

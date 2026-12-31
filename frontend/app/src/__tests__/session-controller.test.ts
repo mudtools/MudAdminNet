@@ -54,6 +54,7 @@ function createHarness(options: { beforeLogout?: () => Promise<void> } = {}) {
     getInfo: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
+    refreshToken: vi.fn(),
   } as unknown as MobileApi;
   const router = { replace: vi.fn() } as unknown as Router;
   const pinia = createPinia();
@@ -326,5 +327,101 @@ describe('移动端会话控制器', () => {
 
     expect(harness.controller.hasPermission('workflow:task:edit')).toBe(true);
     expect(harness.controller.hasPermission('system:user:list')).toBe(false);
+  });
+
+  it('并发续期只轮换一次 refresh_token，多路调用共享同一结果', async () => {
+    const harness = createHarness();
+    harness.storage.setItem('refresh-token', 'rt-1');
+    harness.storage.setItem('refresh-expire-in', String(Date.now() + 60_000));
+    let resolveRefresh!: (value: LoginResult) => void;
+    const refresh = vi.fn(
+      () =>
+        new Promise<LoginResult>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    vi.mocked(harness.api.refreshToken).mockImplementation(refresh);
+
+    const first = harness.controller.refresh();
+    const second = harness.controller.refresh();
+    resolveRefresh({
+      access_token: 'at-2',
+      client_id: 'mud-app-2026',
+      expire_in: 3600,
+      refresh_expire_in: 7200,
+      refresh_token: 'rt-2',
+    });
+
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith('rt-1');
+    expect(harness.accessToken.value).toBe('at-2');
+    expect(harness.storage.getItem('refresh-token')).toBe('rt-2');
+  });
+
+  it('刷新令牌已过期时短路续期，不再发起必然失败的请求', async () => {
+    const harness = createHarness();
+    harness.storage.setItem('refresh-token', 'rt-1');
+    harness.storage.setItem('refresh-expire-in', String(Date.now() - 60_000));
+
+    await expect(harness.controller.refresh()).resolves.toBe(false);
+    expect(harness.api.refreshToken).not.toHaveBeenCalled();
+  });
+
+  it('续期在途期间完成登出，迟到响应不得回写令牌复活会话', async () => {
+    const harness = createHarness();
+    harness.storage.setItem('refresh-token', 'rt-1');
+    harness.storage.setItem('refresh-expire-in', String(Date.now() + 60_000));
+    let resolveRefresh!: (value: LoginResult) => void;
+    vi.mocked(harness.api.refreshToken).mockImplementation(
+      () =>
+        new Promise<LoginResult>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    vi.mocked(harness.api.logout).mockResolvedValue(undefined);
+
+    const pending = harness.controller.refresh();
+    await harness.controller.logout();
+    resolveRefresh({
+      access_token: 'at-late',
+      client_id: 'mud-app-2026',
+      expire_in: 3600,
+      refresh_expire_in: 7200,
+      refresh_token: 'rt-late',
+    });
+
+    await expect(pending).resolves.toBe(false);
+    expect(harness.accessToken.value).toBeNull();
+    expect(harness.storage.getItem('refresh-token')).toBeNull();
+    expect(harness.controller.authenticated).toBe(false);
+  });
+
+  it('启动拉取用户信息遇到 401 时清理会话并标记登录过期', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    vi.mocked(harness.api.getInfo).mockRejectedValue(
+      new UnauthorizedException('登录状态已失效'),
+    );
+
+    await expect(harness.controller.bootstrap()).rejects.toThrow(
+      '登录状态已失效',
+    );
+
+    expect(harness.controller.authenticated).toBe(false);
+    expect(harness.controller.loginExpired).toBe(true);
+    expect(harness.controller.refreshToken).toBeNull();
+  });
+
+  it('启动拉取用户信息网络失败时保留会话并允许后续重试', async () => {
+    const harness = createHarness();
+    harness.runtime.session.setAccessToken('access-token');
+    vi.mocked(harness.api.getInfo).mockRejectedValue(new Error('网络不可用'));
+
+    await expect(harness.controller.bootstrap()).rejects.toThrow('网络不可用');
+
+    expect(harness.controller.authenticated).toBe(true);
+    expect(harness.controller.ready).toBe(true);
   });
 });
