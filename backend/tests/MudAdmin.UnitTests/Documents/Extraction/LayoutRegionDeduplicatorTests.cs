@@ -24,7 +24,8 @@ public sealed class LayoutRegionDeduplicatorTests
 
         var kept = Assert.Single(result.Sections);
         Assert.Equal(0.9, kept.Confidence!.Value);
-        Assert.Equal(1, result.Groups.Count);
+        var keptGroup = Assert.Single(result.Groups);
+        Assert.Same(groups[0], keptGroup);
         Assert.Equal(1, result.RemovedSpanCount);
         Assert.Equal("重复条款文本".Length, result.RemovedCharCount);
         Assert.Equal("region_identical", Assert.Single(result.AuditItems).Reason);

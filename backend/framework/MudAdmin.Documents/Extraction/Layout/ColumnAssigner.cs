@@ -72,27 +72,27 @@ internal static class ColumnAssigner
         return result;
     }
 
-    private static double[] InitialCentroids(IReadOnlyList<double> splits, double pageWidth)
+    private static double[] InitialCentroids(double[] splits, double pageWidth)
     {
-        var centroids = new double[splits.Count + 1];
+        var centroids = new double[splits.Length + 1];
         for (var index = 0; index < centroids.Length; index++)
         {
             var left = index == 0 ? 0d : splits[index - 1];
-            var right = index == splits.Count ? pageWidth : splits[index];
+            var right = index == splits.Length ? pageWidth : splits[index];
             centroids[index] = (left + right) / 2d;
         }
 
         return centroids;
     }
 
-    private static bool IsValidCentroids(IReadOnlyList<double> centroids, int expected)
-        => centroids.Count == expected && !centroids.Where((value, index)
+    private static bool IsValidCentroids(double[] centroids, int expected)
+        => centroids.Length == expected && !centroids.Where((value, index)
             => index > 0 && value <= centroids[index - 1]).Any();
 
-    private static int SplitColumn(double centerX, IReadOnlyList<double> splits)
+    private static int SplitColumn(double centerX, double[] splits)
     {
         var column = 1;
-        while (column <= splits.Count && centerX > splits[column - 1])
+        while (column <= splits.Length && centerX > splits[column - 1])
         {
             column++;
         }
