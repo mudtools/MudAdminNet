@@ -336,6 +336,28 @@ public sealed class IndexEmbeddingServiceTests
     }
 
     [Fact]
+    public async Task 缓存命中裁剪向量应还原状态并回放逐块降级注记()
+    {
+        var candidate = new string('长', 64);
+        var cache = new RecordingEmbeddingCache();
+        var candidateKey = EmbeddingCacheKeyFactory.Key(ModelKey, null, candidate);
+        cache.Stored[candidateKey] = Cached(new float[] { 1, 0 }, effectiveTokens: 64, truncated: true);
+        var service = CreateService(cache);
+        var notes = new List<string>();
+
+        var outcomes = await service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey,
+            [candidate], 4, null, CancellationToken.None, onDegraded: notes.Add);
+
+        Assert.Equal(AiKnowledgeChunkVectorStatus.TruncatedEmbedded, outcomes[0].Status);
+        Assert.True(outcomes[0].IsTruncated);
+        var note = Assert.Single(notes);
+        Assert.Contains("缓存命中", note);
+        Assert.Contains("64", note);
+        await _client.DidNotReceive().EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(),
+            Arg.Any<AiUsageContext?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task 超窗收缩到下限仍失败应置空该块且不牵连文档()
     {
         _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
@@ -540,8 +562,18 @@ public sealed class IndexEmbeddingServiceTests
 
         public Task<IReadOnlyDictionary<string, CachedEmbedding>> GetManyAsync(string modelKey,
             IReadOnlyList<string> cacheKeys, CancellationToken ct = default)
-            => Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(
-                new Dictionary<string, CachedEmbedding>());
+        {
+            var result = new Dictionary<string, CachedEmbedding>(StringComparer.Ordinal);
+            foreach (var key in cacheKeys)
+            {
+                if (Stored.TryGetValue(key, out var value))
+                {
+                    result[key] = value;
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<string, CachedEmbedding>>(result);
+        }
 
         public Task SetManyAsync(string modelKey, IReadOnlyDictionary<string, CachedEmbedding> vectors,
             CancellationToken ct = default)

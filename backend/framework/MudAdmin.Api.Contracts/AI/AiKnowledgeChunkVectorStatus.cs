@@ -35,6 +35,10 @@ public static class AiKnowledgeChunkVectorStatus
 /// <summary>
 /// 缺向量原因的闭合取值（块级 <c>vector_reason_code</c>）。用于治理统计与界面提示，
 /// 与状态一一对应但更细：同一状态下可能有不同原因。
+/// <para>
+/// 只登记真实会写入库的原因码：文件名加权不可用只记日志与文档级降级注记，
+/// 不落块级原因码（避免给正常向量块盖上与事实不符的降级标记）。
+/// </para>
 /// </summary>
 public static class AiKnowledgeVectorReasonCodes
 {
@@ -47,9 +51,6 @@ public static class AiKnowledgeVectorReasonCodes
     /// <summary>超窗且逐档裁剪到地板仍失败。</summary>
     public const string WindowExhausted = "window_exhausted";
 
-    /// <summary>文件名向量不可用，导致该块未完成加权（仅日志/诊断可见）。</summary>
-    public const string FileNameUnavailable = "filename_unavailable";
-
     /// <summary>原因码列宽上限；与 <c>ai_knowledge_chunk.vector_reason_code</c> 对齐。</summary>
     public const int MaxLength = 32;
 
@@ -59,7 +60,6 @@ public static class AiKnowledgeVectorReasonCodes
         BlocksBudget => "嵌入块数预算耗尽",
         DurationBudget => "嵌入时长预算耗尽",
         WindowExhausted => "超出模型窗口且裁剪失败",
-        FileNameUnavailable => "文件名向量不可用",
         null or "" => "无",
         _ => reasonCode
     };

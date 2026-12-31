@@ -78,6 +78,8 @@ public sealed partial class IndexEmbeddingService(
 
         var outcomes = new ChunkVectorOutcome[inputTexts.Length];
         var pending = new List<int>(inputTexts.Length);
+        var cachedTruncatedCount = 0;
+        var cachedTruncatedTokens = 0L;
         var cacheKeys = new string[inputTexts.Length];
         for (var i = 0; i < inputTexts.Length; i++)
         {
@@ -117,11 +119,22 @@ public sealed partial class IndexEmbeddingService(
                     outcomes[i] = new ChunkVectorOutcome(i, item.Vector, item.Truncated
                         ? AiKnowledgeChunkVectorStatus.TruncatedEmbedded
                         : AiKnowledgeChunkVectorStatus.Embedded, null, item.EffectiveTokens, item.Truncated);
+                    if (item.Truncated)
+                    {
+                        cachedTruncatedCount++;
+                        cachedTruncatedTokens += item.EffectiveTokens ?? 0;
+                    }
                 }
                 else
                 {
                     pending.Add(i);
                 }
+            }
+
+            // 缓存命中裁剪向量与实时裁剪同为降级事实：还原状态与 token 数之外必须回放逐块注记，避免复用路径静默丢诊断。
+            if (cachedTruncatedCount > 0 && onDegraded is not null)
+            {
+                onDegraded($"缓存命中 {cachedTruncatedCount} 个超窗裁剪向量（合计 {cachedTruncatedTokens} token），按 truncated_embedded 复用");
             }
         }
 
