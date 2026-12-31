@@ -39,11 +39,6 @@ export interface SseConnection {
   readonly closed: boolean;
 }
 
-const defaultSleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 /** 从 `R` 错误体中保留稳定错误码；非 JSON 返回 null */
 function readBusinessError(
   raw: string,
@@ -100,8 +95,38 @@ export function createSseConnection(
     maxDelayMs = 30_000,
   } = options;
   const doFetch = options.fetchImpl ?? globalThis.fetch;
-  const sleep = options.sleepImpl ?? defaultSleep;
   const controller = new AbortController();
+  /** 等待退避时可在 close 时立刻唤醒，避免定时器继续存活 */
+  let cancelSleep: (() => void) | null = null;
+  const sleep = (ms: number): Promise<void> => {
+    if (options.sleepImpl) {
+      const sleepImpl = options.sleepImpl;
+      return new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          cancelSleep = null;
+          resolve();
+        };
+        cancelSleep = done;
+        void sleepImpl(ms).then(done, done);
+      });
+    }
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        cancelSleep = null;
+        resolve();
+      }, ms);
+      cancelSleep = () => {
+        clearTimeout(timer);
+        cancelSleep = null;
+        resolve();
+      };
+    });
+  };
 
   /** 退避重连前重建请求头：令牌可能刚被静默续期，静态头会让重连必 401 */
   const resolveHeaders = () => {
@@ -117,7 +142,7 @@ export function createSseConnection(
 
   let closed = false;
   let delay = initialDelayMs;
-  /** 本次连接是否真的收到过事件：只有"拿到数据"才算连接成功，退避才重置 */
+  /** 本次连接是否真的收到过数据（含心跳注释帧）：只有"拿到数据"才算连接成功，退避才重置 */
   let receivedAny = false;
   /** 非事件流响应只告警一次（推送关闭时避免每次退避重试都刷控制台） */
   let warnedNonStream = false;
@@ -136,12 +161,13 @@ export function createSseConnection(
         if (!value) {
           continue;
         }
+        // 收到任意字节（含仅心跳注释帧）即视为连接存活，避免长连接断开后退避持续放大
+        receivedAny = true;
 
         buffer += decoder.decode(value, { stream: true });
         const { events, rest } = parseSseFrames(buffer);
         buffer = rest;
         for (const event of events) {
-          receivedAny = true;
           onEvent(event);
         }
       }
@@ -248,11 +274,14 @@ export function createSseConnection(
     }
   };
 
-  void run();
+  void run().catch(() => {
+    // run 内部已逐轮捕获；此处兜底防止 onError 自身抛错形成未处理拒绝
+  });
 
   return {
     close() {
       closed = true;
+      cancelSleep?.();
       controller.abort();
     },
     get closed() {

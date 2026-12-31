@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseCloseReason, parsePushPayload, parseSseFrames } from '../parse';
+import {
+  parseCloseReason,
+  parseDictChangedMessage,
+  parsePushPayload,
+  parseSseFrames,
+  toDictVersionNumber,
+} from '../parse';
 
 describe('parseSseFrames', () => {
   it('解析业务消息帧并保留 id', () => {
@@ -108,5 +114,36 @@ describe('parseCloseReason', () => {
     expect(parseCloseReason('{"reason":1}')).toBeUndefined();
     expect(parseCloseReason(null)).toBeUndefined();
     expect(parseCloseReason(undefined)).toBeUndefined();
+  });
+});
+
+describe('parseDictChangedMessage', () => {
+  it('仅保留字符串类型的字典类型并保留原始版本号字符串', () => {
+    expect(
+      parseDictChangedMessage(
+        '{"types":["sys_user_sex",1,null,"sys_status"],"version":"12"}',
+      ),
+    ).toEqual({ types: ['sys_user_sex', 'sys_status'], version: '12' });
+  });
+
+  it('缺 types 数组或非法 JSON 返回 null，版本缺失按空串', () => {
+    expect(parseDictChangedMessage('{"version":"1"}')).toBeNull();
+    expect(parseDictChangedMessage('{"types":"x"}')).toBeNull();
+    expect(parseDictChangedMessage('{oops')).toBeNull();
+    expect(parseDictChangedMessage(null)).toBeNull();
+    expect(parseDictChangedMessage('{"types":[]}')).toEqual({
+      types: [],
+      version: '',
+    });
+  });
+});
+
+describe('toDictVersionNumber', () => {
+  it('数字字符串转数值，空串与非数字视为缺失', () => {
+    expect(toDictVersionNumber('12')).toBe(12);
+    expect(toDictVersionNumber('')).toBeUndefined();
+    expect(toDictVersionNumber('abc')).toBeUndefined();
+    expect(toDictVersionNumber(null)).toBeUndefined();
+    expect(toDictVersionNumber(undefined)).toBeUndefined();
   });
 });

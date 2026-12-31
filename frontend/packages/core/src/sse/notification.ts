@@ -1,7 +1,5 @@
 import type { ID } from '@mud/contracts';
 
-import dayjs from 'dayjs';
-
 /** 列表项最小契约（与布局的 NotificationItem 结构兼容） */
 export interface MergeableNotification {
   id: ID;
@@ -43,7 +41,9 @@ export function mergeNotificationItems<T extends MergeableNotification>(
     merged.push(item);
   }
 
-  return merged.toSorted(
-    (a, b) => dayjs(b.date).valueOf() - dayjs(a.date).valueOf(),
-  );
+  const timestamp = (value: string) => {
+    const parsed = new Date(value).getTime();
+    return Number.isNaN(parsed) ? 0 : parsed;
+  };
+  return merged.toSorted((a, b) => timestamp(b.date) - timestamp(a.date));
 }

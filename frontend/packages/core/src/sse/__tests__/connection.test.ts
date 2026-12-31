@@ -274,4 +274,59 @@ describe('createSseConnection', () => {
     expect(calls).toBeGreaterThanOrEqual(3);
     expect(delays.slice(0, 3)).toEqual([1000, 2000, 4000]);
   });
+
+  it('只收到心跳注释帧也算连接存活，退避间隔回到初始值', async () => {
+    const delays: number[] = [];
+    let calls = 0;
+    let connection: null | { close: () => void } = null;
+    connection = createSseConnection({
+      fetchImpl: async () => {
+        calls += 1;
+        // 第一次无任何数据（视为未成功），第二次仅心跳注释帧
+        return calls === 1
+          ? streamResponse([])
+          : streamResponse([': heartbeat\n\n']);
+      },
+      onEvent: () => {},
+      sleepImpl: async (ms) => {
+        delays.push(ms);
+        if (delays.length >= 2) {
+          connection?.close();
+        }
+      },
+      url: '/resource/message',
+    });
+
+    await vi.waitFor(() => {
+      expect(delays.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(delays.slice(0, 2)).toEqual([1000, 1000]);
+    connection?.close();
+  });
+
+  it('close 会立即清理退避等待，不再遗留休眠定时器', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      const connection = createSseConnection({
+        fetchImpl: async () => {
+          calls += 1;
+          return streamResponse([]);
+        },
+        initialDelayMs: 10_000,
+        onEvent: () => {},
+        url: '/resource/message',
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toBe(1);
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+      connection.close();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(calls).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

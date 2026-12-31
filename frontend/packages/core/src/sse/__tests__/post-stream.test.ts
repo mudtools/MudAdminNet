@@ -164,4 +164,72 @@ describe('postSseStream', () => {
 
     await expect(task).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('响应缺少 content-type 时仍按事件流读取', async () => {
+    const events: string[] = [];
+    const fetchImpl = vi.fn(async () =>
+      streamResponse(
+        ['data: {"done":true}\n\n'],
+        200,
+        '',
+      ),
+    );
+
+    await postSseStream({
+      url: '/ai/chat/stream',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      onEvent: (event) => events.push(event.data),
+    });
+    expect(events).toEqual(['{"done":true}']);
+  });
+
+  it('无响应体时抛出当前浏览器不支持流式响应', async () => {
+    const fetchImpl = vi.fn(async () => ({
+      body: null,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      ok: true,
+      status: 200,
+      text: async () => '',
+    }) as unknown as Response);
+
+    await expect(
+      postSseStream({
+        url: '/ai/chat/stream',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onEvent: () => {},
+      }),
+    ).rejects.toThrow('当前浏览器不支持流式响应');
+  });
+
+  it('非事件流响应且无 JSON 错误体时给出兜底提示', async () => {
+    const fetchImpl = vi.fn(async () =>
+      streamResponse(['<html>gateway</html>'], 200, 'text/html'),
+    );
+
+    await expect(
+      postSseStream({
+        url: '/ai/chat/stream',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onEvent: () => {},
+      }),
+    ).rejects.toMatchObject({
+      code: undefined,
+      message: '服务端未返回事件流',
+      name: 'SseStreamError',
+    });
+  });
+
+  it('网络失败原样抛出异常', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError('failed to fetch');
+    });
+
+    await expect(
+      postSseStream({
+        url: '/ai/chat/stream',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onEvent: () => {},
+      }),
+    ).rejects.toThrow('failed to fetch');
+  });
 });
