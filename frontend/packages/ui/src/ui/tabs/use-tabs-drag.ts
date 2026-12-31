@@ -56,10 +56,13 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
       },
       onEnd(evt) {
         const { newIndex, oldIndex } = evt;
-        // const fromElement = evt.item;
-        const { srcElement } = (evt as any).originalEvent;
+        const originalEvent =
+          'originalEvent' in evt
+            ? (evt as { originalEvent?: Event }).originalEvent
+            : undefined;
+        const srcElement = originalEvent?.srcElement;
 
-        if (!srcElement) {
+        if (!(srcElement instanceof HTMLElement)) {
           resetElState();
           return;
         }

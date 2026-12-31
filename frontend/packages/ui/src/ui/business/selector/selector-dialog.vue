@@ -198,8 +198,8 @@ defineExpose({ store });
               :scroll="{ x: tableScrollX, y: 340 }"
               size="small"
               @change="
-                (page: any) =>
-                  setPage((page?.current as number | undefined) ?? 1)
+                (page: { current?: number }) =>
+                  setPage(page?.current ?? 1)
               "
             >
               <template #bodyCell="{ column, record }">

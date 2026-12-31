@@ -1,10 +1,12 @@
 <script setup lang="ts" generic="T extends Record<string, any>">
-import type { TableColumnsType, TableProps } from 'antdv-next';
+import type { TableColumnsType, TableEmits, TableProps } from 'antdv-next';
 
 import { computed, useSlots } from 'vue';
 
 import { useMudI18n } from '@mud/ui/locales';
 import { Empty, Table } from 'antdv-next';
+
+type TableChange = TableEmits<T>['change'];
 
 defineOptions({ name: 'DataTable', inheritAttrs: false });
 
@@ -34,9 +36,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  change: [pagination: any, filters: any, sorter: any, extra: any];
-}>();
+const emit = defineEmits<{ change: Parameters<TableChange> }>();
 
 const { t } = useMudI18n();
 
@@ -76,8 +76,8 @@ const mergedScroll = computed<TableProps<T>['scroll']>(() => {
   return scroll;
 });
 
-function handleChange(pagination: any, filters: any, sorter: any, extra: any) {
-  emit('change', pagination, filters, sorter, extra);
+function handleChange(...args: Parameters<TableChange>) {
+  emit('change', ...args);
 }
 </script>
 
