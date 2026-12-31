@@ -34,25 +34,45 @@ public sealed class InstallSeedValidatorTests
     }
 
     [Fact]
-    public void 核心种子_包含调度中心菜单与全部按钮权限点()
+    public void 核心种子_调度中心为一级目录且下挂四个独立页面与全部按钮权限点()
     {
-        var menu = InstallSeedData.Menus.Single(m => m.Id == 1761400000000018000L);
-        Assert.Equal("调度中心", menu.Name);
-        Assert.Equal("monitor:job:list", menu.Perms);
-        Assert.Equal("monitor/scheduler/index", menu.Component);
+        var dir = InstallSeedData.Menus.Single(m => m.Id == InstallSeedData.SchedulerDirId);
+        Assert.Equal(0, dir.ParentId);
+        Assert.Equal("调度中心", dir.Name);
+        Assert.Equal("M", dir.Type);
+        Assert.Equal("scheduler", dir.Path);
+        Assert.Null(dir.Component);
+        Assert.Null(dir.Perms);
 
-        var buttonPerms = InstallSeedData.Menus
-            .Where(m => m.ParentId == menu.Id)
-            .Select(m => m.Perms)
-            .ToHashSet();
+        var menus = InstallSeedData.Menus
+            .Where(m => m.ParentId == dir.Id && m.Type == "C")
+            .OrderBy(m => m.Order)
+            .ToList();
+        Assert.Equal(
+            new (string Name, string Path, string Component, string Perms)[]
+            {
+                ("运行概览", "overview", "monitor/scheduler/overview/index", "monitor:job:list"),
+                ("调度任务", "jobs", "monitor/scheduler/jobs/index", "monitor:job:list"),
+                ("执行历史", "logs", "monitor/scheduler/logs/index", "monitor:jobLog:list"),
+                ("调度实例", "instances", "monitor/scheduler/instances/index", "monitor:job:list")
+            },
+            menus.Select(m => (m.Name, m.Path!, m.Component!, m.Perms!)).ToArray());
+
+        var jobsMenu = menus.Single(m => m.Path == "jobs");
+        var logsMenu = menus.Single(m => m.Path == "logs");
         Assert.Equal(
             new HashSet<string?>
             {
                 "monitor:job:list", "monitor:job:trigger", "monitor:job:pause", "monitor:job:resume",
-                "monitor:job:add", "monitor:job:edit", "monitor:job:remove",
+                "monitor:job:add", "monitor:job:edit", "monitor:job:remove"
+            },
+            InstallSeedData.Menus.Where(m => m.ParentId == jobsMenu.Id).Select(m => m.Perms).ToHashSet());
+        Assert.Equal(
+            new HashSet<string?>
+            {
                 "monitor:jobLog:list", "monitor:jobLog:remove", "monitor:jobLog:export"
             },
-            buttonPerms);
+            InstallSeedData.Menus.Where(m => m.ParentId == logsMenu.Id).Select(m => m.Perms).ToHashSet());
     }
 
     [Fact]

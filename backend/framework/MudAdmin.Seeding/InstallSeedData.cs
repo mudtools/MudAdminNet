@@ -214,7 +214,12 @@ internal static class InstallSeedData
     private const long GenMenu = 1761400000000000115L;
     private const long GenEditMenu = 1761400000000000116L;
     private const long NoticeMenu = 1761400000000000107L;
-    private const long SchedulerMenu = 1761400000000018000L;
+    /// <summary>调度中心（一级目录；下挂运行概览 / 调度任务 / 执行历史 / 调度实例四个独立页面）</summary>
+    public const long SchedulerDirId = 1761400000000018000L;
+    private const long SchedulerOverviewMenu = 1761400000000018020L;
+    private const long SchedulerJobsMenu = 1761400000000018021L;
+    private const long SchedulerLogsMenu = 1761400000000018022L;
+    private const long SchedulerInstancesMenu = 1761400000000018023L;
     private const long ModuleSeedMenu = 1761400000000019010L;
 
     /// <summary>AI 对话（管理域一级菜单；权限码 ai:chat:use，页面在 Ai:Enabled=false 时展示引导态）</summary>
@@ -234,7 +239,9 @@ internal static class InstallSeedData
             {
                 // 一级菜单
                 new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group", I18nKey: "menu.system.root"),
-                new(MonitorDirId, 0, "系统监控", 3, "M", "monitor", null, null, "solar:monitor-camera-outline", I18nKey: "menu.monitor.root"),
+                new(MonitorDirId, 0, "系统监控", 2, "M", "monitor", null, null, "solar:monitor-camera-outline", I18nKey: "menu.monitor.root"),
+                // 调度中心升级为一级目录（sort=3）：四个独立子页，不再用页内 Tab 承载独立功能
+                new(SchedulerDirId, 0, "调度中心", 3, "M", "scheduler", null, null, "lucide:clock", I18nKey: "menu.scheduler.root"),
                 new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined", I18nKey: "menu.tool.root"),
                 new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot", I18nKey: "menu.ai.assistant"),
                 new(AiDirId, 0, "AI 配置", 6, "M", "ai", null, null, "lucide:sparkles", I18nKey: "menu.ai.root"),
@@ -297,8 +304,12 @@ internal static class InstallSeedData
                 new(CacheMenu, MonitorDirId, "缓存监控", 5, "C", "cache", "monitor/cache/index", "monitor:cache:list", "devicon:redis-wordmark", I18nKey: "menu.monitor.cache"),
                 // 服务监控为 .NET 原生页，不用 Java 时代的 Spring Boot Admin 标识
                 new(1761400000000000117L, MonitorDirId, "服务监控", 4, "C", "server", "monitor/server/index", "monitor:admin:list", "icon-park-outline:monitor", I18nKey: "menu.monitor.admin"),
-                // 调度中心（/monitor/job/*）：四 Tab（概览/任务/执行历史/实例），执行历史并入同一页面
-                new(SchedulerMenu, MonitorDirId, "调度中心", 6, "C", "scheduler", "monitor/scheduler/index", "monitor:job:list", "lucide:clock", I18nKey: "menu.monitor.job"),
+
+                // 调度中心（一级目录子页）：概览 / 任务定义 / 执行历史 / 实例注册表各自独立成页
+                new(SchedulerOverviewMenu, SchedulerDirId, "运行概览", 1, "C", "overview", "monitor/scheduler/overview/index", "monitor:job:list", "lucide:layout-dashboard", I18nKey: "menu.scheduler.overview"),
+                new(SchedulerJobsMenu, SchedulerDirId, "调度任务", 2, "C", "jobs", "monitor/scheduler/jobs/index", "monitor:job:list", "lucide:list-checks", I18nKey: "menu.scheduler.jobs"),
+                new(SchedulerLogsMenu, SchedulerDirId, "执行历史", 3, "C", "logs", "monitor/scheduler/logs/index", "monitor:jobLog:list", "lucide:history", I18nKey: "menu.scheduler.logs"),
+                new(SchedulerInstancesMenu, SchedulerDirId, "调度实例", 4, "C", "instances", "monitor/scheduler/instances/index", "monitor:job:list", "lucide:server-cog", I18nKey: "menu.scheduler.instances"),
 
                 // 日志管理
                 new(OperLogMenu, LogDir, "操作日志", 1, "C", "operlog", "monitor/operlog/index", "monitor:operlog:list", "arcticons:one-hand-operation", I18nKey: "menu.system.log.operation"),
@@ -384,19 +395,19 @@ internal static class InstallSeedData
             Btn(1761400000000019001L, CacheMenu, "缓存清除", "monitor:cache:remove", 1),
             // 模块数据
             Btn(1761400000000019011L, ModuleSeedMenu, "模块数据同步", "system:moduleSeed:sync", 1),
-            // 任务调度
-            Btn(1761400000000018001L, SchedulerMenu, "任务查询", "monitor:job:list", 1),
-            Btn(1761400000000018002L, SchedulerMenu, "任务触发", "monitor:job:trigger", 2),
-            Btn(1761400000000018003L, SchedulerMenu, "任务暂停", "monitor:job:pause", 3),
-            Btn(1761400000000018004L, SchedulerMenu, "任务恢复", "monitor:job:resume", 4),
+            // 调度任务（任务定义与执行控制）
+            Btn(1761400000000018001L, SchedulerJobsMenu, "任务查询", "monitor:job:list", 1),
+            Btn(1761400000000018002L, SchedulerJobsMenu, "任务触发", "monitor:job:trigger", 2),
+            Btn(1761400000000018003L, SchedulerJobsMenu, "任务暂停", "monitor:job:pause", 3),
+            Btn(1761400000000018004L, SchedulerJobsMenu, "任务恢复", "monitor:job:resume", 4),
             // 自定义定时任务（运行期新增，仅作用于 sys_job 定义；暂停/恢复复用上面的任务暂停/恢复权限）
-            Btn(1761400000000018005L, SchedulerMenu, "新增任务", "monitor:job:add", 5),
-            Btn(1761400000000018006L, SchedulerMenu, "编辑任务", "monitor:job:edit", 6),
-            Btn(1761400000000018007L, SchedulerMenu, "删除任务", "monitor:job:remove", 7),
-            // 调度中心 - 执行历史（原「调度日志」菜单已并入调度中心，权限码保持）
-            Btn(1761400000000018011L, SchedulerMenu, "日志查询", "monitor:jobLog:list", 5),
-            Btn(1761400000000018012L, SchedulerMenu, "日志删除", "monitor:jobLog:remove", 6),
-            Btn(1761400000000018013L, SchedulerMenu, "日志导出", "monitor:jobLog:export", 7),
+            Btn(1761400000000018005L, SchedulerJobsMenu, "新增任务", "monitor:job:add", 5),
+            Btn(1761400000000018006L, SchedulerJobsMenu, "编辑任务", "monitor:job:edit", 6),
+            Btn(1761400000000018007L, SchedulerJobsMenu, "删除任务", "monitor:job:remove", 7),
+            // 执行历史（权限码保持 monitor:jobLog:*）
+            Btn(1761400000000018011L, SchedulerLogsMenu, "日志查询", "monitor:jobLog:list", 1),
+            Btn(1761400000000018012L, SchedulerLogsMenu, "日志删除", "monitor:jobLog:remove", 2),
+            Btn(1761400000000018013L, SchedulerLogsMenu, "日志导出", "monitor:jobLog:export", 3),
             // 代码生成
             Btn(1761400000000001055L, GenMenu, "生成查询", "tool:gen:query", 1),
             Btn(1761400000000001056L, GenMenu, "生成修改", "tool:gen:edit", 2),
