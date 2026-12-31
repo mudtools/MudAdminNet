@@ -64,6 +64,7 @@ export function createSelectorStore(config: SelectorStoreConfig) {
 
   /** 请求序号：只有最后一次查询的结果会落到界面上 */
   let sequence = 0;
+  let groupsSequence = 0;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   let limitNotified = false;
 
@@ -117,11 +118,14 @@ export function createSelectorStore(config: SelectorStoreConfig) {
 
   /** 权限不足时统一降级：清空列表并停止后续请求，字段会退化为 ID 输入。 */
   function degrade() {
+    groupsSequence += 1;
     sourceState.value = 'degraded';
     rows.value = [];
     total.value = 0;
     loading.value = false;
     error.value = '';
+    groups.value = undefined;
+    groupsLoading.value = false;
     groupsError.value = '';
   }
 
@@ -236,7 +240,11 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     itemsHint?: readonly SelectorItem[],
   ) {
     const unique = uniqueKeys(keys);
-    selectedKeys.value = mode === 'single' ? unique.slice(0, 1) : unique;
+    if (mode === 'single') {
+      selectedKeys.value = unique.slice(0, 1);
+    } else {
+      selectedKeys.value = maxSelect > 0 ? unique.slice(0, maxSelect) : unique;
+    }
     if (itemsHint?.length) {
       remember(itemsHint);
     }
@@ -262,9 +270,14 @@ export function createSelectorStore(config: SelectorStoreConfig) {
       return;
     }
     const result = await hydrateSelectorItems(source, missing, {
+      batchSize: config.hydrationBatchSize,
+      concurrency: config.hydrationConcurrency,
       onDegrade: degrade,
       shouldDegrade,
     });
+    if (!available.value) {
+      return;
+    }
     remember(result.items, false);
     for (const key of result.missing) {
       unresolvedKeys.add(key);
@@ -279,11 +292,19 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     ) {
       return;
     }
+    const current = ++groupsSequence;
     groupsLoading.value = true;
     groupsError.value = '';
     try {
-      groups.value = await source.groups();
+      const loaded = await source.groups();
+      if (current !== groupsSequence) {
+        return;
+      }
+      groups.value = loaded;
     } catch (caught) {
+      if (current !== groupsSequence) {
+        return;
+      }
       // 分组只是筛选辅助：失败时展示可重试提示，不阻塞候选列表查询
       groups.value = undefined;
       if (shouldDegrade(caught)) {
@@ -292,13 +313,16 @@ export function createSelectorStore(config: SelectorStoreConfig) {
         groupsError.value = messageOf(caught);
       }
     } finally {
-      groupsLoading.value = false;
+      if (current === groupsSequence) {
+        groupsLoading.value = false;
+      }
     }
   }
 
   /** 打开弹窗时复位筛选与已选（已选由 `setSelected` 重新回填）。 */
   function reset() {
     sequence += 1;
+    groupsSequence += 1;
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
     rows.value = [];
@@ -309,14 +333,21 @@ export function createSelectorStore(config: SelectorStoreConfig) {
     status.value = config.defaultStatus || undefined;
     loading.value = false;
     error.value = '';
+    groupsLoading.value = false;
     groupsError.value = '';
+    unresolvedKeys.clear();
     limitNotified = false;
   }
 
   function destroy() {
     sequence += 1;
+    groupsSequence += 1;
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
+  }
+
+  if (config.initialKeys?.length) {
+    setSelected(config.initialKeys);
   }
 
   return {

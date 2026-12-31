@@ -224,6 +224,15 @@ describe('createSelectorStore 选择', () => {
 
     expect(store.selectedKeys.value).toEqual(['2', '1']);
   });
+
+  it('setSelected 遵守多选上限截断超出的 key', () => {
+    const store = createSelectorStore({ maxSelect: 2, source: fakeSource() });
+
+    store.setSelected(['1', '2', '3']);
+
+    expect(store.selectedKeys.value).toEqual(['1', '2']);
+    expect(store.limitReached.value).toBe(true);
+  });
 });
 
 describe('createSelectorStore 水合', () => {
@@ -294,6 +303,81 @@ describe('createSelectorStore 水合', () => {
     expect(source.resolveCalls).toHaveLength(0);
     expect(store.isUnresolved('5')).toBe(true);
   });
+
+  it('initialKeys 在配置时立即回填已选', () => {
+    const store = createSelectorStore({
+      initialKeys: ['2', '1'],
+      source: fakeSource(),
+    });
+
+    expect(store.selectedKeys.value).toEqual(['2', '1']);
+  });
+
+  it('hydrationBatchSize 透传给分批水合', async () => {
+    const source = fakeSource();
+    const store = createSelectorStore({
+      hydrationBatchSize: 2,
+      source,
+    });
+
+    store.setSelected(['1', '2', '3', '4', '5']);
+    await store.resolveMissing();
+
+    expect(source.resolveCalls.map((batch) => batch.length)).toEqual([2, 2, 1]);
+  });
+
+  it('reset 清空未解析标记，允许重试失败的 key', async () => {
+    let shouldFail = true;
+    const source = fakeSource({
+      async resolve(keys) {
+        source.resolveCalls.push([...keys]);
+        if (shouldFail) {
+          throw new Error('服务不可用');
+        }
+        return keys.map((key) => item(key));
+      },
+    });
+    const store = createSelectorStore({ source });
+
+    store.setSelected(['5']);
+    await store.resolveMissing();
+    expect(store.isUnresolved('5')).toBe(true);
+
+    shouldFail = false;
+    store.reset();
+    store.setSelected(['5']);
+    await store.resolveMissing();
+
+    expect(store.isUnresolved('5')).toBe(false);
+    expect(store.items.value.map((row) => row.key)).toEqual(['5']);
+  });
+
+  it('水合并发 403 时共享请求不会吞掉另一个 store 的降级', async () => {
+    let rejectResolve!: (error: unknown) => void;
+    let resolveCalls = 0;
+    const source = fakeSource({
+      resolve() {
+        resolveCalls += 1;
+        return new Promise<SelectorItem[]>((_, reject) => {
+          rejectResolve = reject;
+        });
+      },
+    });
+    const first = createSelectorStore({ source });
+    const second = createSelectorStore({ source });
+    first.setSelected(['9']);
+    second.setSelected(['9']);
+    const pending = Promise.all([
+      first.resolveMissing(),
+      second.resolveMissing(),
+    ]);
+    rejectResolve(Object.assign(new Error('无权访问'), { status: 403 }));
+    await pending;
+
+    expect(resolveCalls).toBe(1);
+    expect(first.sourceState.value).toBe('degraded');
+    expect(second.sourceState.value).toBe('degraded');
+  });
 });
 
 describe('createSelectorStore 分组', () => {
@@ -325,5 +409,87 @@ describe('createSelectorStore 分组', () => {
 
     expect(store.sourceState.value).toBe('degraded');
     expect(store.groupsError.value).toBe('');
+  });
+
+  it('并发 loadGroups 只采用最后一次响应', async () => {
+    const first = deferred<SelectorItem[]>();
+    const second = deferred<SelectorItem[]>();
+    const queue = [first, second];
+    const source = fakeSource({
+      groups: () => {
+        const next = queue.shift();
+        if (!next) {
+          throw new Error('缺少模拟分组响应');
+        }
+        return next.promise as never;
+      },
+    });
+    const store = createSelectorStore({ source });
+
+    const p1 = store.loadGroups();
+    const p2 = store.loadGroups();
+    second.resolve([{ key: 'g2', label: '新分组' }] as never);
+    await p2;
+    first.resolve([{ key: 'g1', label: '旧分组' }] as never);
+    await p1;
+
+    expect(store.groups.value?.map((item) => item.key)).toEqual(['g2']);
+    expect(store.groupsLoading.value).toBe(false);
+  });
+
+  it('查询降级后作废仍在途的分组请求', async () => {
+    const pendingGroups = deferred<SelectorItem[]>();
+    const source = fakeSource({
+      async search() {
+        throw Object.assign(new Error('无权访问'), { status: 403 });
+      },
+      groups: () => pendingGroups.promise as never,
+    });
+    const store = createSelectorStore({ source });
+
+    const groupsTask = store.loadGroups();
+    await store.search();
+    expect(store.sourceState.value).toBe('degraded');
+    expect(store.groupsLoading.value).toBe(false);
+
+    pendingGroups.resolve([{ key: 'g1', label: '分组' }] as never);
+    await groupsTask;
+
+    expect(store.groups.value).toBeUndefined();
+    expect(store.groupsLoading.value).toBe(false);
+  });
+});
+
+describe('createSelectorStore 查询条件', () => {
+  it('筛选与允许/排除范围都会进入查询参数', async () => {
+    vi.useFakeTimers();
+    const source = fakeSource();
+    const store = createSelectorStore({
+      allowKeys: ['1', '2'],
+      debounceMs: 10,
+      defaultStatus: '1',
+      excludeKeys: ['2'],
+      source,
+    });
+
+    await store.search();
+    expect(source.calls.at(-1)).toMatchObject({
+      allowKeys: ['1', '2'],
+      excludeKeys: ['2'],
+      status: '1',
+    });
+    await store.setGroup('g1');
+    await store.setStatus('0');
+    store.setKeyword('  tom  ');
+    await vi.advanceTimersByTimeAsync(20);
+
+    expect(source.calls.at(-1)).toMatchObject({
+      allowKeys: ['1', '2'],
+      excludeKeys: ['2'],
+      groupId: 'g1',
+      keyword: 'tom',
+      pageNum: 1,
+      status: '0',
+    });
   });
 });

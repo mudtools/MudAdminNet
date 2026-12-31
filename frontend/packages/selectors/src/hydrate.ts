@@ -12,9 +12,15 @@ const DEFAULT_BATCH_SIZE = 100;
 const DEFAULT_CONCURRENCY = 4;
 
 /** 按 key 记录进行中的水合任务，保证同一 key 并发只发一次请求。 */
+interface HydrateBatchOutcome {
+  error?: unknown;
+  rows: readonly SelectorItem[];
+}
+
+/** 按 key 记录进行中的水合任务，保证同一 key 并发只发一次请求。 */
 const inflightBySource = new Map<
   string,
-  Map<string, Promise<readonly SelectorItem[]>>
+  Map<string, Promise<HydrateBatchOutcome>>
 >();
 
 function inflightOf(sourceId: string) {
@@ -70,7 +76,7 @@ export async function hydrateSelectorItems(
   const inflight = inflightOf(source.id);
 
   const items: SelectorItem[] = [];
-  const waiters: Promise<readonly SelectorItem[]>[] = [];
+  const waiters: Promise<HydrateBatchOutcome>[] = [];
   const toFetch: string[] = [];
   for (const key of wanted) {
     const cached = readCachedItem(source.id, key);
@@ -86,9 +92,8 @@ export async function hydrateSelectorItems(
     }
   }
 
-  let degraded = false;
   for (const batch of chunk(toFetch, batchSize)) {
-    const promise = limiter.run(async () => {
+    const promise = limiter.run(async (): Promise<HydrateBatchOutcome> => {
       try {
         const rows = await source.resolve(batch);
         // 不覆盖并发写入的缓存（列表页返回的信息比回显接口更全）
@@ -96,13 +101,9 @@ export async function hydrateSelectorItems(
           source.id,
           rows.filter((row) => !readCachedItem(source.id, row.key)),
         );
-        return rows;
+        return { rows };
       } catch (caught) {
-        if (shouldDegrade(caught)) {
-          degraded = true;
-          options.onDegrade?.();
-        }
-        return [];
+        return { error: caught, rows: [] };
       } finally {
         for (const key of batch) {
           inflight.delete(key);
@@ -115,8 +116,17 @@ export async function hydrateSelectorItems(
     waiters.push(promise);
   }
 
-  for (const rows of await Promise.all(waiters)) {
-    items.push(...rows);
+  let degraded = false;
+  // 共享批次可能由其它调用方发起，降级判定必须按当前调用方自己的口径执行
+  for (const outcome of await Promise.all(waiters)) {
+    if (outcome.error !== undefined) {
+      if (shouldDegrade(outcome.error)) {
+        degraded = true;
+        options.onDegrade?.();
+      }
+      continue;
+    }
+    items.push(...outcome.rows);
   }
 
   // 以缓存为准判断最终缺口：并发共享的 Promise 可能已在别的调用里落缓存
