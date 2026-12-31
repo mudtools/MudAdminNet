@@ -184,7 +184,9 @@ public sealed partial class AiKnowledgeCompileExecutor(
 
             var existing = await compileStore.LoadStateAsync(claim.KnowledgeId, claim.DocumentId, ct)
                 .ConfigureAwait(false);
-            if (!claim.RunningForce && existing?.Status == AiKnowledgeCompileStatus.Ready
+            // 复用只看产物事实（digest、序号、代次），与当前调度状态无关：
+            // 重新入队后即使行处于 pending，只要本代产物已存在且 digest 一致就无需重跑 LLM。
+            if (!claim.RunningForce && existing is not null
                 && string.Equals(existing.ArtifactDigest, digest, StringComparison.OrdinalIgnoreCase)
                 && existing.CompletedSeq > 0
                 && existing.ArtifactIndexGeneration == claim.TargetIndexGeneration)

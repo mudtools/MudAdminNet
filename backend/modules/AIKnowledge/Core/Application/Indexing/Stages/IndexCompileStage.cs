@@ -33,11 +33,25 @@ public sealed partial class IndexCompileStage(
         {
             return;
         }
-        await compileStore.RequestAsync(new CompileEnqueueIntent(knowledgeId, document.Id,
-            document.IndexGeneration, Force: false, Priority: Domain.AiKnowledgeCompileState.AutomaticPriority,
-            Source: CompileEnqueueIntent.SourceIndex), ct);
-        wakeup.Signal();
-        Log.Enqueued(logger, knowledgeId, documentId, document.IndexGeneration);
+
+        // 编译入队是索引完成后的只读旁路：数据库抖动等失败只记录，绝不能反过来把已发布成功的索引判为失败。
+        // 漏登记由派发器周期对账兜底补投，不会永久丢失。
+        try
+        {
+            await compileStore.RequestAsync(new CompileEnqueueIntent(knowledgeId, document.Id,
+                document.IndexGeneration, Force: false, Priority: Domain.AiKnowledgeCompileState.AutomaticPriority,
+                Source: CompileEnqueueIntent.SourceIndex), ct);
+            wakeup.Signal();
+            Log.Enqueued(logger, knowledgeId, documentId, document.IndexGeneration);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Log.EnqueueFailed(logger, ex, knowledgeId, documentId);
+        }
     }
 
     private static partial class Log
@@ -45,5 +59,10 @@ public sealed partial class IndexCompileStage(
         [LoggerMessage(Level = LogLevel.Debug,
             Message = "索引完成，已投递编译任务：knowledgeId={KnowledgeId}, documentId={DocumentId}, generation={IndexGeneration}")]
         public static partial void Enqueued(ILogger logger, long knowledgeId, long documentId, int indexGeneration);
+
+        [LoggerMessage(Level = LogLevel.Warning,
+            Message = "索引完成后编译任务投递失败（不影响索引结果，由周期对账兜底）：knowledgeId={KnowledgeId}, documentId={DocumentId}")]
+        public static partial void EnqueueFailed(ILogger logger, Exception exception, long knowledgeId,
+            long documentId);
     }
 }

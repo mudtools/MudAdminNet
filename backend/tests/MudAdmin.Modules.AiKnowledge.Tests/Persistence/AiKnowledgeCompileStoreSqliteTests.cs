@@ -96,6 +96,145 @@ public sealed class AiKnowledgeCompileStoreSqliteTests : IDisposable
         Assert.Null(await _store.LoadStateAsync(100, 200));
     }
 
+    [Fact]
+    public async Task 同一任务并发领取有且仅有一个成功者()
+    {
+        await _store.RequestAsync(new CompileEnqueueIntent(100, 200, 1, Force: false));
+
+        var first = await _store.ClaimNextAsync("owner-a", TimeSpan.FromMinutes(5), 5,
+            _clock.GetUtcNow().UtcDateTime);
+        var second = await _store.ClaimNextAsync("owner-b", TimeSpan.FromMinutes(5), 5,
+            _clock.GetUtcNow().UtcDateTime);
+
+        Assert.NotNull(first);
+        // 租约未过期前另一实例不得抢占同一行，避免双写产物。
+        Assert.Null(second);
+        Assert.Equal("owner-a", (await _store.LoadStateAsync(100, 200))!.LeaseOwner);
+    }
+
+    [Fact]
+    public async Task 心跳只允许当前令牌持有者续租()
+    {
+        var claim = await BeginAsync(100, 200, generation: 1);
+        var now = _clock.GetUtcNow().UtcDateTime;
+
+        Assert.True(await _store.RenewLeaseAsync(100, 200, claim.RunToken, "sqlite-test-owner",
+            now.AddMinutes(10), now));
+        Assert.False(await _store.RenewLeaseAsync(100, 200, "stale-token", "sqlite-test-owner",
+            now.AddMinutes(10), now));
+        Assert.False(await _store.RenewLeaseAsync(100, 200, claim.RunToken, "other-owner",
+            now.AddMinutes(10), now));
+    }
+
+    [Fact]
+    public async Task 释放租约后立即可重领且尝试次数递增()
+    {
+        var first = await BeginAsync(100, 200, generation: 1);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        await _store.ReleaseLeaseAsync(100, 200, first.RunToken, now);
+
+        var state = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Pending, state!.Status);
+        Assert.Null(state.RunToken);
+
+        var second = await _store.ClaimNextAsync("sqlite-test-owner-2", TimeSpan.FromMinutes(5), 5, now);
+        Assert.NotNull(second);
+        Assert.NotEqual(first.RunToken, second!.RunToken);
+        Assert.Equal(first.AttemptCount + 1, second.AttemptCount);
+    }
+
+    [Fact]
+    public async Task 过期租约可被重领并在尝试耗尽后收口失败()
+    {
+        var first = await BeginAsync(100, 200, generation: 1);
+        _clock.Now = _clock.Now.AddMinutes(10);
+        var now = _clock.GetUtcNow().UtcDateTime;
+
+        var reclaimed = await _store.ClaimNextAsync("owner-b", TimeSpan.FromMinutes(5), maxAttempts: 2, now);
+        Assert.NotNull(reclaimed);
+        Assert.Equal(first.AttemptCount + 1, reclaimed!.AttemptCount);
+
+        _clock.Now = _clock.Now.AddMinutes(10);
+        now = _clock.GetUtcNow().UtcDateTime;
+        var terminal = await _store.ClaimNextAsync("owner-c", TimeSpan.FromMinutes(5), maxAttempts: 2, now);
+
+        // 第二次过期时 AttemptCount 已达上限：直接落 failed/retry 不再无限重领。
+        Assert.Null(terminal);
+        var state = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Failed, state!.Status);
+        Assert.Equal(AiKnowledgeCompileErrorCodes.LeaseExpired, state.ErrorCode);
+    }
+
+    [Fact]
+    public async Task 重复入队合并序号且force不被非force覆盖()
+    {
+        var first = await _store.RequestAsync(new CompileEnqueueIntent(100, 200, 1, Force: false,
+            Priority: AiKnowledgeCompileState.ManualPriority));
+        var coalesced = await _store.RequestAsync(new CompileEnqueueIntent(100, 200, 2, Force: true,
+            Priority: AiKnowledgeCompileState.AutomaticPriority));
+        await _store.RequestAsync(new CompileEnqueueIntent(100, 200, 2, Force: false));
+
+        Assert.Equal(1, first.AcceptedCount);
+        Assert.True(coalesced.CoalescedCount >= 1);
+        var state = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(3, state!.RequestedSeq);
+        Assert.True(state.RequestedForce);
+        Assert.Equal(2, state.TargetIndexGeneration);
+        Assert.Equal(AiKnowledgeCompileState.ManualPriority, state.Priority);
+    }
+
+    [Fact]
+    public async Task 执行中再入队保留租约并追加目标序号()
+    {
+        var claim = await BeginAsync(100, 200, generation: 1);
+        var outcome = await _store.RequestAsync(new CompileEnqueueIntent(100, 200, 1, Force: false));
+
+        Assert.Equal(1, outcome.CoalescedCount);
+        var state = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Compiling, state!.Status);
+        Assert.Equal(claim.RunToken, state.RunToken);
+        Assert.Equal(2, state.RequestedSeq);
+        Assert.Equal(1, state.StartedRunSeq);
+    }
+
+    [Fact]
+    public async Task 失效令牌的失败与跳过写入被拒绝()
+    {
+        var claim = await BeginAsync(100, 200, generation: 1);
+        var now = _clock.GetUtcNow().UtcDateTime;
+
+        await _store.FailAsync(100, 200, "stale-token", AiKnowledgeCompileErrorCodes.ModelUnavailable,
+            "旧执行者失败", retryable: false, maxAttempts: 5, retryDelay: TimeSpan.Zero, now);
+        var unchanged = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Compiling, unchanged!.Status);
+        Assert.Null(unchanged.ErrorCode);
+
+        await _store.SkipAsync(100, 200, "stale-token", AiKnowledgeCompileErrorCodes.CompileDisabled, "旧执行者跳过");
+        Assert.Equal(AiKnowledgeCompileStatus.Compiling, (await _store.LoadStateAsync(100, 200))!.Status);
+
+        await _store.FailAsync(100, 200, claim.RunToken, AiKnowledgeCompileErrorCodes.ModelUnavailable,
+            "真实失败", retryable: false, maxAttempts: 5, retryDelay: TimeSpan.Zero, now);
+        var failed = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Failed, failed!.Status);
+        Assert.Null(failed.RunToken);
+    }
+
+    [Fact]
+    public async Task 代次刷新与延迟重试均要求令牌匹配()
+    {
+        var claim = await BeginAsync(100, 200, generation: 1);
+        var now = _clock.GetUtcNow().UtcDateTime;
+
+        await _store.SupersedeTargetAsync(100, 200, "stale-token", 2, now);
+        Assert.Equal(AiKnowledgeCompileStatus.Compiling, (await _store.LoadStateAsync(100, 200))!.Status);
+
+        await _store.SupersedeTargetAsync(100, 200, claim.RunToken, 2, now);
+        var superseded = await _store.LoadStateAsync(100, 200);
+        Assert.Equal(AiKnowledgeCompileStatus.Pending, superseded!.Status);
+        Assert.Equal(2, superseded.TargetIndexGeneration);
+        Assert.Null(superseded.RunToken);
+    }
+
     private async Task<AiKnowledgeCompileClaim> BeginAsync(long knowledgeId, long documentId, int generation,
         bool force = false)
     {

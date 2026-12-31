@@ -21,13 +21,15 @@ public sealed partial class AiKnowledgeCompileLeaseStore(
     {
         // 候选规模受 pending/过期租约限制，取数后在内存按调度优先级排序并截断 Top16：
         // FreeSql 异步查询对多列 ThenBy 的类型推断不稳定，且该排序只影响本轮选取顺序。
+        // 只投影领取 CAS 必需列，避免把 ArtifactCountsJson 等大字段读进内存。
         var candidates = (await fsql.Select<AiKnowledgeCompileState>()
             .Where(a => a.DelFlag == "0")
             .Where(a => (a.Status == AiKnowledgeCompileStatus.Pending
                          && (a.NextRetryAtUtc == null || a.NextRetryAtUtc <= nowUtc))
                         || (a.Status == AiKnowledgeCompileStatus.Compiling && a.LeaseUntil != null
                             && a.LeaseUntil <= nowUtc))
-            .ToListAsync(ct))
+            .ToListAsync(a => new { a.Id, a.Version, a.Status, a.AttemptCount, a.RequestedSeq, a.RequestedForce,
+                a.LeaseUntil, a.Priority, a.UpdateTime }, ct))
             .Select(row => new ClaimCandidate(row.Id, row.Version, row.Status, row.AttemptCount,
                 row.RequestedSeq, row.RequestedForce, row.LeaseUntil, row.Priority, row.UpdateTime))
             .OrderByDescending(candidate => candidate.Priority)
