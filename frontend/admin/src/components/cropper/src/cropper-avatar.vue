@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { ButtonProps } from 'antdv-next';
 
-import type { CSSProperties } from 'vue';
+import type { CropperUploadParams, CropperUploadResult } from './typing';
 
 import { computed, unref } from 'vue';
 
@@ -29,11 +29,7 @@ const props = withDefaults(
      * @param params.filename 文件名
      * @param params.name 字段名
      */
-    uploadApi: (params: {
-      file: Blob;
-      filename: string;
-      name: string;
-    }) => Promise<any>;
+    uploadApi: (params: CropperUploadParams) => Promise<CropperUploadResult>;
     /** 头像容器宽高(数值或带 px 字符串) */
     width?: number | string;
   }>(),
@@ -48,31 +44,51 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   /** 上传成功后触发,返回服务端 url 与裁剪源(base64) */
-  change: [payload: { data: any; source: string }];
+  change: [payload: { data: string; source: string }];
 }>();
-/** v-model:value 双向绑定的头像源(base64 或 url) */
-const sourceValue = defineModel<string>('value', { default: '' });
+
 const [CropperModal, modalApi] = useVbenModal({
   connectedComponent: cropperModal,
 });
 
-const getWidth = computed(() => `${`${props.width}`.replace(/px/, '')}px`);
+/** v-model:value 双向绑定的头像源(base64 或 url) */
+const sourceValue = defineModel<string>('value', { default: '' });
 
-const getIconWidth = computed(
-  () => `${Number.parseInt(`${props.width}`.replace(/px/, '')) / 2}px`,
-);
+const getWidth = computed(() => normalizeCssSize(props.width));
 
-const getStyle = computed((): CSSProperties => ({ width: unref(getWidth) }));
+const getIconWidth = computed(() => {
+  const value = Number.parseFloat(String(props.width));
+  return Number.isFinite(value) ? `${value / 2}px` : '50%';
+});
 
-const getImageWrapperStyle = computed((): CSSProperties => ({
+const getStyle = computed(() => ({ width: unref(getWidth) }));
+
+const getImageWrapperStyle = computed(() => ({
   height: unref(getWidth),
   width: unref(getWidth),
 }));
 
-function handleUploadSuccess({ data, source }: any) {
+function normalizeCssSize(value: number | string) {
+  const text = String(value).trim();
+  return /^\d+(\.\d+)?$/.test(text) ? `${text}px` : text;
+}
+
+function handleUploadSuccess({
+  data,
+  source,
+}: {
+  data: string;
+  source: string;
+}) {
   sourceValue.value = source;
   emit('change', { data, source });
   window.message.success($t('component.cropper.uploadSuccess'));
+}
+
+function handleUploadError({ msg }: { msg: string }) {
+  if (msg) {
+    window.message.error(msg);
+  }
 }
 
 const closeModal = () => modalApi.close();
@@ -130,6 +146,7 @@ defineExpose({
       :size="size"
       :src="sourceValue"
       :upload-api="uploadApi"
+      @upload-error="handleUploadError"
       @upload-success="handleUploadSuccess"
     />
   </div>

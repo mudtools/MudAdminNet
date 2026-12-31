@@ -1,5 +1,10 @@
 <script lang="ts" setup>
-import type { CropendResult, Cropper } from './typing';
+import type {
+  CropendResult,
+  Cropper,
+  CropperUploadParams,
+  CropperUploadResult,
+} from './typing';
 
 import { ref } from 'vue';
 
@@ -12,8 +17,6 @@ import { isFunction } from 'lodash-es';
 
 import CropperImage from './cropper.vue';
 
-type apiFunParams = { file: Blob; filename: string; name: string };
-
 defineOptions({ name: 'CropperModal' });
 
 const props = withDefaults(
@@ -25,7 +28,7 @@ const props = withDefaults(
     /** 回显图片源(base64 或 url) */
     src?: string;
     /** 上传接口,返回值需包含 url 字段 */
-    uploadApi: (params: apiFunParams) => Promise<{ url: string }>;
+    uploadApi: (params: CropperUploadParams) => Promise<CropperUploadResult>;
   }>(),
   {
     circled: true,
@@ -35,8 +38,6 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  /** 暴露给 useVbenModal 的注册事件(当前未实际 emit,保留以兼容约定) */
-  register: [];
   /** 上传前校验失败(超体积等),返回错误信息 */
   uploadError: [payload: { msg: string }];
   /** 上传成功,返回服务端 url 与裁剪源(base64) */
@@ -44,11 +45,13 @@ const emit = defineEmits<{
 }>();
 
 let filename = '';
+/** 读取文件的序号：重选/关闭后丢弃旧的 FileReader 结果 */
+let readerToken = 0;
 const src = ref(props.src || '');
 const previewSource = ref('');
 const cropper = ref<Cropper>();
 // CropperImage 组件实例,handleOk 时取原图分辨率裁剪结果(非预览小图)
-const cropperRef = ref();
+const cropperRef = ref<InstanceType<typeof CropperImage>>();
 // 图片是否真正加载就绪。src 有值只代表"有源",不代表加载成功(如跨域被拦)。
 // 变换类操作(旋转/缩放/翻转/重置)必须以此为准,避免对未加载出的图做操作。
 const ready = ref(false);
@@ -56,6 +59,8 @@ const ready = ref(false);
 const [BasicModal, modalApi] = useVbenModal({
   onConfirm: handleOk,
   onOpenChange(isOpen) {
+    readerToken += 1;
+    filename = '';
     if (isOpen) {
       // 每次打开从 props 同步回显图,保证下方关闭时清空 src 后仍能恢复
       src.value = props.src || '';
@@ -87,11 +92,16 @@ function handleBeforeUpload(file: File) {
     return false;
   }
   const reader = new FileReader();
+  const token = ++readerToken;
   reader.readAsDataURL(file);
   src.value = '';
   previewSource.value = '';
   ready.value = false;
   reader.addEventListener('load', (e) => {
+    // 弹窗已关闭或已重新选图时，忽略迟到的读取结果
+    if (token !== readerToken) {
+      return;
+    }
     src.value = (e.target?.result as string) ?? '';
     filename = file.name;
   });
@@ -155,22 +165,26 @@ function handlerToolbar(event: string, arg?: number) {
 
 async function handleOk() {
   const uploadApi = props.uploadApi;
-  if (uploadApi && isFunction(uploadApi)) {
-    try {
-      modalLoading(true);
-      // 上传取原图分辨率版本(非预览小图),保证存高清
-      const hd = await cropperRef.value?.getCroppedDataURL();
-      if (!hd) {
-        window.message.warning('未选择图片');
-        return;
-      }
-      const blob = dataURLtoBlob(hd);
-      const result = await uploadApi({ file: blob, filename, name: 'file' });
-      emit('uploadSuccess', { data: result.url, source: hd });
-      modalApi.close();
-    } finally {
-      modalLoading(false);
+  if (!uploadApi || !isFunction(uploadApi)) {
+    return;
+  }
+  try {
+    modalLoading(true);
+    // 上传取原图分辨率版本(非预览小图),保证存高清
+    const hd = await cropperRef.value?.getCroppedDataURL();
+    if (!hd) {
+      window.message.warning($t('component.cropper.noImage'));
+      return;
     }
+    const blob = dataURLtoBlob(hd);
+    const result = await uploadApi({ file: blob, filename, name: 'file' });
+    emit('uploadSuccess', { data: result.url, source: hd });
+    modalApi.close();
+  } catch (error) {
+    console.error(error);
+    window.message.error($t('component.upload.uploadError'));
+  } finally {
+    modalLoading(false);
   }
 }
 </script>
@@ -268,7 +282,6 @@ async function handleOk() {
             >
               <a-button
                 :disabled="!ready"
-                pre-icon="ant-design:rotate-right-outlined"
                 size="small"
                 type="primary"
                 @click="handlerToolbar('rotate', 45)"

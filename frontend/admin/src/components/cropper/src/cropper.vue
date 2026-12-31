@@ -1,18 +1,30 @@
 <script lang="ts" setup>
-import type { CropperOptions } from 'cropperjs';
+import type { CSSProperties } from 'vue';
 
-import type { CSSProperties, ImgHTMLAttributes } from 'vue';
+import type { CropendResult, CropperProps } from './typing';
 
-import type { CropendResult } from './typing';
-
-import { computed, onMounted, onUnmounted, ref, unref, useAttrs } from 'vue';
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  ref,
+  unref,
+  useAttrs,
+  watch,
+} from 'vue';
 
 import { useDebounceFn } from '@vueuse/core';
-import Cropper, { CropperSelection } from 'cropperjs';
+import Cropper from 'cropperjs';
+
+import {
+  buildCropperTemplate,
+  normalizeCssSize,
+  renderCroppedDataUrl,
+} from './cropper-utils';
 
 defineOptions({ name: 'CropperImage' });
 
-const props = withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<CropperProps>(), {
   alt: '',
   circled: false,
   crossorigin: undefined,
@@ -33,25 +45,6 @@ const emit = defineEmits<{
   readyError: [];
 }>();
 
-interface Props {
-  /** 图片 alt 文本 */
-  alt?: ImgHTMLAttributes['alt'];
-  /** 是否圆形裁剪(circled 时去矩形描边,改由 grid 圆角呈现选区) */
-  circled?: boolean;
-  /** img crossorigin 属性;跨域读取 canvas 需设 'anonymous' */
-  crossorigin?: ImgHTMLAttributes['crossorigin'];
-  /** 裁剪区高度(数值或带 px 字符串) */
-  height?: number | string;
-  /** 作用于 wrapper(即裁剪区)的额外内联样式 */
-  imageStyle?: CSSProperties;
-  /** 透传给 cropperjs 的 CropperOptions */
-  options?: CropperOptions;
-  /** 是否实时预览(选区/图片变换时立即输出预览) */
-  realTimePreview?: boolean;
-  /** 图片源(base64 或 url) */
-  src: string;
-}
-
 const attrs = useAttrs();
 
 type ElRef<T extends HTMLElement = HTMLDivElement> = null | T;
@@ -60,36 +53,6 @@ const cropper = ref<Cropper | null>();
 
 const prefixCls = 'cropper-image';
 const debounceRealTimeCroppered = useDebounceFn(realTimeCroppered, 80);
-
-// v2 模板:图片可旋转/缩放/翻转/平移,选区固定 1:1 比例、可移动可缩放。
-// circled 时去掉 outline(矩形描边),改由 grid 的圆角虚线呈现选区边界。
-// --ant-color-primary会影响背景色 原因未知 这里必须指定为灰色 防止被primary影响
-const buildTemplate = (circled: boolean) => `
-<cropper-canvas background style="--ant-color-primary: rgba(0,0,0,0.6);border-radius: 6px;">
-  <cropper-image rotatable scalable translatable></cropper-image>
-  <cropper-shade hidden theme-color="transparent"></cropper-shade>
-  <cropper-handle action="select" plain theme-color="transparent"></cropper-handle>
-  <cropper-selection aspect-ratio="1" initial-coverage="0.5" movable resizable${
-    circled ? '' : ' outlined'
-  } theme-color="rgba(255, 255, 255, 0.5)">
-    <cropper-grid
-      role="grid"
-      bordered
-      covered
-      theme-color="rgba(255, 255, 255, 0.5)"
-    ></cropper-grid>
-    <cropper-crosshair centered></cropper-crosshair>
-    <cropper-handle action="move" theme-color="rgba(255, 255, 255, 0.35)"></cropper-handle>
-    <cropper-handle action="n-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="e-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="s-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="w-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="ne-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="nw-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="se-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-    <cropper-handle action="sw-resize" theme-color="rgba(255, 255, 255, 0.5)"></cropper-handle>
-  </cropper-selection>
-</cropper-canvas>`;
 
 const getClass = computed(() => [
   prefixCls,
@@ -102,30 +65,70 @@ const getClass = computed(() => [
 // v2 会把原图 display:none 并在其后插入 cropper-canvas,因此 wrapper 的高度/样式
 // 即裁剪区样式。原图仅作为 src 来源,始终隐藏。
 const getWrapperStyle = computed((): CSSProperties => ({
-  height: `${`${props.height}`.replace(/px/, '')}px`,
+  height: normalizeCssSize(props.height),
   ...props.imageStyle,
 }));
 
+let destroyed = false;
+/** 每次销毁/重建递增：旧实例迟到的 ready 结果不得作用到新实例 */
+let initToken = 0;
+let rafId: null | number = null;
+const cleanupListeners: (() => void)[] = [];
+
+function destroyCropper() {
+  destroyed = true;
+  initToken += 1;
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  cleanupListeners.forEach((remove) => remove());
+  cleanupListeners.length = 0;
+  cropper.value?.destroy();
+  cropper.value = null;
+}
+
 onMounted(init);
 
-onUnmounted(() => {
-  cropper.value?.destroy();
-});
+onUnmounted(destroyCropper);
+
+watch(
+  () => props.src,
+  () => {
+    destroyCropper();
+    destroyed = false;
+    init();
+  },
+);
 
 function init() {
   const imgEl = unref(imgElRef);
   if (!imgEl) {
     return;
   }
+  destroyed = false;
+  const token = ++initToken;
   cropper.value = new Cropper(imgEl, {
-    template: buildTemplate(props.circled),
+    template: buildCropperTemplate(props.circled),
     ...props.options,
   });
   const image = cropper.value.getCropperImage();
   const selection = cropper.value.getCropperSelection();
   // 选区移动/缩放 或 图片变换(旋转/缩放/翻转)时,实时刷新预览
-  image?.addEventListener('transform', () => debounceRealTimeCroppered());
-  selection?.addEventListener('change', () => debounceRealTimeCroppered());
+  if (image) {
+    const onTransform = () => debounceRealTimeCroppered();
+    image.addEventListener('transform', onTransform);
+    cleanupListeners.push(() =>
+      image.removeEventListener('transform', onTransform),
+    );
+  }
+  if (selection) {
+    const onChange = () => debounceRealTimeCroppered();
+    selection.addEventListener('change', onChange);
+    cleanupListeners.push(() =>
+      selection.removeEventListener('change', onChange),
+    );
+  }
   // 不给 $ready 传 callback:cropperjs v2 内部对 callback 分支的 promise 未挂
   // .catch(见 dist 中 `promise.then(callback)`),图片加载失败(跨域被 CORS
   // 拦截、404 等)会抛 Uncaught (in promise) Failed to load the image source。
@@ -133,16 +136,26 @@ function init() {
   image
     ?.$ready()
     .then(() => {
+      if (destroyed || token !== initToken) {
+        return;
+      }
       // v2 的初始自动居中($center)依赖 getBoundingClientRect 读取 canvas 的实时
       // 像素尺寸。若此刻容器正处于弹窗进场动画(transform: scale)中,读到的是被
       // 缩放的中间态,算出的居中平移量每次都不同 → 图片落点随机。这里等容器尺寸
       // 连续两帧稳定(动画结束)后再主动重新居中并复位选区,消除竞态。
       centerWhenStable(() => {
+        const active = cropper.value;
+        if (destroyed || token !== initToken || !active) {
+          return;
+        }
         realTimeCroppered();
-        emit('ready', cropper.value!);
+        emit('ready', active);
       });
     })
     .catch(() => {
+      if (destroyed || token !== initToken) {
+        return;
+      }
       // 图片加载失败,交给上层给出可见反馈(关 loading + 提示)。
       emit('readyError');
     });
@@ -153,6 +166,10 @@ function centerWhenStable(done: () => void) {
   let prevKey = '';
   let stableCount = 0;
   const tick = () => {
+    rafId = null;
+    if (destroyed) {
+      return;
+    }
     const instance = cropper.value;
     const image = instance?.getCropperImage();
     const canvas = instance?.getCropperCanvas();
@@ -174,9 +191,9 @@ function centerWhenStable(done: () => void) {
       done();
       return;
     }
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  rafId = requestAnimationFrame(tick);
 }
 
 // 实时预览输出上限:右侧预览容器 220px,256px 足够清晰且 png 编码快,避免每帧
@@ -205,38 +222,6 @@ async function realTimeCroppered() {
   });
 }
 
-// 按原图分辨率计算选区输出 canvas 尺寸,对齐 v1 getCroppedCanvas 的默认行为。
-// maxSize 用来限制实时预览的输出尺寸,避免每帧生成大 canvas + png 编码阻塞主线程。
-function getCanvasSizeOptions(
-  instance: Cropper,
-  selection: CropperSelection,
-  maxSize?: number,
-): { height?: number; width?: number } {
-  const image = instance.getCropperImage();
-  const img = image?.$image;
-  const selWidth = selection.width;
-  if (!image || !img || !selWidth || !img.naturalWidth || !img.naturalHeight) {
-    return {};
-  }
-  const rect = image.getBoundingClientRect();
-  if (!rect.width || !rect.height) {
-    return {};
-  }
-  // 等比变换下两者相等;旋转时 image 包围盒会变大、scale 偏小,输出略小但仍清晰
-  const scale = Math.min(
-    img.naturalWidth / rect.width,
-    img.naturalHeight / rect.height,
-  );
-  const target = Math.round(selWidth * scale);
-  const maxSide = Math.min(img.naturalWidth, img.naturalHeight);
-  // 选区为 1:1 正方形,输出边长:不低于选区 CSS 尺寸,不高于原图短边
-  let size = Math.max(selWidth, Math.min(target, maxSide));
-  if (maxSize && size > maxSize) {
-    size = maxSize;
-  }
-  return { width: size, height: size };
-}
-
 // event: return base64 and width and height information after cropping
 async function croppered(maxSize?: number): Promise<string> {
   const instance = cropper.value;
@@ -244,72 +229,20 @@ async function croppered(maxSize?: number): Promise<string> {
   if (!instance || !selection) {
     return '';
   }
-  // v2 的 $toCanvas() 默认按选区 CSS 像素尺寸输出(裁剪区 300px 高,选区约 150px),
-  // 远小于原图分辨率;上传后存的就是这张小图,下次回显显示到 220px 预览即糊(v1 按
-  // 原图分辨率输出约 613px,无此问题)。这里按原图分辨率重采样:用 naturalWidth 与
-  // 图片当前显示尺寸算出"每 CSS 像素对应多少原图像素",乘选区 CSS 边长得目标输出,
-  // 并封顶在原图短边内(超出即上采样,反而更糊)。maxSize 用于实时预览限速。
-  const canvasOptions = getCanvasSizeOptions(instance, selection, maxSize);
-  let canvas: HTMLCanvasElement;
-  try {
-    canvas = props.circled
-      ? await getRoundedCanvas(selection, canvasOptions)
-      : await selection.$toCanvas(canvasOptions);
-  } catch {
-    emit('cropendError');
-    return '';
-  }
-  return new Promise<string>((resolve) => {
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        resolve('');
-        return;
-      }
-      const fileReader: FileReader = new FileReader();
-      fileReader.onloadend = (e) => {
-        resolve((e.target?.result as string) ?? '');
-      };
-      fileReader.onerror = () => {
-        emit('cropendError');
-        resolve('');
-      };
-      fileReader.readAsDataURL(blob);
-    }, 'image/png');
+  const { dataUrl, failed } = await renderCroppedDataUrl(instance, selection, {
+    circled: props.circled,
+    maxSize,
   });
+  if (failed) {
+    emit('cropendError');
+  }
+  return dataUrl;
 }
 
 // 上传时调用:取原图分辨率(不限 maxSize)的裁剪结果,保证存高清
 defineExpose({
   getCroppedDataURL: () => croppered(),
 });
-
-// Get a circular picture canvas
-async function getRoundedCanvas(
-  selection: CropperSelection,
-  options: { height?: number; width?: number } = {},
-) {
-  const sourceCanvas = await selection.$toCanvas(options);
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d')!;
-  const width = sourceCanvas.width;
-  const height = sourceCanvas.height;
-  canvas.width = width;
-  canvas.height = height;
-  context.imageSmoothingEnabled = true;
-  context.drawImage(sourceCanvas, 0, 0, width, height);
-  context.globalCompositeOperation = 'destination-in';
-  context.beginPath();
-  context.arc(
-    width / 2,
-    height / 2,
-    Math.min(width, height) / 2,
-    0,
-    2 * Math.PI,
-    true,
-  );
-  context.fill();
-  return canvas;
-}
 </script>
 <template>
   <div :class="getClass" :style="getWrapperStyle">
