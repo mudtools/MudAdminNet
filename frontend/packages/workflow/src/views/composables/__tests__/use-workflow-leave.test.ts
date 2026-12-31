@@ -136,4 +136,53 @@ describe('共享请假发起组合式函数', () => {
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
   });
+
+  it('提交进行中再次提交被拒绝，不会重复建单', async () => {
+    const fakes = createContext();
+    let resolveAdd!: (leave: LeaveVO) => void;
+    fakes.add.mockImplementationOnce(
+      () =>
+        new Promise<LeaveVO>((resolve) => {
+          resolveAdd = resolve;
+        }),
+    );
+    const state = useWorkflowLeave({
+      context: fakes.context,
+      definitionId: () => '9007199254740992',
+    });
+
+    const first = state.submitAndStart(values);
+    await expect(state.submitAndStart(values)).rejects.toThrow(
+      '操作尚未完成，请稍后重试',
+    );
+    expect(state.submitting.value).toBe(true);
+    resolveAdd({ ...values, applyCode: 'LEAVE-1', id: 1 });
+    await first;
+
+    expect(fakes.add).toHaveBeenCalledOnce();
+    expect(state.submitting.value).toBe(false);
+  });
+
+  it('重置后忽略在途详情响应', async () => {
+    const fakes = createContext();
+    let resolveGet!: (leave: LeaveVO) => void;
+    const get = vi.fn(
+      () =>
+        new Promise<LeaveVO>((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+    (fakes.context.api as unknown as { leave: { get: typeof get } }).leave.get =
+      get;
+    const state = useWorkflowLeave({ context: fakes.context });
+
+    const loading = state.load(1);
+    expect(state.loading.value).toBe(true);
+    state.reset();
+    resolveGet({ ...values, applyCode: 'LEAVE-1', id: 1 });
+    await loading;
+
+    expect(state.leave.value).toBeNull();
+    expect(state.loading.value).toBe(false);
+  });
 });

@@ -130,4 +130,91 @@ describe('共享任务列表组合式函数', () => {
     expect(list.selectedItem.value?.id).toBe('1');
     scope.stop();
   });
+
+  it('重复点击同一条未读抄送只发送一次已读请求', async () => {
+    const pending = deferred<undefined>();
+    const markCcRead = vi.fn(() => pending.promise);
+    const row = { ...task('1'), ccUnread: true };
+    const context = {
+      api: {
+        directory: { listUsers: vi.fn() },
+        task: {
+          markCcRead,
+          pageCopies: vi.fn().mockResolvedValue(page([row])),
+        },
+      },
+      hasAccess: vi.fn(() => true),
+    } as unknown as Context;
+    const enabled = ref(false);
+    const scope = effectScope();
+    const list = runList(scope, () =>
+      useWorkflowTaskList({
+        context,
+        markReadOnOpen: () => enabled.value,
+        panel: 'copies',
+      }),
+    );
+    await flushPromises();
+    enabled.value = true;
+
+    const first = list.selectItem('1');
+    const second = list.selectItem('1');
+    pending.resolve(undefined);
+    await Promise.all([first, second]);
+
+    expect(markCcRead).toHaveBeenCalledTimes(1);
+    expect(list.items.value[0]).toMatchObject({ ccUnread: false });
+    scope.stop();
+  });
+
+  it('关闭已读标记时不发送已读请求', async () => {
+    const markCcRead = vi.fn().mockResolvedValue(undefined);
+    const row = { ...task('1'), ccUnread: true };
+    const context = {
+      api: {
+        directory: { listUsers: vi.fn() },
+        task: {
+          markCcRead,
+          pageCopies: vi.fn().mockResolvedValue(page([row])),
+        },
+      },
+      hasAccess: vi.fn(() => true),
+    } as unknown as Context;
+    const scope = effectScope();
+    const list = runList(scope, () =>
+      useWorkflowTaskList({
+        context,
+        markReadOnOpen: false,
+        panel: 'copies',
+      }),
+    );
+    await flushPromises();
+    await list.selectItem('1');
+
+    expect(markCcRead).not.toHaveBeenCalled();
+    expect(list.items.value[0]).toMatchObject({ ccUnread: true });
+    scope.stop();
+  });
+
+  it('请求失败时保留错误信息且不吞掉列表快照', async () => {
+    const pageWaiting = vi
+      .fn()
+      .mockResolvedValueOnce(page([task('1')]))
+      .mockRejectedValueOnce(new Error('网络超时'));
+    const context = {
+      api: { directory: { listUsers: vi.fn() }, task: { pageWaiting } },
+      hasAccess: vi.fn(() => true),
+    } as unknown as Context;
+    const scope = effectScope();
+    const list = runList(scope, () =>
+      useWorkflowTaskList({ context, panel: 'waiting' }),
+    );
+    await flushPromises();
+    await list.reload();
+
+    expect(list.error.value).toBe('网络超时');
+    expect(list.items.value.map((item) => item.id)).toEqual(['1']);
+    expect(list.loading.value).toBe(false);
+    scope.stop();
+  });
 });

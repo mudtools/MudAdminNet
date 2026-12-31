@@ -47,9 +47,47 @@ vi.mock('../../task/WorkflowAttachmentCopy.vue', () => ({
     },
   },
 }));
-vi.mock('../components/StartDraftPrompt.vue', () => ({
-  default: { name: 'StartDraftPrompt', setup: () => () => null },
-}));
+vi.mock('../components/StartDraftPrompt.vue', async () => {
+  const { h } = await import('vue');
+  return {
+    default: {
+      name: 'StartDraftPrompt',
+      props: ['open', 'mode', 'stale', 'title', 'updatedAt'],
+      emits: ['continue', 'discard', 'restart', 'update:open'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          props.open
+            ? h(
+                'div',
+                {
+                  class: 'draft-prompt',
+                  'data-mode': props.mode,
+                  'data-stale': String(props.stale),
+                },
+                [
+                  h(
+                    'button',
+                    {
+                      class: 'draft-continue',
+                      onClick: () => emit('continue'),
+                    },
+                    'continue',
+                  ),
+                  h(
+                    'button',
+                    {
+                      class: 'draft-discard',
+                      onClick: () => emit('discard'),
+                    },
+                    'discard',
+                  ),
+                ],
+              )
+            : null;
+      },
+    },
+  };
+});
 vi.mock('../components/StartFlowPreview.vue', () => ({
   default: { name: 'StartFlowPreview', setup: () => () => null },
 }));
@@ -193,5 +231,110 @@ describe('在线表单发起独立页', () => {
 
     expect(wrapper.text()).toContain('未找到该可发起流程');
     expect(api.loadOnlineForm).not.toHaveBeenCalled();
+  });
+
+  it('切换 definitionId 时旧加载响应不覆盖新流程', async () => {
+    let resolveFirst!: (items: unknown[]) => void;
+    const first = new Promise<unknown[]>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const second = {
+      ...definition,
+      definitionId: '9007199254740994',
+      flowName: '采购申请',
+    };
+    api.list
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(Promise.resolve([second]));
+    const wrapper = mountView();
+    await wrapper.setProps({ definitionId: second.definitionId });
+    await flushPromises();
+
+    expect(api.loadOnlineForm).toHaveBeenCalledWith(second.definitionId);
+    expect(wrapper.text()).toContain('采购申请');
+
+    resolveFirst([definition]);
+    await flushPromises();
+    expect(wrapper.text()).toContain('采购申请');
+    expect(wrapper.text()).not.toContain('费用报销流程');
+  });
+
+  it('加载期间切换 definitionId 使在途提交结果失效', async () => {
+    let resolveStart!: (value: { instanceId: string }) => void;
+    api.startOnline.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+    await buttonByText(wrapper, '发起')?.trigger('click');
+    await flushPromises();
+
+    const other = {
+      ...definition,
+      definitionId: '9007199254740994',
+      flowName: '采购申请',
+    };
+    api.list.mockResolvedValue([other]);
+    await wrapper.setProps({ definitionId: other.definitionId });
+    await flushPromises();
+
+    resolveStart({ instanceId: '7000000000000000009' });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('发起成功');
+    expect(wrapper.text()).not.toContain('7000000000000000009');
+  });
+
+  it('本地草稿可恢复标题与表单初始值', async () => {
+    localStorage.setItem(
+      'workflow-test:start:draft:9007199254740992:9007199254740993',
+      JSON.stringify({
+        formData: { amount: 888 },
+        formVersionId: '9007199254740998',
+        title: '草稿标题',
+        updatedAt: 1,
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    const prompt = wrapper.find('.draft-prompt');
+    expect(prompt.exists()).toBe(true);
+    expect(prompt.attributes('data-stale')).toBe('false');
+    await wrapper.find('.draft-continue').trigger('click');
+
+    expect((wrapper.find('input').element as HTMLInputElement).value).toBe(
+      '草稿标题',
+    );
+    expect(
+      wrapper.findComponent({ name: 'FormRender' }).props('modelValue'),
+    ).toEqual({ amount: 888 });
+    expect(wrapper.text()).toContain('已恢复本地草稿');
+  });
+
+  it('版本失配草稿先确认再恢复，删除草稿会清理本地存储', async () => {
+    const key = 'workflow-test:start:draft:9007199254740992:9007199254740993';
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        formData: { amount: 1 },
+        formVersionId: 'old-version',
+        title: '旧草稿',
+        updatedAt: 1,
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('.draft-prompt').attributes('data-stale')).toBe('true');
+    await wrapper.find('.draft-continue').trigger('click');
+    expect(wrapper.find('.draft-prompt').attributes('data-mode')).toBe(
+      'confirm',
+    );
+    await wrapper.find('.draft-continue').trigger('click');
+    expect(wrapper.find('.draft-prompt').exists()).toBe(false);
+    expect(wrapper.text()).toContain('已恢复本地草稿');
   });
 });
