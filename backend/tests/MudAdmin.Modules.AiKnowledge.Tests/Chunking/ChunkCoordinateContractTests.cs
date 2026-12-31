@@ -277,6 +277,35 @@ public sealed class ChunkCoordinateContractTests
         Assert.Contains("未覆盖子块实际区间", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void 父行区间包含子块并集即可满足契约()
+    {
+        const string text = "甲乙丙丁戊己庚辛";
+        const string parentKey = "parent-key";
+        // DSL 变换（filter/merge）丢弃边界子块后，父行保留原覆盖范围仍应视为安全：喂父块正文依旧包含命中子块原文。
+        var chunks = new List<TextChunk>
+        {
+            new()
+            {
+                Text = "甲乙丙丁戊己庚辛", PrefixText = "", ChunkIndex = 0,
+                StartPosition = 0, EndPosition = 8, ParentKey = parentKey,
+                IsVisible = false, ContentKind = ChunkContentKind.HiddenParent
+            },
+            new()
+            {
+                Text = "乙丙", PrefixText = "", ChunkIndex = 1,
+                StartPosition = 1, EndPosition = 3, ParentKey = parentKey, IsVisible = true
+            },
+            new()
+            {
+                Text = "戊己", PrefixText = "", ChunkIndex = 2,
+                StartPosition = 4, EndPosition = 6, ParentKey = parentKey, IsVisible = true
+            }
+        };
+
+        ChunkCoordinateContract.Verify(text, chunks);
+    }
+
     private static KnowledgeChunker CreateChunker(string strategyName, bool parentChild)
         => new(Options.Create(new AiRagOptions
         {

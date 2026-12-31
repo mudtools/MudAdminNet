@@ -50,8 +50,9 @@ public sealed record EffectiveChunkingSpec(
     public bool RequiresSentenceEmbeddings { get; init; }
 
     /// <summary>
-    /// 解析唯一生效切块参数：优先级为人工边界 &gt; DSL 管线 &gt; 模板管线 &gt; 库级 &gt; 全局默认。
-    /// 管线绑定时库级切块字段不再参与取值，避免「改无关参数全库重建」与「改了却复用旧块」两类相反错误。
+    /// 解析唯一生效切块参数：绑定管线（模板/DSL）时以管线快照为唯一事实源，库级字段不再参与取值；
+    /// 未绑定管线时按库级 preset/尺寸优先、全局默认兜底。
+    /// manual 只在「未绑定管线且库级 preset=manual」时生效；其余来源下人工边界既不参与切块也不进入摘要。
     /// </summary>
     public static EffectiveChunkingSpec Resolve(AiKnowledgeBase knowledge, AiRagOptions rag,
         AiKnowledgeChunkPipelineExecution? pipeline = null, string? manualBoundariesHash = null,
@@ -88,6 +89,9 @@ public sealed record EffectiveChunkingSpec(
             preset = first is QaParseOperator ? AiKnowledgeChunkingPresets.Qa : null;
             parentChild = dsl.Operators.Any(op => op is ParentChildOperator);
             tableRowsPerChunk = first is TableRowsPerChunkOperator table ? table.Rows : null;
+            // DSL 的调参只来自算子与全局默认（执行期 BuildOptions 也只按全局百分比），库级百分比不参与切块，
+            // 必须在此切断，否则摘要记录库级值却不生效，改库级百分比会引发全库无意义重建。
+            overlapPercent = null;
             if (first is SplitOperator { Mode: "length", Size: > 0 } length)
             {
                 sizing = new ChunkSizingOverride(length.Size, null);
@@ -114,6 +118,12 @@ public sealed record EffectiveChunkingSpec(
                 : knowledge.AutoQuestions ?? rag.AutoQuestions;
         var requiresSentenceEmbeddings = string.Equals(strategy, AiRagOptions.ChunkingStrategySemantic,
             StringComparison.Ordinal);
+        // 人工边界只在最终 preset=manual 时参与切块；其余来源（含管线绑定）一律中和，
+        // 否则编辑人工边界会改变摘要却没有任何块复用变化，白跑全量解析与增强。
+        var effectiveManualHash = string.Equals(preset, AiKnowledgeChunkingPresets.Manual,
+                StringComparison.OrdinalIgnoreCase)
+            ? NormalizeManualHash(manualBoundariesHash)
+            : IndexDigest.NoProofreadHash;
 
         var spec = new EffectiveChunkingSpec(
             source,
@@ -137,7 +147,7 @@ public sealed record EffectiveChunkingSpec(
             rag.AutoKeywords,
             autoQuestions,
             rag.AutoSummary,
-            NormalizeManualHash(manualBoundariesHash),
+            effectiveManualHash,
             tokenizerAssetId,
             rag.ChunkTokenizerModel,
             rag.SemanticBreakpointPercentile,
@@ -162,7 +172,8 @@ public sealed record EffectiveChunkingSpec(
             ? AiKnowledgeManualChunkBoundaries.Parse(document.ManualBoundariesJson!)
             : null;
         return new ChunkPolicy(preset, new ChunkSizingOverride(TargetChars, OverlapChars),
-            OverlapPercent: null, ParentChildEnabled, TableRowsPerChunk, pipeline, manualBoundaries);
+            // 百分比与重叠字符同源传入：执行期据此复算生效值，库级百分比因此真正生效，摘要与实际切块不再各说一套。
+            OverlapPercent: ChunkOverlapPercent, ParentChildEnabled, TableRowsPerChunk, pipeline, manualBoundaries);
     }
 
     private static (int TargetChars, int OverlapChars, int TargetTokens, int OverlapTokens, int? Percent)

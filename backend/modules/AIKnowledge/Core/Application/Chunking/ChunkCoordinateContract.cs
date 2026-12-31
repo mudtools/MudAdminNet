@@ -38,9 +38,16 @@ internal static class ChunkCoordinateContract
                     $"分块 #{index} 的坐标区间为零长且内容类别为 {chunk.ContentKind}，仅占位块允许零长区间");
             }
 
-            var body = fullText[chunk.StartPosition..chunk.EndPosition];
-            var expected = chunk.PrefixText.Length == 0 ? body : chunk.PrefixText + body;
-            if (!string.Equals(chunk.Text, expected, StringComparison.Ordinal))
+            // 用 Span 逐段比较，避免大文档逐块切分子串分配；语义等价于 Text == PrefixText + fullText[Start..End]。
+            var body = fullText.AsSpan(chunk.StartPosition, chunk.EndPosition - chunk.StartPosition);
+            var text = chunk.Text.AsSpan();
+            var prefixLength = chunk.PrefixText.Length;
+            var matches = prefixLength == 0
+                ? body.SequenceEqual(text)
+                : text.Length == prefixLength + body.Length
+                  && text[..prefixLength].SequenceEqual(chunk.PrefixText.AsSpan())
+                  && text[prefixLength..].SequenceEqual(body);
+            if (!matches)
             {
                 throw new DomainException($"分块 #{index} 的正文与坐标区间不一致（坐标契约被破坏）");
             }
@@ -51,7 +58,9 @@ internal static class ChunkCoordinateContract
             }
         }
 
-        // 父子包含关系：隐藏父行区间必须恰好等于其可见子块区间的并集边界，保证喂父块正文一定覆盖命中子块原文。
+        // 父子包含关系：同一 ParentKey 下每个可见子块都必须落在隐藏父行区间内，保证喂父块正文一定覆盖命中子块原文。
+        // 生成期由父子切块器保证父行恰好等于子块并集边界；DSL 变换（filter/merge）丢弃或合并子块后父行保留原覆盖范围
+        // 仍然安全，因此契约只强制包含关系而非恰等，避免合法变换在索引期被误判为坐标破坏。
         var parents = chunks.Where(chunk => !chunk.IsVisible && chunk.ParentKey is not null)
             .GroupBy(chunk => chunk.ParentKey!)
             .ToDictionary(group => group.Key, group => group.First());
@@ -66,7 +75,7 @@ internal static class ChunkCoordinateContract
 
             var expectedStart = bounds.Min(chunk => chunk.StartPosition);
             var expectedEnd = bounds.Max(chunk => chunk.EndPosition);
-            if (parent.StartPosition != expectedStart || parent.EndPosition != expectedEnd)
+            if (parent.StartPosition > expectedStart || parent.EndPosition < expectedEnd)
             {
                 throw new DomainException(
                     $"父块 {bounds.Key} 的坐标区间 [{parent.StartPosition}, {parent.EndPosition}) " +

@@ -126,23 +126,47 @@ public sealed class AiKnowledgeIndexDigestTests
     }
 
     [Fact]
-    public void 人工切块边界指纹应进入摘要且未设置时为none()
+    public void 人工切块边界指纹只在manual预设下进入摘要()
     {
+        var manual = Knowledge();
+        manual.ChangeChunkingPreset(AiKnowledgeChunkingPresets.Manual);
         var bound = new IndexDigest.DocumentChunkInputs(7, "hash-a", IndexDigest.NoProofreadHash);
-        var none = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: bound);
-        var manual = Digest(Content, Knowledge(), new AiRagOptions(),
+        var none = Digest(Content, manual, new AiRagOptions(), chunkInputs: bound);
+        var manualBound = Digest(Content, manual, new AiRagOptions(),
             chunkInputs: bound with { ManualBoundariesHash = IndexDigest.ComputeManualBoundariesHash("""
                 {"version":1,"boundaries":[{"start":0,"end":10}]}
                 """) });
-        var otherManual = Digest(Content, Knowledge(), new AiRagOptions(),
+        var otherManual = Digest(Content, manual, new AiRagOptions(),
             chunkInputs: bound with { ManualBoundariesHash = IndexDigest.ComputeManualBoundariesHash("""
                 {"version":1,"boundaries":[{"start":0,"end":20}]}
                 """) });
 
-        Assert.NotEqual(none, manual);
-        Assert.NotEqual(manual, otherManual);
+        Assert.NotEqual(none, manualBound);
+        Assert.NotEqual(manualBound, otherManual);
+
+        // 非 manual 来源不解析人工边界，编辑边界不得改变摘要（否则全库白跑重建）。
+        var libraryNone = Digest(Content, Knowledge(), new AiRagOptions(), chunkInputs: bound);
+        var libraryBound = Digest(Content, Knowledge(), new AiRagOptions(),
+            chunkInputs: bound with { ManualBoundariesHash = IndexDigest.ComputeManualBoundariesHash("""
+                {"version":1,"boundaries":[{"start":0,"end":10}]}
+                """) });
+        Assert.Equal(libraryNone, libraryBound);
         Assert.Equal(IndexDigest.NoProofreadHash, IndexDigest.ComputeManualBoundariesHash(null));
         Assert.Equal(IndexDigest.NoProofreadHash, IndexDigest.ComputeManualBoundariesHash(""));
+    }
+
+    [Fact]
+    public void 库级重叠百分比变化应改变摘要()
+    {
+        var knowledge = Knowledge();
+        knowledge.ChangeChunkSizing(500, 100);
+        knowledge.ChangeChunkOverlapPercent(10);
+
+        var baseline = Digest(Content, knowledge, new AiRagOptions());
+        knowledge.ChangeChunkOverlapPercent(20);
+        var changed = Digest(Content, knowledge, new AiRagOptions());
+
+        Assert.NotEqual(baseline, changed);
     }
 
     [Fact]

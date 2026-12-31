@@ -41,7 +41,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// <summary>切块来源列宽；与 <c>ai_knowledge_chunk.source_kind</c> 对齐。</summary>
     public const int MaxSourceKindLength = 16;
 
-    /// <summary>切块来源：自动策略。</summary>
+    /// <summary>切块来源：自动策略（含模板类切块管线折算出的自动块）。</summary>
     public const string SourceKindAuto = "auto";
 
     /// <summary>切块来源：人工边界（manual 预设）。</summary>
@@ -159,7 +159,7 @@ public sealed class AiKnowledgeChunk : AuditableEntity
     /// </summary>
     public string SourceKind { get; set; } = SourceKindAuto;
 
-    /// <summary>DSL 管线版本主键；自动切块为 <c>null</c>。</summary>
+    /// <summary>管线版本主键：模板/DSL 切块管线均写入；未绑定管线为 <c>null</c>。</summary>
     public long? PipelineVersionId { get; set; }
 
     /// <summary>块内容类别：<see cref="ChunkContentKind"/> 闭合值，与 <see cref="SourceKind"/> 正交。</summary>

@@ -93,9 +93,8 @@ internal static class IndexDigest
         // 摘要只序列化生效切块策略的固定字段投影：执行、门控与摘要共用同一实例，杜绝各处重复推导。
         var spec = chunkSpec ?? EffectiveChunkingSpec.Resolve(knowledge, rag, null,
             chunkInputs.ManualBoundariesHash, tokenizerAssetId);
-        var manualBoundariesHash = spec.ManualBoundariesHash is null
-            ? NormalizeManualHash(chunkInputs.ManualBoundariesHash)
-            : spec.ManualBoundariesHash;
+        // spec 已把人工边界中和成 NoProofreadHash（非 manual 来源）或规范化指纹，直接使用即可。
+        var manualBoundariesHash = spec.ManualBoundariesHash;
         // 字段序列是显式枚举：新增输入必须在此登记并递增 DigestSchemaVersion，禁止整体序列化 Options。
         var config = JsonSerializer.Serialize(new
         {
@@ -149,9 +148,6 @@ internal static class IndexDigest
         hash.AppendData(Encoding.UTF8.GetBytes(config));
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
-
-    private static string NormalizeManualHash(string? value)
-        => string.IsNullOrWhiteSpace(value) ? NoProofreadHash : value;
 
     private static string NormalizeProofreadHash(string value)
         => string.IsNullOrWhiteSpace(value) ? NoProofreadHash : value.Trim();

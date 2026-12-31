@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 
 using MudAdmin.Modules.AiKnowledge.Application.Chunking;
 using MudAdmin.Modules.AiKnowledge.Application.Chunking.Pipeline;
+using MudAdmin.Modules.AiKnowledge.Application.Indexing;
 using MudAdmin.Modules.AiKnowledge.Domain;
 using MudAdmin.SharedKernel.Exceptions;
 using MudAdmin.SharedKernel.Options;
@@ -128,6 +129,64 @@ public sealed class EffectiveChunkingSpecTests
         Assert.Equal(321, policy.Sizing?.TargetChars);
         Assert.Equal(12, policy.Sizing?.OverlapChars);
         Assert.True(policy.ParentChild);
+    }
+
+    [Fact]
+    public void 库级重叠百分比应在快照与执行期切块间同源()
+    {
+        var knowledge = Knowledge();
+        knowledge.ChangeChunkSizing(500, 100);
+        knowledge.ChangeChunkOverlapPercent(10);
+        var rag = new AiRagOptions
+        {
+            ChunkTargetChars = 500,
+            ChunkOverlapChars = 100,
+            ChunkOverlappedPercent = 20
+        };
+
+        var spec = EffectiveChunkingSpec.Resolve(knowledge, rag);
+        Assert.Equal(10, spec.ChunkOverlapPercent);
+        Assert.Equal(50, spec.OverlapChars);
+
+        var document = AiKnowledgeDocument.Create(1, 2, "文件.txt", "text/plain", 10, 1, "T1");
+        var policy = spec.ToChunkPolicy(document, null);
+        var options = KnowledgeChunkingStrategies.BuildOptions(rag, policy.Sizing, policy.OverlapPercent);
+        Assert.Equal(10, options.OverlappedPercent);
+        Assert.Equal(50, options.OverlapChars);
+    }
+
+    [Fact]
+    public void DSL管线绑定后库级重叠百分比不进入生效值()
+    {
+        var knowledge = Knowledge();
+        knowledge.ChangeChunkOverlapPercent(10);
+        var dsl = AiKnowledgeChunkPipelineExecution.FromDsl(8, "hash-dsl-percent",
+            "{\"version\":1,\"operators\":[{\"op\":\"split\",\"mode\":\"char\"}]}");
+        var rag = new AiRagOptions { ChunkOverlappedPercent = 20 };
+
+        var spec = EffectiveChunkingSpec.Resolve(knowledge, rag, dsl);
+
+        // DSL 执行期只按全局默认百分比调参，摘要也必须记录该值，改库级百分比不得触发重建。
+        Assert.Equal(20, spec.ChunkOverlapPercent);
+    }
+
+    [Fact]
+    public void 人工边界指纹只在manual来源进入生效快照()
+    {
+        const string boundariesJson = "{\"version\":1,\"boundaries\":[{\"start\":0,\"end\":4}]}";
+        var boundHash = IndexDigest.ComputeManualBoundariesHash(boundariesJson);
+
+        var manual = Knowledge();
+        manual.ChangeChunkingPreset(AiKnowledgeChunkingPresets.Manual);
+        var manualSpec = EffectiveChunkingSpec.Resolve(manual, new AiRagOptions(), null, boundHash);
+        var librarySpec = EffectiveChunkingSpec.Resolve(Knowledge(), new AiRagOptions(), null, boundHash);
+        var dsl = AiKnowledgeChunkPipelineExecution.FromDsl(8, "hash-dsl-manual",
+            "{\"version\":1,\"operators\":[{\"op\":\"split\",\"mode\":\"char\"}]}");
+        var dslSpec = EffectiveChunkingSpec.Resolve(manual, new AiRagOptions(), dsl, boundHash);
+
+        Assert.Equal(boundHash, manualSpec.ManualBoundariesHash);
+        Assert.Equal(IndexDigest.NoProofreadHash, librarySpec.ManualBoundariesHash);
+        Assert.Equal(IndexDigest.NoProofreadHash, dslSpec.ManualBoundariesHash);
     }
 
     private static AiKnowledgeBase Knowledge()

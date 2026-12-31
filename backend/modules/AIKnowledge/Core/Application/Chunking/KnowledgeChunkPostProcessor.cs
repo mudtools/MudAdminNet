@@ -35,7 +35,7 @@ internal static class KnowledgeChunkPostProcessor
         };
     }
 
-    /// <summary>标记分块来源与生效管线版本；已带来源的块不被覆盖。</summary>
+    /// <summary>标记分块来源与生效管线版本（模板/DSL 管线都会写入版本号）；已带来源的块不被覆盖。</summary>
     public static TextChunk[] Stamp(IReadOnlyList<TextChunk> chunks, string sourceKind, long? pipelineVersionId)
         => chunks.Select(chunk => chunk with
         {

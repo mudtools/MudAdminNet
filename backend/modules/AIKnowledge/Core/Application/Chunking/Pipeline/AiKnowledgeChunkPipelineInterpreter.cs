@@ -280,11 +280,22 @@ public static partial class AiKnowledgeChunkPipelineInterpreter
         for (var index = 1; index < chunks.Count; index++)
         {
             var chunk = chunks[index];
+            if (current[0].IsVisible != chunk.IsVisible)
+            {
+                // 隐藏父行只承载上下文正文，不参与合并，也不允许可见块跨隐藏块合并。
+                groups.Add(current);
+                current = new List<TextChunk> { chunk };
+                currentLength = chunk.Text.Length;
+                continue;
+            }
+
+            // 父键是合并的硬边界：跨父合并会让合并块挂到单一父键下却覆盖其他父的子块，破坏父子包含契约。
+            var sameParent = string.Equals(current[^1].ParentKey, chunk.ParentKey, StringComparison.Ordinal);
             var sameHeading = mode == "by_heading"
                 && string.Equals(current[^1].Heading, chunk.Heading, StringComparison.Ordinal)
                 && current[^1].HeadingLevel == chunk.HeadingLevel;
             var fitsSize = currentLength + chunk.Text.Length <= targetChars;
-            if ((mode == "by_heading" && sameHeading) || (mode == "by_size" && fitsSize))
+            if (sameParent && ((mode == "by_heading" && sameHeading) || (mode == "by_size" && fitsSize)))
             {
                 current.Add(chunk);
                 currentLength += chunk.Text.Length;
