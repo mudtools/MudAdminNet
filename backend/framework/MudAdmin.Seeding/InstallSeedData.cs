@@ -189,7 +189,7 @@ internal static class InstallSeedData
     private const long AiAgentMenu = 1761400000000000139L;
     /// <summary>编辑智能体（隐藏路由标签页：agent-edit/index/:agentId，复用编辑权限，不进行侧栏）</summary>
     private const long AiAgentEditMenu = 1761400000000001700L;
-    /// <summary>AI 自动任务（运行记录列表/详情；任务定义复用调度中心自定义任务）</summary>
+    /// <summary>AI 自动任务（任务定义向导 + 运行记录；定义仍落 sys_job，执行器固定 aiAgentRun）</summary>
     private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
     /// <summary>AI 回归评测（评测集 + 回放 diff；读 ai:eval:list，写 ai:eval:manage）</summary>
