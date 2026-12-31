@@ -7,6 +7,7 @@
     "ts": 350
   },
   "watchedRoots": [
+    "admin/src/components",
     "admin/src/views/ai/agent",
     "admin/src/views/_core/install",
     "admin/src/views/workflow/components/designer/mimic",
