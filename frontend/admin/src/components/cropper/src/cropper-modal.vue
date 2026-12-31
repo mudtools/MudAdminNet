@@ -10,6 +10,7 @@ import { ref } from 'vue';
 
 import { $t } from '@/locales';
 import { dataURLtoBlob } from '@/utils/file/base64Conver';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { cn } from '@mud/foundation';
 import { useVbenModal } from '@mud/ui/popup';
 import { Avatar, Space, Tooltip, Upload } from 'antdv-next';
@@ -182,7 +183,9 @@ async function handleOk() {
     modalApi.close();
   } catch (error) {
     console.error(error);
-    window.message.error($t('component.upload.uploadError'));
+    if (!isRequestNotifiedError(error)) {
+      window.message.error($t('component.upload.uploadError'));
+    }
   } finally {
     modalLoading(false);
   }

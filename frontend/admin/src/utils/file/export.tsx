@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { useRequest } from 'alova/client';
 import { Button } from 'antdv-next';
 import dayjs from 'dayjs';
@@ -86,7 +87,10 @@ export function useBlobExport(api: ExportBlobApi) {
       downloadByData(blob, serverFileName ?? (fileName || '导出数据'));
     } catch (error) {
       console.error(error);
-      window.message.error($t('common.export.failed'));
+      // 取消与请求层已提示的异常不再弹失败提示，避免与「已取消」或服务端原因叠加
+      if (!isRequestNotifiedError(error)) {
+        window.message.error($t('common.export.failed'));
+      }
     } finally {
       hide();
       exportLoading.value = false;

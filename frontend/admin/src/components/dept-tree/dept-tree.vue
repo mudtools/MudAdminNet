@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import { getDeptTree } from '@/api/system/user';
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import {
   ApartmentOutlined,
   SyncOutlined,
@@ -80,7 +81,9 @@ async function loadTree() {
     }
     console.error(error);
     deptTreeArray.value = [];
-    window.message?.error($t('pages.system.user.deptLoadFailed'));
+    if (!isRequestNotifiedError(error)) {
+      window.message?.error($t('pages.system.user.deptLoadFailed'));
+    }
   } finally {
     if (token === loadToken) {
       showTreeSkeleton.value = false;

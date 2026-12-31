@@ -4,6 +4,7 @@ import type { TreeImportPreviewVo } from '@mud/contracts';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { message } from 'antdv-next';
 
 export type TreeImportTabKey = 'excel' | 'text';
@@ -166,7 +167,7 @@ export function useTreeImport(options: UseTreeImportOptions) {
       preview.value = result;
     } catch (error) {
       console.error(error);
-      if (requestId === parseRequestId) {
+      if (requestId === parseRequestId && !isRequestNotifiedError(error)) {
         message.error($t('pages.common.treeImport.requestFailed'));
       }
     } finally {
@@ -212,7 +213,9 @@ export function useTreeImport(options: UseTreeImportOptions) {
       );
     } catch (error) {
       console.error(error);
-      message.error($t('pages.common.treeImport.requestFailed'));
+      if (!isRequestNotifiedError(error)) {
+        message.error($t('pages.common.treeImport.requestFailed'));
+      }
     } finally {
       importing.value = false;
     }

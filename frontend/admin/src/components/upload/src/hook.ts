@@ -10,6 +10,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 
 import { ossInfo } from '@/api/system/oss';
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { Upload } from 'antdv-next';
 import { isFunction, isString } from 'lodash-es';
 
@@ -210,7 +211,9 @@ export function useUpload(
       emit('success', info.file, res);
     } catch (error) {
       console.error(error);
-      window.message.error($t('component.upload.uploadError'));
+      if (!isRequestNotifiedError(error)) {
+        window.message.error($t('component.upload.uploadError'));
+      }
       info.onError?.(error as Error);
     } finally {
       if (abort) {
@@ -295,7 +298,11 @@ export function useUpload(
         }
       } catch (error) {
         console.error(error);
-        if (!disposed && token === lookupToken) {
+        if (
+          !disposed &&
+          token === lookupToken &&
+          !isRequestNotifiedError(error)
+        ) {
           window.message.error($t('component.upload.uploadError'));
         }
       }

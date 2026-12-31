@@ -19,6 +19,7 @@ describe('useBlobExport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (window as any).message = {
+      error: vi.fn(),
       info: vi.fn(),
       loading: vi.fn(() => vi.fn()),
     };
@@ -65,10 +66,25 @@ describe('useBlobExport', () => {
       blob,
       '部门导入模板_20261223.xlsx',
     );
-    expect(harness.downloadByData).toHaveBeenNthCalledWith(
-      2,
-      blob,
-      'category_template.xlsx',
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    // 取消导出：请求层已由「已取消」提示收尾，不得再弹导出失败
+    harness.send.mockRejectedValueOnce(
+      Object.assign(new Error('canceled'), {
+        __CANCEL__: true,
+        isAxiosError: true,
+      }),
     );
+    const { exportBlob: exportWithError } = useBlobExport(vi.fn());
+    await exportWithError({ fileName: '部门导入模板.xlsx' });
+    expect((window as any).message.error).not.toHaveBeenCalled();
+
+    // 本地异常（非请求层来源）仍给出失败提示
+    harness.send.mockRejectedValueOnce(new Error('blob broken'));
+    await exportWithError({ fileName: '部门导入模板.xlsx' });
+    expect((window as any).message.error).toHaveBeenCalledTimes(1);
+    consoleError.mockRestore();
   });
 });

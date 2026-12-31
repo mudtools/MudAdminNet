@@ -38,6 +38,7 @@ function mountUpload(props: Record<string, unknown> = {}) {
     name: 'UploadHost',
     props: {
       abortOnUnmounted: { default: true, type: Boolean },
+      api: { default: undefined, type: Function },
       keepMissingId: { default: false, type: Boolean },
       maxCount: { default: 1, type: Number },
       maxSize: { default: 5, type: Number },
@@ -159,6 +160,50 @@ describe('useUpload', () => {
     } as UploadChangeParam);
     expect(fileList).toHaveLength(2);
     expect(orphan.status).toBe('error');
+  });
+
+  it('上传失败回调 onError，请求层已提示的异常不重复弹窗', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const makeTask = (error: Error) => ({
+      abort: vi.fn(),
+      onUpload: vi.fn(),
+      then: (onFulfilled: any, onRejected: any) =>
+        Promise.reject(error).then(onFulfilled, onRejected),
+    });
+
+    const plainOnError = vi.fn();
+    const plain = mountUpload({
+      api: vi.fn(() => makeTask(new Error('network'))),
+    });
+    await plain.api.customRequest({
+      file: new File(['x'], 'a.pdf'),
+      onError: plainOnError,
+      onProgress: vi.fn(),
+      onSuccess: vi.fn(),
+    });
+    expect(plainOnError).toHaveBeenCalledTimes(1);
+    expect((window as any).message.error).toHaveBeenCalledTimes(1);
+
+    (window as any).message.error.mockClear();
+    const httpOnError = vi.fn();
+    const http = mountUpload({
+      api: vi.fn(() =>
+        makeTask(
+          Object.assign(new Error('server rejected'), { isAxiosError: true }),
+        ),
+      ),
+    });
+    await http.api.customRequest({
+      file: new File(['x'], 'a.pdf'),
+      onError: httpOnError,
+      onProgress: vi.fn(),
+      onSuccess: vi.fn(),
+    });
+    expect(httpOnError).toHaveBeenCalledTimes(1);
+    expect((window as any).message.error).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('上传成功写回绑定值后，不误跳过下一次外部赋值的水合', async () => {

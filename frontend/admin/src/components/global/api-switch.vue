@@ -4,6 +4,7 @@ import type { SwitchProps } from 'antdv-next';
 import { computed, ref } from 'vue';
 
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { Switch } from 'antdv-next';
 import { isFunction } from 'lodash-es';
 
@@ -79,7 +80,9 @@ async function submitUpdate(
   } catch (error) {
     console.error(error);
     currentChecked.value = lastStatus;
-    window.message.error($t('pages.common.updateStatusFailed'));
+    if (!isRequestNotifiedError(error)) {
+      window.message.error($t('pages.common.updateStatusFailed'));
+    }
   } finally {
     loading.value = false;
   }

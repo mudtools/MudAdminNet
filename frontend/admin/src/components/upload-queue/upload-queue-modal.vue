@@ -7,6 +7,7 @@ import type {
 import { computed, h, onBeforeUnmount, watch } from 'vue';
 
 import { $t } from '@/locales';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { RedoOutlined } from '@antdv-next/icons';
 import { formatFileSize } from '@mud/foundation/document';
 import { useVbenModal } from '@mud/ui/popup';
@@ -140,7 +141,9 @@ async function flushSelection() {
     await props.processFiles(files);
   } catch (error) {
     console.error(error);
-    message.error($t('component.upload.uploadError'));
+    if (!isRequestNotifiedError(error)) {
+      message.error($t('component.upload.uploadError'));
+    }
   } finally {
     flushing = false;
     if (selectionBuffer.length > 0) {

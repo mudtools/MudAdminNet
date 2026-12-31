@@ -6,6 +6,7 @@ import { computed, h } from 'vue';
 import { useAccess } from '@/components/access';
 import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
+import { isRequestNotifiedError } from '@/utils/http/error';
 import { DownloadOutlined } from '@antdv-next/icons';
 import { message } from 'antdv-next';
 
@@ -58,7 +59,9 @@ async function handleClick() {
       data = params;
     } catch (error) {
       console.error(error);
-      message.error($t('common.export.failed'));
+      if (!isRequestNotifiedError(error)) {
+        message.error($t('common.export.failed'));
+      }
       return;
     }
   }
