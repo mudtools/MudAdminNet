@@ -9,7 +9,13 @@ import {
   flattenCategories,
   uniqueStrings,
 } from '../category-tree';
-import { documentPreviewHeaderInfo, formatFileSize } from '../file-meta';
+import {
+  documentDownloadName,
+  documentPreviewHeaderInfo,
+  extractDocumentSuffix,
+  formatFileSize,
+  normalizeDocumentSuffix,
+} from '../file-meta';
 import { getShareState, maskShareCode } from '../share';
 
 function category(
@@ -85,6 +91,19 @@ describe('文件展示辅助', () => {
       fileName: 'a',
       meta: '未知类型',
     });
+  });
+
+  it('后缀提取与下载名补全的边界值', () => {
+    expect(extractDocumentSuffix('a.PDF')).toBe('pdf');
+    expect(extractDocumentSuffix('README')).toBe('');
+    expect(extractDocumentSuffix('a.pdf', '   ')).toBe('pdf');
+    expect(extractDocumentSuffix('a.pdf', ' .XLSX ')).toBe('xlsx');
+    expect(normalizeDocumentSuffix('a.markdown')).toBe('md');
+    expect(normalizeDocumentSuffix('pdf')).toBe('');
+    expect(documentDownloadName('报告', '')).toBe('报告');
+    expect(documentDownloadName('报告', 'xlsx')).toBe('报告.xlsx');
+    expect(documentDownloadName('报告.XLSX', 'xlsx')).toBe('报告.XLSX');
+    expect(documentDownloadName('report', '.pdf')).toBe('report.pdf');
   });
 });
 

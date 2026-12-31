@@ -68,13 +68,42 @@ export function formatDocumentTime(value?: null | string) {
   return formatDateTime(value ?? undefined) || '-';
 }
 
+/** 提取文档后缀：显式后缀优先，其次文件名最后一个点后的片段；无点号或空值返回空串。 */
+export function extractDocumentSuffix(
+  fileName?: null | string,
+  fileSuffix?: null | string,
+): string {
+  const explicit = (fileSuffix ?? '').trim().replace(/^\.+/, '').toLowerCase();
+  if (explicit) {
+    return explicit;
+  }
+  const name = (fileName ?? '').trim();
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) {
+    return '';
+  }
+  return name
+    .slice(dot + 1)
+    .trim()
+    .toLowerCase();
+}
+
+/** 归一化文档后缀：`markdown` 统一按 `md` 处理。 */
+export function normalizeDocumentSuffix(
+  fileName?: null | string,
+  fileSuffix?: null | string,
+): string {
+  const suffix = extractDocumentSuffix(fileName, fileSuffix);
+  return suffix === 'markdown' ? 'md' : suffix;
+}
+
 /** 补全下载文件后缀，避免后端名称缺后缀时保存成无类型文件。 */
 export function documentDownloadName(name: string, suffix: string): string {
-  const normalized = suffix.trim().toLowerCase();
+  const normalized = extractDocumentSuffix(undefined, suffix);
   if (!normalized) {
     return name;
   }
-  const extension = normalized.startsWith('.') ? normalized : `.${normalized}`;
+  const extension = `.${normalized}`;
   return name.toLowerCase().endsWith(extension) ? name : `${name}${extension}`;
 }
 
@@ -87,10 +116,7 @@ export function documentPreviewHeaderInfo(
   fileSuffix?: string,
   fileSize?: number | string,
 ): { fileName: string; meta: string } {
-  const extension = fileName.includes('.') ? fileName.split('.').pop() : '';
-  const suffix = (fileSuffix || extension || '')
-    .replace(/^\./, '')
-    .toLowerCase();
+  const suffix = extractDocumentSuffix(fileName, fileSuffix);
   const size =
     fileSize === undefined || fileSize === null ? '' : formatFileSize(fileSize);
   return {
