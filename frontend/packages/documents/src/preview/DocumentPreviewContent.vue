@@ -11,9 +11,10 @@ import {
   watch,
 } from 'vue';
 
+import { DEFAULT_PREVIEW_MAX_BYTES } from '@mud/foundation/document';
+
 import {
   isDocumentPreviewTooLarge,
-  normalizeDocumentSuffix,
   resolveDocumentPreviewKind,
 } from './preview-kind.js';
 import { useDocumentBlob } from './use-document-blob.js';
@@ -39,15 +40,14 @@ const DocxRenderer = defineAsyncComponent(() => import('./renderers/docx.vue'));
 const ExcelRenderer = defineAsyncComponent(
   () => import('./renderers/excel.vue'),
 );
+const ImageRenderer = defineAsyncComponent(
+  () => import('./renderers/image.vue'),
+);
 const PdfRenderer = defineAsyncComponent(() => import('./renderers/pdf.vue'));
 const PptxRenderer = defineAsyncComponent(() => import('./renderers/pptx.vue'));
 const TextRenderer = defineAsyncComponent(() => import('./renderers/text.vue'));
 
 const renderError = ref('');
-
-const suffix = computed(() =>
-  normalizeDocumentSuffix(props.fileName, props.fileSuffix),
-);
 
 const previewKind = computed(() =>
   resolveDocumentPreviewKind(props.fileName, props.fileSuffix),
@@ -67,6 +67,9 @@ const renderer = computed<Component | undefined>(() => {
     }
     case 'excel': {
       return ExcelRenderer;
+    }
+    case 'image': {
+      return ImageRenderer;
     }
     case 'pdf': {
       return PdfRenderer;
@@ -136,7 +139,7 @@ const statusMessage = computed(() => {
       return '暂不支持在线预览 .xls 文件，请转换为 .xlsx 后重试，或下载后查看。';
     }
     case 'too-large': {
-      return '文件超过 50 MiB 预览阈值，请下载后查看。';
+      return `文件超过 ${DEFAULT_PREVIEW_MAX_BYTES / (1024 * 1024)} MiB 预览阈值，请下载后查看。`;
     }
     case 'unsupported': {
       return '暂不支持在线预览，请下载后查看。';
@@ -153,7 +156,8 @@ watch(
     () => props.shareCode,
     () => props.password,
     () => props.recycled,
-    suffix,
+    () => props.fileName,
+    () => props.fileSuffix,
   ],
   () => {
     renderError.value = '';

@@ -1,11 +1,19 @@
 import {
   DEFAULT_PREVIEW_MAX_BYTES,
+  IMAGE_PREVIEW_EXTENSIONS,
   normalizeDocumentSuffix,
   TEXT_PREVIEW_EXTENSIONS,
 } from '@mud/foundation/document';
 
 export type DocumentPreviewKind =
-  'docx' | 'excel' | 'legacy-excel' | 'pdf' | 'pptx' | 'text' | 'unsupported';
+  | 'docx'
+  | 'excel'
+  | 'image'
+  | 'legacy-excel'
+  | 'pdf'
+  | 'pptx'
+  | 'text'
+  | 'unsupported';
 
 export { normalizeDocumentSuffix };
 
@@ -33,6 +41,9 @@ export function resolveDocumentPreviewKind(
       return 'excel';
     }
     default: {
+      if (IMAGE_PREVIEW_EXTENSIONS.has(suffix)) {
+        return 'image';
+      }
       return TEXT_PREVIEW_EXTENSIONS.has(suffix) ? 'text' : 'unsupported';
     }
   }
