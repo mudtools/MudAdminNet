@@ -165,4 +165,30 @@ describe('调度运行概览', () => {
     const workerStat = wrapper.findAllComponents(StatCard).at(-1);
     expect(workerStat?.props('color')).not.toBe('destructive');
   });
+
+  it('点击失败 Top5 下钻时携带任务名与分组', async () => {
+    api.jobOverview.mockResolvedValue({
+      ...emptyOverview,
+      executions: 2,
+      failureTop: [
+        {
+          failures: 2,
+          jobDisplayName: '每日清理',
+          jobGroup: 'SYSTEM',
+          jobName: 'clean-job',
+          lastFailureAt: null,
+        },
+      ],
+      failed: 2,
+    });
+
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    await wrapper.find('li').trigger('click');
+
+    expect(wrapper.emitted('filterJob')).toEqual([
+      [{ jobGroup: 'SYSTEM', jobName: 'clean-job' }],
+    ]);
+  });
 });

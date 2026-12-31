@@ -24,6 +24,76 @@ export const JOB_FORM_LIMITS = {
 
 export type JobTriggerType = 'cron' | 'interval' | 'manual';
 
+/** 执行历史任务预筛（来自「任务」或「概览-失败 Top5」下钻，jobGroup 精确匹配避免同名任务串数据） */
+export interface JobLogFilter {
+  jobGroup?: string;
+  jobName?: string;
+}
+
+export interface JobFilterValues {
+  group?: string;
+  keyword?: string;
+  status?: string;
+}
+
+export type JobStatusFilter =
+  | 'blocked'
+  | 'complete'
+  | 'error'
+  | 'manualOnly'
+  | 'paused'
+  | 'running'
+  | 'unregistered';
+
+/** 判断任务是否命中状态筛选（与列表状态列展示口径一致） */
+export function jobMatchesStatus(row: JobInfo, status?: string): boolean {
+  const normal = row.registered && row.manageable && row.scheduled;
+  const abnormal = ['BLOCKED', 'COMPLETE', 'ERROR'].includes(
+    row.triggerState ?? '',
+  );
+  switch (status) {
+    case 'blocked':
+      return normal && row.triggerState === 'BLOCKED';
+    case 'complete':
+      return normal && row.triggerState === 'COMPLETE';
+    case 'error':
+      return normal && row.triggerState === 'ERROR';
+    case 'manualOnly':
+      return row.registered && row.manageable && !row.scheduled;
+    case 'paused':
+      return normal && !!row.paused && !abnormal;
+    case 'running':
+      return normal && !row.paused && !abnormal;
+    case 'unregistered':
+      return !row.registered;
+    default:
+      return true;
+  }
+}
+
+/** 任务列表客户端筛选：关键词匹配任务名/展示名/说明，分组精确匹配，状态按展示口径 */
+export function filterJobs(
+  rows: JobInfo[],
+  values: JobFilterValues,
+): JobInfo[] {
+  const keyword = (values.keyword ?? '').trim().toLowerCase();
+  const group = (values.group ?? '').trim();
+  const status = (values.status ?? '').trim();
+  return rows.filter((row) => {
+    if (keyword) {
+      const haystack =
+        `${row.name} ${row.displayName ?? ''} ${row.description ?? ''}`.toLowerCase();
+      if (!haystack.includes(keyword)) {
+        return false;
+      }
+    }
+    if (group && row.group !== group) {
+      return false;
+    }
+    return jobMatchesStatus(row, status);
+  });
+}
+
 /** 表单校验文案的 i18n 命名空间（与 foundation 语言包 monitor/scheduler.json 对齐） */
 export const JOB_FORM_MESSAGE_NS = 'pages.monitor.scheduler.job.form';
 

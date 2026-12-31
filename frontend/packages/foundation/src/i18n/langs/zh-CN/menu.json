@@ -29,8 +29,14 @@
     "root": "系统监控",
     "online": "在线用户",
     "cache": "缓存监控",
-    "admin": "服务监控",
-    "job": "调度中心"
+    "admin": "服务监控"
+  },
+  "scheduler": {
+    "root": "调度中心",
+    "overview": "运行概览",
+    "jobs": "调度任务",
+    "logs": "执行历史",
+    "instances": "调度实例"
   },
   "tool": {
     "root": "系统工具",

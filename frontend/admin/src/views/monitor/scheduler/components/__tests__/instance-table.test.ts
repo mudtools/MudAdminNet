@@ -1,4 +1,5 @@
-import { config, flushPromises, shallowMount } from '@vue/test-utils';
+import { config, flushPromises, mount, shallowMount } from '@vue/test-utils';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +29,10 @@ const VxeGridStub = {
     loadData() {},
   },
   name: 'VxeGrid',
-  template: '<div />',
+  setup(_: unknown, { slots }: any) {
+    return () =>
+      h('div', [slots['toolbar-left']?.(), slots['toolbar-right']?.()]);
+  },
 };
 
 config.global.renderStubDefaultSlot = true;
@@ -112,6 +116,54 @@ describe('调度实例自动刷新', () => {
     expect(api.jobInstances).toHaveBeenCalledTimes(2);
 
     vi.advanceTimersByTime(1);
+    expect(api.jobInstances).toHaveBeenCalledTimes(3);
+
+    wrapper.unmount();
+  });
+
+  it('展示最后更新时间，加载失败时保留上次时间', async () => {
+    const wrapper = shallowMount(InstanceTable, {
+      global: { stubs: { VxeGrid: VxeGridStub } },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('最后更新：');
+
+    api.jobInstances.mockRejectedValueOnce(new Error('network down'));
+    await (wrapper.vm as unknown as { refresh: () => Promise<void> }).refresh();
+    expect(wrapper.text()).toContain('最后更新：');
+
+    wrapper.unmount();
+  });
+
+  it('KeepAlive 切走暂停轮询、切回立即刷新（首挂不重复请求）', async () => {
+    const show = ref(true);
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(KeepAlive, null, {
+            default: () => (show.value ? h(InstanceTable) : null),
+          }),
+      }),
+      { global: { stubs: { VxeGrid: VxeGridStub } } },
+    );
+    await flushPromises();
+    expect(api.jobInstances).toHaveBeenCalledTimes(1);
+
+    show.value = false;
+    await nextTick();
+    await flushPromises();
+    vi.advanceTimersByTime(120_000);
+    await flushPromises();
+    expect(api.jobInstances).toHaveBeenCalledTimes(1);
+
+    show.value = true;
+    await nextTick();
+    await flushPromises();
+    expect(api.jobInstances).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(30_000);
+    await flushPromises();
     expect(api.jobInstances).toHaveBeenCalledTimes(3);
 
     wrapper.unmount();

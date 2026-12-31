@@ -6,6 +6,8 @@ import type {
   VxeGridProps,
 } from 'vxe-table';
 
+import type { JobLogFilter } from '../shared';
+
 import { computed, h, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -22,7 +24,11 @@ import {
 } from '@/api/monitor/job';
 import { ExportButton, useVbenDrawer, useVbenModal } from '@/components';
 import { FormSelect } from '@/components/global/form';
-import { withDefaultVxeGridOptions } from '@/components/vxe-table';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import {
   PauseCircleOutlined,
@@ -38,14 +44,15 @@ import dayjs from 'dayjs';
 import { VxeGrid } from 'vxe-table';
 
 import { aiChatRoute, buildJobAskPrompt } from '../ask-ai';
-import { errorMessage } from '../shared';
+import { errorMessage, filterJobs } from '../shared';
 import JobDetailDrawer from './job-detail-drawer.vue';
 import JobFormModal from './job-form-modal.vue';
+import JobSearchForm from './job-search.vue';
 import TriggerJobModal from './trigger-job-modal.vue';
 
 const emit = defineEmits<{
-  /** 查看某任务的执行历史 */
-  filterJob: [jobName: string];
+  /** 查看某任务的执行历史（任务名 + 分组精确定位，避免同名任务串日志） */
+  filterJob: [filter: JobLogFilter];
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -133,6 +140,9 @@ const columns: VxeGridProps['columns'] = [
   },
 ];
 
+const searchFormRef = ref<InstanceType<typeof JobSearchForm>>();
+const hasJobs = ref(false);
+
 const gridOptions = withDefaultVxeGridOptions<JobInfo>({
   columns,
   height: 'auto',
@@ -141,9 +151,10 @@ const gridOptions = withDefaultVxeGridOptions<JobInfo>({
   proxyConfig: {
     showLoading: false,
     ajax: {
-      // 后端返回全量执行器清单（不分页），翻页由前端切片实现
-      query: async ({ page }) => {
+      // 后端返回全量执行器清单（不分页），筛选与翻页由前端完成
+      query: async ({ page }, formValues) => {
         const rows = await jobList();
+        hasJobs.value = rows.length > 0;
         const groups = [...new Set(rows.map((row) => row.group))].sort();
         groupOptions.value = groups.map((group) => ({
           label: group,
@@ -154,23 +165,26 @@ const gridOptions = withDefaultVxeGridOptions<JobInfo>({
         }
         manageable.value =
           rows.length === 0 ? true : (rows[0]?.manageable ?? true);
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        const filtered = filterJobs(rows, values);
         const start = (page.currentPage - 1) * page.pageSize;
         return {
-          rows: rows.slice(start, start + page.pageSize),
-          total: rows.length,
+          rows: filtered.slice(start, start + page.pageSize),
+          total: filtered.length,
         };
       },
     },
   },
   rowConfig: { keyField: 'name' },
   toolbarConfig: {
-    slots: { buttons: 'toolbar-left', tools: 'toolbar-right' },
+    slots: { buttons: 'toolbar-left' },
   },
   id: 'monitor-scheduler-jobs',
 });
 
 const gridEvents: VxeGridListeners = {};
 const tableRef = useTemplateRef<VxeGridInstance<JobInfo>>('tableRef');
+const { query, reload } = useTableQuery(searchFormRef, tableRef);
 const [JobDetailDrawerComp, jobDrawerApi] = useVbenDrawer({
   connectedComponent: JobDetailDrawer,
 });
@@ -216,8 +230,16 @@ function syncStateMetaOf(
   };
 }
 
-async function reload() {
-  await tableRef.value?.commitProxy('query');
+function handleSearchSubmit(values: Record<string, any>) {
+  void reload(values);
+}
+
+function handleSearchReset() {
+  void reload();
+}
+
+function handleRefresh() {
+  void query();
 }
 
 function formatTime(value?: null | string) {
@@ -386,9 +408,77 @@ async function handleToggleJob(row: JobInfo) {
       :message="manageHint"
       show-icon
     />
-    <div
-      class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
+    <JobSearchForm
+      ref="searchFormRef"
+      class="shrink-0"
+      :group-options="groupOptions"
+      @reset="handleSearchReset"
+      @submit="handleSearchSubmit"
     >
+      <template #toolbar>
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <span class="text-muted-foreground text-xs">
+            {{ $t('pages.monitor.scheduler.job.batchGroupLabel') }}
+          </span>
+          <FormSelect
+            v-model:value="selectedGroup"
+            :options="groupOptions"
+            class="w-[160px]"
+            :placeholder="$t('pages.monitor.scheduler.job.selectGroup')"
+          />
+          <Popconfirm
+            :title="
+              $t('pages.monitor.scheduler.job.pauseGroupConfirm', {
+                group: selectedGroup ?? '',
+              })
+            "
+            :disabled="!selectedGroup || !manageable || busy"
+            @confirm="handlePauseGroup"
+          >
+            <Button
+              v-access:code="['monitor:job:pause']"
+              :disabled="!selectedGroup || !manageable || busy"
+              :icon="h(PauseCircleOutlined)"
+            >
+              {{ $t('pages.monitor.scheduler.job.pauseGroup') }}
+            </Button>
+          </Popconfirm>
+          <Popconfirm
+            :title="
+              $t('pages.monitor.scheduler.job.resumeGroupConfirm', {
+                group: selectedGroup ?? '',
+              })
+            "
+            :disabled="!selectedGroup || !manageable || busy"
+            @confirm="handleResumeGroup"
+          >
+            <Button
+              v-access:code="['monitor:job:resume']"
+              :disabled="!selectedGroup || !manageable || busy"
+              :icon="h(PlayCircleOutlined)"
+            >
+              {{ $t('pages.monitor.scheduler.job.resumeGroup') }}
+            </Button>
+          </Popconfirm>
+          <Button
+            v-access:code="['monitor:job:add']"
+            :icon="h(PlusOutlined)"
+            @click="openAddJob"
+          >
+            {{ $t('pages.monitor.scheduler.job.add') }}
+          </Button>
+          <ExportButton
+            :api="jobExport"
+            :file-name="$t('pages.monitor.scheduler.job.list')"
+            :permission="['monitor:job:list']"
+          />
+          <Button :icon="h(ReloadOutlined)" @click="handleRefresh">
+            {{ $t('pages.common.refresh') }}
+          </Button>
+        </div>
+      </template>
+    </JobSearchForm>
+    <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
       <VxeGrid
         ref="tableRef"
         class="pt-0 pb-2"
@@ -400,63 +490,15 @@ async function handleToggleJob(row: JobInfo) {
             {{ $t('pages.monitor.scheduler.job.list') }}
           </div>
         </template>
-        <template #toolbar-right>
-          <div class="flex items-center gap-2">
-            <FormSelect
-              v-model:value="selectedGroup"
-              :options="groupOptions"
-              class="w-[160px]"
-              :placeholder="$t('pages.monitor.scheduler.job.selectGroup')"
-            />
-            <Popconfirm
-              :title="
-                $t('pages.monitor.scheduler.job.pauseGroupConfirm', {
-                  group: selectedGroup ?? '',
-                })
-              "
-              :disabled="!selectedGroup || !manageable || busy"
-              @confirm="handlePauseGroup"
-            >
-              <Button
-                v-access:code="['monitor:job:pause']"
-                :disabled="!selectedGroup || !manageable || busy"
-                :icon="h(PauseCircleOutlined)"
-              >
-                {{ $t('pages.monitor.scheduler.job.pauseGroup') }}
-              </Button>
-            </Popconfirm>
-            <Popconfirm
-              :title="
-                $t('pages.monitor.scheduler.job.resumeGroupConfirm', {
-                  group: selectedGroup ?? '',
-                })
-              "
-              :disabled="!selectedGroup || !manageable || busy"
-              @confirm="handleResumeGroup"
-            >
-              <Button
-                v-access:code="['monitor:job:resume']"
-                :disabled="!selectedGroup || !manageable || busy"
-                :icon="h(PlayCircleOutlined)"
-              >
-                {{ $t('pages.monitor.scheduler.job.resumeGroup') }}
-              </Button>
-            </Popconfirm>
-            <Button
-              v-access:code="['monitor:job:add']"
-              :icon="h(PlusOutlined)"
-              @click="openAddJob"
-            >
-              {{ $t('pages.monitor.scheduler.job.add') }}
-            </Button>
-            <ExportButton
-              :api="jobExport"
-              :file-name="$t('pages.monitor.scheduler.job.list')"
-              :permission="['monitor:job:list']"
-            />
-            <Button :icon="h(ReloadOutlined)" @click="reload">
-              {{ $t('pages.common.refresh') }}
-            </Button>
+        <template #empty>
+          <div class="text-muted-foreground py-10 text-sm">
+            {{
+              $t(
+                hasJobs
+                  ? 'pages.monitor.scheduler.job.emptyFiltered'
+                  : 'pages.monitor.scheduler.job.empty',
+              )
+            }}
           </div>
         </template>
         <template #source="{ row }">
@@ -611,7 +653,9 @@ async function handleToggleJob(row: JobInfo) {
             </action-button>
             <action-button
               v-access:code="['monitor:jobLog:list']"
-              @click="emit('filterJob', row.name)"
+              @click="
+                emit('filterJob', { jobGroup: row.group, jobName: row.name })
+              "
             >
               {{ $t('pages.monitor.scheduler.job.logs') }}
             </action-button>

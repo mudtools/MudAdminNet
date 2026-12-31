@@ -54,7 +54,8 @@ describe('共享语言包', () => {
     ]);
     for (const key of [
       'menu.system.user',
-      'menu.monitor.job',
+      'menu.scheduler.root',
+      'menu.scheduler.logs',
       'menu.tool.moduleSeed',
       'menu.ai.knowledge',
       'menu.workflow.runtime.dashboard',

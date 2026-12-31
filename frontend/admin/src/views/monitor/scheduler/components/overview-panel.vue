@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { JobOverview } from '@/api/monitor/job/model';
 
+import type { JobLogFilter } from '../shared';
+
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { jobOverview } from '@/api/monitor/job';
@@ -10,8 +12,8 @@ import { Alert, Card, Empty, Segmented, Spin, Tag } from 'antdv-next';
 import dayjs from 'dayjs';
 
 const emit = defineEmits<{
-  /** 点击失败 Top5：带任务名跳转到执行历史 */
-  filterJob: [jobName: string];
+  /** 点击失败 Top5：带任务名与分组跳转到执行历史 */
+  filterJob: [filter: JobLogFilter];
   /** 执行端运行态透传给页顶告警（docs/需求说明-06-AI知识库.md） */
   workerStatus: [status: JobOverview['workerStatus']];
 }>();
@@ -224,7 +226,12 @@ function formatPlan(cron?: null | string, intervalSeconds?: null | number) {
                 v-for="item of data.failureTop"
                 :key="`${item.jobGroup}-${item.jobName}`"
                 class="hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 transition-colors"
-                @click="emit('filterJob', item.jobName)"
+                @click="
+                  emit('filterJob', {
+                    jobGroup: item.jobGroup,
+                    jobName: item.jobName,
+                  })
+                "
               >
                 <div class="flex min-w-0 items-center gap-2">
                   <span class="truncate font-medium">

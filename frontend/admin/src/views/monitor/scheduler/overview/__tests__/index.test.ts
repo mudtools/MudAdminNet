@@ -4,16 +4,20 @@ import { h } from 'vue';
 import { Alert, Button } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import SchedulerPage from '../index.vue';
+import SchedulerOverviewPage from '../index.vue';
 
 const api = vi.hoisted(() => ({
-  jobInstances: vi.fn(),
   jobOverview: vi.fn(),
 }));
 
-vi.mock('@/api/monitor/job', () => api);
+const nav = vi.hoisted(() => ({
+  router: { push: vi.fn() },
+}));
 
-// 页面骨架依赖的 Page 容器来自 @/components barrel，测试只关心调度页自身的编排
+vi.mock('@/api/monitor/job', () => api);
+vi.mock('vue-router', () => ({ useRouter: () => nav.router }));
+
+// 页面骨架依赖的 Page 容器来自 @/components barrel，测试只关心调度概览页自身的编排
 vi.mock('@/components', () => ({
   Page: {
     setup:
@@ -23,20 +27,6 @@ vi.mock('@/components', () => ({
   },
 }));
 
-// 任务/日志/实例三个 Tab 依赖 vxe-table 与抽屉链，本用例只验证页顶告警与 Tab 联动
-vi.mock('../components/job-table.vue', () => ({
-  default: { name: 'JobTable', template: '<div data-test="jobs" />' },
-}));
-
-vi.mock('../components/job-log-panel.vue', () => ({
-  default: { name: 'JobLogPanel', template: '<div data-test="logs" />' },
-}));
-
-vi.mock('../components/instance-table.vue', () => ({
-  default: { name: 'InstanceTable', template: '<div data-test="instances" />' },
-}));
-
-/** 概览请求结果（真实概览面板上报 workerStatus，页顶告警据此渲染） */
 const overviewBase = {
   averageCostMs: 0,
   executions: 2,
@@ -55,28 +45,26 @@ const overviewBase = {
 beforeEach(() => {
   vi.clearAllMocks();
   api.jobOverview.mockResolvedValue({ ...overviewBase });
-  api.jobInstances.mockResolvedValue([]);
 });
 
-describe('调度中心页执行端告警编排', () => {
+describe('调度运行概览页', () => {
   it('概览上报 online 时不渲染页顶告警', async () => {
-    const wrapper = mount(SchedulerPage);
+    const wrapper = mount(SchedulerOverviewPage);
     await flushPromises();
 
     expect(wrapper.findComponent(Alert).exists()).toBe(false);
   });
 
-  it('概览上报 offline 时渲染页顶告警，并可由「查看实例」切到实例 Tab', async () => {
+  it('执行端离线时渲染页顶告警，「查看实例」跳转独立实例页', async () => {
     api.jobOverview.mockResolvedValue({
       ...overviewBase,
       workerStatus: 'offline',
     });
 
-    const wrapper = mount(SchedulerPage);
+    const wrapper = mount(SchedulerOverviewPage);
     await flushPromises();
 
     expect(wrapper.findComponent(Alert).props('type')).toBe('warning');
-    expect(wrapper.find('[data-test="instances"]').exists()).toBe(false);
 
     const viewInstances = wrapper
       .findAllComponents(Button)
@@ -84,9 +72,33 @@ describe('调度中心页执行端告警编排', () => {
     expect(viewInstances).toBeDefined();
 
     await viewInstances?.vm.$emit('click');
+    expect(nav.router.push).toHaveBeenCalledWith('/scheduler/instances');
+  });
+
+  it('点击失败 Top5 跳转执行历史页并携带任务名与分组', async () => {
+    api.jobOverview.mockResolvedValue({
+      ...overviewBase,
+      executions: 2,
+      failed: 2,
+      failureTop: [
+        {
+          failures: 2,
+          jobDisplayName: '每日清理',
+          jobGroup: 'SYSTEM',
+          jobName: 'clean-job',
+          lastFailureAt: null,
+        },
+      ],
+    });
+
+    const wrapper = mount(SchedulerOverviewPage);
     await flushPromises();
 
-    // 共享 activeTab：切 Tab 后实例面板挂载
-    expect(wrapper.find('[data-test="instances"]').exists()).toBe(true);
+    await wrapper.find('li').trigger('click');
+
+    expect(nav.router.push).toHaveBeenCalledWith({
+      path: '/scheduler/logs',
+      query: { jobGroup: 'SYSTEM', jobName: 'clean-job' },
+    });
   });
 });

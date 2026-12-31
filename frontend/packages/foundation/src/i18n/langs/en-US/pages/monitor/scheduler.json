@@ -1,10 +1,4 @@
 {
-  "tab": {
-    "overview": "Overview",
-    "jobs": "Jobs",
-    "logs": "Execution History",
-    "instances": "Instances"
-  },
   "enum": {
     "manualOnly": "Manual only",
     "unregistered": "Unregistered",
@@ -35,6 +29,11 @@
   },
   "job": {
     "list": "Scheduled Jobs",
+    "searchPlaceholder": "Search job name or description",
+    "filterStatus": "Status",
+    "batchGroupLabel": "Batch group",
+    "empty": "No scheduled jobs",
+    "emptyFiltered": "No matching jobs",
     "name": "Job Name",
     "jobKey": "Job Key",
     "group": "Group",
@@ -156,6 +155,7 @@
     "id": "Instance ID",
     "role": "Role",
     "lastHeartbeat": "Last Heartbeat",
+    "lastRefresh": "Last updated: {time}",
     "current": "Local",
     "empty": "No scheduler instance registered: running in single-node in-memory scheduling mode (Scheduling:InstanceRegistry=Single), only the local instance is registered."
   },
@@ -176,6 +176,9 @@
   },
   "log": {
     "list": "Execution History",
+    "presetChip": "Job: {name}",
+    "presetChipWithGroup": "Job: {name} (group: {group})",
+    "presetChipGroup": "Group: {group}",
     "exportName": "Scheduler Logs",
     "deleteConfirm": "Delete the {count} selected scheduler logs?",
     "jobName": "Job Name",

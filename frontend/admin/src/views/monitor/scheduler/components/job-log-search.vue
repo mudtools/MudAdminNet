@@ -61,8 +61,12 @@ function resetFields() {
 defineExpose({
   getValues,
   resetFields,
-  /** 外部带入任务名筛选（调度中心「任务」或「概览-失败 Top5」跳转） */
-  setJobName: (value?: string) => formRef.value?.setValues({ jobName: value }),
+  /** 外部带入任务预筛（任务名 + 分组，来自「任务」或「概览-失败 Top5」下钻） */
+  setJobFilter: (filter?: { jobGroup?: string; jobName?: string }) =>
+    formRef.value?.setValues({
+      jobGroup: filter?.jobGroup ?? undefined,
+      jobName: filter?.jobName ?? undefined,
+    }),
 });
 </script>
 

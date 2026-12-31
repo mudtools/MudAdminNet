@@ -2,7 +2,16 @@
 import type { JobInstance } from '@/api/monitor/job/model';
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table';
 
-import { computed, h, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import {
+  computed,
+  h,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  useTemplateRef,
+} from 'vue';
 
 import { jobInstances } from '@/api/monitor/job';
 import { withDefaultVxeGridOptions } from '@/components/vxe-table';
@@ -52,6 +61,8 @@ const columns: VxeGridProps['columns'] = [
 
 const rows = ref<JobInstance[]>([]);
 const loading = ref(false);
+const lastRefreshedAt = ref<string>();
+let activatedOnce = false;
 
 const gridOptions = withDefaultVxeGridOptions<JobInstance>({
   columns,
@@ -68,7 +79,11 @@ const gridOptions = withDefaultVxeGridOptions<JobInstance>({
 
 const tableRef = useTemplateRef<VxeGridInstance<JobInstance>>('tableRef');
 
-/** 实例页自动刷新间隔（运维盯守执行端上线/失联；切 Tab 即随组件销毁停表） */
+/**
+ * 实例页自动刷新间隔（运维盯守执行端上线/失联）。
+ * 切内层 Tab 随 destroy-on-hidden 销毁停表；切菜单页由 KeepAlive 的
+ * onDeactivated/onActivated 暂停与恢复，避免后台空跑。
+ */
 const REFRESH_INTERVAL_MS = 30_000;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -91,6 +106,7 @@ async function load() {
   try {
     rows.value = await jobInstances();
     await tableRef.value?.loadData(rows.value);
+    lastRefreshedAt.value = dayjs().format('YYYY-MM-DD HH:mm:ss');
   } catch {
     // 轮询失败保留上一次快照：自动刷新不得因单次网络异常抛出未处理拒绝或中断计时器，
     // 错误提示由请求层统一给出（errorMessageMode 默认 message）
@@ -110,6 +126,17 @@ onMounted(async () => {
   startAutoRefresh();
 });
 
+onActivated(() => {
+  // 首挂时 onMounted 已完成加载与计时，跳过重复请求
+  if (!activatedOnce) {
+    activatedOnce = true;
+    return;
+  }
+  void load();
+  startAutoRefresh();
+});
+
+onDeactivated(stopAutoRefresh);
 onUnmounted(stopAutoRefresh);
 
 function formatTime(value?: null | string) {
@@ -120,9 +147,7 @@ defineExpose({ load, refresh });
 </script>
 
 <template>
-  <div
-    class="border-border bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg border"
-  >
+  <div class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg">
     <Spin
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :spinning="loading"
@@ -136,9 +161,18 @@ defineExpose({ load, refresh });
           </div>
         </template>
         <template #toolbar-right>
-          <Button :icon="h(ReloadOutlined)" @click="refresh">
-            {{ $t('pages.common.refresh') }}
-          </Button>
+          <div class="flex items-center gap-2">
+            <span class="text-muted-foreground text-xs">
+              {{
+                $t('pages.monitor.scheduler.instance.lastRefresh', {
+                  time: lastRefreshedAt ?? '-',
+                })
+              }}
+            </span>
+            <Button :icon="h(ReloadOutlined)" @click="refresh">
+              {{ $t('pages.common.refresh') }}
+            </Button>
+          </div>
         </template>
         <template #role="{ row }">
           {{ dictLabel(roleOptions, row.role) }}

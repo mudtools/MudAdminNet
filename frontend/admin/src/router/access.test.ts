@@ -101,6 +101,20 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('ai/agent-run/index.vue');
   });
 
+  it('调度中心一级目录四个独立页面均已注册视图', () => {
+    // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
+    expect(componentViews).toHaveProperty(
+      'monitor/scheduler/overview/index.vue',
+    );
+    expect(componentViews).toHaveProperty('monitor/scheduler/jobs/index.vue');
+    expect(componentViews).toHaveProperty('monitor/scheduler/logs/index.vue');
+    expect(componentViews).toHaveProperty(
+      'monitor/scheduler/instances/index.vue',
+    );
+    // 页内 Tab 承载多功能的旧调度中心页已移除。
+    expect(componentViews).not.toHaveProperty('monitor/scheduler/index.vue');
+  });
+
   it('AI 知识库一级目录的三个子页与 AI 技能页均已注册视图', () => {
     // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
     expect(componentViews).toHaveProperty('ai-knowledge/library/index.vue');

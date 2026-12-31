@@ -29,8 +29,14 @@
     "root": "System Monitoring",
     "online": "Online Users",
     "cache": "Cache Monitoring",
-    "admin": "Server Monitoring",
-    "job": "Scheduler"
+    "admin": "Server Monitoring"
+  },
+  "scheduler": {
+    "root": "Scheduler Center",
+    "overview": "Overview",
+    "jobs": "Scheduled Jobs",
+    "logs": "Execution History",
+    "instances": "Instances"
   },
   "tool": {
     "root": "System Tools",

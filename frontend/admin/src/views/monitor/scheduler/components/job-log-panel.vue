@@ -3,7 +3,9 @@ import type { PageQuery } from '@/api/common';
 import type { JobLog } from '@/api/monitor/joblog/model';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { h, ref, useTemplateRef, watch } from 'vue';
+import type { JobLogFilter } from '../shared';
+
+import { computed, h, ref, useTemplateRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -27,7 +29,7 @@ import {
   RobotOutlined,
 } from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
-import { Space, Spin } from 'antdv-next';
+import { Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import { aiChatRoute, buildLogAskPrompt } from '../ask-ai';
@@ -36,8 +38,15 @@ import JobLogDetailDrawer from './job-log-detail-drawer.vue';
 import JobLogSearchForm from './job-log-search.vue';
 
 const props = defineProps<{
-  /** 父级带入的任务名筛选（来自「任务」或「概览-失败 Top5」） */
-  jobName?: string;
+  /** 父级带入的任务预筛（任务名 + 分组，来自「任务」或「概览-失败 Top5」下钻） */
+  jobFilter?: JobLogFilter;
+}>();
+
+const emit = defineEmits<{
+  /** 手动改填任务预筛：同步回父级路由 query */
+  changeFilter: [filter: JobLogFilter];
+  /** 清除任务预筛（关闭标签 / 重置 / 清空任务条件提交） */
+  clearFilter: [];
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -111,17 +120,44 @@ const [JobLogDetailDrawerComp, drawerApi] = useVbenDrawer({
   connectedComponent: JobLogDetailDrawer,
 });
 
-// 父级带入 jobName：写入搜索表单后重新查询（Tab 首次渲染时也生效）。
+const presetChipText = computed(() => {
+  const name = props.jobFilter?.jobName;
+  const group = props.jobFilter?.jobGroup;
+  if (name && group) {
+    return t('pages.monitor.scheduler.log.presetChipWithGroup', {
+      group,
+      name,
+    });
+  }
+  if (name) {
+    return t('pages.monitor.scheduler.log.presetChip', { name });
+  }
+  return group
+    ? t('pages.monitor.scheduler.log.presetChipGroup', { group })
+    : '';
+});
+
+// 父级带入预筛：写入搜索表单后重新查询（Tab 首次渲染时也生效）。
 // flush:'post' 必须保留：immediate + 默认 pre 时子组件（搜索表单/表格）尚未挂载，
-// setJobName 与 commitProxy 都会静默失效，随后的 autoLoad 会丢掉任务名筛选。
+// setJobFilter 与 commitProxy 都会静默失效，随后的 autoLoad 会丢掉任务筛选。
 watch(
-  () => props.jobName,
-  (value) => {
-    if (!value) {
+  () => props.jobFilter,
+  (filter, previous) => {
+    if (!filter) {
+      // 仅从「有预筛」变为「无预筛」时清理表单并重查；首次挂载无预筛交给 autoLoad
+      if (previous) {
+        searchFormRef.value?.setJobFilter?.({});
+        void reload();
+      }
       return;
     }
-    searchFormRef.value?.setJobName?.(value);
-    void reload({ jobName: value });
+    const jobGroup = filter.jobGroup ?? '';
+    const jobName = filter.jobName ?? '';
+    searchFormRef.value?.setJobFilter?.({ jobGroup, jobName });
+    void reload({
+      jobGroup: jobGroup || undefined,
+      jobName: jobName || undefined,
+    });
   },
   { flush: 'post', immediate: true },
 );
@@ -164,7 +200,26 @@ async function handleDelete() {
 }
 
 function handleSearchSubmit(data: Record<string, any>) {
-  reload(data);
+  const jobName = String(data.jobName ?? '').trim();
+  const jobGroup = String(data.jobGroup ?? '').trim();
+  const preset = props.jobFilter;
+  if (preset) {
+    if (!jobName && !jobGroup) {
+      emit('clearFilter');
+      return;
+    }
+    if (
+      jobName !== (preset.jobName ?? '') ||
+      jobGroup !== (preset.jobGroup ?? '')
+    ) {
+      emit('changeFilter', {
+        jobGroup: jobGroup || undefined,
+        jobName: jobName || undefined,
+      });
+      return;
+    }
+  }
+  void reload(data);
 }
 
 async function buildExportParams() {
@@ -172,7 +227,11 @@ async function buildExportParams() {
 }
 
 function handleSearchReset() {
-  reload();
+  if (props.jobFilter) {
+    emit('clearFilter');
+    return;
+  }
+  void reload();
 }
 
 function getCheckedRows() {
@@ -236,9 +295,7 @@ defineExpose({ reload });
             </Space>
           </template>
         </JobLogSearchForm>
-        <div
-          class="border-border bg-card min-h-0 flex-1 overflow-hidden rounded-lg border"
-        >
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
           <VxeGrid
             ref="tableRef"
             class="pt-0 pb-2"
@@ -246,8 +303,18 @@ defineExpose({ reload });
             v-on="gridEvents"
           >
             <template #toolbar-left>
-              <div class="text-[16px] font-medium">
-                {{ $t('pages.monitor.scheduler.log.list') }}
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <div class="text-[16px] font-medium">
+                  {{ $t('pages.monitor.scheduler.log.list') }}
+                </div>
+                <Tag
+                  v-if="presetChipText"
+                  closable
+                  color="blue"
+                  @close="emit('clearFilter')"
+                >
+                  {{ presetChipText }}
+                </Tag>
               </div>
             </template>
             <template #action="{ row }">

@@ -34,8 +34,14 @@ export const componentViews: ComponentRecordType = {
   'monitor/online/index.vue': () => import('@/views/monitor/online/index.vue'),
   'monitor/operlog/index.vue': () =>
     import('@/views/monitor/operlog/index.vue'),
-  'monitor/scheduler/index.vue': () =>
-    import('@/views/monitor/scheduler/index.vue'),
+  'monitor/scheduler/overview/index.vue': () =>
+    import('@/views/monitor/scheduler/overview/index.vue'),
+  'monitor/scheduler/jobs/index.vue': () =>
+    import('@/views/monitor/scheduler/jobs/index.vue'),
+  'monitor/scheduler/logs/index.vue': () =>
+    import('@/views/monitor/scheduler/logs/index.vue'),
+  'monitor/scheduler/instances/index.vue': () =>
+    import('@/views/monitor/scheduler/instances/index.vue'),
   'monitor/server/index.vue': () => import('@/views/monitor/server/index.vue'),
   'system/bill-rule/index.vue': () =>
     import('@/views/system/bill-rule/index.vue'),
