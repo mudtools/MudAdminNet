@@ -4,7 +4,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 文档版本 | v2.0（2026-12-30，产品经理 + 系统架构师 + 高级开发 + QA 联合校验修订） |
+| 文档版本 | v2.1（2026-12-31，信息架构修订：自动任务与运行记录拆为两个平级菜单页） |
 | 角色 | 产品经理 + 系统架构师 |
 | 状态 | 现行实施方案（承接 FR-17，仅做交互产品化、结构化任务定义端点与权限解耦，不改运行态语义） |
 | 适用代码 | 后端 `backend/hosts/MudAdmin.Api/Controllers/AI/AiAutoTaskController.cs`（新增）、`AiAgentRunController.cs`、`backend/framework/MudAdmin.Application/AI/Automation/*`、`backend/framework/MudAdmin.Persistence.FreeSql/ReadModels/System/AiRuntime/*`、`backend/framework/MudAdmin.Api.Contracts/AI/*`、`backend/framework/MudAdmin.Application/Monitor/SysJobCommands.cs`、`backend/framework/MudAdmin.Seeding/InstallSeedData.cs`、`backend/framework/MudAdmin.SharedKernel/Constants/CustomJobScheduling.cs`、`backend/tests/MudAdmin.ContractTests/Baselines/*`；前端 `frontend/packages/contracts/src/ai/auto-task.ts`、`frontend/admin/src/api/ai/auto-task/*`、`frontend/admin/src/views/ai/agent-run/*`、`frontend/packages/foundation/src/i18n/langs/{zh-CN,en-US}/pages/ai/agentRun.json` |
@@ -126,26 +126,29 @@
 
 ## 3. 信息架构与页面框架
 
-### 3.1 页面结构（改造现有 `views/ai/agent-run/index.vue`，不新增菜单）
+### 3.1 页面结构（拆为两个平级菜单页：`AI 自动任务` 与 `运行记录`）
+
+> v2.1 修订：任务定义与运行记录属两种用户心智，页内 Tabs 既重复菜单标题又难以按权限裁剪，故拆为两个平级菜单页，不保留 Tabs。
 
 ```
-AI 自动任务（菜单已存在，种子 InstallSeedData.cs:257）
-├─ Tab1  自动任务（默认）                ← 任务定义层
-│    顶部：搜索（关键词）+ 智能体筛选 + 状态筛选 + 主按钮「+ 新建自动任务」
-│    表格列：任务名称｜智能体｜执行计划｜状态(启用/已暂停/仅手动/待收敛/执行器未开放)
-│             ｜下次运行｜最近结果｜操作
-│    行操作：编辑 / 暂停·启用 / 立即运行 / 查看运行记录 / 删除
-│    空态：说明文案 +「+ 新建自动任务」
-└─ Tab2  运行记录（现有 index.vue 内容平移）  ← 运行态层
-     保留：按任务(jobId)/状态/时间筛选、详情、重跑、重投、取消、删除
-     增强：从 Tab1 行操作「查看运行记录」带 jobId 跳入本 Tab 预筛（显示当前筛选任务并提供清除）
+AI 自动任务（/ai/auto-task，菜单 ai:auto-task:list）        ← 任务定义层
+     顶部：统一 SearchForm（关键词 + 智能体 + 状态）+ 卡片/列表切换 + 刷新 +「+ 新建自动任务」
+     内容：VxeGrid 表格 / CardViewPanel 卡片双视图（客户端筛选/分页）
+     列/字段：任务名称｜智能体｜执行计划｜状态(启用/已暂停/仅手动/待收敛/执行器未开放)
+              ｜下次运行｜最近结果｜操作
+     操作：编辑 / 暂停·启用 / 立即运行 / 查看运行记录 / 删除
+     空态：说明文案 +「+ 新建自动任务」
+
+运行记录（/ai/agent-run，菜单 ai:agent-run:list）            ← 运行态层
+     保留：按任务(jobId)/状态/时间筛选、详情、重跑、重投、取消、删除、?id= 直达详情
+     增强：从任务页操作「查看运行记录」经路由 query jobId/jobName 跳转，列表标题旁以可移除标签展示预筛
 ```
 
-- 采用页内 **Tabs**（`antdv-next` `Tabs/TabPane`，照抄 `views/monitor/scheduler/index.vue`）承载两层，复用现有菜单与路由，避免新增种子/组件登记。
-- 任务列表使用 `antdv-next` `Table`（客户端筛选/分页；AI 自动任务量级为个位数~百级），弹窗沿用 `useVbenModal`（自定义 `#footer` 承载「保存并启用 / 仅保存草稿」）。
-- 运行记录 Tab 保留既有 `VxeGrid + useTableQuery` 与详情弹窗，`?id=` 直达详情行为不变。
+- 任务页与运行记录页各自满高布局，统一采用 `Page + 统一 SearchForm + VxeGrid/CardViewPanel`，不再用页内 Tabs 承载两层。
+- 任务列表使用 `VxeGrid`（表格视图）与 `CardViewPanel`（卡片视图）双视图，弹窗沿用 `useVbenModal`（自定义 `#footer` 承载「保存并启用 / 仅保存草稿」）。
+- 运行记录页保留既有 `VxeGrid + useTableQuery` 与详情弹窗，`?id=` 直达详情行为不变；`/ai/agent-run` 路径不变以兼容推送深链。
 - 删除任务二次确认文案明确"删除任务定义（不影响历史运行记录）"。
-- 切换 Tab 或刷新后从后端重新拉取，不做 KeepAlive 实时轮询（非实时监控页）。
+- 页面刷新或重新进入后从后端重新拉取，不做 KeepAlive 实时轮询（非实时监控页）。
 
 ### 3.2 状态语义（前端派生，单一函数 `deriveAutoTaskStatus`）
 
@@ -338,29 +341,34 @@ AI 自动任务（菜单已存在，种子 InstallSeedData.cs:257）
 
 ## 9. 前端落地（组件、目录与门禁对齐）
 
-### 9.1 目录与组件（改造 `frontend/admin/src/views/ai/agent-run/`）
+### 9.1 目录与组件（`views/ai/auto-task/` 与 `views/ai/agent-run/` 分目录）
 
 ```
 frontend/packages/contracts/src/ai/auto-task.ts     # 与后端契约对齐的类型（零运行时依赖）
 frontend/admin/src/api/ai/auto-task/index.ts        # 全部接口封装（只走 runtime.http）
-views/ai/agent-run/
-├─ index.vue                    # Tabs 容器：Tab1 自动任务 / Tab2 运行记录（初始 Tab 支持 ?tab=runs 或 ?id=）
-├─ auto-task-tab.vue            # 任务列表（Table + 搜索/筛选 + 新建 + 空态 + 行操作）
+views/ai/auto-task/                                 # 自动任务页（/ai/auto-task）
+├─ index.vue                    # 任务页：统一搜索 + 卡片/表格双视图 + 新建/编辑弹窗 + 下钻运行记录
+├─ auto-task-card.vue           # 任务卡片视图（EntityCard）
+├─ auto-task-search.vue         # 统一 SearchForm（关键词 / 智能体 / 状态）
 ├─ auto-task-form-modal.vue     # 结构化创建/编辑表单（自定义 #footer 两个按钮）
-├─ auto-task-recipient-field.vue# 接收人远程搜索多选（或内联于表单；独立组件便于测试）
+├─ auto-task-recipient-field.vue# 接收人远程搜索多选
 ├─ auto-task.ts                 # 纯函数：状态派生、计划人话格式化、表单模型/校验/摘要、错误映射
-├─ agent-run-records.vue        # 原 index.vue 运行记录内容平移（接收 jobId 预筛 prop）
-├─ agent-run-search.vue / data.ts / agent-run-detail-modal.vue   # 保留
-└─ __tests__/                   # 纯函数单测 + 表单组件测试
+├─ auto-task-errors.ts / auto-task-form.ts / auto-task-validation.ts / data.ts
+└─ __tests__/                   # 纯函数单测 + 表单/页面组件测试
+views/ai/agent-run/                                 # 运行记录页（/ai/agent-run）
+├─ index.vue                    # 运行记录页：读取路由 query jobId/jobName 预筛与清除
+├─ agent-run-records.vue        # 运行记录列表（VxeGrid + 预筛标签 + ?id= 直达详情）
+├─ agent-run-search.vue / data.ts / agent-run-detail-modal.vue
+└─ __tests__/                   # 页面与预筛交互测试
 ```
 
 ### 9.2 复用范式与门禁
 
-- 弹窗 `useVbenModal`（`#footer` 插槽自定义按钮 + `modalApi.lock/close`）；表格 `antdv-next` `Table`（AI 域已有先例）；运行记录保留 `VxeGrid + withDefaultVxeGridOptions`。
+- 弹窗 `useVbenModal`（`#footer` 插槽自定义按钮 + `modalApi.lock/close`）；任务列表使用 `VxeGrid + CardViewPanel` 双视图；运行记录保留 `VxeGrid + withDefaultVxeGridOptions`。
 - 智能体选项来自 `options.agents`（不调用 `/ai/agent/list`）；接收人走 `aiAutoTaskRecipients`；写工具选项来自 `options.writeTools`。
 - 状态/身份/触发类型字典复用 `DictEnum.AI_AGENT_RUN_STATUS`、`AI_AGENT_RUN_IDENTITY`、`SCHED_TRIGGER_TYPE`；不新增硬编码选项数组（`pnpm check:dict-hardcode`）。
 - 请求只走 `@mud/core runtime.http`；权限码来自 `@mud/foundation`（`pnpm check:permissions`）；全部用户可见文案放 i18n（`zh-CN`/`en-US` 同名键 `pages.ai.agentRun.autoTask.*`），源码不写中文硬编码（`pnpm check:i18n`）。
-- 组件预算（`pnpm check:component-budgets`）：`admin/src/views/ai/agent-run` 当前未在 watchedRoots，仍按默认预算自律（SFC ≤600、`<script setup>` ≤250、TS ≤350）；超限拆分纯函数与子组件。
+- 组件预算（`pnpm check:component-budgets`）：`admin/src/views/ai/auto-task` 与 `admin/src/views/ai/agent-run` 当前未在 watchedRoots，仍按默认预算自律（SFC ≤600、`<script setup>` ≤250、TS ≤350）；超限拆分纯函数与子组件。
 - API 漂移（`pnpm check:api-drift`）：新增端点需先更新 OpenAPI 基线。
 
 ---
@@ -372,7 +380,7 @@ views/ai/agent-run/
 | 阶段 | 范围 | 交付 / 验收点 |
 | --- | --- | --- |
 | **Phase 1 · 后端契约与能力** | ① `jobParams` 长度/列宽扩容；② `AiAutoTaskContracts`；③ `AiAutoTaskSchedule`（换算/反解析/预览）；④ 命令处理器（创建/更新/删除/暂停/恢复/触发 + 归属与执行器守卫 + 总开关校验）；⑤ 读模型（list/options/recipients/preview，复用 `JobListSnapshotBuilder`、`AiAgentRunToolPolicy`）；⑥ `AiAutoTaskController`（OpenAPI `resource` 分组）；⑦ 种子按钮权限 + 权限/OpenAPI 基线 + `pnpm gen:permissions` | 后端构建与单测通过；契约/Arch 门禁通过；`ai:auto-task:list/manage` 可在权限树勾选 |
-| **Phase 2 · 前端任务层** | ① `@mud/contracts/ai/auto-task.ts` 与 `api/ai/auto-task`；② `index.vue` 改 Tabs + `agent-run-records.vue` 平移与 jobId 下钻；③ `auto-task-tab.vue`（列表/筛选/状态派生/行操作/空态）；④ `auto-task-form-modal.vue` + 接收人组件 + 计划预览；⑤ `auto-task.ts` 纯函数；⑥ i18n 双语词条 | 前端 lint/typecheck/单测通过；普通用户无需 `monitor:job:*` 完成建→启用→立即运行→看运行记录 |
+| **Phase 2 · 前端任务层** | ① `@mud/contracts/ai/auto-task.ts` 与 `api/ai/auto-task`；② `views/ai/auto-task/index.vue` 独立任务页 + `views/ai/agent-run/index.vue` 独立运行记录页（jobId/jobName 路由 query 下钻与清除）；③ 任务列表卡片/表格双视图 + 统一搜索 + 状态派生 + 行操作 + 空态；④ `auto-task-form-modal.vue` + 接收人组件 + 计划预览；⑤ `auto-task.ts` 纯函数；⑥ 菜单拆分（种子/组件登记/权限/双语词条） | 前端 lint/typecheck/单测通过；普通用户无需 `monitor:job:*` 完成建→启用→立即运行→看运行记录 |
 | **Phase 3 · 测试与文档同步** | 前端纯函数/组件/页面单测；后端命令/计划/查询处理单测；同步 `docs/需求说明-05-AI.md`（FR-17.16）与 `docs/需求说明-01-系统基础设施.md`（FR-6.29 补充） | 后端 `./tools/gate.ps1` 与前端 `pnpm lint && pnpm typecheck && pnpm test:unit` 全绿 |
 | **Phase 4 · 远期（不在本次实现）** | 任务模板库（巡检/日报/周报）、智能体详情页"设为定时任务"快捷入口、自然语言生成配置、失败自动诊断建议 | 单独立项 |
 
@@ -383,7 +391,7 @@ views/ai/agent-run/
 1. 普通用户 ≤3 分钟从进入「AI 自动任务」到建成并启用一个"每日任务"，全程无 JSON/agentId/Cron 输入。
 2. 新建/编辑表单 DOM 中不存在 `jobParams` 裸 JSON、执行器名、`agentId` 技术输入框；执行身份以业务文案「以我的身份执行 / 以系统身份执行」选择，Cron 仅在自定义计划模式出现。
 3. 任务列表正确显示任务名称、智能体名称、执行计划（人话）、状态、下次运行、最近结果；行操作覆盖编辑/启停/立即运行/查看运行记录/删除。
-4. 从任务行「查看运行记录」可带 `jobId` 切到运行记录 Tab 并正确预筛（可清除）。
+4. 从任务行「查看运行记录」可带 `jobId`/`jobName` 跳转到运行记录页并正确预筛（可清除，刷新与分享可复现）。
 5. 6 类错误（未选智能体、智能体不可用、指令超长、执行计划未填/自定义 Cron 非法、system 带白名单、总开关关闭尝试启用）均给出可执行人话提示，无技术报错原文外露，且能定位到字段。
 6. 仅授予 `ai:auto-task:list/manage` + `ai:agent-run:list` 的账号可完成全部任务管理与运行查看，未授予任何 `monitor:job:*`、`ai:agent:query`、`system:user:list`。
 7. 保存 2000 字中文提示词的任务可成功落库并在调度中心/运行记录中正常展示。
@@ -406,9 +414,9 @@ views/ai/agent-run/
 
 ### 12.2 前端测试
 
-- **纯函数单测（`views/ai/agent-run/__tests__/auto-task.test.ts`）**：状态派生优先序；`formatSchedule` 各类型与自定义回退；表单默认值；校验（必填、超长、区间、system+白名单、自定义 Cron 非法、总开关关闭不可启用）；摘要句生成；后端错误→字段映射（重名/非法智能体/白名单/接收人/Cron）。
-- **组件测试（`auto-task-form-modal.test.ts` / `auto-task-tab.test.ts`）**：mock api 与 modal（照抄 `trigger-job-modal.test.ts`）验证：打开新建/编辑回填；智能体未选/超长提交被拦截；总开关关闭禁用启用按钮且草稿可用；保存调用 `create/update` 载荷字段与类型（`agentId`/`recipientUserIds` 为字符串）；列表行操作触发正确 API 与确认；下钻 emit `jobId`。
-- **页面生命周期**：Tab 切换与 `?id=` 直达详情回归既有行为（保留现有测试并补充 Tabs 切换用例）。
+- **纯函数单测（`views/ai/auto-task/__tests__/auto-task.test.ts`）**：状态派生优先序；`formatSchedule` 各类型与自定义回退；表单默认值；校验（必填、超长、区间、system+白名单、自定义 Cron 非法、总开关关闭不可启用）；摘要句生成；后端错误→字段映射（重名/非法智能体/白名单/接收人/Cron）。
+- **组件测试（`auto-task-form-modal.test.ts` / `index.test.ts`）**：mock api 与 modal（照抄 `trigger-job-modal.test.ts`）验证：打开新建/编辑回填；智能体未选/超长提交被拦截；总开关关闭禁用启用按钮且草稿可用；保存调用 `create/update` 载荷字段与类型（`agentId`/`recipientUserIds` 为字符串）；列表卡片/表格双视图、行操作触发正确 API 与确认；「查看运行记录」路由跳转携带 `jobId`/`jobName`。
+- **页面生命周期**：运行记录页 `jobId`/`jobName` 路由预筛与清除、`?id=` 直达详情回归既有行为（`views/ai/agent-run/__tests__/`）。
 
 ### 12.3 端到端与门禁
 
