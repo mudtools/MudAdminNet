@@ -16,7 +16,7 @@ function schema(rule: unknown[]): StartFormSchema {
     schemaVersion: 1,
     engine: 'form-create',
     engineVersion: '3.3.6',
-    rule,
+    rule: rule as StartFormSchema['rule'],
     option: {},
   };
 }
