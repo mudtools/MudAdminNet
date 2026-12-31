@@ -1,7 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { h } from 'vue';
 
-import { Button, Input } from 'antdv-next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AutoTaskTab from '../auto-task-tab.vue';
@@ -24,6 +23,7 @@ const state = vi.hoisted(() => ({
     open: vi.fn(),
     setData: vi.fn(),
   },
+  search: { values: {} as Record<string, any> },
 }));
 
 vi.mock('@/api/ai/auto-task', () => ({
@@ -38,6 +38,28 @@ vi.mock('../auto-task-form-modal.vue', () => ({
   default: { name: 'AutoTaskFormModal', template: '<div />' },
 }));
 
+vi.mock('../auto-task-search.vue', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'AutoTaskSearchForm',
+      emits: ['reset', 'submit'],
+      setup(_: unknown, { expose, slots }: any) {
+        expose({
+          getValues: () => state.search.values,
+          resetFields: () => {
+            state.search.values = {};
+          },
+          setValues: (values: Record<string, any>) => {
+            state.search.values = values;
+          },
+        });
+        return () => h('div', { class: 'search-form' }, slots.toolbar?.());
+      },
+    }),
+  };
+});
+
 vi.mock('@/utils/dict', () => ({
   dictLabel: (_options: unknown, value: string) => `label:${value}`,
   findDictOption: (_options: unknown, value: string) => ({
@@ -49,6 +71,7 @@ vi.mock('@/utils/dict', () => ({
 
 vi.mock('@mud/foundation', () => ({
   DictEnum: { AI_AGENT_RUN_STATUS: 'ai_agent_run_status' },
+  dateCell: (value?: string) => value ?? '',
   formatDateTime: (value?: string) => (value ? `fmt:${value}` : ''),
 }));
 
@@ -65,12 +88,69 @@ vi.mock('@/components', async () => {
   };
 });
 
-vi.mock('antdv-next', async () => {
-  const { h } = await import('vue');
+vi.mock('@/components/vxe-table', () => ({
+  resolveQueryFormValues: async (_ref: unknown, raw?: unknown) => {
+    if (raw && typeof raw === 'object' && !(raw instanceof Event)) {
+      return { ...(raw as Record<string, any>) };
+    }
+    return { ...state.search.values };
+  },
+  useTableQuery: (searchFormRef: any, tableRef: any) => ({
+    query: async (params: Record<string, any> = {}) => {
+      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
+      await tableRef.value?.commitProxy('query', {
+        ...formValues,
+        ...params,
+      });
+    },
+    reload: async (params: Record<string, any> = {}) => {
+      const formValues = (await searchFormRef.value?.getValues?.()) ?? {};
+      await tableRef.value?.commitProxy('reload', {
+        ...formValues,
+        ...params,
+      });
+    },
+  }),
+  withDefaultVxeGridOptions: (options: unknown) => options,
+}));
+
+vi.mock('vxe-table', async () => {
+  const { VxeGridStub } =
+    await import('../../../document/__tests__/vxe-grid-stub');
+  return { VxeGrid: VxeGridStub };
+});
+
+vi.mock('@antdv-next/icons', async () => {
+  const { defineComponent, h } = await import('vue');
+  const icon = (name: string) =>
+    defineComponent({
+      name,
+      setup: () => () => h('span', { class: 'icon', 'data-icon': name }),
+    });
   return {
-    Button: {
+    AppstoreOutlined: icon('AppstoreOutlined'),
+    BarsOutlined: icon('BarsOutlined'),
+    LeftOutlined: icon('LeftOutlined'),
+    PlusOutlined: icon('PlusOutlined'),
+    ReloadOutlined: icon('ReloadOutlined'),
+    RightOutlined: icon('RightOutlined'),
+  };
+});
+
+vi.mock('@mud/ui/icons', () => ({
+  IconifyIcon: {
+    name: 'IconifyIcon',
+    props: ['icon'],
+    setup: () => () => null,
+  },
+}));
+
+vi.mock('antdv-next', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    Button: defineComponent({
       name: 'AntButton',
-      props: ['disabled', 'loading', 'type', 'size', 'danger', 'icon'],
+      props: ['danger', 'disabled', 'icon', 'loading', 'size', 'type'],
       emits: ['click'],
       setup(props: any, { emit, slots }: any) {
         return () =>
@@ -87,75 +167,88 @@ vi.mock('antdv-next', async () => {
             slots.default?.(),
           );
       },
-    },
-    Input: {
-      name: 'AntInput',
-      props: ['value', 'placeholder', 'allowClear'],
+    }),
+    Card: defineComponent({
+      name: 'AntCard',
+      props: ['size', 'styles'],
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', { class: 'card-stub' }, slots.default?.()),
+    }),
+    Segmented: defineComponent({
+      name: 'AntSegmented',
+      props: ['options', 'value'],
       emits: ['update:value', 'change'],
       setup(props: any, { emit }: any) {
         return () =>
-          h('input', {
-            onInput: (event: Event) => {
-              emit('update:value', (event.target as HTMLInputElement).value);
-            },
-            placeholder: props.placeholder,
-            value: props.value ?? '',
-          });
-      },
-    },
-    message,
-    Select: {
-      name: 'AntSelect',
-      props: ['value', 'options', 'placeholder', 'allowClear'],
-      emits: ['update:value', 'change'],
-      setup(props: any) {
-        return () =>
-          h('div', {
-            class: 'ant-select',
-            'data-placeholder': props.placeholder,
-            'data-value': JSON.stringify(props.value ?? null),
-          });
-      },
-    },
-    Space: {
-      name: 'AntSpace',
-      setup(_: any, { slots }: any) {
-        return () => h('div', { class: 'ant-space' }, slots.default?.());
-      },
-    },
-    Table: {
-      name: 'AntTable',
-      props: ['columns', 'dataSource', 'loading', 'pagination', 'rowKey'],
-      setup(props: any, { slots }: any) {
-        return () =>
-          h('div', { class: 'ant-table' }, [
-            ...(props.dataSource ?? []).flatMap((record: any) =>
-              (props.columns ?? []).map((column: any) =>
-                h(
-                  'div',
-                  {
-                    class: `cell cell-${column.key}`,
-                    'data-job': record.jobId,
+          h(
+            'div',
+            { class: 'segmented' },
+            (props.options ?? []).map((option: any) =>
+              h(
+                'button',
+                {
+                  'data-view': option.value,
+                  onClick: () => {
+                    emit('update:value', option.value);
+                    emit('change', option.value);
                   },
-                  slots.bodyCell?.({ column, record }) ?? null,
-                ),
+                },
+                option.label,
               ),
             ),
-            (props.dataSource ?? []).length === 0
-              ? h('div', { class: 'table-empty' }, slots.emptyText?.() ?? null)
-              : null,
-          ]);
+          );
       },
-    },
-    Tag: {
+    }),
+    Space: defineComponent({
+      name: 'AntSpace',
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', { class: 'ant-space' }, slots.default?.()),
+    }),
+    Spin: defineComponent({
+      name: 'AntSpin',
+      props: ['delay', 'size', 'spinning', 'styles'],
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', { class: 'spin' }, slots.default?.()),
+    }),
+    Tag: defineComponent({
       name: 'AntTag',
       props: ['color'],
-      setup(_: any, { slots }: any) {
-        return () => h('span', { class: 'ant-tag' }, slots.default?.() ?? null);
-      },
-    },
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('span', { class: 'ant-tag' }, slots.default?.() ?? null),
+    }),
+    message,
   };
 });
+
+const ActionButton = {
+  name: 'ActionButton',
+  props: ['danger', 'disabled'],
+  emits: ['click'],
+  setup(props: any, { emit, slots }: any) {
+    return () =>
+      h(
+        'button',
+        {
+          class: 'action-button',
+          disabled: props.disabled,
+          onClick: () => {
+            if (!props.disabled) {
+              emit('click');
+            }
+          },
+        },
+        slots.default?.(),
+      );
+  },
+};
 
 const baseTask = {
   agentAvailable: true,
@@ -189,19 +282,26 @@ function mountTab() {
   return mount(AutoTaskTab, {
     global: {
       directives: { access: {} },
+      stubs: { 'action-button': ActionButton },
     },
   });
 }
 
 function findButton(wrapper: ReturnType<typeof mount>, text: string) {
   return wrapper
-    .findAllComponents(Button)
+    .findAll('button')
     .find((item) => item.text().trim().includes(text));
+}
+
+async function switchToTable(wrapper: ReturnType<typeof mount>) {
+  await wrapper.find('[data-view="table"]').trigger('click');
+  await flushPromises();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   modalConfirm.mockReset();
+  state.search.values = {};
   api.list.mockResolvedValue([]);
   api.pause.mockResolvedValue(true);
   api.resume.mockResolvedValue(true);
@@ -227,7 +327,7 @@ describe('AI 自动任务列表', () => {
     expect(state.modalApi.open).toHaveBeenCalled();
   });
 
-  it('渲染任务列：计划人话、状态派生、最近结果与不可用智能体', async () => {
+  it('表格视图渲染任务列：计划人话、状态派生、最近结果与不可用智能体', async () => {
     api.list.mockResolvedValue([
       baseTask,
       {
@@ -259,6 +359,7 @@ describe('AI 自动任务列表', () => {
 
     const wrapper = mountTab();
     await flushPromises();
+    await switchToTable(wrapper);
 
     const text = wrapper.text();
     expect(text).toContain('每日告警日报');
@@ -338,7 +439,7 @@ describe('AI 自动任务列表', () => {
     expect(api.list).toHaveBeenCalledTimes(2);
   });
 
-  it('关键词筛选在客户端过滤行', async () => {
+  it('卡片视图提交关键词后在客户端过滤', async () => {
     api.list.mockResolvedValue([
       baseTask,
       { ...baseTask, jobId: '5002', jobName: '周报生成' },
@@ -347,18 +448,44 @@ describe('AI 自动任务列表', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('每日告警日报');
 
-    const keywordInput = wrapper.findAllComponents(Input)[0];
-    if (!keywordInput) {
-      throw new Error('未找到关键词输入框');
-    }
-    keywordInput.vm.$emit('update:value', '周报');
-    await nextTick();
+    const searchForm = wrapper.findComponent({ name: 'AutoTaskSearchForm' });
+    state.search.values = { keyword: '周报' };
+    searchForm.vm.$emit('submit', { keyword: '周报' });
+    await flushPromises();
 
     expect(wrapper.text()).toContain('周报生成');
     expect(wrapper.text()).not.toContain('每日告警日报');
 
-    keywordInput.vm.$emit('update:value', '不存在');
-    await nextTick();
+    state.search.values = { keyword: '不存在' };
+    searchForm.vm.$emit('submit', { keyword: '不存在' });
+    await flushPromises();
     expect(wrapper.text()).toContain('没有符合条件的任务');
+  });
+
+  it('表格视图复用筛选条件，切换视图后保持同一批任务', async () => {
+    api.list.mockResolvedValue([
+      baseTask,
+      { ...baseTask, jobId: '5002', jobName: '周报生成' },
+    ]);
+    const wrapper = mountTab();
+    await flushPromises();
+    expect(wrapper.findAll('.card-stub')).toHaveLength(2);
+
+    await switchToTable(wrapper);
+    expect(wrapper.findAll('.row')).toHaveLength(2);
+
+    state.search.values = { keyword: '周报' };
+    wrapper
+      .findComponent({ name: 'AutoTaskSearchForm' })
+      .vm.$emit('submit', { keyword: '周报' });
+    await flushPromises();
+    expect(wrapper.findAll('.row')).toHaveLength(1);
+    expect(wrapper.text()).toContain('周报生成');
+    expect(wrapper.text()).not.toContain('每日告警日报');
+
+    await wrapper.find('[data-view="card"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('.row')).toHaveLength(0);
+    expect(wrapper.findAll('.card-stub')).toHaveLength(1);
   });
 });

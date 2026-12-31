@@ -274,7 +274,7 @@ function handleRemove(row: AiAgentRunListItem) {
       :spinning="tableLoading"
       :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
     >
-      <div class="flex h-full flex-col gap-3">
+      <div class="flex h-full min-h-0 flex-col gap-3">
         <AgentRunSearch
           ref="searchFormRef"
           @reset="handleReset"

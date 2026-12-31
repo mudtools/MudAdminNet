@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { AiAutoTask } from '@mud/contracts/ai';
+import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import type { AutoTaskStatusKey } from './auto-task';
-
-import { computed, h, onMounted, ref, watch } from 'vue';
+import { computed, h, ref, useTemplateRef } from 'vue';
 
 import {
   aiAutoTaskList,
@@ -13,22 +12,37 @@ import {
   aiAutoTaskTrigger,
 } from '@/api/ai/auto-task';
 import { useVbenModal } from '@/components';
+import {
+  resolveQueryFormValues,
+  useTableQuery,
+  withDefaultVxeGridOptions,
+} from '@/components/vxe-table';
 import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
-import { ReloadOutlined } from '@antdv-next/icons';
+import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DictEnum, formatDateTime } from '@mud/foundation';
+import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
+import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Input, message, Select, Space, Table, Tag } from 'antdv-next';
+import { Button, message, Space, Spin, Tag } from 'antdv-next';
+import { VxeGrid } from 'vxe-table';
 
 import {
   AUTO_TASK_PAGE_SIZE,
+  autoTaskLastRunExcerpt,
   autoTaskStatusColor,
   autoTaskStatusLabel,
+  canTriggerAutoTask,
   deriveAutoTaskStatus,
+  filterAutoTasks,
   formatSchedule,
   AUTO_TASK_MESSAGE_NS as NS,
 } from './auto-task';
+import AutoTaskCard from './auto-task-card.vue';
 import { autoTaskErrorMessage, mapAutoTaskError } from './auto-task-errors';
 import AutoTaskFormModal from './auto-task-form-modal.vue';
+import AutoTaskSearchForm from './auto-task-search.vue';
+import { autoTaskColumns } from './data';
 
 const emit = defineEmits<{
   viewRuns: [payload: { jobId: string; jobName: string }];
@@ -39,11 +53,9 @@ const { t } = useI18n() as unknown as {
 };
 
 const tasks = ref<AiAutoTask[]>([]);
-const loading = ref(false);
-const keyword = ref('');
-const agentFilter = ref<string | undefined>();
-const statusFilter = ref<AutoTaskStatusKey | undefined>();
-const currentPage = ref(1);
+const tableLoading = ref(false);
+const searchFormRef = ref<InstanceType<typeof AutoTaskSearchForm>>();
+const tableRef = useTemplateRef<VxeGridInstance<AiAutoTask>>('tableRef');
 
 const [AutoTaskModal, autoTaskModalApi] = useVbenModal({
   connectedComponent: AutoTaskFormModal,
@@ -53,15 +65,7 @@ const runStatusOptions = computed(() =>
   getDictOptions(DictEnum.AI_AGENT_RUN_STATUS),
 );
 
-const statusChoices = computed(() =>
-  (['enabled', 'paused', 'manual', 'pending', 'executorMissing'] as const).map(
-    (status) => ({
-      label: autoTaskStatusLabel(status, t),
-      value: status,
-    }),
-  ),
-);
-
+/** 智能体筛选项从任务清单派生，已删除智能体给出占位文案 */
 const agentFilterChoices = computed(() => {
   const map = new Map<string, string>();
   for (const task of tasks.value) {
@@ -72,87 +76,90 @@ const agentFilterChoices = computed(() => {
   return Array.from(map, ([value, label]) => ({ label, value }));
 });
 
-const filteredTasks = computed(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  return tasks.value.filter((task) => {
-    if (kw && !task.jobName.toLowerCase().includes(kw)) {
-      return false;
-    }
-    if (agentFilter.value && task.agentId !== agentFilter.value) {
-      return false;
-    }
-    if (
-      statusFilter.value &&
-      deriveAutoTaskStatus(task) !== statusFilter.value
-    ) {
-      return false;
-    }
-    return true;
-  });
-});
-
-const pagedTasks = computed(() => {
-  const start = (currentPage.value - 1) * AUTO_TASK_PAGE_SIZE;
-  return filteredTasks.value.slice(start, start + AUTO_TASK_PAGE_SIZE);
-});
-
-const pagination = computed(() => ({
-  current: currentPage.value,
-  hideOnSinglePage: true,
-  pageSize: AUTO_TASK_PAGE_SIZE,
-  showSizeChanger: false,
-  total: filteredTasks.value.length,
-}));
-
-const columns = computed(() => [
-  { dataIndex: 'jobName', key: 'name', title: t(`${NS}.columnName`) },
-  { key: 'agent', title: t(`${NS}.columnAgent`), width: 170 },
-  { key: 'schedule', title: t(`${NS}.columnSchedule`), width: 170 },
-  { key: 'status', title: t(`${NS}.columnStatus`), width: 130 },
-  { key: 'nextFireTime', title: t(`${NS}.columnNextFireTime`), width: 170 },
-  { key: 'lastRun', title: t(`${NS}.columnLastRun`), width: 230 },
-  {
-    key: 'action',
-    title: t(`${NS}.columnActions`),
-    width: 320,
-  },
-]);
-
-watch([keyword, agentFilter, statusFilter], () => {
-  currentPage.value = 1;
-});
-
 function showError(caught: unknown, fallback: string) {
   const text = autoTaskErrorMessage(caught, fallback);
   const mapping = mapAutoTaskError(text);
   message.error(mapping.messageKey ? t(mapping.messageKey) : text);
 }
 
-async function loadTasks() {
-  loading.value = true;
-  try {
-    tasks.value = (await aiAutoTaskList()) ?? [];
-    const maxPage = Math.max(
-      1,
-      Math.ceil(filteredTasks.value.length / AUTO_TASK_PAGE_SIZE),
-    );
-    if (currentPage.value > maxPage) {
-      currentPage.value = maxPage;
-    }
-  } catch (caught) {
-    showError(caught, t(`${NS}.loadFailed`));
-  } finally {
-    loading.value = false;
-  }
+/** 任务清单接口一次性返回全量数据，筛选与分页均在客户端完成 */
+async function fetchTasks(values: Record<string, any>) {
+  const rows = (await aiAutoTaskList()) ?? [];
+  tasks.value = rows;
+  return filterAutoTasks(rows, values);
 }
 
-function refresh() {
-  void loadTasks();
-}
+const gridOptions = withDefaultVxeGridOptions<AiAutoTask>({
+  columns: autoTaskColumns,
+  height: 'auto',
+  keepSource: true,
+  pagerConfig: {},
+  proxyConfig: {
+    showLoading: false,
+    ajax: {
+      query: async ({ page }, formValues) => {
+        const values = await resolveQueryFormValues(searchFormRef, formValues);
+        tableLoading.value = true;
+        try {
+          const rows = await fetchTasks(values);
+          const start = (page.currentPage - 1) * page.pageSize;
+          return {
+            rows: rows.slice(start, start + page.pageSize),
+            total: rows.length,
+          };
+        } catch (caught) {
+          showError(caught, t(`${NS}.loadFailed`));
+          return { rows: [], total: 0 };
+        } finally {
+          tableLoading.value = false;
+        }
+      },
+    },
+  },
+  rowConfig: { keyField: 'jobId' },
+  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
+  id: 'ai-auto-task-list',
+});
 
-function handleTableChange(pager: { current?: number }) {
-  currentPage.value = pager.current ?? 1;
-}
+const gridEvents: VxeGridListeners = {};
+
+const { query, reload } = useTableQuery(searchFormRef, tableRef);
+
+/** 表格与卡片共用同一份筛选条件；表格侧交给 vxe 代理查询 */
+const {
+  viewMode,
+  cardRows,
+  cardLoading,
+  cardPage,
+  totalPages,
+  refresh,
+  handleSearchSubmit,
+  handleSearchReset,
+  previousPage,
+  nextPage,
+} = useDualViewList<AiAutoTask>({
+  pageSize: AUTO_TASK_PAGE_SIZE,
+  buildQuery: (values, page) => ({
+    agentId: values.agentId || undefined,
+    keyword: String(values.keyword ?? '').trim(),
+    pageNum: page.pageNum,
+    pageSize: page.pageSize,
+    status: values.status || undefined,
+  }),
+  fetch: async (params) => {
+    const rows = await fetchTasks(params);
+    const start = (params.pageNum - 1) * params.pageSize;
+    return {
+      rows: rows.slice(start, start + params.pageSize),
+      total: rows.length,
+    };
+  },
+  onError: (caught) => showError(caught, t(`${NS}.loadFailed`)),
+  table: {
+    refresh: () => query(),
+    search: (values) => reload(values),
+  },
+});
 
 function openCreate() {
   autoTaskModalApi.setData({ record: null });
@@ -165,7 +172,7 @@ function openEdit(record: AiAutoTask) {
 }
 
 function handleReload() {
-  void loadTasks();
+  void refresh();
 }
 
 function runStatusText(status: string) {
@@ -177,14 +184,11 @@ function runStatusColor(status: string) {
 }
 
 function lastRunExcerpt(record: AiAutoTask) {
-  return record.lastRun?.resultSummary || record.lastRun?.errorCode || '';
+  return autoTaskLastRunExcerpt(record);
 }
 
 function canTrigger(record: AiAutoTask) {
-  return (
-    record.syncState === 'synced' &&
-    (record.triggerType === 'manual' || !record.paused)
-  );
+  return canTriggerAutoTask(record);
 }
 
 async function handleToggle(record: AiAutoTask) {
@@ -194,7 +198,7 @@ async function handleToggle(record: AiAutoTask) {
     } else {
       await aiAutoTaskPause(record.jobId);
     }
-    await loadTasks();
+    await refresh();
   } catch (caught) {
     showError(caught, t(`${NS}.loadFailed`));
   }
@@ -203,7 +207,7 @@ async function handleToggle(record: AiAutoTask) {
 async function handleTrigger(record: AiAutoTask) {
   try {
     await aiAutoTaskTrigger(record.jobId);
-    await loadTasks();
+    await refresh();
   } catch (caught) {
     showError(caught, t(`${NS}.loadFailed`));
   }
@@ -219,7 +223,7 @@ function handleDelete(record: AiAutoTask) {
     onOk: async () => {
       try {
         await aiAutoTaskRemove(record.jobId);
-        await loadTasks();
+        await refresh();
       } catch (caught) {
         showError(caught, t(`${NS}.loadFailed`));
       }
@@ -227,197 +231,232 @@ function handleDelete(record: AiAutoTask) {
     title: t('pages.common.tip'),
   });
 }
-
-onMounted(() => {
-  void loadTasks();
-});
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3">
-    <div class="flex flex-wrap items-center gap-2">
-      <Input
-        v-model:value="keyword"
-        allow-clear
-        class="w-56"
-        :placeholder="$t('pages.ai.agentRun.autoTask.searchPlaceholder')"
-      />
-      <Select
-        v-model:value="agentFilter"
-        allow-clear
-        class="w-48"
-        :options="agentFilterChoices"
-        :placeholder="$t('pages.ai.agentRun.autoTask.filterAgentAll')"
-      />
-      <Select
-        v-model:value="statusFilter"
-        allow-clear
-        class="w-40"
-        :options="statusChoices"
-        :placeholder="$t('pages.ai.agentRun.autoTask.filterStatusAll')"
-      />
-      <Button :icon="h(ReloadOutlined)" @click="refresh">
-        {{ $t('pages.common.refresh') }}
-      </Button>
-      <div class="flex-1"></div>
-      <Button
-        v-access:code="['ai:auto-task:manage']"
-        type="primary"
-        @click="openCreate"
-      >
-        + {{ $t('pages.ai.agentRun.autoTask.create') }}
-      </Button>
-    </div>
-
-    <div class="bg-card min-h-0 flex-1 overflow-auto rounded-lg">
-      <Table
-        :columns="columns"
-        :data-source="pagedTasks"
-        :loading="loading"
-        :pagination="pagination"
-        row-key="jobId"
-        @change="handleTableChange"
-      >
-        <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'name'">
-            <div class="font-medium">{{ record.jobName }}</div>
-            <div
-              v-if="record.description"
-              class="text-muted-foreground text-xs"
-            >
-              {{ record.description }}
-            </div>
-          </template>
-          <template v-else-if="column.key === 'agent'">
-            <div class="flex items-center gap-1">
-              <span>{{
-                record.agentName ||
-                $t('pages.ai.agentRun.autoTask.agentDeleted')
-              }}</span>
-              <Tag v-if="!record.agentAvailable" color="warning">
-                {{ $t('pages.ai.agentRun.autoTask.agentUnavailable') }}
-              </Tag>
-            </div>
-          </template>
-          <template v-else-if="column.key === 'schedule'">
-            {{ formatSchedule(record.schedule, t) }}
-          </template>
-          <template v-else-if="column.key === 'status'">
-            <Tag :color="autoTaskStatusColor(deriveAutoTaskStatus(record))">
-              {{ autoTaskStatusLabel(deriveAutoTaskStatus(record), t) }}
-            </Tag>
-          </template>
-          <template v-else-if="column.key === 'nextFireTime'">
-            <span v-if="record.nextFireTime">
-              {{ formatDateTime(record.nextFireTime) || record.nextFireTime }}
-            </span>
-            <span v-else class="text-muted-foreground">
-              {{ $t('pages.ai.agentRun.autoTask.nextFireTimeEmpty') }}
-            </span>
-          </template>
-          <template v-else-if="column.key === 'lastRun'">
-            <template v-if="record.lastRun">
-              <div class="flex items-center gap-1">
-                <Tag :color="runStatusColor(record.lastRun.status)">
-                  {{ runStatusText(record.lastRun.status) }}
-                </Tag>
-                <span class="text-muted-foreground text-xs">
-                  {{
-                    formatDateTime(
-                      record.lastRun.finishedAt ?? record.lastRun.createTime,
-                    ) || ''
-                  }}
-                </span>
-              </div>
-              <div
-                v-if="lastRunExcerpt(record)"
-                class="text-muted-foreground max-w-[220px] truncate text-xs"
-                :title="lastRunExcerpt(record)"
-              >
-                {{ lastRunExcerpt(record) }}
-              </div>
-            </template>
-            <span v-else class="text-muted-foreground">
-              {{ $t('pages.ai.agentRun.autoTask.lastRunEmpty') }}
-            </span>
-          </template>
-          <template v-else-if="column.key === 'action'">
-            <Space :size="0">
-              <Button
-                v-access:code="['ai:auto-task:manage']"
-                size="small"
-                type="link"
-                @click="openEdit(record)"
-              >
-                {{ $t('pages.ai.agentRun.autoTask.actionEdit') }}
-              </Button>
-              <Button
-                v-if="record.triggerType !== 'manual'"
-                v-access:code="['ai:auto-task:manage']"
-                size="small"
-                type="link"
-                @click="handleToggle(record)"
-              >
-                {{
-                  record.paused
-                    ? $t('pages.ai.agentRun.autoTask.actionResume')
-                    : $t('pages.ai.agentRun.autoTask.actionPause')
-                }}
-              </Button>
-              <Button
-                v-if="canTrigger(record)"
-                v-access:code="['ai:auto-task:manage']"
-                size="small"
-                type="link"
-                @click="handleTrigger(record)"
-              >
-                {{ $t('pages.ai.agentRun.autoTask.actionTrigger') }}
-              </Button>
-              <Button
-                v-access:code="['ai:agent-run:list']"
-                size="small"
-                type="link"
-                @click="handleViewRuns(record)"
-              >
-                {{ $t('pages.ai.agentRun.autoTask.actionViewRuns') }}
+    <Spin
+      :delay="300"
+      size="large"
+      :spinning="tableLoading"
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+    >
+      <div class="flex h-full min-h-0 flex-col gap-3">
+        <AutoTaskSearchForm
+          ref="searchFormRef"
+          :agent-options="agentFilterChoices"
+          @reset="handleSearchReset"
+          @submit="handleSearchSubmit"
+        >
+          <template #toolbar>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <ViewModeSwitch v-model="viewMode" />
+              <span class="bg-border mx-1 h-5 w-px shrink-0" />
+              <Button :icon="h(ReloadOutlined)" @click="refresh">
+                {{ $t('pages.common.refresh') }}
               </Button>
               <Button
                 v-access:code="['ai:auto-task:manage']"
-                danger
-                size="small"
-                type="link"
-                @click="handleDelete(record)"
-              >
-                {{ $t('pages.ai.agentRun.autoTask.actionDelete') }}
-              </Button>
-            </Space>
-          </template>
-        </template>
-
-        <template #emptyText>
-          <div v-if="!loading" class="flex flex-col items-center gap-2 py-10">
-            <template v-if="tasks.length === 0">
-              <div class="text-base font-medium">
-                {{ $t('pages.ai.agentRun.autoTask.emptyTitle') }}
-              </div>
-              <div class="text-muted-foreground max-w-md text-center text-sm">
-                {{ $t('pages.ai.agentRun.autoTask.emptyDesc') }}
-              </div>
-              <Button
-                v-access:code="['ai:auto-task:manage']"
+                :icon="h(PlusOutlined)"
                 type="primary"
                 @click="openCreate"
               >
-                + {{ $t('pages.ai.agentRun.autoTask.emptyAction') }}
+                {{ $t('pages.ai.agentRun.autoTask.create') }}
               </Button>
-            </template>
-            <div v-else class="text-muted-foreground text-sm">
-              {{ $t('pages.ai.agentRun.autoTask.emptyFiltered') }}
             </div>
-          </div>
-        </template>
-      </Table>
-    </div>
+          </template>
+        </AutoTaskSearchForm>
+
+        <div class="bg-card min-h-0 flex-1 overflow-hidden rounded-lg">
+          <VxeGrid
+            v-if="viewMode === 'table'"
+            ref="tableRef"
+            v-on="gridEvents"
+            v-bind="gridOptions"
+            class="pt-0 pb-2"
+          >
+            <template #toolbar-left>
+              <div class="text-[16px] font-medium">
+                {{ $t('pages.ai.agentRun.autoTask.listTitle') }}
+              </div>
+            </template>
+            <template #name="{ row }">
+              <div class="font-medium">{{ row.jobName }}</div>
+              <div v-if="row.description" class="text-muted-foreground text-xs">
+                {{ row.description }}
+              </div>
+            </template>
+            <template #agent="{ row }">
+              <div class="flex items-center gap-1">
+                <span>{{
+                  row.agentName || $t('pages.ai.agentRun.autoTask.agentDeleted')
+                }}</span>
+                <Tag v-if="!row.agentAvailable" color="warning">
+                  {{ $t('pages.ai.agentRun.autoTask.agentUnavailable') }}
+                </Tag>
+              </div>
+            </template>
+            <template #schedule="{ row }">
+              {{ formatSchedule(row.schedule, t) }}
+            </template>
+            <template #status="{ row }">
+              <Tag :color="autoTaskStatusColor(deriveAutoTaskStatus(row))">
+                {{ autoTaskStatusLabel(deriveAutoTaskStatus(row), t) }}
+              </Tag>
+            </template>
+            <template #nextFireTime="{ row }">
+              <span v-if="row.nextFireTime">
+                {{ formatDateTime(row.nextFireTime) || row.nextFireTime }}
+              </span>
+              <span v-else class="text-muted-foreground">
+                {{ $t('pages.ai.agentRun.autoTask.nextFireTimeEmpty') }}
+              </span>
+            </template>
+            <template #lastRun="{ row }">
+              <template v-if="row.lastRun">
+                <div class="flex items-center gap-1">
+                  <Tag :color="runStatusColor(row.lastRun.status)">
+                    {{ runStatusText(row.lastRun.status) }}
+                  </Tag>
+                  <span class="text-muted-foreground text-xs">
+                    {{
+                      formatDateTime(
+                        row.lastRun.finishedAt ?? row.lastRun.createTime,
+                      ) || ''
+                    }}
+                  </span>
+                </div>
+                <div
+                  v-if="lastRunExcerpt(row)"
+                  class="text-muted-foreground max-w-[220px] truncate text-xs"
+                  :title="lastRunExcerpt(row)"
+                >
+                  {{ lastRunExcerpt(row) }}
+                </div>
+              </template>
+              <span v-else class="text-muted-foreground">
+                {{ $t('pages.ai.agentRun.autoTask.lastRunEmpty') }}
+              </span>
+            </template>
+            <template #action="{ row }">
+              <Space :size="0">
+                <action-button
+                  v-access:code="['ai:auto-task:manage']"
+                  @click="openEdit(row)"
+                >
+                  {{ $t('pages.ai.agentRun.autoTask.actionEdit') }}
+                </action-button>
+                <action-button
+                  v-if="row.triggerType !== 'manual'"
+                  v-access:code="['ai:auto-task:manage']"
+                  @click="handleToggle(row)"
+                >
+                  {{
+                    row.paused
+                      ? $t('pages.ai.agentRun.autoTask.actionResume')
+                      : $t('pages.ai.agentRun.autoTask.actionPause')
+                  }}
+                </action-button>
+                <action-button
+                  v-if="canTrigger(row)"
+                  v-access:code="['ai:auto-task:manage']"
+                  @click="handleTrigger(row)"
+                >
+                  {{ $t('pages.ai.agentRun.autoTask.actionTrigger') }}
+                </action-button>
+                <action-button
+                  v-access:code="['ai:agent-run:list']"
+                  @click="handleViewRuns(row)"
+                >
+                  {{ $t('pages.ai.agentRun.autoTask.actionViewRuns') }}
+                </action-button>
+                <action-button
+                  v-access:code="['ai:auto-task:manage']"
+                  danger
+                  @click="handleDelete(row)"
+                >
+                  {{ $t('pages.ai.agentRun.autoTask.actionDelete') }}
+                </action-button>
+              </Space>
+            </template>
+            <template #empty>
+              <div class="flex flex-col items-center gap-2 py-10">
+                <template v-if="tasks.length === 0">
+                  <div class="text-base font-medium">
+                    {{ $t('pages.ai.agentRun.autoTask.emptyTitle') }}
+                  </div>
+                  <div
+                    class="text-muted-foreground max-w-md text-center text-sm"
+                  >
+                    {{ $t('pages.ai.agentRun.autoTask.emptyDesc') }}
+                  </div>
+                  <Button
+                    v-access:code="['ai:auto-task:manage']"
+                    type="primary"
+                    @click="openCreate"
+                  >
+                    + {{ $t('pages.ai.agentRun.autoTask.emptyAction') }}
+                  </Button>
+                </template>
+                <div v-else class="text-muted-foreground text-sm">
+                  {{ $t('pages.ai.agentRun.autoTask.emptyFiltered') }}
+                </div>
+              </div>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
+
+          <CardViewPanel
+            v-else
+            :empty-text="$t('pages.ai.agentRun.autoTask.emptyFiltered')"
+            :loading="cardLoading"
+            :page-num="cardPage.pageNum"
+            row-key="jobId"
+            :rows="cardRows"
+            :total-pages="totalPages"
+            @next="nextPage"
+            @prev="previousPage"
+          >
+            <template #default="{ record }">
+              <AutoTaskCard
+                :record="record"
+                @delete="handleDelete"
+                @edit="openEdit"
+                @toggle="handleToggle"
+                @trigger="handleTrigger"
+                @view-runs="handleViewRuns"
+              />
+            </template>
+            <template #empty>
+              <div class="flex flex-col items-center gap-2 py-10">
+                <template v-if="tasks.length === 0">
+                  <div class="text-base font-medium">
+                    {{ $t('pages.ai.agentRun.autoTask.emptyTitle') }}
+                  </div>
+                  <div
+                    class="text-muted-foreground max-w-md text-center text-sm"
+                  >
+                    {{ $t('pages.ai.agentRun.autoTask.emptyDesc') }}
+                  </div>
+                  <Button
+                    v-access:code="['ai:auto-task:manage']"
+                    type="primary"
+                    @click="openCreate"
+                  >
+                    + {{ $t('pages.ai.agentRun.autoTask.emptyAction') }}
+                  </Button>
+                </template>
+                <div v-else class="text-muted-foreground text-sm">
+                  {{ $t('pages.ai.agentRun.autoTask.emptyFiltered') }}
+                </div>
+              </div>
+            </template>
+          </CardViewPanel>
+        </div>
+      </div>
+    </Spin>
 
     <AutoTaskModal @reload="handleReload" />
   </div>

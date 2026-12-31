@@ -31,7 +31,7 @@ function clearRunsFilter() {
 <template>
   <Page :auto-content-height="true">
     <div
-      class="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-4"
+      class="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-lg p-4"
     >
       <Tabs
         v-model:active-key="activeTab"

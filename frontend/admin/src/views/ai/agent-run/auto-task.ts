@@ -1,4 +1,4 @@
-import type { AiAutoTaskSchedule } from '@mud/contracts/ai';
+import type { AiAutoTask, AiAutoTaskSchedule } from '@mud/contracts/ai';
 
 /** 自动任务 i18n 命名空间（与 pages/ai/agentRun.json 的 autoTask 节点对齐） */
 export const AUTO_TASK_MESSAGE_NS = 'pages.ai.agentRun.autoTask';
@@ -65,6 +65,52 @@ export function deriveAutoTaskStatus(task: {
     return 'pending';
   }
   return 'enabled';
+}
+
+/** 列表筛选入参（搜索表单提交值） */
+export interface AutoTaskFilterValues {
+  agentId?: null | string;
+  keyword?: null | string;
+  status?: null | string;
+}
+
+/** 任务清单接口一次性返回全量数据，关键词 / 智能体 / 综合状态在客户端过滤 */
+export function filterAutoTasks(
+  tasks: AiAutoTask[],
+  values: AutoTaskFilterValues,
+): AiAutoTask[] {
+  const keyword = String(values.keyword ?? '')
+    .trim()
+    .toLowerCase();
+  const agentId = String(values.agentId ?? '').trim();
+  const status = String(values.status ?? '').trim();
+  return tasks.filter((task) => {
+    if (keyword && !task.jobName.toLowerCase().includes(keyword)) {
+      return false;
+    }
+    if (agentId && task.agentId !== agentId) {
+      return false;
+    }
+    if (status && deriveAutoTaskStatus(task) !== status) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/** 可立即运行：已同步到执行端，且非暂停或为仅手动触发 */
+export function canTriggerAutoTask(
+  task: Pick<AiAutoTask, 'paused' | 'syncState' | 'triggerType'>,
+): boolean {
+  return (
+    task.syncState === 'synced' &&
+    (task.triggerType === 'manual' || !task.paused)
+  );
+}
+
+/** 最近一次运行的结果摘要，无摘要时回退错误码 */
+export function autoTaskLastRunExcerpt(task: AiAutoTask): string {
+  return task.lastRun?.resultSummary || task.lastRun?.errorCode || '';
 }
 
 /** 星期几文案（weekDay 1=周一 ~ 7=周日） */
