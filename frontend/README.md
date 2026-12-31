@@ -33,7 +33,7 @@
 | `@mud/shell`       | PC 应用外壳：路由、访问控制、认证、个人中心、错误兜底与通用挂件                                        | `.`、`./access`、`./auth`、`./router`、`./profile`、`./widgets`、`./fallback` |
 | `@mud/workflow`    | 工作流 API、核心逻辑、设计器 / 办理视图与发起中心                                                      | `.`、`./api`、`./core`、`./provider`、`./views`、`./views/start`         |
 | `@mud/ai`          | 三端复用的 AI 对话视图与视图级 composable                                                              | `.`、`./views`                                                           |
-| `@mud/documents`   | 文档 API、Office / PDF 预览与公开分享                                                                  | `.`、`./api`、`./preview`、`./share`                                     |
+| `@mud/documents`   | 文档 API、Office / PDF / 图片 / 文本预览与公开分享                                                     | `.`、`./api`、`./preview`、`./share`                                     |
 | `@mud/markdown`    | 无 UI 依赖的对话 Markdown 解析、安全策略与装饰管线（含 Mermaid）；`./vue` 提供渲染组件                   | `.`、`./vue`、`./style.css`                                              |
 | `@mud/selectors`   | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI）                                            | `.`                                                                      |
 

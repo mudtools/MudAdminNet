@@ -44,7 +44,7 @@
 | `shell/` | `@mud/shell` | PC 应用外壳：路由、访问控制、认证、个人中心、错误兜底与通用挂件；APP 禁止依赖 |
 | `workflow/` | `@mud/workflow` | 工作流 API、`core` 纯逻辑、设计器/办理视图与发起中心；`src/core` 只能依赖 `@mud/contracts` / `@mud/foundation` |
 | `ai/` | `@mud/ai` | 三端复用的 AI 对话视图与视图级 composable；APP 只能使用不含 PC 依赖的入口，禁止 `@mud/ai/views` |
-| `documents/` | `@mud/documents` | 文档 API、Office / PDF 预览与公开分享 |
+| `documents/` | `@mud/documents` | 文档 API、Office / PDF / 图片 / 文本预览与公开分享 |
 | `markdown/` | `@mud/markdown` | 无 UI 依赖的 Markdown 解析、安全策略与装饰管线；`./vue` 提供渲染组件 |
 | `selectors/` | `@mud/selectors` | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI） |
 
