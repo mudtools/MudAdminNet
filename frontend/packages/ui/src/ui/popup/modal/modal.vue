@@ -6,7 +6,6 @@ import {
   nextTick,
   onBeforeUnmount,
   onDeactivated,
-  provide,
   ref,
   useId,
   watch,
@@ -31,7 +30,6 @@ const props = withDefaults(defineProps<Props>(), {
 
 const { t: $t } = useI18n();
 const id = useId();
-provide('DISMISSABLE_MODAL_ID', id);
 
 const state = props.modalApi?.useStore?.();
 

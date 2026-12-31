@@ -4,34 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModalApi } from '../modal-api';
 
-vi.mock('@vben-core/shared/store', () => {
-  return {
-    isFunction: (fn: any) => typeof fn === 'function',
-    Store: class {
-      get state() {
-        return this._state;
-      }
-      private _state: ModalState;
-
-      private subscribers: Array<(state: ModalState) => void> = [];
-
-      constructor(initialState: ModalState) {
-        this._state = initialState;
-      }
-
-      setState(fn: (prev: ModalState) => ModalState) {
-        this._state = fn(this._state);
-        this.subscribers.forEach((sub) => sub(this._state));
-      }
-
-      subscribe(fn: (state: ModalState) => void) {
-        this.subscribers.push(fn);
-        return { unsubscribe: () => {} };
-      }
-    },
-  };
-});
-
 describe('modalApi', () => {
   let modalApi: ModalApi;
   // 使用 modalState 而不是 state
@@ -61,7 +33,7 @@ describe('modalApi', () => {
     expect(modalApi.store.state.isOpen).toBe(false);
   });
 
-  it('open 重置提交锁定，lock 只更新 submitting 不丢其它字段', () => {
+  it('open 重置提交锁定，lock 只更新 submitting 不丢其它字段', async () => {
     modalApi.setState({ title: '原标题' });
     modalApi.lock(true);
     expect(modalApi.store.state.submitting).toBe(true);
@@ -69,6 +41,10 @@ describe('modalApi', () => {
     modalApi.open();
     expect(modalApi.store.state.submitting).toBe(false);
     expect(modalApi.store.state.title).toBe('原标题');
+    modalApi.lock(true);
+    await modalApi.close();
+    expect(modalApi.store.state.isOpen).toBe(false);
+    expect(modalApi.store.state.submitting).toBe(false);
   });
 
   it('should not close the modal if onBeforeClose returns false', () => {

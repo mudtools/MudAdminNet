@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { DrawerProps, ExtendedDrawerApi } from './drawer';
 
-import { computed, onDeactivated, provide, useId } from 'vue';
+import { computed, onDeactivated } from 'vue';
 
 import { CloseOutlined } from '@antdv-next/icons';
 import { usePriorityValues } from '@mud/core/composables';
@@ -24,8 +24,6 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const { t: $t } = useI18n();
-const id = useId();
-provide('DISMISSABLE_DRAWER_ID', id);
 
 const state = props.drawerApi?.useStore?.();
 

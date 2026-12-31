@@ -4,34 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DrawerApi } from '../drawer-api';
 
-// 模拟 Store 类
-vi.mock('@vben-core/shared/store', () => {
-  return {
-    isFunction: (fn: any) => typeof fn === 'function',
-    Store: class {
-      get state() {
-        return this._state;
-      }
-      private _state: DrawerState;
-      private subscribers: Array<(state: DrawerState) => void> = [];
-
-      constructor(initialState: DrawerState) {
-        this._state = initialState;
-      }
-
-      setState(fn: (prev: DrawerState) => DrawerState) {
-        this._state = fn(this._state);
-        this.subscribers.forEach((sub) => sub(this._state));
-      }
-
-      subscribe(fn: (state: DrawerState) => void) {
-        this.subscribers.push(fn);
-        return { unsubscribe: () => {} };
-      }
-    },
-  };
-});
-
 describe('drawerApi', () => {
   let drawerApi: DrawerApi;
   let drawerState: DrawerState;
