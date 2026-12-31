@@ -2,7 +2,10 @@
 import VueJsonPretty from 'vue-json-pretty';
 import 'vue-json-pretty/lib/styles.css';
 
-defineProps<{ data: any }>();
+type JsonPreviewData =
+  boolean | null | number | Record<string, unknown> | string | unknown[];
+
+defineProps<{ data: JsonPreviewData }>();
 </script>
 
 <template>

@@ -3,6 +3,7 @@ import type {
   DocumentCategory,
   DocumentItem,
 } from '@mud/contracts/document';
+import type { PermissionCode } from '@mud/foundation';
 import type {
   SelectorGroup,
   SelectorItem,
@@ -21,9 +22,11 @@ import { getDictOptions } from '@/utils/dict';
 import { DictEnum } from '@mud/foundation';
 
 import { documentImportState } from '../document-import-state';
+import { fetchAllRows, initialResolvePageSize } from '../fetch-all';
+
+const DOCUMENT_LIST_PERMISSION: PermissionCode = 'document:list';
 
 const SOURCE_ID = 'admin-document';
-const RESOLVE_PAGE_SIZE = 500;
 /** 分类未配置图标时统一用文件夹兜底，保证树节点左侧对齐 */
 const FALLBACK_CATEGORY_ICON = 'lucide:folder-open';
 
@@ -160,7 +163,7 @@ export function createDocumentSelectorSource(
   }
 
   return {
-    available: () => hasAccessByCodes(['document:list']),
+    available: () => hasAccessByCodes([DOCUMENT_LIST_PERMISSION]),
     capabilities: { group: true, resolve: true },
     async groups() {
       return toGroups((await documentCategoryTree()) ?? []);
@@ -170,12 +173,17 @@ export function createDocumentSelectorSource(
       if (keys.length === 0) {
         return [];
       }
-      const result = await documentList({
-        ids: keys.join(','),
-        pageNum: 1,
-        pageSize: Math.min(RESOLVE_PAGE_SIZE, Math.max(keys.length, 20)),
-      });
-      return (result.rows ?? []).map(toItem);
+      const joined = keys.join(',');
+      const rows = await fetchAllRows(
+        (pageNum, pageSize) =>
+          documentList({
+            ids: joined,
+            pageNum,
+            pageSize,
+          }),
+        initialResolvePageSize(keys.length),
+      );
+      return rows.map(toItem);
     },
     async search(query) {
       const result = await documentList({

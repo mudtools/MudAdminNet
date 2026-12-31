@@ -19,7 +19,7 @@ vi.mock('@/api/ai/knowledge', () => ({
 vi.mock('@/api/ai/model', () => ({ aiModelList: vi.fn() }));
 
 vi.mock('@mud/ui/locales', () => ({
-  useI18n: () => ({
+  useMudI18n: () => ({
     t: (key: string, params?: Record<string, unknown>) => {
       if (key === 'pages.ai.common.modelUnavailable') {
         return `模型 ${String(params?.key)}（不可用）`;

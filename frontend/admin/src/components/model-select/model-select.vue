@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue';
 
 import { aiModelTypeMeta } from '@/components/ai-model-type/model-type';
 import { IconifyIcon } from '@mud/ui/icons';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Select } from 'antdv-next';
 
 import { loadModelOptions } from './use-model-options';
@@ -54,32 +54,41 @@ const emit = defineEmits<{
 /** 视觉模型用独立的「视觉识别」图标，与普通对话模型区分。 */
 const VISION_MODEL_ICON = 'lucide:scan-search';
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const loadedOptions = ref<ModelOption[]>([]);
 const innerLoading = ref(false);
+/** 请求序号：purpose/source 快速切换时只采纳最新响应 */
+let loadToken = 0;
 
 async function reload() {
   if (props.options) {
     return;
   }
+  const token = ++loadToken;
   innerLoading.value = true;
   try {
     const options = await loadModelOptions(props.purpose, props.source, t);
+    if (token !== loadToken) {
+      return;
+    }
     loadedOptions.value = options;
     emit('loaded', options);
   } catch (error) {
-    loadedOptions.value = [];
+    if (token !== loadToken) {
+      return;
+    }
+    // 保留上一次成功结果，避免瞬时失败让下拉突然变空
     emit('error', error);
   } finally {
-    innerLoading.value = false;
+    if (token === loadToken) {
+      innerLoading.value = false;
+    }
   }
 }
 
 watch(
-  () => [props.purpose, props.source],
+  () => [props.purpose, props.source, Boolean(props.options)],
   () => void reload(),
   { immediate: true },
 );

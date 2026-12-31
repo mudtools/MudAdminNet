@@ -86,6 +86,7 @@ export function useBlobExport(api: ExportBlobApi) {
       downloadByData(blob, serverFileName ?? (fileName || '导出数据'));
     } catch (error) {
       console.error(error);
+      window.message.error($t('common.export.failed'));
     } finally {
       hide();
       exportLoading.value = false;

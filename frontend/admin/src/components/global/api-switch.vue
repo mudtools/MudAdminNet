@@ -59,57 +59,71 @@ const currentChecked = defineModel<SwitchProps['checked']>('value', {
 });
 
 const loading = ref(false);
+/** 确认弹窗是否开启中：避免确认期间再次点击重复触发 */
+let confirming = false;
+
+async function submitUpdate(
+  checked: SwitchProps['checked'],
+  lastStatus: boolean,
+) {
+  if (loading.value) {
+    return;
+  }
+  loading.value = true;
+  try {
+    const { api } = props;
+    if (isFunction(api)) {
+      await api(checked);
+    }
+    emit('reload');
+  } catch (error) {
+    console.error(error);
+    currentChecked.value = lastStatus;
+    window.message.error($t('pages.common.updateStatusFailed'));
+  } finally {
+    loading.value = false;
+  }
+}
 
 function confirmUpdate(checked: SwitchProps['checked'], lastStatus: boolean) {
+  if (confirming) {
+    return;
+  }
+  confirming = true;
   const content = isFunction(props.confirmText)
     ? props.confirmText(checked)
-    : `确认要更新状态吗？`;
+    : $t('pages.common.confirmStatusUpdate');
 
   window.modal.confirm({
-    title: '提示',
+    title: $t('common.prompt'),
     content,
     centered: true,
     onOk: async () => {
-      try {
-        loading.value = true;
-        const { api } = props;
-        isFunction(api) && (await api(checked));
-        emit('reload');
-      } catch {
-        currentChecked.value = lastStatus;
-      } finally {
-        loading.value = false;
-      }
+      confirming = false;
+      await submitUpdate(checked, lastStatus);
     },
     onCancel: () => {
+      confirming = false;
       currentChecked.value = lastStatus;
     },
   });
 }
 
-async function handleChange(checked: boolean, e: Event) {
+function handleChange(checked: boolean, e: Event) {
   // 阻止事件冒泡 否则会跟行选中冲突
   e.stopPropagation();
+  if (loading.value || confirming) {
+    return;
+  }
   // 原本的状态
   const lastStatus = !checked;
   // 切换状态
   currentChecked.value = checked;
-  const { api } = props;
-  try {
-    loading.value = true;
-
-    if (props.confirm) {
-      confirmUpdate(checked, lastStatus);
-      return;
-    }
-
-    isFunction(api) && (await api(checked));
-    emit('reload');
-  } catch {
-    currentChecked.value = lastStatus;
-  } finally {
-    loading.value = false;
+  if (props.confirm) {
+    confirmUpdate(checked, lastStatus);
+    return;
   }
+  void submitUpdate(checked, lastStatus);
 }
 </script>
 

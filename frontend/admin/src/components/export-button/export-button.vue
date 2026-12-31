@@ -4,8 +4,10 @@ import type { ExportBlobApi } from '@/utils/file/export';
 import { computed, h } from 'vue';
 
 import { useAccess } from '@/components/access';
+import { $t } from '@/locales';
 import { useBlobExport } from '@/utils/file/export';
 import { DownloadOutlined } from '@antdv-next/icons';
+import { message } from 'antdv-next';
 
 interface Props {
   /** 导出接口（`commonExport` 封装） */
@@ -39,19 +41,26 @@ const visible = computed(
   () => !props.permission?.length || hasAccessByCodes(props.permission),
 );
 
+// 包装一层读取最新 props.api，避免 useBlobExport 在 setup 阶段冻结旧 api
 const { exportBlob, exportLoading, buildExportFileName } = useBlobExport(
-  props.api,
+  (data) => props.api(data),
 );
 
 async function handleClick() {
   let data: Record<string, any> = {};
   if (props.params) {
-    const params = await props.params();
-    // 前置校验未通过（如未选择业务表单）：由调用方给出提示后返回 null
-    if (!params) {
+    try {
+      const params = await props.params();
+      // 前置校验未通过（如未选择业务表单）：由调用方给出提示后返回 null
+      if (!params) {
+        return;
+      }
+      data = params;
+    } catch (error) {
+      console.error(error);
+      message.error($t('common.export.failed'));
       return;
     }
-    data = params;
   }
   exportBlob({
     data,

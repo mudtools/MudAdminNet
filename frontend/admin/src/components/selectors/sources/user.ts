@@ -1,4 +1,5 @@
 import type { DeptTree, User } from '@/api/system/user/model';
+import type { PermissionCode } from '@mud/foundation';
 import type {
   SelectorGroup,
   SelectorItem,
@@ -15,9 +16,15 @@ import type { TranslateFn } from '../types';
 import { getDeptTree, userList } from '@/api/system/user';
 import { useAccess } from '@/components/access';
 
+import {
+  fetchAllRows,
+  initialResolvePageSize,
+  ResolvePageSize,
+} from '../fetch-all';
+
+const USER_LIST_PERMISSION: PermissionCode = 'system:user:list';
+
 const SOURCE_ID = 'admin-user';
-/** 回显接口单次上限：用户列表走分页接口，按 key 数量收敛页大小即可 */
-const RESOLVE_PAGE_SIZE = 500;
 
 export interface UserSelectorOptions {
   /**
@@ -99,7 +106,7 @@ export function createUserSelectorSource(
   const { hasAccessByCodes } = useAccess();
   const toItem = (row: User) => toUserItem(row, options);
   return {
-    available: () => hasAccessByCodes(['system:user:list']),
+    available: () => hasAccessByCodes([USER_LIST_PERMISSION]),
     capabilities: { group: true, resolve: true },
     async groups() {
       return toGroups((await getDeptTree()) ?? []);
@@ -109,12 +116,17 @@ export function createUserSelectorSource(
       if (keys.length === 0) {
         return [];
       }
-      const result = await userList({
-        pageNum: 1,
-        pageSize: Math.min(RESOLVE_PAGE_SIZE, Math.max(keys.length, 20)),
-        userIds: keys.join(','),
-      });
-      return (result.rows ?? []).map(toItem);
+      const joined = keys.join(',');
+      const rows = await fetchAllRows(
+        (pageNum, pageSize) =>
+          userList({
+            pageNum,
+            pageSize,
+            userIds: joined,
+          }),
+        Math.min(ResolvePageSize, initialResolvePageSize(keys.length)),
+      );
+      return rows.map(toItem);
     },
     async search(query) {
       const result = await userList({

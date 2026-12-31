@@ -1,4 +1,5 @@
 import type { AiKnowledge } from '@/api/ai/knowledge/model';
+import type { PermissionCode } from '@mud/foundation';
 import type { SelectorItem, SelectorSource } from '@mud/selectors';
 import type {
   SelectorColumn,
@@ -10,8 +11,11 @@ import type { TranslateFn } from '../types';
 import { aiKnowledgeList } from '@/api/ai/knowledge';
 import { useAccess } from '@/components/access';
 
+import { fetchAllRows, initialResolvePageSize } from '../fetch-all';
+
+const KNOWLEDGE_LIST_PERMISSION: PermissionCode = 'ai:knowledge:list';
+
 const SOURCE_ID = 'admin-knowledge';
-const RESOLVE_PAGE_SIZE = 500;
 
 export function knowledgeStatusOptions(t: TranslateFn): SelectorStatusOption[] {
   return [
@@ -55,19 +59,24 @@ function toItem(row: AiKnowledge): SelectorItem {
 export function createKnowledgeSelectorSource(): SelectorSource {
   const { hasAccessByCodes } = useAccess();
   return {
-    available: () => hasAccessByCodes(['ai:knowledge:list']),
+    available: () => hasAccessByCodes([KNOWLEDGE_LIST_PERMISSION]),
     capabilities: { group: false, resolve: true },
     id: SOURCE_ID,
     async resolve(keys) {
       if (keys.length === 0) {
         return [];
       }
-      const result = await aiKnowledgeList({
-        ids: keys.join(','),
-        pageNum: 1,
-        pageSize: Math.min(RESOLVE_PAGE_SIZE, Math.max(keys.length, 20)),
-      });
-      return (result.rows ?? []).map(toItem);
+      const joined = keys.join(',');
+      const rows = await fetchAllRows(
+        (pageNum, pageSize) =>
+          aiKnowledgeList({
+            ids: joined,
+            pageNum,
+            pageSize,
+          }),
+        initialResolvePageSize(keys.length),
+      );
+      return rows.map(toItem);
     },
     async search(query) {
       const result = await aiKnowledgeList({

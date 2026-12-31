@@ -3,7 +3,7 @@ import type { AiModelType } from '@/api/ai/model/model';
 
 import { computed } from 'vue';
 
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Tag } from 'antdv-next';
 
 import AiModelTypeIcon from './ai-model-type-icon.vue';
@@ -19,9 +19,7 @@ const props = withDefaults(
   { label: '', size: 'default', tag: false, type: 'Chat' },
 );
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, number | string>) => string;
-};
+const { t } = useMudI18n();
 
 const meta = computed(() => aiModelTypeMeta(props.type));
 const text = computed(() => props.label || t(aiModelTypeLabelKey(props.type)));
