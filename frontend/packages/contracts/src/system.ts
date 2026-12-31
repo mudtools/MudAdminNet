@@ -14,8 +14,8 @@ export interface DictData {
   listClass: string;
   remark: string;
   status: string;
-  updateBy?: any;
-  updateTime?: any;
+  updateBy?: string;
+  updateTime?: string;
 }
 
 /** 用户角色（`/system/user/getInfo` 返回的简化角色结构）。 */
@@ -74,8 +74,8 @@ export interface NotificationItem {
   type: string;
   /** 跳转链接，可以是路由路径或完整 URL */
   link?: string;
-  query?: Record<string, any>;
-  state?: Record<string, any>;
+  query?: Record<string, unknown>;
+  state?: Record<string, unknown>;
   /** 业务字段 */
-  [key: string]: any;
+  [key: string]: unknown;
 }

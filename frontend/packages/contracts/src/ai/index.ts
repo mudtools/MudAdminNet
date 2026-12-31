@@ -7,9 +7,13 @@
  * - `AiSession*` → `AiSessionController`（/ai/session/**）
  * - `AiAgentBasicConfig/AiAgentQuestionRecommend` → `AiAgentContracts`（智能体基础交互配置）
  *
- * 该文件禁止引入任何运行时依赖：只用 type/interface，供 admin / home / APP 三端与
- * `@mud/core/ai`、`@mud/ai/views` 共同引用。
+ * 运行时守卫与常量已拆分到 `./feedback.js` / `./run-control.js`，本文件只声明类型并 re-export，
+ * 供 admin / home / APP 三端与 `@mud/core/ai`、`@mud/ai/views` 共同引用。
  */
+
+import type { PageResult } from '../pagination.js';
+import type { AiTurnFeedback } from './feedback.js';
+import type { AiChatRunStatus } from './run-control.js';
 
 /**
  * 雪花 ID 在全局 JSON 管线中按字符串返回，同时兼容测试或旧端点中的数字。
@@ -409,83 +413,6 @@ export interface AiChatStreamChunk {
   pushRunId?: AiChatId | null;
 }
 
-/* ==================== 回答反馈（三端共享文案与上限，单一来源） ==================== */
-
-/** 反馈评级（与后端 AiFeedbackRatings 对齐）。 */
-export const AI_FEEDBACK_RATINGS = ['good', 'bad'] as const;
-
-export type AiFeedbackRating = (typeof AI_FEEDBACK_RATINGS)[number];
-
-export function isAiFeedbackRating(
-  value: null | string | undefined,
-): value is AiFeedbackRating {
-  return value === 'good' || value === 'bad';
-}
-
-/** 反馈原因标签稳定码（禁止自由录入未知码；前后端共享同一清单）。 */
-export const AI_FEEDBACK_REASON_CODES = [
-  'incorrect',
-  'irrelevant',
-  'incomplete',
-  'outdated',
-  'citation_mismatch',
-  'other',
-] as const;
-
-export type AiFeedbackReasonCode = (typeof AI_FEEDBACK_REASON_CODES)[number];
-
-export interface AiFeedbackReasonOption {
-  code: AiFeedbackReasonCode;
-  label: string;
-}
-
-/**
- * 原因标签文案：三端只消费本常量，不在组件内重复硬编码枚举。
- */
-export const AI_FEEDBACK_REASONS: readonly AiFeedbackReasonOption[] = [
-  { code: 'incorrect', label: '内容错误' },
-  { code: 'irrelevant', label: '答非所问' },
-  { code: 'incomplete', label: '回答不完整' },
-  { code: 'outdated', label: '信息过时' },
-  { code: 'citation_mismatch', label: '引用不匹配' },
-  { code: 'other', label: '其他' },
-];
-
-/** 单条反馈最多可勾选的原因标签数（与服务端 AiFeedbackReasons.MaxTagsPerFeedback 一致）。 */
-export const AI_FEEDBACK_MAX_REASON_TAGS = 3;
-
-/** 备注最大字符数（与服务端 AiFeedbackReasons.MaxCommentLength 一致）。 */
-export const AI_FEEDBACK_MAX_COMMENT_LENGTH = 200;
-
-/** 原因码是否合法（用于历史脏数据兜底过滤，未知码直接忽略）。 */
-export function isAiFeedbackReasonCode(
-  value: null | string | undefined,
-): value is AiFeedbackReasonCode {
-  return AI_FEEDBACK_REASON_CODES.includes(value as AiFeedbackReasonCode);
-}
-
-/** 原因码 → 中文文案；未知码原样返回，避免展示空白。 */
-export function aiFeedbackReasonLabel(code: string): string {
-  return AI_FEEDBACK_REASONS.find((item) => item.code === code)?.label ?? code;
-}
-
-/** 一条助手回答的反馈（会话归属人可见；未反馈为 null）。 */
-export interface AiTurnFeedback {
-  rating: AiFeedbackRating;
-  /** 稳定码，已去重且 ≤3；缺省按空数组处理 */
-  reasonTags: string[];
-  comment?: null | string;
-  /** 最近一次反馈时间（UTC ISO 8601） */
-  updateTime?: null | string;
-}
-
-/** 提交/更新反馈请求体（PUT；幂等 upsert）。 */
-export interface SetAiTurnFeedbackRequest {
-  rating: AiFeedbackRating;
-  reasonTags?: null | string[];
-  comment?: null | string;
-}
-
 /**
  * 引用补帧（SSE `event: citations`）：流结束后由服务端下发，字段与 AiChatStreamChunk 对齐，
  * 供前端在 done 之前刷新引用面板；旧宿主不支持该事件名时退回 done 帧内的 citations。
@@ -507,61 +434,6 @@ export interface AiChatCitationsFrame {
 }
 
 /* ==================== 交互对话运行态控制（停止 / 追加 / 查询） ==================== */
-
-/**
- * 交互运行生命周期状态（与后端 `AiChatRunStatuses` 同名同值）：
- * running → stopping → stopped；正常完成 completed，失败 failed。
- */
-export const AI_CHAT_RUN_STATUSES = [
-  'running',
-  'stopping',
-  'stopped',
-  'completed',
-  'failed',
-] as const;
-
-export type AiChatRunStatus = (typeof AI_CHAT_RUN_STATUSES)[number];
-
-/** 分级停止模式：graceful 等安全边界收口；immediate 立即中断在途调用。 */
-export const AI_CHAT_RUN_STOP_MODES = ['graceful', 'immediate'] as const;
-
-export type AiChatRunStopMode = (typeof AI_CHAT_RUN_STOP_MODES)[number];
-
-/** 交互运行控制错误码（闭合集合，与前端提示分流共用）。 */
-export const AI_CHAT_RUN_ERROR_CODES = [
-  'none',
-  'not_found',
-  'run_not_active',
-  'conflict',
-  'invalid_mode',
-  'invalid_input',
-  'input_rejected',
-] as const;
-
-export type AiChatRunErrorCode = (typeof AI_CHAT_RUN_ERROR_CODES)[number];
-
-export function isAiChatRunErrorCode(
-  value: null | string | undefined,
-): value is AiChatRunErrorCode {
-  return AI_CHAT_RUN_ERROR_CODES.includes(value as AiChatRunErrorCode);
-}
-
-/** 分级停止请求体；空白由服务端归一化为 graceful。 */
-export interface AiChatRunStopRequest {
-  mode?: null | string;
-}
-
-/** 追加输入请求体：去空白非空、单条字节受限；仅运行中可追加。 */
-export interface AiChatRunAppendRequest {
-  content: string;
-}
-
-/** 运行控制回执：applied=false 时 errorCode 说明原因，status 为当前镜像状态。 */
-export interface AiChatRunControlAck {
-  applied: boolean;
-  status: string;
-  errorCode?: null | string;
-}
 
 /** 交互运行快照（GET /ai/chat/runs/{runId}；纯内存，不落库）。 */
 export interface AiChatRunSnapshot {
@@ -918,11 +790,8 @@ export interface AiKnowledgeChunk {
   vectorTargetId?: AiChatId | null;
 }
 
-/** 分页结果（与后端 PageResult 一致，避免各端重复声明） */
-export interface AiPageResult<T> {
-  rows: T[];
-  total: number;
-}
+/** 分页结果（复用 `PageResult`，避免各端重复声明） */
+export type AiPageResult<T> = PageResult<T>;
 
 /** 附件上传结果（/ai/attachment；与后端 SysOssUploadVo 对齐） */
 export interface AiUploadResult {
@@ -1228,14 +1097,17 @@ export interface AiKnowledgeLimits {
 }
 
 /**
- * 自动运行记录 / 编排契约拆分为独立文件：本文件已 57+ 导出，
- * 新增运行态或编排类型时写入 `./agent-run.js`、`./orchestration.js` 并在此 re-export。
+ * 自动运行记录 / 编排契约拆分为独立文件：本文件导出较多，
+ * 新增运行态或编排类型时写入对应子文件并在此 re-export；
+ * 运行时常量与守卫函数统一放在 `./feedback.js` / `./run-control.js`。
  */
 export * from './agent-run.js';
 export * from './auto-task.js';
 export * from './eval.js';
+export * from './feedback.js';
 export * from './knowledge-compile.js';
 export * from './knowledge-graph.js';
 export * from './orchestration.js';
 export * from './push-turn.js';
 export * from './retrieval-tools.js';
+export * from './run-control.js';

@@ -10,7 +10,7 @@ export const EXPORT_TIMEOUT = 60_000;
  * 说明：必须显式传给请求（`paramsSerializer`）——只有 GET/DELETE 会被 beforeRequest 自动补齐，
  * 导出这类 POST 需要调用点自己传，否则 axios 会用默认序列化（嵌套对象变 `[object Object]`）。
  */
-export const serializeQueryParams = (params: Record<string, any>) =>
+export const serializeQueryParams = (params: Record<string, unknown>) =>
   stringify(params, { arrayFormat: 'repeat' });
 
 /**
@@ -21,7 +21,7 @@ export const serializeQueryParams = (params: Record<string, any>) =>
  * `@alova/adapter-axios` 把 `config.params` 交给 axios，由 axios 按 `paramsSerializer` 拼 query。
  * 这是隐式契约，必须有测试锁住最终 URL，否则升级 alova/适配器会静默丢筛选。
  */
-export function buildExportRequestConfig(data: Record<string, any>) {
+export function buildExportRequestConfig(data: Record<string, unknown>) {
   return {
     params: data,
     paramsSerializer: serializeQueryParams,
