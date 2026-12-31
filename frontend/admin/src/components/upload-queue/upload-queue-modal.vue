@@ -6,6 +6,7 @@ import type {
 
 import { computed, h, onBeforeUnmount, watch } from 'vue';
 
+import { $t } from '@/locales';
 import { RedoOutlined } from '@antdv-next/icons';
 import { formatFileSize } from '@mud/foundation/document';
 import { useVbenModal } from '@mud/ui/popup';
@@ -108,9 +109,15 @@ function beforeUpload(file: File) {
   if (props.disabled) {
     return false;
   }
-  const error = props.validate?.(file) ?? null;
-  if (error) {
-    message.error(error);
+  try {
+    const error = props.validate?.(file) ?? null;
+    if (error) {
+      message.error(error);
+      return false;
+    }
+  } catch (caught) {
+    console.error(caught);
+    message.error($t('component.upload.uploadError'));
     return false;
   }
   selectionBuffer.push(file);
@@ -131,6 +138,9 @@ async function flushSelection() {
   flushing = true;
   try {
     await props.processFiles(files);
+  } catch (error) {
+    console.error(error);
+    message.error($t('component.upload.uploadError'));
   } finally {
     flushing = false;
     if (selectionBuffer.length > 0) {
@@ -144,6 +154,7 @@ function close() {
 }
 
 onBeforeUnmount(() => {
+  selectionBuffer = [];
   if (selectionTimer !== null) {
     clearTimeout(selectionTimer);
     selectionTimer = null;

@@ -14,7 +14,8 @@ import { Image, Upload } from 'antdv-next';
 import { isFunction } from 'lodash-es';
 
 import { defaultImageAcceptExts } from './helper';
-import { useImagePreview, useUpload } from './hook';
+import { useUpload } from './hook';
+import { useImagePreview } from './use-image-preview';
 
 interface ImageUploadProps extends BaseUploadProps {
   /**

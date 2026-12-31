@@ -4,12 +4,7 @@ import type { UploadChangeParam, UploadFile, UploadProps } from 'antdv-next';
 
 import type { ModelRef } from 'vue';
 
-import type {
-  BaseUploadProps,
-  CustomGetter,
-  UploadEmits,
-  UploadType,
-} from './props';
+import type { BaseUploadProps, UploadEmits, UploadType } from './props';
 
 import { computed, onUnmounted, ref, watch } from 'vue';
 
@@ -18,58 +13,7 @@ import { $t } from '@/locales';
 import { Upload } from 'antdv-next';
 import { isFunction, isString } from 'lodash-es';
 
-/**
- * 图片预览hook
- * @returns 预览
- */
-export function useImagePreview() {
-  /**
-   * 获取base64字符串
-   * @param file 文件
-   * @returns base64字符串
-   */
-  function getBase64(file: File) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.addEventListener('load', () => resolve(reader.result));
-      reader.addEventListener('error', (error) => reject(error));
-    });
-  }
-
-  // Modal可见
-  const previewVisible = ref(false);
-  // 预览的图片 url/base64
-  const previewImage = ref('');
-
-  function handleOpenChange(isOpen: boolean) {
-    previewVisible.value = isOpen;
-    if (!isOpen) {
-      previewImage.value = '';
-    }
-  }
-
-  async function handlePreview(file: UploadFile) {
-    if (!file) {
-      return;
-    }
-    // 文件预览 取base64
-    if (!file.url && !file.preview && file.originFileObj) {
-      file.preview = (await getBase64(file.originFileObj)) as string;
-    }
-    // 这里不可能为空
-    const url = file.url ?? '';
-    previewImage.value = url || file.preview || '';
-    previewVisible.value = true;
-  }
-
-  return {
-    previewVisible,
-    previewImage,
-    handleOpenChange,
-    handlePreview,
-  };
-}
+import { resolveFilename, resolveThumbUrl } from './upload-transforms';
 
 /**
  * 图片上传和文件上传的通用hook
@@ -109,47 +53,8 @@ export function useUpload(
       .join(', ');
   });
 
-  /**
-   * 自定义文件显示名称 需要区分不同的接口
-   * @param cb callback
-   * @returns 文件名
-   */
-  function transformFilename(cb: Parameters<CustomGetter<string>>[0]) {
-    if (isFunction(props.customFilename)) {
-      return props.customFilename(cb);
-    }
-    // info接口
-    if (cb.type === 'info') {
-      return cb.response.originalName;
-    }
-    // 上传接口
-    return cb.response.fileName;
-  }
-
-  /**
-   * 自定义缩略图 需要区分不同的接口
-   * @param cb callback
-   * @returns 缩略图地址
-   */
-  function transformThumbUrl(cb: Parameters<CustomGetter<undefined>>[0]) {
-    if (isFunction(props.customThumbUrl)) {
-      return props.customThumbUrl(cb);
-    }
-    // image 默认返回图片链接
-    if (uploadType === 'image') {
-      // info接口
-      if (cb.type === 'info') {
-        return cb.response.url;
-      }
-      // 上传接口
-      return cb.response.url;
-    }
-    // 文件默认返回空 走antd默认的预览图逻辑
-    return undefined;
-  }
-
-  // 用来标识是否为上传 这样在watch内部不需要请求api
-  let isUpload = false;
+  // 记录组件最近一次写回绑定的值：watch 命中即跳过水合，外部赋值则正常查询
+  let programmaticValue: null | string = null;
   function handleChange(info: UploadChangeParam) {
     /**
      * 移除当前文件
@@ -160,8 +65,13 @@ export function useUpload(
       currentFile: UploadChangeParam['file'],
       currentFileList: UploadChangeParam['fileList'],
     ) {
+      const index = currentFileList.indexOf(currentFile);
+      if (index === -1) {
+        currentFile.status = 'error';
+        return;
+      }
       if (props.removeOnError) {
-        currentFileList.splice(currentFileList.indexOf(currentFile), 1);
+        currentFileList.splice(index, 1);
       } else {
         currentFile.status = 'error';
       }
@@ -186,20 +96,22 @@ export function useUpload(
           response: currentFile.response as UploadResult,
         } as const;
 
-        currentFile.fileName = transformFilename(cb);
-        currentFile.name = transformFilename(cb);
-        currentFile.thumbUrl = transformThumbUrl(cb);
-        // 标记为上传 watch根据值做处理
-        isUpload = true;
+        currentFile.fileName = resolveFilename(props, cb);
+        currentFile.name = resolveFilename(props, cb);
+        currentFile.thumbUrl = resolveThumbUrl(props, uploadType, cb);
         // ossID添加 单个文件会被当做string
+        let nextValue: string;
         if (props.maxCount === 1) {
-          bindValue.value = ossId;
+          nextValue = ossId;
         } else {
           // 给默认值
           const validIds = bindValue.value ? bindValue.value.split(',') : [];
           validIds.push(ossId);
-          bindValue.value = validIds.join(',');
+          nextValue = validIds.join(',');
         }
+        // 标记为程序化写回 watch 命中后跳过水合
+        programmaticValue = nextValue;
+        bindValue.value = nextValue;
         break;
       }
       // 上传失败 网络原因导致httpStatus 不等于200
@@ -257,7 +169,7 @@ export function useUpload(
    */
   const beforeUpload: UploadProps['beforeUpload'] = (file) => {
     const maxSize = props.maxSize ?? Number.POSITIVE_INFINITY;
-    const isLtMax = file.size / 1024 / 1024 < maxSize;
+    const isLtMax = file.size / 1024 / 1024 <= maxSize;
     if (!isLtMax) {
       window.message.error($t('component.upload.maxSize', [maxSize]));
       // 防止被加入文件列表 可以通过返回 Upload.LIST_IGNORE 实现。
@@ -278,6 +190,7 @@ export function useUpload(
       console.warn('upload api must exist and be a function');
       return;
     }
+    let abort: (() => void) | undefined;
     try {
       const apiInstance = api(info.file as File, {
         otherData: props?.data,
@@ -287,23 +200,39 @@ export function useUpload(
         const percent = e.total ? Math.trunc((e.loaded / e.total) * 100) : 0;
         info.onProgress?.({ percent });
       });
-      abortList.push(apiInstance.abort);
+      abort = apiInstance.abort;
+      abortList.push(abort);
       const res = await apiInstance;
       info.onSuccess?.(res);
       if (props.showSuccessMsg) {
         window.message.success($t('component.upload.uploadSuccess'));
       }
       emit('success', info.file, res);
-    } catch (error: any) {
+    } catch (error) {
       console.error(error);
-      info.onError?.(error);
+      window.message.error($t('component.upload.uploadError'));
+      info.onError?.(error as Error);
+    } finally {
+      if (abort) {
+        const index = abortList.indexOf(abort);
+        if (index !== -1) {
+          abortList.splice(index, 1);
+        }
+      }
     }
   };
 
+  let disposed = false;
   onUnmounted(() => {
-    props.abortOnUnmounted && abortList.forEach((abort) => abort());
+    disposed = true;
+    if (props.abortOnUnmounted) {
+      abortList.forEach((abort) => abort());
+    }
     abortList.length = 0;
   });
+
+  /** 单调递增的查询序号：只允许最新一次赋值写入列表，避免旧响应覆盖新值 */
+  let lookupToken = 0;
 
   /**
    * 这里默认只监听list地址变化 即重新赋值才会触发watch
@@ -312,52 +241,63 @@ export function useUpload(
   watch(
     () => bindValue.value,
     async (value) => {
+      const token = ++lookupToken;
+      // 程序化写回（上传完成）时跳过水合
+      if (programmaticValue !== null && value === programmaticValue) {
+        programmaticValue = null;
+        return;
+      }
+      programmaticValue = null;
       if (!value) {
         // 清空绑定值时，同时清空innerFileList，避免外部使用时还能读取到
         innerFileList.value = [];
         return;
       }
 
-      // 上传完毕 不需要调用获取信息接口
-      if (isUpload) {
-        // 清理 使下一次状态可用
-        isUpload = false;
-        return;
-      }
+      try {
+        const ids = value.split(',');
+        const resp = await ossInfo(ids);
+        // 响应返回期间绑定值已变化或组件已卸载：丢弃旧结果
+        if (disposed || token !== lookupToken) {
+          return;
+        }
+        function transformFile(info: OssFile) {
+          const cb = { type: 'info', response: info } as const;
 
-      const ids = value.split(',');
-      const resp = await ossInfo(ids);
-      function transformFile(info: OssFile) {
-        const cb = { type: 'info', response: info } as const;
-
-        const fileitem: UploadFile = {
-          uid: info.ossId,
-          name: transformFilename(cb),
-          fileName: transformFilename(cb),
-          url: info.url,
-          thumbUrl: transformThumbUrl(cb),
-          status: 'done',
-        };
-        return fileitem;
-      }
-      const transformOptions = resp.map((item) => transformFile(item));
-      innerFileList.value = transformOptions;
-      // 单文件 丢弃策略
-      if (props.maxCount === 1 && resp.length === 0 && !props.keepMissingId) {
-        bindValue.value = '';
-        return;
-      }
-      // 多文件
-      // 单文件查到了也会走这里的逻辑 filter会报错 需要maxCount判断处理
-      if (
-        resp.length !== ids.length &&
-        !props.keepMissingId &&
-        props.maxCount !== 1
-      ) {
-        const validIds = ids.filter((ossId) =>
-          resp.map((res) => res.ossId).includes(ossId),
-        );
-        bindValue.value = validIds.join(',');
+          const fileitem: UploadFile = {
+            uid: info.ossId,
+            name: resolveFilename(props, cb),
+            fileName: resolveFilename(props, cb),
+            url: info.url,
+            thumbUrl: resolveThumbUrl(props, uploadType, cb),
+            status: 'done',
+          };
+          return fileitem;
+        }
+        const transformOptions = resp.map((item) => transformFile(item));
+        innerFileList.value = transformOptions;
+        // 单文件 丢弃策略
+        if (props.maxCount === 1 && resp.length === 0 && !props.keepMissingId) {
+          bindValue.value = '';
+          return;
+        }
+        // 多文件
+        // 单文件查到了也会走这里的逻辑 filter会报错 需要maxCount判断处理
+        if (
+          resp.length !== ids.length &&
+          !props.keepMissingId &&
+          props.maxCount !== 1
+        ) {
+          const validIds = ids.filter((ossId) =>
+            resp.map((res) => res.ossId).includes(ossId),
+          );
+          bindValue.value = validIds.join(',');
+        }
+      } catch (error) {
+        console.error(error);
+        if (!disposed && token === lookupToken) {
+          window.message.error($t('component.upload.uploadError'));
+        }
       }
     },
     { immediate: true },

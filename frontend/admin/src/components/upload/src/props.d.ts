@@ -1,7 +1,10 @@
 import { UploadApi, UploadResult } from '@/api';
 import { OssFile } from '@/api/system/oss/model';
-import { UploadChangeParam, UploadFile } from 'antdv-next';
-import { RcFile } from 'antdv-next/es/vc-upload/interface';
+import { UploadChangeParam, UploadFile, UploadProps } from 'antdv-next';
+
+type UploadRawFile = Parameters<
+  NonNullable<UploadProps['customRequest']>
+>[0]['file'];
 
 export type UploadType = 'file' | 'image';
 
@@ -113,7 +116,7 @@ export interface BaseUploadProps {
 }
 
 export interface UploadEmits {
-  (e: 'success', file: RcFile, response: UploadResult): void;
+  (e: 'success', file: UploadRawFile, response: UploadResult): void;
   (e: 'remove', file: UploadFile): void;
   (e: 'change', info: UploadChangeParam): void;
 }
