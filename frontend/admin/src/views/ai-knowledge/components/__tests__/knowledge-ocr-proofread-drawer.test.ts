@@ -233,6 +233,7 @@ function workspace(overrides: Record<string, unknown> = {}) {
   return {
     currentPage: 1,
     hasActiveProofread: false,
+    hasUnpublishedDraft: true,
     items: [draftItem(1, '第一行'), draftItem(2, '第二行')],
     lowConfidencePages: [],
     lowConfidenceThreshold: 0.6,
@@ -270,6 +271,10 @@ function buttonByText(wrapper: ReturnType<typeof mountDrawer>, text: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
+  modalConfirmMock.mockReset();
+  modalConfirmMock.mockImplementation((options: { onOk?: () => unknown }) => {
+    void options.onOk?.();
+  });
   api.aiKnowledgeProofreadWorkspace.mockResolvedValue({
     image: null,
     workspace: workspace(),
@@ -431,7 +436,7 @@ describe('OCR 人工校对抽屉', () => {
     );
   });
 
-  it('发布走当前版本并在成功后发出 changed 事件', async () => {
+  it('发布经二次确认、走当前版本并在成功后发出 changed 事件', async () => {
     const wrapper = mountDrawer();
     await flushPromises();
 
@@ -441,6 +446,10 @@ describe('OCR 人工校对抽屉', () => {
     )?.trigger('click');
     await flushPromises();
 
+    expect(modalConfirmMock).toHaveBeenCalledTimes(1);
+    expect(
+      (modalConfirmMock.mock.calls[0]?.[0] as { title?: string })?.title,
+    ).toBe('pages.ai.knowledge.proofread.publishConfirmTitle');
     expect(api.aiKnowledgeProofreadPublish).toHaveBeenCalledWith(
       knowledgeId,
       documentId,
@@ -448,6 +457,86 @@ describe('OCR 人工校对抽屉', () => {
     );
     expect(messageMock.success).toHaveBeenCalled();
     expect(wrapper.emitted('changed')).toHaveLength(1);
+  });
+
+  it('草稿与已生效版本一致且无本地编辑时禁用发布主按钮', async () => {
+    api.aiKnowledgeProofreadWorkspace.mockResolvedValueOnce({
+      image: null,
+      workspace: workspace({
+        hasActiveProofread: false,
+        hasUnpublishedDraft: false,
+        proofreadStatus: 'active',
+      }),
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    expect(
+      buttonByText(wrapper, 'pages.ai.knowledge.proofread.publish')?.attributes(
+        'disabled',
+      ),
+    ).toBeDefined();
+  });
+
+  it('同步失败时展示错误条并可直接重试发布', async () => {
+    api.aiKnowledgeProofreadWorkspace.mockResolvedValueOnce({
+      image: null,
+      workspace: workspace({
+        hasUnpublishedDraft: true,
+        proofreadStatus: 'draft',
+        proofreadSyncError: '向量同步超时',
+        proofreadSyncStatus: 'failed',
+      }),
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-role="proofread-sync-failed"]').exists(),
+    ).toBe(true);
+    await buttonByText(
+      wrapper,
+      'pages.ai.knowledge.proofread.retryPublish',
+    )?.trigger('click');
+    await flushPromises();
+
+    expect(api.aiKnowledgeProofreadPublish).toHaveBeenCalledWith(
+      knowledgeId,
+      documentId,
+      5,
+    );
+  });
+
+  it('保存载荷保留锁定块，避免后端重建丢失页内顺序', async () => {
+    api.aiKnowledgeProofreadWorkspace.mockResolvedValueOnce({
+      image: null,
+      workspace: workspace({
+        items: [
+          draftItem(1, '第一行'),
+          {
+            ...draftItem(2, ''),
+            convertibleTable: true,
+            itemType: 'lockedSection',
+            originGroupKey: 'g9',
+            originLineIds: [],
+          },
+        ],
+      }),
+    });
+    const wrapper = mountDrawer();
+    await flushPromises();
+
+    wrapper
+      .findComponent({ name: 'ProofreadLineList' })
+      .vm.$emit('update-text', 'b0', '修正文本');
+    await vi.advanceTimersByTimeAsync(1600);
+
+    const savedItems = api.aiKnowledgeProofreadSavePage.mock.calls[0]?.[3]
+      .items as Array<{ itemType: string; originGroupKey?: string }>;
+    const locked = savedItems.find((item) => item.itemType === 'lockedSection');
+    expect(locked).toBeDefined();
+    expect(locked?.originGroupKey).toBe('g9');
+    expect(savedItems[0]).toMatchObject({ itemType: 'line', text: '修正文本' });
   });
 
   it('丢弃草稿经确认后调用接口并回到未改动基线', async () => {

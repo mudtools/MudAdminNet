@@ -253,6 +253,33 @@ describe('文档工作台页面', () => {
     expect(wrapper.text()).toContain('知识库已停用');
   });
 
+  it('校对同步纳入同步计数：计数变化时推进面板刷新令牌', async () => {
+    vi.useFakeTimers();
+    try {
+      state.query = { knowledgeId: '5' };
+      api.aiKnowledgeWorkspace
+        .mockResolvedValueOnce(
+          workspace({ indexingDocuments: [], syncingDocumentCount: 1 }),
+        )
+        .mockResolvedValue(
+          workspace({ indexingDocuments: [], syncingDocumentCount: 0 }),
+        );
+
+      const wrapper = mountWorkspace();
+      await flushPromises();
+      const panel = wrapper.findComponent({ name: 'DocumentsPanel' });
+      expect(panel.props('refreshToken')).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await flushPromises();
+
+      expect(panel.props('refreshToken')).toBe(1);
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('轮询发现索引进度变化时推进面板刷新令牌', async () => {
     vi.useFakeTimers();
     try {
