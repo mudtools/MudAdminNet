@@ -79,6 +79,7 @@ export interface AiKnowledgeCompileHealthVo {
   compileEnabled: boolean;
   compileOverridden?: boolean;
   globalCompileEnabled?: boolean;
+  /** 参与编译的就绪（Ready）文档数，非库内全部文档数 */
   documentCount: number;
   /** 当前索引代次已编译就绪（TargetReady）的文档数 */
   readyCount: number;

@@ -525,7 +525,7 @@
   "compileRebuildDisabledHint": "编译未开启，开启后才能整库重编",
   "compileRebuildRow": "重新编译",
   "compileLoadFailed": "编译健康加载失败",
-  "compileSummaryDocuments": "文档 {count}",
+  "compileSummaryDocuments": "参与编译文档 {count}",
   "compileSummaryReady": "就绪 {count}",
   "compileSummaryFailed": "失败 {count}",
   "compileSummaryPending": "待编译 {count}",

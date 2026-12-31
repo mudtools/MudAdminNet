@@ -525,7 +525,7 @@
   "compileRebuildDisabledHint": "Compilation is disabled; enable it before recompiling the library",
   "compileRebuildRow": "Recompile",
   "compileLoadFailed": "Failed to load compile health",
-  "compileSummaryDocuments": "{count} documents",
+  "compileSummaryDocuments": "{count} documents in compile scope",
   "compileSummaryReady": "{count} ready",
   "compileSummaryFailed": "{count} failed",
   "compileSummaryPending": "{count} pending",

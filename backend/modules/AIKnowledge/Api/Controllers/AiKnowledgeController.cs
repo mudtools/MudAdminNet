@@ -46,6 +46,7 @@ public sealed class AiKnowledgeController(
         => R.Ok(new AiKnowledgeLimitsVo(ragOptions.Value.MaxDocumentBytes,
             textExtractor.SupportedExtensions.Order(StringComparer.Ordinal).ToArray(),
             DocumentMediaFormats.All,
+            LegacyOfficeFormats.Targets.Select(pair => new LegacyOfficeTargetVo(pair.Key, pair.Value)).ToArray(),
             AiKnowledgePreviewDefaults.DefaultTopK, AiKnowledgePreviewDefaults.DefaultThreshold,
             AiKnowledgePreviewDefaults.MaxPreviewTargets));
 

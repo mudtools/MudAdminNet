@@ -167,6 +167,11 @@ beforeEach(() => {
   state.limits.mockResolvedValue({
     allowedExtensions: ['.pdf'],
     maxDocumentBytes: 10 * 1024 * 1024,
+    legacyOfficeTargets: [
+      { extension: '.doc', target: '.docx' },
+      { extension: '.ppt', target: '.pptx' },
+      { extension: '.xls', target: '.xlsx' },
+    ],
   });
   state.documents.mockResolvedValue({ rows: [], total: 0 });
 });
@@ -208,6 +213,11 @@ describe('知识库文档上传弹窗', () => {
     state.limits.mockResolvedValue({
       allowedExtensions: ['.pdf'],
       rejectedExtensions: ['.mp3', '.mp4'],
+      legacyOfficeTargets: [
+        { extension: '.doc', target: '.docx' },
+        { extension: '.ppt', target: '.pptx' },
+        { extension: '.xls', target: '.xlsx' },
+      ],
       maxDocumentBytes: 10,
     });
     mountModal();

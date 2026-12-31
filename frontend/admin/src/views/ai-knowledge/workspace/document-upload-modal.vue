@@ -51,6 +51,7 @@ const limits = ref<null | {
   allowedExtensions: string[];
   maxDocumentBytes: number;
   rejectedExtensions?: string[];
+  legacyOfficeTargets?: Array<{ extension: string; target: string }>;
 }>(null);
 /** 上传限制拉取失败时提示「将由服务端校验」，避免用户传完才被拒 */
 const limitsFailed = ref(false);
@@ -94,17 +95,17 @@ const acceptTypes = computed(
   () => limits.value?.allowedExtensions.join(',') ?? '',
 );
 
-function legacyOfficeTarget(extension: string): null | string {
-  switch (extension) {
-    case '.doc':
-      return '.docx';
-    case '.ppt':
-      return '.pptx';
-    case '.xls':
-      return '.xlsx';
-    default:
-      return null;
+const legacyOfficeTargets = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const item of limits.value?.legacyOfficeTargets ?? []) {
+    map[item.extension.toLowerCase()] = item.target;
   }
+  return map;
+});
+
+function legacyOfficeTarget(extension: string): null | string {
+  // 映射由后端 limits 下发，与后端拒绝逻辑共用同一份事实源，避免两端各维护一份而漂移。
+  return legacyOfficeTargets.value[extension.toLowerCase()] ?? null;
 }
 
 function validateFile(file: File): null | string {

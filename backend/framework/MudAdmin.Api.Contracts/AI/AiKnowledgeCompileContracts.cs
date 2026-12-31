@@ -95,6 +95,7 @@ public sealed record AiKnowledgeCompileStateVo(
 
 /// <summary>
 /// 库级编译健康视图：汇总状态分布与失败明细，供管理端编译面板使用。
+/// <see cref="DocumentCount"/> 为参与编译的就绪（<c>Ready</c>）文档数，非库内全部文档数；
 /// <see cref="ReadyCount"/> 定义为 <c>TargetReady == true</c> 的文档数（当前索引代次已编译就绪），
 /// 避免旧代次遗留 ready 造成虚高；<see cref="PendingCount"/> 仍为排队与编译中合计。
 /// </summary>

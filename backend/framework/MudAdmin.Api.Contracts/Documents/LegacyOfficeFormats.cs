@@ -6,9 +6,12 @@ namespace MudAdmin.Api.Contracts.Documents;
 /// </summary>
 public static class LegacyOfficeFormats
 {
-    /// <summary>旧版 Office 扩展名到目标格式的映射（含前导点，大小写不敏感）。</summary>
-    private static readonly Dictionary<string, string> TargetExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>
+    /// 旧版 Office 扩展名到目标格式的映射（含前导点，大小写不敏感）。
+    /// 后端拒绝与前端上传预检共用该唯一来源，避免两端各维护一份映射而漂移。
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Targets { get; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             [".doc"] = ".docx",
             [".xls"] = ".xlsx",
@@ -17,11 +20,11 @@ public static class LegacyOfficeFormats
 
     /// <summary>是否为受控识别的旧版 Office 扩展名。</summary>
     public static bool IsLegacy(string? extension)
-        => !string.IsNullOrEmpty(extension) && TargetExtensions.ContainsKey(extension);
+        => !string.IsNullOrEmpty(extension) && Targets.ContainsKey(extension);
 
     /// <summary>返回中文拒绝文案；不是旧版 Office 格式时返回 null。</summary>
     public static string? RejectionMessage(string? extension)
-        => TargetExtensions.TryGetValue(extension ?? string.Empty, out var target)
+        => Targets.TryGetValue(extension ?? string.Empty, out var target)
             ? $"不支持旧版 Office 格式 {extension}，请先转换为 {target} 后上传"
             : null;
 }

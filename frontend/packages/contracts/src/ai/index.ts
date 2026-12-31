@@ -1082,12 +1082,20 @@ export interface AiKnowledgePreviewResult {
   trace?: AiKnowledgePreviewTrace | null;
 }
 
+/** 旧版 Office 扩展名与转换目标（后端单一来源下发，前端预检不再自带映射表） */
+export interface LegacyOfficeTarget {
+  extension: string;
+  target: string;
+}
+
 /** 上传与召回测试的服务端下发限制（GET /ai/knowledge/limits） */
 export interface AiKnowledgeLimits {
   maxDocumentBytes: number;
   allowedExtensions: string[];
   /** 明确不支持的音视频扩展名（后端下发，命中时给出专用文案） */
   rejectedExtensions: string[];
+  /** 旧版 Office 扩展名 → 转换目标（后端下发，命中时给出转换提示） */
+  legacyOfficeTargets: LegacyOfficeTarget[];
   /** 召回测试默认召回条数（后端单一来源下发，避免前端硬编码漂移） */
   defaultTopK: number;
   /** 召回测试默认相似度阈值 */

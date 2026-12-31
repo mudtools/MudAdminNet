@@ -123,8 +123,12 @@ public sealed record AiKnowledgeChunkVo(
     /// <summary>产出本代分块的切块管线版本；库级切分为 <c>null</c>。</summary>
     long? PipelineVersionId = null);
 
+/// <summary>旧版 Office 扩展名与转换目标（后端下发，前端预检不再自带映射表）。</summary>
+public sealed record LegacyOfficeTargetVo(string Extension, string Target);
+
 public sealed record AiKnowledgeLimitsVo(int MaxDocumentBytes, IReadOnlyList<string> AllowedExtensions,
-    IReadOnlyList<string> RejectedExtensions, int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
+    IReadOnlyList<string> RejectedExtensions, IReadOnlyList<LegacyOfficeTargetVo> LegacyOfficeTargets,
+    int DefaultTopK, double DefaultThreshold, int MaxPreviewTargets);
 
 /// <summary>文档工作台首屏与 5 秒轮询摘要：只含库信息、四类计数与能力位，不含重字段。</summary>
 public sealed class AiKnowledgeWorkspaceVo
