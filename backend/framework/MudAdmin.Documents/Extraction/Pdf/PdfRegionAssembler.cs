@@ -84,20 +84,7 @@ internal static class PdfRegionAssembler
 
     /// <summary>合并两组文字片段</summary>
     internal static List<TextSpan> MergeSpans(List<TextSpan> first, List<TextSpan> second)
-    {
-        if (first.Count == 0)
-        {
-            return [.. second];
-        }
-        if (second.Count == 0)
-        {
-            return [.. first];
-        }
-        var merged = new List<TextSpan>(first.Count + second.Count);
-        merged.AddRange(first);
-        merged.AddRange(second);
-        return merged;
-    }
+        => [.. first, .. second];
 
     /// <summary>
     /// 给片段写入按字符数加权的平均置信度：只统计带分数的 OCR 行，纯文字层片段（无分数）保持 <c>null</c>，绝不因低置信删行。

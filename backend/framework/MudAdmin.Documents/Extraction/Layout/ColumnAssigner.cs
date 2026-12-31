@@ -11,7 +11,6 @@ namespace MudAdmin.Documents.Extraction.Layout;
 internal static class ColumnAssigner
 {
     private const double FullWidthRatio = 0.75d;
-    private const double MinGutterRatio = 0.02d;
     private const double MinColumnWidthRatio = 0.18d;
     private const int MaxColumns = 3;
 
@@ -42,7 +41,7 @@ internal static class ColumnAssigner
             return result;
         }
 
-        var gutters = FindGutters(candidates.Select(index => result[index]), pageWidth);
+        var gutters = ColumnGutterLocator.Find(candidates.Select(index => result[index]), pageWidth);
         if (gutters.Count == 0)
         {
             return result;
@@ -110,51 +109,5 @@ internal static class ColumnAssigner
         }
 
         return column;
-    }
-
-    /// <summary>水平覆盖空隙中点：两个已覆盖区间之间、宽度至少 2% 页宽的空白带。</summary>
-    private static List<double> FindGutters(IEnumerable<DocumentLayoutRegion> candidates, double pageWidth)
-    {
-        var intervals = candidates
-            .Select(region => (Start: Math.Max(0d, region.Left), End: Math.Min(pageWidth, region.Right)))
-            .Where(interval => interval.End > interval.Start)
-            .OrderBy(interval => interval.Start)
-            .ThenBy(interval => interval.End)
-            .ToArray();
-        if (intervals.Length == 0)
-        {
-            return [];
-        }
-
-        var covered = new List<(double Start, double End)>();
-        var start = intervals[0].Start;
-        var end = intervals[0].End;
-        for (var index = 1; index < intervals.Length; index++)
-        {
-            var (currentStart, currentEnd) = intervals[index];
-            if (currentStart <= end)
-            {
-                end = Math.Max(end, currentEnd);
-                continue;
-            }
-
-            covered.Add((start, end));
-            start = currentStart;
-            end = currentEnd;
-        }
-
-        covered.Add((start, end));
-
-        var gutters = new List<double>();
-        for (var index = 1; index < covered.Count; index++)
-        {
-            var gap = covered[index].Start - covered[index - 1].End;
-            if (gap >= pageWidth * MinGutterRatio)
-            {
-                gutters.Add((covered[index].Start + covered[index - 1].End) / 2d);
-            }
-        }
-
-        return gutters;
     }
 }
