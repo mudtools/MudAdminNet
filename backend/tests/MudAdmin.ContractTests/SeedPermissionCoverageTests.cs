@@ -162,6 +162,30 @@ public sealed class SeedPermissionCoverageTests
     }
 
     [Fact]
+    public void AI配置与运营一级目录路径排序与国际化键符合拆分方案()
+    {
+        var config = Assert.Single(InstallSeedData.Menus, menu => menu.Id == InstallSeedData.AiDirId);
+        Assert.Equal("AI 配置", config.Name);
+        Assert.Equal(0, config.ParentId);
+        Assert.Equal("M", config.Type);
+        Assert.Equal("ai", config.Path);
+        Assert.Equal("menu.ai.root", config.I18nKey);
+        Assert.False(config.Hidden);
+
+        var ops = Assert.Single(InstallSeedData.Menus, menu => menu.Id == InstallSeedData.AiOpsDirId);
+        Assert.Equal("AI 运营", ops.Name);
+        Assert.Equal(0, ops.ParentId);
+        Assert.Equal("M", ops.Type);
+        Assert.Equal("ai-ops", ops.Path);
+        Assert.Equal("menu.ai.ops.root", ops.I18nKey);
+        Assert.False(ops.Hidden);
+        Assert.True(ops.Order > config.Order);
+
+        var knowledge = Assert.Single(InstallSeedData.Menus, menu => menu.Id == InstallSeedData.AiKnowledgeDir);
+        Assert.True(knowledge.Order > ops.Order);
+    }
+
+    [Fact]
     public void AI配置与运营目录下全部菜单必须可见且子项数量符合预期()
     {
         var configChildren = InstallSeedData.Menus

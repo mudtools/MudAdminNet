@@ -131,7 +131,7 @@
 > v2.1 修订：任务定义与运行记录属两种用户心智，页内 Tabs 既重复菜单标题又难以按权限裁剪，故拆为两个平级菜单页，不保留 Tabs。
 
 ```
-AI 自动任务（/ai/auto-task，菜单 ai:auto-task:list）        ← 任务定义层
+AI 自动任务（/ai-ops/auto-task，菜单 ai:auto-task:list）        ← 任务定义层
      顶部：统一 SearchForm（关键词 + 智能体 + 状态）+ 卡片/列表切换 + 刷新 +「+ 新建自动任务」
      内容：VxeGrid 表格 / CardViewPanel 卡片双视图（客户端筛选/分页）
      列/字段：任务名称｜智能体｜执行计划｜状态(启用/已暂停/仅手动/待收敛/执行器未开放)
@@ -139,14 +139,14 @@ AI 自动任务（/ai/auto-task，菜单 ai:auto-task:list）        ← 任务�
      操作：编辑 / 暂停·启用 / 立即运行 / 查看运行记录 / 删除
      空态：说明文案 +「+ 新建自动任务」
 
-运行记录（/ai/agent-run，菜单 ai:agent-run:list）            ← 运行态层
+运行记录（/ai-ops/agent-run，菜单 ai:agent-run:list）            ← 运行态层
      保留：按任务(jobId)/状态/时间筛选、详情、重跑、重投、取消、删除、?id= 直达详情
      增强：从任务页操作「查看运行记录」经路由 query jobId/jobName 跳转，列表标题旁以可移除标签展示预筛
 ```
 
 - 任务页与运行记录页各自满高布局，统一采用 `Page + 统一 SearchForm + VxeGrid/CardViewPanel`，不再用页内 Tabs 承载两层。
 - 任务列表使用 `VxeGrid`（表格视图）与 `CardViewPanel`（卡片视图）双视图，弹窗沿用 `useVbenModal`（自定义 `#footer` 承载「保存并启用 / 仅保存草稿」）。
-- 运行记录页保留既有 `VxeGrid + useTableQuery` 与详情弹窗，`?id=` 直达详情行为不变；`/ai/agent-run` 路径不变以兼容推送深链。
+- 运行记录页保留既有 `VxeGrid + useTableQuery` 与详情弹窗，`?id=` 直达详情行为不变；页面已迁至「AI 运营」目录（`/ai-ops/agent-run`），推送深链改用新地址，旧 `/ai/agent-run` 由前端守卫重定向到新地址。
 - 删除任务二次确认文案明确"删除任务定义（不影响历史运行记录）"。
 - 页面刷新或重新进入后从后端重新拉取，不做 KeepAlive 实时轮询（非实时监控页）。
 
@@ -346,7 +346,7 @@ AI 自动任务（/ai/auto-task，菜单 ai:auto-task:list）        ← 任务�
 ```
 frontend/packages/contracts/src/ai/auto-task.ts     # 与后端契约对齐的类型（零运行时依赖）
 frontend/admin/src/api/ai/auto-task/index.ts        # 全部接口封装（只走 runtime.http）
-views/ai/auto-task/                                 # 自动任务页（/ai/auto-task）
+views/ai/auto-task/                                 # 自动任务页（/ai-ops/auto-task）
 ├─ index.vue                    # 任务页：统一搜索 + 卡片/表格双视图 + 新建/编辑弹窗 + 下钻运行记录
 ├─ auto-task-card.vue           # 任务卡片视图（EntityCard）
 ├─ auto-task-search.vue         # 统一 SearchForm（关键词 / 智能体 / 状态）
@@ -355,7 +355,7 @@ views/ai/auto-task/                                 # 自动任务页（/ai/auto
 ├─ auto-task.ts                 # 纯函数：状态派生、计划人话格式化、表单模型/校验/摘要、错误映射
 ├─ auto-task-errors.ts / auto-task-form.ts / auto-task-validation.ts / data.ts
 └─ __tests__/                   # 纯函数单测 + 表单/页面组件测试
-views/ai/agent-run/                                 # 运行记录页（/ai/agent-run）
+views/ai/agent-run/                                 # 运行记录页（/ai-ops/agent-run）
 ├─ index.vue                    # 运行记录页：读取路由 query jobId/jobName 预筛与清除
 ├─ agent-run-records.vue        # 运行记录列表（VxeGrid + 预筛标签 + ?id= 直达详情）
 ├─ agent-run-search.vue / data.ts / agent-run-detail-modal.vue

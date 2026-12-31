@@ -234,6 +234,19 @@ describe('账号切换后的路由访问守卫', () => {
     expect(state.fetchUserInfo).not.toHaveBeenCalled();
   });
 
+  it('旧运营页地址会重定向到新地址并保留查询参数', async () => {
+    await login(
+      'token',
+      [{ name: 'OpsUsage', path: '/ai-ops/usage', component }],
+      '/ai-ops/usage',
+    );
+
+    await router.push('/ai/usage?jobId=5001');
+
+    expect(router.currentRoute.value.path).toBe('/ai-ops/usage');
+    expect(router.currentRoute.value.query).toEqual({ jobId: '5001' });
+  });
+
   it('登录后回跳目标已不可达时回首页而不是 404', async () => {
     await router.push({
       path: '/auth/login',
