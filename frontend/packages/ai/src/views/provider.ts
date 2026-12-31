@@ -34,11 +34,19 @@ export interface AiViewContext {
   confirm(options: AiViewConfirmOptions): Promise<boolean>;
 }
 
+/** 浏览器 confirm 兜底（平台未注入确认、组件未 provide 上下文时共用同一实现） */
+export function browserConfirm(
+  options: AiViewConfirmOptions,
+): Promise<boolean> {
+  return Promise.resolve(
+    globalThis.confirm(`${options.title}\n\n${options.content}`),
+  );
+}
+
 /** 缺省上下文：无下载能力、浏览器 confirm */
 export const defaultAiViewContext: AiViewContext = {
   canDownloadCitation: () => false,
-  confirm: async (options) =>
-    globalThis.confirm(`${options.title}\n\n${options.content}`),
+  confirm: browserConfirm,
 };
 
 export const AI_VIEW_CONTEXT: InjectionKey<AiViewContext> =

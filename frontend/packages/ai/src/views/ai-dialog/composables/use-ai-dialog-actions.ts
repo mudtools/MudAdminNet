@@ -9,6 +9,8 @@ import { ref } from 'vue';
 
 import { message } from 'antdv-next';
 
+import { browserConfirm } from '../../provider';
+
 /**
  * 操作组合式函数：待办确认/取消、清空、重新生成、编辑重发与引用。
  * 同时持有全视图唯一的 `confirmPlatform`（壳的 provide 也复用它，消除浏览器 confirm 兜底重复）。
@@ -21,14 +23,9 @@ export function useAiDialogActions(
   const citationOpen = ref(false);
   const activeCitation = ref<AiChatCitation | null>(null);
 
-  /** 平台确认弹窗；缺省用浏览器 confirm（与视图上下文同一兜底） */
+  /** 平台确认弹窗；缺省回落共享的浏览器 confirm 兜底 */
   function confirmPlatform(options: AiConfirmOptions): Promise<boolean> {
-    return (
-      props.platform.confirm?.(options) ??
-      Promise.resolve(
-        globalThis.confirm(`${options.title}\n\n${options.content}`),
-      )
-    );
+    return props.platform.confirm?.(options) ?? browserConfirm(options);
   }
 
   function handleOpenCitation(citation: AiChatCitation) {

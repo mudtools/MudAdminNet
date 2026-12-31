@@ -1,6 +1,8 @@
 import type { AiAgentOption, AiRuntimeInfo } from '@mud/contracts/ai';
 import type { AiActiveSessionSnapshot } from '@mud/core/ai';
 
+import type { Ref } from 'vue';
+
 import type { AiConfirmOptions, AiDialogPlatform } from '../../types';
 import type { AiDialogChat } from '../composable-types';
 import type { AiDialogProps } from '../dialog-props';
@@ -32,6 +34,8 @@ export function useAiDialogRuntime(
   options: {
     /** 唯一确认入口（由 actions 提供，消除浏览器 confirm 兜底重复） */
     confirmPlatform: (options: AiConfirmOptions) => Promise<boolean>;
+    /** 首屏引导态：与会话组合式函数共享同一开关，由壳持有并注入 */
+    picking?: Ref<boolean>;
     sessionControls: AiDialogSessionControls;
   },
 ) {
@@ -54,7 +58,7 @@ export function useAiDialogRuntime(
   );
 
   /** 首屏引导态：多智能体时先展示卡片墙（单智能体直接进对话） */
-  const picking = ref(false);
+  const picking = options.picking ?? ref(false);
   /** 缺已发布智能体时的降级开关：点「先直接体验基础对话」后进入默认编排 */
   const basicChatFallback = ref(false);
 
@@ -196,6 +200,9 @@ export function useAiDialogRuntime(
     sessionControls: options.sessionControls,
   });
 
+  /** 配置加载序号：丢弃过期响应，避免重复触发时旧配置覆盖新配置 */
+  let configSeq = 0;
+
   /**
    * 加载运行时配置并按深链/默认智能体完成首屏选中。
    * `restorer` 由壳注入（sessions.restoreActiveSession），用于按本地定位恢复上次对话。
@@ -203,6 +210,7 @@ export function useAiDialogRuntime(
   async function loadConfig(
     restorer?: (candidate: AiActiveSessionSnapshot | null) => Promise<boolean>,
   ) {
+    const seq = ++configSeq;
     configLoading.value = true;
     configError.value = '';
     basicChatFallback.value = false;
@@ -212,7 +220,11 @@ export function useAiDialogRuntime(
         ? readActiveAiSession()
         : null;
     try {
-      config.value = await platform.api.config();
+      const nextConfig = await platform.api.config();
+      if (seq !== configSeq) {
+        return;
+      }
+      config.value = nextConfig;
       const initialAgent = props.initialAgentId
         ? config.value?.agents?.find(
             (item) => String(item.agentId) === String(props.initialAgentId),
@@ -256,6 +268,9 @@ export function useAiDialogRuntime(
         if (restoreCandidate && !chat.sessionId.value) {
           // 先取会话列表拿到权威绑定元数据，再按服务端轮次恢复上次对话
           await options.sessionControls.refreshSessions();
+          if (seq !== configSeq) {
+            return;
+          }
           if (restorer) {
             await restorer(restoreCandidate);
           }
@@ -264,10 +279,14 @@ export function useAiDialogRuntime(
         }
       }
     } catch (caught) {
-      configError.value =
-        caught instanceof Error ? caught.message : 'AI 能力信息加载失败';
+      if (seq === configSeq) {
+        configError.value =
+          caught instanceof Error ? caught.message : 'AI 能力信息加载失败';
+      }
     } finally {
-      configLoading.value = false;
+      if (seq === configSeq) {
+        configLoading.value = false;
+      }
     }
   }
 

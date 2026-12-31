@@ -3,6 +3,7 @@ import type { AiRuntimeInfo } from '@mud/contracts/ai';
 import type { AiDialogPlatform } from '../../types';
 import type { AiDialogChat } from '../composable-types';
 import type { AiDialogProps } from '../dialog-props';
+import type { AiDialogSessionControls } from '../session-controls';
 
 import { nextTick, reactive, ref } from 'vue';
 
@@ -10,7 +11,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAiDialogRuntime } from '../composables/use-ai-dialog-runtime';
 import { OVERRIDE_CONFIRM_KEY } from '../override-confirm';
-import { createAiDialogSessionControls } from '../session-controls';
+
+function createSessionControls(): AiDialogSessionControls {
+  return {
+    invalidateSessionLoad: vi.fn(),
+    refreshSessions: vi.fn(async () => {}),
+    refreshSessionsIfVisible: vi.fn(),
+  };
+}
 
 /** 测试断言用：取值失败立即抛错，替代非空断言的静默放行 */
 function must<T>(value: null | T | undefined): T {
@@ -166,7 +174,7 @@ describe('use-ai-dialog-runtime', () => {
       },
     });
     const props = createProps(platform);
-    const sessionControls = createAiDialogSessionControls();
+    const sessionControls = createSessionControls();
     const refreshSessions = vi.fn(async () => {});
     sessionControls.refreshSessions = refreshSessions;
     const runtime = useAiDialogRuntime(chat, props, platform, {
@@ -203,7 +211,7 @@ describe('use-ai-dialog-runtime', () => {
       },
     });
     const props = createProps(platform, { initialAgentId: 'a2' });
-    const sessionControls = createAiDialogSessionControls();
+    const sessionControls = createSessionControls();
     sessionControls.refreshSessions = vi.fn(async () => {});
     const restorer = vi.fn(async () => true);
     const runtime = useAiDialogRuntime(chat, props, platform, {
@@ -238,7 +246,7 @@ describe('use-ai-dialog-runtime', () => {
       },
     });
     const props = createProps(platform, { knowledgeBaseId: 'kb-1' });
-    const sessionControls = createAiDialogSessionControls();
+    const sessionControls = createSessionControls();
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
       sessionControls,
@@ -259,7 +267,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
 
     await runtime.loadConfig();
@@ -274,7 +282,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform, { initialPrompt: '你好' });
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
 
     expect(runtime.draft.value).toBe('你好');
@@ -291,7 +299,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
 
     expect(runtime.canManageModels.value).toBe(true);
@@ -326,7 +334,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
     runtime.config.value = createConfig({
       defaultModelKey: 'm1',
@@ -360,7 +368,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
     await runtime.loadConfig();
     // 选中绑定 m-bound 的智能体，并把会话模型置为该绑定值
@@ -407,7 +415,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform,
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
     runtime.config.value = createConfig({
       agents: [
@@ -440,10 +448,65 @@ describe('use-ai-dialog-runtime', () => {
     });
     useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
 
     expect(chat.setQuestionRecommend).toHaveBeenCalledWith(true);
+  });
+
+  it('配置请求竞态：先发起的过期响应晚到被丢弃，仅最后一次生效', async () => {
+    const resolvers: Array<(value: AiRuntimeInfo) => void> = [];
+    const chat = createChat();
+    const platform = createPlatform({
+      api: {
+        config: vi.fn(
+          () =>
+            new Promise<AiRuntimeInfo>((resolve) => {
+              resolvers.push(resolve);
+            }),
+        ),
+      },
+    });
+    const props = createProps(platform);
+    const runtime = useAiDialogRuntime(chat, props, platform, {
+      confirmPlatform: vi.fn(async () => true),
+      sessionControls: createSessionControls(),
+    });
+
+    const first = runtime.loadConfig();
+    const second = runtime.loadConfig();
+
+    must(resolvers[1])(
+      createConfig({
+        agents: [
+          { agentId: 'a2', allowModelOverride: true, basic: {} },
+        ] as never,
+        defaultAgentId: 'a2',
+        defaultModelKey: 'm2',
+        models: [{ displayName: 'M2', modelKey: 'm2' }] as never,
+      }),
+    );
+    await second;
+    expect(runtime.config.value?.defaultAgentId).toBe('a2');
+    expect(runtime.configLoading.value).toBe(false);
+
+    must(resolvers[0])(
+      createConfig({
+        agents: [
+          { agentId: 'a1', allowModelOverride: true, basic: {} },
+        ] as never,
+        defaultAgentId: 'a1',
+        defaultModelKey: 'm1',
+        models: [{ displayName: 'M1', modelKey: 'm1' }] as never,
+      }),
+    );
+    await first;
+
+    expect(runtime.config.value?.defaultAgentId).toBe('a2');
+    expect(runtime.configLoading.value).toBe(false);
+    expect(chat.setAgent).toHaveBeenCalledWith('a2');
+    expect(chat.setAgent).not.toHaveBeenCalledWith('a1');
+    expect(chat.setModel).toHaveBeenCalledWith('m2');
   });
 
   it('模型选项带出来源标注且锁定态由智能体快照决定', async () => {
@@ -452,7 +515,7 @@ describe('use-ai-dialog-runtime', () => {
     const props = createProps(platform);
     const runtime = useAiDialogRuntime(chat, props, platform, {
       confirmPlatform: vi.fn(async () => true),
-      sessionControls: createAiDialogSessionControls(),
+      sessionControls: createSessionControls(),
     });
     runtime.config.value = createConfig({
       agents: [
