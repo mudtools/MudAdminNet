@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { RouteLocationNormalized } from 'vue-router';
 
-import { computed, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { usePreferences } from '@mud/core/preferences';
@@ -13,7 +13,8 @@ defineOptions({ name: 'IFrameRouterView' });
 
 const { preferences } = usePreferences();
 const { useTabbarStore } = useShell();
-const spinningList = ref<boolean[]>([]);
+/** 按 tab 唯一的 fullPath 记录加载态，避免标签关闭/重排后下标错位 */
+const spinningMap = reactive<Record<string, boolean>>({});
 const tabbarStore = useTabbarStore();
 const route = useRoute();
 
@@ -58,31 +59,31 @@ function canRender(tabItem: RouteLocationNormalized) {
   return tabbarStore.getTabs.some((tab) => tab.name === name);
 }
 
-function hideLoading(index: number | string) {
-  spinningList.value[Number(index)] = false;
+function hideLoading(key: string) {
+  spinningMap[key] = false;
 }
 
-function showSpinning(index: number | string) {
-  const curSpinning = spinningList.value[Number(index)];
+function showSpinning(key: string) {
+  const curSpinning = spinningMap[key];
   // 首次加载时显示loading
   return curSpinning === undefined ? true : curSpinning;
 }
 </script>
 <template>
   <template v-if="showIframe">
-    <template v-for="(item, index) in iframeRoutes" :key="item.fullPath">
+    <template v-for="item in iframeRoutes" :key="item.fullPath">
       <div
         v-if="canRender(item)"
         v-show="routeShow(item)"
         class="relative size-full"
       >
-        <VbenSpinner :spinning="showSpinning(index)" />
+        <VbenSpinner :spinning="showSpinning(item.fullPath)" />
         <iframe
           :src="item.meta.iframeSrc as string"
           class="size-full"
           referrerpolicy="no-referrer"
           sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"
-          @load="hideLoading(index)"
+          @load="hideLoading(item.fullPath)"
         ></iframe>
       </div>
     </template>

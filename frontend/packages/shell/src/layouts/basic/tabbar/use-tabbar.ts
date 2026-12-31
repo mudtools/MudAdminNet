@@ -1,6 +1,7 @@
 import type { TabDefinition } from '@mud/stores';
 import type { IContextMenuItem } from '@mud/ui/tabs';
 
+import type { ComputedRef, Ref } from 'vue';
 import type { RouteLocationNormalizedGeneric } from 'vue-router';
 
 import { computed, ref, watch } from 'vue';
@@ -25,7 +26,13 @@ import { useI18n } from '@mud/ui/locales';
 
 import { useShell } from '../../../context';
 
-export function useTabbar() {
+export function useTabbar(): {
+  createContextMenus: (tab?: TabDefinition) => IContextMenuItem[];
+  currentActive: ComputedRef<string>;
+  currentTabs: Ref<RouteLocationNormalizedGeneric[]>;
+  handleClick: (key: string) => void;
+  handleClose: (key: string) => Promise<void>;
+} {
   const { useAccessStore, useContentMaximize, useTabbarStore, useTabs } =
     useShell();
   const { t: $t, locale } = useI18n();
@@ -54,7 +61,7 @@ export function useTabbar() {
     return getTabKey(route);
   });
 
-  const currentTabs = ref<RouteLocationNormalizedGeneric[]>();
+  const currentTabs = ref<RouteLocationNormalizedGeneric[]>([]);
   watch(
     [
       () => tabbarStore.getTabs,
@@ -64,6 +71,7 @@ export function useTabbar() {
     ([tabs]) => {
       currentTabs.value = tabs.map((item) => wrapperTabLocale(item));
     },
+    { immediate: true },
   );
 
   /**
@@ -78,7 +86,11 @@ export function useTabbar() {
 
   // 点击tab,跳转路由
   const handleClick = (key: string) => {
-    const { fullPath, path } = tabbarStore.getTabByKey(key);
+    const tab = tabbarStore.getTabByKey(key);
+    if (!tab) {
+      return;
+    }
+    const { fullPath, path } = tab;
     router.push(fullPath || path);
   };
 
@@ -87,12 +99,17 @@ export function useTabbar() {
     await closeTabByKey(key);
   };
 
-  function wrapperTabLocale(tab: RouteLocationNormalizedGeneric) {
+  function wrapperTabLocale(
+    tab: RouteLocationNormalizedGeneric,
+  ): RouteLocationNormalizedGeneric {
+    const title = tab?.meta?.title;
+    const translated =
+      typeof title === 'string' && title ? String($t(title)) : '';
     return {
       ...tab,
       meta: {
         ...tab?.meta,
-        title: $t(tab?.meta?.title as string),
+        title: translated,
       },
     };
   }
@@ -117,7 +134,10 @@ export function useTabbar() {
     { immediate: true },
   );
 
-  const createContextMenus = (tab: TabDefinition) => {
+  const createContextMenus = (tab?: TabDefinition) => {
+    if (!tab) {
+      return [];
+    }
     const {
       disabledCloseAll,
       disabledCloseCurrent,

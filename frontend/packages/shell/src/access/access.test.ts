@@ -3,7 +3,7 @@ import type { App, Directive } from 'vue';
 
 import type { AccessStore } from './use-access';
 
-import { createApp, h, withDirectives } from 'vue';
+import { createApp, h, nextTick, ref, withDirectives } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -90,6 +90,36 @@ afterEach(() => {
 });
 
 describe('registerAccessDirective', () => {
+  it('权限值变化时重新判定，隐藏与恢复保持节点原位且卸载后不留占位', async () => {
+    const directive = getRegisteredDirective();
+    const code = ref('user:delete');
+    const root = document.createElement('div');
+    document.body.append(root);
+    const app = createApp({
+      setup() {
+        return () =>
+          h('div', { 'data-host': 'true' }, [
+            withDirectives(h('span', { 'data-slot': 'true' }, '受控操作'), [
+              [directive, code.value, 'code'],
+            ]),
+          ]);
+      },
+    });
+    app.mount(root);
+    expect(root.querySelector('[data-slot]')).toBeNull();
+
+    code.value = 'user:edit';
+    await nextTick();
+    expect(root.querySelector('[data-slot]')?.textContent).toBe('受控操作');
+
+    code.value = 'user:delete';
+    await nextTick();
+    expect(root.querySelector('[data-slot]')).toBeNull();
+
+    app.unmount();
+    expect(root.childNodes).toHaveLength(0);
+  });
+
   it.each([
     { allowed: true, arg: 'code', value: 'user:edit' },
     { allowed: false, arg: 'code', value: 'user:delete' },

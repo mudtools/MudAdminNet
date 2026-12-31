@@ -7,7 +7,7 @@ import { getTabKey } from '@mud/stores';
 import { storeToRefs } from 'pinia';
 
 import { useShell } from '../../context';
-import { transformComponent, useLayoutHook } from '../hooks';
+import { useLayoutHook } from '../hooks';
 
 const route = useRoute();
 const { preferences } = usePreferences();
@@ -85,13 +85,13 @@ const computedCurrentRouteKey = computed(() => {
       >
         <component
           v-show="item.key === computedCurrentRouteKey"
-          :is="transformComponent(item.component, item.route)"
+          :is="item.component"
         />
       </Transition>
       <template v-else>
         <component
           v-show="item.key === computedCurrentRouteKey"
-          :is="transformComponent(item.component, item.route)"
+          :is="item.component"
         />
       </template>
     </template>

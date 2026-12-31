@@ -12,19 +12,66 @@ import { generateMenus } from './generate-menus';
 import { generateRoutesByBackend } from './generate-routes-backend';
 import { generateRoutesByFrontend } from './generate-routes-frontend';
 
+/** 给路由组件包一层与路由同名的壳，供 KeepAlive 的 include/exclude 按名称匹配。 */
+function wrapNamedRouteComponent(
+  routeName: string,
+  target: Component | DefineComponent,
+): Component {
+  return defineComponent({
+    name: routeName,
+    setup(props, { attrs, slots }) {
+      return () => h(target, { ...props, ...attrs }, slots);
+    },
+  });
+}
+
+/**
+ * 在路由生成层统一为 keepAlive 路由标注组件 name。
+ * 懒加载与已解析的组件对象都走这里，渲染层不再改写共享组件对象。
+ */
+function withRouteComponentName(
+  routeName: string,
+  component: RouteRecordRaw['component'],
+): RouteRecordRaw['component'] {
+  if (isFunction(component)) {
+    const loader = component as () => Promise<{
+      default?: Component | DefineComponent;
+    }>;
+    return async () => {
+      const loaded = await loader();
+      if (!loaded?.default) {
+        return loaded;
+      }
+      return wrapNamedRouteComponent(routeName, loaded.default);
+    };
+  }
+  if (component && typeof component === 'object') {
+    return wrapNamedRouteComponent(
+      routeName,
+      component as Component | DefineComponent,
+    );
+  }
+  return component;
+}
+
 /**
  * 把对象参数拼接到 URL 上。
  * eg: setObjToUrlParams('/a', { x: 1 }) => '/a?x=1'
  */
-function setObjToUrlParams(baseUrl: string, obj: Record<string, any>): string {
-  let parameters = '';
-  for (const key in obj) {
-    parameters += `${key}=${encodeURIComponent(obj[key])}&`;
+function setObjToUrlParams(
+  baseUrl: string,
+  obj: Record<string, unknown>,
+): string {
+  const parameters = Object.entries(obj)
+    .filter(([, value]) => value !== undefined && value !== null)
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  if (!parameters) {
+    return baseUrl;
   }
-  parameters = parameters.replace(/&$/, '');
-  return /\?$/.test(baseUrl)
-    ? baseUrl + parameters
-    : baseUrl.replace(/\/?$/, '?') + parameters;
+  return baseUrl.includes('?')
+    ? `${baseUrl}&${parameters}`
+    : `${baseUrl}?${parameters}`;
 }
 
 const routeRemovers = new WeakMap<Router, Array<() => void>>();
@@ -106,31 +153,20 @@ async function generateRoutes(options: GenerateMenuAndRoutesOptions) {
   /**
    * 调整路由树，做以下处理：
    * 1. 对未添加redirect的路由添加redirect
-   * 2. 将懒加载的组件名称修改为当前路由的名称（如果启用了keep-alive的话）
+   * 2. 将组件名称标注为当前路由的名称（如果启用了keep-alive的话）
    */
   resultRoutes = mapTree(resultRoutes, (route) => {
-    // 重新包装component，使用与路由名称相同的name以支持keep-alive的条件缓存。
+    // 统一在路由层为 keepAlive 路由标注组件名称，渲染层不再改写共享组件对象。
     if (
       route.meta?.keepAlive &&
-      isFunction(route.component) &&
       route.name &&
-      isString(route.name)
+      isString(route.name) &&
+      route.component
     ) {
-      const originalComponent = route.component as () => Promise<{
-        default: Component | DefineComponent;
-      }>;
-      route.component = async () => {
-        const component = await originalComponent();
-        if (!component.default) {
-          return component;
-        }
-        return defineComponent({
-          name: route.name as string,
-          setup(props, { attrs, slots }) {
-            return () => h(component.default, { ...props, ...attrs }, slots);
-          },
-        });
-      };
+      route.component = withRouteComponentName(
+        route.name as string,
+        route.component,
+      );
     }
 
     // 如果有redirect或者没有子路由，则直接返回
@@ -145,7 +181,8 @@ async function generateRoutes(options: GenerateMenuAndRoutesOptions) {
     }
 
     // 第一个路由如果有query参数 需要加上参数
-    const fistChildQuery = route.children[0]?.meta?.query;
+    const fistChildQuery = route.children[0]?.meta?.query as
+      Record<string, unknown> | undefined;
     // 根目录菜单固定只有一个children 且path为/ 不需要添加redirect
     route.redirect =
       fistChildQuery && route.children.length !== 1 && route.path !== '/'

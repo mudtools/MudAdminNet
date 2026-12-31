@@ -372,9 +372,8 @@ export function createTabbarStore(dependencies: TabbarStoreDependencies) {
        * @param key
        */
       getTabByKey(key: string) {
-        return this.getTabs.find(
-          (item) => getTabKeyFromTab(item) === key,
-        ) as TabDefinition;
+        return this.getTabs.find((item) => getTabKeyFromTab(item) === key) as
+          TabDefinition | undefined;
       },
       /**
        * @zh_CN 新窗口打开标签页

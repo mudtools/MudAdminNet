@@ -9,7 +9,7 @@ import { getTabKey } from '@mud/stores';
 import { storeToRefs } from 'pinia';
 
 import { useShell } from '../../../context';
-import { transformComponent, useLayoutHook } from '../../hooks';
+import { useLayoutHook } from '../../hooks';
 import { IFrameRouterView } from '../../iframe';
 import { RouteCachedPage, RouteCachedView } from '../../route-cached';
 
@@ -55,7 +55,7 @@ const showComponent = (route: RouteLocationNormalizedLoadedGeneric) => {
           :include="getCachedTabs"
         >
           <component
-            :is="transformComponent(Component, route)"
+            :is="Component"
             v-if="showComponent(route)"
             v-show="!route.meta.iframeSrc"
             :key="getTabKey(route)"
@@ -74,7 +74,7 @@ const showComponent = (route: RouteLocationNormalizedLoadedGeneric) => {
           :include="getCachedTabs"
         >
           <component
-            :is="transformComponent(Component, route)"
+            :is="Component"
             v-if="showComponent(route)"
             v-show="!route.meta.iframeSrc"
             :key="getTabKey(route)"

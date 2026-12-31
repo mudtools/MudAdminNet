@@ -12,7 +12,6 @@ import { mapTree } from '@mud/foundation';
 import { VbenBackTop, VbenLogo } from '@mud/ui/adapter';
 import { VbenAdminLayout } from '@mud/ui/layout';
 import { useI18n, useLocaleRuntime } from '@mud/ui/locales';
-import { cloneDeep } from 'lodash-es';
 
 import { useShell } from '../../context';
 import { Breadcrumb, Preferences } from '../widgets';
@@ -22,8 +21,7 @@ import {
   LayoutExtraMenu,
   LayoutMenu,
   LayoutMixedMenu,
-  useExtraMenu,
-  useMixedMenu,
+  useLayoutMenu,
 } from './menu';
 import { LayoutTabbar } from './tabbar';
 
@@ -31,7 +29,7 @@ defineOptions({ name: 'BasicLayout' });
 
 const emit = defineEmits<{ clearPreferencesAndLogout: []; clickLogo: [] }>();
 const { useAccessStore, useRefresh, useTabbarStore } = useShell();
-const { t: $t } = useI18n();
+const { t: $t, locale } = useI18n();
 const { i18n } = useLocaleRuntime();
 
 const {
@@ -120,41 +118,45 @@ const logoTheme = computed(() => {
 });
 
 const {
-  handleMenuSelect,
-  handleMenuOpen,
-  headerActive,
-  headerMenus,
-  sidebarActive,
-  sidebarMenus,
-  mixHeaderMenus,
-  sidebarVisible,
-} = useMixedMenu();
-
-// 侧边多列菜单
-const {
   extraActiveMenu,
   extraMenus,
   handleDefaultSelect,
   handleMenuMouseEnter,
+  handleMenuOpen,
+  handleMenuSelect,
   handleMixedMenuSelect,
   handleSideMouseLeave,
+  headerActive,
+  headerMenus,
+  mixHeaderMenus,
+  sidebarActive,
   sidebarExtraVisible,
-} = useExtraMenu(mixHeaderMenus);
+  sidebarMenus,
+  sidebarVisible,
+} = useLayoutMenu();
 
 /**
- * 包装菜单，翻译菜单名称
+ * 翻译菜单名称；结果由 computed 缓存，避免模板每次渲染都重建整棵菜单树。
  * @param menus 原始菜单数据
- * @param deep 是否深度包装。对于双列布局，只需要包装第一层，因为更深层的数据会在扩展菜单中重新包装
+ * @param deep 是否递归翻译。双列布局的二级及以上会在扩展菜单中重新翻译
  */
-function wrapperMenus(menus: MenuRecordRaw[], deep: boolean = true) {
-  return deep
-    ? mapTree(menus, (item) => {
-        return { ...cloneDeep(item), name: $t(item.name) };
-      })
-    : menus.map((item) => {
-        return { ...cloneDeep(item), name: $t(item.name) };
-      });
+function translateMenus(menus: MenuRecordRaw[], deep: boolean = true) {
+  void locale.value;
+  const translate = (item: MenuRecordRaw) => ({
+    ...item,
+    name: $t(item.name),
+  });
+  return deep ? mapTree(menus, translate) : menus.map(translate);
 }
+
+const translatedHeaderMenus = computed(() => translateMenus(headerMenus.value));
+const translatedSidebarMenus = computed(() =>
+  translateMenus(sidebarMenus.value),
+);
+const translatedMixHeaderMenus = computed(() =>
+  translateMenus(mixHeaderMenus.value, false),
+);
+const translatedExtraMenus = computed(() => translateMenus(extraMenus.value));
 
 function toggleSidebar() {
   updatePreferences({
@@ -310,7 +312,7 @@ const headerSlots = computed(() => {
         <template v-if="showHeaderNav" #menu>
           <LayoutMenu
             :default-active="headerActive"
-            :menus="wrapperMenus(headerMenus)"
+            :menus="translatedHeaderMenus"
             :rounded="isMenuRounded"
             :theme="headerTheme"
             class="w-full"
@@ -335,7 +337,7 @@ const headerSlots = computed(() => {
         :accordion="preferences.navigation.accordion"
         :collapse="preferences.sidebar.collapsed"
         :default-active="sidebarActive"
-        :menus="wrapperMenus(sidebarMenus)"
+        :menus="translatedSidebarMenus"
         :rounded="isMenuRounded"
         :theme="sidebarTheme"
         mode="vertical"
@@ -346,7 +348,7 @@ const headerSlots = computed(() => {
     <template #mixed-menu>
       <LayoutMixedMenu
         :active-path="extraActiveMenu"
-        :menus="wrapperMenus(mixHeaderMenus, false)"
+        :menus="translatedMixHeaderMenus"
         :rounded="isMenuRounded"
         :theme="sidebarTheme"
         @default-select="handleDefaultSelect"
@@ -359,7 +361,7 @@ const headerSlots = computed(() => {
       <LayoutExtraMenu
         :accordion="preferences.navigation.accordion"
         :collapse="preferences.sidebar.extraCollapse"
-        :menus="wrapperMenus(extraMenus)"
+        :menus="translatedExtraMenus"
         :rounded="isMenuRounded"
         :theme="sidebarThemeSub"
       />
