@@ -10,7 +10,7 @@ import type {
   PreferencesExtension,
 } from './types';
 
-import { effectScope, markRaw, reactive, readonly, watch } from 'vue';
+import { effectScope, markRaw, reactive, readonly, ref, watch } from 'vue';
 
 import { merge } from '@mud/foundation';
 import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core';
@@ -78,6 +78,8 @@ class PreferenceManager {
   private initialPreferences: Preferences = cloneDeep(defaultPreferences);
   private initPromise: null | Promise<void> = null;
   private isInitialized = false;
+  /** 初始化完成/重置时递增，供 usePreferences 的 computed 感知非响应式配置与初始值变化 */
+  private revision = ref(0);
   private saveTimer: null | ReturnType<typeof setTimeout> = null;
   private scope: EffectScope | null = null;
   private state: Preferences;
@@ -127,6 +129,7 @@ class PreferenceManager {
   getInitialCustomPreferences = <
     TCustomPreferences extends object = CustomPreferencesRecord,
   >() => {
+    void this.revision.value;
     return this.cloneValue(
       this.initialCustomPreferences,
     ) as Readonly<TCustomPreferences>;
@@ -136,6 +139,7 @@ class PreferenceManager {
    * 获取初始化偏好设置
    */
   getInitialPreferences = () => {
+    void this.revision.value;
     return this.initialPreferences;
   };
 
@@ -152,6 +156,7 @@ class PreferenceManager {
   getPreferencesExtension = <
     TCustomPreferences extends object = CustomPreferencesRecord,
   >() => {
+    void this.revision.value;
     return this.customPreferencesExtension
       ? (this.cloneValue(this.customPreferencesExtension) as Readonly<
           PreferencesExtension<TCustomPreferences>
@@ -341,6 +346,7 @@ class PreferenceManager {
     applyPlatformDataset();
 
     this.isInitialized = true;
+    this.revision.value += 1;
   }
 
   /**

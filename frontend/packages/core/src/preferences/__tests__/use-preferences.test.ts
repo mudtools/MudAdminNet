@@ -74,6 +74,26 @@ describe('usePreferences 响应式与上下文', () => {
     manager.dispose();
   });
 
+  it('初始化晚于 usePreferences 调用时扩展与差异仍可感知', async () => {
+    vi.useFakeTimers();
+    const manager = new PreferenceManager(new MemoryStorageDriver());
+    const prefs = usePreferences(manager);
+    expect(prefs.preferencesExtension.value).toBeNull();
+
+    await manager.initPreferences({
+      extension: createExtension(),
+      namespace: 'late-init-test',
+    });
+    expect(prefs.preferencesExtension.value?.tabLabel).toBe('测试');
+
+    manager.updatePreferences({ app: { name: '晚初始化后更新' } });
+    expect(prefs.app.name).toBe('晚初始化后更新');
+    expect(prefs.diffPreference.value).toMatchObject({
+      app: { name: '晚初始化后更新' },
+    });
+    manager.dispose();
+  });
+
   it('全局快捷键开关以只读 ref 形式稳定返回', async () => {
     vi.useFakeTimers();
     const manager = new PreferenceManager(new MemoryStorageDriver());

@@ -60,6 +60,8 @@ export interface ChatStreamContext {
   recommendationEnabled: Ref<boolean>;
   retrievalRound: { value: number };
   sessionId: Ref<string>;
+  /** 记录收到 input_accepted 帧的次数：用于与 HTTP ack 去重，避免追加计数重复累加 */
+  streamRevision: { value: number };
   waitingDraft: Ref<Record<string, unknown>>;
 }
 
@@ -117,6 +119,7 @@ function applyInputAccepted(event: SseEvent, ctx: ChatStreamContext) {
   ) {
     if (typeof frame.appendedCount === 'number') {
       ctx.chatAppendedCount.value = frame.appendedCount;
+      ctx.streamRevision.value += 1;
     }
     if (frame.status) {
       ctx.chatRunStatus.value = frame.status;
@@ -233,6 +236,9 @@ function applyMessageChunk(event: SseEvent, ctx: ChatStreamContext) {
       ctx.assistant.error = resolveChatError({
         code: 'retrieval_unavailable',
       });
+    }
+    if (chunk.phase === 'no_hit') {
+      ctx.assistant.retrievalPhase = chunk.phase;
     }
     const text = chunk.phaseText || phaseFallbackText(chunk.phase);
     pushPhase(ctx.phases, text);

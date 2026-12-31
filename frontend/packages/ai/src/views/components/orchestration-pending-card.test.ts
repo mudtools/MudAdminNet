@@ -116,7 +116,6 @@ describe('OrchestrationPendingCard', () => {
       action: build({
         id: 'p-2',
         nodeId: 'g',
-        runId: 8,
         formSchemaJson: formSchema,
       }),
     });
