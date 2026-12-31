@@ -177,6 +177,38 @@ public sealed class IndexEmbeddingServiceTests
     }
 
     [Fact]
+    public async Task 文件名向量缓存只写独立命名空间键且不污染文本键()
+    {
+        _client.EmbedAsync(ModelKey, Arg.Any<IReadOnlyList<string>>(), Arg.Any<AiUsageContext?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call => new AiEmbeddingResult(ModelKey, 2,
+                call.ArgAt<IReadOnlyList<string>>(1).Select(_ => (ReadOnlyMemory<float>)new float[] { 0, 1 })
+                    .ToArray()));
+        var cache = new RecordingEmbeddingCache();
+        var service = CreateService(cache, new AiRagOptions { FileNameEmbdWeight = 0.25 });
+
+        await service.ApplyFileNameWeightAsync(Model(MaxDimension: 2), ModelKey, "报告.pdf",
+            new[] { Outcome(0, new float[] { 1, 0 }) }, 10, CancellationToken.None);
+
+        // 同一向量只能存在一份：只按文件名键寻址，绝不把纯文件名写进普通文本键空间形成双键副本。
+        var fileNameKey = EmbeddingCacheKeyFactory.FileNameKey(ModelKey, null, "报告.pdf");
+        Assert.True(cache.Stored.ContainsKey(fileNameKey));
+        Assert.False(cache.Stored.ContainsKey(EmbeddingCacheKeyFactory.Key(ModelKey, null, "报告.pdf")));
+        Assert.Single(cache.Stored);
+    }
+
+    [Fact]
+    public async Task 缓存键覆盖数组长度不一致应拒绝()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ServiceException>(() =>
+            service.EmbedTextsWithOutcomeAsync(Model(MaxDimension: 2), ModelKey, ["a", "b"], 10, null,
+                CancellationToken.None, cacheKeysOverride: ["only-one"]));
+        Assert.Contains("数量不一致", exception.Message);
+    }
+
+    [Fact]
     public async Task 内容向量为空时应直接返回空集合()
     {
         var service = CreateService(rag: new AiRagOptions { FileNameEmbdWeight = 0.5 });

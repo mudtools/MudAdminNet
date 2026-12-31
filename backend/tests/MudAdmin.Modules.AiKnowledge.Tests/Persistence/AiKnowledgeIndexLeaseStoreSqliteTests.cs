@@ -49,6 +49,8 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         }), _dbPath, overwrite: true);
         _fsql = new FreeSqlBuilder().UseConnectionString(DataType.Sqlite, $"Data Source={_dbPath}")
             .UseAutoSyncStructure(false).Build();
+        // 与生产一致：审计 AOP 在插入前回填雪花主键，否则同一文档的多个分段会撞主键。
+        AuditAop.Register(_fsql, TimeProvider.System);
         new AiKnowledgeEntityMappings().Apply(_fsql);
         // 与生产（FreeSqlConfigurator）一致：注册 del_flag 逻辑删除全局过滤器，软删语义依赖它。
         _fsql.GlobalFilter.Apply<LogicalDeleteEntity>("DelFlag", a => a.DelFlag == "0");
@@ -61,7 +63,8 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
             outboxWriter, Substitute.For<IDocumentKnowledgeImportGuard>(), Options.Create(new AiRagOptions()));
         var snapshotStore = Substitute.For<IAiKnowledgeOcrSnapshotStore>();
         var publicationIdGenerator = Substitute.For<IIdGenerator>();
-        publicationIdGenerator.NextId().Returns(9100L);
+        var publicationIdSequence = 9100L;
+        publicationIdGenerator.NextId().Returns(_ => publicationIdSequence++);
         _publicationStore = new AiKnowledgeIndexPublicationStore(_fsql, outboxWriter,
             Options.Create(new AiRagOptions()),
             new AiKnowledgeIndexPublicationWriter(_fsql,
@@ -129,6 +132,40 @@ public sealed class AiKnowledgeIndexLeaseStoreSqliteTests : IDisposable
         Assert.Equal(AiKnowledgeDocumentStatus.Failed, failed!.Status);
         Assert.Equal("测试失败", failed.LastError);
         Assert.Null(failed.LeaseUntil);
+    }
+
+    [Fact]
+    public async Task 完成命令应原样保留缺向量块的状态原因码与内容类别()
+    {
+        var row = await AddKnowledgeAsync();
+        var document = await AddDocumentAsync(row.Id);
+        var lease = await _leaseStore.ClaimAsync(document.Id, _now, 10, 3, default);
+        var chunks = new[]
+        {
+            new AiKnowledgeIndexChunk(1, "有向量段", 2, new ReadOnlyMemory<float>(new float[] { 1, 0, 0 }),
+                VectorStatus: AiKnowledgeChunkVectorStatus.TruncatedEmbedded,
+                VectorDimension: 3, ContentKind: "table"),
+            new AiKnowledgeIndexChunk(2, "缺向量段", 2, ReadOnlyMemory<float>.Empty,
+                VectorStatus: AiKnowledgeChunkVectorStatus.SkippedBlocksBudget,
+                VectorReasonCode: AiKnowledgeVectorReasonCodes.BlocksBudget,
+                VectorDimension: 0, ContentKind: "placeholder")
+        };
+        var target = new AiVectorTargetSnapshot(9500, row.Id, document.Id, lease!.Generation, lease.Attempts,
+            AiVectorStoreOptions.BuiltIn, "collection", 3, "embedding");
+
+        Assert.True(await new CompleteAiKnowledgeDocumentCommandHandler(_documentStore, _leaseStore,
+            _publicationStore, _proofreadMigrator, new FixedTimeProvider(_now))
+            .Handle(new CompleteAiKnowledgeDocumentCommand(lease, chunks, target), default));
+
+        var persisted = await _fsql.Select<AiKnowledgeChunk>().Where(c => c.DocumentId == document.Id)
+            .OrderBy(c => c.ChunkNo).ToListAsync();
+        Assert.Equal(2, persisted.Count);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.TruncatedEmbedded, persisted[0].VectorStatus);
+        Assert.Equal(3, persisted[0].VectorDimension);
+        Assert.Equal("table", persisted[0].ContentKind);
+        Assert.Equal(AiKnowledgeChunkVectorStatus.SkippedBlocksBudget, persisted[1].VectorStatus);
+        Assert.Equal(AiKnowledgeVectorReasonCodes.BlocksBudget, persisted[1].VectorReasonCode);
+        Assert.Equal("placeholder", persisted[1].ContentKind);
     }
 
     [Fact]

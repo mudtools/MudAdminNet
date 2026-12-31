@@ -114,7 +114,9 @@ public sealed class CompleteAiKnowledgeProofreadCommandHandler(
             chunk.Questions,
             chunk.SemanticSource, chunk.SemanticDescription, chunk.Summary, sourceKind: chunk.SourceKind,
             pipelineVersionId: chunk.PipelineVersionId, mediaRefsJson: chunk.MediaRefsJson,
-            embeddingInputJson: chunk.EmbeddingInputJson)).ToArray();
+            embeddingInputJson: chunk.EmbeddingInputJson,
+            vectorStatus: chunk.VectorStatus, vectorReasonCode: chunk.VectorReasonCode,
+            vectorDimension: chunk.VectorDimension, contentKind: chunk.ContentKind)).ToArray();
 }
 
 /// <summary>外部向量校对预写：插入分段与发件箱行，交由向量同步任务切换目标。</summary>
@@ -137,7 +139,9 @@ public sealed class PrepareExternalAiKnowledgeProofreadCommandHandler(
                 chunk.PrefixText, chunk.Keywords, chunk.Questions, chunk.SemanticSource,
                 chunk.SemanticDescription, chunk.Summary,
                 sourceKind: chunk.SourceKind, pipelineVersionId: chunk.PipelineVersionId,
-                mediaRefsJson: chunk.MediaRefsJson, embeddingInputJson: chunk.EmbeddingInputJson)).ToArray(),
+                mediaRefsJson: chunk.MediaRefsJson, embeddingInputJson: chunk.EmbeddingInputJson,
+                vectorStatus: chunk.VectorStatus, vectorReasonCode: chunk.VectorReasonCode,
+                vectorDimension: chunk.VectorDimension, contentKind: chunk.ContentKind)).ToArray(),
             command.Target, command.PreparedAtUtc,
             command.IndexDigest, command.DegradedReasons, cancellationToken);
 }

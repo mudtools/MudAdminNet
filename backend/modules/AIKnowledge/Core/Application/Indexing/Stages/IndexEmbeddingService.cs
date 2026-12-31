@@ -58,21 +58,31 @@ public sealed partial class IndexEmbeddingService(
     }
 
     /// <summary>
-    /// 批量嵌入并返回逐块结果。缓存键由 <paramref name="inputTexts"/> 实际输入计算，
+    /// 批量嵌入并返回逐块结果。缓存键默认由 <paramref name="inputTexts"/> 实际输入计算，
     /// 与送入模型的文本严格一一对应；超窗裁剪结果只写裁剪后文本的键，绝不回填原文键。
+    /// <para>
+    /// <paramref name="cacheKeysOverride"/> 仅供文件名加权这类「模型输入与缓存命名空间分离」的场景：
+    /// 传入后与 <paramref name="inputTexts"/> 等长且按下标对应，缓存只按该键寻址，模型输入仍是纯文本。
+    /// </para>
     /// </summary>
     public async Task<IReadOnlyList<ChunkVectorOutcome>> EmbedTextsWithOutcomeAsync(AiModelCatalogItem model,
         string modelKey, string[] inputTexts, int batchSize, Func<int, int, CancellationToken, Task>? onBatch,
         CancellationToken ct, AiUsageContext? usage = null, EmbeddingBudget? budget = null,
-        Action<string>? onDegraded = null)
+        Action<string>? onDegraded = null, string[]? cacheKeysOverride = null)
     {
         var dimension = model.Dimension!.Value;
+        if (cacheKeysOverride is not null && cacheKeysOverride.Length != inputTexts.Length)
+        {
+            throw new ServiceException("Embedding 缓存键覆盖数组与输入文本数量不一致");
+        }
+
         var outcomes = new ChunkVectorOutcome[inputTexts.Length];
         var pending = new List<int>(inputTexts.Length);
         var cacheKeys = new string[inputTexts.Length];
         for (var i = 0; i < inputTexts.Length; i++)
         {
-            cacheKeys[i] = EmbeddingCacheKeyFactory.Key(modelKey, model.TokenizerAssetId, inputTexts[i]);
+            cacheKeys[i] = cacheKeysOverride?[i]
+                ?? EmbeddingCacheKeyFactory.Key(modelKey, model.TokenizerAssetId, inputTexts[i]);
         }
 
         var embeddingCache = embeddingCaches.FirstOrDefault();
@@ -273,41 +283,12 @@ public sealed partial class IndexEmbeddingService(
     private async Task<ReadOnlyMemory<float>> EmbedFileNameVectorAsync(AiModelCatalogItem model, string modelKey,
         string fileName, int batchSize, CancellationToken ct, AiUsageContext? usage = null)
     {
+        // 模型输入恒为纯文件名；缓存只按独立命名空间的文件名键寻址，避免污染普通文本键空间，
+        // 也不再出现同一向量双键存储。缓存命中、写入与降级均由统一嵌入入口负责。
         var cacheKey = EmbeddingCacheKeyFactory.FileNameKey(modelKey, model.TokenizerAssetId, fileName);
-        var embeddingCache = embeddingCaches.FirstOrDefault();
-        if (embeddingCache is not null)
-        {
-            try
-            {
-                var cached = await embeddingCache.GetManyAsync(modelKey, [cacheKey], ct);
-                if (cached.TryGetValue(cacheKey, out var item) && item.Vector.Length == model.Dimension)
-                {
-                    return item.Vector;
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Log.EmbeddingCacheReadFailed(logger, modelKey, ex);
-            }
-        }
-
-        // 模型输入恒为纯文件名：缓存键走独立命名空间，绝不再把键字符串喂给模型。
-        var vectors = await EmbedTextsWithOutcomeAsync(model, modelKey, [fileName], batchSize, null, ct, usage);
-        var fileNameVector = vectors.Count == 1 && vectors[0].HasVector ? vectors[0].Vector : ReadOnlyMemory<float>.Empty;
-        if (embeddingCache is not null && !fileNameVector.IsEmpty)
-        {
-            await WriteCacheAsync(embeddingCache, modelKey,
-                new Dictionary<string, CachedEmbedding>
-                {
-                    [cacheKey] = new CachedEmbedding(fileNameVector.ToArray(), null, false)
-                }, ct);
-        }
-
-        return fileNameVector;
+        var vectors = await EmbedTextsWithOutcomeAsync(model, modelKey, [fileName], batchSize, null, ct, usage,
+            cacheKeysOverride: [cacheKey]);
+        return vectors.Count == 1 && vectors[0].HasVector ? vectors[0].Vector : ReadOnlyMemory<float>.Empty;
     }
 
     private static void MarkRemaining(ChunkVectorOutcome[] outcomes, List<int> pending, int offset,
