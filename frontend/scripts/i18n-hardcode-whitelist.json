@@ -1,5 +1,19 @@
 {
-  "//": "未完成词条迁移的模块目录白名单；模块迁移清零后删除对应前缀，该模块立即转为强制门禁。",
+  "//": "未完成词条迁移的存量文件白名单（仅 packages/ui/src 既有组件）；迁移清零后删除对应前缀，该文件立即转为强制门禁，新增违规不得登记。",
   "strict": false,
-  "allowedPrefixes": []
+  "allowedPrefixes": [
+    "packages/ui/src/locales/context.ts",
+    "packages/ui/src/ui/business/app-card/app-card.vue",
+    "packages/ui/src/ui/business/data-table/data-table.vue",
+    "packages/ui/src/ui/business/descriptions-card/descriptions-card.vue",
+    "packages/ui/src/ui/business/dict-tag/data.ts",
+    "packages/ui/src/ui/business/document-preview/document-preview.vue",
+    "packages/ui/src/ui/business/icon-picker/src/icon-catalog.ts",
+    "packages/ui/src/ui/business/icon-picker/src/index.vue",
+    "packages/ui/src/ui/business/search-form/options-tag.vue",
+    "packages/ui/src/ui/business/time-zone-select/src/index.vue",
+    "packages/ui/src/ui/business/time-zone-select/src/time-zone.ts",
+    "packages/ui/src/ui/grid/bootstrap.ts",
+    "packages/ui/src/ui/grid/pager-defaults.ts"
+  ]
 }

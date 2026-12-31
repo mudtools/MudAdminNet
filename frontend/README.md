@@ -51,7 +51,7 @@
   - `check-duplicates.mjs`：跨包重复代码检查。
   - `check-api-drift.mjs`：接口模块与契约漂移检查。
   - `check-secrets.mjs`：密钥与敏感配置扫描。
-  - `check-i18n.mjs` / `check-i18n-namespaces.mjs`：i18n 键完整性与命名空间归属检查。
+  - `check-i18n.mjs` / `check-i18n-namespaces.mjs`：中文硬编码扫描（含 `packages/shell/src`、`packages/ui/src`，存量白名单登记）与命名空间归属检查。
   - `check-size.mjs` / `check-artifacts.mjs`：产物体积与构建产物检查。
   - `lint.mjs`、`test-unit.mjs`、`clean.mjs`、`generate-offline-icons.js`。
   - 上述检查由 `pnpm check` 统一聚合，`pnpm lint` = `check` + prettier/eslint/stylelint。
@@ -66,7 +66,7 @@
 | pnpm    | `>= 11.0.0`（仓库锁定 `pnpm@12.21.0`）  |
 | 后端    | `MudAdmin.Api` 默认监听 `http://127.0.0.1:5000` |
 
-包版本统一写在 `pnpm-workspace.yaml` 的 `catalog:`，各 `package.json` 通过 `catalog:` 引用；`pnpm-lock.yaml` 被 `.gitignore` 忽略，不提交。
+包版本统一写在 `pnpm-workspace.yaml` 的 `catalog:`，各 `package.json` 通过 `catalog:` 引用；`pnpm-lock.yaml` 已入库，修改依赖后同步更新并提交。
 
 ---
 

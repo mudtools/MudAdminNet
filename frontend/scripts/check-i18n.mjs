@@ -180,7 +180,13 @@ export function checkHardcodedCjk(root = defaultRoot, options = {}) {
   const allowedPrefixes = options.allowedPrefixes ?? [];
   const strict = options.strict ?? false;
   const files = [];
-  for (const directory of ['admin/src/views', 'home/src', 'app/src']) {
+  for (const directory of [
+    'admin/src/views',
+    'home/src',
+    'app/src',
+    'packages/shell/src',
+    'packages/ui/src',
+  ]) {
     collectFiles(resolve(root, directory), files);
   }
 

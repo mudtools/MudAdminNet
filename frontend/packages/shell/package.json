@@ -9,36 +9,35 @@
   },
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
     "./access": {
-      "types": "./src/access/index.d.ts",
+      "types": "./src/access/index.ts",
       "default": "./src/access/index.ts"
     },
     "./auth": {
-      "types": "./src/auth/index.d.ts",
+      "types": "./src/auth/index.ts",
       "default": "./src/auth/index.ts"
     },
     "./fallback": {
-      "types": "./src/fallback/index.d.ts",
+      "types": "./src/fallback/index.ts",
       "default": "./src/fallback/index.ts"
     },
     "./profile": {
-      "types": "./src/profile/index.d.ts",
+      "types": "./src/profile/index.ts",
       "default": "./src/profile/index.ts"
     },
     "./router": {
-      "types": "./src/router/index.d.ts",
+      "types": "./src/router/index.ts",
       "default": "./src/router/index.ts"
     },
     "./widgets": {
-      "types": "./src/layouts/widgets/index.d.ts",
+      "types": "./src/layouts/widgets/index.ts",
       "default": "./src/layouts/widgets/index.ts"
     }
   },
   "dependencies": {
-    "@antdv-next/icons": "catalog:",
     "@mud/contracts": "workspace:*",
     "@mud/core": "workspace:*",
     "@mud/foundation": "workspace:*",
@@ -48,10 +47,8 @@
     "@vueuse/core": "catalog:",
     "antdv-next": "catalog:",
     "lodash-es": "catalog:",
-    "nprogress": "catalog:",
     "pinia": "catalog:",
     "vue": "catalog:",
-    "vue-i18n": "catalog:",
     "vue-router": "catalog:"
   },
   "devDependencies": {
