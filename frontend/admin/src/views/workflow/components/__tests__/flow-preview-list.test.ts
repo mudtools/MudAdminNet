@@ -114,6 +114,30 @@ describe('FlowPreviewList', () => {
     wrapper.unmount();
   });
 
+  it('透传附件解析器并展示审批记录附件', async () => {
+    const resolveAttachments = vi.fn(async (ids: string[]) =>
+      ids.map((id) => ({ name: `附件${id}`, url: `/files/${id}` })),
+    );
+    const runtime = createRuntime();
+    const history = runtime.nodes.get('a')?.history[0];
+    if (!history) throw new Error('缺少运行态审批记录');
+    (history as any).ext = '11,22';
+    const wrapper = mount(FlowPreviewList, {
+      props: {
+        document: createDocument(),
+        resolveAttachments,
+        resolveHandlerNames,
+        runtime,
+      },
+    });
+    await flushPromises();
+
+    expect(resolveAttachments).toHaveBeenCalledWith(['11', '22']);
+    expect(wrapper.text()).toContain('附件11');
+    expect(wrapper.text()).toContain('附件22');
+    wrapper.unmount();
+  });
+
   it('宽屏顶层分支渲染横向泳道', async () => {
     vi.stubGlobal(
       'matchMedia',

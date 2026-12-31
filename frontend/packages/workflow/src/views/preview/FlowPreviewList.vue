@@ -6,7 +6,7 @@ import type {
   PreviewRuntime,
 } from '@mud/workflow/core';
 
-import type { HandlerNameResolver } from './types';
+import type { AttachmentResolver, HandlerNameResolver } from './types';
 
 import { computed, ref, watch } from 'vue';
 
@@ -23,6 +23,7 @@ const props = withDefaults(
   defineProps<{
     document: FlowDocument;
     fill?: boolean;
+    resolveAttachments?: AttachmentResolver;
     resolveHandlerNames?: HandlerNameResolver;
     runtime?: PreviewRuntime;
     selectable?: boolean;
@@ -32,6 +33,7 @@ const props = withDefaults(
   }>(),
   {
     runtime: undefined,
+    resolveAttachments: undefined,
     statusText: '',
     title: '',
     selectable: false,
@@ -71,11 +73,13 @@ async function refreshNameMap() {
   try {
     const feedback = await props.resolveHandlerNames([...flags]);
     if (!guard.isCurrent(token)) return;
-    nameMap.value = Object.fromEntries(
-      feedback
-        .filter((item) => item.handlerName)
-        .map((item) => [item.storageId, item.handlerName!]),
-    );
+    const map: Record<string, string> = {};
+    for (const item of feedback) {
+      if (item.handlerName) {
+        map[item.storageId] = item.handlerName;
+      }
+    }
+    nameMap.value = map;
   } catch {
     // 名称回显失败时回退为原始标识，不阻断预览
   }
@@ -149,6 +153,7 @@ const statusLabel = computed(() => {
       <PreviewStepList
         :expanded="expanded"
         :name-map="nameMap"
+        :resolve-attachments="resolveAttachments"
         :runtime="runtime"
         :resolve-handler-names="resolveHandlerNames"
         :selectable="selectable"
