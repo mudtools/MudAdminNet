@@ -189,7 +189,9 @@ internal static class InstallSeedData
     private const long AiAgentMenu = 1761400000000000139L;
     /// <summary>编辑智能体（隐藏路由标签页：agent-edit/index/:agentId，复用编辑权限，不进行侧栏）</summary>
     private const long AiAgentEditMenu = 1761400000000001700L;
-    /// <summary>AI 自动任务（任务定义向导 + 运行记录；定义仍落 sys_job，执行器固定 aiAgentRun）</summary>
+    /// <summary>AI 自动任务（任务定义向导；定义仍落 sys_job，执行器固定 aiAgentRun）</summary>
+    private const long AiAutoTaskMenu = 1761400000000001659L;
+    /// <summary>AI 运行记录（任务运行观测与排障；列表/详情只读，取消/删除/重跑/重投为写操作）</summary>
     private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
     /// <summary>AI 回归评测（评测集 + 回放 diff；读 ai:eval:list，写 ai:eval:manage）</summary>
@@ -254,8 +256,9 @@ internal static class InstallSeedData
                 new(AiMemoryMenu, AiDirId, "AI 记忆", 5, "C", "memory", "ai/memory/index", "ai:memory:query", "lucide:brain", I18nKey: "menu.ai.memory"),
                 new(AiUsageMenu, AiDirId, "用量分析", 8, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiQuotaMenu, AiDirId, "额度管理", 9, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
-                new(AiAgentRunMenu, AiDirId, "AI 自动任务", 10, "C", "agent-run", "ai/agent-run/index", "ai:agent-run:list", "lucide:calendar-clock", I18nKey: "menu.ai.agentRun"),
+                new(AiAutoTaskMenu, AiDirId, "AI 自动任务", 10, "C", "auto-task", "ai/auto-task/index", "ai:auto-task:list", "lucide:calendar-clock", I18nKey: "menu.ai.autoTask"),
                 new(AiEvalMenu, AiDirId, "回归评测", 11, "C", "eval", "ai/eval/index", "ai:eval:list", "lucide:flask-conical", I18nKey: "menu.ai.eval"),
+                new(AiAgentRunMenu, AiDirId, "运行记录", 12, "C", "agent-run", "ai/agent-run/index", "ai:agent-run:list", "lucide:list-todo", I18nKey: "menu.ai.agentRun"),
                 new(AiMcpMenu, AiDirId, "MCP 服务", 7, "C", "mcp-server", "ai/mcp-server/index", "ai:mcp:query", "lucide:plug", I18nKey: "menu.ai.mcp"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
@@ -439,8 +442,8 @@ internal static class InstallSeedData
             Btn(1761400000000001655L, AiAgentRunMenu, "重跑运行", "ai:agent-run:retry", 4),
             Btn(1761400000000001656L, AiAgentRunMenu, "重投结果", "ai:agent-run:redeliver", 5),
             // AI 自动任务（结构化配置入口；任务定义仍落在 sys_job，授权与运行记录独立）
-            Btn(1761400000000001657L, AiAgentRunMenu, "自动任务查询", "ai:auto-task:list", 6),
-            Btn(1761400000000001658L, AiAgentRunMenu, "自动任务管理", "ai:auto-task:manage", 7),
+            Btn(1761400000000001657L, AiAutoTaskMenu, "自动任务查询", "ai:auto-task:list", 1),
+            Btn(1761400000000001658L, AiAutoTaskMenu, "自动任务管理", "ai:auto-task:manage", 2),
             // AI 回归评测（查询/建集批跑分开授权：回放与时间线只读，建集与批跑为写）
             Btn(1761400000000001698L, AiEvalMenu, "评测查询", "ai:eval:list", 1),
             Btn(1761400000000001699L, AiEvalMenu, "评测写操作", "ai:eval:manage", 2),

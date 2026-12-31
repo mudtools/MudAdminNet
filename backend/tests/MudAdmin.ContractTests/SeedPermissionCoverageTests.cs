@@ -61,7 +61,8 @@ public sealed class SeedPermissionCoverageTests
         { "ai:mcp:query", "MCP 服务", "ai/mcp-server/index" },
         { "ai:memory:query", "AI 记忆", "ai/memory/index" },
         { "ai:skill:list", "AI 技能", "ai/skill/index" },
-        { "ai:agent-run:list", "AI 自动任务", "ai/agent-run/index" },
+        { "ai:auto-task:list", "AI 自动任务", "ai/auto-task/index" },
+        { "ai:agent-run:list", "运行记录", "ai/agent-run/index" },
         { "ai:eval:list", "回归评测", "ai/eval/index" }
     };
 
@@ -149,8 +150,8 @@ public sealed class SeedPermissionCoverageTests
             .Where(menu => menu.ParentId == InstallSeedData.AiDirId && menu.Type == "C" && !menu.Hidden)
             .ToList();
 
-        // 合并口径：知识库已升为一级目录，技能、额度管理、自动任务运行记录与回归评测均为 AI 管理下的子页，可见子页共 11 个。
-        Assert.Equal(11, children.Count);
+        // 合并口径：知识库已升为一级目录，技能、额度管理、自动任务、运行记录与回归评测均为 AI 管理下的子页，可见子页共 12 个。
+        Assert.Equal(12, children.Count);
         Assert.All(children, menu => Assert.False(menu.Hidden));
 
         // 编辑智能体是隐藏路由标签页：挂在 AI 管理目录下、复用编辑权限、不进入侧栏。
