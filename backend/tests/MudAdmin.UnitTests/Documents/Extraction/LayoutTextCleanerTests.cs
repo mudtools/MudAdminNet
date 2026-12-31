@@ -106,6 +106,34 @@ public sealed class LayoutTextCleanerTests
         Assert.Contains("疑似水印 1 处", LayoutCleanNote.Build(result), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void 剔除与保留判定应输出逐框审计明细()
+    {
+        var toc = "第一章 概述 ....... 1\n第二章 背景 ....... 5";
+        var sections = new List<DocumentSection>
+        {
+            Section("保密文件", 1, 20),
+            Section(Body(), 1, 40),
+            Section("保密文件", 2, 20),
+            Section("- 2 -", 2, 770),
+            Section(Body(), 2, 400),
+            Section("保密文件", 3, 20),
+            Section(toc, 3, 100),
+            Section("尾注", 3, 400)
+        };
+
+        var result = LayoutTextCleaner.Clean(sections, Pages(3), 10);
+
+        var header = Assert.Single(result.AuditItems!,
+            item => item.Reason == "repeated_header_footer" && item.Page == 2);
+        Assert.Equal("保密文件", header.Preview);
+        Assert.Equal(16, header.TextSha256.Length);
+        Assert.Equal("page_number", Assert.Single(result.AuditItems!,
+            item => item.Reason == "page_number").Reason);
+        Assert.Contains(result.AuditItems!, item => item.Reason == "toc_line");
+        Assert.Contains(result.AuditItems!, item => item.Reason == "toc_page_retained" && item.Page == 3);
+    }
+
     private static string Body() => new('甲', 200);
 
     private static DocumentSection Section(string text, int page, double top)

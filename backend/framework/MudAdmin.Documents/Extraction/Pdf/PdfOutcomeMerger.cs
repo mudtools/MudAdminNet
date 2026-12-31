@@ -65,9 +65,28 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             sections = [.. merged.Sections]; lineGroups = [.. merged.LineGroups];
         }
 
-        // 版面护栏清洗放在跨页合并之后，避免行框组与分段下标错位；仍早于最终全文构建。
+        // 同页区域去重：去重后才做栏归属无关的文本重叠判定，行框组随片段同步收缩保持下标对齐。
+        var dedup = LayoutRegionDeduplicator.Dedupe(sections, lineGroups);
+        sections = [.. dedup.Sections];
+        lineGroups = [.. dedup.Groups];
+
+        // 版面护栏清洗放在跨页合并与区域去重之后，避免行框组与分段下标错位；仍早于最终全文构建。
         var layoutClean = LayoutTextCleaner.Clean(sections, pages, pipelineRun.Outcomes.Length);
         sections = [.. layoutClean.Sections];
+        var auditItems = new List<LayoutFilterAuditItem>(dedup.AuditItems.Count
+            + (layoutClean.AuditItems?.Count ?? 0));
+        auditItems.AddRange(dedup.AuditItems);
+        if (layoutClean.AuditItems is not null)
+        {
+            auditItems.AddRange(layoutClean.AuditItems);
+        }
+
+        if (auditItems.Count > 0 && logger.IsEnabled(LogLevel.Debug))
+        {
+            var auditJson = System.Text.Json.JsonSerializer.Serialize(
+                auditItems, MudAdmin.SharedKernel.Serialization.JsonDefaults.Web);
+            Log.LayoutCleanAudit(logger, auditJson);
+        }
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -102,8 +121,10 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
             UnreadablePages = unreadable,
             Note = LayoutCleanNote.Combine(PdfOcrLadder.BuildNote(unreadable, budgetSkipped, run,
                 pipelineRun.PageCountTruncated, limits.MaxPdfPages, truncated), layoutNote),
-            Diagnostics = run.ToDiagnostics(limits, layoutClean.FilteredSpanCount,
-                layoutClean.FilteredCharCount, layoutClean.RollbackPages, layoutClean.TocRetainedPages,
+            Diagnostics = run.ToDiagnostics(limits,
+                layoutClean.FilteredSpanCount + dedup.RemovedSpanCount,
+                layoutClean.FilteredCharCount + dedup.RemovedCharCount,
+                layoutClean.RollbackPages, layoutClean.TocRetainedPages,
                 layoutClean.BodyTextRetentionRatio),
         };
     }
@@ -120,5 +141,9 @@ internal sealed partial class PdfOutcomeMerger(TimeProvider timeProvider, ILogge
         public static partial void ExtractionCompleted(ILogger logger, string ocrModelSize, int concurrency,
             string digestKey, int pageCount, int ocrPages, int structurePages, double? averageConfidence,
             int elapsedMs);
+
+        [LoggerMessage(EventId = 1004, Level = LogLevel.Debug,
+            Message = "版面清洗逐框审计明细：{AuditItems}")]
+        public static partial void LayoutCleanAudit(ILogger logger, string auditItems);
     }
 }

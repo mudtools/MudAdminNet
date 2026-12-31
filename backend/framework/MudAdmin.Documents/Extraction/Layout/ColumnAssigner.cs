@@ -57,19 +57,47 @@ internal static class ColumnAssigner
         }
 
         var splits = gutters.Take(columnCount - 1).OrderBy(value => value).ToArray();
+        var centers = candidates.Select(index => result[index].CenterX).ToArray();
+        var centroids = ColumnCenterClusterer.Refine(centers, InitialCentroids(splits, pageWidth));
+        var refined = IsValidCentroids(centroids, columnCount);
+
         foreach (var index in candidates)
         {
-            var centerX = result[index].CenterX;
-            var column = 1;
-            while (column <= splits.Length && centerX > splits[column - 1])
-            {
-                column++;
-            }
-
+            var column = refined
+                ? ColumnCenterClusterer.Nearest(centroids, result[index].CenterX) + 1
+                : SplitColumn(result[index].CenterX, splits);
             result[index] = result[index] with { ColumnIndex = column };
         }
 
         return result;
+    }
+
+    private static double[] InitialCentroids(IReadOnlyList<double> splits, double pageWidth)
+    {
+        var centroids = new double[splits.Count + 1];
+        for (var index = 0; index < centroids.Length; index++)
+        {
+            var left = index == 0 ? 0d : splits[index - 1];
+            var right = index == splits.Count ? pageWidth : splits[index];
+            centroids[index] = (left + right) / 2d;
+        }
+
+        return centroids;
+    }
+
+    private static bool IsValidCentroids(IReadOnlyList<double> centroids, int expected)
+        => centroids.Count == expected && !centroids.Where((value, index)
+            => index > 0 && value <= centroids[index - 1]).Any();
+
+    private static int SplitColumn(double centerX, IReadOnlyList<double> splits)
+    {
+        var column = 1;
+        while (column <= splits.Count && centerX > splits[column - 1])
+        {
+            column++;
+        }
+
+        return column;
     }
 
     /// <summary>水平覆盖空隙中点：两个已覆盖区间之间、宽度至少 2% 页宽的空白带。</summary>

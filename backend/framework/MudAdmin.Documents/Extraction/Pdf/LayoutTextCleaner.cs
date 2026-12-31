@@ -29,11 +29,12 @@ internal static class LayoutTextCleaner
         var removed = new HashSet<int>();
         var rollbackPages = new List<int>();
         var tocRetained = new List<int>();
+        var audit = new List<LayoutFilterAuditItem>();
 
-        MarkRepeatedHeaders(original, heights, removed);
-        MarkPageNumbers(original, heights, removed);
+        MarkRepeatedHeaders(original, heights, removed, audit);
+        MarkPageNumbers(original, heights, removed, audit);
 
-        var toc = MarkTocLines(original, heights, removed, totalPageCount, tocRetained);
+        var toc = MarkTocLines(original, heights, removed, totalPageCount, tocRetained, audit);
         if (toc.Count > 0)
         {
             // 目录按行剔除会改变分段文本：重建受影响分段，保持其余字段不变
@@ -67,6 +68,7 @@ internal static class LayoutTextCleaner
             if ((total > 0 && total - removedChars < Math.Max(RollbackMinRemainingChars, total * RollbackRemainingRatio))
                 || (pageBodyTotal > 0 && pageBodyRemoved > pageBodyTotal * BodyRemovalRollbackRatio))
             {
+                AddAudit(audit, "layout_filter_rollback", group.First().section);
                 foreach (var item in group)
                 {
                     removed.Remove(item.index);
@@ -83,7 +85,7 @@ internal static class LayoutTextCleaner
         var watermarkSuspects = CountWatermarkSuspects(original, heights, removed);
         return new LayoutCleanResult(kept, filteredSpans, filteredChars,
             rollbackPages.Order().ToList(), tocRetained.Order().ToList(),
-            bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal, watermarkSuspects);
+            bodyTotal == 0 ? null : (double)(bodyTotal - bodyRemoved) / bodyTotal, watermarkSuspects, audit);
     }
 
     /// <summary>低置信水印只计数不删除：中部正文区跨页重复短文本进入诊断，由后续人工/规则复核。</summary>
@@ -108,7 +110,7 @@ internal static class LayoutTextCleaner
     }
 
     private static void MarkRepeatedHeaders(List<DocumentSection> sections,
-        Dictionary<int, double> heights, HashSet<int> removed)
+        Dictionary<int, double> heights, HashSet<int> removed, List<LayoutFilterAuditItem> audit)
     {
         var candidates = sections.Select((section, index) => (section, index))
             .Where(item => IsHeaderFooterCandidate(item.section, heights))
@@ -127,13 +129,14 @@ internal static class LayoutTextCleaner
                     continue;
                 }
 
+                AddAudit(audit, "repeated_header_footer", section);
                 removed.Add(index);
             }
         }
     }
 
     private static void MarkPageNumbers(List<DocumentSection> sections,
-        Dictionary<int, double> heights, HashSet<int> removed)
+        Dictionary<int, double> heights, HashSet<int> removed, List<LayoutFilterAuditItem> audit)
     {
         for (var index = 0; index < sections.Count; index++)
         {
@@ -147,6 +150,7 @@ internal static class LayoutTextCleaner
             var trimmed = section.Text.Trim();
             if (TryParsePageNumber(trimmed, out var number) && Math.Abs(number - page) <= 2)
             {
+                AddAudit(audit, "page_number", section);
                 removed.Add(index);
             }
         }
@@ -154,7 +158,7 @@ internal static class LayoutTextCleaner
 
     private static Dictionary<int, List<string>> MarkTocLines(List<DocumentSection> sections,
         Dictionary<int, double> heights, HashSet<int> removed, int totalPages,
-        List<int> tocRetained)
+        List<int> tocRetained, List<LayoutFilterAuditItem> audit)
     {
         var result = new Dictionary<int, List<string>>();
         var pageRemoved = new Dictionary<int, int>();
@@ -175,6 +179,7 @@ internal static class LayoutTextCleaner
                 if (IsTocLine(line, totalPages))
                 {
                     pageRemoved[page] = pageRemoved.GetValueOrDefault(page) + line.Length;
+                    AddAudit(audit, "toc_line", page, line, section.Top, section.Left);
                 }
                 else
                 {
@@ -206,6 +211,15 @@ internal static class LayoutTextCleaner
             {
                 // 灰区保守保留：撤销本页已标记的目录行剔除
                 RemoveTocEditsForPage(result, sections, page);
+            }
+
+            if (ratio >= 0.3d)
+            {
+                var sample = sections.FirstOrDefault(section => section.Page == page);
+                if (sample is not null)
+                {
+                    AddAudit(audit, "toc_page_retained", sample);
+                }
             }
         }
 
@@ -275,6 +289,21 @@ internal static class LayoutTextCleaner
         return int.TryParse(value, out number) && number >= 0;
     }
 
+    private static void AddAudit(List<LayoutFilterAuditItem> audit, string reason,
+        DocumentSection section)
+        => AddAudit(audit, reason, section.Page ?? 0, section.Text, section.Top, section.Left);
+
+    private static void AddAudit(List<LayoutFilterAuditItem> audit, string reason,
+        int page, string text, double? top = null, double? left = null)
+    {
+        var value = text ?? string.Empty;
+        var hash = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+        audit.Add(new LayoutFilterAuditItem(reason, page, top, left,
+            hash.Length <= 16 ? hash : hash[..16], value.Length,
+            value.Length <= 40 ? value.Replace('\n', ' ') : value[..40].Replace('\n', ' ')));
+    }
+
     private static string Normalize(string text)
     {
         var builder = new StringBuilder(text.Length);
@@ -292,7 +321,7 @@ internal static class LayoutTextCleaner
     }
 }
 
-/// <summary>版面护栏清洗结果与汇总审计。</summary>
+/// <summary>版面护栏清洗结果与逐框审计明细。</summary>
 internal sealed record LayoutCleanResult(
     IReadOnlyList<DocumentSection> Sections,
     int FilteredSpanCount,
@@ -300,4 +329,5 @@ internal sealed record LayoutCleanResult(
     IReadOnlyList<int> RollbackPages,
     IReadOnlyList<int> TocRetainedPages,
     double? BodyTextRetentionRatio,
-    int WatermarkSuspectCount = 0);
+    int WatermarkSuspectCount = 0,
+    IReadOnlyList<LayoutFilterAuditItem>? AuditItems = null);
