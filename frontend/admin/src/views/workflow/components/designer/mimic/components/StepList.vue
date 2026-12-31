@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { FlowStep } from '@mud/workflow/core';
-import type Sortable from 'sortablejs';
 
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
@@ -25,12 +24,12 @@ const props = withDefaults(
 
 const editor = useFlowEditor();
 const containerRef = ref<HTMLElement>();
-let sortable: null | Sortable = null;
+let destroySortable: (() => void) | null = null;
 let disposed = false;
 
 onMounted(async () => {
   if (!containerRef.value) return;
-  const { initializeSortable } = useSortable(containerRef.value, {
+  const sortableApi = useSortable(containerRef.value, {
     animation: 150,
     delay: 200,
     delayOnTouchOnly: true,
@@ -47,13 +46,14 @@ onMounted(async () => {
       editor.move(props.parentId, event.oldIndex, event.newIndex);
     },
   });
+  destroySortable = sortableApi.destroySortable;
+  if (disposed) {
+    destroySortable();
+    destroySortable = null;
+    return;
+  }
   try {
-    const instance = await initializeSortable();
-    if (disposed) {
-      instance?.destroy();
-      return;
-    }
-    sortable = instance;
+    await sortableApi.initializeSortable();
   } catch {
     // 容器在异步初始化完成前卸载时会失败，此时无需保留实例
   }
@@ -61,8 +61,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   disposed = true;
-  sortable?.destroy();
-  sortable = null;
+  destroySortable?.();
+  destroySortable = null;
 });
 
 function allowInsertAfter(step: FlowStep): boolean {

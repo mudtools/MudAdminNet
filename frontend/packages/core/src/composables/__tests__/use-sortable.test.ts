@@ -79,4 +79,27 @@ describe('useSortable', () => {
     api.destroySortable();
     expect(destroySecond).toHaveBeenCalledTimes(1);
   });
+
+  it('作用域销毁后不再创建实例，进行中的初始化被取消', async () => {
+    const mockElement = document.createElement('div') as HTMLDivElement;
+    const Sortable =
+      // @ts-expect-error - 该子路径模块缺少类型声明
+      await import('sortablejs/modular/sortable.complete.esm.js');
+    const createMock = vi.mocked(Sortable.default.create);
+    createMock.mockClear();
+
+    const scope = effectScope();
+    const api = scope.run(() => useSortable(mockElement));
+    if (!api) {
+      throw new Error('scope 未执行');
+    }
+
+    const pending = api.initializeSortable();
+    scope.stop();
+
+    await expect(pending).resolves.toBeNull();
+    expect(createMock).not.toHaveBeenCalled();
+    await expect(api.initializeSortable()).resolves.toBeNull();
+    expect(createMock).not.toHaveBeenCalled();
+  });
 });

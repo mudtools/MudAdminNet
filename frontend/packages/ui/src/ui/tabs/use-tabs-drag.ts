@@ -1,5 +1,4 @@
 import type { EmitType } from '@mud/core';
-import type { Sortable } from '@mud/core/composables';
 
 import type { TabsProps } from './types';
 
@@ -16,10 +15,23 @@ function findParentElement(element: HTMLElement) {
 }
 
 export function useTabsDrag(props: TabsProps, emit: EmitType) {
-  const sortableInstance = ref<null | Sortable>(null);
+  const destroySortableRef = ref<(() => void) | null>(null);
+  let generation = 0;
+
+  function disposeSortable() {
+    generation += 1;
+    destroySortableRef.value?.();
+    destroySortableRef.value = null;
+  }
 
   async function initTabsSortable() {
+    const token = ++generation;
+    destroySortableRef.value?.();
+    destroySortableRef.value = null;
     await nextTick();
+    if (token !== generation) {
+      return;
+    }
 
     const el = document.querySelectorAll(
       `.${props.contentClass}`,
@@ -36,7 +48,7 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
       el.querySelector('.draggable')?.classList.remove('dragging');
     };
 
-    const { initializeSortable } = useSortable(el, {
+    const { destroySortable, initializeSortable } = useSortable(el, {
       filter: (_evt, target: HTMLElement) => {
         const parent = findParentElement(target);
         const draggable = parent?.classList.contains('draggable');
@@ -94,7 +106,14 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
       },
     });
 
-    sortableInstance.value = await initializeSortable();
+    destroySortableRef.value = destroySortable;
+    await initializeSortable();
+    if (token !== generation) {
+      destroySortable();
+      if (destroySortableRef.value === destroySortable) {
+        destroySortableRef.value = null;
+      }
+    }
   }
 
   async function init() {
@@ -104,7 +123,6 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
     if (isMobile.value) {
       return;
     }
-    await nextTick();
     initTabsSortable();
   }
 
@@ -113,12 +131,12 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
   watch(
     () => props.styleType,
     () => {
-      sortableInstance.value?.destroy();
+      disposeSortable();
       init();
     },
   );
 
   onUnmounted(() => {
-    sortableInstance.value?.destroy();
+    disposeSortable();
   });
 }

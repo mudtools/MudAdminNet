@@ -12,20 +12,30 @@ function useSortable<T extends HTMLElement>(
   options: SortableOptions = {},
 ) {
   let sortable: null | Sortable = null;
+  let disposed = false;
+  let generation = 0;
 
   const destroySortable = () => {
-    sortable?.destroy();
+    const current = sortable;
     sortable = null;
+    current?.destroy();
   };
 
   const initializeSortable = async () => {
+    if (disposed) {
+      return null;
+    }
+    const token = ++generation;
     destroySortable();
     // 该构建产物无类型声明，保持字面量动态导入以便打包器按需分包
     const SortableModule = await import(
       // @ts-expect-error - sortablejs 子路径模块缺少类型声明
       'sortablejs/modular/sortable.complete.esm.js'
     );
-    sortable = (
+    if (disposed || token !== generation) {
+      return null;
+    }
+    const instance = (
       SortableModule as {
         default: { create: typeof Sortable.create };
       }
@@ -35,10 +45,19 @@ function useSortable<T extends HTMLElement>(
       delayOnTouchOnly: true,
       ...options,
     });
+    if (disposed || token !== generation) {
+      instance.destroy();
+      return null;
+    }
+    sortable = instance;
     return sortable;
   };
 
-  tryOnScopeDispose(destroySortable);
+  tryOnScopeDispose(() => {
+    disposed = true;
+    generation += 1;
+    destroySortable();
+  });
 
   return {
     destroySortable,
