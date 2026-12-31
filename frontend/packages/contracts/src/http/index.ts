@@ -6,7 +6,7 @@ import type {
   RequestBody,
   RespondedAlovaGenerics,
 } from 'alova';
-import type { AxiosRequestConfig } from 'axios';
+import type { AxiosRequestConfig, AxiosResponse } from 'axios';
 
 export * from './exception.js';
 export {
@@ -15,6 +15,9 @@ export {
   serializeQueryParams,
 } from './query.js';
 export type { HttpResponse } from './type.js';
+
+/** `isReturnNativeResponse` 开启时运行时返回的原生响应结构，供需要读取响应头的下载接口使用。 */
+export type NativeResponse<T> = AxiosResponse<T>;
 
 export type RuntimeAlovaGenerics = AlovaGenerics<
   unknown,
