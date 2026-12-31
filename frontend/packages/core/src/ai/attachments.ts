@@ -6,7 +6,7 @@ import type {
 
 import type { AiUploadProgress } from './client.js';
 
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 /** 上传适配器：由各端注入（`/ai/attachment`、APP 原生选择器等） */
 export type AiAttachmentUploader = (
@@ -161,7 +161,9 @@ export function useAiAttachments(upload: AiAttachmentUploader) {
       return false;
     }
 
-    const pending: AiPendingAttachment = {
+    // 必须是响应式代理：uploadInto 直接改这个对象，裸对象写入数组后
+    // 模板与 computed 读的是代理、回调改的是原始对象，状态/进度不会触发更新。
+    const pending = reactive<AiPendingAttachment>({
       uid: nextUid(),
       name: file.name,
       kind,
@@ -169,7 +171,7 @@ export function useAiAttachments(upload: AiAttachmentUploader) {
       status: 'uploading',
       progress: 0,
       file,
-    };
+    });
     items.value.push(pending);
     return await uploadInto(pending, file);
   }

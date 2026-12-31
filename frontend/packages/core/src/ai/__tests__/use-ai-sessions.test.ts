@@ -216,4 +216,88 @@ describe('useAiSessions', () => {
       completedAt: '',
     });
   });
+
+  it('并发刷新时旧请求的迟到响应不得覆盖新列表', async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    mocks.list.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const session = useAiSessions(api);
+    const first = session.refresh();
+    const second = session.refresh();
+    expect(resolvers).toHaveLength(2);
+
+    resolvers[1]?.({ rows: [summary('new')], total: 1 });
+    await second;
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
+      'new',
+    ]);
+    expect(session.loading.value).toBe(false);
+
+    resolvers[0]?.({ rows: [summary('old')], total: 99 });
+    await first;
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
+      'new',
+    ]);
+    expect(session.total.value).toBe(1);
+    expect(session.loading.value).toBe(false);
+  });
+
+  it('翻页与刷新交错时只有刷新结果生效且 loading 不被旧请求提前清除', async () => {
+    mocks.list.mockResolvedValueOnce({ rows: [summary('a')], total: 5 });
+    const session = useAiSessions(api);
+    await session.refresh();
+
+    const resolvers: Array<(value: unknown) => void> = [];
+    mocks.list.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const more = session.loadMore();
+    const refresh = session.refresh();
+    expect(resolvers).toHaveLength(2);
+
+    resolvers[0]?.({ rows: [summary('b')], total: 5 });
+    await more;
+    expect(session.loading.value).toBe(true);
+
+    resolvers[1]?.({ rows: [summary('c')], total: 1 });
+    await refresh;
+    expect(session.sessions.value.map((item) => item.sessionId)).toEqual([
+      'c',
+    ]);
+    expect(session.total.value).toBe(1);
+    expect(session.loading.value).toBe(false);
+  });
+
+  it('压缩记录加载与清理时旧会话的迟到响应不得覆盖', async () => {
+    const resolvers: Array<(value: unknown) => void> = [];
+    mocks.compactions.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const session = useAiSessions(api);
+    const loadA = session.loadCompactions('a');
+    const loadB = session.loadCompactions('b');
+    resolvers[1]?.([{ id: 'b' }]);
+    await loadB;
+    expect(session.compactions.value).toEqual([{ id: 'b' }]);
+
+    resolvers[0]?.([{ id: 'a' }]);
+    await loadA;
+    expect(session.compactions.value).toEqual([{ id: 'b' }]);
+
+    const loadC = session.loadCompactions('c');
+    session.clearCompactions();
+    resolvers[2]?.([{ id: 'c' }]);
+    await loadC;
+    expect(session.compactions.value).toEqual([]);
+  });
 });

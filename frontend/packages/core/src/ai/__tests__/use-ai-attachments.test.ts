@@ -1,3 +1,5 @@
+import { nextTick, watch } from 'vue';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveAttachmentKind, useAiAttachments } from '../attachments';
@@ -164,6 +166,60 @@ describe('useAiAttachments', () => {
     const uid = store.items.value[0]?.uid ?? '';
     expect(await store.retry(uid)).toBe(false);
     expect(await store.retry('missing')).toBe(false);
+  });
+
+  it('上传过程中的状态与进度变化应触发响应式更新（不得改裸对象）', async () => {
+    let resolveUpload:
+      | ((value: { fileName: string; ossId: string; url: string }) => void)
+      | undefined;
+    let reportProgress: ((percent: number) => void) | undefined;
+    uploadMock.mockImplementation(
+      (
+        _file: File,
+        onProgress?: (percent: number) => void,
+      ): Promise<{ fileName: string; ossId: string; url: string }> => {
+        reportProgress = onProgress;
+        return new Promise((resolve) => {
+          resolveUpload = resolve;
+        });
+      },
+    );
+    const store = useAiAttachments(uploadMock);
+    const progressChanges: (number | undefined)[] = [];
+    const readyChanges: number[] = [];
+    const uploadingChanges: boolean[] = [];
+    watch(
+      () => store.items.value[0]?.progress,
+      (value) => progressChanges.push(value),
+      { flush: 'sync' },
+    );
+    watch(
+      store.ready,
+      (items) => readyChanges.push(items.length),
+      { flush: 'sync' },
+    );
+    watch(
+      store.uploading,
+      (value) => uploadingChanges.push(value),
+      { flush: 'sync' },
+    );
+
+    const pending = store.add(fileFor('进度.txt'), 5);
+    await nextTick();
+    reportProgress?.(42);
+    await nextTick();
+    expect(progressChanges).toEqual([0, 42]);
+    expect(store.uploading.value).toBe(true);
+    expect(store.ready.value).toHaveLength(0);
+
+    resolveUpload?.({ ossId: '1', fileName: '进度.txt', url: 'https://cdn/a' });
+    await expect(pending).resolves.toBe(true);
+    await nextTick();
+    expect(progressChanges.at(-1)).toBe(100);
+    expect(store.uploading.value).toBe(false);
+    expect(store.ready.value).toHaveLength(1);
+    expect(readyChanges.at(-1)).toBe(1);
+    expect(uploadingChanges.at(-1)).toBe(false);
   });
 
   it('移除与清空', async () => {

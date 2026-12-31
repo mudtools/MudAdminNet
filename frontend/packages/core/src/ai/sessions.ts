@@ -27,22 +27,35 @@ export function useAiSessions(api: AiApi) {
   const loading = ref(false);
   const error = ref('');
   const pageNum = ref(1);
+  /** 列表请求序号：只接受最新一次 refresh/loadMore 的结果，避免乱序覆盖 */
+  let listRequestSeq = 0;
+  /** 压缩记录请求序号：切换会话或清理后旧响应不得写回 */
+  let compactionsRequestSeq = 0;
 
   const hasMore = computed(() => sessions.value.length < total.value);
 
   async function refresh() {
+    const seq = ++listRequestSeq;
     loading.value = true;
     error.value = '';
     try {
       const result = await api.listSessions(1, PAGE_SIZE);
+      if (seq !== listRequestSeq) {
+        return;
+      }
       sessions.value = result.rows;
       total.value = result.total;
       pageNum.value = 1;
     } catch (caught) {
+      if (seq !== listRequestSeq) {
+        return;
+      }
       error.value =
         caught instanceof Error ? caught.message : '会话列表加载失败';
     } finally {
-      loading.value = false;
+      if (seq === listRequestSeq) {
+        loading.value = false;
+      }
     }
   }
 
@@ -50,10 +63,14 @@ export function useAiSessions(api: AiApi) {
     if (loading.value || !hasMore.value) {
       return;
     }
+    const seq = ++listRequestSeq;
     loading.value = true;
     try {
       const next = pageNum.value + 1;
       const result = await api.listSessions(next, PAGE_SIZE);
+      if (seq !== listRequestSeq) {
+        return;
+      }
       const seen = new Set(sessions.value.map((item) => item.sessionId));
       sessions.value = [
         ...sessions.value,
@@ -62,10 +79,15 @@ export function useAiSessions(api: AiApi) {
       total.value = result.total;
       pageNum.value = next;
     } catch (caught) {
+      if (seq !== listRequestSeq) {
+        return;
+      }
       error.value =
         caught instanceof Error ? caught.message : '会话列表加载失败';
     } finally {
-      loading.value = false;
+      if (seq === listRequestSeq) {
+        loading.value = false;
+      }
     }
   }
 
@@ -133,14 +155,21 @@ export function useAiSessions(api: AiApi) {
   const compactions = ref<AiChatCompactionItem[]>([]);
 
   async function loadCompactions(sessionId: string) {
+    const seq = ++compactionsRequestSeq;
     try {
-      compactions.value = await api.compactions(sessionId);
+      const result = await api.compactions(sessionId);
+      if (seq === compactionsRequestSeq) {
+        compactions.value = result;
+      }
     } catch {
-      compactions.value = [];
+      if (seq === compactionsRequestSeq) {
+        compactions.value = [];
+      }
     }
   }
 
   function clearCompactions() {
+    compactionsRequestSeq += 1;
     compactions.value = [];
   }
 

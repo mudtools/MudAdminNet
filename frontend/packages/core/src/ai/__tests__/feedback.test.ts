@@ -3,7 +3,7 @@ import type { AiChatCitation, AiTurnFeedback } from '@mud/contracts/ai';
 import type { AiChatBubble } from '../chat';
 import type { AiApi } from '../client';
 
-import { ref } from 'vue';
+import { effectScope, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -324,5 +324,87 @@ describe('useAiFeedback', () => {
       false,
     );
     expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it('取消反馈成功由服务端校准并清理状态，失败回滚到操作前', async () => {
+    const previous: AiTurnFeedback = {
+      rating: 'bad',
+      reasonTags: ['incorrect'],
+      comment: null,
+      updateTime: '2026-12-22T09:00:00Z',
+    };
+    mocks.clear.mockResolvedValueOnce(null);
+    const { messages, feedback } = setup([assistant({ feedback: previous })]);
+
+    await expect(feedback.clearFeedback('m-assistant')).resolves.toBe(true);
+    expect(mocks.clear).toHaveBeenCalledWith('s1', 3);
+    expect(must(messages.value[0]).feedback).toBeNull();
+    expect(feedback.notice.value?.text).toBe('已取消反馈');
+
+    mocks.clear.mockRejectedValueOnce(new Error('取消失败'));
+    const failed = setup([assistant({ feedback: previous })]);
+    await expect(
+      failed.feedback.clearFeedback('m-assistant'),
+    ).resolves.toBe(false);
+    expect(must(failed.messages.value[0]).feedback).toEqual(previous);
+    expect(failed.feedback.error.value).toContain('取消失败');
+  });
+
+  it('取消反馈在无会话、无 seq 或请求中时不得重复提交', async () => {
+    const { feedback } = setup([
+      assistant({ id: 'no-seq', seq: undefined }),
+      { content: '问题', id: 'u', role: 'user' },
+    ]);
+    expect(await feedback.clearFeedback('no-seq')).toBe(false);
+    expect(await feedback.clearFeedback('u')).toBe(false);
+
+    const noSession = setup([assistant()], '');
+    expect(await noSession.feedback.clearFeedback('m-assistant')).toBe(false);
+    expect(mocks.clear).not.toHaveBeenCalled();
+  });
+
+  it('成功提示自动消退；作用域销毁时清理计时器', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.set.mockResolvedValue({
+        rating: 'good',
+        reasonTags: [],
+        updateTime: '2026-12-22T10:00:00Z',
+      });
+      const { feedback } = setup([assistant()]);
+      await feedback.setFeedback('m-assistant', { rating: 'good' });
+      expect(feedback.notice.value?.text).toBe('反馈已提交');
+
+      vi.advanceTimersByTime(1600);
+      expect(feedback.notice.value).toBeNull();
+
+      await feedback.setFeedback('m-assistant', { rating: 'good' });
+      const scope = effectScope();
+      const scoped = scope.run(() => setup([assistant()]));
+      if (!scoped) {
+        throw new Error('scope 未执行');
+      }
+      mocks.set.mockResolvedValue({
+        rating: 'good',
+        reasonTags: [],
+        updateTime: '2026-12-22T10:00:00Z',
+      });
+      await scoped.feedback.setFeedback('m-assistant', { rating: 'good' });
+      expect(scoped.feedback.notice.value?.text).toBe('反馈已提交');
+      scope.stop();
+      expect(scoped.feedback.notice.value).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clearError 可清除错误状态', async () => {
+    mocks.set.mockRejectedValue(new Error('网络异常'));
+    const { feedback } = setup([assistant()]);
+    await feedback.setFeedback('m-assistant', { rating: 'bad' });
+    expect(feedback.error.value).toContain('网络异常');
+
+    feedback.clearError();
+    expect(feedback.error.value).toBe('');
   });
 });
