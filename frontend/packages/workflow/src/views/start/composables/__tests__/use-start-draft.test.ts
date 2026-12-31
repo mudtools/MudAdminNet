@@ -7,6 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useStartDraft } from '../use-start-draft.js';
 
+const message = vi.hoisted(() => ({
+  success: vi.fn(),
+  warning: vi.fn(),
+}));
+
+vi.mock('antdv-next', () => ({ message }));
+
 const definition = {
   definitionId: '9007199254740992',
   flowName: '请假申请',
@@ -43,6 +50,7 @@ function createDraftState(
 
 beforeEach(() => {
   localStorage.clear();
+  vi.clearAllMocks();
   vi.useFakeTimers();
 });
 
@@ -76,6 +84,42 @@ describe('本地草稿状态机', () => {
 
     expect(JSON.parse(localStorage.getItem(key) ?? '{}').title).toBe('标题');
     expect(state.draftOpen.value).toBe(false);
+    expect(message.success).toHaveBeenCalledWith('草稿已保存');
+  });
+
+  it('表单版本未就绪时手动保存不落盘并给出提示', () => {
+    const { state } = createDraftState({ formVersionId: '' });
+
+    state.saveDraftNow();
+
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(message.warning).toHaveBeenCalledWith(
+      '表单尚未加载完成，暂无法保存草稿',
+    );
+  });
+
+  it('无草稿检查时清理上一次的草稿提示态', () => {
+    const onNoDraft = vi.fn();
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        formData: { amount: 9 },
+        formVersionId: 'v1',
+        title: '旧标题',
+        updatedAt: 1,
+      }),
+    );
+    const { state } = createDraftState({ onNoDraft });
+    state.inspectDraft();
+    expect(state.draft.value?.title).toBe('旧标题');
+
+    localStorage.clear();
+    state.inspectDraft();
+
+    expect(state.draft.value).toBeUndefined();
+    expect(state.draftStale.value).toBe(false);
+    expect(state.draftOpen.value).toBe(false);
+    expect(onNoDraft).toHaveBeenCalledOnce();
   });
 
   it('详情到位无草稿时回调重置，有草稿时提示恢复', () => {
@@ -145,15 +189,19 @@ describe('本地草稿状态机', () => {
     state.discardDraft();
 
     expect(state.draftOpen.value).toBe(false);
+    expect(state.draft.value).toBeUndefined();
+    expect(state.draftStale.value).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
   });
 
   it('组件卸载时立即落盘尚未到期的草稿', () => {
+    let state: ReturnType<typeof createDraftState>['state'] | undefined;
     const wrapper = mount(
       defineComponent({
         setup() {
-          const { state } = createDraftState({ title: '卸载前' });
-          state.markDirty();
+          const draftState = createDraftState({ title: '卸载前' });
+          state = draftState.state;
+          draftState.state.markDirty();
           return () => h('div');
         },
       }),
@@ -161,7 +209,10 @@ describe('本地草稿状态机', () => {
 
     wrapper.unmount();
 
-    expect(JSON.parse(localStorage.getItem(key) ?? '{}').title).toBe('卸载前');
-    expect(vi.getTimerCount()).toBe(0);
+    const stored = localStorage.getItem(key);
+    expect(JSON.parse(stored ?? '{}').title).toBe('卸载前');
+    vi.advanceTimersByTime(400);
+    expect(localStorage.getItem(key)).toBe(stored);
+    expect(state?.saveDraft()).toBe(false);
   });
 });

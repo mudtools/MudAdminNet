@@ -239,8 +239,11 @@ export function useOnlineStart(options: UseOnlineStartOptions) {
   }
 
   async function load() {
-    resetDraftState();
     const current = loadGuard.next();
+    resetState();
+    definition.value = null;
+    businessTitle.value = '';
+    initialData.value = {};
     loading.value = true;
     loadError.value = '';
     form.value = null;
@@ -257,6 +260,7 @@ export function useOnlineStart(options: UseOnlineStartOptions) {
         return;
       }
       definition.value = item;
+      businessTitle.value = defaultTitle(item);
       const detail = await context.api.start.loadOnlineForm(definitionId);
       if (!loadGuard.isCurrent(current)) return;
       if (!detail?.form) {
@@ -282,7 +286,18 @@ export function useOnlineStart(options: UseOnlineStartOptions) {
   watch(
     () => options.definitionId(),
     (id) => {
-      if (id) void load();
+      if (id) {
+        void load();
+        return;
+      }
+      loadGuard.next();
+      resetState();
+      definition.value = null;
+      form.value = null;
+      businessTitle.value = '';
+      initialData.value = {};
+      loading.value = false;
+      loadError.value = '缺少流程定义标识，无法加载发起表单';
     },
     { immediate: true },
   );

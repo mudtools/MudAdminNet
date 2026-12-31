@@ -118,7 +118,7 @@ export function useStartDraft(options: UseStartDraftOptions) {
     }
   }
 
-  function saveDraft() {
+  function saveDraft(): boolean {
     clearDraftTimer();
     const versionId = toValue(options.formVersionId);
     if (
@@ -127,7 +127,7 @@ export function useStartDraft(options: UseStartDraftOptions) {
       !toValue(options.definition) ||
       !versionId
     ) {
-      return;
+      return false;
     }
     writeStartDraft(draftKey(), {
       title: toValue(options.title),
@@ -136,13 +136,17 @@ export function useStartDraft(options: UseStartDraftOptions) {
       formVersionId: versionId,
     });
     dirty = false;
+    return true;
   }
 
   function saveDraftNow() {
-    if (!toValue(options.definition)) return;
+    if (!toValue(options.definition) || toValue(options.hasSuccess)) return;
     dirty = true;
-    saveDraft();
-    if (!dirty) message.success('草稿已保存');
+    if (saveDraft()) {
+      message.success('草稿已保存');
+      return;
+    }
+    message.warning('表单尚未加载完成，暂无法保存草稿');
   }
 
   function markDirty() {
@@ -154,6 +158,8 @@ export function useStartDraft(options: UseStartDraftOptions) {
   function discardDraft() {
     dirty = false;
     clearDraftTimer();
+    draft.value = undefined;
+    draftStale.value = false;
     draftMode.value = 'prompt';
     if (toValue(options.definition)) removeStartDraft(draftKey());
     draftOpen.value = false;
@@ -162,6 +168,10 @@ export function useStartDraft(options: UseStartDraftOptions) {
   /** 详情到位后判定草稿：版本失配只提示，不阻止继续填写。 */
   function inspectDraft() {
     const versionId = toValue(options.formVersionId);
+    draft.value = undefined;
+    draftStale.value = false;
+    draftMode.value = 'prompt';
+    draftOpen.value = false;
     if (!toValue(options.definition) || !versionId) return;
     const stored = readStartDraft(draftKey());
     if (!stored) {
@@ -170,7 +180,6 @@ export function useStartDraft(options: UseStartDraftOptions) {
     }
     draft.value = stored;
     draftStale.value = isStartDraftStale(stored, versionId);
-    draftMode.value = 'prompt';
     draftOpen.value = true;
   }
 
@@ -183,14 +192,20 @@ export function useStartDraft(options: UseStartDraftOptions) {
     const stored = draft.value;
     draftOpen.value = false;
     draftMode.value = 'prompt';
+    draft.value = undefined;
+    draftStale.value = false;
     if (!stored) return;
     options.applyDraft(stored);
   }
 
-  /** 页面重置为全新表单时丢弃未落盘的防抖任务与脏标记 */
+  /** 页面重置为全新表单时丢弃未落盘的防抖任务、脏标记与草稿提示态 */
   function resetDraftState() {
     clearDraftTimer();
     dirty = false;
+    draft.value = undefined;
+    draftStale.value = false;
+    draftMode.value = 'prompt';
+    draftOpen.value = false;
   }
 
   onBeforeUnmount(() => {

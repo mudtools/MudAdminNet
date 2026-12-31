@@ -85,7 +85,7 @@ onMounted(() => {
 });
 onBeforeUnmount(dispose);
 watch(
-  () => [props.content, props.fieldPermissions],
+  () => [props.content, props.fieldPermissions, props.disabled],
   () => void rebuild(),
 );
 watch(

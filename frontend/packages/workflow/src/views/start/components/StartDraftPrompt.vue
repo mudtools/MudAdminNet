@@ -1,5 +1,5 @@
 <!--
-  本地草稿弹层：prompt 模式（继续填写 / 重新填写 / 删除）；
+  本地草稿弹层：prompt 模式（继续填写 / 删除草稿）；
   confirm 模式用于草稿表单版本失配时二选一（按新版本继续 / 清空重填）。
 -->
 <script setup lang="ts">
@@ -24,7 +24,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   continue: [];
   discard: [];
-  restart: [];
   'update:open': [open: boolean];
 }>();
 
@@ -61,7 +60,6 @@ const timeText = computed(() =>
       </template>
       <template v-else>
         <Button danger @click="emit('discard')">删除草稿</Button>
-        <Button @click="emit('restart')">重新填写</Button>
         <Button type="primary" @click="emit('continue')">继续填写</Button>
       </template>
     </div>

@@ -131,21 +131,21 @@ export function useFormRenderEngine(options: FormRenderEngineOptions) {
     }
   }
 
+  function applyFormula(api: FormApiLike, data: Record<string, unknown>): void {
+    const formula = applyFormulaValues(appliedRule.value, data);
+    if (!formula.changed || typeof api.setValue !== 'function') return;
+    applyingFormula = true;
+    try {
+      api.setValue(formula.values);
+    } finally {
+      applyingFormula = false;
+    }
+  }
+
   /** form-create 组件 created 时回传 fapi，此时再按公式重算初始值 */
   function bindApi(api: FormApiLike): void {
     fapi = api;
-    const initial = applyFormulaValues(
-      appliedRule.value,
-      options.modelValue() ?? {},
-    );
-    if (initial.changed && typeof api?.setValue === 'function') {
-      applyingFormula = true;
-      try {
-        api.setValue(initial.values);
-      } finally {
-        applyingFormula = false;
-      }
-    }
+    applyFormula(api, options.modelValue() ?? {});
   }
 
   async function validate(): Promise<boolean> {
@@ -170,9 +170,9 @@ export function useFormRenderEngine(options: FormRenderEngineOptions) {
   }
 
   function setData(data: Record<string, unknown>): void {
-    if (fapi && typeof fapi.setValue === 'function') {
-      fapi.setValue(data);
-    }
+    if (!fapi || typeof fapi.setValue !== 'function') return;
+    fapi.setValue(data);
+    applyFormula(fapi, data);
   }
 
   function reset(): void {

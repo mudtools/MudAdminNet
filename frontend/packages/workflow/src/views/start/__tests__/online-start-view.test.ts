@@ -53,7 +53,7 @@ vi.mock('../components/StartDraftPrompt.vue', async () => {
     default: {
       name: 'StartDraftPrompt',
       props: ['open', 'mode', 'stale', 'title', 'updatedAt'],
-      emits: ['continue', 'discard', 'restart', 'update:open'],
+      emits: ['continue', 'discard', 'update:open'],
       setup(props: any, { emit }: any) {
         return () =>
           props.open
@@ -336,5 +336,58 @@ describe('在线表单发起独立页', () => {
     await wrapper.find('.draft-continue').trigger('click');
     expect(wrapper.find('.draft-prompt').exists()).toBe(false);
     expect(wrapper.text()).toContain('已恢复本地草稿');
+  });
+
+  it('提交成功后切换 definitionId 会清除上一流程的成功态', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await buttonByText(wrapper, '发起')?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('发起成功');
+
+    const other = {
+      ...definition,
+      definitionId: '9007199254740994',
+      flowName: '采购申请',
+    };
+    api.list.mockResolvedValue([other]);
+    await wrapper.setProps({ definitionId: other.definitionId });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('发起成功');
+    expect(wrapper.text()).toContain('采购申请');
+  });
+
+  it('缺少 definitionId 时给出明确错误且不请求列表', async () => {
+    const wrapper = mountView('');
+    await flushPromises();
+
+    expect(api.list).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('缺少流程定义标识');
+  });
+
+  it('删除草稿清理本地存储并恢复默认标题', async () => {
+    const key = 'workflow-test:start:draft:9007199254740992:9007199254740993';
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        formData: { amount: 1 },
+        formVersionId: '9007199254740998',
+        title: '待删草稿',
+        updatedAt: 1,
+      }),
+    );
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('.draft-prompt').exists()).toBe(true);
+
+    await wrapper.find('.draft-discard').trigger('click');
+    await flushPromises();
+
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(wrapper.find('.draft-prompt').exists()).toBe(false);
+    expect((wrapper.find('input').element as HTMLInputElement).value).toContain(
+      '费用报销流程',
+    );
   });
 });

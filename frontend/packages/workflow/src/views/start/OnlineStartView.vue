@@ -201,7 +201,6 @@ defineExpose({ actionsVisible, cancel, saveDraftNow, submit, submitting });
       :updated-at="draft?.updatedAt ?? 0"
       @continue="continueDraft"
       @discard="restartDraft"
-      @restart="restartDraft"
       @update:open="draftOpen = $event"
     />
 

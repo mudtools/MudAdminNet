@@ -25,4 +25,4 @@ export function registerFormControls(formCreate: {
   formCreate.component('upload', UploadField);
   formCreate.component('billCode', BillCodeField);
 }
-/* eslint-enable vue/component-definition-name-casing */
+/* eslint-enable vue/component-definition-name-casing, vue/multi-word-component-names */
