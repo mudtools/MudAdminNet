@@ -167,6 +167,8 @@ export function useAiChat(deps: AiChatDeps) {
    * 供状态条展示「检索中（第 N 轮）」，不暴露内部工具入参。
    */
   const retrievalRound = { value: 0 };
+  /** 收到 input_accepted 帧的版本计数，与 HTTP ack 去重 */
+  const streamRevision = { value: 0 };
   /** 服务端推荐问题开关（由 Agent 配置同步；实际生成在服务端完成）。 */
   const recommendationEnabled = ref(true);
   const recommendedQuestions = ref<string[]>([]);
@@ -210,6 +212,7 @@ export function useAiChat(deps: AiChatDeps) {
     pushStopTimeoutMs: deps.pushStopTimeoutMs,
     sessionId,
     streaming,
+    streamRevision,
   });
 
   function resetRecommendations() {
@@ -324,6 +327,7 @@ export function useAiChat(deps: AiChatDeps) {
       recommendationEnabled,
       retrievalRound,
       sessionId,
+      streamRevision,
       waitingDraft,
     };
 
@@ -517,7 +521,7 @@ export function useAiChat(deps: AiChatDeps) {
 
   /** 纯本地中止（离开页面 / 组件卸载）：立即断流，不下发服务端信号 */
   function abort() {
-    runControl.abortLocal();
+    runControl.cancelActiveStream();
     resetRecommendations();
   }
 
@@ -564,8 +568,11 @@ export function useAiChat(deps: AiChatDeps) {
     await run(text, false, last.attachments ?? []);
   }
 
-  /** 重置会话瞬态：清空气泡、错误、提示、运行标识、提案与覆盖，保留作用域/模型配置 */
-  function resetConversationState() {
+  /**
+   * 重置会话瞬态：清空气泡、错误、提示、运行标识、提案与覆盖，保留作用域/模型配置。
+   * `preserveSession` 供切换智能体使用：保留 sessionId 让后端按发布版本重置上下文。
+   */
+  function resetConversationState(options: { preserveSession?: boolean } = {}) {
     resetRecommendations();
     clearContextUsage();
     streaming.value = false;
@@ -573,7 +580,9 @@ export function useAiChat(deps: AiChatDeps) {
     error.value = '';
     notice.value = '';
     phases.value = [];
-    sessionId.value = '';
+    if (!options.preserveSession) {
+      sessionId.value = '';
+    }
     degradedFrom.value = '';
     activeModelKey.value = '';
     // 切换/重置即作废旧运行标识：迟到帧或迟到的停止信号不得再命中已中止的 runId
@@ -707,7 +716,8 @@ export function useAiChat(deps: AiChatDeps) {
     }
     requestGeneration += 1;
     runControl.cancelActiveStream();
-    resetConversationState();
+    // 保留 sessionId：下一轮由后端比较 AgentId/AgentVersionId 并按发布版本重置上下文
+    resetConversationState({ preserveSession: true });
     agentId.value = next;
     // 切换智能体即离开知识库作用域：两个作用域同时存在会被服务端拒绝
     knowledgeBaseId.value = null;

@@ -1562,4 +1562,94 @@ describe('useAiChat', () => {
     expect(mocks.stream).toHaveBeenCalledTimes(1);
     expect(lastStreamOptions().body.messages[0].content).toBe('新问题');
   });
+
+  it('no_hit 阶段应保留气泡检索阶段语义且不写入错误', async () => {
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      emit(options, {
+        sessionId: 's1',
+        delta: '',
+        done: false,
+        phase: 'no_hit',
+        phaseText: '知识库未命中相关内容',
+      });
+      emit(options, {
+        sessionId: 's1',
+        delta: '无召回回答',
+        done: true,
+        modelKey: 'm1',
+      });
+    });
+
+    const chat = useAiChat(deps);
+    await chat.send('问题');
+
+    const assistant = [...chat.messages.value]
+      .reverse()
+      .find((item) => item.role === 'assistant');
+    expect(assistant?.retrievalPhase).toBe('no_hit');
+    expect(assistant?.error).toBeUndefined();
+    expect(chat.phases.value).toContain('知识库未命中相关内容');
+  });
+
+  it('切换智能体保留 sessionId，下一轮携带原会话与新智能体', async () => {
+    mockServerStream();
+    const chat = useAiChat(deps);
+    chat.openSession(
+      'keep-session',
+      'm1',
+      [{ content: '旧问', id: 'u1', role: 'user' }],
+      'agent-1',
+      'agent',
+      null,
+    );
+    chat.switchAgent('agent-2');
+
+    expect(chat.sessionId.value).toBe('keep-session');
+    expect(chat.agentId.value).toBe('agent-2');
+    expect(chat.messages.value).toHaveLength(0);
+
+    await chat.send('新问题');
+    expect(lastStreamOptions().body).toMatchObject({
+      agentId: 'agent-2',
+      sessionId: 'keep-session',
+    });
+  });
+
+  it('input_accepted 帧先于 HTTP ack 到达时追加计数不重复累加', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let streamOptions: unknown;
+    mocks.stream.mockImplementation(async (options: unknown) => {
+      streamOptions = options;
+      emit(options, { runId: 'run-race', sessionId: 's1' }, 'run');
+      await gate;
+      emit(options, { sessionId: 's1', delta: '', done: true });
+    });
+    let resolveAck!: (value: unknown) => void;
+    mocks.appendChatInput.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAck = resolve;
+        }),
+    );
+    const chat = useAiChat(deps);
+    const sending = chat.send('问题');
+    await vi.waitFor(() => expect(chat.chatRunActive.value).toBe(true));
+
+    const pending = chat.appendInput('补充');
+    emit(
+      streamOptions,
+      { appendedCount: 1, runId: 'run-race', status: 'running' },
+      'input_accepted',
+    );
+    resolveAck({ applied: true, errorCode: null });
+    await expect(pending).resolves.toBe(true);
+    expect(chat.chatAppendedCount.value).toBe(1);
+    expect(chat.notice.value).toBe('已接收追加输入（第 1 条）');
+
+    release();
+    await sending;
+  });
 });

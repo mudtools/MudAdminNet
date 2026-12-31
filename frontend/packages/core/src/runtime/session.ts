@@ -120,9 +120,6 @@ export class RuntimeSession {
   clear() {
     this.setAccessToken(null);
     this.setRefreshToken(null);
-    // 令牌已为空时 setAccessToken 会提前返回，需显式清掉可能残留的过期时间
-    this.writeExpiry(this.accessExpiresKey, 'accessExpiresAt', null);
-    this.writeExpiry(this.refreshExpiresKey, 'refreshExpiresAt', null);
   }
 
   /** refresh_token 是否仍然可用（无过期时间时按「可用」处理，交给服务端裁决） */

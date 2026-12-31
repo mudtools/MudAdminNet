@@ -17,9 +17,12 @@ function usePreferences(manager?: PreferenceManager) {
   const preferenceManager = manager ?? usePreferenceManager();
   const preferences = preferenceManager.getPreferences();
   const customPreferences = preferenceManager.getCustomPreferences();
-  const initialPreferences = preferenceManager.getInitialPreferences();
-  const initialCustomPreferences =
-    preferenceManager.getInitialCustomPreferences();
+  const initialPreferences = computed(() =>
+    preferenceManager.getInitialPreferences(),
+  );
+  const initialCustomPreferences = computed(() =>
+    preferenceManager.getInitialCustomPreferences(),
+  );
   const preferencesExtension = computed(() =>
     preferenceManager.getPreferencesExtension(),
   );
@@ -27,11 +30,11 @@ function usePreferences(manager?: PreferenceManager) {
    * @zh_CN 计算偏好设置的变化
    */
   const diffPreference = computed(() => {
-    return diff(initialPreferences, preferences);
+    return diff(initialPreferences.value, preferences);
   });
 
   const diffCustomPreference = computed(() => {
-    return diff(initialCustomPreferences, customPreferences);
+    return diff(initialCustomPreferences.value, customPreferences);
   });
 
   const appPreferences = computed(() => preferences.app);

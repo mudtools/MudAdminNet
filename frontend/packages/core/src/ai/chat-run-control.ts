@@ -63,6 +63,8 @@ export interface ChatRunControlContext {
   pushStopTimeoutMs?: number;
   sessionId: Ref<string>;
   streaming: Ref<boolean>;
+  /** 与 chat-stream 共享的 input_accepted 帧版本计数 */
+  streamRevision: { value: number };
 }
 
 /**
@@ -104,11 +106,6 @@ export function createChatRunControl(ctx: ChatRunControlContext) {
     controller = null;
   }
 
-  /** 纯本地中止（离开页面 / 组件卸载）：立即断流，不下发服务端信号 */
-  function abortLocal() {
-    cancelActiveStream();
-  }
-
   /**
    * 分级停止：优先走交互运行（SSE `run` 帧下发的 chatRunId），其次 Push 运行；
    * 两者都没有（请求-响应轮次）直接本地中止。graceful 带看门狗，信号丢失时不会一直"生成中"。
@@ -122,7 +119,7 @@ export function createChatRunControl(ctx: ChatRunControlContext) {
     const activeController = controller;
     // 交互运行的 runId 与 Push 的 pushRunId 语义不同，必须分流到各自端点
     if (chatRun === null && pushRun === null) {
-      abortLocal();
+      cancelActiveStream();
       return;
     }
     pushStopInFlight = true;
@@ -166,13 +163,17 @@ export function createChatRunControl(ctx: ChatRunControlContext) {
       return false;
     }
     const generation = ctx.getGeneration();
+    const frameRevision = ctx.streamRevision.value;
     try {
       const ack = await ctx.api.appendChatInput(runId, text);
       if (generation !== ctx.getGeneration()) {
         return false;
       }
       if (ack.applied) {
-        ctx.chatAppendedCount.value += 1;
+        // input_accepted 帧仍未来到时先本地累加；帧已到的场景由帧的绝对计数为准，避免重复加一
+        if (ctx.streamRevision.value === frameRevision) {
+          ctx.chatAppendedCount.value += 1;
+        }
         ctx.notice.value = `已接收追加输入（第 ${ctx.chatAppendedCount.value} 条）`;
         return true;
       }
@@ -259,7 +260,6 @@ export function createChatRunControl(ctx: ChatRunControlContext) {
   }
 
   return {
-    abortLocal,
     appendInput,
     beginRun,
     cancelActiveStream,
