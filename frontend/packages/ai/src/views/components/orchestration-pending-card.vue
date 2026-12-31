@@ -80,7 +80,9 @@ function resetDraft() {
 
 watch(
   () => [
+    props.action.id,
     props.action.runId,
+    props.action.nodeId,
     props.action.actionKind,
     props.action.formSchemaJson,
   ],
