@@ -1,6 +1,6 @@
 import type { WorkflowEditorApi } from '../../composables/workflow-editor-types';
 
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
 
 import {
   deleteWorkflowSelection,
@@ -43,6 +43,17 @@ export function useWorkflowShortcuts(
     }
   }
 
-  onMounted(() => window.addEventListener('keydown', onKeydown));
-  onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+  function activate() {
+    window.addEventListener('keydown', onKeydown);
+  }
+
+  function deactivate() {
+    window.removeEventListener('keydown', onKeydown);
+  }
+
+  // KeepAlive 停用页不再响应全局快捷键；非缓存场景由挂载/卸载兜底
+  onMounted(activate);
+  onActivated(activate);
+  onDeactivated(deactivate);
+  onBeforeUnmount(deactivate);
 }

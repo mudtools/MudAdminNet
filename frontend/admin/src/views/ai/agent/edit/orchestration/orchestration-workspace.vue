@@ -49,7 +49,7 @@ const OrchestrationTrialPanel = defineAsyncComponent(
   () => import('./orchestration-trial-panel.vue'),
 );
 
-const { draft, form, t } = useAgentDraftContext();
+const { draft, form, saveNow, t } = useAgentDraftContext();
 const history = useWorkflowHistory(
   () => form.workflow,
   (dsl) => {
@@ -83,7 +83,7 @@ const {
   trialNodeStates,
   trialPayload,
   trialReloadKey,
-} = useOrchestrationTrial({ draft, editor, t });
+} = useOrchestrationTrial({ draft, editor, saveNow, t });
 
 const canvasRef = ref<CanvasExpose>();
 const entering = ref(false);
@@ -94,21 +94,46 @@ const isGraph = computed(
   () => form.orchestrationMode === 'graph' && !!form.workflow,
 );
 
+async function loadGraphView() {
+  await editor.loadComponents();
+  // 加载组件期间可能已回滚为非图模式：不得再编译或补建空 DSL
+  if (form.orchestrationMode !== 'graph' || !form.workflow) {
+    return;
+  }
+  if (!compiledOnEntry) {
+    compiledOnEntry = true;
+    await editor.compile();
+  }
+  await nextTick();
+  if (form.orchestrationMode !== 'graph' || !form.workflow) {
+    return;
+  }
+  canvasRef.value?.fitView();
+}
+
 watch(
   () => [form.orchestrationMode, !!form.workflow] as const,
   ([mode, hasWorkflow]) => {
     if (mode === 'graph' && hasWorkflow) {
-      void editor.loadComponents().then(async () => {
-        if (!compiledOnEntry) {
-          compiledOnEntry = true;
-          await editor.compile();
-        }
-        await nextTick();
-        canvasRef.value?.fitView();
-      });
+      void loadGraphView();
     }
   },
   { immediate: true },
+);
+
+// 会话身份变化（切换/重载智能体）时复位画布撤销栈、选中态、编译态、试跑态与投影告警
+watch(
+  () => [draft.sessionKey.value, draft.currentAgentId.value] as const,
+  () => {
+    history.reset();
+    compiledOnEntry = false;
+    editor.clearSelection();
+    resetTrial();
+    warnings.value = [];
+    if (form.orchestrationMode === 'graph' && form.workflow) {
+      void loadGraphView();
+    }
+  },
 );
 
 function precheck() {
@@ -125,8 +150,11 @@ async function enterOrchestration() {
     return;
   }
   entering.value = true;
+  const previousMode = form.orchestrationMode;
+  const previousWorkflow = form.workflow;
+  let projected = false;
   try {
-    const savedBefore = await saveOrchestrationQuietly(draft, t);
+    const savedBefore = await saveOrchestrationQuietly(saveNow, t);
     const agentId = draft.currentAgentId.value;
     if (!savedBefore || !agentId) {
       return;
@@ -139,8 +167,12 @@ async function enterOrchestration() {
     form.orchestrationMode = 'graph';
     form.workflow = result.workflow;
     warnings.value = result.warnings ?? [];
-    const saved = await saveOrchestrationQuietly(draft, t);
+    projected = true;
+    const saved = await saveOrchestrationQuietly(saveNow, t);
     if (!saved) {
+      form.orchestrationMode = previousMode;
+      form.workflow = previousWorkflow;
+      warnings.value = [];
       return;
     }
     history.reset();
@@ -151,6 +183,11 @@ async function enterOrchestration() {
     canvasRef.value?.fitView();
   } catch (error) {
     console.error(error);
+    if (projected) {
+      form.orchestrationMode = previousMode;
+      form.workflow = previousWorkflow;
+      warnings.value = [];
+    }
     window.message.error(t('pages.ai.agent.orchestrationProjectFailed'));
   } finally {
     entering.value = false;
@@ -164,18 +201,29 @@ function removeOrchestration() {
     okText: t('pages.ai.agent.orchestrationRemoveOk'),
     okType: 'danger',
     onOk: async () => {
+      const previousMode = form.orchestrationMode;
+      const previousWorkflow = form.workflow;
+      const previousWarnings = warnings.value;
       resetTrial();
       form.orchestrationMode = 'config';
       form.workflow = null;
       warnings.value = [];
       history.reset();
-      await saveOrchestrationQuietly(draft, t);
+      const saved = await saveOrchestrationQuietly(saveNow, t);
+      if (!saved) {
+        form.orchestrationMode = previousMode;
+        form.workflow = previousWorkflow;
+        warnings.value = previousWarnings;
+        history.reset();
+        return;
+      }
       emit('config');
     },
   });
 }
 
 function focusNode(nodeId: string) {
+  editor.selectNode(nodeId);
   nextTick(() => canvasRef.value?.centerNode(nodeId));
 }
 
@@ -183,7 +231,7 @@ function locateWarning(field: string) {
   emit('locate', warningSectionOf(field));
 }
 
-defineExpose({ openTrial, removeOrchestration });
+defineExpose({ focusNode, openTrial, removeOrchestration });
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 import type { AiChatStreamChunk } from '@mud/contracts/ai';
 
 import type {
+  AgentDraftSaveOutcome,
   AgentPreviewPayload,
   useAgentDraftContext,
 } from '../../composables/agent-draft-context';
@@ -10,15 +11,12 @@ import { ref } from 'vue';
 
 type DraftContext = ReturnType<typeof useAgentDraftContext>;
 
+/** 编排保存经编辑页注入的同一保存队列，避免旁路状态机与重复请求 */
 export async function saveOrchestrationQuietly(
-  draft: DraftContext['draft'],
+  saveNow: (validate: boolean) => Promise<AgentDraftSaveOutcome>,
   t: (key: string) => string,
 ): Promise<boolean> {
-  const outcome = await draft.saveDraft({
-    close: false,
-    publishGuide: false,
-    validate: false,
-  });
+  const outcome = await saveNow(false);
   if (!outcome.ok) {
     window.message.warning(t('pages.ai.agent.orchestrationRemoveNeedSave'));
     return false;
@@ -29,9 +27,10 @@ export async function saveOrchestrationQuietly(
 export function useOrchestrationTrial(options: {
   draft: DraftContext['draft'];
   editor: WorkflowEditorApi;
+  saveNow: DraftContext['saveNow'];
   t: (key: string) => string;
 }) {
-  const { draft, editor, t } = options;
+  const { draft, editor, saveNow, t } = options;
   const sideTab = ref<'props' | 'trial'>('props');
   const trialEverOpened = ref(false);
   const trialReloadKey = ref(0);
@@ -82,7 +81,7 @@ export function useOrchestrationTrial(options: {
       window.message.warning(t('pages.ai.agent.orchestrationCompileBeforeRun'));
       return;
     }
-    const saved = await saveOrchestrationQuietly(draft, t);
+    const saved = await saveOrchestrationQuietly(saveNow, t);
     if (!saved) {
       return;
     }
@@ -110,6 +109,7 @@ export function useOrchestrationTrial(options: {
   function resetTrial() {
     sideTab.value = 'props';
     trialEverOpened.value = false;
+    trialReloadKey.value = 0;
     trialPayload.value = null;
     resetTrialNodeStates();
   }
