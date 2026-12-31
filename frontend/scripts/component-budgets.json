@@ -17,6 +17,7 @@
     "admin/src/views/workflow/form/components",
     "app/src/views/ai",
     "packages/ai/src/views",
+    "packages/ui/src/ui/business/selector",
     "packages/workflow/src/core/form-schema",
     "packages/workflow/src/core/model/validation",
     "app/src/services/start-form",

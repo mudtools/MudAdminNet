@@ -1,28 +1,15 @@
 <script setup lang="ts">
-import type {
-  SelectorGroup,
-  SelectorItem,
-  SelectorMode,
-  SelectorSource,
-} from '@mud/selectors';
+import type { SelectorItem } from '@mud/selectors';
 
-import type {
-  SelectorColumn,
-  SelectorLabels,
-  SelectorStatusOption,
-} from './types';
+import type { SelectorDialogProps } from './types';
 
-import { computed, h, ref, useSlots, watch } from 'vue';
+import { h } from 'vue';
 
 import { CloseOutlined } from '@antdv-next/icons';
-import { createSelectorStore } from '@mud/selectors';
-import { IconifyIcon } from '@mud/ui/icons';
-import { useI18n } from '@mud/ui/locales';
 import {
   Button,
   Empty,
   Input,
-  message,
   Select,
   Spin,
   Table,
@@ -30,51 +17,22 @@ import {
   Tree,
 } from 'antdv-next';
 
-import { useVbenModal } from '../../popup';
+import { useSelectorDialog } from './use-selector-dialog';
 
-const props = withDefaults(
-  defineProps<{
-    /** 允许范围（如授权名单）；为空表示不限制 */
-    allowKeys?: string[];
-    /** 提交前确认；返回 false 中止（如未发布内容二次确认） */
-    beforeSubmit?: (items: SelectorItem[]) => boolean | Promise<boolean>;
-    columns?: SelectorColumn[];
-    /** 分组树的打开项；为空表示全部 */
-    defaultGroupId?: string;
-    defaultStatus?: string;
-    excludeKeys?: string[];
-    initialKeys?: string[];
-    labels?: SelectorLabels;
-    maxSelect?: number;
-    mode?: SelectorMode;
-    okText?: string;
-    open: boolean;
-    source: SelectorSource;
-    /** 仅渲染用的状态文案（不生成筛选项，用于客户端合成状态，如导入态） */
-    statusLabels?: Record<string, string>;
-    /** 状态筛选项（同时参与列表标签渲染）；为空表示不提供筛选 */
-    statusOptions?: SelectorStatusOption[];
-    /** 自定义提交动作；返回 false 时保持弹窗打开（如批量导入失败） */
-    submitHandler?: (
-      items: SelectorItem[],
-    ) => boolean | Promise<boolean | void> | void;
-    title?: string;
-  }>(),
-  {
-    allowKeys: () => [],
-    defaultStatus: undefined,
-    defaultGroupId: undefined,
-    excludeKeys: () => [],
-    initialKeys: () => [],
-    maxSelect: 0,
-    mode: 'multiple',
-    okText: '',
-    statusOptions: () => [],
-    statusLabels: () => ({}),
-    title: '',
-    columns: () => [],
-  },
-);
+const props = withDefaults(defineProps<SelectorDialogProps>(), {
+  allowKeys: () => [],
+  columns: () => [],
+  defaultGroupId: undefined,
+  defaultStatus: undefined,
+  excludeKeys: () => [],
+  initialKeys: () => [],
+  maxSelect: 0,
+  mode: 'multiple',
+  okText: '',
+  statusLabels: () => ({}),
+  statusOptions: () => [],
+  title: '',
+});
 
 const emit = defineEmits<{
   degrade: [];
@@ -82,322 +40,50 @@ const emit = defineEmits<{
   'update:open': [open: boolean];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
-const slots = useSlots();
-
-const submitting = ref(false);
-
-const store = createSelectorStore({
-  allowKeys: props.allowKeys,
-  defaultStatus: props.defaultStatus,
-  excludeKeys: props.excludeKeys,
-  maxSelect: props.maxSelect,
-  mode: props.mode,
-  onLimitReached: () => {
-    if (props.maxSelect > 0) {
-      message.warning(text('limit', { max: props.maxSelect }));
-    }
-  },
-  pageSize: 20,
-  source: props.source,
-});
 const {
+  BasicModal,
+  clearSingle,
+  defaultCellText,
   error,
   groupId,
-  groups,
+  groupTree,
   groupsError,
   groupsLoading,
-  itemOf,
+  hasCellSlot,
+  hasGroupPanel,
+  isSingle,
   keyword,
-  limitReached,
   loadGroups,
   loading,
-  pageNum,
+  pagination,
   remove,
-  reset,
-  resolveMissing,
+  resetFilters,
+  rowProps,
+  rowSelection,
   rows,
   search,
+  selectedGroupKeys,
   selectedKeys,
-  setKeyword,
+  selectedRows,
   setGroup,
+  setKeyword,
   setPage,
-  setSelected,
   setStatus,
-  sourceState,
+  singleSelection,
   status,
-  toggle,
-  total,
-} = store;
-
-/** 文案优先级：props 覆盖 > 通用词条 */
-function text(key: keyof SelectorLabels, args?: Record<string, unknown>) {
-  const override = props.labels?.[key];
-  if (override) {
-    return args
-      ? override.replaceAll(/\{(\w+)\}/g, (_m, name) =>
-          String(args[name] ?? ''),
-        )
-      : override;
-  }
-  return t(`pages.components.selector.${key}`, args ?? {});
-}
-
-const selectedSet = computed(() => new Set(selectedKeys.value));
-const isSingle = computed(() => props.mode === 'single');
-
-const statusLabelMap = computed(() => {
-  const map = new Map<string, string>(Object.entries(props.statusLabels));
-  for (const option of props.statusOptions) {
-    map.set(option.value, option.label);
-  }
-  return map;
-});
-
-interface TreeOption {
-  key: string;
-  label: string;
-  icon: string;
-  title: ReturnType<typeof h>;
-  children?: TreeOption[];
-}
-
-const FALLBACK_GROUP_ICON = 'lucide:folder-open';
-
-function toTreeOptions(nodes?: SelectorGroup[]): TreeOption[] {
-  return (nodes ?? []).map((node) => ({
-    children: node.children?.length ? toTreeOptions(node.children) : undefined,
-    icon: node.icon || FALLBACK_GROUP_ICON,
-    key: node.key,
-    label: node.label,
-    title: h('span', { class: 'flex min-w-0 items-center gap-1.5' }, [
-      h(IconifyIcon, {
-        class: 'text-muted-foreground size-3.5 shrink-0',
-        icon: node.icon || FALLBACK_GROUP_ICON,
-      }),
-      h('span', { class: 'truncate' }, node.label),
-    ]),
-  }));
-}
-
-/** 分组节点统一在标题前渲染图标，保持父子树节点对齐且不会出现占位标题 */
-const groupTree = computed(() => toTreeOptions(groups.value));
-const hasGroups = computed(() => groupTree.value.length > 0);
-const hasGroupPanel = computed(
-  () => hasGroups.value || Boolean(groupsError.value),
-);
-const selectedGroupKeys = computed(() =>
-  groupId.value ? [groupId.value] : [],
-);
-
-const tableColumns = computed(() => {
-  const declared =
-    props.columns.length > 0
-      ? props.columns
-      : [{ key: 'label', title: text('itemColumn') }];
-  return declared.map((column) => ({
-    dataIndex: column.key,
-    key: column.key,
-    title: column.title,
-    width: column.width,
-  }));
-});
-
-const rowSelection = computed(() => ({
-  getCheckboxProps: (record: SelectorItem) => ({
-    disabled:
-      (record.disabled && !selectedSet.value.has(record.key)) ||
-      (limitReached.value && !selectedSet.value.has(record.key)),
-  }),
-  onChange: (keys: (number | string)[], picked: SelectorItem[]) => {
-    setSelected(keys.map(String), picked);
-  },
-  preserveSelectedRowKeys: true,
-  selectedRowKeys: selectedKeys.value,
-  type: (isSingle.value ? 'radio' : 'checkbox') as 'checkbox' | 'radio',
-}));
-
-const pagination = computed(() => ({
-  current: pageNum.value,
-  hideOnSinglePage: true,
-  pageSize: 20,
-  showQuickJumper: true,
-  showSizeChanger: false,
-  showTotal: (value: number) =>
-    t('pages.components.selector.total', { count: value }),
-  total: total.value,
-}));
-
-/**
- * 候选表格的最小内容宽度：固定宽列之和 + 勾选列。
- *
- * 只设 scroll.y 时表格被压进 flex 容器可用宽度，自动列会按 min-content 折行；
- * 这里显式给出横向滚动阈值，保证多列表格始终按声明宽度完整展示。
- */
-const tableScrollX = computed(() => {
-  const declaredWidth = props.columns.reduce(
-    (sum, column) => sum + (column.width ?? 0),
-    0,
-  );
-  return Math.max(declaredWidth + 32, 640);
-});
-
-/** 已选面板：未解析的 key 用 key 占位并给出提示，不隐藏也不阻断提交 */
-const selectedRows = computed(() =>
-  selectedKeys.value.map((key) => ({
-    item: itemOf(key),
-    key,
-    unresolved: store.isUnresolved(key),
-  })),
-);
-const singleSelection = computed(() => selectedRows.value[0]);
-
-function clearSingle() {
-  const [entry] = selectedRows.value;
-  if (entry) {
-    remove(entry.key);
-  }
-}
-
-/** 行内交互控件自行处理勾选，避免行点击与勾选事件重复切换 */
-function isRowInteractive(target: EventTarget | null) {
-  const element = target instanceof Element ? target : null;
-  if (!element) {
-    return false;
-  }
-  return Boolean(
-    element.closest(
-      '.ant-table-selection-column, a, button, input, label, select, textarea, [role="button"]',
-    ),
-  );
-}
-
-function isRowSelectable(record: SelectorItem) {
-  return !(record.disabled && !selectedSet.value.has(record.key));
-}
-
-function handleRowClick(record: SelectorItem, event: MouseEvent) {
-  if (isRowInteractive(event.target) || !isRowSelectable(record)) {
-    return;
-  }
-  toggle(record);
-}
-
-function rowProps(record: SelectorItem) {
-  return {
-    className: isRowSelectable(record)
-      ? 'selector__row'
-      : 'selector__row selector__row--disabled',
-    onClick: (event: MouseEvent) => handleRowClick(record, event),
-  };
-}
-
-function defaultCellText(columnKey: string, record: SelectorItem) {
-  if (columnKey === 'label') {
-    return record.label;
-  }
-  if (columnKey === 'description') {
-    return record.description ?? '';
-  }
-  if (columnKey === 'status') {
-    return record.status
-      ? (statusLabelMap.value.get(record.status) ?? record.status)
-      : '';
-  }
-  // 其余列直接读原始行，避免每个调用点都写一遍取值插槽
-  const raw = record.raw as Record<string, unknown> | undefined;
-  const value = raw?.[columnKey];
-  return value === null || value === undefined ? '' : String(value);
-}
-
-function hasCellSlot(columnKey: string) {
-  return Boolean(slots[`cell-${columnKey}`]);
-}
-
-function resetFilters() {
-  keyword.value = '';
-  status.value = props.defaultStatus || undefined;
-  groupId.value = props.defaultGroupId;
-  pageNum.value = 1;
-  void search();
-}
-
-function close() {
-  void modalApi.close();
-}
-
-async function handleOk() {
-  if (isSingle.value && selectedKeys.value.length === 0) {
-    message.warning(text('selectRequired'));
-    return;
-  }
-  const picked: SelectorItem[] = selectedRows.value.map(
-    (entry) => entry.item ?? { key: entry.key, label: entry.key },
-  );
-  if (props.beforeSubmit && !(await props.beforeSubmit(picked))) {
-    return;
-  }
-  submitting.value = true;
-  try {
-    if (props.submitHandler) {
-      const result = await props.submitHandler(picked);
-      if (result === false) {
-        return;
-      }
-    }
-    emit('finish', picked, [...selectedKeys.value]);
-    close();
-  } catch (caught) {
-    // 服务端中文错误直接透传（停用、无权限、超上限均由后端裁决）
-    message.error(
-      caught instanceof Error ? caught.message : text('loadFailed'),
-    );
-  } finally {
-    submitting.value = false;
-  }
-}
-
-const [BasicModal, modalApi] = useVbenModal({
-  contentClass: 'selector-dialog-content',
-  onConfirm: handleOk,
-  onOpenChange(isOpen) {
-    if (!isOpen) {
-      emit('update:open', false);
-    }
-  },
-});
-
-watch(
-  () => props.open,
-  (open) => {
-    if (!open) {
-      void modalApi.close();
-      return;
-    }
-    modalApi.open();
-    reset();
-    setSelected(props.initialKeys ?? []);
-    void resolveMissing();
-    void loadGroups();
-    void search();
-  },
-  { immediate: true },
-);
-
-// 数据源在运行期被判定不可用（403）时，把控制权交回调用方：字段据此退化为 ID 输入
-watch(sourceState, (state) => {
-  if (state === 'degraded') {
-    message.warning(text('unavailable'));
-    emit('degrade');
-    close();
-  }
+  store,
+  submitting,
+  tableColumns,
+  tableScrollX,
+  text,
+} = useSelectorDialog(props, {
+  degrade: () => emit('degrade'),
+  finish: (items, keys) => emit('finish', items, keys),
+  updateOpen: (open) => emit('update:open', open),
 });
 
 defineExpose({ store });
 </script>
-
 <template>
   <BasicModal
     :cancel-text="text('cancel')"

@@ -214,6 +214,49 @@ describe('SelectorDialog 提交链路', () => {
     // antdv 会在两个汉字之间插入空格，断言前先去掉空白
     expect(okButton(wrapper).text().replaceAll(/\s/g, '')).toBe('导入');
   });
+
+  it('beforeSubmit 抛错时捕获并保持打开，不进入提交结果', async () => {
+    const wrapper = mountDialog({
+      beforeSubmit: vi.fn(async () => {
+        throw new Error('校验失败');
+      }),
+      initialKeys: ['1'],
+    });
+    await flushPromises();
+
+    await okButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('finish')).toBeUndefined();
+    expect(wrapper.emitted('update:open')).toBeUndefined();
+  });
+
+  it('二次确认期间重复点击只提交一次', async () => {
+    let resolveBefore!: (value: boolean) => void;
+    const beforeSubmit = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveBefore = resolve;
+        }),
+    );
+    const submitHandler = vi.fn();
+    const wrapper = mountDialog({
+      beforeSubmit,
+      initialKeys: ['1'],
+      submitHandler,
+    });
+    await flushPromises();
+
+    const button = okButton(wrapper);
+    await button.trigger('click');
+    await button.trigger('click');
+    resolveBefore(true);
+    await flushPromises();
+
+    expect(beforeSubmit).toHaveBeenCalledTimes(1);
+    expect(submitHandler).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted('finish')).toHaveLength(1);
+  });
 });
 
 describe('SelectorDialog 降级', () => {

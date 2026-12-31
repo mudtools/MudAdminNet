@@ -118,4 +118,33 @@ describe('SelectorField 降级', () => {
     expect(isReadonly(wrapper)).toBe(false);
     expect(inputValue(wrapper)).toBe('9');
   });
+
+  it('切换数据源后丢弃旧数据源迟到的水合结果', async () => {
+    let resolveOld!: (items: { key: string; label: string }[]) => void;
+    const oldResolve = vi.fn(
+      () =>
+        new Promise<{ key: string; label: string }[]>((innerResolve) => {
+          resolveOld = innerResolve;
+        }),
+    );
+    const newResolve = vi.fn(async (keys: string[]) =>
+      keys.map((key) => ({ key, label: `新来源-${key}` })),
+    );
+    const wrapper = mountField({
+      modelValue: '9',
+      source: makeSource({ resolve: oldResolve }),
+    });
+    await wrapper.setProps({
+      source: makeSource({ id: 'new-source', resolve: newResolve }),
+    });
+    await flushPromises();
+
+    expect(newResolve).toHaveBeenCalledWith(['9']);
+    expect(inputValue(wrapper)).toBe('新来源-9');
+
+    // 旧数据源迟到返回不得覆盖新名称
+    resolveOld([{ key: '9', label: '旧名称' }]);
+    await flushPromises();
+    expect(inputValue(wrapper)).toBe('新来源-9');
+  });
 });

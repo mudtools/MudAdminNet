@@ -72,6 +72,24 @@ export interface SelectorBaseProps {
   columns?: SelectorColumn[];
 }
 
+/** 选择弹窗的全部 props：在基础数据源属性上补充弹窗开关与提交流程。 */
+export interface SelectorDialogProps extends SelectorBaseProps {
+  /** 提交前确认；返回 false 中止（如未发布内容二次确认） */
+  beforeSubmit?: (items: SelectorItem[]) => boolean | Promise<boolean>;
+  /** 分组树的打开项；为空表示全部 */
+  defaultGroupId?: string;
+  initialKeys?: string[];
+  okText?: string;
+  open: boolean;
+  /** 仅渲染用的状态文案（不生成筛选项，用于客户端合成状态，如导入态） */
+  statusLabels?: Record<string, string>;
+  /** 自定义提交动作；返回 false 时保持弹窗打开（如批量导入失败） */
+  submitHandler?: (
+    items: SelectorItem[],
+  ) => boolean | Promise<boolean | void> | void;
+  title?: string;
+}
+
 export interface SelectorDialogEmits {
   finish: [items: SelectorItem[], keys: string[]];
   'update:open': [open: boolean];

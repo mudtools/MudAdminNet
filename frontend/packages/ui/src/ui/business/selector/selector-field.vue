@@ -21,7 +21,7 @@ import type {
 import { computed, reactive, ref, watch } from 'vue';
 
 import { hydrateSelectorItems } from '@mud/selectors';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { Input } from 'antdv-next';
 
 import SelectorDialog from './selector-dialog.vue';
@@ -74,9 +74,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string | string[] | undefined];
 }>();
 
-const { t } = useI18n() as unknown as {
-  t: (key: string, args?: Record<string, unknown>) => string;
-};
+const { t } = useMudI18n();
 
 const open = ref(false);
 const degraded = ref(false);
@@ -149,18 +147,40 @@ function onClear() {
   emit('update:modelValue', props.mode === 'single' ? undefined : []);
 }
 
+/** 正在水合的 key，避免 keys 重复变化时并发发起同一批水合请求 */
+const hydrating = new Set<string>();
+/** 数据源切换代次：用于丢弃旧数据源迟到返回的水合结果 */
+let hydrateSeq = 0;
+
 /** 已选值不在缓存里时补名称；失败保持 key 展示，不阻断使用 */
 async function hydrate() {
-  const missing = keys.value.filter((key) => !itemMap.has(key));
+  const source = props.source;
+  const seq = hydrateSeq;
+  const missing = keys.value.filter(
+    (key) => !itemMap.has(key) && !hydrating.has(key),
+  );
   if (missing.length === 0) {
     return;
   }
-  const result = await hydrateSelectorItems(props.source, missing);
-  for (const item of result.items) {
-    itemMap.set(item.key, item);
-  }
-  if (result.degraded) {
-    degraded.value = true;
+  missing.forEach((key) => hydrating.add(key));
+  try {
+    const result = await hydrateSelectorItems(source, missing);
+    // 数据源切换后旧请求结果不得写回当前字段
+    if (seq !== hydrateSeq || props.source !== source) {
+      return;
+    }
+    for (const item of result.items) {
+      itemMap.set(item.key, item);
+    }
+    if (result.degraded) {
+      degraded.value = true;
+    }
+  } catch {
+    // 水合失败仅保留 key 展示，不打断表单使用
+  } finally {
+    if (seq === hydrateSeq) {
+      missing.forEach((key) => hydrating.delete(key));
+    }
   }
 }
 
@@ -174,6 +194,18 @@ watch(
     void hydrate();
   },
   { immediate: true },
+);
+
+watch(
+  () => props.source,
+  () => {
+    // 切换数据源后旧对象的名称缓存与进行中的水合均已失效，清空后按当前值重新水合
+    hydrateSeq += 1;
+    hydrating.clear();
+    itemMap.clear();
+    degraded.value = false;
+    void hydrate();
+  },
 );
 
 defineExpose({
