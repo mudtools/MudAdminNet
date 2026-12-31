@@ -49,9 +49,9 @@ const ocrModeOptions = computed(() =>
 
 const limits = ref<null | {
   allowedExtensions: string[];
+  legacyOfficeTargets?: Array<{ extension: string; target: string }>;
   maxDocumentBytes: number;
   rejectedExtensions?: string[];
-  legacyOfficeTargets?: Array<{ extension: string; target: string }>;
 }>(null);
 /** 上传限制拉取失败时提示「将由服务端校验」，避免用户传完才被拒 */
 const limitsFailed = ref(false);

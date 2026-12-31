@@ -2,8 +2,8 @@
 import type { ProfileBinding } from './types';
 
 import { formatDateTime } from '@mud/foundation';
-import { Button, Card, Empty, Popconfirm, Spin, Tag } from 'antdv-next';
 import { useI18n } from '@mud/ui/locales';
+import { Button, Card, Empty, Popconfirm, Spin, Tag } from 'antdv-next';
 
 interface Props {
   bindings?: ProfileBinding[];

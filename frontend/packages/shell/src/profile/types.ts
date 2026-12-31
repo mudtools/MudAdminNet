@@ -15,7 +15,7 @@ export interface ProfileBinding {
 
 export interface ProfileSummaryItem {
   label: string;
-  content: string | number | VNode;
+  content: number | string | VNode;
 }
 
 export interface ProfileTag {
