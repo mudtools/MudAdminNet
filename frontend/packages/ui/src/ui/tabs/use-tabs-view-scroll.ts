@@ -12,6 +12,8 @@ export function useTabsViewScroll(props: TabsProps) {
   let resizeObserver: null | ResizeObserver = null;
   let mutationObserver: MutationObserver | null = null;
   let tabItemCount = 0;
+  let unmounted = false;
+  let rafId: null | number = null;
   const scrollbarRef = ref<ComponentPublicInstance | null>(null);
   const scrollViewportEl = ref<DomElement>(null);
   const showScrollButton = ref(false);
@@ -52,6 +54,9 @@ export function useTabsViewScroll(props: TabsProps) {
 
   async function initScrollbar() {
     await nextTick();
+    if (unmounted) {
+      return;
+    }
 
     const scrollbarEl = scrollbarRef.value?.$el;
     if (!scrollbarEl) {
@@ -73,6 +78,9 @@ export function useTabsViewScroll(props: TabsProps) {
     calcShowScrollbarButton();
 
     await nextTick();
+    if (unmounted) {
+      return;
+    }
     scrollToActiveIntoView();
 
     // 监听大小变化
@@ -116,6 +124,9 @@ export function useTabsViewScroll(props: TabsProps) {
       return;
     }
     await nextTick();
+    if (unmounted) {
+      return;
+    }
     const viewportEl = scrollViewportEl.value;
     const { scrollbarWidth } = getScrollClientWidth();
     const { scrollWidth } = viewportEl;
@@ -124,7 +135,14 @@ export function useTabsViewScroll(props: TabsProps) {
       return;
     }
 
-    requestAnimationFrame(() => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      if (unmounted) {
+        return;
+      }
       const activeItem = viewportEl?.querySelector('.is-active');
       activeItem?.scrollIntoView({ behavior: 'smooth', inline: 'start' });
     });
@@ -160,26 +178,12 @@ export function useTabsViewScroll(props: TabsProps) {
   watch(
     () => props.active,
     async () => {
-      // 200为了等待 tab 切换动画完成
-      // setTimeout(() => {
       scrollToActiveIntoView();
-      // }, 300);
     },
     {
       flush: 'post',
     },
   );
-
-  // watch(
-  //   () => props.tabs?.length,
-  //   async () => {
-  //     await nextTick();
-  //     calcShowScrollbarButton();
-  //   },
-  //   {
-  //     flush: 'post',
-  //   },
-  // );
 
   watch(
     () => props.styleType,
@@ -191,6 +195,11 @@ export function useTabsViewScroll(props: TabsProps) {
   onMounted(initScrollbar);
 
   onUnmounted(() => {
+    unmounted = true;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();
     resizeObserver = null;

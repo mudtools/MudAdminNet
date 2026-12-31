@@ -52,9 +52,24 @@ describe('drawerApi', () => {
     expect(drawerApi.store.state.isOpen).toBe(true);
   });
 
-  it('should close the drawer if onBeforeClose allows it', () => {
-    drawerApi.close();
+  it('should close the drawer if onBeforeClose allows it and reset submitting', async () => {
+    drawerApi.open();
+    drawerApi.lock(true);
+    expect(drawerApi.store.state.submitting).toBe(true);
+    await drawerApi.close();
     expect(drawerApi.store.state.isOpen).toBe(false);
+    expect(drawerApi.store.state.submitting).toBe(false);
+  });
+
+  it('open 重置提交锁定，updater 返回部分字段不丢既有状态', () => {
+    drawerApi.setState({ title: '原标题' });
+    drawerApi.lock(true);
+    drawerApi.setState(() => ({ confirmText: 'Yes' }));
+    expect(drawerApi.store.state.confirmText).toBe('Yes');
+    expect(drawerApi.store.state.title).toBe('原标题');
+    drawerApi.open();
+    expect(drawerApi.store.state.submitting).toBe(false);
+    expect(drawerApi.store.state.title).toBe('原标题');
   });
 
   it('should not close the drawer if onBeforeClose returns false', () => {

@@ -40,7 +40,7 @@ const imageStyle = computed<CSSProperties>(() => {
 const text = computed(() => props.alt.slice(-2).toUpperCase());
 
 const rootStyle = computed<CSSProperties>(() => {
-  return props.size > 0 && props.size > 0
+  return props.size > 0
     ? { height: `${props.size}px`, width: `${props.size}px` }
     : {};
 });

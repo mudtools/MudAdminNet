@@ -20,12 +20,13 @@ interface Props {
 
 defineOptions({
   name: 'VbenLogo',
+  inheritAttrs: false,
 });
 
 const props = withDefaults(defineProps<Props>(), {
   collapsed: false,
   fit: 'cover',
-  href: 'javascript:void 0',
+  href: '',
   logoSize: 32,
   shape: 'square',
   src: '',
@@ -47,8 +48,8 @@ const logoSrc = computed(() => {
 <template>
   <div :class="theme" class="flex h-full items-center text-lg">
     <a
-      :class="$attrs.class"
-      :href="href"
+      v-bind="$attrs"
+      :href="href || undefined"
       class="flex h-full items-center gap-2 overflow-hidden px-3 text-lg leading-normal transition-all duration-500"
     >
       <VbenAvatar

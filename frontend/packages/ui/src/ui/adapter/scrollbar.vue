@@ -105,6 +105,8 @@ const hovering = ref(false);
 const dragging = ref(false);
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 let resizeObserver: null | ResizeObserver = null;
+/** 当前拖拽手势的清理函数；卸载或重新按下时统一释放 window 监听 */
+let stopDrag: (() => void) | null = null;
 
 function updateThumb() {
   const el = viewportRef.value;
@@ -173,6 +175,8 @@ function onThumbPointerDown(e: PointerEvent) {
   }
   e.preventDefault();
   e.stopPropagation();
+  // 结束上一轮未释放的拖拽，避免叠加监听
+  stopDrag?.();
   dragging.value = true;
   showThumb();
   const startY = e.clientY;
@@ -184,14 +188,23 @@ function onThumbPointerDown(e: PointerEvent) {
     const dy = ev.clientY - startY;
     el.scrollTop = startTop + (thumbRange <= 0 ? 0 : (dy * range) / thumbRange);
   };
-  const onUp = () => {
+  const cleanup = () => {
     dragging.value = false;
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    if (stopDrag === cleanup) {
+      stopDrag = null;
+    }
     scheduleHide();
   };
+  const onUp = () => {
+    cleanup();
+  };
+  stopDrag = cleanup;
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
 }
 
 const thumbStyle = computed((): CSSProperties => ({
@@ -216,10 +229,12 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  stopDrag?.();
   resizeObserver?.disconnect();
   resizeObserver = null;
   if (hideTimer) {
     clearTimeout(hideTimer);
+    hideTimer = undefined;
   }
 });
 </script>

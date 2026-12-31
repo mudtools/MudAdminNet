@@ -4,10 +4,11 @@ import type { MenuRecordRaw } from '@mud/stores';
 import { computed, inject } from 'vue';
 
 import { VbenIcon } from '@mud/ui/adapter';
-import { useI18n } from '@mud/ui/locales';
+import { useMudI18n } from '@mud/ui/locales';
 import { MenuItem, SubMenu } from 'antdv-next';
 
 import { MenuBadge } from './components';
+import { menuActivePathKey } from './menu-context';
 
 interface Props {
   /**
@@ -27,16 +28,20 @@ const emit = defineEmits<{
   subMenuClick: [MenuRecordRaw];
 }>();
 
-let i18n: null | { t: (key: string) => unknown } = null;
+let i18n: null | { t: (key: string) => string } = null;
 try {
-  i18n = useI18n() as unknown as { t: (key: string) => unknown };
+  const { t } = useMudI18n();
+  i18n = { t: (key: string) => t(key) };
 } catch {
   i18n = null;
 }
-const t = (key: string) => (i18n ? (i18n.t(key) as string) : key);
+const t = (key: string) => (i18n ? i18n.t(key) : key);
 
-// 从 MenuView 注入当前激活路径
-const activePath = inject<{ value: string }>('menuActivePath', { value: '' });
+// 从 MenuView 注入当前激活路径（缺失时按未选中处理）
+const activePath = inject(
+  menuActivePathKey,
+  computed(() => ''),
+);
 
 /**
  * 判断是否有子节点，动态渲染 menu-item/sub-menu-item

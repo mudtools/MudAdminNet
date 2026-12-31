@@ -8,6 +8,7 @@ import { computed, provide, ref, watch } from 'vue';
 import { Menu } from 'antdv-next';
 
 import { useMenuScroll } from './hooks/use-menu-scroll';
+import { menuActivePathKey } from './menu-context';
 import SubMenu from './sub-menu.vue';
 import { buildMenuPathMap } from './utils/menu-path';
 
@@ -51,7 +52,7 @@ const controlledOpenKeys = computed(() =>
 
 // 提供给子组件的激活路径
 provide(
-  'menuActivePath',
+  menuActivePathKey,
   computed(() => selectedKeys.value[0] || ''),
 );
 

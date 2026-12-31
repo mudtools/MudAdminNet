@@ -22,6 +22,13 @@ import VbenDrawer from './drawer.vue';
 
 const USER_DRAWER_INJECT_KEY = Symbol('VBEN_DRAWER_INJECT');
 
+interface DrawerInjectData {
+  consumed?: boolean;
+  extendApi?: (api: ExtendedDrawerApi) => void;
+  options?: DrawerApiOptions;
+  reCreateDrawer?: () => Promise<void> | void;
+}
+
 export function useVbenDrawer<
   TParentDrawerProps extends DrawerProps = DrawerProps,
 >(options: DrawerApiOptions = {}) {
@@ -40,6 +47,7 @@ export function useVbenDrawer<
     const Drawer = defineComponent(
       (props: TParentDrawerProps, { attrs, slots }) => {
         provide(USER_DRAWER_INJECT_KEY, {
+          consumed: false,
           extendApi(api: ExtendedDrawerApi) {
             // 不能直接给 reactive 赋值，会丢失响应
             // 不能用 Object.assign,会丢失 api 的原型函数
@@ -74,7 +82,13 @@ export function useVbenDrawer<
     return [Drawer, extendedApi as ExtendedDrawerApi] as const;
   }
 
-  const injectData = inject<any>(USER_DRAWER_INJECT_KEY, {});
+  let injectData = inject<DrawerInjectData>(USER_DRAWER_INJECT_KEY, {});
+  // 这个数据已经被使用了，说明这个抽屉是嵌套的抽屉，不应该 merge 上层的配置
+  if (injectData.consumed) {
+    injectData = {};
+  } else {
+    injectData.consumed = true;
+  }
 
   const mergedOptions = {
     ...injectData.options,
@@ -90,6 +104,7 @@ export function useVbenDrawer<
   mergedOptions.onClosed = () => {
     onClosed?.();
     if (mergedOptions.destroyOnClose) {
+      injectData.consumed = false;
       injectData.reCreateDrawer?.();
     }
   };
@@ -116,7 +131,7 @@ export function useVbenDrawer<
   return [Drawer, extendedApi] as const;
 }
 
-async function checkProps(api: ExtendedDrawerApi, attrs: Record<string, any>) {
+async function checkProps(api: ExtendedDrawerApi, attrs: Record<string, unknown>) {
   if (!attrs || Object.keys(attrs).length === 0) {
     return;
   }

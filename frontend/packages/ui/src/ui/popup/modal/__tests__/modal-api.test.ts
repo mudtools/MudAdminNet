@@ -54,9 +54,21 @@ describe('modalApi', () => {
     expect(modalApi.store.state.isOpen).toBe(true);
   });
 
-  it('should close the modal if onBeforeClose allows it', () => {
-    modalApi.close();
+  it('should close the modal if onBeforeClose allows it', async () => {
+    modalApi.open();
+    expect(modalApi.store.state.isOpen).toBe(true);
+    await modalApi.close();
     expect(modalApi.store.state.isOpen).toBe(false);
+  });
+
+  it('open 重置提交锁定，lock 只更新 submitting 不丢其它字段', () => {
+    modalApi.setState({ title: '原标题' });
+    modalApi.lock(true);
+    expect(modalApi.store.state.submitting).toBe(true);
+    expect(modalApi.store.state.title).toBe('原标题');
+    modalApi.open();
+    expect(modalApi.store.state.submitting).toBe(false);
+    expect(modalApi.store.state.title).toBe('原标题');
   });
 
   it('should not close the modal if onBeforeClose returns false', () => {
@@ -89,8 +101,11 @@ describe('modalApi', () => {
   });
 
   it('should set state correctly using a function', () => {
-    modalApi.setState((prev) => ({ ...prev, confirmText: 'Yes' }));
+    modalApi.setState({ title: '保持字段' });
+    modalApi.setState(() => ({ confirmText: 'Yes' }));
     expect(modalApi.store.state.confirmText).toBe('Yes');
+    // updater 返回部分字段时不得丢掉未返回的既有状态
+    expect(modalApi.store.state.title).toBe('保持字段');
   });
 
   it('should call onOpenChange when state changes', () => {

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 
 import { cn } from '@mud/foundation';
 
@@ -47,6 +47,12 @@ function onTransitionEnd() {
     renderSpinner.value = false;
   }
 }
+
+onBeforeUnmount(() => {
+  if (timer) {
+    clearTimeout(timer);
+  }
+});
 </script>
 
 <template>

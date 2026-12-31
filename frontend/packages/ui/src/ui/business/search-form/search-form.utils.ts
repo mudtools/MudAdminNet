@@ -41,10 +41,19 @@ export function buildSearchValues(
     if (field.transform === 'dayRange') {
       const range = values[field.name];
       Reflect.deleteProperty(values, field.name);
-      if (range) {
-        values.params = toDayRangeParam(
-          range as unknown as [FormatDate, FormatDate],
-        );
+      if (Array.isArray(range) && range.length >= 2) {
+        const existingParams = values.params;
+        const baseParams: Record<string, unknown> =
+          typeof existingParams === 'object' && existingParams !== null
+            ? existingParams
+            : {};
+        // 多个 dayRange 字段共享 params 时合并，避免后者整体覆盖前者
+        values.params = {
+          ...baseParams,
+          ...toDayRangeParam(
+            [range[0], range[1]] as unknown as [FormatDate, FormatDate],
+          ),
+        };
       }
     }
   }

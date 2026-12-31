@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from 'vue';
 
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
 
 /** 双视图模式：卡片（面板）或表格列表 */
 export type DualViewMode = 'card' | 'table';
@@ -129,7 +129,9 @@ export function useDualViewList<T extends Record<string, any>>(
   const paged = options.paged !== false;
 
   const viewMode = ref<DualViewMode>(
-    readPersistedViewMode(options.persistKey ?? '') ?? 'card',
+    options.persistKey
+      ? (readPersistedViewMode(options.persistKey) ?? 'card')
+      : 'card',
   );
   const cardRows = ref([]) as Ref<T[]>;
   const cardLoading = ref(false);
@@ -140,12 +142,22 @@ export function useDualViewList<T extends Record<string, any>>(
   });
   /** 最近一次提交的筛选条件，卡片模式翻页时复用 */
   const currentValues = ref<Record<string, any>>({});
+  /** 卡片取数代次：并发/连续翻页时只采纳最后一次响应，丢弃迟到结果 */
+  let loadSeq = 0;
+  let disposed = false;
+
+  onScopeDispose(() => {
+    // 卸载后作废进行中的请求，避免迟到响应写回已销毁组件的状态
+    disposed = true;
+    loadSeq += 1;
+  });
 
   const totalPages = computed(() =>
     Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize)),
   );
 
   async function loadCards(): Promise<void> {
+    const seq = ++loadSeq;
     cardLoading.value = true;
     try {
       const page = { pageNum: cardPage.pageNum, pageSize: cardPage.pageSize };
@@ -153,20 +165,28 @@ export function useDualViewList<T extends Record<string, any>>(
         ? options.buildQuery(currentValues.value, page)
         : { ...currentValues.value, ...page };
       const result = await options.fetch(query);
+      if (disposed || seq !== loadSeq) {
+        return;
+      }
       cardRows.value = result?.rows ?? [];
       cardPage.total = paged
         ? Number(result?.total ?? 0)
         : cardRows.value.length;
       options.onLoaded?.({ rows: cardRows.value, total: cardPage.total });
-      // 删除末页最后一条时回退一页，避免停在空页
+      // 删除末页最后一条时回退一页，避免停在空页；递归刷新由新的代次接管加载态
       if (paged && cardRows.value.length === 0 && cardPage.pageNum > 1) {
         cardPage.pageNum -= 1;
         await loadCards();
       }
     } catch (error) {
+      if (disposed || seq !== loadSeq) {
+        return;
+      }
       options.onError?.(error);
     } finally {
-      cardLoading.value = false;
+      if (seq === loadSeq) {
+        cardLoading.value = false;
+      }
     }
   }
 

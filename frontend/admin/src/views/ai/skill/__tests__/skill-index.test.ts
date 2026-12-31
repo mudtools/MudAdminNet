@@ -457,8 +457,9 @@ describe('AI 技能列表页', () => {
   });
 
   it('表格视图复用查询构造，提交筛选后按分页入参查询', async () => {
-    localStorage.setItem('mud:view-mode:', 'table');
     const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find('[data-scope="table"]').trigger('click');
     await flushPromises();
 
     expect(api.aiSkillList).toHaveBeenCalledWith({
@@ -516,8 +517,9 @@ describe('AI 技能列表页', () => {
   });
 
   it('表格勾选后可批量停用，成功后清空勾选并刷新', async () => {
-    localStorage.setItem('mud:view-mode:', 'table');
     const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find('[data-scope="table"]').trigger('click');
     await flushPromises();
 
     const grid = wrapper.findComponent({ name: 'VxeGrid' });
@@ -550,14 +552,16 @@ describe('AI 技能列表页', () => {
       status: '1',
     });
     expect(message.success).toHaveBeenCalledWith('已对 2 个技能执行禁用操作');
-    expect(api.aiSkillList).toHaveBeenCalledTimes(2);
+    // 卡片首屏加载 + 切表格查询 + 操作后刷新
+    expect(api.aiSkillList).toHaveBeenCalledTimes(3);
     expect((grid.vm as any).getCheckboxRecords()).toHaveLength(0);
     expect(findButton(wrapper, '批量停用').disabled).toBe(true);
   });
 
   it('表格勾选后可批量删除，确认一次后调用删除并刷新', async () => {
-    localStorage.setItem('mud:view-mode:', 'table');
     const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.find('[data-scope="table"]').trigger('click');
     await flushPromises();
 
     const grid = wrapper.findComponent({ name: 'VxeGrid' });
@@ -583,7 +587,8 @@ describe('AI 技能列表页', () => {
 
     expect(api.aiSkillRemove).toHaveBeenCalledWith(['501', '502']);
     expect(message.success).toHaveBeenCalledWith('已删除 2 个技能');
-    expect(api.aiSkillList).toHaveBeenCalledTimes(2);
+    // 卡片首屏加载 + 切表格查询 + 操作后刷新
+    expect(api.aiSkillList).toHaveBeenCalledTimes(3);
     expect((grid.vm as any).getCheckboxRecords()).toHaveLength(0);
   });
 

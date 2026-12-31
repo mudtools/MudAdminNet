@@ -93,11 +93,12 @@ function loadLocalesMapFromDir(
 
   for (const [locale, files] of Object.entries(localesRaw)) {
     localesMap[locale] = async () => {
-      const messages: Record<string, any> = {};
+      const messages: Record<string, unknown> = {};
       for (const [fileName, importFn] of Object.entries(files)) {
-        messages[fileName] = ((await importFn()) as any)?.default;
+        const loaded = (await importFn()) as { default?: unknown };
+        messages[fileName] = loaded?.default;
       }
-      return { default: messages };
+      return { default: messages } as { default: Record<string, string> };
     };
   }
 
@@ -120,10 +121,14 @@ function createLocaleRuntime(
   }) as unknown as LocaleI18n;
   const antdLocale = ref<AntdLocale>(antdDefaultLocale);
   let loadMessages: LoadMessageFn = async () => ({});
+  /** 语言切换代次：快速连续切换时只采纳最后一次加载结果 */
+  let loadSeq = 0;
 
   function setI18nLanguage(locale: Locale) {
     i18n.global.locale.value = locale;
-    document?.querySelector('html')?.setAttribute('lang', locale);
+    if (typeof document !== 'undefined') {
+      document.querySelector('html')?.setAttribute('lang', locale);
+    }
   }
 
   function getLocaleMessages(lang: SupportedLanguagesType) {
@@ -166,10 +171,6 @@ function createLocaleRuntime(
     }
   }
 
-  async function loadThirdPartyMessage(lang: SupportedLanguagesType) {
-    await Promise.all([loadAntdLocale(lang), loadDayjsLocale(lang)]);
-  }
-
   /** 默认语言包实现；第三方组件库语言由 `loadLocaleMessages` 统一联动，端侧自定义 `loadMessages` 不会丢失。 */
   async function loadDefaultMessages(lang: SupportedLanguagesType) {
     const appLocaleMessages = await getLocaleMessages(lang);
@@ -177,21 +178,35 @@ function createLocaleRuntime(
   }
 
   async function loadLocaleMessages(lang: SupportedLanguagesType) {
+    const seq = ++loadSeq;
     if (unref(i18n.global.locale) === lang) {
-      return setI18nLanguage(lang);
+      if (seq === loadSeq) {
+        setI18nLanguage(lang);
+      }
+      return;
     }
 
     const message = await runtimeLocalesMap[lang]?.();
+    if (seq !== loadSeq) {
+      return;
+    }
     if (message?.default) {
       i18n.global.setLocaleMessage(lang, message.default);
     }
 
     const [mergeMessage] = await Promise.all([
       loadMessages(lang),
-      loadThirdPartyMessage(lang),
+      loadDayjsLocale(lang),
     ]);
+    if (seq !== loadSeq) {
+      return;
+    }
     i18n.global.mergeLocaleMessage(lang, mergeMessage);
-    return setI18nLanguage(lang);
+    await loadAntdLocale(lang);
+    if (seq !== loadSeq) {
+      return;
+    }
+    setI18nLanguage(lang);
   }
 
   async function setupCoreI18n(app: App, options: LocaleSetupOptions = {}) {

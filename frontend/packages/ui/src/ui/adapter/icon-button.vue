@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ClassType } from '@mud/foundation';
+
 import { computed, useSlots } from 'vue';
 
 import { cn } from '@mud/foundation';
@@ -7,9 +9,8 @@ import { Button } from 'antdv-next';
 import VbenTooltip from './tooltip.vue';
 
 interface Props {
-  class?: any;
+  class?: ClassType;
   disabled?: boolean;
-  onClick?: () => void;
   tooltip?: string;
   tooltipDelayDuration?: number;
   tooltipSide?: 'bottom' | 'left' | 'right' | 'top';
@@ -17,10 +18,11 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
-  onClick: () => {},
   tooltipDelayDuration: 200,
   tooltipSide: 'bottom',
 });
+
+const emit = defineEmits<{ click: [event: MouseEvent] }>();
 
 const slots = useSlots();
 const showTooltip = computed(() => !!slots.tooltip || !!props.tooltip);
@@ -33,7 +35,7 @@ const showTooltip = computed(() => !!slots.tooltip || !!props.tooltip);
     shape="circle"
     :disabled="disabled"
     :class="cn('flex-center !text-lg', props.class)"
-    @click="onClick"
+    @click="emit('click', $event)"
   >
     <slot></slot>
   </Button>
@@ -49,7 +51,7 @@ const showTooltip = computed(() => !!slots.tooltip || !!props.tooltip);
         shape="circle"
         :disabled="disabled"
         :class="cn('flex-center !text-lg', props.class)"
-        @click="onClick"
+        @click="emit('click', $event)"
       >
         <slot></slot>
       </Button>

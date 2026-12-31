@@ -18,6 +18,13 @@ import VbenModal from './modal.vue';
 
 const USER_MODAL_INJECT_KEY = Symbol('VBEN_MODAL_INJECT');
 
+interface ModalInjectData {
+  consumed?: boolean;
+  extendApi?: (api: ExtendedModalApi) => void;
+  options?: ModalApiOptions;
+  reCreateModal?: () => Promise<void> | void;
+}
+
 export function useVbenModal<TParentModalProps extends ModalProps = ModalProps>(
   options: ModalApiOptions = {},
 ) {
@@ -74,7 +81,7 @@ export function useVbenModal<TParentModalProps extends ModalProps = ModalProps>(
     return [Modal, extendedApi as ExtendedModalApi] as const;
   }
 
-  let injectData = inject<any>(USER_MODAL_INJECT_KEY, {});
+  let injectData = inject<ModalInjectData>(USER_MODAL_INJECT_KEY, {});
   // 这个数据已经被使用了，说明这个弹窗是嵌套的弹窗，不应该merge上层的配置
   if (injectData.consumed) {
     injectData = {};
@@ -133,7 +140,7 @@ export function useVbenModal<TParentModalProps extends ModalProps = ModalProps>(
   return [Modal, extendedApi] as const;
 }
 
-async function checkProps(api: ExtendedModalApi, attrs: Record<string, any>) {
+async function checkProps(api: ExtendedModalApi, attrs: Record<string, unknown>) {
   if (!attrs || Object.keys(attrs).length === 0) {
     return;
   }

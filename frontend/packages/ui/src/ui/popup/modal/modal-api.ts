@@ -5,7 +5,7 @@ import { Store } from '@tanstack/vue-store';
 
 export class ModalApi {
   // 共享数据
-  public sharedData: Record<'payload', any> = {
+  public sharedData: Record<'payload', unknown> = {
     payload: {},
   };
   public store: Store<ModalState>;
@@ -106,7 +106,7 @@ export class ModalApi {
     }
   }
 
-  getData<T extends object = Record<string, any>>() {
+  getData<T extends object = Record<string, unknown>>() {
     return (this.sharedData?.payload ?? {}) as T;
   }
 
@@ -180,13 +180,13 @@ export class ModalApi {
 
   setState(
     stateOrFn:
-      ((prev: ModalState) => Partial<ModalState>) | Partial<ModalState>,
+      | ((prev: ModalState) => Partial<ModalState>)
+      | Partial<ModalState>,
   ) {
-    if (isFunction(stateOrFn)) {
-      this.store.setState(stateOrFn);
-    } else {
-      this.store.setState((prev) => ({ ...prev, ...stateOrFn }));
-    }
+    // Store.setState 是整体替换：函数分支必须基于 prev 合并，否则会丢掉未返回的字段
+    this.store.setState((prev) =>
+      isFunction(stateOrFn) ? { ...prev, ...stateOrFn(prev) } : { ...prev, ...stateOrFn },
+    );
     return this;
   }
 

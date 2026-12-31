@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue';
 
-import { computed, useSlots, watchEffect } from 'vue';
+import { computed, useSlots, watch } from 'vue';
 
 import { VbenScrollbar } from '@mud/ui/adapter';
 import { useScrollLock } from '@vueuse/core';
@@ -191,9 +191,16 @@ const collapseStyle = computed((): CSSProperties => {
   };
 });
 
-watchEffect(() => {
-  extraVisible.value = props.fixedExtra ? true : extraVisible.value;
-});
+watch(
+  () => props.fixedExtra,
+  (fixedExtra) => {
+    // 固定扩展区必须始终可见；只在 prop 变化时同步，避免 watchEffect 自触发循环
+    if (fixedExtra) {
+      extraVisible.value = true;
+    }
+  },
+  { immediate: true },
+);
 
 function calcMenuWidthStyle(isHiddenDom: boolean): CSSProperties {
   const {

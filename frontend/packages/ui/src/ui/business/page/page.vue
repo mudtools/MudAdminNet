@@ -74,19 +74,38 @@ function measureContentHeight() {
   measuredHeight.value = available > 0 ? available : null;
 }
 
+let autoHeightTimer: ReturnType<typeof setTimeout> | undefined;
+let remeasureTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearHeightTimers() {
+  if (autoHeightTimer) {
+    clearTimeout(autoHeightTimer);
+    autoHeightTimer = undefined;
+  }
+  if (remeasureTimer) {
+    clearTimeout(remeasureTimer);
+    remeasureTimer = undefined;
+  }
+}
+
 async function calcContentHeight() {
   if (!autoContentHeight) {
     return;
   }
+  clearHeightTimers();
   shouldAutoHeight.value = false;
   await nextTick();
   measureContentHeight();
 
-  setTimeout(() => {
+  autoHeightTimer = setTimeout(() => {
+    autoHeightTimer = undefined;
     shouldAutoHeight.value = true;
   }, 30);
   // 路由过渡的位移会短暂影响顶部偏移，过渡结束后再校准一次
-  setTimeout(measureContentHeight, 320);
+  remeasureTimer = setTimeout(() => {
+    remeasureTimer = undefined;
+    measureContentHeight();
+  }, 320);
 }
 
 let resizeFrame = 0;
@@ -125,6 +144,7 @@ onActivated(() => {
 });
 
 onBeforeUnmount(() => {
+  clearHeightTimers();
   window.removeEventListener('resize', handleWindowResize);
   cancelAnimationFrame(resizeFrame);
   resizeObserver?.disconnect();

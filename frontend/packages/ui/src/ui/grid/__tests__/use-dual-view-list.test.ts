@@ -205,12 +205,46 @@ describe('useDualViewList', () => {
 
   it('未提供 persistKey 时不读写本地存储', async () => {
     localStorage.clear();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
     const api = setup({ fetch: vi.fn().mockResolvedValue(page([], 0)) });
     await flushPromises();
 
     api.viewMode.value = 'table';
     await flushPromises();
-    expect(localStorage.getItem('mud:view-mode:ai-model')).toBeNull();
+    const viewModeKeys = Array.from({ length: localStorage.length }, (_, i) =>
+      localStorage.key(i),
+    ).filter((key) => key?.startsWith('mud:view-mode:'));
+    expect(viewModeKeys).toEqual([]);
+    expect(setItem).not.toHaveBeenCalled();
+    setItem.mockRestore();
+  });
+
+  it('并发取数乱序返回时只采纳最后一次请求', async () => {
+    let resolveFirst!: (value: { rows: Row[]; total: number }) => void;
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ rows: Row[]; total: number }>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(page([{ id: '2', name: 'B' }], 12));
+    const onLoaded = vi.fn();
+    const api = setup({ fetch, onLoaded });
+    await flushPromises();
+
+    // 首次请求仍挂起时再次刷新，第二次请求先返回
+    await api.refresh();
+    expect(api.cardRows.value).toEqual([{ id: '2', name: 'B' }]);
+
+    // 第一次请求迟到返回，不得覆盖新结果
+    resolveFirst(page([{ id: '1', name: 'A' }], 24));
+    await flushPromises();
+    expect(api.cardRows.value).toEqual([{ id: '2', name: 'B' }]);
+    expect(api.cardPage.total).toBe(12);
+    expect(onLoaded).toHaveBeenCalledTimes(1);
+    expect(api.cardLoading.value).toBe(false);
   });
 
   it('记住表格视图时首屏不预取卡片数据', async () => {

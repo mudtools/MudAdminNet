@@ -17,9 +17,14 @@ const props = withDefaults(defineProps<Props>(), {
 
 const activeTab = defineModel<string>();
 
-const current = computed(
-  () => activeTab.value || props.defaultValue || props.tabs[0]?.value,
-);
+// 受控与非受控共用同一选中值：未绑定 v-model 时回落到 defaultValue / 首个页签
+const current = computed<string>({
+  get: () =>
+    activeTab.value || props.defaultValue || props.tabs[0]?.value || '',
+  set: (value) => {
+    activeTab.value = value;
+  },
+});
 
 const options = computed(() =>
   props.tabs.map((t) => ({ label: t.label, value: t.value })),
@@ -29,7 +34,7 @@ const options = computed(() =>
 <template>
   <div>
     <Segmented
-      v-model:value="activeTab"
+      v-model:value="current"
       :options="options"
       block
       class="mb-3"

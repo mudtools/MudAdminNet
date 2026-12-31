@@ -228,14 +228,42 @@ function handleDragStart(event: PointerEvent) {
 }
 
 // 打开/全屏切换/卸载时清空位移，避免下次打开沿用上一次的 transform
+let resizeRaf: null | number = null;
+let openedRaf: null | number = null;
+let unmounted = false;
+
+function cancelPendingFrames() {
+  if (resizeRaf !== null) {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = null;
+  }
+  if (openedRaf !== null) {
+    cancelAnimationFrame(openedRaf);
+    openedRaf = null;
+  }
+}
+
 watch(shouldFullscreen, () => {
   resetDrag();
   // 全屏切换会改变内容区尺寸，第三方预览器（如表格/PDF）只在 resize 时重新测量
+  if (resizeRaf !== null) {
+    cancelAnimationFrame(resizeRaf);
+  }
   nextTick(() => {
-    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    if (unmounted) {
+      return;
+    }
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = null;
+      window.dispatchEvent(new Event('resize'));
+    });
   });
 });
-onBeforeUnmount(() => resetDrag());
+onBeforeUnmount(() => {
+  unmounted = true;
+  cancelPendingFrames();
+  resetDrag();
+});
 
 // 在开启 keepAlive 情况下,直接通过浏览器按钮/手势等返回不会关闭弹窗
 onDeactivated(() => {
@@ -250,8 +278,15 @@ watch(
   (v) => {
     if (v) {
       resetDrag();
+      if (openedRaf !== null) {
+        cancelAnimationFrame(openedRaf);
+      }
       nextTick(() => {
-        requestAnimationFrame(() => {
+        if (unmounted) {
+          return;
+        }
+        openedRaf = requestAnimationFrame(() => {
+          openedRaf = null;
           props.modalApi?.onOpened();
         });
       });

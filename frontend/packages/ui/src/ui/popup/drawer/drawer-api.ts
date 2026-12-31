@@ -5,7 +5,7 @@ import { Store } from '@tanstack/vue-store';
 
 export class DrawerApi {
   // 共享数据
-  public sharedData: Record<'payload', any> = {
+  public sharedData: Record<'payload', unknown> = {
     payload: {},
   };
   public store: Store<DrawerState>;
@@ -107,7 +107,7 @@ export class DrawerApi {
     this.setState({ confirmDisabled: loading, loading });
   }
 
-  getData<T extends object = Record<string, any>>() {
+  getData<T extends object = Record<string, unknown>>() {
     return (this.sharedData?.payload ?? {}) as T;
   }
 
@@ -157,7 +157,11 @@ export class DrawerApi {
   }
 
   open() {
-    this.store.setState((prev) => ({ ...prev, isOpen: true }));
+    this.store.setState((prev) => ({
+      ...prev,
+      isOpen: true,
+      submitting: false,
+    }));
   }
 
   setData<T>(payload: T) {
@@ -167,13 +171,13 @@ export class DrawerApi {
 
   setState(
     stateOrFn:
-      ((prev: DrawerState) => Partial<DrawerState>) | Partial<DrawerState>,
+      | ((prev: DrawerState) => Partial<DrawerState>)
+      | Partial<DrawerState>,
   ) {
-    if (isFunction(stateOrFn)) {
-      this.store.setState(stateOrFn);
-    } else {
-      this.store.setState((prev) => ({ ...prev, ...stateOrFn }));
-    }
+    // Store.setState 是整体替换：函数分支必须基于 prev 合并，否则会丢掉未返回的字段
+    this.store.setState((prev) =>
+      isFunction(stateOrFn) ? { ...prev, ...stateOrFn(prev) } : { ...prev, ...stateOrFn },
+    );
     return this;
   }
 

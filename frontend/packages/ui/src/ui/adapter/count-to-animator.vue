@@ -45,7 +45,24 @@ const emit = defineEmits<{
 
 const source = ref(toNumber(props.startVal));
 const disabled = ref(false);
-let outputValue = useTransition(source);
+// transition 只创建一次；duration / easing 用 computed ref 跟随 props，避免每次 start 泄漏新的 watcher
+const outputValue = useTransition(source, {
+  disabled,
+  duration: computed(() => props.duration),
+  onFinished: () => {
+    emit('finished');
+    emit('onFinished');
+  },
+  onStarted: () => {
+    emit('started');
+    emit('onStarted');
+  },
+  transition: computed(() =>
+    props.useEasing
+      ? TransitionPresets[props.transition]
+      : (progress: number) => progress,
+  ),
+});
 
 const value = computed(() => formatNumber(unref(outputValue)));
 
@@ -72,31 +89,11 @@ onMounted(() => {
 });
 
 function start() {
-  run();
   source.value = toNumber(props.endVal);
 }
 
 function reset() {
   source.value = toNumber(props.startVal);
-  run();
-}
-
-function run() {
-  outputValue = useTransition(source, {
-    disabled,
-    duration: props.duration,
-    onFinished: () => {
-      emit('finished');
-      emit('onFinished');
-    },
-    onStarted: () => {
-      emit('started');
-      emit('onStarted');
-    },
-    ...(props.useEasing
-      ? { transition: TransitionPresets[props.transition] }
-      : {}),
-  });
 }
 
 function formatNumber(num: number | string) {

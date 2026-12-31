@@ -26,6 +26,7 @@ const emit = defineEmits<TabsEmits>();
 const {
   handleScrollAt,
   handleWheel,
+  // 仅绑定模板中的滚动容器 ref，脚本内不直接读取
   // @ts-expect-error unused
   scrollbarRef,
   scrollDirection,
