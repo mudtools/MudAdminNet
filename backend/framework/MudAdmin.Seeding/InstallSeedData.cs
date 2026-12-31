@@ -438,6 +438,9 @@ internal static class InstallSeedData
             Btn(1761400000000001654L, AiAgentRunMenu, "删除运行", "ai:agent-run:remove", 3),
             Btn(1761400000000001655L, AiAgentRunMenu, "重跑运行", "ai:agent-run:retry", 4),
             Btn(1761400000000001656L, AiAgentRunMenu, "重投结果", "ai:agent-run:redeliver", 5),
+            // AI 自动任务（结构化配置入口；任务定义仍落在 sys_job，授权与运行记录独立）
+            Btn(1761400000000001657L, AiAgentRunMenu, "自动任务查询", "ai:auto-task:list", 6),
+            Btn(1761400000000001658L, AiAgentRunMenu, "自动任务管理", "ai:auto-task:manage", 7),
             // AI 回归评测（查询/建集批跑分开授权：回放与时间线只读，建集与批跑为写）
             Btn(1761400000000001698L, AiEvalMenu, "评测查询", "ai:eval:list", 1),
             Btn(1761400000000001699L, AiEvalMenu, "评测写操作", "ai:eval:manage", 2),

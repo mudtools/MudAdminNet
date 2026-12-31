@@ -84,6 +84,36 @@
     "AiAgentTemplateController.Preview": [
       "ai:template:list"
     ],
+    "AiAutoTaskController.Create": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.List": [
+      "ai:auto-task:list"
+    ],
+    "AiAutoTaskController.Options": [
+      "ai:auto-task:list"
+    ],
+    "AiAutoTaskController.Pause": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.Preview": [
+      "ai:auto-task:list"
+    ],
+    "AiAutoTaskController.Recipients": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.Remove": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.Resume": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.Trigger": [
+      "ai:auto-task:manage"
+    ],
+    "AiAutoTaskController.Update": [
+      "ai:auto-task:manage"
+    ],
     "AiChatController.AppendRun": [
       "ai:chat:use"
     ],
@@ -2052,6 +2082,8 @@
     "ai:agent:query",
     "ai:agent:remove",
     "ai:agent:rollback",
+    "ai:auto-task:list",
+    "ai:auto-task:manage",
     "ai:chat:use",
     "ai:eval:list",
     "ai:eval:manage",

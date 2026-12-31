@@ -62,6 +62,7 @@ public sealed class UowConcurrencyTests : IDisposable
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IInstanceRegistry>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.IJobExecutorRegistry>());
         services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.ICronScheduleValidator>());
+        services.AddSingleton(Substitute.For<MudAdmin.Api.Contracts.Scheduling.ISchedulePlanExplainer>());
         services.AddMudAdminDemoModule();
         services.AddSingleton(Substitute.For<IHostApplicationLifetime>());
 

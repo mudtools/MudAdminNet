@@ -20,7 +20,31 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
+      "Command": "MudAdmin.Application.AI.Automation.CreateAiAutoTaskCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
       "Command": "MudAdmin.Application.AI.Automation.DeleteAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.AI.Automation.DeleteAiAutoTaskCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.AI.Automation.PauseAiAutoTaskCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.AI.Automation.ResumeAiAutoTaskCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
@@ -33,6 +57,18 @@
     },
     {
       "Command": "MudAdmin.Application.AI.Automation.RetryAiAgentRunCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.AI.Automation.TriggerAiAutoTaskCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
+    },
+    {
+      "Command": "MudAdmin.Application.AI.Automation.UpdateAiAutoTaskCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"

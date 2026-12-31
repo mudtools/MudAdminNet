@@ -35,6 +35,15 @@
         "200"
       ]
     },
+    "DELETE /ai/auto-task/{jobId}": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "DELETE /ai/consent": {
       "parameters": [],
       "requestBodies": [],
@@ -749,6 +758,29 @@
     "GET /ai/agent/{id}": {
       "parameters": [
         "path:id"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/auto-task/list": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/auto-task/options": {
+      "parameters": [],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/auto-task/recipients": {
+      "parameters": [
+        "query:keyword"
       ],
       "requestBodies": [],
       "responses": [
@@ -4278,6 +4310,55 @@
         "200"
       ]
     },
+    "POST /ai/auto-task": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/auto-task/preview": {
+      "parameters": [],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/auto-task/{jobId}/pause": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/auto-task/{jobId}/resume": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "POST /ai/auto-task/{jobId}/trigger": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "POST /ai/chat": {
       "parameters": [],
       "requestBodies": [
@@ -6680,6 +6761,19 @@
         "200"
       ]
     },
+    "PUT /ai/auto-task/{jobId}": {
+      "parameters": [
+        "path:jobId"
+      ],
+      "requestBodies": [
+        "application/*+json",
+        "application/json",
+        "text/json"
+      ],
+      "responses": [
+        "200"
+      ]
+    },
     "PUT /ai/knowledge": {
       "parameters": [],
       "requestBodies": [
@@ -7828,6 +7922,122 @@
       "agentVersionId": "any",
       "versionNo": "union(integer|string)",
       "status": "string"
+    },
+    "AiAutoTaskAgentOption": {
+      "id": "string",
+      "name": "string",
+      "description": "string?",
+      "icon": "string?"
+    },
+    "AiAutoTaskBo": {
+      "jobName": "string?",
+      "description": "string?",
+      "agentId": "string?",
+      "taskPrompt": "string?",
+      "runIdentity": "string?",
+      "maxTurns": "union(integer|string)?",
+      "budgetTokens": "union(integer|string)?",
+      "timeoutSeconds": "union(integer|string)?",
+      "writeToolWhitelist": "array<string>?",
+      "recipientUserIds": "array<string>?",
+      "retryOnFailure": "boolean?",
+      "schedule": "oneOf($ref:AiAutoTaskScheduleBo|null)",
+      "paused": "boolean"
+    },
+    "AiAutoTaskCurrentUserDto": {
+      "id": "string",
+      "name": "string"
+    },
+    "AiAutoTaskDto": {
+      "jobId": "string",
+      "jobName": "string",
+      "description": "string?",
+      "agentId": "string?",
+      "agentName": "string?",
+      "agentAvailable": "boolean",
+      "taskPrompt": "string?",
+      "runIdentity": "string",
+      "maxTurns": "union(integer|string)?",
+      "budgetTokens": "union(integer|string)?",
+      "timeoutSeconds": "union(integer|string)?",
+      "writeToolWhitelist": "array<string>",
+      "recipientUserIds": "array<string>",
+      "retryOnFailure": "boolean",
+      "triggerType": "string",
+      "cronExpression": "string?",
+      "intervalSeconds": "union(integer|string)?",
+      "schedule": "$ref:AiAutoTaskScheduleDto",
+      "paused": "boolean",
+      "scheduled": "boolean",
+      "syncState": "string?",
+      "triggerState": "string?",
+      "nextFireTime": "any",
+      "manageable": "boolean",
+      "ownerUserId": "string",
+      "lastRun": "oneOf($ref:AiAutoTaskLastRunDto|null)",
+      "createTime": "any",
+      "updateTime": "any"
+    },
+    "AiAutoTaskLastRunDto": {
+      "id": "string",
+      "status": "string",
+      "resultSummary": "string?",
+      "errorCode": "string?",
+      "finishedAt": "any",
+      "createTime": "any",
+      "deliveryStatus": "string"
+    },
+    "AiAutoTaskLimitsDto": {
+      "taskPromptMaxChars": "union(integer|string)",
+      "jobNameMaxChars": "union(integer|string)",
+      "descriptionMaxChars": "union(integer|string)",
+      "maxWriteToolWhitelist": "union(integer|string)",
+      "maxRecipientUserIds": "union(integer|string)",
+      "maxTurnsMin": "union(integer|string)",
+      "maxTurnsMax": "union(integer|string)",
+      "timeoutSecondsMin": "union(integer|string)",
+      "timeoutSecondsMax": "union(integer|string)",
+      "maxTurnsDefault": "union(integer|string)",
+      "timeoutSecondsDefault": "union(integer|string)"
+    },
+    "AiAutoTaskOptionsDto": {
+      "automationEnabled": "boolean",
+      "limits": "$ref:AiAutoTaskLimitsDto",
+      "currentUser": "oneOf($ref:AiAutoTaskCurrentUserDto|null)",
+      "agents": "array<$ref:AiAutoTaskAgentOption>",
+      "writeTools": "array<$ref:AiAutoTaskToolOption>"
+    },
+    "AiAutoTaskRecipientOption": {
+      "userId": "string",
+      "nickName": "string",
+      "userName": "string"
+    },
+    "AiAutoTaskScheduleBo": {
+      "kind": "string?",
+      "time": "string?",
+      "weekDay": "union(integer|string)?",
+      "dayOfMonth": "union(integer|string)?",
+      "customCron": "string?"
+    },
+    "AiAutoTaskScheduleDto": {
+      "kind": "string",
+      "time": "string?",
+      "weekDay": "union(integer|string)?",
+      "dayOfMonth": "union(integer|string)?",
+      "customCron": "string?"
+    },
+    "AiAutoTaskSchedulePreviewDto": {
+      "triggerType": "string",
+      "cronExpression": "string?",
+      "valid": "boolean",
+      "error": "string?",
+      "nextFireTimes": "array<any>"
+    },
+    "AiAutoTaskToolOption": {
+      "toolKey": "string",
+      "name": "string",
+      "displayName": "string",
+      "description": "string"
     },
     "AiChatAttachment": {
       "kind": "string",
@@ -11247,6 +11457,18 @@
       "data": "oneOf($ref:AiAgentTemplateDto|null)",
       "errorCode": "string?"
     },
+    "ROfAiAutoTaskOptionsDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAutoTaskOptionsDto|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiAutoTaskSchedulePreviewDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiAutoTaskSchedulePreviewDto|null)",
+      "errorCode": "string?"
+    },
     "ROfAiChatReply": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -11869,6 +12091,18 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "array<$ref:AiAgentVersionReference>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiAutoTaskDto": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiAutoTaskDto>?",
+      "errorCode": "string?"
+    },
+    "ROfIReadOnlyListOfAiAutoTaskRecipientOption": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "array<$ref:AiAutoTaskRecipientOption>?",
       "errorCode": "string?"
     },
     "ROfIReadOnlyListOfAiChatCompactionItem": {
