@@ -449,4 +449,254 @@ describe('引用角标', () => {
     );
     decorator.dispose();
   });
+
+  it('C-06 负数与小数 citationCount 归一化，0 与超长数字不生成角标', () => {
+    const decimal = createMarkdownDecorator({ citationCount: () => 2.9 });
+    const root = createRoot('见[1][2][3][0][1234567890]');
+    decimal.decorate(root);
+    expect(
+      Array.from(root.querySelectorAll('.mud-md-cite')).map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(['1', '2']);
+    expect(root.textContent).toContain('[3]');
+    expect(root.textContent).toContain('[0]');
+    expect(root.textContent).toContain('[1234567890]');
+    decimal.dispose();
+
+    const negative = createMarkdownDecorator({ citationCount: () => -3 });
+    const negativeRoot = createRoot('见[1]');
+    negative.decorate(negativeRoot);
+    expect(negativeRoot.querySelectorAll('.mud-md-cite')).toHaveLength(0);
+    negative.dispose();
+  });
+
+  it('C-07 labels.citationFallback 提供默认可访问名称', () => {
+    const decorator = createMarkdownDecorator({
+      citationCount: 1,
+      labels: { citationFallback: (index) => `引用来源 ${index}` },
+    });
+    const root = createRoot('见[1]');
+    decorator.decorate(root);
+    expect(root.querySelector('.mud-md-cite')?.getAttribute('aria-label')).toBe(
+      '引用来源 1',
+    );
+    decorator.dispose();
+  });
+});
+
+describe('代码块装饰', () => {
+  it('普通代码块补复制按钮、执行高亮且重复 decorate 不重复高亮', async () => {
+    const highlight = vi.fn();
+    const copyText = vi.fn().mockResolvedValue(undefined);
+    const decorator = createMarkdownDecorator({ copyText, highlight });
+    const root = createRoot('```ts\nconst a = 1;\n```');
+
+    decorator.decorate(root);
+
+    const code = must(root.querySelector<HTMLElement>('pre code'));
+    const button = must(root.querySelector<HTMLButtonElement>('.mud-md-copy'));
+    expect(highlight).toHaveBeenCalledWith(code, 'ts');
+    expect(button.textContent).toBe('复制');
+
+    decorator.decorate(root);
+    expect(highlight).toHaveBeenCalledTimes(1);
+    expect(root.querySelectorAll('.mud-md-copy')).toHaveLength(1);
+
+    button.click();
+    await vi.waitFor(() => expect(button.textContent).toBe('已复制'));
+    expect(copyText).toHaveBeenCalledWith(
+      expect.stringContaining('const a = 1'),
+    );
+    decorator.dispose();
+  });
+
+  it('复制失败展示失败文案并支持 labels 覆盖', async () => {
+    const copyText = vi.fn().mockRejectedValue(new Error('denied'));
+    const decorator = createMarkdownDecorator({
+      copyText,
+      labels: { copy: 'Copy', copied: 'Done', copyFailed: 'Fail' },
+    });
+    const root = createRoot('```js\n1;\n```');
+
+    decorator.decorate(root);
+    const button = must(root.querySelector<HTMLButtonElement>('.mud-md-copy'));
+    expect(button.textContent).toBe('Copy');
+
+    button.click();
+    await vi.waitFor(() => expect(button.textContent).toBe('Fail'));
+    decorator.dispose();
+  });
+
+  it('dispose 后复制反馈定时器被清理，不再修改节点文本', async () => {
+    vi.useFakeTimers();
+    try {
+      const copyText = vi.fn().mockResolvedValue(undefined);
+      const decorator = createMarkdownDecorator({ copyText });
+      const root = createRoot('```js\n1;\n```');
+      decorator.decorate(root);
+      const button = must(
+        root.querySelector<HTMLButtonElement>('.mud-md-copy'),
+      );
+      button.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(button.textContent).toBe('已复制');
+
+      decorator.dispose();
+      vi.advanceTimersByTime(2000);
+      expect(button.textContent).toBe('已复制');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Mermaid 异常与竞态', () => {
+  it('空源码标记 skipped，不发起渲染', () => {
+    const { calls, port } = createPort();
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot('```mermaid\n   \n```');
+
+    decorator.decorate(root, { streaming: false });
+
+    expect(calls).toHaveLength(0);
+    expect(stateOf(must(root.querySelector('figure')))).toBe('skipped');
+    decorator.dispose();
+  });
+
+  it.each([
+    ['timeout', '超时'],
+    ['load', '加载失败'],
+    ['syntax', '语法错误'],
+  ] as const)('错误类型 %s 展示对应提示', async (reason, text) => {
+    const { port } = createPort(async () => {
+      throw new MermaidRenderError(reason);
+    });
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+
+    decorator.decorate(root, { streaming: false });
+    const figure = must(root.querySelector('figure'));
+    await vi.waitFor(() => expect(stateOf(figure)).toBe('error'));
+    expect(noteOf(figure)?.textContent).toContain(text);
+    decorator.dispose();
+  });
+
+  it('失败后点击重试清除失败记录并重新渲染', async () => {
+    let attempt = 0;
+    const { calls, port } = createPort(async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        throw new MermaidRenderError('syntax');
+      }
+      return '<svg class="retry-ok"></svg>';
+    });
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+    decorator.decorate(root, { streaming: false });
+    const figure = must(root.querySelector('figure'));
+    await vi.waitFor(() => expect(stateOf(figure)).toBe('error'));
+
+    const retry = must(
+      figure.querySelector<HTMLButtonElement>('[data-mermaid-action="retry"]'),
+    );
+    expect(retry.hidden).toBe(false);
+    retry.click();
+
+    await vi.waitFor(() => expect(stateOf(figure)).toBe('done'));
+    expect(calls).toHaveLength(2);
+    expect(canvasOf(figure)?.innerHTML).toContain('retry-ok');
+    decorator.dispose();
+  });
+
+  it('主题切换使进行中的旧主题任务失效，不写回旧 SVG', async () => {
+    const resolvers: Array<(svg: string) => void> = [];
+    const { calls, port } = createPort(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+    decorator.decorate(root, { streaming: false });
+    const figure = must(root.querySelector('figure'));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    document.documentElement.classList.add('dark');
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+
+    resolvers[0]?.('<svg class="stale-old"></svg>');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(stateOf(figure)).not.toBe('done');
+    expect(canvasOf(figure)?.innerHTML).not.toContain('stale-old');
+
+    resolvers[1]?.('<svg class="fresh-new"></svg>');
+    await vi.waitFor(() => expect(stateOf(figure)).toBe('done'));
+    expect(canvasOf(figure)?.innerHTML).toContain('fresh-new');
+    decorator.dispose();
+  });
+
+  it('无 IntersectionObserver 时直接入队渲染', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const { calls, port } = createPort();
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+
+    decorator.decorate(root, { streaming: false });
+
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    decorator.dispose();
+  });
+
+  it('dispose 后再次 decorate 不产生副作用', () => {
+    const { calls, port } = createPort();
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    decorator.dispose();
+    const root = createRoot(
+      ['| A | B |', '| --- | --- |', '| 1 | 2 |', '', flowSource('a')].join(
+        '\n',
+      ),
+    );
+
+    decorator.decorate(root, { streaming: false });
+
+    expect(root.querySelectorAll('.mud-md-table-wrap')).toHaveLength(0);
+    expect(root.querySelectorAll('.mud-md-copy')).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('宿主 DOM 重绘后解除对旧待观察 figure 的观察', () => {
+    const observed = new Set<Element>();
+    class NonFiringIntersectionObserver {
+      disconnect() {
+        observed.clear();
+      }
+
+      observe(target: Element) {
+        observed.add(target);
+      }
+
+      unobserve(target: Element) {
+        observed.delete(target);
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', NonFiringIntersectionObserver);
+    const { port } = createPort();
+    const decorator = createMarkdownDecorator({ mermaidPort: port });
+    const root = createRoot(flowSource('a'));
+    decorator.decorate(root, { streaming: false });
+    const oldFigure = must(root.querySelector('figure'));
+    expect(observed.size).toBe(1);
+
+    root.innerHTML = renderChatMarkdown(flowSource('b'));
+    decorator.decorate(root, { streaming: false });
+
+    expect(observed.has(oldFigure)).toBe(false);
+    expect(observed.size).toBe(1);
+    decorator.dispose();
+    expect(observed.size).toBe(0);
+  });
 });

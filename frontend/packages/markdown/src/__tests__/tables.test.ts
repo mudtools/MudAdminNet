@@ -52,4 +52,28 @@ describe('extractMarkdownTables', () => {
     );
     expect(tables[0]?.rows).toEqual([['1', '2']]);
   });
+
+  it('支持 CRLF、转义竖线与空输入', () => {
+    expect(extractMarkdownTables('')).toEqual([]);
+
+    const markdown = [
+      '| 名称 | 表达式 |',
+      '| --- | --- |',
+      '| 或运算 | a \\| b |',
+      '',
+    ].join('\r\n');
+    const tables = extractMarkdownTables(markdown);
+    expect(tables).toHaveLength(1);
+    expect(tables[0]?.headers).toEqual(['名称', '表达式']);
+    expect(tables[0]?.rows).toEqual([['或运算', 'a | b']]);
+  });
+
+  it('分隔行必须包含连字符，缺分隔行不算表格', () => {
+    expect(
+      extractMarkdownTables(['| A | B |', '| : | : |', '| 1 | 2 |'].join('\n')),
+    ).toEqual([]);
+    expect(
+      extractMarkdownTables(['| A | B |', '| --- | --- |'].join('\n'))[0]?.rows,
+    ).toEqual([]);
+  });
 });

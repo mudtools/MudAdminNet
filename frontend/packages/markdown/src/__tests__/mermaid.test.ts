@@ -3,6 +3,7 @@ import type { MermaidTheme } from '../core/mermaid/theme.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  clearMermaidFailure,
   enqueueMermaidTask,
   resetMermaidRuntime,
 } from '../core/mermaid/runtime.js';
@@ -14,6 +15,7 @@ const state = vi.hoisted(() => ({
   parseFails: false,
   renderCalls: 0,
   renderHangs: false,
+  sanitizeEmpty: false,
   svg: '<svg class="diagram"><text>ok</text></svg>',
 }));
 
@@ -45,7 +47,7 @@ vi.mock('dompurify', () => ({
   default: {
     addHook: () => {},
     removeHook: () => {},
-    sanitize: (svg: string) => svg,
+    sanitize: (svg: string) => (state.sanitizeEmpty ? '' : svg),
   },
 }));
 
@@ -89,6 +91,7 @@ beforeEach(() => {
   state.parseFails = false;
   state.renderCalls = 0;
   state.renderHangs = false;
+  state.sanitizeEmpty = false;
 });
 
 afterEach(() => {
@@ -216,5 +219,84 @@ describe('Mermaid 运行时', () => {
         USE_PROFILES: { svg: true, svgFilters: true },
       }),
     );
+  });
+
+  it('净化结果为空时按语法错误降级并写入失败缓存', async () => {
+    state.sanitizeEmpty = true;
+    const task = createTask('flowchart TD\nA-->B');
+
+    enqueueMermaidTask(task);
+    await vi.waitFor(() => expect(task.onError).toHaveBeenCalledWith('syntax'));
+
+    state.sanitizeEmpty = false;
+    const again = createTask('flowchart TD\nA-->B');
+    enqueueMermaidTask(again);
+    await vi.waitFor(() =>
+      expect(again.onError).toHaveBeenCalledWith('syntax'),
+    );
+    expect(state.renderCalls).toBe(1);
+  });
+
+  it('语法失败被缓存，clearMermaidFailure 后可重试成功', async () => {
+    state.parseFails = true;
+    const first = createTask('wrong diagram');
+    enqueueMermaidTask(first);
+    await vi.waitFor(() =>
+      expect(first.onError).toHaveBeenCalledWith('syntax'),
+    );
+
+    state.parseFails = false;
+    const cached = createTask('wrong diagram');
+    enqueueMermaidTask(cached);
+    await vi.waitFor(() =>
+      expect(cached.onError).toHaveBeenCalledWith('syntax'),
+    );
+    expect(state.renderCalls).toBe(0);
+
+    clearMermaidFailure(LIGHT, 'wrong diagram');
+    const retried = createTask('wrong diagram');
+    enqueueMermaidTask(retried);
+    await vi.waitFor(() => expect(retried.onSuccess).toHaveBeenCalled());
+    expect(state.renderCalls).toBe(1);
+  });
+
+  it('超时后队列可继续处理后续任务，且不写入失败缓存', async () => {
+    state.renderHangs = true;
+    const hanging = createTask('flowchart TD\nA-->B', { timeoutMs: 30 });
+    enqueueMermaidTask(hanging);
+    await vi.waitFor(() =>
+      expect(hanging.onError).toHaveBeenCalledWith('timeout'),
+    );
+
+    state.renderHangs = false;
+    const next = createTask('flowchart TD\nA-->B');
+    enqueueMermaidTask(next);
+    await vi.waitFor(() => expect(next.onSuccess).toHaveBeenCalled());
+  });
+
+  it('缓存超过上限后淘汰最旧条目', async () => {
+    for (let index = 0; index < 33; index += 1) {
+      const task = createTask(`flowchart TD\nA${index}-->B`);
+      enqueueMermaidTask(task);
+      await vi.waitFor(() => expect(task.onSuccess).toHaveBeenCalled());
+    }
+    expect(state.renderCalls).toBe(33);
+
+    const evicted = createTask('flowchart TD\nA0-->B');
+    enqueueMermaidTask(evicted);
+    await vi.waitFor(() => expect(evicted.onSuccess).toHaveBeenCalled());
+    expect(state.renderCalls).toBe(34);
+  });
+
+  it('失效任务不回调也不阻塞后续任务', async () => {
+    const stale = createTask('flowchart TD\nA-->B');
+    stale.isStale = () => true;
+    enqueueMermaidTask(stale);
+
+    const next = createTask('flowchart TD\nB-->C');
+    enqueueMermaidTask(next);
+    await vi.waitFor(() => expect(next.onSuccess).toHaveBeenCalled());
+    expect(stale.onSuccess).not.toHaveBeenCalled();
+    expect(stale.onError).not.toHaveBeenCalled();
   });
 });

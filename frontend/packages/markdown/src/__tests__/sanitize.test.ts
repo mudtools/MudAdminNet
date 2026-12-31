@@ -65,4 +65,59 @@ describe('Mermaid 净化策略', () => {
   it('非 SVG 产物返回空串（由调用方降级为源码）', async () => {
     expect(await sanitizeMermaidSvg('<div>error</div>')).toBe('');
   });
+
+  it('真实 DOMPurify 净化 SVG 时移除事件属性与危险链接', async () => {
+    const cleaned = await sanitizeMermaidSvg(
+      [
+        '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">',
+        '<a href="javascript:alert(1)">危险</a>',
+        '<a href="https://example.com/doc">安全</a>',
+        '<text onclick="alert(1)">节点</text>',
+        '</svg>',
+      ].join(''),
+    );
+
+    expect(cleaned).toContain('节点');
+    expect(cleaned).not.toContain('onload');
+    expect(cleaned).not.toContain('onclick');
+    expect(cleaned).not.toContain('javascript:');
+    expect(cleaned).toContain('target="_blank"');
+    expect(cleaned).toContain('rel="noopener noreferrer"');
+  });
+
+  it('真实 DOMPurify 净化含脚本的 SVG 时移除脚本内容', async () => {
+    const cleaned = await sanitizeMermaidSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><text>节点</text></svg>',
+    );
+    expect(cleaned).not.toContain('<script');
+    expect(cleaned).not.toContain('alert(1)');
+  });
+
+  it('多段 init 指令与 CRLF frontmatter 均被剥离', () => {
+    const source = [
+      '---',
+      'config:',
+      '  securityLevel: loose',
+      '---',
+      '%%{init: {"theme":"dark"}}%%',
+      '%%{initialize: {"securityLevel":"loose"}}%%',
+      'flowchart TD',
+      '  A-->B',
+    ].join('\r\n');
+    const cleaned = stripUnsafeDirectives(source);
+    expect(cleaned).not.toContain('securityLevel');
+    expect(cleaned).not.toContain('init');
+    expect(cleaned).toContain('flowchart TD');
+  });
+
+  it('applyLinkPolicy 对无 href 与 xlink:href 链接按策略处理', () => {
+    const noHref = document.createElement('a');
+    applyLinkPolicy(noHref);
+    expect(noHref.hasAttribute('href')).toBe(false);
+
+    const xlink = document.createElement('a');
+    xlink.setAttribute('xlink:href', 'javascript:alert(1)');
+    applyLinkPolicy(xlink);
+    expect(xlink.hasAttribute('xlink:href')).toBe(false);
+  });
 });

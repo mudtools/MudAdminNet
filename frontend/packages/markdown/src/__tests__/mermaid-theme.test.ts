@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { resolveMermaidTheme } from '../core/mermaid/theme.js';
+import {
+  resolveMermaidTheme,
+  watchMermaidTheme,
+} from '../core/mermaid/theme.js';
 
 function mount(host: HTMLElement) {
   document.body.append(host);
@@ -61,5 +64,63 @@ describe('Mermaid 主题解析', () => {
 
     const theme = resolveMermaidTheme(root);
     expect(theme.background).toBe('#ffffff');
+  });
+
+  it('显式指定 dark/light 时忽略 html.dark 类', () => {
+    const root = document.createElement('div');
+    root.style.backgroundColor = '#ffffff';
+    mount(root);
+    document.documentElement.classList.add('dark');
+
+    const forcedLight = resolveMermaidTheme(root, 'light');
+    expect(forcedLight.mode).toBe('light');
+    expect(forcedLight.background).toBe('#ffffff');
+
+    document.documentElement.classList.remove('dark');
+    const forcedDark = resolveMermaidTheme(root, 'dark');
+    expect(forcedDark.mode).toBe('dark');
+  });
+
+  it('解析 hsl/rgb 百分比与品牌主色变量，并在取色后清理探针', () => {
+    const root = document.createElement('div');
+    root.style.color = 'hsl(210 50% 40%)';
+    mount(root);
+    document.documentElement.style.setProperty(
+      '--ant-color-primary',
+      'rgb(1 2 3 / 80%)',
+    );
+
+    const theme = resolveMermaidTheme(root, 'light');
+
+    expect(theme.textColor).toBe('#336699');
+    expect(theme.primaryColor).toBe('#010203');
+    expect(root.querySelector('span[aria-hidden="true"]')).toBeNull();
+    expect(root.children).toHaveLength(0);
+  });
+
+  it('watchMermaidTheme 监听明暗变化并可取消订阅', async () => {
+    const root = document.createElement('div');
+    mount(root);
+    const onChange = vi.fn();
+    const unwatch = watchMermaidTheme(onChange, document);
+
+    document.documentElement.classList.add('dark');
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1));
+
+    unwatch();
+    document.documentElement.classList.remove('dark');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('缺少 documentElement 时返回空清理函数', () => {
+    vi.stubGlobal('document', { documentElement: null });
+    try {
+      const unwatch = watchMermaidTheme(() => {});
+      expect(typeof unwatch).toBe('function');
+      unwatch();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

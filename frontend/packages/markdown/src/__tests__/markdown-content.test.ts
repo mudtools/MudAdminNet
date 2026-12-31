@@ -26,6 +26,20 @@ vi.mock('../core/mermaid/index.js', async (importOriginal) => {
 
 const { default: MarkdownContent } = await import('../vue/MarkdownContent.vue');
 
+function makeCitation(overrides: Partial<AiChatCitation> = {}): AiChatCitation {
+  return {
+    chunkId: 'c1',
+    chunkNo: 1,
+    documentId: 'd1',
+    fileName: '制度.txt',
+    knowledgeId: 'k1',
+    knowledgeName: '规章知识库',
+    score: 0.8,
+    snippet: '命中片段',
+    ...overrides,
+  };
+}
+
 /** happy-dom 的 IntersectionObserver 不回调，这里替换为同步命中桩。 */
 class ImmediateIntersectionObserver {
   private readonly callback: IntersectionObserverCallback;
@@ -105,6 +119,49 @@ describe('MarkdownContent', () => {
     wrapper.unmount();
   });
 
+  it('mermaid prop 切换时重建渲染器并重新装饰', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: { content: MERMAID },
+    });
+    await flushPromises();
+    expect(state.calls).toBe(1);
+
+    await wrapper.setProps({ mermaid: false });
+    await flushPromises();
+    expect(wrapper.find('figure.mud-md-mermaid').exists()).toBe(false);
+    expect(wrapper.find('pre code.language-mermaid').exists()).toBe(true);
+
+    await wrapper.setProps({ mermaid: true });
+    await flushPromises();
+    expect(wrapper.find('figure.mud-md-mermaid').exists()).toBe(true);
+    await vi.waitFor(() => expect(state.calls).toBe(2));
+
+    wrapper.unmount();
+  });
+
+  it('allowRemoteImages 切换后远程图片立即按新配置渲染', async () => {
+    const content = '![示意](https://example.com/a.png)';
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: { allowRemoteImages: false, content },
+    });
+    await flushPromises();
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('a.mud-md-image').exists()).toBe(true);
+
+    await wrapper.setProps({ allowRemoteImages: true });
+    await flushPromises();
+    expect(wrapper.find('img').attributes('src')).toBe(
+      'https://example.com/a.png',
+    );
+
+    await wrapper.setProps({ allowRemoteImages: false });
+    await flushPromises();
+    expect(wrapper.find('img').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it('围栏未闭合且流式结束时不渲染，标记 truncated', async () => {
     const wrapper = mount(MarkdownContent, {
       attachTo: document.body,
@@ -129,7 +186,7 @@ describe('MarkdownContent', () => {
     expect(wrapper.findAll('.mud-md-cite')).toHaveLength(0);
 
     await wrapper.setProps({
-      citations: [{ chunkId: 'c1' }] as unknown as AiChatCitation[],
+      citations: [makeCitation({ chunkId: 'c1' })],
     });
     await flushPromises();
 
@@ -139,28 +196,113 @@ describe('MarkdownContent', () => {
     wrapper.unmount();
   });
 
+  it('citations 等长替换与 citationLabel 变化都会刷新角标', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: {
+        citations: [makeCitation({ chunkId: 'a' })],
+        content: '见[1]',
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('.mud-md-cite').attributes('aria-label')).toBe(
+      '查看引用 1',
+    );
+
+    await wrapper.setProps({
+      citationLabel: (index: number) => `引用 ${index}`,
+    });
+    await flushPromises();
+    expect(wrapper.find('.mud-md-cite').attributes('aria-label')).toBe(
+      '引用 1',
+    );
+
+    await wrapper.setProps({
+      citations: [makeCitation({ chunkId: 'b', fileName: '另一份.txt' })],
+    });
+    await flushPromises();
+    expect(wrapper.findAll('.mud-md-cite')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
   it('citations 收缩时还原多余角标，不残留旧编号', async () => {
     const wrapper = mount(MarkdownContent, {
       attachTo: document.body,
       props: {
         content: '[1][2][3]',
         citations: [
-          { chunkId: 'a' },
-          { chunkId: 'b' },
-        ] as unknown as AiChatCitation[],
+          makeCitation({ chunkId: 'a' }),
+          makeCitation({ chunkId: 'b' }),
+        ],
       },
     });
     await flushPromises();
     expect(wrapper.findAll('.mud-md-cite')).toHaveLength(2);
 
     await wrapper.setProps({
-      citations: [{ chunkId: 'a' }] as unknown as AiChatCitation[],
+      citations: [makeCitation({ chunkId: 'a' })],
     });
     await flushPromises();
 
     expect(wrapper.findAll('.mud-md-cite')).toHaveLength(1);
     expect(wrapper.text()).toContain('[2]');
     wrapper.unmount();
+  });
+
+  it('highlight 回调注入并按语言执行', async () => {
+    const highlight = vi.fn();
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: {
+        content: '```ts\nconst a = 1;\n```',
+        highlight,
+      },
+    });
+    await flushPromises();
+
+    expect(highlight).toHaveBeenCalledTimes(1);
+    expect(highlight).toHaveBeenCalledWith(expect.any(HTMLElement), 'ts');
+    wrapper.unmount();
+  });
+
+  it('labels 注入覆盖复制按钮与 Mermaid 提示文案', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: {
+        content: '```ts\nconst a = 1;\n```',
+        labels: { copy: 'Copy', copied: 'Done', copyFailed: 'Fail' },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('.mud-md-copy').text()).toBe('Copy');
+
+    await wrapper.setProps({ labels: { copy: '拷贝' } });
+    await flushPromises();
+    expect(wrapper.find('.mud-md-copy').text()).toBe('拷贝');
+    wrapper.unmount();
+  });
+
+  it('空内容渲染为空容器且不报错', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: { content: '' },
+    });
+    await flushPromises();
+    expect(wrapper.find('.mud-markdown').exists()).toBe(true);
+    expect(wrapper.find('.mud-markdown').text()).toBe('');
+    expect(wrapper.find('.mud-markdown').element.children).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('卸载后取消节流任务与装饰器，不再写回 DOM', async () => {
+    const wrapper = mount(MarkdownContent, {
+      attachTo: document.body,
+      props: { content: MERMAID, streaming: true },
+    });
+    await flushPromises();
+    wrapper.unmount();
+    expect(document.body.querySelector('.mud-md-mermaid')).toBeNull();
+    expect(state.calls).toBe(0);
   });
 
   it('无序、有序与嵌套列表显式声明 list-style-type，覆盖全局重置', async () => {

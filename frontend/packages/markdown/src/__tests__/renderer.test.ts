@@ -111,4 +111,57 @@ describe('renderChatMarkdown', () => {
     );
     expect(html).toContain('data-mermaid-truncated="true"');
   });
+
+  it('围栏行号不匹配时不标记 truncated', () => {
+    const html = createChatMarkdown().render(
+      '```mermaid\nflowchart TD\n  A --> B\n```',
+      { truncatedFenceLine: 5 },
+    );
+    expect(html).not.toContain('data-mermaid-truncated');
+  });
+
+  it('maxLength 精确边界与自定义上限', () => {
+    expect(renderChatMarkdown('a'.repeat(100_000))).not.toContain('内容过长');
+    expect(renderChatMarkdown('a'.repeat(100_001))).toContain('内容过长');
+
+    const custom = createChatMarkdown({ maxLength: 5 });
+    expect(custom.render('12345')).not.toContain('内容过长');
+    expect(custom.render('123456')).toContain('内容过长');
+  });
+
+  it('空输入返回空串，禁用外链新窗口与 breaks 时按选项输出', () => {
+    expect(renderChatMarkdown('')).toBe('');
+    const link = renderChatMarkdown('[x](https://example.com)', {
+      openLinksInNewTab: false,
+    });
+    expect(link).not.toContain('target="_blank"');
+    expect(
+      renderChatMarkdown('第一行\n第二行', { breaks: false }),
+    ).not.toContain('<br>');
+  });
+
+  it('允许远程图片时仍拦截不安全协议图片', () => {
+    const html = renderChatMarkdown('![x](javascript:alert(1))', {
+      allowRemoteImages: true,
+    });
+    expect(html).not.toContain('<img');
+    expect(html).toContain('[图片] x');
+  });
+
+  it('注入 labels 覆盖截断提示与 Mermaid 按钮文案', () => {
+    const html = renderChatMarkdown('```mermaid\nflowchart TD\n```', {
+      labels: {
+        contentTruncated: 'Too long',
+        mermaid: { copy: 'Copy source', showCode: 'Show source' },
+      },
+    });
+    expect(html).toContain('Copy source');
+    expect(html).toContain('Show source');
+    expect(
+      renderChatMarkdown('a'.repeat(10), {
+        labels: { contentTruncated: 'Too long' },
+        maxLength: 5,
+      }),
+    ).toContain('Too long');
+  });
 });

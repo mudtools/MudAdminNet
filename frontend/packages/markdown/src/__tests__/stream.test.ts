@@ -41,4 +41,23 @@ describe('流式文本归一化', () => {
       marker: '~~~',
     });
   });
+
+  it('多个围栏只返回最后一个未闭合项，关闭行带内容不算闭合', () => {
+    expect(findUnclosedFence('```js\n1;\n```\n\n```ts\nconst a = 1;')).toEqual({
+      info: 'ts',
+      line: 4,
+      marker: '```',
+    });
+    expect(findUnclosedFence('```js\n1;\n``` 注释')).not.toBeNull();
+    expect(findUnclosedFence('```js\n1;')).not.toBeNull();
+    expect(findUnclosedFence('~~~md\ntext\n```')).not.toBeNull();
+    expect(findUnclosedFence('~~~md\ntext\n~~~~')).toBeNull();
+  });
+
+  it('空输入与仅换行不抛错', () => {
+    expect(findUnclosedFence('')).toBeNull();
+    expect(hasUnclosedFence('\n')).toBe(false);
+    expect(normalizeStreamingMarkdown('')).toBe('');
+    expect(normalizeStreamingMarkdown('\r\n')).toBe('\n');
+  });
 });
