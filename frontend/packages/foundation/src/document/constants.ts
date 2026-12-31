@@ -17,3 +17,13 @@ export const TEXT_PREVIEW_EXTENSIONS = new Set([
   'txt',
   'xml',
 ]);
+
+/** 可在线按原图展示的图片扩展名（与后端上传白名单保持一致）。 */
+export const IMAGE_PREVIEW_EXTENSIONS = new Set([
+  'bmp',
+  'gif',
+  'jpeg',
+  'jpg',
+  'png',
+  'webp',
+]);
