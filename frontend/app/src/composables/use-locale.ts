@@ -16,6 +16,8 @@ let stopWatch: (() => void) | undefined;
 export async function initAppLocale() {
   const manager = getPreferenceManager();
   await loadLocaleMessages(manager.getPreferences().app.locale);
+  // 重复初始化先释放旧监听，避免覆盖 stopWatch 造成 watcher 泄漏
+  destroyAppLocale();
   stopWatch = watch(
     () => manager.getPreferences().app.locale,
     (locale) => {

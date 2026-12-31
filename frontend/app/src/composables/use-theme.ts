@@ -112,6 +112,8 @@ export async function initAppTheme(namespace: string) {
   syncFromPreferences();
   applyTheme();
   state.ready = true;
+  // 重复初始化先释放旧监听，避免覆盖 stopWatch 造成 watcher 泄漏
+  stopWatch?.();
   stopWatch = watch(
     () => manager.getPreferences().theme,
     () => {
