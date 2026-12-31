@@ -441,6 +441,40 @@ describe('AI 自动任务表单弹窗', () => {
     expect(state.modalApi.close).not.toHaveBeenCalled();
   });
 
+  it('指令超长提交被本地校验拦截并提示上限', async () => {
+    api.options.mockResolvedValue({
+      ...optionsFixture,
+      limits: { ...optionsFixture.limits, taskPromptMaxChars: 5 },
+    });
+    const wrapper = await openModal();
+    await fillRequired(wrapper);
+
+    await findButton(wrapper, '保存并启用').trigger('click');
+    await flushPromises();
+
+    expect(api.create).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('指令最多 5 字');
+  });
+
+  it('编辑原智能体不可用时提示重选并拦截提交', async () => {
+    const wrapper = await openModal({
+      record: {
+        ...recordFixture,
+        agentAvailable: false,
+        agentId: '9999',
+        agentName: '已下线助手',
+      },
+    });
+
+    expect(wrapper.text()).toContain('原智能体已不可用，请重新选择');
+
+    await findButton(wrapper, '保存并启用').trigger('click');
+    await flushPromises();
+
+    expect(api.update).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('智能体不存在或不可用，请重新选择');
+  });
+
   it('表单配置加载失败时拦截提交并提示', async () => {
     api.options.mockRejectedValue(new Error('network'));
     const wrapper = await openModal();

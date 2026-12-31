@@ -4,26 +4,28 @@ import type {
   AiAutoTaskOptions,
 } from '@mud/contracts/ai';
 
-import type { AutoTaskFormModel, AutoTaskTranslator } from '../auto-task';
+import type { AutoTaskTranslator } from '../auto-task';
+import type { AutoTaskFormModel } from '../auto-task-form';
 
 import { describe, expect, it } from 'vitest';
 
 import {
-  autoTaskErrorMessage,
-  autoTaskFormFromRecord,
   autoTaskStatusColor,
   autoTaskStatusLabel,
+  deriveAutoTaskStatus,
+  formatSchedule,
+  AUTO_TASK_MESSAGE_NS as NS,
+  weekdayLabel,
+} from '../auto-task';
+import { autoTaskErrorMessage, mapAutoTaskError } from '../auto-task-errors';
+import {
+  autoTaskFormFromRecord,
   buildAutoTaskSchedule,
   buildAutoTaskSummary,
   createEmptyAutoTaskForm,
-  deriveAutoTaskStatus,
-  formatSchedule,
-  mapAutoTaskError,
-  AUTO_TASK_MESSAGE_NS as NS,
   toAutoTaskBo,
-  validateAutoTaskForm,
-  weekdayLabel,
-} from '../auto-task';
+} from '../auto-task-form';
+import { validateAutoTaskForm } from '../auto-task-validation';
 
 const t: AutoTaskTranslator = (key, params) =>
   params ? `${key}|${JSON.stringify(params)}` : key;
