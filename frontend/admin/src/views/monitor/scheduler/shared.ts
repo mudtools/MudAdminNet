@@ -16,7 +16,7 @@ export const JOB_FORM_LIMITS = {
   intervalMax: 2592000,
   intervalMin: 10,
   jobNameMax: 64,
-  paramsMax: 2000,
+  paramsMax: 20000,
   retryIntervalMax: 3600,
   retryIntervalMin: 1,
   retryTimesMax: 10,

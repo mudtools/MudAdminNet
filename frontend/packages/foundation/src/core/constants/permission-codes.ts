@@ -13,6 +13,8 @@ export type PermissionCode =
   | 'ai:agent:query'
   | 'ai:agent:remove'
   | 'ai:agent:rollback'
+  | 'ai:auto-task:list'
+  | 'ai:auto-task:manage'
   | 'ai:chat:use'
   | 'ai:eval:list'
   | 'ai:eval:manage'

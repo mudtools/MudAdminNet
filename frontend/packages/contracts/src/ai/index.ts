@@ -1232,6 +1232,7 @@ export interface AiKnowledgeLimits {
  * 新增运行态或编排类型时写入 `./agent-run.js`、`./orchestration.js` 并在此 re-export。
  */
 export * from './agent-run.js';
+export * from './auto-task.js';
 export * from './eval.js';
 export * from './knowledge-compile.js';
 export * from './knowledge-graph.js';
