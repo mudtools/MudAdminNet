@@ -34,7 +34,7 @@
 | `@mud/workflow`    | 工作流 API、核心逻辑、设计器 / 办理视图与发起中心                                                      | `.`、`./api`、`./core`、`./provider`、`./views`、`./views/start`         |
 | `@mud/ai`          | 三端复用的 AI 对话视图与视图级 composable                                                              | `.`、`./views`                                                           |
 | `@mud/documents`   | 文档 API、Office / PDF / 图片 / 文本预览与公开分享                                                     | `.`、`./api`、`./preview`、`./share`                                     |
-| `@mud/markdown`    | 无 UI 依赖的对话 Markdown 解析、安全策略与装饰管线（含 Mermaid）；`./vue` 提供渲染组件                   | `.`、`./vue`、`./style.css`                                              |
+| `@mud/markdown`    | 无 UI 依赖的对话 Markdown 解析、安全策略与装饰管线（含 Mermaid）；`./vue` 提供渲染组件与双端共享编排 composable（支持文案/高亮/复制注入） | `.`、`./vue`、`./style.css`                                              |
 | `@mud/selectors`   | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI）                                            | `.`                                                                      |
 
 共享包禁止读取 `import.meta.env`、禁止使用应用别名 `@/`，也不得依赖具体应用的页面外壳；平台差异通过 props / provide 注入。APP 额外禁止依赖 antdv-next、`@mud/shell`、`@mud/ui`、`@mud/workflow/views` 等 PC UI 包。

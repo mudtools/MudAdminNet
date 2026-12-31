@@ -45,7 +45,7 @@
 | `workflow/` | `@mud/workflow` | 工作流 API、`core` 纯逻辑、设计器/办理视图与发起中心；`src/core` 只能依赖 `@mud/contracts` / `@mud/foundation` |
 | `ai/` | `@mud/ai` | 三端复用的 AI 对话视图与视图级 composable；APP 只能使用不含 PC 依赖的入口，禁止 `@mud/ai/views` |
 | `documents/` | `@mud/documents` | 文档 API、Office / PDF / 图片 / 文本预览与公开分享 |
-| `markdown/` | `@mud/markdown` | 无 UI 依赖的 Markdown 解析、安全策略与装饰管线；`./vue` 提供渲染组件 |
+| `markdown/` | `@mud/markdown` | 无 UI 依赖的 Markdown 解析、安全策略与装饰管线；`./vue` 提供渲染组件与共享编排 composable（支持文案/高亮/复制注入） |
 | `selectors/` | `@mud/selectors` | 跨端通用选择器逻辑：数据源注入、分页水合与结果缓存（不含 UI） |
 
 ### 工程配置与脚本
