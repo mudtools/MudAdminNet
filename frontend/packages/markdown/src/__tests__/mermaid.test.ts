@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   maxConcurrency: 0,
   parseFails: false,
   renderCalls: 0,
+  renderDelayMs: 5,
   renderHangs: false,
   sanitizeEmpty: false,
   svg: '<svg class="diagram"><text>ok</text></svg>',
@@ -34,7 +35,9 @@ vi.mock('mermaid', () => ({
         if (state.renderHangs) {
           await new Promise(() => {});
         }
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) =>
+          setTimeout(resolve, state.renderDelayMs),
+        );
         return { svg: state.svg };
       } finally {
         state.current -= 1;
@@ -90,6 +93,7 @@ beforeEach(() => {
   state.maxConcurrency = 0;
   state.parseFails = false;
   state.renderCalls = 0;
+  state.renderDelayMs = 5;
   state.renderHangs = false;
   state.sanitizeEmpty = false;
 });
@@ -112,7 +116,7 @@ describe('Mermaid 运行时', () => {
   });
 
   it('M-07 超时后降级并清理任务', async () => {
-    state.renderHangs = true;
+    state.renderDelayMs = 60;
     const task = createTask('flowchart TD\nA-->B', { timeoutMs: 30 });
 
     enqueueMermaidTask(task);
@@ -121,6 +125,7 @@ describe('Mermaid 运行时', () => {
       expect(task.onError).toHaveBeenCalledWith('timeout'),
     );
     expect(task.onSuccess).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(state.current).toBe(0));
   });
 
   it('M-08 parse 返回 false 时按语法错误降级', async () => {
@@ -260,18 +265,21 @@ describe('Mermaid 运行时', () => {
     expect(state.renderCalls).toBe(1);
   });
 
-  it('超时后队列可继续处理后续任务，且不写入失败缓存', async () => {
-    state.renderHangs = true;
-    const hanging = createTask('flowchart TD\nA-->B', { timeoutMs: 30 });
-    enqueueMermaidTask(hanging);
-    await vi.waitFor(() =>
-      expect(hanging.onError).toHaveBeenCalledWith('timeout'),
-    );
-
-    state.renderHangs = false;
+  it('超时后等待底层渲染结束再串行处理后续任务，且不写入失败缓存', async () => {
+    state.renderDelayMs = 60;
+    const slow = createTask('flowchart TD\nA-->B', { timeoutMs: 30 });
     const next = createTask('flowchart TD\nA-->B');
+    enqueueMermaidTask(slow);
     enqueueMermaidTask(next);
+
+    await vi.waitFor(() =>
+      expect(slow.onError).toHaveBeenCalledWith('timeout'),
+    );
+    expect(state.renderCalls).toBe(1);
+
     await vi.waitFor(() => expect(next.onSuccess).toHaveBeenCalled());
+    expect(state.renderCalls).toBe(2);
+    expect(state.maxConcurrency).toBe(1);
   });
 
   it('缓存超过上限后淘汰最旧条目', async () => {

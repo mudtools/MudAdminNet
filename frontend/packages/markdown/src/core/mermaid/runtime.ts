@@ -298,10 +298,23 @@ async function runTask(task: MermaidTask) {
 
   const id = `mud-mermaid-${(sequence += 1)}`;
   try {
-    const parsed = await withTimeout(
-      mermaid.parse(source, { suppressErrors: true }),
-      task.timeoutMs,
-    );
+    const parsePromise = mermaid.parse(source, { suppressErrors: true });
+    let parsed: false | unknown;
+    try {
+      parsed = await withTimeout(parsePromise, task.timeoutMs);
+    } catch (error) {
+      if (error instanceof MermaidTimeoutError) {
+        // 超时先回调失败，但保持全局串行：等待底层解析结束后再释放队列
+        task.onError('timeout');
+        await parsePromise.then(
+          () => undefined,
+          () => undefined,
+        );
+        cleanupTempNodes(id, task.doc);
+        return;
+      }
+      throw error;
+    }
     if (parsed === false) {
       failures.add(key);
       task.onError('syntax');
@@ -311,13 +324,21 @@ async function runTask(task: MermaidTask) {
       return;
     }
     const renderPromise = mermaid.render(id, source);
-    const { svg } = await withTimeout(renderPromise, task.timeoutMs, () => {
-      // 超时只放弃写回；底层 render 结束或失败后统一清理临时节点，避免残留
-      void renderPromise.then(
-        () => cleanupTempNodes(id, task.doc),
-        () => cleanupTempNodes(id, task.doc),
-      );
-    });
+    let svg: string;
+    try {
+      ({ svg } = await withTimeout(renderPromise, task.timeoutMs));
+    } catch (error) {
+      if (error instanceof MermaidTimeoutError) {
+        // 超时提示与大图并行渲染互斥：等底层 render 结束后再继续下一个任务
+        task.onError('timeout');
+        await renderPromise.then(
+          () => cleanupTempNodes(id, task.doc),
+          () => cleanupTempNodes(id, task.doc),
+        );
+        return;
+      }
+      throw error;
+    }
     if (task.isStale()) {
       return;
     }
@@ -335,7 +356,7 @@ async function runTask(task: MermaidTask) {
   } catch (error) {
     cleanupTempNodes(id, task.doc);
     if (error instanceof MermaidTimeoutError) {
-      // 超时属于瞬时错误，不写入失败缓存，允许后续内容直接重试
+      // 兜底：超时属于瞬时错误，不写入失败缓存，允许后续内容直接重试
       task.onError('timeout');
       return;
     }
