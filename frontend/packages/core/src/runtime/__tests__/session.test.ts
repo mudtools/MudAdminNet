@@ -128,4 +128,61 @@ describe('RuntimeSession 令牌持久化', () => {
     expect(tabB.accessToken).toBe('a2');
     expect(tabB.refreshToken).toBe('r2');
   });
+
+  it('applyRemoteTokens 覆盖本端令牌且不修改广播内容', () => {
+    const storage = createMemoryStorage();
+    const session = new RuntimeSession('ns', storage);
+    session.applyLoginResult({
+      access_token: 'a1',
+      expire_in: 1800,
+      refresh_expire_in: 3600,
+      refresh_token: 'r1',
+    });
+
+    session.applyRemoteTokens({
+      access_token: 'a2',
+      expire_in: 1800,
+      refresh_expire_in: 3600,
+      refresh_token: 'r2',
+    });
+
+    expect(session.accessToken).toBe('a2');
+    expect(session.refreshToken).toBe('r2');
+    expect(storage.getItem('mud:ns:access-token')).toBe('a2');
+    expect(session.needsRefresh()).toBe(false);
+  });
+
+  it('非法或非正的有效期不写过期时间（交由服务端裁决）', () => {
+    const storage = createMemoryStorage();
+    const session = new RuntimeSession('ns', storage);
+
+    session.applyLoginResult({
+      access_token: 'a',
+      expire_in: -1,
+      refresh_expire_in: Number.NaN,
+      refresh_token: 'r',
+    });
+
+    expect(session.accessExpiresAt).toBeNull();
+    expect(session.refreshExpiresAt).toBeNull();
+    expect(storage.getItem('mud:ns:access-expires-at')).toBeNull();
+    expect(session.needsRefresh()).toBe(false);
+    expect(session.hasValidRefreshToken()).toBe(true);
+  });
+
+  it('clear 幂等：令牌已为空时仍清掉存储里残留的过期时间', () => {
+    const storage = createMemoryStorage();
+    storage.setItem('mud:ns:access-expires-at', String(Date.now() + 60_000));
+    storage.setItem('mud:ns:refresh-expires-at', String(Date.now() + 60_000));
+    const session = new RuntimeSession('ns', storage);
+    expect(session.accessToken).toBeNull();
+    expect(session.accessExpiresAt).not.toBeNull();
+
+    session.clear();
+
+    expect(session.accessExpiresAt).toBeNull();
+    expect(session.refreshExpiresAt).toBeNull();
+    expect(storage.getItem('mud:ns:access-expires-at')).toBeNull();
+    expect(storage.getItem('mud:ns:refresh-expires-at')).toBeNull();
+  });
 });

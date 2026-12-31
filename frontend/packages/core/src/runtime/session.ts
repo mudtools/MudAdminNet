@@ -120,6 +120,9 @@ export class RuntimeSession {
   clear() {
     this.setAccessToken(null);
     this.setRefreshToken(null);
+    // 令牌已为空时 setAccessToken 会提前返回，需显式清掉可能残留的过期时间
+    this.writeExpiry(this.accessExpiresKey, 'accessExpiresAt', null);
+    this.writeExpiry(this.refreshExpiresKey, 'refreshExpiresAt', null);
   }
 
   /** refresh_token 是否仍然可用（无过期时间时按「可用」处理，交给服务端裁决） */
@@ -143,7 +146,7 @@ export class RuntimeSession {
   }
 
   setAccessToken(token: null | string, expiresInSeconds?: null | number) {
-    if (token === this.accessToken && expiresInSeconds === undefined) {
+    if (token !== null && token === this.accessToken && expiresInSeconds === undefined) {
       // 同一令牌重复写入（如 store 状态回写）不得清掉已记录的有效期
       return;
     }

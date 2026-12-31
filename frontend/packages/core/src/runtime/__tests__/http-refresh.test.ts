@@ -244,4 +244,17 @@ describe('401 与会话续期的联动', () => {
 
     expect(ensureFreshToken).not.toHaveBeenCalled();
   });
+
+  it('续期入口自身抛错时按网络故障保留会话，不触发登出', async () => {
+    const { http, setUnauthorizedHandler } = createHttp(
+      unauthorizedAdapter,
+      () => Promise.reject(new Error('refresh crashed')),
+    );
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+
+    await expect(http.get('/protected')).rejects.toMatchObject({ code: 503 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handler).not.toHaveBeenCalled();
+  });
 });

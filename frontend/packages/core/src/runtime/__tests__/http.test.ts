@@ -1,5 +1,7 @@
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 
+import type { RuntimeHttpOptions } from '../http.js';
+
 import { BusinessException, UnauthorizedException } from '@mud/contracts/http';
 import axios, { AxiosError } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,7 +9,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRuntimeHttp } from '../http.js';
 import { createMemoryStorage, RuntimeSession } from '../session.js';
 
-function createHttp(adapter: AxiosAdapter) {
+function createHttp(
+  adapter: AxiosAdapter,
+  overrides: Partial<RuntimeHttpOptions> = {},
+) {
   const showMessage = vi.fn();
   const axiosInstance = axios.create({ adapter });
   const runtime = createRuntimeHttp({
@@ -19,6 +24,7 @@ function createHttp(adapter: AxiosAdapter) {
     session: new RuntimeSession('test', createMemoryStorage()),
     showMessage,
     translate: (key) => key,
+    ...overrides,
   });
   return { ...runtime, showMessage };
 }
@@ -290,5 +296,138 @@ describe('runtimeHttp', () => {
       errorCode: 'TASK_STALE',
       message: '任务已过期',
     });
+  });
+
+  it('关闭响应转换且成功时原样返回业务载荷', async () => {
+    const { http, showMessage } = createHttp(async (config) => ({
+      config,
+      data: { code: 200, data: { value: 1 }, msg: 'ok' },
+      headers: { 'content-type': 'application/json' },
+      status: 200,
+      statusText: 'OK',
+    }));
+
+    await expect(
+      http.get('/raw', { isTransformResponse: false }),
+    ).resolves.toEqual({ code: 200, data: { value: 1 }, msg: 'ok' });
+    expect(showMessage).not.toHaveBeenCalled();
+  });
+
+  it('网络错误与超时按提示文案弹出错误消息并保留原始异常', async () => {
+    const network = createHttp(async (config) => {
+      throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+    });
+    await expect(network.http.get('/network')).rejects.toBeTruthy();
+    expect(network.showMessage).toHaveBeenCalledWith({
+      message: 'ui.fallback.http.networkError',
+      mode: 'message',
+      type: 'error',
+    });
+
+    const timeout = createHttp(async (config) => {
+      throw new AxiosError(
+        'timeout of 1000ms exceeded',
+        'ECONNABORTED',
+        config,
+      );
+    });
+    await expect(timeout.http.get('/timeout')).rejects.toBeTruthy();
+    expect(timeout.showMessage).toHaveBeenCalledWith({
+      message: 'ui.fallback.http.requestTimeout',
+      mode: 'message',
+      type: 'error',
+    });
+  });
+
+  it('平台级错误交给端侧处理，已处理时不再弹默认提示', async () => {
+    const onPlatformError = vi.fn().mockReturnValue(true);
+    const { http, showMessage } = createHttp(
+      async (config) => ({
+        config,
+        data: { code: 500, errorCode: 'CLIENT_DISABLED', msg: '客户端已停用' },
+        headers: { 'content-type': 'application/json' },
+        status: 200,
+        statusText: 'OK',
+      }),
+      { onPlatformError },
+    );
+
+    await expect(http.get('/disabled')).rejects.toMatchObject({
+      code: 500,
+      errorCode: 'CLIENT_DISABLED',
+    });
+    expect(onPlatformError).toHaveBeenCalledWith({ kind: 'maintenance' });
+    expect(showMessage).not.toHaveBeenCalled();
+
+    const unhandled = createHttp(
+      async (config) => ({
+        config,
+        data: { code: 500, errorCode: 'ENTRY_FORBIDDEN', msg: '无入口权限' },
+        headers: { 'content-type': 'application/json' },
+        status: 200,
+        statusText: 'OK',
+      }),
+      { onPlatformError: vi.fn().mockReturnValue(false) },
+    );
+    await expect(unhandled.http.get('/entry')).rejects.toMatchObject({
+      errorCode: 'ENTRY_FORBIDDEN',
+    });
+    expect(unhandled.showMessage).toHaveBeenCalledWith({
+      message: '无入口权限',
+      mode: 'message',
+      type: 'error',
+    });
+  });
+
+  it('setPlatformErrorHandler 可动态替换平台错误处理器', async () => {
+    const { http, setPlatformErrorHandler, showMessage } = createHttp(
+      async (config) => ({
+        config,
+        data: { code: 500, errorCode: 'SESSION_REVOKED', msg: '会话被撤销' },
+        headers: { 'content-type': 'application/json' },
+        status: 200,
+        statusText: 'OK',
+      }),
+    );
+    const handler = vi.fn().mockReturnValue(true);
+    setPlatformErrorHandler?.(handler);
+
+    await expect(http.get('/revoked')).rejects.toMatchObject({
+      errorCode: 'SESSION_REVOKED',
+    });
+    expect(handler).toHaveBeenCalledWith({ kind: 'clearSession' });
+    expect(showMessage).not.toHaveBeenCalled();
+  });
+
+  it('原生响应模式成功时返回完整响应，blob 成功时保留原始内容', async () => {
+    const { http } = createHttp(async (config) => ({
+      config,
+      data: { code: 200, data: { id: 1 }, msg: 'ok' },
+      headers: { 'content-type': 'application/json' },
+      status: 200,
+      statusText: 'OK',
+    }));
+    const native = await http.get('/native', {
+      isReturnNativeResponse: true,
+    });
+    expect(native).toMatchObject({ data: { code: 200, msg: 'ok' }, status: 200 });
+
+    const blobHttp = createHttp(async (config) => ({
+      config,
+      data: new Blob([JSON.stringify({ code: 200, data: 'ready' })], {
+        type: 'application/json',
+      }),
+      headers: { 'content-type': 'application/json' },
+      status: 200,
+      statusText: 'OK',
+    }));
+    const blobResponse = await blobHttp.http.get('/blob', {
+      isReturnNativeResponse: true,
+      responseType: 'blob',
+    });
+    const blob = (blobResponse as { data: Blob }).data;
+    await expect(blob.text()).resolves.toBe(
+      JSON.stringify({ code: 200, data: 'ready' }),
+    );
   });
 });

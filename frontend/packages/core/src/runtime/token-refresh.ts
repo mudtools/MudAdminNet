@@ -245,10 +245,20 @@ export function createTokenRefresher(
         return inflight;
       }
 
-      const task = withLock(() => execute(force)).finally(() => {
-        inflight = null;
-      });
+      const task = (async (): Promise<TokenRefreshOutcome> => {
+        try {
+          return await withLock(() => execute(force));
+        } catch {
+          // 续期链路永不抛错：锁 API 拒绝或存储异常统一按暂时不可用保守处理
+          return 'network';
+        }
+      })();
       inflight = task;
+      void task.finally(() => {
+        if (inflight === task) {
+          inflight = null;
+        }
+      });
       return task;
     },
   };

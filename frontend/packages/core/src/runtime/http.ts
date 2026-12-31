@@ -36,7 +36,6 @@ import {
 import { createAlova } from 'alova';
 import VueHook from 'alova/vue';
 import axios from 'axios';
-import { isEmpty, isNull, merge } from 'lodash-es';
 
 import { resolvePlatformError } from './error-codes.js';
 import { SESSION_TOKEN_ROTATED_ERROR_CODE } from './errors.js';
@@ -197,9 +196,17 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     if (config.authRetried) {
       return handleUnauthorized();
     }
-    const outcome = ensureFreshToken
-      ? await ensureFreshToken({ force: true })
-      : 'skipped';
+    let outcome: TokenRefreshOutcome;
+    if (ensureFreshToken) {
+      try {
+        outcome = await ensureFreshToken({ force: true });
+      } catch {
+        // 续期入口自身异常按传输失败处理：保留会话，避免误登出
+        outcome = 'network';
+      }
+    } else {
+      outcome = 'skipped';
+    }
 
     if (outcome === 'ok') {
       if (!replay) {
@@ -288,7 +295,12 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
     baseURL: apiBaseUrl,
     beforeRequest: async (request) => {
       const config = request.config as RetryableRequestConfig;
-      Object.assign(config, merge({}, defaultRequestConfig, config));
+      // 缺省配置只补齐未声明项，显式传入的 false/none 不得被默认值覆盖
+      config.errorMessageMode ??= defaultRequestConfig.errorMessageMode;
+      config.isReturnNativeResponse ??= defaultRequestConfig.isReturnNativeResponse;
+      config.isTransformResponse ??= defaultRequestConfig.isTransformResponse;
+      config.successMessageMode ??= defaultRequestConfig.successMessageMode;
+      config.withToken ??= defaultRequestConfig.withToken;
       config.headers ??= {};
 
       // 带令牌的请求先保证令牌新鲜：续期失败不阻断请求，
@@ -443,10 +455,9 @@ export function createRuntimeHttp(options: RuntimeHttpOptions): RuntimeHttp {
           throw new Error(translate('http.apiRequestFailed'));
         }
         if (payload.code === BUSINESS_SUCCESS_CODE) {
-          const message =
-            isNull(payload.msg) || isEmpty(payload.msg)
-              ? translate('http.operationSuccess')
-              : payload.msg;
+          const message = payload.msg
+            ? payload.msg
+            : translate('http.operationSuccess');
           notify(config, message, 'success');
           return payload.data;
         }
