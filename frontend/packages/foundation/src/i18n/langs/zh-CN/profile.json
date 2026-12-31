@@ -1,4 +1,16 @@
 {
   "updatePassword": "更新密码",
-  "updateBasicProfile": "更新基本信息"
+  "updateBasicProfile": "更新基本信息",
+  "title": "个人中心",
+  "loadSummaryFailed": "个人资料加载失败，请稍后重试。",
+  "loadBindingsFailed": "渠道绑定状态加载失败，请稍后重试。",
+  "unbindSuccess": "已取消渠道绑定。",
+  "unbindFailed": "取消渠道绑定失败，请稍后重试。",
+  "bindings": "渠道绑定",
+  "refresh": "刷新",
+  "emptyBindings": "暂未绑定第三方账号",
+  "bound": "已绑定",
+  "bindTimeUnknown": "绑定时间未知",
+  "unbind": "解除绑定",
+  "unbindConfirm": "确认解除{source}绑定？"
 }

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { ProfileBinding, ProfileProvider, ProfileSummary } from './types';
 
-import { onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { Page } from '@mud/ui/business/page';
+import { useI18n } from '@mud/ui/locales';
 import { message } from 'antdv-next';
 
 import ProfileBindingsCard from './profile-bindings-card.vue';
@@ -19,8 +20,12 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  title: '个人中心',
+  title: '',
 });
+
+const { t: $t } = useI18n();
+
+const pageTitle = computed(() => props.title || $t('profile.title'));
 
 const summary = ref<ProfileSummary>();
 const bindings = ref<ProfileBinding[]>([]);
@@ -29,48 +34,74 @@ const bindingsLoading = ref(false);
 const summaryError = ref('');
 const bindingsError = ref('');
 const unbindingIds = ref<string[]>([]);
+let summarySequence = 0;
+let bindingsSequence = 0;
+let unmounted = false;
 
 async function loadSummary() {
+  const current = ++summarySequence;
   summaryLoading.value = true;
   summaryError.value = '';
   try {
-    summary.value = await props.provider.loadSummary();
+    const loaded = await props.provider.loadSummary();
+    if (unmounted || current !== summarySequence) {
+      return;
+    }
+    summary.value = loaded;
   } catch (error) {
+    if (unmounted || current !== summarySequence) {
+      return;
+    }
     console.error(error);
-    summaryError.value = '个人资料加载失败，请稍后重试。';
+    summaryError.value = $t('profile.loadSummaryFailed');
   } finally {
-    summaryLoading.value = false;
+    if (current === summarySequence) {
+      summaryLoading.value = false;
+    }
   }
 }
 
 async function loadBindings() {
-  if (unbindingIds.value.length > 0) {
-    return;
-  }
+  const current = ++bindingsSequence;
   bindingsLoading.value = true;
   bindingsError.value = '';
   try {
-    bindings.value = await props.provider.loadBindings();
+    const loaded = await props.provider.loadBindings();
+    if (unmounted || current !== bindingsSequence) {
+      return;
+    }
+    bindings.value = loaded;
   } catch (error) {
+    if (unmounted || current !== bindingsSequence) {
+      return;
+    }
     console.error(error);
-    bindingsError.value = '渠道绑定状态加载失败，请稍后重试。';
+    bindingsError.value = $t('profile.loadBindingsFailed');
   } finally {
-    bindingsLoading.value = false;
+    if (current === bindingsSequence) {
+      bindingsLoading.value = false;
+    }
   }
 }
 
 async function handleUnbind(binding: ProfileBinding) {
-  if (!props.provider.unbind) {
+  if (!props.provider.unbind || unbindingIds.value.includes(binding.id)) {
     return;
   }
   unbindingIds.value = [...unbindingIds.value, binding.id];
   try {
     await props.provider.unbind(binding.id);
+    if (unmounted) {
+      return;
+    }
     bindings.value = bindings.value.filter((item) => item.id !== binding.id);
-    message.success('已取消渠道绑定。');
+    message.success($t('profile.unbindSuccess'));
   } catch (error) {
+    if (unmounted) {
+      return;
+    }
     console.error(error);
-    message.error('取消渠道绑定失败，请稍后重试。');
+    message.error($t('profile.unbindFailed'));
   } finally {
     unbindingIds.value = unbindingIds.value.filter((id) => id !== binding.id);
   }
@@ -80,10 +111,14 @@ onMounted(() => {
   void loadSummary();
   void loadBindings();
 });
+
+onBeforeUnmount(() => {
+  unmounted = true;
+});
 </script>
 
 <template>
-  <Page :description="description" :icon="icon" :title="title">
+  <Page :description="description" :icon="icon" :title="pageTitle">
     <div class="flex flex-col gap-6">
       <ProfileSummaryCard
         :avatar="summary?.avatar"

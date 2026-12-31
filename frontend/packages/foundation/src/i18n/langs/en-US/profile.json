@@ -1,4 +1,16 @@
 {
   "updatePassword": "Update Password",
-  "updateBasicProfile": "Update Basic Profile"
+  "updateBasicProfile": "Update Basic Profile",
+  "title": "Profile",
+  "loadSummaryFailed": "Failed to load profile. Please try again later.",
+  "loadBindingsFailed": "Failed to load bindings. Please try again later.",
+  "unbindSuccess": "Binding removed.",
+  "unbindFailed": "Failed to remove binding. Please try again later.",
+  "bindings": "Bindings",
+  "refresh": "Refresh",
+  "emptyBindings": "No third-party accounts bound",
+  "bound": "Bound",
+  "bindTimeUnknown": "Bind time unknown",
+  "unbind": "Unbind",
+  "unbindConfirm": "Unbind {source}?"
 }

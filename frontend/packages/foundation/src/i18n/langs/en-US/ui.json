@@ -141,12 +141,18 @@
     "search": {
       "title": "Search",
       "searchNavigate": "Search Navigation",
+      "titleAria": "Search pages and navigation",
+      "openAria": "Open global search",
       "select": "Select",
       "navigate": "Navigate",
       "close": "Close",
       "noResults": "No Search Results Found",
       "noRecent": "No Search History",
       "recent": "Search History"
+    },
+    "illustration": {
+      "peacock": "Peacock display animation",
+      "pelican": "Pelican cycling animation"
     },
     "lockScreen": {
       "title": "Lock Screen",

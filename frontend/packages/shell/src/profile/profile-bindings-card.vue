@@ -3,6 +3,7 @@ import type { ProfileBinding } from './types';
 
 import { formatDateTime } from '@mud/foundation';
 import { Button, Card, Empty, Popconfirm, Spin, Tag } from 'antdv-next';
+import { useI18n } from '@mud/ui/locales';
 
 interface Props {
   bindings?: ProfileBinding[];
@@ -22,10 +23,12 @@ const emit = defineEmits<{
   refresh: [];
   unbind: [binding: ProfileBinding];
 }>();
+
+const { t: $t } = useI18n();
 </script>
 
 <template>
-  <Card title="渠道绑定">
+  <Card :title="$t('profile.bindings')">
     <template #extra>
       <Button
         :disabled="loading || unbindingIds.length > 0"
@@ -33,14 +36,14 @@ const emit = defineEmits<{
         type="link"
         @click="emit('refresh')"
       >
-        刷新
+        {{ $t('profile.refresh') }}
       </Button>
     </template>
     <Spin :spinning="loading">
       <Empty v-if="error" :description="error" />
       <Empty
         v-else-if="!loading && bindings.length === 0"
-        description="暂未绑定第三方账号"
+        :description="$t('profile.emptyBindings')"
       />
       <div
         v-for="binding in bindings"
@@ -51,16 +54,19 @@ const emit = defineEmits<{
           <Tag>{{ binding.sourceLabel }}</Tag>
           <div class="min-w-0">
             <div class="truncate font-medium">
-              {{ binding.accountLabel || '已绑定' }}
+              {{ binding.accountLabel || $t('profile.bound') }}
             </div>
             <div class="text-muted-foreground truncate text-sm">
-              {{ formatDateTime(binding.createTime) || '绑定时间未知' }}
+              {{
+                formatDateTime(binding.createTime) ||
+                $t('profile.bindTimeUnknown')
+              }}
             </div>
           </div>
         </div>
         <Popconfirm
           :disabled="unbindingIds.includes(binding.id)"
-          :title="`确认解除${binding.sourceLabel}绑定？`"
+          :title="$t('profile.unbindConfirm', { source: binding.sourceLabel })"
           @confirm="emit('unbind', binding)"
         >
           <Button
@@ -70,7 +76,7 @@ const emit = defineEmits<{
             size="small"
             type="link"
           >
-            解除绑定
+            {{ $t('profile.unbind') }}
           </Button>
         </Popconfirm>
       </div>

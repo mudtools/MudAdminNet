@@ -1,3 +1,5 @@
+import type { VNode } from 'vue';
+
 export interface ProfileBinding {
   /** 绑定记录 id */
   id: string;
@@ -13,7 +15,7 @@ export interface ProfileBinding {
 
 export interface ProfileSummaryItem {
   label: string;
-  content: any;
+  content: string | number | VNode;
 }
 
 export interface ProfileTag {

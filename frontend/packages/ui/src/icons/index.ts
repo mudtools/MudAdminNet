@@ -38,6 +38,7 @@ export {
   ExportOutlined as ExternalLink,
   ColumnWidthOutlined as FoldHorizontal,
   FullscreenOutlined as Fullscreen,
+  HomeOutlined as Home,
   MenuOutlined as IconDefault,
   InfoCircleOutlined as Info,
   PicCenterOutlined as InspectionPanel,

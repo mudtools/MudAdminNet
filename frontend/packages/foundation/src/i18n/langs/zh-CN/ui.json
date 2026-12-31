@@ -141,12 +141,18 @@
     "search": {
       "title": "搜索",
       "searchNavigate": "搜索导航菜单",
+      "titleAria": "搜索页面与导航",
+      "openAria": "打开全局搜索",
       "select": "选择",
       "navigate": "导航",
       "close": "关闭",
       "noResults": "未找到搜索结果",
       "noRecent": "没有搜索历史",
       "recent": "搜索历史"
+    },
+    "illustration": {
+      "peacock": "孔雀开屏动画",
+      "pelican": "鹈鹕骑车动画"
     },
     "lockScreen": {
       "title": "锁定屏幕",
