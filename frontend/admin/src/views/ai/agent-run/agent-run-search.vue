@@ -21,7 +21,8 @@ const fields = computed<SearchField[]>(() => [
     label: 'pages.ai.agentRun.filterJobId',
     name: 'jobId',
     placeholder: 'pages.ai.agentRun.filterJobIdPlaceholder',
-    type: 'number',
+    // 任务主键为雪花 ID 字符串，避免数字输入丢精度
+    type: 'input',
   },
   {
     label: 'pages.ai.agentRun.filterStatus',
@@ -46,7 +47,11 @@ function resetFields() {
   formRef.value?.resetFields();
 }
 
-defineExpose({ getValues, resetFields });
+function setValues(values: Record<string, any>) {
+  formRef.value?.setValues(values);
+}
+
+defineExpose({ getValues, resetFields, setValues });
 </script>
 
 <template>

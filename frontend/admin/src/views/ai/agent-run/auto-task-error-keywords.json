@@ -1,0 +1,21 @@
+[
+  ["任务名称已存在", "jobName", "nameExists"],
+  ["任务名称", "jobName", "jobNameInvalid"],
+  ["总开关未开启", null, "automationDisabled"],
+  ["任务提示词", "taskPrompt", "promptInvalid"],
+  ["目标智能体", "agentId", "agentInvalid"],
+  [
+    "system 模式任务不允许声明写工具白名单",
+    "writeToolWhitelist",
+    "systemWhitelistForbidden"
+  ],
+  ["写工具白名单", "writeToolWhitelist", "whitelistInvalid"],
+  ["接收人", "recipientUserIds", "recipientInvalid"],
+  ["Cron", "schedule", "cronInvalid"],
+  ["执行时间", "schedule", "timeInvalid"],
+  ["执行计划", "schedule", "scheduleInvalid"],
+  ["执行参数", null, "generic"],
+  ["内存调度模式", null, "notManageable"],
+  ["任务尚未同步到执行端", null, "notSynced"],
+  ["任务不存在或无权操作", null, "notFound"]
+]
