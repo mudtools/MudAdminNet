@@ -48,6 +48,28 @@ vi.mock('../renderers/text.vue', async () => {
   };
 });
 
+vi.mock('../renderers/image.vue', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    __esModule: true,
+    default: defineComponent({
+      name: 'StubDocumentImageRenderer',
+      props: {
+        fileName: { default: '', type: String },
+        src: { required: true, type: String },
+      },
+      setup(props) {
+        return () =>
+          h('img', {
+            'data-stub': 'image',
+            alt: props.fileName,
+            src: props.src,
+          });
+      },
+    }),
+  };
+});
+
 const http = {
   delete: vi.fn(),
   get: vi.fn(),
@@ -174,6 +196,18 @@ describe('DocumentPreviewContent 状态机', () => {
     expect(stub).not.toBeNull();
     expect(stub?.textContent).toBe('blob:preview-1');
     expect(stub?.getAttribute('data-file')).toBe('');
+  });
+
+  it('图片文件按原图地址渲染', async () => {
+    const { container, contentRef } = mountPreview({
+      fileName: 'a.png',
+    });
+    await flush();
+
+    expect(contentRef.value?.status).toBe('ready');
+    expect(
+      container.querySelector('[data-stub="image"]')?.getAttribute('src'),
+    ).toBe('blob:preview-1');
   });
 
   it('渲染器报错后进入 error 并卸载失败渲染器，重试成功后恢复 ready', async () => {

@@ -16,6 +16,12 @@ describe('文档预览类型判定', () => {
     expect(resolveDocumentPreviewKind('a.pptx')).toBe('pptx');
     expect(resolveDocumentPreviewKind('a.md')).toBe('text');
     expect(resolveDocumentPreviewKind('a.json')).toBe('text');
+    expect(resolveDocumentPreviewKind('a.png')).toBe('image');
+    expect(resolveDocumentPreviewKind('a.JPG')).toBe('image');
+    expect(resolveDocumentPreviewKind('a.jpeg')).toBe('image');
+    expect(resolveDocumentPreviewKind('a.gif')).toBe('image');
+    expect(resolveDocumentPreviewKind('a.webp')).toBe('image');
+    expect(resolveDocumentPreviewKind('a.bmp')).toBe('image');
     expect(resolveDocumentPreviewKind('a.bin')).toBe('unsupported');
     expect(resolveDocumentPreviewKind('A.PDF')).toBe('pdf');
   });
