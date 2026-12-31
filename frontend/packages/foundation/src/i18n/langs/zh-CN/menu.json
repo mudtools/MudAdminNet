@@ -39,7 +39,10 @@
     "moduleSeed": "模块数据"
   },
   "ai": {
-    "root": "AI 管理",
+    "root": "AI 配置",
+    "ops": {
+      "root": "AI 运营"
+    },
     "assistant": "AI 对话",
     "model": "AI 模型",
     "prompt": "提示词资产",

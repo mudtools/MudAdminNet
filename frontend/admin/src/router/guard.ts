@@ -14,6 +14,7 @@ import { isSessionInvalidError, resolveSafeRedirect } from '@mud/core';
 import { LOGIN_PATH, MENU_DOMAINS } from '@mud/foundation';
 
 import { generateAccess } from './access';
+import { resolveLegacyAiOpsRedirect } from './legacy-redirect';
 
 /** 收集当前账号授权路由及子路由的名称。 */
 function authorizedRouteNames(routes: RouteRecordRaw[]) {
@@ -116,6 +117,17 @@ function setupCommonGuard(router: Router) {
  */
 function setupAccessGuard(router: Router) {
   router.beforeEach(async (to, from) => {
+    // 旧「AI 管理」下的运营页已迁至「AI 运营」：保留 query/hash 重定向到新地址。
+    const legacyAiOpsPath = resolveLegacyAiOpsRedirect(to.path);
+    if (legacyAiOpsPath) {
+      return {
+        path: legacyAiOpsPath,
+        query: to.query,
+        hash: to.hash,
+        replace: true,
+      };
+    }
+
     // 匿名分享等外部页面不依赖登录、安装状态或动态菜单，必须在安装门禁前放行。
     if (to.meta.ignoreAccess) {
       return true;

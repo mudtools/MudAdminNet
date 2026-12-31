@@ -203,7 +203,7 @@ const filtersActive = computed(() => {
 });
 
 /** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */ function handleOpenUsage() {
-  router.push('/ai/usage');
+  router.push('/ai-ops/usage');
 }
 
 function handleAdd() {

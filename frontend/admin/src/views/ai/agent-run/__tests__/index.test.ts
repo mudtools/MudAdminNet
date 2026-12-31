@@ -6,7 +6,7 @@ import AgentRunIndex from '../index.vue';
 
 const testState = vi.hoisted(() => ({
   route: {
-    path: '/ai/agent-run',
+    path: '/ai-ops/agent-run',
     query: {} as Record<string, string | undefined>,
   },
   router: {
@@ -66,14 +66,14 @@ vi.mock('../agent-run-records.vue', async () => {
 });
 
 beforeEach(() => {
-  testState.route = { path: '/ai/agent-run', query: {} };
+  testState.route = { path: '/ai-ops/agent-run', query: {} };
   vi.clearAllMocks();
 });
 
 describe('AI 运行记录页', () => {
   it('直接从路由 query 读取任务预筛', () => {
     testState.route = {
-      path: '/ai/agent-run',
+      path: '/ai-ops/agent-run',
       query: { jobId: '5001', jobName: '每日告警日报' },
     };
     const wrapper = mount(AgentRunIndex);
@@ -85,7 +85,7 @@ describe('AI 运行记录页', () => {
 
   it('清除任务预筛时仅移除任务相关 query', async () => {
     testState.route = {
-      path: '/ai/agent-run',
+      path: '/ai-ops/agent-run',
       query: { id: '7001', jobId: '5001', jobName: '每日告警日报' },
     };
     const wrapper = mount(AgentRunIndex);
@@ -93,14 +93,14 @@ describe('AI 运行记录页', () => {
     await wrapper.find('.clear-filter').trigger('click');
 
     expect(testState.router.replace).toHaveBeenCalledWith({
-      path: '/ai/agent-run',
+      path: '/ai-ops/agent-run',
       query: { id: '7001' },
     });
   });
 
   it('手动改填任务 ID 时更新 query 并移除旧任务名', async () => {
     testState.route = {
-      path: '/ai/agent-run',
+      path: '/ai-ops/agent-run',
       query: { jobId: '5001', jobName: '每日告警日报' },
     };
     const wrapper = mount(AgentRunIndex);
@@ -108,7 +108,7 @@ describe('AI 运行记录页', () => {
     await wrapper.find('.change-filter').trigger('click');
 
     expect(testState.router.replace).toHaveBeenCalledWith({
-      path: '/ai/agent-run',
+      path: '/ai-ops/agent-run',
       query: expect.objectContaining({ jobId: '5002' }),
     });
     const query = testState.router.replace.mock.calls[0]?.[0]?.query;

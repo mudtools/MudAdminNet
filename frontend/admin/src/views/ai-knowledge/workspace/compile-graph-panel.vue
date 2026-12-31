@@ -39,7 +39,7 @@ const { hasAccessByCodes } = useAccess();
 const router = useRouter();
 
 function goBenefit() {
-  void router.push('/ai/eval');
+  void router.push('/ai-ops/eval');
 }
 
 // 行级 EditBit 由后端再次校验；这里只控制可编辑态展示

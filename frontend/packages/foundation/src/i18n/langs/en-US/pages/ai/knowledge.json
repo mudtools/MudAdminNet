@@ -627,7 +627,7 @@
   "compileGraphAssertions": "{count} assertions",
   "compileGraphExtractionSkipped": "{count} extraction skipped",
   "compileGraphBenefit": "Evaluate benefit",
-  "compileGraphBenefitHint": "Open AI Management · Evaluation to view graph / ontology retrieval benefit (eval sets, replay, and reports)",
+  "compileGraphBenefitHint": "Open AI Operations · Regression Evaluation to view graph / ontology retrieval benefit (eval sets, replay, and reports)",
   "keepProofread": "Keep existing manual corrections",
   "lowConfidenceBadge": "Low confidence ({count} pages)",
   "locateFallbackHint": "The referenced chunk no longer exists; showing matches by snippet keyword.",

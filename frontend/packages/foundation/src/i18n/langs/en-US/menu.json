@@ -39,7 +39,10 @@
     "moduleSeed": "Module Data"
   },
   "ai": {
-    "root": "AI Management",
+    "root": "AI Configuration",
+    "ops": {
+      "root": "AI Operations"
+    },
     "assistant": "AI Chat",
     "model": "AI Models",
     "prompt": "Prompt Assets",
