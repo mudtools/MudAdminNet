@@ -4,7 +4,7 @@
 | --- | --- |
 | 文档版本 | v1.1（v1.0 制定稿 + 四视角评审修订，见 §17） |
 | 制定日期 | 2026-12-30 |
-| 文档状态 | 已评审 / 待实施（评审结论与技术修订已并入正文与 §17；源码锚点经只读复核，见 §17.2） |
+| 文档状态 | 部分实施（P0 `KB-P0-01`~`09` 与 WP-4 已落地并过门禁；WP-3 / WP-5 / WP-7 未实施，见文末「实施状态」） |
 | 制定视角 | 产品经理（场景、优先级、边界、验收指标、版本节奏）+ 高级后端工程师（源码根因、领域与数据模型、并发一致性、模块边界、门禁） |
 | 审查基线 | MudAdmin.Net 当前仓库 HEAD（制定时 `git status --short` 为空，工作区干净）+ `D:\Repos\ragflow\internal`（Ragflow Go 版只读源码） |
 | 需求基线关系 | 本文是过程实施方案，**不替代** `docs/需求说明-06-AI知识库.md`；实施时须按本文 §14 同步修订需求基线 |
@@ -1753,6 +1753,34 @@ public interface IAiKnowledgeCompileStore
 
 ---
 
-**方案结束。** 评审通过后，建议按 `WP-0 → (WP-1 ∥ WP-2) → WP-3 → WP-4 / WP-6`，`WP-5` 独立并行，`WP-7` 评测驱动收尾的顺序执行；每个 WP 完成即以对应测试清单与 §11/§15 门禁作为合入准绳。
+**方案结束。**
+
+---
+
+## 18. 实施状态（2026-12-31 核验）
+
+> 本节为实施核验记录，正文设计不变；未实施工作包在开工时按正文执行。
+
+### 18.1 已完成
+
+- **WP-0 / WP-1（`KB-P0-01`~`05`）**：缓存键工厂（`EmbeddingCacheKeyFactory`，`mud-emb-v2` / `mud-emb-filename-v2`）、`CachedEmbedding` 裁剪语义、块级 `vector_status`/`vector_reason_code`/`vector_dimension`、`IndexVectorComputationService` 三路径统一、`BuiltInVectorStore`/outbox 缺向量过滤与墓碑解耦、digest 复用直接复用上一代有效字节均已落地并过门禁。本次额外修复文件名加权把有效块误写 `filename_unavailable` 原因码的缺陷，并补齐 outbox 装载查询测试。
+- **WP-2（`KB-P0-06`~`09`）**：`AiKnowledgeCompileRequestChannel` 已物理删除，改为 `ai_knowledge_compile_state` 单表任务 + `RequestedSeq`/`RunToken`/租约 CAS + 事务内先 fencing 后删插产物 + `IndexGeneration` 绑定；健康/产物 VO、契约与前端 `pending`/`compiling` 轮询、编译面板字段均已对齐。本次额外修复：索引完成后编译入队失败会反向拖垮索引结果、digest 复用被多余 `Ready` 状态限制、租约候选读取大字段。
+- **WP-4（`KB-P1-06`）**：父块 `ParentChunkContext(Content, TokenCount)` 随父正文读出，`PromotedKnowledgeCandidate.FeedTokenCount` 参与预算与 `ContextTokens` 计量，`CitationTokenBudget` 与 `MaxContextTokens` 双重取严，首条超限保底留痕；父块读取补 `Ready` 过滤。
+- **WP-6（部分，`KB-P1-07`）**：`.doc/.xls/.ppt` 在知识库上传与文档中心导入前置拦截并给出转换目标文案；前端上传弹窗本地预检与 i18n 同步；`docs/需求说明-06` 按已落地变更同步（向量状态、编译队列/租约/digest v5、解析档拆分、tokenizer 口径、容量口径、引用预算）。
+
+### 18.2 未实施（开工时按正文执行）
+
+- **WP-3（`KB-P1-01`~`04`）**：`EffectiveChunkingSpec` 单一事实源、显式 `content_kind`、坐标契约恒校验并删除 `ChunkCoordinateStrict`、非管线 QA 回落写 `notes`、父子目标单位与包含关系校验、`IndexDigest` 升 v7/v4/v2。
+- **WP-5（`KB-P1-05`）**：PDF 栏归属、栏内保序、护栏清洗（页眉页脚/目录/水印）、断词合并与诊断审计。
+- **WP-7 / P2（`KB-P2-01`~`03`）**：评测集、Embedding usage 校准、RAPTOR 变体；默认关闭项，未开工。
+
+### 18.3 已完成部分的遗留偏差（不阻塞当前发布门槛，记录待收口）
+
+1. 句向量与文件名向量当前不计入块向量预算（与 `需求说明-06` FR-11 约束一致，但与本文 §6.2.5 评审定稿口径不同）；是否改为共享预算需产品确认后统一两处口径。
+2. 命中裁剪缓存时不再重放逐块中文注记，仅还原 `truncated_embedded` 状态与 token 数（文档级降级汇总仍统计裁剪块数）。
+3. `filename_unavailable` 原因码当前不再被任何路径写入；文件名向量不可用仅以文档注记文本呈现，未落块级结构化原因码。
+4. 编译健康 `documentCount` 仅统计 `Ready` 文档，与「全部文档数」口径的差异需在面板文案中明确。
+
+后续开工建议仍按 `WP-0 → (WP-1 ∥ WP-2) → WP-3 → WP-4 / WP-6`，`WP-5` 独立并行，`WP-7` 评测驱动收尾；每个 WP 完成即以对应测试清单与 §11/§15 门禁作为合入准绳。
 
 
