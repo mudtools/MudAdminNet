@@ -95,10 +95,10 @@ describe('backMenuToVbenMenu', () => {
     expect(componentViews).toHaveProperty('ai/quota/index.vue');
   });
 
-  it('AI 自动任务与运行记录页均已注册视图', () => {
+  it('AI 自动任务与运行记录中心均已注册视图', () => {
     // 与 InstallSeedData 的菜单 component 字段一一对应，漏注册会让菜单渲染成 404。
     expect(componentViews).toHaveProperty('ai/auto-task/index.vue');
-    expect(componentViews).toHaveProperty('ai/agent-run/index.vue');
+    expect(componentViews).toHaveProperty('ai/run-records/index.vue');
   });
 
   it('调度中心一级目录四个独立页面均已注册视图', () => {

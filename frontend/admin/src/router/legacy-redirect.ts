@@ -4,7 +4,7 @@
  */
 const LEGACY_AI_OPS_REDIRECTS: Readonly<Record<string, string>> = {
   '/ai/auto-task': '/ai-ops/auto-task',
-  '/ai/agent-run': '/ai-ops/agent-run',
+  '/ai/agent-run': '/ai-ops/run-records',
   '/ai/eval': '/ai-ops/eval',
   '/ai/quota': '/ai-ops/quota',
   '/ai/usage': '/ai-ops/usage',

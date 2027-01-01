@@ -215,7 +215,7 @@ async function handleTrigger(record: AiAutoTask) {
 /** 下钻运行记录页：任务筛选走路由 query，刷新与分享可复现 */
 function handleViewRuns(record: AiAutoTask) {
   void router.push({
-    path: '/ai-ops/agent-run',
+    path: '/ai-ops/run-records',
     query: { jobId: record.jobId, jobName: record.jobName },
   });
 }

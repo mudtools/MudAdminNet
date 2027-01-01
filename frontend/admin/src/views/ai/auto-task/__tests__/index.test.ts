@@ -427,7 +427,7 @@ describe('AI 自动任务列表', () => {
 
     await findButton(wrapper, '查看运行记录')?.trigger('click');
     expect(state.router.push).toHaveBeenCalledWith({
-      path: '/ai-ops/agent-run',
+      path: '/ai-ops/run-records',
       query: { jobId: '5001', jobName: '每日告警日报' },
     });
 

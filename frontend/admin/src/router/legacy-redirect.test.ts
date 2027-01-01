@@ -7,7 +7,7 @@ describe('旧 AI 运营页地址重定向', () => {
     ['/ai/usage', '/ai-ops/usage'],
     ['/ai/quota', '/ai-ops/quota'],
     ['/ai/auto-task', '/ai-ops/auto-task'],
-    ['/ai/agent-run', '/ai-ops/agent-run'],
+    ['/ai/agent-run', '/ai-ops/run-records'],
     ['/ai/eval', '/ai-ops/eval'],
   ])('旧地址 %s 重定向到 %s', (legacy, target) => {
     expect(resolveLegacyAiOpsRedirect(legacy)).toBe(target);
