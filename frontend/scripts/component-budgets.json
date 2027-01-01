@@ -12,6 +12,7 @@
     "admin/src/views/_core/install",
     "admin/src/views/workflow/components/designer/mimic",
     "admin/src/views/ai/model",
+    "admin/src/views/ai/tool",
     "admin/src/views/ai-knowledge/workspace",
     "admin/src/views/ai-knowledge/documents",
     "admin/src/views/workflow/form/components",

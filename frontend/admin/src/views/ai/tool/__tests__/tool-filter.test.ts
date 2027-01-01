@@ -3,15 +3,18 @@ import type { AiToolItem } from '@/api/ai/tool/model';
 import { describe, expect, it } from 'vitest';
 
 import {
-  activeRoleCount,
-  availableEffectKinds,
   buildRoleToolGroups,
-  builtinToolCount,
   checkedToolKeysForRole,
   computeRoleChanges,
   computeRoleGrantDelta,
   countKeyDiff,
+} from '../role-assignment-model';
+import {
+  activeRoleCount,
+  availableEffectKinds,
+  builtinToolCount,
   countPendingSuperAdmin,
+  countToolGroups,
   countToolsByCategory,
   createDefaultToolFilters,
   enabledRoleGrants,
@@ -22,8 +25,12 @@ import {
   invalidRoleGrants,
   normalizeToolFilters,
   selectToolItems,
+  shouldGroupToolCards,
   sortToolItems,
+  toolFiltersFromQuery,
+  toolFiltersToQuery,
   toolGrantState,
+  toolGroupKey,
 } from '../tool-filter';
 import { mergeRoleSelectOptions } from '../use-role-options';
 import { makeTool } from './tool-test-kit';
@@ -337,5 +344,71 @@ describe('工具筛选纯函数', () => {
       { label: '审计角色', value: '7' },
       { label: '8', value: '8' },
     ]);
+  });
+
+  it('从路由 query 初始化筛选：仅接受合法枚举值，缺失或非法回落默认', () => {
+    expect(toolFiltersFromQuery(undefined)).toEqual(createDefaultToolFilters());
+    expect(toolFiltersFromQuery({})).toEqual(createDefaultToolFilters());
+    expect(
+      toolFiltersFromQuery({
+        category: 'unknown',
+        grantState: 'unknown',
+        keyword: 123,
+      }),
+    ).toEqual(createDefaultToolFilters());
+    expect(
+      toolFiltersFromQuery({
+        category: 'mcp',
+        grantState: 'superAdminOnly',
+        keyword: '天气',
+      }),
+    ).toEqual({
+      ...createDefaultToolFilters(),
+      category: 'mcp',
+      grantState: 'superAdminOnly',
+      keyword: '天气',
+    });
+  });
+
+  it('筛选序列化到 query：仅写非默认值，默认值不污染地址栏', () => {
+    expect(toolFiltersToQuery(createDefaultToolFilters())).toEqual({});
+    expect(
+      toolFiltersToQuery({
+        ...createDefaultToolFilters(),
+        category: 'business',
+        effect: 'read',
+        grantState: 'granted',
+        keyword: '  文档  ',
+        sort: 'nameAsc',
+      }),
+    ).toEqual({
+      category: 'business',
+      grantState: 'granted',
+      keyword: '文档',
+    });
+  });
+
+  it('卡片分组规则：仅默认排序且来源为全部或 MCP 时启用', () => {
+    const defaults = createDefaultToolFilters();
+    expect(shouldGroupToolCards(defaults)).toBe(true);
+    expect(shouldGroupToolCards({ ...defaults, category: 'mcp' })).toBe(true);
+    expect(shouldGroupToolCards({ ...defaults, category: 'business' })).toBe(
+      false,
+    );
+    expect(shouldGroupToolCards({ ...defaults, sort: 'pendingFirst' })).toBe(
+      false,
+    );
+  });
+
+  it('分组键与分组计数：MCP 按服务名分组，其余按来源大类', () => {
+    expect(toolGroupKey(weather, 'mcp')).toBe('天气服务');
+    expect(toolGroupKey(weather, 'all')).toBe('mcp');
+    expect(toolGroupKey(search, 'all')).toBe('business');
+    expect(countToolGroups(allTools, 'all')).toEqual({
+      builtin: 1,
+      business: 2,
+      mcp: 1,
+    });
+    expect(countToolGroups([weather], 'mcp')).toEqual({ 天气服务: 1 });
   });
 });

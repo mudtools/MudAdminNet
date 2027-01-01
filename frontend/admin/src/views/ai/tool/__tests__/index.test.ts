@@ -21,7 +21,11 @@ const api = vi.hoisted(() => ({
 }));
 
 const access = vi.hoisted(() => ({ canEdit: true }));
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const route = vi.hoisted(() => ({
+  path: '/ai/tool',
+  query: {} as Record<string, unknown>,
+}));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 vi.mock('@/api/ai/tool', () => api);
 
@@ -30,6 +34,7 @@ vi.mock('@/components/access', () => ({
 }));
 
 vi.mock('vue-router', () => ({
+  useRoute: () => route,
   useRouter: () => router,
 }));
 
@@ -158,6 +163,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   access.canEdit = true;
+  route.path = '/ai/tool';
+  route.query = {};
   installWindowStubs();
   api.getAiToolList.mockResolvedValue({ items: fixtureTools });
 });
@@ -334,7 +341,7 @@ describe('AI 工具授权页', () => {
     );
 
     await cardByKey(wrapper, 'builtin:get_current_user').vm.$emit(
-      'toggle-select',
+      'toggleSelect',
       'builtin:get_current_user',
       true,
     );
@@ -451,5 +458,88 @@ describe('AI 工具授权页', () => {
 
     expect(messageSpies.error).toHaveBeenCalledWith('清单服务不可用');
     expect(wrapper.find('[data-testid="card-error"]').exists()).toBe(true);
+  });
+
+  it('按路由 query 初始化筛选：合法枚举生效并直接按筛选加载首屏', async () => {
+    route.path = '/ai/tool';
+    route.query = {
+      category: 'mcp',
+      grantState: 'superAdminOnly',
+      keyword: 'weather',
+    };
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const filterBar = wrapper.findComponent({ name: 'ToolFilterBar' });
+    expect(filterBar.props('filters')).toEqual({
+      category: 'mcp',
+      effect: 'all',
+      grantState: 'superAdminOnly',
+      keyword: 'weather',
+      sort: 'default',
+    });
+    expect(
+      toolCards(wrapper).map((card: any) => card.props('record').name),
+    ).toEqual(['weather_query']);
+    expect(
+      wrapper.findAll('[data-group-header]').map((header) => header.text()),
+    ).toEqual(['天气服务(1)']);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('路由 query 中的非法枚举值回落默认筛选，不发起地址栏改写', async () => {
+    route.query = { category: 'unknown', grantState: 'unknown' };
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const filterBar = wrapper.findComponent({ name: 'ToolFilterBar' });
+    expect(filterBar.props('filters')).toEqual({
+      category: 'all',
+      effect: 'all',
+      grantState: 'all',
+      keyword: '',
+      sort: 'default',
+    });
+    expect(toolCards(wrapper)).toHaveLength(4);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('筛选变更写回路由 query：仅写非默认值并保留无关 query 键', async () => {
+    route.path = '/ai/tool';
+    route.query = { tab: 'grants' };
+    const wrapper = mountPage();
+    await flushPromises();
+    const filterBar = wrapper.findComponent({ name: 'ToolFilterBar' });
+
+    filterBar.vm.$emit('update:filters', {
+      category: 'business',
+      effect: 'all',
+      grantState: 'granted',
+      keyword: ' 文档 ',
+      sort: 'default',
+    });
+    await flushPromises();
+    expect(router.replace).toHaveBeenLastCalledWith({
+      path: '/ai/tool',
+      query: {
+        category: 'business',
+        grantState: 'granted',
+        keyword: '文档',
+        tab: 'grants',
+      },
+    });
+
+    filterBar.vm.$emit('update:filters', {
+      category: 'all',
+      effect: 'all',
+      grantState: 'all',
+      keyword: '',
+      sort: 'default',
+    });
+    await flushPromises();
+    expect(router.replace).toHaveBeenLastCalledWith({
+      path: '/ai/tool',
+      query: { tab: 'grants' },
+    });
   });
 });

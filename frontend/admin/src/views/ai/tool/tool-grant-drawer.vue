@@ -11,13 +11,10 @@ import { useI18n } from '@mud/ui/locales';
 import { useClipboard } from '@vueuse/core';
 import { Button, Drawer, Radio, RadioGroup, Tag } from 'antdv-next';
 
+import { computeRoleChanges } from './role-assignment-model';
 import ToolRoleMultiSelect from './role-multi-select.vue';
 import ToolDetailPanel from './tool-detail-panel.vue';
-import {
-  computeRoleChanges,
-  enabledRoleGrants,
-  invalidRoleGrants,
-} from './tool-filter';
+import { enabledRoleGrants, invalidRoleGrants } from './tool-filter';
 import { roleGrantLabel } from './tool-labels';
 
 defineOptions({ name: 'ToolGrantDrawer' });
