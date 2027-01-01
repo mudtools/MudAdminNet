@@ -1,12 +1,17 @@
 import type { AiAgentDraftPrefill } from '@/api/ai/agent/model';
+import type { PageResult } from '@/api/common';
 import type {
   AiAgentTemplateApplyRequest,
   AiAgentTemplateDto,
+  AiExecutionEventRow,
   AiNodeComponentDescriptor,
   AiOrchestrationCompileResult,
   AiOrchestrationPendingSnapshot,
   AiOrchestrationResumeResult,
+  AiRunRecordId,
   AiWorkflowDsl,
+  AiWorkflowRunOpsFilter,
+  AiWorkflowRunOpsItem,
   AiWorkflowRunSummary,
 } from '@mud/contracts/ai';
 
@@ -43,6 +48,21 @@ export function aiOrchestrationRuns(sessionId: string, limit?: number) {
       ...(limit !== undefined && limit > 0 ? { limit } : {}),
     },
   });
+}
+
+/** 编排图运行运维分页（跨来源全量视图；权限码 ai:workflow-run:list） */
+export function aiOrchestrationRunOpsPage(params: AiWorkflowRunOpsFilter) {
+  return runtime.http.get<PageResult<AiWorkflowRunOpsItem>>(
+    `${Api.runs}/ops/page`,
+    { params },
+  );
+}
+
+/** 编排图运行事件时间线（只读事件表；权限码 ai:workflow-run:list） */
+export function aiOrchestrationRunTimeline(runId: AiRunRecordId) {
+  return runtime.http.get<AiExecutionEventRow[]>(
+    `${Api.runs}/${runId}/timeline`,
+  );
 }
 
 /** 按 runId 拉取挂起快照（断线重连重渲染待办卡片）；非挂起态返回 null。 */

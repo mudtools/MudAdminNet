@@ -5,6 +5,9 @@ import type {
   AiAgentRunListFilter,
   AiAgentRunListItem,
   AiAgentRunTrailResult,
+  AiChatSessionOpsDetail,
+  AiChatSessionOpsFilter,
+  AiChatSessionOpsItem,
 } from '@mud/contracts/ai';
 
 import { runtime } from '@/runtime';
@@ -12,6 +15,8 @@ import { runtime } from '@/runtime';
 enum Api {
   page = '/ai/agent-run/page',
   root = '/ai/agent-run',
+  sessionOpsPage = '/ai/session/ops/page',
+  sessionOpsRoot = '/ai/session/ops',
 }
 
 /** 运行记录分页（按任务 / 状态 / 时间筛选；权限码 ai:agent-run:list） */
@@ -49,4 +54,20 @@ export function aiAgentRunCancel(id: ID) {
 /** 删除运行记录（物理删除；权限码 ai:agent-run:remove） */
 export function aiAgentRunRemove(id: ID) {
   return runtime.http.deleteWithMsg<void>(`${Api.root}/${id}`);
+}
+
+/** 对话记录分页（跨用户会话运维视图；权限码 ai:chat-session:list） */
+export function aiChatSessionOpsPage(params: AiChatSessionOpsFilter) {
+  return runtime.http.get<PageResult<AiChatSessionOpsItem>>(
+    Api.sessionOpsPage,
+    { params },
+  );
+}
+
+/** 对话记录详情：会话头部 + 当前上下文代际轮次消息（权限码 ai:chat-session:list） */
+export function aiChatSessionOpsDetail(sessionId: string, turnLimit = 100) {
+  return runtime.http.get<AiChatSessionOpsDetail>(
+    `${Api.sessionOpsRoot}/${encodeURIComponent(sessionId)}`,
+    { params: { turnLimit } },
+  );
 }

@@ -1,8 +1,11 @@
+import type { PageResult } from '@/api/common';
 import type {
   AiCheckpointSummary,
   AiEvalBatchRunRequestPayload,
   AiEvalFromRunRequestPayload,
   AiEvalId,
+  AiEvalRunOpsFilter,
+  AiEvalRunOpsItem,
   AiEvalRunView,
   AiEvalSetCreateRequestPayload,
   AiEvalSetDetail,
@@ -84,6 +87,14 @@ export function aiEvalSetRuns(setId: AiEvalId, limit?: number) {
 /** 评测运行详情与回归报告：经评测集归属校验后可见。权限码 ai:eval:list。 */
 export function aiEvalRunDetail(runId: AiEvalId) {
   return runtime.http.get<AiEvalRunView>(`${Api.root}/runs/${runId}`);
+}
+
+/** 评测运行运维分页（跨评测集；非超管仅本人评测集；权限码 ai:eval:list） */
+export function aiEvalRunOpsPage(params: AiEvalRunOpsFilter) {
+  return runtime.http.get<PageResult<AiEvalRunOpsItem>>(
+    `${Api.root}/runs/ops/page`,
+    { params },
+  );
 }
 
 /**
