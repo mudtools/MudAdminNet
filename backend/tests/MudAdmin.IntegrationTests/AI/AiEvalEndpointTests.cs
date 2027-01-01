@@ -349,6 +349,53 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task 评测运行运维列表应按可见性过滤并支持状态筛选()
+    {
+        var mineSetId = IdSeed();
+        var otherSetId = IdSeed();
+        var mineRunId = IdSeed();
+        var otherRunId = IdSeed();
+        await CreateSetAsync(mineSetId, "我的集合", 9, DateTime.UtcNow.AddMinutes(-10));
+        await CreateSetAsync(otherSetId, "他人集合", 8, DateTime.UtcNow.AddMinutes(-10));
+        await _runs.CreateAsync(new SysAiEvalRun
+        {
+            Id = mineRunId,
+            EvalSetId = mineSetId,
+            StrategyLabel = "mine",
+            Status = AiEvalRunStatuses.Failed,
+            TotalCases = 2,
+            PassedCases = 1,
+            AvgScore = 0.5,
+            CreateTime = DateTime.UtcNow.AddMinutes(-3),
+        });
+        await _runs.CreateAsync(new SysAiEvalRun
+        {
+            Id = otherRunId,
+            EvalSetId = otherSetId,
+            StrategyLabel = "other",
+            Status = AiEvalRunStatuses.Succeeded,
+            TotalCases = 2,
+            PassedCases = 2,
+            AvgScore = 1,
+            CreateTime = DateTime.UtcNow.AddMinutes(-1),
+        });
+
+        var owner = await CreateController(user: 9).RunOpsPage(new AiEvalRunOpsFilter(), CancellationToken.None);
+        Assert.True(R.IsSuccess(owner));
+        var ownRow = Assert.Single(owner.Data!.Rows);
+        Assert.Equal(mineRunId, ownRow.RunId);
+        Assert.Equal("我的集合", ownRow.EvalSetName);
+
+        var admin = await CreateController(admin: true).RunOpsPage(
+            new AiEvalRunOpsFilter(Status: AiEvalRunStatuses.Succeeded), CancellationToken.None);
+        Assert.True(R.IsSuccess(admin));
+        Assert.Equal(1, admin.Data!.Total);
+        var adminRow = Assert.Single(admin.Data.Rows);
+        Assert.Equal(otherRunId, adminRow.RunId);
+        Assert.Equal("他人集合", adminRow.EvalSetName);
+    }
+
+    [Fact]
     public async Task 批跑端点对非法ReplayMode应返回专属错误码且不创建运行()
     {
         var set = await CreateSetAsync(IdSeed(), "非法模式", ownerUserId: 9, DateTime.UtcNow);
