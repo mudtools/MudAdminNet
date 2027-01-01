@@ -1,10 +1,10 @@
 import type { AiAgent } from '@/api/ai/agent/model';
 
 import { mount } from '@vue/test-utils';
-import { h } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { createAgentActions } from '../agent-actions';
 import AiAgentCard from '../ai-agent-card.vue';
 
 vi.mock('@mud/ui/locales', () => ({
@@ -32,7 +32,33 @@ vi.mock('@mud/ui/business/entity-card', async () => {
         ]);
     },
   };
-  return { EntityCard: SlotHost, EntityCardField: SlotHost };
+  const CardActions = {
+    props: ['items'],
+    setup(props: any) {
+      return () =>
+        render(
+          'div',
+          (props.items as any[])
+            .filter((item) => !item.hidden)
+            .map((item) =>
+              render(
+                'button',
+                {
+                  class: 'action-button',
+                  disabled: item.disabled,
+                  onClick: () => {
+                    if (!item.disabled) {
+                      item.onClick?.();
+                    }
+                  },
+                },
+                item.label,
+              ),
+            ),
+        );
+    },
+  };
+  return { CardActions, EntityCard: SlotHost, EntityCardField: SlotHost };
 });
 
 vi.mock('antdv-next', async () => {
@@ -47,70 +73,63 @@ vi.mock('antdv-next', async () => {
   };
 });
 
-const ActionButton = {
-  props: ['disabled', 'title'],
-  emits: ['click'],
-  setup(props: any, { emit, slots }: any) {
-    return () =>
-      h(
-        'button',
-        {
-          class: 'action-button',
-          disabled: props.disabled,
-          title: props.title,
-          onClick: () => emit('click'),
-        },
-        slots.default?.(),
-      );
-  },
-};
-
 function makeAgent(overrides: Partial<AiAgent> = {}): AiAgent {
   return {
-    id: '1',
     agentKey: 'test-agent',
-    name: '测试智能体',
     description: '描述',
-    status: '0',
-    isBuiltIn: false,
-    visibleDomains: 'admin',
-    publishedVersionNo: 2,
-    publishedVersionId: 'pub-v2',
     draftVersionId: 'draft-v3',
+    id: '1',
+    isBuiltIn: false,
+    name: '测试智能体',
+    publishedVersionId: 'pub-v2',
+    publishedVersionNo: 2,
+    status: '0',
     version: 5,
+    visibleDomains: 'admin',
     ...overrides,
   };
 }
 
 function mountCard(record: AiAgent) {
-  return mount(AiAgentCard, {
-    props: { record },
-    global: {
-      directives: { access: {} },
-      stubs: { 'action-button': ActionButton },
-    },
+  const onDelete = vi.fn();
+  const actions = createAgentActions(record, {
+    canEdit: true,
+    canPublish: true,
+    canQuery: true,
+    canRemove: true,
+    onDelete,
+    onEdit: vi.fn(),
+    onOrchestrate: vi.fn(),
+    onPublish: vi.fn(),
+    onToggleStatus: vi.fn(),
+    onVersions: vi.fn(),
+    t: (key: string) => key,
   });
+  const wrapper = mount(AiAgentCard, {
+    global: { directives: { access: {} } },
+    props: { actions, record },
+  });
+  return { onDelete, wrapper };
 }
 
 describe('智能体卡片删除入口', () => {
   it('已有草稿或已发布版本的智能体删除按钮保持可用并触发删除', async () => {
     const record = makeAgent();
-    const wrapper = mountCard(record);
+    const { onDelete, wrapper } = mountCard(record);
     const deleteButton = wrapper.findAll('.action-button').at(-1);
 
+    expect(deleteButton?.text()).toBe('pages.ai.agent.removeAction');
     expect(deleteButton?.attributes('disabled')).toBeUndefined();
-    expect(deleteButton?.attributes('title')).toBeUndefined();
     await deleteButton?.trigger('click');
-    expect(wrapper.emitted('delete')?.[0]).toEqual([record]);
+    expect(onDelete).toHaveBeenCalledWith(record);
   });
 
-  it('内置系统助手保持禁用并展示原因', () => {
-    const wrapper = mountCard(makeAgent({ isBuiltIn: true }));
+  it('内置系统助手删除动作保持禁用且不可触发', async () => {
+    const { onDelete, wrapper } = mountCard(makeAgent({ isBuiltIn: true }));
     const deleteButton = wrapper.findAll('.action-button').at(-1);
 
     expect(deleteButton?.attributes('disabled')).toBeDefined();
-    expect(deleteButton?.attributes('title')).toBe(
-      'pages.ai.agent.deleteBlockedBuiltIn',
-    );
+    await deleteButton?.trigger('click');
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });

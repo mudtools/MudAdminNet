@@ -15,6 +15,10 @@ const modals = vi.hoisted(() => ({ instances: [] as any[] }));
 
 vi.mock('@/api/ai/prompt', () => api);
 
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
+
 vi.mock('@/components/vxe-table', () => ({
   resolveQueryFormValues: (_ref: unknown, values: unknown) => values ?? {},
   useTableQuery: () => ({ query: vi.fn(), reload: vi.fn(), reset: vi.fn() }),
@@ -115,7 +119,18 @@ vi.mock('antdv-next', async () => {
           h('div', { class: 'card' }, slots.default?.()),
     }),
     Dropdown: passthrough('AntDropdown', ['menu', 'trigger']),
+    Empty: passthrough('AntEmpty', ['description']),
+    Modal: { confirm: vi.fn() },
+    Pagination: passthrough('AntPagination', [
+      'current',
+      'pageSize',
+      'pageSizeOptions',
+      'showTotal',
+      'total',
+    ]),
     Popconfirm: passthrough('AntPopconfirm', ['placement', 'title']),
+    Popover: passthrough('AntPopover', ['trigger']),
+    Skeleton: passthrough('AntSkeleton', ['active', 'paragraph']),
     Segmented: defineComponent({
       name: 'AntSegmented',
       props: ['options', 'value'],
@@ -226,7 +241,8 @@ describe('提示词中心资产类别', () => {
     );
     expect(wrapper.text()).toContain('知识库问答助手');
     expect(wrapper.text()).toContain('新增提示词');
-    expect(wrapper.html()).toContain('bg-sky-500/10');
+    expect(wrapper.html()).not.toContain('bg-sky-500/10');
+    expect(wrapper.html()).not.toContain('aria-hidden="true"');
 
     await wrapper.find('[data-scope="slot"]').trigger('click');
     await flushPromises();
@@ -237,6 +253,7 @@ describe('提示词中心资产类别', () => {
     expect(wrapper.text()).toContain('检索查询改写');
     expect(wrapper.text()).not.toContain('新增提示词');
     expect(wrapper.text()).toContain('平台槽位由平台内部调用');
-    expect(wrapper.html()).toContain('bg-amber-500/10');
+    expect(wrapper.find('[data-color="gold"]').exists()).toBe(true);
+    expect(wrapper.html()).not.toContain('bg-amber-500/10');
   });
 });

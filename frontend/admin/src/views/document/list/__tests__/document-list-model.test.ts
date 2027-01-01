@@ -2,17 +2,16 @@ import type { DocumentItem } from '@/api/document/model';
 
 import type { DocumentPermissionFlags } from '../document-list-model';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   BATCH_ROW_ACTION,
   buildDocumentQuery,
   canBatchSelect,
   createDocumentActions,
+  createDocumentCardActions,
   createDocumentPermissions,
-  getRowActionItems,
   isAllowed,
-  PRIMARY_ACTION_KEYS,
 } from '../document-list-model';
 
 const t = (key: string) => key;
@@ -84,42 +83,6 @@ describe('文档列表模型', () => {
     );
   });
 
-  it('行内更多菜单按权限与后端动作集合生成', () => {
-    const record = makeRecord({ status: 'Draft' });
-    const allFlags: DocumentPermissionFlags = {
-      canAddCategory: true,
-      canArchive: true,
-      canDownload: true,
-      canEdit: true,
-      canList: true,
-      canPreview: true,
-      canPublish: true,
-      canRemove: true,
-      canSetPermission: true,
-      canShare: true,
-      canUpload: true,
-    };
-
-    expect(
-      getRowActionItems(record, allFlags, t).map((item) => item?.key),
-    ).toEqual(['status', 'share', 'permission', 'knowledge', 'remove']);
-
-    const restricted = getRowActionItems(
-      makeRecord({ allowedActions: ['view'] }),
-      allFlags,
-      t,
-    );
-    expect(restricted).toEqual([]);
-
-    const publishedWithoutArchive = getRowActionItems(
-      makeRecord({ status: 'Published', allowedActions: ['archive'] }),
-      { ...allFlags, canArchive: false },
-      t,
-    );
-    expect(publishedWithoutArchive.map((item) => item?.key)).not.toContain(
-      'status',
-    );
-  });
   it('动作模型：全权限已发布文档产出完整动作序列', () => {
     const allFlags: DocumentPermissionFlags = {
       canAddCategory: true,
@@ -153,7 +116,7 @@ describe('文档列表模型', () => {
     ]);
   });
 
-  it('动作模型：表格主操作与更多菜单拼回完整集合（单一来源）', () => {
+  it('卡片动作项：删除附带二次确认文案，点击统一分发到行内处理器', () => {
     const allFlags: DocumentPermissionFlags = {
       canAddCategory: true,
       canArchive: true,
@@ -167,26 +130,54 @@ describe('文档列表模型', () => {
       canShare: true,
       canUpload: true,
     };
-    const record = makeRecord({ status: 'Draft' });
-    const full = createDocumentActions(record, allFlags, t);
-    const primary = full.filter((item) =>
-      (PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
-    );
-    const more = getRowActionItems(record, allFlags, t);
+    const record = makeRecord({ status: 'Published' });
+    const onAction = vi.fn();
+    const items = createDocumentCardActions(record, allFlags, t, onAction);
 
-    expect(primary.map((item) => item.key)).toEqual([
+    expect(items.map((item) => item.key)).toEqual([
       'preview',
       'download',
       'edit',
+      'status',
+      'share',
+      'permission',
+      'knowledge',
+      'remove',
     ]);
-    expect(more.map((item) => item?.key)).toEqual(
-      full
-        .filter(
-          (item) =>
-            !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
-        )
-        .map((item) => item.key),
-    );
+    const remove = items.find((item) => item.key === 'remove');
+    expect(remove?.danger).toBe(true);
+    expect(remove?.confirmTitle).toBe('pages.document.list.confirmRemove');
+    expect(remove?.confirmContent).toBe('pages.document.list.confirmRemove');
+    expect(
+      items.find((item) => item.key === 'preview')?.confirmTitle,
+    ).toBeUndefined();
+
+    items.find((item) => item.key === 'knowledge')?.onClick();
+    expect(onAction).toHaveBeenCalledWith('knowledge', record);
+  });
+
+  it('动作模型：允许的动作集合受限时不产出越权动作', () => {
+    const allFlags: DocumentPermissionFlags = {
+      canAddCategory: false,
+      canArchive: false,
+      canDownload: true,
+      canEdit: true,
+      canList: true,
+      canPreview: true,
+      canPublish: false,
+      canRemove: false,
+      canSetPermission: false,
+      canShare: false,
+      canUpload: false,
+    };
+
+    expect(
+      createDocumentActions(
+        makeRecord({ allowedActions: ['view'] }),
+        allFlags,
+        t,
+      ).map((item) => item.key),
+    ).toEqual(['preview']);
   });
 
   it('动作模型：allowedActions 与功能权限同时缺失时不产出动作', () => {

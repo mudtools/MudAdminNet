@@ -84,5 +84,11 @@
     "requestFailed": "请求失败，请稍后重试",
     "fixErrorsHint": "存在错误行，修正后重新解析再导入"
   },
-  "noData": "暂无数据"
+  "noData": "暂无数据",
+  "totalCount": "共 {total} 条",
+  "clearFilters": "清空筛选",
+  "retry": "重试",
+  "loadFailed": "加载失败",
+  "noFilteredResults": "未找到符合筛选条件的数据",
+  "refreshFailed": "刷新失败，当前展示上次数据"
 }

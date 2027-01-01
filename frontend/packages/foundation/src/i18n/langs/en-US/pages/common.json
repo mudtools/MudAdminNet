@@ -84,5 +84,11 @@
     "requestFailed": "Request failed, please try again later",
     "fixErrorsHint": "Fix the error rows, parse again, then import"
   },
-  "noData": "No data"
+  "noData": "No data",
+  "totalCount": "Total {total}",
+  "clearFilters": "Clear filters",
+  "retry": "Retry",
+  "loadFailed": "Failed to load",
+  "noFilteredResults": "No data matches the current filters",
+  "refreshFailed": "Refresh failed; showing the previous data"
 }

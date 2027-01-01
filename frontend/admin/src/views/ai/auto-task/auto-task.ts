@@ -3,8 +3,8 @@ import type { AiAutoTask, AiAutoTaskSchedule } from '@mud/contracts/ai';
 /** 自动任务 i18n 命名空间（与 pages/ai/agentRun.json 的 autoTask 节点对齐） */
 export const AUTO_TASK_MESSAGE_NS = 'pages.ai.agentRun.autoTask';
 
-/** 列表默认分页大小 */
-export const AUTO_TASK_PAGE_SIZE = 10;
+/** 列表默认分页大小（与共享卡片分页默认值一致） */
+export const AUTO_TASK_PAGE_SIZE = 12;
 
 /** Cron 表达式最大长度（与后端 CustomJobConstants.MaxCronExpressionLength 对齐） */
 export const AUTO_TASK_CRON_MAX = 100;

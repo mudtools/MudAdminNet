@@ -18,6 +18,12 @@ const message = vi.hoisted(() => ({
   success: vi.fn(),
 }));
 
+const modalConfirm = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
+
 const state = vi.hoisted(() => ({
   modalApi: {
     open: vi.fn(),
@@ -190,6 +196,53 @@ vi.mock('antdv-next', async () => {
         () =>
           h('div', { class: 'card-stub' }, slots.default?.()),
     }),
+    Dropdown: defineComponent({
+      name: 'AntDropdown',
+      props: ['menu', 'trigger'],
+      setup(props: any) {
+        return () =>
+          h(
+            'div',
+            { class: 'dropdown' },
+            ((props.menu?.items ?? []) as any[]).map((item: any) =>
+              h(
+                'button',
+                {
+                  'data-menu-key': item.key,
+                  disabled: item.disabled,
+                  onClick: () => props.menu?.onClick?.({ key: item.key }),
+                },
+                item.label,
+              ),
+            ),
+          );
+      },
+    }),
+    Empty: defineComponent({
+      name: 'AntEmpty',
+      props: ['description'],
+      setup: (props: any) => () =>
+        h('div', { class: 'empty' }, props.description),
+    }),
+    Modal: { confirm: modalConfirm },
+    Pagination: defineComponent({
+      name: 'AntPagination',
+      props: ['current', 'pageSize', 'pageSizeOptions', 'showTotal', 'total'],
+      setup: () => () => h('div', { class: 'pagination' }),
+    }),
+    Popover: defineComponent({
+      name: 'AntPopover',
+      props: ['trigger'],
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', { class: 'popover' }, slots.default?.()),
+    }),
+    Skeleton: defineComponent({
+      name: 'AntSkeleton',
+      props: ['active', 'paragraph'],
+      setup: () => () => h('div', { class: 'skeleton' }),
+    }),
     Segmented: defineComponent({
       name: 'AntSegmented',
       props: ['options', 'value'],
@@ -289,8 +342,6 @@ const baseTask = {
   triggerType: 'cron',
   writeToolWhitelist: [],
 };
-
-const modalConfirm = vi.fn();
 
 function mountTab() {
   return mount(AutoTaskPage, {
@@ -438,7 +489,7 @@ describe('AI 自动任务列表', () => {
     expect(state.modalApi.open).toHaveBeenCalled();
   });
 
-  it('删除需二次确认后调用删除接口并刷新', async () => {
+  it('删除经卡片动作二次确认后调用删除接口并刷新', async () => {
     api.list.mockResolvedValue([baseTask]);
     const wrapper = mountTab();
     await flushPromises();
@@ -448,7 +499,9 @@ describe('AI 自动任务列表', () => {
     expect(modalConfirm).toHaveBeenCalledTimes(1);
     const options = modalConfirm.mock.calls[0]?.[0];
     expect(options.content).toContain('每日告警日报');
+    expect(options.okType).toBe('danger');
     await options.onOk();
+    await flushPromises();
     expect(api.remove).toHaveBeenCalledWith('5001');
     expect(api.list).toHaveBeenCalledTimes(2);
   });

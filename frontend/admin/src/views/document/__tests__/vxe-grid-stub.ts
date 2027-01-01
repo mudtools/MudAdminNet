@@ -14,7 +14,26 @@ export const VxeGridStub = defineComponent({
     const config = attrs as Record<string, any>;
     const rows = ref<any[]>([]);
     const checked = shallowRef<any[]>([]);
-    const page = { currentPage: 1, pageSize: 10 };
+    const page = {
+      currentPage: config.pagerConfig?.currentPage ?? 1,
+      pageSize: config.pagerConfig?.pageSize ?? 10,
+    };
+
+    async function setPageSize(size: number) {
+      page.pageSize = size;
+    }
+
+    async function setCurrentPage(current: number) {
+      page.currentPage = Math.max(1, Math.floor(current) || 1);
+    }
+
+    function getCurrentPage() {
+      return page.currentPage;
+    }
+
+    function getPageSize() {
+      return page.pageSize;
+    }
 
     async function load(formValues?: unknown) {
       const ajax = config.proxyConfig?.ajax;
@@ -75,10 +94,14 @@ export const VxeGridStub = defineComponent({
       commitProxy,
       getCheckboxRecords,
       getCheckboxReserveRecords,
+      getCurrentPage,
       getData,
+      getPageSize,
       loadData,
       setAllTreeExpand,
       setCheckboxRow,
+      setCurrentPage,
+      setPageSize,
       setTreeExpand,
     });
 

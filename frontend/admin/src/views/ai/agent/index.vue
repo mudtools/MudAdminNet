@@ -1,32 +1,33 @@
 <script setup lang="ts">
 import type { AiAgent } from '@/api/ai/agent/model';
 import type { ID } from '@/api/common';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 import type { VxeGridInstance } from 'vxe-table';
+
+import type { AgentActionHandlers } from './agent-actions';
 
 import { h, onActivated, onMounted, ref, useTemplateRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { aiAgentList, aiAgentRemove, aiAgentUpdate } from '@/api/ai/agent';
+import { aiAgentRemove, aiAgentUpdate } from '@/api/ai/agent';
 import { aiAgentTemplates } from '@/api/ai/orchestration';
 import { Page, useVbenModal } from '@/components';
-import {
-  resolveQueryFormValues,
-  useTableQuery,
-  withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
+import { useAccess } from '@/components/access';
 import { DownOutlined, PlusOutlined } from '@antdv-next/icons';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
-import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
+import { createAgentActions } from './agent-actions';
 import AgentSearchForm from './agent-search.vue';
 import AgentVersionModal from './agent-version-modal.vue';
 import AiAgentCard from './ai-agent-card.vue';
-import { columns, domainLabels } from './data';
+import { domainLabels } from './data';
 import { publishAgent } from './publish-action';
+import { useAgentListState } from './use-agent-list';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -36,69 +37,34 @@ const tableRef = useTemplateRef<VxeGridInstance<AiAgent>>('tableRef');
 const searchFormRef = ref<InstanceType<typeof AgentSearchForm>>();
 const tableLoading = ref(false);
 
-const gridOptions = withDefaultVxeGridOptions<AiAgent>({
-  columns,
-  height: 'auto',
-  keepSource: true,
-  pagerConfig: {},
-  proxyConfig: {
-    showLoading: false,
-    ajax: {
-      query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
-        tableLoading.value = true;
-        try {
-          return await aiAgentList({
-            pageNum: page.currentPage,
-            pageSize: page.pageSize,
-            ...values,
-          });
-        } finally {
-          tableLoading.value = false;
-        }
-      },
-    },
-  },
-  rowConfig: { keyField: 'id' },
-  toolbarConfig: { slots: { buttons: 'toolbar-left' } },
-  id: 'ai-agent-index',
-});
+const { hasAccessByCodes } = useAccess();
+const canEditAgent = hasAccessByCodes(['ai:agent:edit']);
+const canQueryAgent = hasAccessByCodes(['ai:agent:query']);
+const canPublishAgent = hasAccessByCodes(['ai:agent:publish']);
+const canRemoveAgent = hasAccessByCodes(['ai:agent:remove']);
 
 const [AgentVersionModalComponent, versionModalApi] = useVbenModal({
   connectedComponent: AgentVersionModal,
 });
 
-const { query, reload } = useTableQuery(searchFormRef, tableRef);
-
-/** 卡片与表格共用同一份筛选条件；表格侧交给 vxe 代理查询 */
 const {
-  viewMode,
   cardRows,
-  cardLoading,
-  cardPage,
-  totalPages,
+  cardTotal,
+  viewMode,
+  page,
+  refreshing,
   refresh,
   handleSearchSubmit,
   handleSearchReset,
-  previousPage,
-  nextPage,
-} = useDualViewList<AiAgent>({
-  buildQuery: (values, page) => {
-    const keyword = String(values.keyword ?? '').trim();
-    return {
-      keyword: keyword || undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-      status: (values.status || undefined) as string | undefined,
-    };
-  },
-  fetch: (params) => aiAgentList(params),
-  onError: () => window.message.error(t('pages.ai.agent.listLoadFailed')),
-  table: {
-    refresh: () => query(),
-    search: (values) => reload(values),
-  },
-});
+  setViewMode,
+  filtersActive,
+  gridOptions,
+  handleClearFilters,
+  onGridPageChange,
+  onPanelPageChange,
+  onPanelPageSizeChange,
+  panelStatus,
+} = useAgentListState({ searchFormRef, tableLoading, tableRef, t });
 
 const route = useRoute();
 const router = useRouter();
@@ -194,7 +160,7 @@ function handleVersions(row: AiAgent) {
 
 /** 发布：体检与确认流程见 publish-action（保持列表页脚本预算） */
 async function handlePublish(row: AiAgent) {
-  await publishAgent(row, { refresh, router, t });
+  await publishAgent(row, { refresh: () => refresh(), router, t });
 }
 
 /**
@@ -219,15 +185,8 @@ async function handleDelete(row: AiAgent) {
     window.message.warning(t('pages.ai.agent.deleteVersionMissing'));
     return;
   }
-  window.modal.confirm({
-    title: t('pages.ai.agent.deleteTitle'),
-    okType: 'danger',
-    content: t('pages.ai.agent.deleteConfirm', { name: row.name }),
-    onOk: async () => {
-      await aiAgentRemove({ ids: [row.id], versions: [version] });
-      await refresh();
-    },
-  });
+  await aiAgentRemove({ ids: [row.id], versions: [version] });
+  await refresh();
 }
 
 /** 启停：后端只允许通过 UpdateDetails 改状态，直接使用行内已加载版本参与 CAS，避免多余往返 */
@@ -244,6 +203,24 @@ async function handleToggleStatus(row: AiAgent) {
     visibleDomains: row.visibleDomains ?? 'admin',
   });
   await refresh();
+}
+
+const agentActionHandlers: AgentActionHandlers = {
+  canEdit: canEditAgent,
+  canPublish: canPublishAgent,
+  canQuery: canQueryAgent,
+  canRemove: canRemoveAgent,
+  onDelete: handleDelete,
+  onEdit: handleEdit,
+  onOrchestrate: handleOrchestrate,
+  onPublish: handlePublish,
+  onToggleStatus: handleToggleStatus,
+  onVersions: handleVersions,
+  t,
+};
+
+function rowActions(row: AiAgent): CardActionItem[] {
+  return createAgentActions(row, agentActionHandlers);
 }
 </script>
 
@@ -263,7 +240,10 @@ async function handleToggleStatus(row: AiAgent) {
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <ViewModeSwitch v-model="viewMode" />
+              <ViewModeSwitch
+                :model-value="viewMode"
+                @update:model-value="setViewMode"
+              />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-access:code="['ai:agent:add']"
@@ -295,6 +275,7 @@ async function handleToggleStatus(row: AiAgent) {
             ref="tableRef"
             v-bind="gridOptions"
             class="pt-0 pb-2"
+            @page-change="onGridPageChange"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">
@@ -349,49 +330,7 @@ async function handleToggleStatus(row: AiAgent) {
             </template>
             <template #action="{ row }">
               <Space>
-                <action-button
-                  v-access:code="['ai:agent:edit']"
-                  @click="handleEdit(row)"
-                >
-                  {{ $t('pages.ai.agent.editConfig') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:agent:edit']"
-                  @click="handleOrchestrate(row)"
-                >
-                  {{ $t('pages.ai.agent.orchestrationAction') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:agent:query']"
-                  @click="handleVersions(row)"
-                >
-                  {{ $t('pages.ai.agent.versionHistory') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:agent:publish']"
-                  :disabled="!row.draftVersionId"
-                  @click="handlePublish(row)"
-                >
-                  {{ $t('pages.ai.agent.publish') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:agent:edit']"
-                  @click="handleToggleStatus(row)"
-                >
-                  {{
-                    row.status === '0'
-                      ? $t('pages.ai.agent.disableAction')
-                      : $t('pages.ai.agent.enableAction')
-                  }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:agent:remove']"
-                  :disabled="deleteBlockReason(row) !== null"
-                  :title="deleteBlockReason(row) ?? undefined"
-                  @click="handleDelete(row)"
-                >
-                  {{ $t('pages.ai.agent.removeAction') }}
-                </action-button>
+                <CardActions :items="rowActions(row)" />
               </Space>
             </template>
             <template #loading>
@@ -402,23 +341,20 @@ async function handleToggleStatus(row: AiAgent) {
           <CardViewPanel
             v-else
             :empty-text="$t('pages.ai.agent.emptyTip')"
-            :loading="cardLoading"
-            :page-num="cardPage.pageNum"
+            :filtered="filtersActive"
+            :page-num="page.pageNum"
+            :page-size="page.pageSize"
+            :refreshing="refreshing"
             :rows="cardRows"
-            :total-pages="totalPages"
-            @next="nextPage"
-            @prev="previousPage"
+            :status="panelStatus"
+            :total="cardTotal"
+            @clear-filters="handleClearFilters"
+            @retry="() => refresh()"
+            @update:page-num="onPanelPageChange"
+            @update:page-size="onPanelPageSizeChange"
           >
             <template #default="{ record }">
-              <AiAgentCard
-                :record="record"
-                @delete="handleDelete"
-                @edit="handleEdit"
-                @orchestrate="handleOrchestrate"
-                @publish="handlePublish"
-                @toggle-status="handleToggleStatus"
-                @versions="handleVersions"
-              />
+              <AiAgentCard :actions="rowActions(record)" :record="record" />
             </template>
           </CardViewPanel>
         </div>

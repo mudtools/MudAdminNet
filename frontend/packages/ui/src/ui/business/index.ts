@@ -9,9 +9,11 @@ export {
 } from './descriptions-card';
 export * from './dict-tag';
 export {
+  type CardActionItem,
+  CardActions,
   EntityCard,
   EntityCardField,
-  type EntityCardTone,
+  TagOverflowGroup,
 } from './entity-card';
 export { FormActionBar } from './form-action-bar';
 export * from './form-controls';

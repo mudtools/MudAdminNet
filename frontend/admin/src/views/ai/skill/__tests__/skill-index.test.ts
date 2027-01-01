@@ -23,6 +23,7 @@ const childStubs = vi.hoisted(() => ({
 }));
 
 const confirm = vi.hoisted(() => vi.fn());
+const modalConfirm = vi.hoisted(() => vi.fn());
 const message = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
@@ -30,6 +31,10 @@ const message = vi.hoisted(() => ({
 }));
 
 vi.mock('@/api/ai/skill', () => api);
+
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => true }),
+}));
 
 vi.mock('@/components', async () => {
   const { defineComponent, h } = await import('vue');
@@ -186,6 +191,14 @@ vi.mock('@mud/ui/icons', () => ({
 
 vi.mock('antdv-next', async () => {
   const { defineComponent, h } = await import('vue');
+  const passthrough = (name: string, props: string[] = []) =>
+    defineComponent({
+      name,
+      props,
+      setup(_: unknown, { slots }: any) {
+        return () => h('div', slots.default?.());
+      },
+    });
   return {
     Button: defineComponent({
       name: 'AntButton',
@@ -211,6 +224,39 @@ vi.mock('antdv-next', async () => {
         () =>
           h('div', { class: 'card-stub' }, slots.default?.()),
     }),
+    Dropdown: defineComponent({
+      name: 'AntDropdown',
+      props: ['menu', 'trigger'],
+      setup(props: any) {
+        return () =>
+          h(
+            'div',
+            { class: 'dropdown' },
+            ((props.menu?.items ?? []) as any[]).map((item: any) =>
+              h(
+                'button',
+                {
+                  'data-menu-key': item.key,
+                  disabled: item.disabled,
+                  onClick: () => props.menu?.onClick?.({ key: item.key }),
+                },
+                item.label,
+              ),
+            ),
+          );
+      },
+    }),
+    Empty: passthrough('AntEmpty', ['description']),
+    Modal: { confirm: modalConfirm },
+    Pagination: passthrough('AntPagination', [
+      'current',
+      'pageSize',
+      'pageSizeOptions',
+      'showTotal',
+      'total',
+    ]),
+    Popover: passthrough('AntPopover', ['trigger']),
+    Skeleton: passthrough('AntSkeleton', ['active', 'paragraph']),
     Segmented: defineComponent({
       name: 'AntSegmented',
       props: ['options', 'value'],
@@ -319,6 +365,7 @@ const disabledSkill: AiSkill = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modalConfirm.mockReset();
   localStorage.clear();
   search.values = {};
   api.aiSkillList.mockResolvedValue({
@@ -376,40 +423,28 @@ async function submitSearch(
 }
 
 describe('AI 技能列表页', () => {
-  it('默认卡片视图按同一查询构造加载，并把关键字映射为 name、空值不下发', async () => {
+  it('默认卡片视图一次性拉取全量清单，关键字与状态在本地筛选且不重复请求', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    expect(api.aiSkillList).toHaveBeenCalledWith({
-      pageNum: 1,
-      pageSize: 12,
-    });
+    expect(api.aiSkillList).toHaveBeenCalledTimes(1);
+    expect(api.aiSkillList).toHaveBeenCalledWith();
     expect(wrapper.text()).toContain('report-helper');
     expect(wrapper.text()).toContain('old-helper');
     expect(wrapper.text()).toContain('生成周报的技能');
 
-    await submitSearch(wrapper, {
-      keyword: '  report ',
-      params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
-      status: '0',
-    });
+    await submitSearch(wrapper, { keyword: '  report ', status: '0' });
 
-    expect(api.aiSkillList).toHaveBeenLastCalledWith({
-      name: 'report',
-      pageNum: 1,
-      pageSize: 12,
-      params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
-      status: '0',
-    });
+    expect(api.aiSkillList).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('report-helper');
+    expect(wrapper.text()).not.toContain('old-helper');
 
     search.values = {};
     wrapper.findComponent({ name: 'SkillSearchForm' }).vm.$emit('reset');
     await flushPromises();
 
-    expect(api.aiSkillList).toHaveBeenLastCalledWith({
-      pageNum: 1,
-      pageSize: 12,
-    });
+    expect(api.aiSkillList).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('old-helper');
   });
 
   it('卡片展示详情、编辑、启停、删除入口，与表格行操作保持同一组动作', async () => {
@@ -456,31 +491,19 @@ describe('AI 技能列表页', () => {
     expect(wrapper.text()).not.toContain('版本历史');
   });
 
-  it('表格视图复用查询构造，提交筛选后按分页入参查询', async () => {
+  it('表格视图复用本地全量数据，提交筛选后在内存过滤且不再请求接口', async () => {
     const wrapper = mountPage();
     await flushPromises();
     await wrapper.find('[data-scope="table"]').trigger('click');
     await flushPromises();
 
-    expect(api.aiSkillList).toHaveBeenCalledWith({
-      pageNum: 1,
-      pageSize: 10,
-    });
+    expect(api.aiSkillList).toHaveBeenCalledTimes(1);
 
-    await submitSearch(wrapper, {
-      keyword: ' report ',
-      params: { beginTime: '2026-01-01' },
-      status: '1',
-    });
+    await submitSearch(wrapper, { keyword: ' report ', status: '0' });
 
-    expect(api.aiSkillList).toHaveBeenLastCalledWith({
-      name: 'report',
-      pageNum: 1,
-      pageSize: 10,
-      params: { beginTime: '2026-01-01' },
-      status: '1',
-    });
+    expect(api.aiSkillList).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('report-helper');
+    expect(wrapper.text()).not.toContain('old-helper');
     expect(findButton(wrapper, '批量启用').disabled).toBe(true);
   });
 
@@ -529,7 +552,8 @@ describe('AI 技能列表页', () => {
 
     (grid.vm as any).setCheckboxRow(rows[0], true);
     (grid.vm as any).setCheckboxRow(rows[1], true);
-    grid.vm.$emit('checkboxChange');
+    grid.vm.$emit('checkboxChange', { checked: true, row: rows[0] });
+    grid.vm.$emit('checkboxChange', { checked: true, row: rows[1] });
     await flushPromises();
     expect(findButton(wrapper, '批量停用').disabled).toBe(false);
 
@@ -552,8 +576,8 @@ describe('AI 技能列表页', () => {
       status: '1',
     });
     expect(message.success).toHaveBeenCalledWith('已对 2 个技能执行禁用操作');
-    // 卡片首屏加载 + 切表格查询 + 操作后刷新
-    expect(api.aiSkillList).toHaveBeenCalledTimes(3);
+    // 卡片首屏加载一次 + 本地刷新强制重拉一次（切表格不重复请求）
+    expect(api.aiSkillList).toHaveBeenCalledTimes(2);
     expect((grid.vm as any).getCheckboxRecords()).toHaveLength(0);
     expect(findButton(wrapper, '批量停用').disabled).toBe(true);
   });
@@ -568,7 +592,8 @@ describe('AI 技能列表页', () => {
     const rows = (grid.vm as any).getData() as AiSkill[];
     (grid.vm as any).setCheckboxRow(rows[0], true);
     (grid.vm as any).setCheckboxRow(rows[1], true);
-    grid.vm.$emit('checkboxChange');
+    grid.vm.$emit('checkboxChange', { checked: true, row: rows[0] });
+    grid.vm.$emit('checkboxChange', { checked: true, row: rows[1] });
     await flushPromises();
 
     findButton(wrapper, '批量删除').click();
@@ -587,12 +612,12 @@ describe('AI 技能列表页', () => {
 
     expect(api.aiSkillRemove).toHaveBeenCalledWith(['501', '502']);
     expect(message.success).toHaveBeenCalledWith('已删除 2 个技能');
-    // 卡片首屏加载 + 切表格查询 + 操作后刷新
-    expect(api.aiSkillList).toHaveBeenCalledTimes(3);
+    // 卡片首屏加载一次 + 本地刷新强制重拉一次（切表格不重复请求）
+    expect(api.aiSkillList).toHaveBeenCalledTimes(2);
     expect((grid.vm as any).getCheckboxRecords()).toHaveLength(0);
   });
 
-  it('单条删除只确认一次，确认前不请求，确认后提示并刷新', async () => {
+  it('单条删除经卡片动作确认一次，确认前不请求，确认后提示并刷新', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
@@ -603,13 +628,15 @@ describe('AI 技能列表页', () => {
       '技能卡片',
     );
     buttonIn(card.element, '删除')?.click();
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(modalConfirm).toHaveBeenCalledTimes(1);
     expect(api.aiSkillRemove).not.toHaveBeenCalled();
 
-    const options = need(confirm.mock.calls[0], '确认调用')[0] as {
+    const options = need(modalConfirm.mock.calls[0], '确认调用')[0] as {
       content: string;
+      okType: string;
       onOk: () => Promise<void>;
     };
+    expect(options.okType).toBe('danger');
     expect(options.content).toContain('report-helper');
     await options.onOk();
     await flushPromises();

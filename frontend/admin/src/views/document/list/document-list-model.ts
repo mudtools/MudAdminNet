@@ -5,11 +5,9 @@ import type {
   DocumentTag,
 } from '@/api/document/model';
 import type { DocumentSearchValues } from '@/views/document/shared';
-import type { MenuProps } from 'antdv-next';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 
 import type { Component, Ref } from 'vue';
-
-import { h } from 'vue';
 
 import {
   DeleteOutlined,
@@ -162,9 +160,6 @@ export interface DocumentActionItem {
   label: string;
 }
 
-/** 表格主操作列直接展示的键，其余动作收进「更多」下拉 */
-export const PRIMARY_ACTION_KEYS = ['preview', 'download', 'edit'] as const;
-
 /** 状态切换动作的文案与图标：草稿/归档重新发布，已发布归档。 */
 function statusActionMeta(
   status: DocumentStatus,
@@ -250,20 +245,24 @@ export function createDocumentActions(
   return items;
 }
 
-/** 行内次级操作收进「更多」下拉，保证操作列不被裁切；数据源同 createDocumentActions */
-export function getRowActionItems(
+/** 卡片与表格共用同一份容器动作项：删除附带二次确认，点击统一分发到行内处理器 */
+export function createDocumentCardActions(
   record: DocumentItem,
-  flags: DocumentPermissionFlags,
+  flags: DocumentActionFlags,
   t: DocumentTranslator,
-): NonNullable<MenuProps['items']> {
-  return createDocumentActions(record, flags, t)
-    .filter(
-      (item) => !(PRIMARY_ACTION_KEYS as readonly string[]).includes(item.key),
-    )
-    .map((item) => ({
-      danger: item.danger,
-      icon: h(item.icon),
-      key: item.key,
-      label: item.label,
-    }));
+  onAction: (key: string, record: DocumentItem) => void,
+): CardActionItem[] {
+  return createDocumentActions(record, flags, t).map((item) => {
+    const isRemove = item.key === 'remove';
+    return {
+      ...item,
+      ...(isRemove
+        ? {
+            confirmContent: t('pages.document.list.confirmRemove'),
+            confirmTitle: t('pages.document.list.confirmRemove'),
+          }
+        : {}),
+      onClick: () => onAction(item.key, record),
+    };
+  });
 }

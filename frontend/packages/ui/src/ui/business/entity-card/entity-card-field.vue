@@ -21,9 +21,14 @@ const props = withDefaults(
 </script>
 
 <template>
-  <!-- display: contents：两个 span 直接成为父级信息栅格的子项，少一层包裹 -->
-  <div class="contents">
-    <span class="text-muted-foreground shrink-0">{{ label }}</span>
+  <div
+    class="grid items-center gap-x-3"
+    :style="{
+      gridTemplateColumns:
+        'var(--entity-card-label-width, 72px) minmax(0, 1fr)',
+    }"
+  >
+    <span class="text-muted-foreground whitespace-nowrap">{{ label }}</span>
     <span v-if="props.wrap" class="flex min-w-0 flex-wrap items-center gap-1">
       <slot>{{ props.text }}</slot>
     </span>

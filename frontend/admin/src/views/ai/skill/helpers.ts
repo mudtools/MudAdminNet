@@ -1,14 +1,10 @@
 import type {
-  AiSkillListQuery,
+  AiSkill,
   AiSkillMetadata,
   AiSkillVersionSource,
 } from '@/api/ai/skill/model';
 
-/** 分页入参最小形状，与 useDualViewList 的 page 对象一致 */
-export interface SkillPageParams {
-  pageNum: number;
-  pageSize: number;
-}
+import { parseDate } from '@mud/foundation';
 
 /** 字节数 → 人类可读（列表/详情/版本行共用，避免各处各写一套口径） */
 export function formatBytes(bytes?: null | number): string {
@@ -42,38 +38,37 @@ export function displayTime(
 }
 
 /**
- * 列表查询统一构造：表格代理与卡片视图共用，关键字固定映射为后端 `name`，
- * 空值不下发；时间区间原样透传 `params`（跨天半开区间由后端解释）。
+ * 技能全量清单的本地筛选：关键字匹配名称（不区分大小写）、状态精确匹配、
+ * 创建时间按半开区间 `[beginTime, endTime)` 过滤，空条件不生效。
  */
-export function buildSkillListQuery(
+export function filterSkills(
+  rows: AiSkill[],
   values: Record<string, any> | undefined,
-  page: SkillPageParams,
-): AiSkillListQuery {
-  const keyword = String(values?.keyword ?? '').trim();
+): AiSkill[] {
+  const keyword = String(values?.keyword ?? '')
+    .trim()
+    .toLowerCase();
   const status = String(values?.status ?? '').trim();
   const rawParams = values?.params as
     undefined | { beginTime?: string; endTime?: string };
-  const params: { beginTime?: string; endTime?: string } = {};
-  if (rawParams?.beginTime) {
-    params.beginTime = rawParams.beginTime;
-  }
-  if (rawParams?.endTime) {
-    params.endTime = rawParams.endTime;
-  }
-  const query: AiSkillListQuery = {
-    pageNum: page.pageNum,
-    pageSize: page.pageSize,
-  };
-  if (keyword) {
-    query.name = keyword;
-  }
-  if (status) {
-    query.status = status as AiSkillListQuery['status'];
-  }
-  if (params.beginTime || params.endTime) {
-    query.params = params;
-  }
-  return query;
+  const begin = parseDate(rawParams?.beginTime)?.valueOf();
+  const end = parseDate(rawParams?.endTime)?.valueOf();
+  return rows.filter((row) => {
+    if (keyword && !row.name.toLowerCase().includes(keyword)) {
+      return false;
+    }
+    if (status && status !== '-1' && row.status !== status) {
+      return false;
+    }
+    const created = parseDate(row.createTime)?.valueOf();
+    if (begin !== undefined && (created === undefined || created < begin)) {
+      return false;
+    }
+    if (end !== undefined && (created === undefined || created >= end)) {
+      return false;
+    }
+    return true;
+  });
 }
 
 /** 元数据上限：与后端领域常量 AiSkillMetadata 保持一致 */

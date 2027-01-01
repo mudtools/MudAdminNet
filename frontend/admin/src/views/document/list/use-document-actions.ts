@@ -209,11 +209,8 @@ export function useDocumentActions(options: UseDocumentActionsOptions) {
       return;
     }
     if (key === 'remove') {
-      Modal.confirm({
-        title: t('pages.document.list.confirmRemove'),
-        okType: 'danger',
-        onOk: () => handleRemove(record),
-      });
+      // 二次确认由共享 CardActions 的 confirm 配置统一弹出
+      void handleRemove(record);
     }
   }
 

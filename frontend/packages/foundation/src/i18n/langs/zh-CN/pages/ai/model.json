@@ -12,6 +12,7 @@
   "noMatch": "无匹配记录，请调整筛选条件",
   "selectedCount": "已选 {count} 项",
   "listLoadFailed": "模型列表加载失败，请重试",
+  "deleteConfirm": "确认删除模型「{name}」？删除后引用该模型的智能体与降级链将不可用。",
   "cardEndpointLabel": "端点",
   "cardApiKeyLabel": "密钥",
   "cardQuotaLabel": "配额",

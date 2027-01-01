@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AiModel, AiModelType } from '@/api/ai/model/model';
-import type { EntityCardTone } from '@mud/ui/business/entity-card';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 import type { SwitchProps } from 'antdv-next';
 
 import { computed } from 'vue';
@@ -8,19 +8,20 @@ import { computed } from 'vue';
 import { AiModelTypeLabel } from '@/components';
 import { ApiSwitch } from '@/components/global';
 import { LinkOutlined } from '@antdv-next/icons';
-import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
+import {
+  CardActions,
+  EntityCard,
+  EntityCardField,
+} from '@mud/ui/business/entity-card';
 import { useI18n } from '@mud/ui/locales';
-import { Checkbox, Popconfirm, Tag } from 'antdv-next';
+import { Checkbox, Tag } from 'antdv-next';
 
 import { findProviderMeta } from './provider-presets';
 
 defineOptions({ name: 'AiModelCard' });
 
 const props = defineProps<{
-  /** 是否有编辑权限（编辑 / 设默认 / 测试） */
-  canEdit: boolean;
-  /** 是否有删除权限 */
-  canRemove: boolean;
+  actions: CardActionItem[];
   /** 是否被勾选（批量删除的选中态与表格共用） */
   checked: boolean;
   record: AiModel;
@@ -31,12 +32,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  edit: [record: AiModel];
   reload: [];
-  remove: [record: AiModel];
   select: [checked: boolean];
-  setDefault: [record: AiModel];
-  test: [record: AiModel];
 }>();
 
 const { t } = useI18n() as unknown as {
@@ -70,20 +67,6 @@ const subtitle = computed(
 /** 备注为空时整块不渲染，避免用上游模型名冒充描述造成重复信息 */
 const remark = computed(() => props.record.remark?.trim() || '');
 const isDefault = computed(() => props.record.isDefault === 'Y');
-/** 按模型类型着色的卡片光晕 */
-const tone = computed<EntityCardTone>(() => {
-  switch (modelType.value) {
-    case 'Embedding': {
-      return 'purple';
-    }
-    case 'Rerank': {
-      return 'amber';
-    }
-    default: {
-      return 'blue';
-    }
-  }
-});
 const hasApiKey = computed(() => Boolean(props.record.hasApiKey));
 const apiKeyText = computed(() =>
   hasApiKey.value
@@ -140,19 +123,7 @@ const paramsText = computed(() => {
     :selected="checked"
     :subtitle="subtitle"
     :title="title"
-    :tone="tone"
   >
-    <template #tags>
-      <Checkbox
-        :checked="checked"
-        @update:checked="(value) => emit('select', Boolean(value))"
-      />
-      <AiModelTypeLabel :type="modelType" tag size="small" />
-      <Tag v-if="isDefault" color="green">
-        {{ $t('pages.ai.model.defaultTag') }}
-      </Tag>
-    </template>
-
     <template #corner>
       <ApiSwitch
         class="shrink-0"
@@ -163,6 +134,17 @@ const paramsText = computed(() => {
         :un-checked-text="$t('pages.common.disable')"
         @reload="emit('reload')"
       />
+    </template>
+
+    <template #tags>
+      <Checkbox
+        :checked="checked"
+        @update:checked="(value) => emit('select', Boolean(value))"
+      />
+      <AiModelTypeLabel :type="modelType" tag size="small" />
+      <Tag v-if="isDefault" color="green">
+        {{ $t('pages.ai.model.defaultTag') }}
+      </Tag>
     </template>
 
     <template #subtitle>
@@ -213,41 +195,7 @@ const paramsText = computed(() => {
     </template>
 
     <template #actions>
-      <action-button
-        v-access:code="['ai:model:edit']"
-        @click="emit('edit', record)"
-      >
-        {{ $t('pages.common.edit') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:model:edit']"
-        :disabled="isDefault"
-        @click="emit('setDefault', record)"
-      >
-        {{ $t('pages.ai.model.setDefault') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:model:edit']"
-        @click="emit('test', record)"
-      >
-        {{ $t('pages.ai.model.test') }}
-      </action-button>
-      <span class="ml-auto shrink-0">
-        <Popconfirm
-          placement="top"
-          :title="$t('pages.common.deleteConfirm')"
-          @confirm="emit('remove', record)"
-        >
-          <action-button
-            v-access:code="['ai:model:remove']"
-            danger
-            :disabled="isDefault"
-            @click.stop=""
-          >
-            {{ $t('pages.common.delete') }}
-          </action-button>
-        </Popconfirm>
-      </span>
+      <CardActions :items="actions" />
     </template>
   </EntityCard>
 </template>

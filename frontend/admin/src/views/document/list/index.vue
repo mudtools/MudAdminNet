@@ -2,55 +2,37 @@
 import type { DocumentItem, DocumentTag } from '@/api/document/model';
 import type { VxeGridInstance } from 'vxe-table';
 
-import { computed, h, nextTick, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
-import { documentList, documentTagList } from '@/api/document';
+import { documentTagList } from '@/api/document';
 import { Page } from '@/components';
 import { useAccess } from '@/components/access';
-import { useTableQuery } from '@/components/vxe-table';
 import { renderDict } from '@/utils/render';
 import {
   knowledgeStatusColor,
   knowledgeStatusLabel,
 } from '@/views/document/knowledge-status';
-import {
-  errorMessage,
-  formatDocumentTime,
-  formatFileSize,
-} from '@/views/document/shared';
+import { formatDocumentTime, formatFileSize } from '@/views/document/shared';
 import { useDocumentCategories } from '@/views/document/use-document-categories';
-import { MoreOutlined } from '@antdv-next/icons';
 import { DictEnum } from '@mud/foundation';
+import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
-import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useMudI18n } from '@mud/ui/locales';
-import {
-  Alert,
-  Button,
-  Dropdown,
-  Empty,
-  message,
-  Space,
-  Spin,
-  Tag,
-} from 'antdv-next';
+import { Alert, Empty, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import DocumentCardGrid from './components/DocumentCardGrid.vue';
 import DocumentListToolbar from './components/DocumentListToolbar.vue';
-import { createDocumentListGridOptions } from './document-list-grid';
 import {
-  buildDocumentQuery,
-  getRowActionItems as buildRowActionItems,
   createCardPermissions,
-  createDocumentActions,
+  createDocumentCardActions,
   createDocumentPermissions,
   loadDocumentLookups,
-  PRIMARY_ACTION_KEYS,
 } from './document-list-model';
 import DocumentSearch from './document-search.vue';
 import { useDocumentActions } from './use-document-actions';
 import { useDocumentBatchActions } from './use-document-batch-actions';
+import { useDocumentListView } from './use-document-list-view';
 import { useDocumentSelection } from './use-document-selection';
 
 defineOptions({ name: 'DocumentList' });
@@ -64,7 +46,6 @@ const searchFormRef = ref<InstanceType<typeof DocumentSearch>>();
 const { categories, load: loadCategoryTree } = useDocumentCategories();
 const tags = ref<DocumentTag[]>([]);
 const lookupWarning = ref('');
-const tableLoading = ref(false);
 const tagOptions = computed(() =>
   tags.value.map((tag) => ({ label: tag.name, value: String(tag.id) })),
 );
@@ -75,61 +56,40 @@ const tableRef = useTemplateRef<VxeGridInstance<DocumentItem>>('tableRef');
  * 卡片与表格共用同一份筛选条件：表格走 vxe 代理查询，卡片走分页请求。
  * 无列表权限时不发起请求，直接空页（与表格侧的门禁提示保持一致）。
  */
-const dual = useDualViewList<DocumentItem>({
-  buildQuery: buildDocumentQuery,
-  fetch: async (params) => {
-    if (!permissions.canList) {
-      return { rows: [], total: 0 };
-    }
-    return documentList(params);
-  },
-  onError: (caught) => {
-    message.error(errorMessage(caught, t('pages.document.list.loadFailed')));
-  },
-  // 换筛选条件后已勾选行的语境失效
-  onSearch: () => selection.clearSelection(),
-  onViewChange: async (mode) => {
-    if (mode === 'table') {
-      await nextTick();
-      selection.syncCheckboxFromSelection();
-    }
-  },
-  table: {
-    refresh: () => query(),
-    search: (values) => reload(values),
-  },
+let syncSelectionCheckbox: () => void = () => {};
+const listView = useDocumentListView({
+  canList: permissions.canList,
+  searchFormRef,
+  syncCheckbox: () => syncSelectionCheckbox(),
+  tableRef,
 });
+const { tableLoading } = listView;
 
 const selection = useDocumentSelection({
-  getCardRows: () => dual.cardRows.value,
+  getCardRows: () => listView.cardRows.value,
   getTable: () => tableRef.value,
   t,
 });
-
-const gridOptions = createDocumentListGridOptions({
-  searchFormRef,
-  syncChecked: () => void nextTick(selection.syncCheckboxFromSelection),
-  tableLoading,
-});
-
-const { query, reload } = useTableQuery(
-  searchFormRef,
-  tableRef,
-  () => void nextTick(selection.syncCheckboxFromSelection),
-);
+syncSelectionCheckbox = selection.syncCheckboxFromSelection;
 
 const {
   viewMode,
+  page,
   cardRows,
-  cardLoading,
-  cardPage,
-  totalPages,
+  cardTotal,
+  refreshing,
   refresh,
   handleSearchSubmit,
   handleSearchReset,
-  previousPage,
-  nextPage,
-} = dual;
+  setViewMode,
+  filtersActive,
+  gridOptions,
+  handleClearFilters,
+  onGridPageChange,
+  onPanelPageChange,
+  onPanelPageSizeChange,
+  panelStatus,
+} = listView;
 
 const actions = useDocumentActions({
   canDownload: permissions.canDownload,
@@ -137,7 +97,7 @@ const actions = useDocumentActions({
   canPreview: permissions.canPreview,
   canSetPermission: permissions.canSetPermission,
   categories,
-  refresh: () => dual.refresh(),
+  refresh: () => listView.refresh(),
   searchFormRef,
   t,
   tagOptions,
@@ -155,16 +115,8 @@ const {
   DocumentShareModal,
   PermissionModal,
   exporting,
-  openCardKnowledgeImport,
-  openCardShare,
-  openEdit,
-  openPermission,
-  openPreview,
-  handleDownload,
   handleExport,
-  handleRemove,
   handleRowAction,
-  handleStatusAction,
 } = actions;
 
 const { batchDownloading, batchMenuItems, handleBatchAction } =
@@ -179,7 +131,7 @@ const { batchDownloading, batchMenuItems, handleBatchAction } =
     hasSelection: selection.hasSelection,
     openMove: actions.openMove,
     openShare: actions.openShare,
-    refresh: () => dual.refresh(),
+    refresh: () => listView.refresh(),
     selectedKeys: selection.selectedKeys,
     t,
   });
@@ -196,15 +148,8 @@ const {
 } = permissions;
 const { selectedKeys, setCardSelected } = selection;
 
-function getRowActionItems(record: DocumentItem) {
-  return buildRowActionItems(record, permissions, t);
-}
-
-/** 表格主操作列：与卡片共用动作模型，仅展示优先级最高的几个键 */
-function getRowPrimaryActions(record: DocumentItem) {
-  return createDocumentActions(record, permissions, t).filter((action) =>
-    (PRIMARY_ACTION_KEYS as readonly string[]).includes(action.key),
-  );
+function getRowActions(record: DocumentItem) {
+  return createDocumentCardActions(record, permissions, t, handleRowAction);
 }
 
 /** 上传弹窗默认值来自搜索表单；分类回退到第一个可选分类 */
@@ -226,6 +171,16 @@ async function loadLookups() {
   );
 }
 
+async function onSearchSubmit(values: Record<string, any>) {
+  selection.clearSelection();
+  await handleSearchSubmit(values);
+}
+
+async function onSearchReset() {
+  selection.clearSelection();
+  await handleSearchReset();
+}
+
 onMounted(() => {
   void loadLookups();
   void selection.loadPolicy();
@@ -235,22 +190,25 @@ onMounted(() => {
 <template>
   <Page :auto-content-height="true">
     <Spin
-      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :delay="300"
-      size="large"
       :spinning="tableLoading"
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      size="large"
     >
       <div class="flex h-full flex-col gap-3">
         <DocumentSearch
           ref="searchFormRef"
           :categories="categories"
           :tag-options="tagOptions"
-          @reset="handleSearchReset"
-          @submit="handleSearchSubmit"
+          @reset="onSearchReset"
+          @submit="onSearchSubmit"
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <ViewModeSwitch v-model="viewMode" />
+              <ViewModeSwitch
+                :model-value="viewMode"
+                @update:model-value="setViewMode"
+              />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <DocumentListToolbar
                 :batch-downloading="batchDownloading"
@@ -294,6 +252,7 @@ onMounted(() => {
             class="pt-0 pb-2"
             v-bind="gridOptions"
             v-on="selection.gridEvents"
+            @page-change="onGridPageChange"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">
@@ -355,30 +314,7 @@ onMounted(() => {
               {{ formatDocumentTime(row.updateTime) }}
             </template>
             <template #action="{ row }">
-              <Space size="small">
-                <Button
-                  v-for="action in getRowPrimaryActions(row)"
-                  :key="action.key"
-                  size="small"
-                  type="link"
-                  @click="handleRowAction(action.key, row)"
-                >
-                  {{ action.label }}
-                </Button>
-                <Dropdown
-                  v-if="getRowActionItems(row).length"
-                  :menu="{
-                    items: getRowActionItems(row),
-                    onClick: (info: { key: number | string }) =>
-                      handleRowAction(String(info.key), row),
-                  }"
-                  :trigger="['click']"
-                >
-                  <Button :icon="h(MoreOutlined)" size="small" type="link">
-                    {{ $t('pages.common.more') }}
-                  </Button>
-                </Dropdown>
-              </Space>
+              <CardActions :items="getRowActions(row)" />
             </template>
             <template #loading>
               <Spin :spinning="true" size="large" />
@@ -388,22 +324,20 @@ onMounted(() => {
           <DocumentCardGrid
             v-else
             :card-permissions="cardPermissions"
-            :loading="cardLoading"
-            :page-num="cardPage.pageNum"
+            :filtered="filtersActive"
+            :page-num="page.pageNum"
+            :page-size="page.pageSize"
+            :refreshing="refreshing"
             :rows="cardRows"
             :selected-keys="selectedKeys"
-            :total-pages="totalPages"
-            @download="handleDownload"
-            @edit="openEdit"
-            @knowledge="openCardKnowledgeImport"
-            @next="nextPage"
-            @permission="openPermission"
-            @prev="previousPage"
-            @preview="openPreview"
-            @remove="handleRemove"
-            @share="openCardShare"
-            @status="handleStatusAction"
+            :status="panelStatus"
+            :total="cardTotal"
+            @action="handleRowAction"
+            @clear-filters="handleClearFilters"
+            @retry="() => refresh()"
             @toggle-select="setCardSelected"
+            @update:page-num="onPanelPageChange"
+            @update:page-size="onPanelPageSizeChange"
           />
         </div>
       </div>

@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { AiModel, AiModelType } from '@/api/ai/model/model';
+import type { VxeTableSearchFormInstance } from '@/components/vxe-table';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 import type { SwitchProps } from 'antdv-next';
-import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, nextTick, ref, useTemplateRef } from 'vue';
+import type { ModelActionHandlers } from './model-actions';
+
+import { h, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
   aiModelChangeStatus,
-  aiModelList,
   aiModelRemove,
   aiModelSetDefault,
   aiModelTest,
@@ -17,192 +19,73 @@ import { Page, useVbenDrawer } from '@/components';
 import { useAccess } from '@/components/access';
 import { ApiSwitch } from '@/components/global';
 import {
-  resolveQueryFormValues,
-  useTableQuery,
-  withDefaultVxeGridOptions,
-} from '@/components/vxe-table';
-import {
   BarChartOutlined,
   DeleteOutlined,
   PlusOutlined,
 } from '@antdv-next/icons';
 import { YesNo } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
-import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Popconfirm, Space, Spin } from 'antdv-next';
+import { Button, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiModelCard from './ai-model-card.vue';
 import aiModelDrawer from './ai-model-drawer.vue';
 import AiModelEmpty from './ai-model-empty.vue';
 import AiModelSearchForm from './ai-model-search.vue';
-import { columns } from './data';
+import { createModelActions } from './model-actions';
 import { showTestResult } from './test-result';
+import { useModelListState } from './use-model-list';
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
 const router = useRouter();
-const searchFormRef = ref<InstanceType<typeof AiModelSearchForm>>();
-const tableLoading = ref(false);
-/** 总记录数（区分"从未配置"与"筛选无结果"，只有前者才展示接入引导） */
-const totalCount = ref(0);
-/**
- * 是否存在启用的对话模型：没有 Chat 时 AI 助手不可用，需在看板上提示。
- * 初值 null 表示尚未查到（未知），只在确实为 false 时才弹提示，避免查询失败被当成缺失
- */
-const hasEnabledChatModel = ref<boolean | null>(null);
+const searchFormRef = ref<VxeTableSearchFormInstance>();
 
 const { hasAccessByCodes } = useAccess();
 const canEditModel = hasAccessByCodes(['ai:model:edit']);
 const canRemoveModel = hasAccessByCodes(['ai:model:remove']);
 
-/** 卡片与表格共用选中态：切换视图不清空已勾选模型 */
-const selectedMap = ref<Map<string, AiModel>>(new Map());
-const selectedRows = computed(() => [...selectedMap.value.values()]);
-const hasSelection = computed(() => selectedMap.value.size > 0);
-
-const gridOptions = withDefaultVxeGridOptions<AiModel>({
-  checkboxConfig: { highlight: true, reserve: true },
-  columns,
-  height: 'auto',
-  keepSource: true,
-  pagerConfig: {},
-  proxyConfig: {
-    showLoading: false,
-    ajax: {
-      query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
-        tableLoading.value = true;
-        try {
-          const [resp, chatPage] = await Promise.all([
-            aiModelList({
-              pageNum: page.currentPage,
-              pageSize: page.pageSize,
-              ...values,
-            }),
-            // 附带一次轻量查询：只关心"是否存在启用的 Chat 模型"
-            aiModelList({
-              pageNum: 1,
-              pageSize: 1,
-              modelType: 'Chat',
-              status: '0',
-            }).catch(() => null),
-          ]);
-          // 附加查询失败时不要误报"缺少对话模型"
-          if (chatPage) {
-            hasEnabledChatModel.value = (chatPage.total ?? 0) > 0;
-          }
-          totalCount.value = resp?.total ?? 0;
-          return resp;
-        } finally {
-          tableLoading.value = false;
-        }
-      },
-      querySuccess: () => {
-        nextTick(syncCheckboxFromSelection);
-      },
-    },
-  },
-  rowConfig: { keyField: 'id' },
-  toolbarConfig: {
-    slots: { buttons: 'toolbar-left' },
-  },
-  id: 'system-ai-model-index',
-});
-
-const tableRef = useTemplateRef<VxeGridInstance<AiModel>>('tableRef');
-const { query, reload } = useTableQuery(
-  searchFormRef,
+const {
+  cardRows,
+  cardTotal,
+  clearSelection,
+  filtersActive,
+  gridEvents,
+  gridOptions,
+  handleClearFilters,
+  hasEnabledChatModel,
+  hasSelection,
+  isSelected,
+  onGridPageChange,
+  onPanelPageChange,
+  onPanelPageSizeChange,
+  onSearchReset,
+  onSearchSubmit,
+  page,
+  panelStatus,
+  query,
+  refresh,
+  refreshing,
+  selectedRows,
+  setSelected,
+  setViewMode,
+  tableLoading,
   tableRef,
-  () => void nextTick(syncCheckboxFromSelection),
-);
-
-const gridEvents: VxeGridListeners = {
-  checkboxAll: (params: { records?: AiModel[] }) => {
-    const pageRows = (tableRef.value?.getData() ?? []) as AiModel[];
-    const checked = new Set(
-      (params.records ?? []).map((row) => String(row.id)),
-    );
-    for (const row of pageRows) {
-      setSelected(row, checked.has(String(row.id)));
-    }
-  },
-  checkboxChange: (params: { checked?: boolean; row?: AiModel }) => {
-    if (params.row) {
-      setSelected(params.row, Boolean(params.checked));
-    }
-  },
-};
+  totalCount,
+  viewMode,
+} = useModelListState({ searchFormRef, t });
 
 const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
 });
 
-/**
- * 卡片与表格共用同一份查询条件：表格走 vxe 代理查询，卡片走分页请求。
- * 卡片取数附带一次轻量查询判断是否缺少启用的对话模型，与表格视图保持一致。
- */
-const {
-  viewMode,
-  cardRows,
-  cardLoading,
-  cardPage,
-  totalPages,
-  currentValues,
-  refresh,
-  handleSearchSubmit,
-  handleSearchReset,
-  previousPage,
-  nextPage,
-} = useDualViewList<AiModel>({
-  // 记住上次选择的视图模式（卡片 / 表格）
-  persistKey: 'ai-model',
-  buildQuery: (values, page) => {
-    const keyword = String(values.keyword ?? '').trim();
-    return {
-      keyword: keyword || undefined,
-      modelType: (values.modelType || undefined) as AiModelType | undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
-      status: (values.status || undefined) as string | undefined,
-    };
-  },
-  fetch: async (params) => {
-    const [resp] = await Promise.all([
-      aiModelList(params),
-      aiModelList({ pageNum: 1, pageSize: 1, modelType: 'Chat', status: '0' })
-        .then((page) => {
-          hasEnabledChatModel.value = (page.total ?? 0) > 0;
-        })
-        .catch(() => {
-          // 附加查询失败时不要误报"缺少对话模型"
-        }),
-    ]);
-    return resp;
-  },
-  onError: () => window.message.error(t('pages.ai.model.listLoadFailed')),
-  onLoaded: ({ total }) => {
-    totalCount.value = total;
-  },
-  // 换筛选条件后已勾选行的语境失效，与表格视图保持一致
-  onSearch: () => clearSelection(),
-  table: {
-    refresh: () => query(),
-    search: (values) => reload(values),
-  },
-});
-
-/** 本次查询是否带筛选条件：空态引导据此区分"从未配置"与"筛选无结果" */
-const filtersActive = computed(() => {
-  const values = currentValues.value;
-  return Boolean(values.keyword || values.status || values.modelType);
-});
-
-/** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */ function handleOpenUsage() {
+/** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */
+function handleOpenUsage() {
   router.push('/ai-ops/usage');
 }
 
@@ -291,36 +174,18 @@ async function handleChangeStatus(
   });
 }
 
-function setSelected(record: AiModel, checked: boolean) {
-  const key = String(record.id);
-  const next = new Map(selectedMap.value);
-  if (checked) {
-    next.set(key, record);
-  } else {
-    next.delete(key);
-  }
-  selectedMap.value = next;
-}
+const modelActionHandlers: ModelActionHandlers = {
+  canEdit: canEditModel,
+  canRemove: canRemoveModel,
+  onDelete: handleDelete,
+  onEdit: handleEdit,
+  onSetDefault: handleSetDefault,
+  onTest: handleTest,
+  t,
+};
 
-function isSelected(record: AiModel) {
-  return selectedMap.value.has(String(record.id));
-}
-
-function clearSelection() {
-  selectedMap.value = new Map();
-  tableRef.value?.clearCheckboxRow();
-  tableRef.value?.clearCheckboxReserve();
-}
-
-/** 切回表格/翻页后，按共享选中态回填勾选框（含跨页保留行） */
-function syncCheckboxFromSelection() {
-  const table = tableRef.value;
-  if (!table) {
-    return;
-  }
-  for (const row of (table.getData() ?? []) as AiModel[]) {
-    table.setCheckboxRow(row, isSelected(row));
-  }
+function rowActions(row: AiModel): CardActionItem[] {
+  return createModelActions(row, modelActionHandlers);
 }
 </script>
 
@@ -335,12 +200,15 @@ function syncCheckboxFromSelection() {
       <div class="flex h-full flex-col gap-3">
         <AiModelSearchForm
           ref="searchFormRef"
-          @reset="handleSearchReset"
-          @submit="handleSearchSubmit"
+          @reset="onSearchReset"
+          @submit="onSearchSubmit"
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <ViewModeSwitch v-model="viewMode" />
+              <ViewModeSwitch
+                :model-value="viewMode"
+                @update:model-value="setViewMode"
+              />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
               <Button
                 v-access:code="['ai:model:add']"
@@ -398,6 +266,7 @@ function syncCheckboxFromSelection() {
             v-bind="gridOptions"
             v-on="gridEvents"
             class="pt-0 pb-2"
+            @page-change="onGridPageChange"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">
@@ -426,39 +295,7 @@ function syncCheckboxFromSelection() {
             </template>
             <template #action="{ row }">
               <Space>
-                <action-button
-                  v-access:code="['ai:model:edit']"
-                  @click="handleEdit(row)"
-                >
-                  {{ $t('pages.common.edit') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:model:edit']"
-                  :disabled="row.isDefault === YesNo.Yes"
-                  @click="handleSetDefault(row)"
-                >
-                  {{ $t('pages.ai.model.setDefault') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:model:edit']"
-                  @click="handleTest(row)"
-                >
-                  {{ $t('pages.ai.model.test') }}
-                </action-button>
-                <Popconfirm
-                  placement="left"
-                  :title="$t('pages.common.deleteConfirm')"
-                  @confirm="handleDelete(row)"
-                >
-                  <action-button
-                    v-access:code="['ai:model:remove']"
-                    danger
-                    :disabled="row.isDefault === YesNo.Yes"
-                    @click.stop=""
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </action-button>
-                </Popconfirm>
+                <CardActions :items="rowActions(row)" />
               </Space>
             </template>
             <template #loading>
@@ -468,12 +305,17 @@ function syncCheckboxFromSelection() {
 
           <CardViewPanel
             v-else
-            :loading="cardLoading"
-            :page-num="cardPage.pageNum"
+            :filtered="filtersActive"
+            :page-num="page.pageNum"
+            :page-size="page.pageSize"
+            :refreshing="refreshing"
             :rows="cardRows"
-            :total-pages="totalPages"
-            @next="nextPage"
-            @prev="previousPage"
+            :status="panelStatus"
+            :total="cardTotal"
+            @clear-filters="handleClearFilters"
+            @retry="() => refresh()"
+            @update:page-num="onPanelPageChange"
+            @update:page-size="onPanelPageSizeChange"
           >
             <template #empty>
               <AiModelEmpty
@@ -484,20 +326,15 @@ function syncCheckboxFromSelection() {
             </template>
             <template #default="{ record }">
               <AiModelCard
-                :can-edit="canEditModel"
-                :can-remove="canRemoveModel"
+                :actions="rowActions(record)"
                 :checked="isSelected(record)"
                 :record="record"
                 :status-api="(checked) => handleChangeStatus(checked, record)"
                 :status-disabled="
                   !canEditModel || record.isDefault === YesNo.Yes
                 "
-                @edit="handleEdit"
                 @reload="() => refresh()"
-                @remove="handleDelete"
                 @select="(checked) => setSelected(record, checked)"
-                @set-default="handleSetDefault"
-                @test="handleTest"
               />
             </template>
           </CardViewPanel>

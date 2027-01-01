@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import type { AiPrompt } from '@/api/ai/prompt/model';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
-import { computed, h, ref, useTemplateRef } from 'vue';
+import type { PromptActionHandlers } from './prompt-actions';
+
+import { computed, h, nextTick, ref, useTemplateRef } from 'vue';
 
 import { aiPromptList, aiPromptRemove } from '@/api/ai/prompt';
 import { Page, useVbenDrawer, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
   resolveQueryFormValues,
   useTableQuery,
@@ -13,21 +17,19 @@ import {
 } from '@/components/vxe-table';
 import { DeleteOutlined, DownOutlined, PlusOutlined } from '@antdv-next/icons';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
-import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
-import { useI18n } from '@mud/ui/locales';
 import {
-  Button,
-  Dropdown,
-  Popconfirm,
-  Segmented,
-  Space,
-  Spin,
-} from 'antdv-next';
+  tablePagerDefaults,
+  useDualViewList,
+} from '@mud/ui/grid/use-dual-view-list';
+import { useI18n } from '@mud/ui/locales';
+import { Button, Dropdown, Segmented, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiPromptCard from './ai-prompt-card.vue';
 import { columns } from './data';
+import { createPromptActions } from './prompt-actions';
 import PromptDetailDrawer from './prompt-detail-drawer.vue';
 import PromptModal from './prompt-modal.vue';
 import PromptSearchForm from './prompt-search.vue';
@@ -40,7 +42,13 @@ const { t } = useI18n() as unknown as {
 const searchFormRef = ref<InstanceType<typeof PromptSearchForm>>();
 const tableRef = useTemplateRef<VxeGridInstance<AiPrompt>>('tableRef');
 const tableLoading = ref(false);
-const checkedRows = ref<AiPrompt[]>([]);
+
+const { hasAccessByCodes } = useAccess();
+const canEditPrompt = hasAccessByCodes(['ai:prompt:edit']);
+const canRemovePrompt = hasAccessByCodes(['ai:prompt:remove']);
+
+/** 选中行对象映射：批量删除需要逐条提供版本号，与共享 selectedKeys 同步维护 */
+const selectedRecords = ref<Map<string, AiPrompt>>(new Map());
 
 /** 资产类别：平台槽位是平台内部指令，与智能体提示词资产分开管理 */
 const assetScope = ref<'asset' | 'slot'>('asset');
@@ -66,7 +74,7 @@ const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
   columns,
   height: 'auto',
   keepSource: true,
-  pagerConfig: {},
+  pagerConfig: { ...tablePagerDefaults },
   proxyConfig: {
     showLoading: false,
     ajax: {
@@ -74,15 +82,23 @@ const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
         const values = await resolveQueryFormValues(searchFormRef, formValues);
         tableLoading.value = true;
         try {
-          return await aiPromptList({
+          const resp = await aiPromptList({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
             isSlot: assetScope.value === 'slot',
           });
+          handleTablePageChange({
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+          });
+          return resp;
         } finally {
           tableLoading.value = false;
         }
+      },
+      querySuccess: () => {
+        nextTick(syncCheckboxFromSelection);
       },
     },
   },
@@ -92,14 +108,26 @@ const gridOptions = withDefaultVxeGridOptions<AiPrompt>({
 });
 
 const gridEvents: VxeGridListeners = {
-  checkboxAll: syncCheckedRows,
-  checkboxChange: syncCheckedRows,
+  checkboxAll: (params: { records?: AiPrompt[] }) => {
+    const pageRows = (tableRef.value?.getData() ?? []) as AiPrompt[];
+    const checked = new Set(
+      (params.records ?? []).map((row) => String(row.id)),
+    );
+    for (const row of pageRows) {
+      setRowSelected(row, checked.has(String(row.id)));
+    }
+  },
+  checkboxChange: (params: { checked?: boolean; row?: AiPrompt }) => {
+    if (params?.row) {
+      setRowSelected(params.row, Boolean(params.checked));
+    }
+  },
 };
 
 const { query, reload } = useTableQuery(
   searchFormRef,
   tableRef,
-  syncCheckedRows,
+  () => void nextTick(syncCheckboxFromSelection),
 );
 
 const [PromptModalComponent, modalApi] = useVbenModal({
@@ -113,19 +141,25 @@ const [PromptDetailComponent, detailApi] = useVbenDrawer({
 /** 卡片与表格共用同一份筛选条件；表格侧交给 vxe 代理查询 */
 const {
   viewMode,
+  page,
   cardRows,
-  cardLoading,
-  cardPage,
-  totalPages,
-  loadCards,
+  cardTotal,
+  status,
+  refreshing,
+  currentValues,
+  selectedKeys,
   refresh,
   handleSearchSubmit,
   handleSearchReset,
-  previousPage,
-  nextPage,
+  handleTablePageChange,
+  setViewMode,
+  setPage,
+  isSelected,
+  clearSelection,
+  toggleSelection,
 } = useDualViewList<AiPrompt>({
   /** 卡片查询只回传后端支持的筛选字段，空值不下发，避免生成空串条件 */
-  buildQuery: (values, page) => {
+  buildQuery: (values, pageParam) => {
     const keyword = String(values.keyword ?? '').trim();
     const promptKey = String(values.promptKey ?? '').trim();
     const name = String(values.name ?? '').trim();
@@ -133,39 +167,130 @@ const {
       isSlot: assetScope.value === 'slot',
       keyword: keyword || undefined,
       name: name || undefined,
-      pageNum: page.pageNum,
-      pageSize: page.pageSize,
+      pageNum: pageParam.pageNum,
+      pageSize: pageParam.pageSize,
       promptKey: promptKey || undefined,
     };
   },
   fetch: (params) => aiPromptList(params),
   onError: () => window.message.error(t('pages.ai.prompt.listLoadFailed')),
-  // 表格被销毁后选中态失效，清空避免批量删除按钮持有过期行
-  onViewChange: (mode) => {
-    if (mode === 'card') {
-      checkedRows.value = [];
-    }
-  },
   table: {
     refresh: () => query(),
     search: (values) => reload(values),
+    queryAtPage: async (values, target) => {
+      const grid = tableRef.value;
+      if (!grid) {
+        return;
+      }
+      await grid.setPageSize(target.pageSize);
+      await grid.setCurrentPage(target.pageNum);
+      await grid.commitProxy('query', values);
+    },
+    getPage: () => {
+      const grid = tableRef.value;
+      if (!grid) {
+        return undefined;
+      }
+      return {
+        pageNum: grid.getCurrentPage(),
+        pageSize: grid.getPageSize(),
+      };
+    },
   },
 });
 
+const panelStatus = computed<'error' | 'loading' | 'success'>(() =>
+  status.value === 'idle' ? 'success' : status.value,
+);
+const filtersActive = computed(() => {
+  const values = currentValues.value;
+  return Boolean(
+    String(values.keyword ?? '').trim() ||
+    String(values.name ?? '').trim() ||
+    String(values.promptKey ?? '').trim(),
+  );
+});
+
+function setRowSelected(row: AiPrompt, checked: boolean) {
+  const key = String(row.id);
+  const next = new Map(selectedRecords.value);
+  if (checked) {
+    next.set(key, row);
+  } else {
+    next.delete(key);
+  }
+  selectedRecords.value = next;
+  toggleSelection(key, checked);
+}
+
+function clearCheckedRows() {
+  clearSelection();
+  selectedRecords.value = new Map();
+  tableRef.value?.clearCheckboxRow();
+  tableRef.value?.clearCheckboxReserve();
+}
+
+/** 切回表格/翻页后，按共享选中态回填当前页勾选框 */
+function syncCheckboxFromSelection() {
+  const table = tableRef.value;
+  if (!table) {
+    return;
+  }
+  const next = new Map(selectedRecords.value);
+  for (const row of (table.getData() ?? []) as AiPrompt[]) {
+    const key = String(row.id);
+    const selected = isSelected(key);
+    if (selected) {
+      next.set(key, row);
+    } else {
+      next.delete(key);
+    }
+    table.setCheckboxRow(row, selected);
+  }
+  selectedRecords.value = next;
+}
+
 /** 切换资产类别：清空跨页选中态，回到第一页按新类别重查 */
-function handleScopeChange(value?: boolean | number | string) {
+async function handleScopeChange(value?: boolean | number | string) {
   if (value === 'asset' || value === 'slot') {
     assetScope.value = value;
   }
-  checkedRows.value = [];
-  tableRef.value?.clearCheckboxRow();
-  tableRef.value?.clearCheckboxReserve();
-  cardPage.pageNum = 1;
-  if (viewMode.value === 'table') {
-    void reload();
-    return;
+  clearCheckedRows();
+  await setPage(1, page.pageSize);
+}
+
+async function onSearchSubmit(values: Record<string, any>) {
+  clearCheckedRows();
+  await handleSearchSubmit(values);
+}
+
+async function onSearchReset() {
+  clearCheckedRows();
+  await handleSearchReset();
+}
+
+async function handleClearFilters() {
+  searchFormRef.value?.resetFields?.();
+  await onSearchReset();
+}
+
+function onPanelPageChange(nextPageNum: number) {
+  if (nextPageNum !== page.pageNum) {
+    void setPage(nextPageNum, page.pageSize);
   }
-  void loadCards();
+}
+
+function onPanelPageSizeChange(size: number) {
+  if (size !== page.pageSize) {
+    void setPage(1, size);
+  }
+}
+
+function onGridPageChange(params: { currentPage: number; pageSize: number }) {
+  handleTablePageChange({
+    pageNum: params.currentPage,
+    pageSize: params.pageSize,
+  });
 }
 
 function handleAdd() {
@@ -188,32 +313,20 @@ function handleDetail(record: AiPrompt) {
   detailApi.open();
 }
 
-function getCheckedRows() {
-  const table = tableRef.value;
-  if (!table) {
-    return [];
-  }
-  return [
-    ...table.getCheckboxRecords(),
-    ...table.getCheckboxReserveRecords(),
-  ] as AiPrompt[];
-}
-
-function syncCheckedRows() {
-  checkedRows.value = getCheckedRows();
-}
-
 async function handleDelete(record: AiPrompt) {
   await aiPromptRemove({
     ids: [record.id],
     versions: [record.version ?? 1],
   });
+  setRowSelected(record, false);
   tableRef.value?.setCheckboxRow(record, false);
   await refresh();
 }
 
 function handleMultiDelete() {
-  const records = getCheckedRows();
+  const records = selectedKeys.value
+    .map((key) => selectedRecords.value.get(String(key)))
+    .filter((row): row is AiPrompt => Boolean(row));
   if (records.length === 0) {
     return;
   }
@@ -230,11 +343,23 @@ function handleMultiDelete() {
         ids: records.map((item) => item.id),
         versions: records.map((item) => item.version ?? 1),
       });
-      tableRef.value?.clearCheckboxRow();
-      tableRef.value?.clearCheckboxReserve();
+      clearCheckedRows();
       await refresh();
     },
   });
+}
+
+const promptActionHandlers: PromptActionHandlers = {
+  canEdit: canEditPrompt,
+  canRemove: canRemovePrompt,
+  onDelete: handleDelete,
+  onDetail: handleDetail,
+  onEdit: handleEdit,
+  t,
+};
+
+function rowActions(row: AiPrompt): CardActionItem[] {
+  return createPromptActions(row, promptActionHandlers);
 }
 
 /** 模板菜单：暂缓模板置灰并标注原因，避免选了才发现不可用 */
@@ -250,16 +375,16 @@ const templateMenuItems = promptTemplates.map((item) => ({
 <template>
   <Page :auto-content-height="true">
     <Spin
-      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
       :delay="300"
-      size="large"
       :spinning="tableLoading"
+      :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+      size="large"
     >
       <div class="flex h-full flex-col gap-3">
         <PromptSearchForm
           ref="searchFormRef"
-          @reset="handleSearchReset"
-          @submit="handleSearchSubmit"
+          @reset="onSearchReset"
+          @submit="onSearchSubmit"
         >
           <template #toolbar>
             <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -270,7 +395,10 @@ const templateMenuItems = promptTemplates.map((item) => ({
                 @change="handleScopeChange"
               />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
-              <ViewModeSwitch v-model="viewMode" />
+              <ViewModeSwitch
+                :model-value="viewMode"
+                @update:model-value="setViewMode"
+              />
               <!-- 槽位由种子数据固定提供，不提供新增/模板/批量删除入口 -->
               <template v-if="assetScope === 'asset'">
                 <span class="bg-border mx-1 h-5 w-px shrink-0" />
@@ -299,7 +427,7 @@ const templateMenuItems = promptTemplates.map((item) => ({
                   v-access:code="['ai:prompt:remove']"
                   :icon="h(DeleteOutlined)"
                   danger
-                  :disabled="checkedRows.length === 0"
+                  :disabled="selectedKeys.length === 0"
                   type="primary"
                   @click="handleMultiDelete"
                 >
@@ -324,6 +452,7 @@ const templateMenuItems = promptTemplates.map((item) => ({
             v-bind="gridOptions"
             v-on="gridEvents"
             class="pt-0 pb-2"
+            @page-change="onGridPageChange"
           >
             <template #toolbar-left>
               <div class="text-[16px] font-medium">{{ listTitle }}</div>
@@ -335,34 +464,7 @@ const templateMenuItems = promptTemplates.map((item) => ({
             </template>
             <template #action="{ row }">
               <Space>
-                <action-button @click="handleDetail(row)">
-                  {{ $t('pages.ai.prompt.detailOpen') }}
-                </action-button>
-                <action-button
-                  v-access:code="['ai:prompt:edit']"
-                  @click="handleEdit(row)"
-                >
-                  {{ $t('pages.common.edit') }}
-                </action-button>
-                <!-- 系统默认提示词不支持删除（后端同源拦截）；纠偏走编辑/恢复内置正文 -->
-                <Popconfirm
-                  v-if="!row.isSystemPrompt"
-                  placement="left"
-                  :title="
-                    (row.referencePublished ?? 0) > 0
-                      ? `${$t('pages.ai.prompt.deleteConfirm')}${$t('pages.ai.prompt.deletePublishedTip')}`
-                      : $t('pages.ai.prompt.deleteConfirm')
-                  "
-                  @confirm="handleDelete(row)"
-                >
-                  <action-button
-                    v-access:code="['ai:prompt:remove']"
-                    danger
-                    @click.stop=""
-                  >
-                    {{ $t('pages.common.delete') }}
-                  </action-button>
-                </Popconfirm>
+                <CardActions :items="rowActions(row)" />
               </Space>
             </template>
             <template #loading>
@@ -373,19 +475,24 @@ const templateMenuItems = promptTemplates.map((item) => ({
           <CardViewPanel
             v-else
             :empty-text="emptyText"
-            :loading="cardLoading"
-            :page-num="cardPage.pageNum"
+            :filtered="filtersActive"
+            :page-num="page.pageNum"
+            :page-size="page.pageSize"
+            :refreshing="refreshing"
             :rows="cardRows"
-            :total-pages="totalPages"
-            @next="nextPage"
-            @prev="previousPage"
+            :status="panelStatus"
+            :total="cardTotal"
+            @clear-filters="handleClearFilters"
+            @retry="() => refresh()"
+            @update:page-num="onPanelPageChange"
+            @update:page-size="onPanelPageSizeChange"
           >
             <template #default="{ record }">
               <AiPromptCard
+                :actions="rowActions(record)"
                 :record="record"
+                :selected="isSelected(String(record.id))"
                 @detail="handleDetail"
-                @edit="handleEdit"
-                @remove="handleDelete"
               />
             </template>
           </CardViewPanel>

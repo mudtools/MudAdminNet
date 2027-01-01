@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { DocumentItem } from '@/api/document/model';
 
+import type { DocumentActionFlags } from '../document-list-model';
+
 import { computed } from 'vue';
 
 import { renderDict } from '@/utils/render';
-import {
-  knowledgeStatusColor,
-  knowledgeStatusLabel,
-} from '@/views/document/knowledge-status';
+import { knowledgeStatusColor } from '@/views/document/knowledge-status';
 import {
   documentFileTypeMeta,
   formatDocumentTime,
@@ -15,75 +14,98 @@ import {
 } from '@/views/document/shared';
 import { DictEnum } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
-import { Card, Checkbox, Empty, Tag } from 'antdv-next';
+import {
+  CardActions,
+  EntityCard,
+  TagOverflowGroup,
+} from '@mud/ui/business/entity-card';
+import { useMudI18n } from '@mud/ui/locales';
+import { Checkbox, Tag } from 'antdv-next';
 
-import DocumentCardActions from '../document-card-actions.vue';
 import DocumentFileBadge from '../document-file-badge.vue';
-import { canBatchSelect, createCardPermissions } from '../document-list-model';
+import {
+  canBatchSelect,
+  createDocumentCardActions,
+} from '../document-list-model';
 
 defineOptions({ name: 'DocumentCardGrid' });
 
 const props = defineProps<{
-  cardPermissions: ReturnType<typeof createCardPermissions>;
-  loading: boolean;
+  cardPermissions: DocumentActionFlags;
+  filtered?: boolean;
   pageNum: number;
+  pageSize: number;
+  refreshing?: boolean;
   rows: DocumentItem[];
   selectedKeys: string[];
-  totalPages: number;
+  status?: 'error' | 'loading' | 'success';
+  total: number;
 }>();
 
 const emit = defineEmits<{
-  download: [record: DocumentItem];
-  edit: [record: DocumentItem];
-  knowledge: [record: DocumentItem];
-  next: [];
-  permission: [record: DocumentItem];
-  prev: [];
-  preview: [record: DocumentItem];
-  remove: [record: DocumentItem];
-  share: [record: DocumentItem];
-  status: [record: DocumentItem];
+  action: [key: string, record: DocumentItem];
+  clearFilters: [];
+  retry: [];
   toggleSelect: [id: string, checked: boolean];
+  'update:pageNum': [page: number];
+  'update:pageSize': [size: number];
 }>();
+
+const { t } = useMudI18n();
 
 const selectedSet = computed(() => new Set(props.selectedKeys));
 
 function isRowSelected(id: number | string) {
   return selectedSet.value.has(String(id));
 }
+
+/** 标签与知识库导入合并计数，最多平铺 3 个，其余收进 +N 浮层 */
+function tagItems(record: DocumentItem) {
+  return [
+    ...(record.tags ?? []).map((tag) => ({
+      color: tag.color,
+      key: `tag-${tag.id}`,
+      label: tag.name,
+    })),
+    ...(record.knowledgeImports ?? []).map((item) => ({
+      color: knowledgeStatusColor(item.status),
+      key: `knowledge-${item.knowledgeId}`,
+      label: t('pages.document.list.knowledgeTag', {
+        name: item.knowledgeName,
+      }),
+    })),
+  ];
+}
+
+function actionsFor(record: DocumentItem) {
+  return createDocumentCardActions(
+    record,
+    props.cardPermissions,
+    t,
+    (key, row) => emit('action', key, row),
+  );
+}
 </script>
 
 <template>
   <CardViewPanel
-    :loading="loading"
+    :empty-text="$t('pages.document.list.empty')"
+    :filtered="filtered"
     :page-num="pageNum"
+    :page-size="pageSize"
+    :refreshing="refreshing"
     :rows="rows"
-    :total-pages="totalPages"
-    @next="emit('next')"
-    @prev="emit('prev')"
+    :status="status"
+    :total="total"
+    @clear-filters="emit('clearFilters')"
+    @retry="emit('retry')"
+    @update:page-num="(page) => emit('update:pageNum', page)"
+    @update:page-size="(size) => emit('update:pageSize', size)"
   >
-    <template #empty>
-      <Empty :description="$t('pages.document.list.empty')" />
-    </template>
     <template #default="{ record }">
-      <Card
-        class="group relative overflow-hidden"
-        size="small"
-        :class="isRowSelected(record.id) ? 'border-primary' : ''"
-      >
-        <!-- 按文件类型着色的角落光晕：悬停时放大，纯装饰，不参与交互与读屏 -->
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute -top-12 -right-12 size-32 rounded-full transition-transform duration-500 group-hover:scale-150 motion-reduce:transition-none"
-          :class="documentFileTypeMeta(record.fileSuffix).surface"
-        ></span>
-        <span
-          aria-hidden="true"
-          class="pointer-events-none absolute -top-5 -right-5 size-16 rounded-full transition-transform delay-75 duration-500 group-hover:scale-125 motion-reduce:transition-none"
-          :class="documentFileTypeMeta(record.fileSuffix).surface"
-        ></span>
-        <div class="relative z-10">
-          <div class="flex items-start gap-2">
+      <EntityCard :selected="isRowSelected(record.id)">
+        <template #identity>
+          <div class="flex min-w-0 flex-1 items-start gap-2">
             <Checkbox
               :checked="isRowSelected(record.id)"
               :disabled="!canBatchSelect(record)"
@@ -93,7 +115,7 @@ function isRowSelected(id: number | string) {
               "
             />
             <div class="min-w-0 flex-1">
-              <div class="truncate font-medium" :title="record.name">
+              <div class="truncate text-sm font-medium" :title="record.name">
                 {{ record.name }}
               </div>
               <div class="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
@@ -110,43 +132,34 @@ function isRowSelected(id: number | string) {
                 </span>
               </div>
             </div>
-            <DocumentFileBadge :file-suffix="record.fileSuffix" />
           </div>
-          <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
-            <component
-              :is="
-                renderDict(record.status ?? '', DictEnum.DOCUMENT_STATUS, {
-                  fallback: record.status ?? '',
-                })
-              "
-            />
-            <Tag>
-              {{
-                record.categoryName || $t('pages.document.list.uncategorized')
-              }}
-            </Tag>
-            <Tag
-              v-for="tag in record.tags || []"
-              :key="tag.id"
-              :color="tag.color"
-            >
-              {{ tag.name }}
-            </Tag>
-            <Tag
-              v-for="item in record.knowledgeImports || []"
-              :key="`knowledge-${item.knowledgeId}`"
-              :color="knowledgeStatusColor(item.status)"
-              :title="`${item.knowledgeName}：${knowledgeStatusLabel(item.status)}`"
-            >
-              {{
-                $t('pages.document.list.knowledgeTag', {
-                  name: item.knowledgeName,
-                })
-              }}
-            </Tag>
-          </div>
+        </template>
+
+        <template #corner>
+          <DocumentFileBadge :file-suffix="record.fileSuffix" />
+        </template>
+
+        <template #tags>
+          <component
+            :is="
+              renderDict(record.status ?? '', DictEnum.DOCUMENT_STATUS, {
+                fallback: record.status ?? '',
+              })
+            "
+          />
+          <Tag>
+            {{ record.categoryName || $t('pages.document.list.uncategorized') }}
+          </Tag>
+          <TagOverflowGroup
+            v-if="tagItems(record).length"
+            :items="tagItems(record)"
+            :max="3"
+          />
+        </template>
+
+        <template #meta>
           <div
-            class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+            class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
           >
             <span>
               {{
@@ -170,22 +183,12 @@ function isRowSelected(id: number | string) {
               }}
             </span>
           </div>
-          <div class="mt-3 border-t pt-2">
-            <DocumentCardActions
-              v-bind="cardPermissions"
-              :record="record"
-              @download="emit('download', $event)"
-              @edit="emit('edit', $event)"
-              @knowledge="emit('knowledge', $event)"
-              @permission="emit('permission', $event)"
-              @preview="emit('preview', $event)"
-              @remove="emit('remove', $event)"
-              @share="emit('share', $event)"
-              @status="emit('status', $event)"
-            />
-          </div>
-        </div>
-      </Card>
+        </template>
+
+        <template #actions>
+          <CardActions :items="actionsFor(record)" />
+        </template>
+      </EntityCard>
     </template>
   </CardViewPanel>
 </template>

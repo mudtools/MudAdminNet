@@ -237,11 +237,40 @@ vi.mock('antdv-next', async () => {
     },
     message: { error: vi.fn(), success: vi.fn() },
     Modal: {
+      confirm: vi.fn(),
       props: ['open', 'title'],
       setup:
         (props: any, { slots }: any) =>
         () =>
           props.open ? h('section', slots.default?.()) : null,
+    },
+    Pagination: {
+      props: ['current', 'pageSize', 'total'],
+      emits: ['change', 'showSizeChange'],
+      setup(props: any, { emit }: any) {
+        return () =>
+          h('div', { class: 'pagination' }, [
+            h(
+              'button',
+              {
+                onClick: () =>
+                  emit('change', Number(props.current) + 1, props.pageSize),
+              },
+              '下一页',
+            ),
+          ]);
+      },
+    },
+    Popover: {
+      props: ['trigger'],
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          h('div', [slots.default?.(), slots.content?.()]),
+    },
+    Skeleton: {
+      props: ['active', 'paragraph'],
+      setup: () => () => h('div', { class: 'skeleton' }),
     },
     Popconfirm: {
       props: ['title'],

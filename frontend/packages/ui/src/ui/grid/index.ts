@@ -120,12 +120,22 @@ function collectI18nTitles(
   }
 }
 
-export { useDualViewList } from './use-dual-view-list';
+export {
+  DUAL_VIEW_PAGE_SIZE,
+  DUAL_VIEW_PAGE_SIZE_OPTIONS,
+  tablePagerDefaults,
+  useDualViewList,
+} from './use-dual-view-list';
 export type {
+  DualViewListOptionsBase,
   DualViewListResult,
   DualViewMode,
   DualViewPage,
+  DualViewPageParams,
+  DualViewStatus,
   DualViewTableActions,
+  DualViewTableBridge,
+  RowKey,
   UseDualViewListOptions,
 } from './use-dual-view-list';
 

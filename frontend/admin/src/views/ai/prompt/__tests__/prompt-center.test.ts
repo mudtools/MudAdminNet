@@ -9,6 +9,7 @@ import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AiPromptCard from '../ai-prompt-card.vue';
+import { createPromptActions } from '../prompt-actions';
 import PromptDetailDrawer from '../prompt-detail-drawer.vue';
 import PromptModal from '../prompt-modal.vue';
 import { findSlot, loadPromptSlots, variableToken } from '../prompt-slots';
@@ -159,6 +160,26 @@ vi.mock('antdv-next', async () => {
     },
     Button: passthrough('AntButton', ['danger', 'size', 'type']),
     Card: passthrough('AntCard', ['size', 'styles']),
+    Dropdown: {
+      name: 'AntDropdown',
+      props: ['menu', 'trigger'],
+      setup(props: any, { slots }: any) {
+        return () =>
+          h('div', { class: 'dropdown' }, [
+            slots.default?.(),
+            ...((props.menu?.items ?? []) as any[]).map((item: any) =>
+              h(
+                'button',
+                {
+                  'data-menu-key': item.key,
+                  onClick: () => props.menu?.onClick?.({ key: item.key }),
+                },
+                item.label,
+              ),
+            ),
+          ]);
+      },
+    },
     Empty: {
       name: 'AntEmpty',
       props: ['description'],
@@ -175,6 +196,7 @@ vi.mock('antdv-next', async () => {
       },
     },
     FormItem: passthrough('AntFormItem', ['label', 'name', 'rules', 'tooltip']),
+    Modal: { confirm: vi.fn() },
     Popconfirm: passthrough('AntPopconfirm', ['placement', 'title']),
     Space: passthrough('AntSpace'),
     Spin: passthrough('AntSpin', ['spinning']),
@@ -294,15 +316,30 @@ describe('提示词卡片', () => {
     version: 3,
   };
 
+  const translate = (key: string) => {
+    if (key === 'pages.common.delete') {
+      return '删除';
+    }
+    return key;
+  };
+
+  function buildActions(record: AiPrompt) {
+    return createPromptActions(record, {
+      canEdit: true,
+      canRemove: true,
+      onDelete: vi.fn(),
+      onDetail: vi.fn(),
+      onEdit: vi.fn(),
+      t: translate,
+    });
+  }
+
   function mountCard(record: AiPrompt) {
     return mount(AiPromptCard, {
       global: {
         directives: { access: {} },
-        stubs: {
-          'action-button': { template: '<button><slot /></button>' },
-        },
       },
-      props: { record },
+      props: { actions: buildActions(record), record },
     });
   }
 
@@ -325,18 +362,20 @@ describe('提示词卡片', () => {
     expect(wrapper.text()).toContain('v3');
   });
 
-  it('槽位卡片用 amber 光晕与金色标签，普通提示词资产用 sky', () => {
+  it('槽位卡片用金色标签标识，普通提示词资产不带槽位标签，均不再渲染光晕装饰', () => {
     const slot = mountCard({
       ...baseRecord,
       isSlot: true,
       promptKey: 'chat.context.summary',
     });
-    expect(slot.html()).toContain('bg-amber-500/10');
     expect(slot.find('[data-color="gold"]').exists()).toBe(true);
+    expect(slot.html()).not.toContain('bg-amber-500/10');
+    expect(slot.html()).not.toContain('aria-hidden="true"');
 
     const normal = mountCard(baseRecord);
-    expect(normal.html()).toContain('bg-sky-500/10');
-    expect(normal.html()).not.toContain('bg-amber-500/10');
+    expect(normal.find('[data-color="gold"]').exists()).toBe(false);
+    expect(normal.html()).not.toContain('bg-sky-500/10');
+    expect(normal.html()).not.toContain('aria-hidden="true"');
   });
 
   it('未被引用时给出未引用占位而不是 0 计数', () => {

@@ -1,25 +1,30 @@
 <script setup lang="ts">
 import type { AiPrompt } from '@/api/ai/prompt/model';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 
 import { computed } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
-import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
+import {
+  CardActions,
+  EntityCard,
+  EntityCardField,
+} from '@mud/ui/business/entity-card';
 import { IconifyIcon } from '@mud/ui/icons';
-import { Popconfirm, Tag, Tooltip } from 'antdv-next';
+import { Tag, Tooltip } from 'antdv-next';
 
 import { promptIcon } from './data';
 
 defineOptions({ name: 'AiPromptCard' });
 
 const props = defineProps<{
+  actions: CardActionItem[];
   record: AiPrompt;
+  selected?: boolean;
 }>();
 
 const emit = defineEmits<{
   detail: [record: AiPrompt];
-  edit: [record: AiPrompt];
-  remove: [record: AiPrompt];
 }>();
 
 const icon = computed(() => promptIcon(props.record.promptKey));
@@ -33,7 +38,7 @@ const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
 </script>
 
 <template>
-  <EntityCard :tone="record.isSlot ? 'amber' : 'sky'">
+  <EntityCard :selected="selected">
     <template #identity>
       <div class="flex items-center gap-2.5">
         <span
@@ -125,30 +130,7 @@ const hasReference = computed(() => draftRefs.value + publishedRefs.value > 0);
     </template>
 
     <template #actions>
-      <action-button @click="emit('detail', record)">
-        {{ $t('pages.ai.prompt.detailOpen') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:prompt:edit']"
-        @click="emit('edit', record)"
-      >
-        {{ $t('pages.common.edit') }}
-      </action-button>
-      <span v-if="!record.isSystemPrompt" class="ml-auto shrink-0">
-        <Popconfirm
-          placement="left"
-          :title="$t('pages.ai.prompt.deleteConfirm')"
-          @confirm="emit('remove', record)"
-        >
-          <action-button
-            v-access:code="['ai:prompt:remove']"
-            danger
-            @click.stop=""
-          >
-            {{ $t('pages.common.delete') }}
-          </action-button>
-        </Popconfirm>
-      </span>
+      <CardActions :items="actions" />
     </template>
   </EntityCard>
 </template>

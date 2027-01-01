@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import type { AiAgent } from '@/api/ai/agent/model';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 
 import { computed } from 'vue';
 
 import { formatDateTime } from '@mud/foundation';
-import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
-import { useI18n } from '@mud/ui/locales';
+import {
+  CardActions,
+  EntityCard,
+  EntityCardField,
+} from '@mud/ui/business/entity-card';
 import { Tag } from 'antdv-next';
 
 import { domainLabels } from './data';
@@ -13,31 +17,11 @@ import { domainLabels } from './data';
 defineOptions({ name: 'AiAgentCard' });
 
 const props = defineProps<{
+  actions: CardActionItem[];
   record: AiAgent;
 }>();
 
-const emit = defineEmits<{
-  delete: [record: AiAgent];
-  edit: [record: AiAgent];
-  orchestrate: [record: AiAgent];
-  publish: [record: AiAgent];
-  toggleStatus: [record: AiAgent];
-  versions: [record: AiAgent];
-}>();
-
-const { t } = useI18n() as unknown as {
-  t: (key: string, params?: Record<string, unknown>) => string;
-};
-
 const statusEnabled = computed(() => props.record.status === '0');
-/** 删除预检：仅内置不可删；草稿/发布版本由后端删除时自动清理并归档，外部强引用由后端兜底 */
-const canDelete = computed(() => !props.record.isBuiltIn);
-const deleteBlockReason = computed(() => {
-  if (props.record.isBuiltIn) {
-    return t('pages.ai.agent.deleteBlockedBuiltIn');
-  }
-  return undefined;
-});
 const domains = computed(() => domainLabels(props.record.visibleDomains));
 const publishedText = computed(() =>
   props.record.publishedVersionNo ? `v${props.record.publishedVersionNo}` : '',
@@ -56,9 +40,19 @@ const updateText = computed(
     :icon="record.icon || 'lucide:bot'"
     :subtitle="record.agentKey"
     :title="record.name"
-    :tone="statusEnabled ? 'emerald' : 'zinc'"
   >
-    <!-- 启用态绿色、停用态中性灰：卡片光晕据此着色 -->
+    <template #corner>
+      <span v-if="publishedText" class="inline-flex items-center gap-1 text-xs">
+        <span class="text-muted-foreground">
+          {{ $t('pages.ai.agent.cardPublishedLabel') }}
+        </span>
+        <span class="font-mono font-medium">{{ publishedText }}</span>
+      </span>
+      <span v-else class="text-muted-foreground text-xs">
+        {{ $t('pages.ai.agent.unpublished') }}
+      </span>
+    </template>
+
     <template #tags>
       <Tag :color="statusEnabled ? 'green' : 'default'">
         {{
@@ -77,18 +71,6 @@ const updateText = computed(
             : $t('pages.ai.agent.orchestrationTagDefault')
         }}
       </Tag>
-    </template>
-
-    <template #corner>
-      <span v-if="publishedText" class="inline-flex items-center gap-1 text-xs">
-        <span class="text-muted-foreground">
-          {{ $t('pages.ai.agent.cardPublishedLabel') }}
-        </span>
-        <span class="font-mono font-medium">{{ publishedText }}</span>
-      </span>
-      <span v-else class="text-muted-foreground text-xs">
-        {{ $t('pages.ai.agent.unpublished') }}
-      </span>
     </template>
 
     <template #subtitle>
@@ -113,51 +95,7 @@ const updateText = computed(
     </template>
 
     <template #actions>
-      <action-button
-        v-access:code="['ai:agent:edit']"
-        @click="emit('edit', record)"
-      >
-        {{ $t('pages.ai.agent.editConfig') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:agent:edit']"
-        @click="emit('orchestrate', record)"
-      >
-        {{ $t('pages.ai.agent.orchestrationAction') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:agent:query']"
-        @click="emit('versions', record)"
-      >
-        {{ $t('pages.ai.agent.versionHistory') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:agent:publish']"
-        :disabled="!record.draftVersionId"
-        @click="emit('publish', record)"
-      >
-        {{ $t('pages.ai.agent.publish') }}
-      </action-button>
-      <span class="ml-auto shrink-0">
-        <action-button
-          v-access:code="['ai:agent:edit']"
-          @click="emit('toggleStatus', record)"
-        >
-          {{
-            statusEnabled
-              ? $t('pages.ai.agent.disableAction')
-              : $t('pages.ai.agent.enableAction')
-          }}
-        </action-button>
-        <action-button
-          v-access:code="['ai:agent:remove']"
-          :disabled="!canDelete"
-          :title="deleteBlockReason"
-          @click="emit('delete', record)"
-        >
-          {{ $t('pages.ai.agent.removeAction') }}
-        </action-button>
-      </span>
+      <CardActions :items="actions" />
     </template>
   </EntityCard>
 </template>

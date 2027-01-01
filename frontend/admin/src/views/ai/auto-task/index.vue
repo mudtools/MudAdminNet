@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiAutoTask } from '@mud/contracts/ai';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 import type { VxeGridInstance, VxeGridListeners } from 'vxe-table';
 
 import { computed, h, ref, useTemplateRef } from 'vue';
@@ -13,8 +14,8 @@ import {
   aiAutoTaskTrigger,
 } from '@/api/ai/auto-task';
 import { Page, useVbenModal } from '@/components';
+import { useAccess } from '@/components/access';
 import {
-  resolveQueryFormValues,
   useTableQuery,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
@@ -22,8 +23,12 @@ import { dictLabel, findDictOption, getDictOptions } from '@/utils/dict';
 import { PlusOutlined, ReloadOutlined } from '@antdv-next/icons';
 import { DictEnum, formatDateTime } from '@mud/foundation';
 import { CardViewPanel } from '@mud/ui/business/card-view-panel';
+import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
-import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
+import {
+  tablePagerDefaults,
+  useDualViewList,
+} from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
 import { Button, message, Space, Spin, Tag } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
@@ -33,12 +38,12 @@ import {
   autoTaskLastRunExcerpt,
   autoTaskStatusColor,
   autoTaskStatusLabel,
-  canTriggerAutoTask,
   deriveAutoTaskStatus,
   filterAutoTasks,
   formatSchedule,
   AUTO_TASK_MESSAGE_NS as NS,
 } from './auto-task';
+import { createAutoTaskActions } from './auto-task-actions';
 import AutoTaskCard from './auto-task-card.vue';
 import { autoTaskErrorMessage, mapAutoTaskError } from './auto-task-errors';
 import AutoTaskFormModal from './auto-task-form-modal.vue';
@@ -51,6 +56,11 @@ const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, number | string>) => string;
 };
 
+const { hasAccessByCodes } = useAccess();
+const canManageAutoTask = hasAccessByCodes(['ai:auto-task:manage']);
+const canViewAutoTaskRuns = hasAccessByCodes(['ai:agent-run:list']);
+
+/** 全量任务清单快照：筛选项派生与卡片/表格本地分页共用 */
 const tasks = ref<AiAutoTask[]>([]);
 const tableLoading = ref(false);
 const searchFormRef = ref<InstanceType<typeof AutoTaskSearchForm>>();
@@ -82,30 +92,32 @@ function showError(caught: unknown, fallback: string) {
 }
 
 /** 任务清单接口一次性返回全量数据，筛选与分页均在客户端完成 */
-async function fetchTasks(values: Record<string, any>) {
+async function loadAllTasks() {
   const rows = (await aiAutoTaskList()) ?? [];
   tasks.value = rows;
-  return filterAutoTasks(rows, values);
+  return rows;
 }
 
 const gridOptions = withDefaultVxeGridOptions<AiAutoTask>({
   columns: autoTaskColumns,
   height: 'auto',
   keepSource: true,
-  pagerConfig: {},
+  pagerConfig: { ...tablePagerDefaults },
   proxyConfig: {
     showLoading: false,
     ajax: {
-      query: async ({ page }, formValues) => {
-        const values = await resolveQueryFormValues(searchFormRef, formValues);
+      query: async ({ page }) => {
         tableLoading.value = true;
         try {
-          const rows = await fetchTasks(values);
-          const start = (page.currentPage - 1) * page.pageSize;
-          return {
-            rows: rows.slice(start, start + page.pageSize),
-            total: rows.length,
-          };
+          const resp = await getLocalPage({
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+          });
+          handleTablePageChange({
+            pageNum: page.currentPage,
+            pageSize: page.pageSize,
+          });
+          return resp;
         } catch (caught) {
           showError(caught, t(`${NS}.loadFailed`));
           return { rows: [], total: 0 };
@@ -127,38 +139,89 @@ const { query, reload } = useTableQuery(searchFormRef, tableRef);
 /** 表格与卡片共用同一份筛选条件；表格侧交给 vxe 代理查询 */
 const {
   viewMode,
+  page,
   cardRows,
-  cardLoading,
-  cardPage,
-  totalPages,
+  cardTotal,
+  status,
+  refreshing,
+  currentValues,
   refresh,
   handleSearchSubmit,
   handleSearchReset,
-  previousPage,
-  nextPage,
+  handleCardPageChange,
+  handleTablePageChange,
+  setViewMode,
+  getLocalPage,
 } = useDualViewList<AiAutoTask>({
   pageSize: AUTO_TASK_PAGE_SIZE,
-  buildQuery: (values, page) => ({
-    agentId: values.agentId || undefined,
-    keyword: String(values.keyword ?? '').trim(),
-    pageNum: page.pageNum,
-    pageSize: page.pageSize,
-    status: values.status || undefined,
-  }),
-  fetch: async (params) => {
-    const rows = await fetchTasks(params);
-    const start = (params.pageNum - 1) * params.pageSize;
-    return {
-      rows: rows.slice(start, start + params.pageSize),
-      total: rows.length,
-    };
-  },
+  listAll: loadAllTasks,
+  localFilter: (rows, values) =>
+    filterAutoTasks(rows, {
+      agentId: values.agentId,
+      keyword: values.keyword,
+      status: values.status,
+    }),
   onError: (caught) => showError(caught, t(`${NS}.loadFailed`)),
   table: {
     refresh: () => query(),
     search: (values) => reload(values),
+    queryAtPage: async (values, target) => {
+      const grid = tableRef.value;
+      if (!grid) {
+        return;
+      }
+      await grid.setPageSize(target.pageSize);
+      await grid.setCurrentPage(target.pageNum);
+      await grid.commitProxy('query', values);
+    },
+    getPage: () => {
+      const grid = tableRef.value;
+      if (!grid) {
+        return undefined;
+      }
+      return {
+        pageNum: grid.getCurrentPage(),
+        pageSize: grid.getPageSize(),
+      };
+    },
   },
 });
+
+const panelStatus = computed<'error' | 'loading' | 'success'>(() =>
+  status.value === 'idle' ? 'success' : status.value,
+);
+const filtersActive = computed(() => {
+  const values = currentValues.value;
+  return Boolean(
+    String(values.keyword ?? '').trim() ||
+    String(values.agentId ?? '').trim() ||
+    String(values.status ?? '').trim(),
+  );
+});
+
+async function handleClearFilters() {
+  searchFormRef.value?.resetFields?.();
+  await handleSearchReset();
+}
+
+function onPanelPageChange(nextPageNum: number) {
+  if (nextPageNum !== page.pageNum) {
+    void handleCardPageChange(nextPageNum, page.pageSize);
+  }
+}
+
+function onPanelPageSizeChange(size: number) {
+  if (size !== page.pageSize) {
+    void handleCardPageChange(1, size);
+  }
+}
+
+function onGridPageChange(params: { currentPage: number; pageSize: number }) {
+  handleTablePageChange({
+    pageNum: params.currentPage,
+    pageSize: params.pageSize,
+  });
+}
 
 function openCreate() {
   autoTaskModalApi.setData({ record: null });
@@ -174,20 +237,18 @@ function handleReload() {
   void refresh();
 }
 
-function runStatusText(status: string) {
-  return dictLabel(runStatusOptions.value, status);
+function runStatusText(statusValue: string) {
+  return dictLabel(runStatusOptions.value, statusValue);
 }
 
-function runStatusColor(status: string) {
-  return findDictOption(runStatusOptions.value, status)?.listClass ?? 'default';
+function runStatusColor(statusValue: string) {
+  return (
+    findDictOption(runStatusOptions.value, statusValue)?.listClass ?? 'default'
+  );
 }
 
 function lastRunExcerpt(record: AiAutoTask) {
   return autoTaskLastRunExcerpt(record);
-}
-
-function canTrigger(record: AiAutoTask) {
-  return canTriggerAutoTask(record);
 }
 
 async function handleToggle(record: AiAutoTask) {
@@ -220,18 +281,25 @@ function handleViewRuns(record: AiAutoTask) {
   });
 }
 
-function handleDelete(record: AiAutoTask) {
-  window.modal.confirm({
-    content: t(`${NS}.deleteConfirm`, { name: record.jobName }),
-    onOk: async () => {
-      try {
-        await aiAutoTaskRemove(record.jobId);
-        await refresh();
-      } catch (caught) {
-        showError(caught, t(`${NS}.loadFailed`));
-      }
-    },
-    title: t('pages.common.tip'),
+async function handleDelete(record: AiAutoTask) {
+  try {
+    await aiAutoTaskRemove(record.jobId);
+    await refresh();
+  } catch (caught) {
+    showError(caught, t(`${NS}.loadFailed`));
+  }
+}
+
+function rowActions(row: AiAutoTask): CardActionItem[] {
+  return createAutoTaskActions(row, {
+    canManage: canManageAutoTask,
+    canViewRuns: canViewAutoTaskRuns,
+    onDelete: handleDelete,
+    onEdit: openEdit,
+    onToggle: handleToggle,
+    onTrigger: handleTrigger,
+    onViewRuns: handleViewRuns,
+    t,
   });
 }
 </script>
@@ -241,9 +309,9 @@ function handleDelete(record: AiAutoTask) {
     <div class="flex h-full min-h-0 flex-col gap-3">
       <Spin
         :delay="300"
-        size="large"
         :spinning="tableLoading"
         :styles="{ root: { height: '100%' }, container: { height: '100%' } }"
+        size="large"
       >
         <div class="flex h-full min-h-0 flex-col gap-3">
           <AutoTaskSearchForm
@@ -254,9 +322,12 @@ function handleDelete(record: AiAutoTask) {
           >
             <template #toolbar>
               <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <ViewModeSwitch v-model="viewMode" />
+                <ViewModeSwitch
+                  :model-value="viewMode"
+                  @update:model-value="setViewMode"
+                />
                 <span class="bg-border mx-1 h-5 w-px shrink-0" />
-                <Button :icon="h(ReloadOutlined)" @click="refresh">
+                <Button :icon="h(ReloadOutlined)" @click="() => refresh()">
                   {{ $t('pages.common.refresh') }}
                 </Button>
                 <Button
@@ -278,6 +349,7 @@ function handleDelete(record: AiAutoTask) {
               v-on="gridEvents"
               v-bind="gridOptions"
               class="pt-0 pb-2"
+              @page-change="onGridPageChange"
             >
               <template #toolbar-left>
                 <div class="text-[16px] font-medium">
@@ -348,43 +420,7 @@ function handleDelete(record: AiAutoTask) {
               </template>
               <template #action="{ row }">
                 <Space :size="0">
-                  <action-button
-                    v-access:code="['ai:auto-task:manage']"
-                    @click="openEdit(row)"
-                  >
-                    {{ $t('pages.ai.agentRun.autoTask.actionEdit') }}
-                  </action-button>
-                  <action-button
-                    v-if="row.triggerType !== 'manual'"
-                    v-access:code="['ai:auto-task:manage']"
-                    @click="handleToggle(row)"
-                  >
-                    {{
-                      row.paused
-                        ? $t('pages.ai.agentRun.autoTask.actionResume')
-                        : $t('pages.ai.agentRun.autoTask.actionPause')
-                    }}
-                  </action-button>
-                  <action-button
-                    v-if="canTrigger(row)"
-                    v-access:code="['ai:auto-task:manage']"
-                    @click="handleTrigger(row)"
-                  >
-                    {{ $t('pages.ai.agentRun.autoTask.actionTrigger') }}
-                  </action-button>
-                  <action-button
-                    v-access:code="['ai:agent-run:list']"
-                    @click="handleViewRuns(row)"
-                  >
-                    {{ $t('pages.ai.agentRun.autoTask.actionViewRuns') }}
-                  </action-button>
-                  <action-button
-                    v-access:code="['ai:auto-task:manage']"
-                    danger
-                    @click="handleDelete(row)"
-                  >
-                    {{ $t('pages.ai.agentRun.autoTask.actionDelete') }}
-                  </action-button>
+                  <CardActions :items="rowActions(row)" />
                 </Space>
               </template>
               <template #empty>
@@ -419,23 +455,21 @@ function handleDelete(record: AiAutoTask) {
             <CardViewPanel
               v-else
               :empty-text="$t('pages.ai.agentRun.autoTask.emptyFiltered')"
-              :loading="cardLoading"
-              :page-num="cardPage.pageNum"
+              :filtered="filtersActive"
+              :page-num="page.pageNum"
+              :page-size="page.pageSize"
+              :refreshing="refreshing"
               row-key="jobId"
               :rows="cardRows"
-              :total-pages="totalPages"
-              @next="nextPage"
-              @prev="previousPage"
+              :status="panelStatus"
+              :total="cardTotal"
+              @clear-filters="handleClearFilters"
+              @retry="() => refresh()"
+              @update:page-num="onPanelPageChange"
+              @update:page-size="onPanelPageSizeChange"
             >
               <template #default="{ record }">
-                <AutoTaskCard
-                  :record="record"
-                  @delete="handleDelete"
-                  @edit="openEdit"
-                  @toggle="handleToggle"
-                  @trigger="handleTrigger"
-                  @view-runs="handleViewRuns"
-                />
+                <AutoTaskCard :actions="rowActions(record)" :record="record" />
               </template>
               <template #empty>
                 <div class="flex flex-col items-center gap-2 py-10">

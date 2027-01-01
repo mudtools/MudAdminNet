@@ -1,9 +1,23 @@
 import type { ComputedRef, Ref } from 'vue';
 
-import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+} from 'vue';
 
 /** 双视图模式：卡片（面板）或表格列表 */
 export type DualViewMode = 'card' | 'table';
+
+/** 行主键类型（共享包不引用应用侧 ID 别名） */
+export type RowKey = number | string;
+
+/** 数据加载状态 */
+export type DualViewStatus = 'error' | 'idle' | 'loading' | 'success';
 
 /** 卡片视图一页数据，字段与后端分页响应保持一致 */
 export interface DualViewPage<T> {
@@ -25,69 +39,111 @@ export interface DualViewTableActions {
   search?: (values: Record<string, any>) => Promise<void> | void;
 }
 
-export interface UseDualViewListOptions<T> {
-  /**
-   * 卡片取数。入参为 buildQuery 的产物（未提供 buildQuery 时为「搜索值 + 分页」）。
-   * 返回 undefined 视为空页，用于无权限等无需发起请求的场景。
-   */
-  fetch: (
-    query: Record<string, any>,
-  ) => DualViewPage<T> | Promise<DualViewPage<T> | undefined> | undefined;
-  /**
-   * 把搜索表单值映射为后端查询参数。
-   * 省略时直接透传搜索值，与表格视图的查询参数保持一致。
-   */
+/** 表格桥接：读取分页/勾选、按共享状态驱动查询 */
+export interface DualViewTableBridge extends DualViewTableActions {
+  /** 按指定筛选与页码驱动 vxe 查询（内部设置 pager 当前页/条数后 commitProxy） */
+  queryAtPage?: (
+    values: Record<string, any>,
+    page: DualViewPageParams,
+  ) => Promise<void> | void;
+  /** 切视图前读取表格当前页码/条数（在表格 DOM 销毁前调用） */
+  getPage?: () => DualViewPageParams | undefined;
+  /** 读取表格当前勾选行主键 */
+  getCheckedKeys?: () => RowKey[];
+}
+
+export interface DualViewListOptionsBase<T> {
   buildQuery?: (
     values: Record<string, any>,
     page: DualViewPageParams,
   ) => Record<string, any>;
-  /** 卡片每页条数，默认 12 */
-  pageSize?: number;
-  /** 是否分页；false 时只取一次全量（如一次性下发的工具清单），默认 true */
-  paged?: boolean;
-  /** 表格侧能力；纯卡片页面（如工具清单手动灌表）可只实现 refresh */
-  table?: DualViewTableActions;
-  /** 搜索 / 重置前置回调（如清空跨视图选中态） */
-  onSearch?: (values: Record<string, any>) => void;
-  /** 卡片取数成功后的回调（如统计总数、附带查询） */
-  onLoaded?: (info: { rows: T[]; total: number }) => void;
-  /** 视图切换后的回调（如按共享选中态回填勾选行） */
-  onViewChange?: (mode: DualViewMode) => Promise<void> | void;
-  /** 卡片取数失败提示 */
+  defaultView?: DualViewMode;
+  /** 本地全量模式的过滤/排序纯函数 */
+  localFilter?: (rows: T[], query: Record<string, any>) => T[];
   onError?: (error: unknown) => void;
-  /** 是否在挂载时加载卡片数据，默认 true */
-  immediate?: boolean;
-  /** 视图模式持久化的后缀；提供后按「mud:view-mode:{suffix}」存取 */
+  onViewChange?: (mode: DualViewMode) => Promise<void> | void;
+  /** 卡片与表格共用每页条数，默认 12 */
+  pageSize?: number;
+  /** 每页条数选项，默认 [12, 24, 48] */
+  pageSizeOptions?: number[];
+  /** 视图模式持久化后缀，按 mud:view-mode:{suffix} 存取 */
   persistKey?: string;
+  table?: DualViewTableBridge;
 }
+
+/** 判别联合强制二选一：传 listAll（本地全量）或 fetch（远端分页） */
+export type UseDualViewListOptions<T> = DualViewListOptionsBase<T> &
+  (
+    | {
+        fetch: (
+          query: Record<string, any>,
+        ) => DualViewPage<T> | Promise<DualViewPage<T> | undefined> | undefined;
+        listAll?: never;
+      }
+    | { fetch?: never; listAll: () => Promise<T[]> }
+  );
 
 export interface DualViewListResult<T> {
-  /** 当前视图模式 */
+  /** 当前视图模式（模板经 setViewMode 切换，不直接赋值） */
   viewMode: Ref<DualViewMode>;
-  /** 卡片数据 */
+  /** 统一分页状态，卡片与表格共用 */
+  page: DualViewPageParams;
+  /** 当前页卡片数据 */
   cardRows: Ref<T[]>;
-  /** 卡片加载态 */
-  cardLoading: Ref<boolean>;
-  /** 卡片分页（total 为后端总数） */
-  cardPage: { pageNum: number; pageSize: number; total: number };
+  /** 当前筛选结果总数 */
+  cardTotal: Ref<number>;
+  /** 数据加载状态 */
+  status: Ref<DualViewStatus>;
+  /** status 为 loading 的只读快捷视图 */
+  loading: ComputedRef<boolean>;
+  /** 后台静默刷新中（保留快照） */
+  refreshing: Ref<boolean>;
+  /** 最近一次加载错误 */
+  error: Ref<unknown>;
   /** 最近一次提交的筛选条件 */
   currentValues: Ref<Record<string, any>>;
-  /** 总页数，至少为 1 */
-  totalPages: ComputedRef<number>;
-  /** 按当前条件与页码加载卡片数据 */
-  loadCards: () => Promise<void>;
-  /** 列表刷新入口：表格走表格刷新，卡片走分页加载 */
-  refresh: () => Promise<void>;
-  /** 搜索表单提交 */
+  /** 跨视图共享选中主键 */
+  selectedKeys: Ref<RowKey[]>;
+  /** 受控视图切换（先同步表格分页与勾选快照，再切换并加载） */
+  setViewMode: (mode: DualViewMode) => Promise<void>;
+  /** 统一分页入口 */
+  setPage: (pageNum: number, pageSize?: number) => Promise<void>;
+  /** CardViewPanel 分页事件入口（与 setPage 等价） */
+  handleCardPageChange: (pageNum: number, pageSize?: number) => Promise<void>;
+  /** 搜索提交：更新条件、页码归 1，再按模式刷新 */
   handleSearchSubmit: (values?: Record<string, any>) => Promise<void>;
-  /** 搜索表单重置 */
+  /** 搜索重置 */
   handleSearchReset: () => Promise<void>;
-  previousPage: () => void;
-  nextPage: () => void;
+  /** 表格分页变化写回共享分页（不重复发起请求） */
+  handleTablePageChange: (page: DualViewPageParams) => void;
+  /** 加载当前视图数据；silent 保留快照 */
+  loadCards: (silent?: boolean, force?: boolean) => Promise<void>;
+  /** 刷新当前视图；silent: true 保留快照并显示细进度条 */
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
+  /** 本地全量模式：确保全量数据已加载 */
+  ensureLoaded: (force?: boolean) => Promise<T[]>;
+  /** 本地全量模式：按页码生成切片并返回（供表格代理查询复用） */
+  getLocalPage: (
+    page: DualViewPageParams,
+  ) => Promise<{ rows: T[]; total: number }>;
+  /** 切换单个主键选中态 */
+  toggleSelection: (key: RowKey, checked: boolean) => void;
+  /** 整体设置选中主键集合 */
+  setSelection: (keys: RowKey[]) => void;
+  /** 清空选中 */
+  clearSelection: () => void;
+  /** 判断主键是否选中 */
+  isSelected: (key: RowKey) => boolean;
+  /** 表格分页配置默认值（与卡片共享页大小与选项） */
+  tablePagerDefaults: ComputedRef<{ pageSize: number; pageSizes: number[] }>;
 }
 
-/** 卡片每页默认条数：四列栅格下三行 */
-const DEFAULT_PAGE_SIZE = 12;
+export const DUAL_VIEW_PAGE_SIZE = 12;
+export const DUAL_VIEW_PAGE_SIZE_OPTIONS = [12, 24, 48];
+export const tablePagerDefaults = {
+  pageSize: DUAL_VIEW_PAGE_SIZE,
+  pageSizes: [...DUAL_VIEW_PAGE_SIZE_OPTIONS],
+};
 
 /** 视图模式持久化键前缀，与其它本地键共用 mud 命名空间 */
 const VIEW_MODE_STORAGE_PREFIX = 'mud:view-mode:';
@@ -114,100 +170,280 @@ function persistViewMode(suffix: string, mode: DualViewMode): void {
   }
 }
 
+function normalizeKeys(keys: RowKey[]): RowKey[] {
+  const seen = new Set<string>();
+  const result: RowKey[] = [];
+  for (const key of keys) {
+    const text = String(key);
+    if (!seen.has(text)) {
+      seen.add(text);
+      result.push(key);
+    }
+  }
+  return result;
+}
+
+function sameKey(left: RowKey, right: RowKey): boolean {
+  return String(left) === String(right);
+}
+
 /**
- * 双视图（卡片 / 表格）列表的取数与状态编排。
+ * 双视图（卡片 / 表格）列表的统一查询、分页、排序、选中状态机。
  *
- * 解决五个列表页各自重写一遍同一套逻辑：视图切换重取、筛选条件复用、
- * 末页删除后的空页回退、刷新分流（表格代理查询 vs 卡片分页请求）。
- * 纯状态机实现，不依赖 vxe-table 与任何 UI 组件，可直接单测。
- *
- * @param options 取数与表格侧回调
+ * 支持本地全量缓存模式（传 listAll）：首次加载后筛选、翻页、切页大小、
+ * 切换视图都在内存完成，不再重复请求接口；远端分页模式仍走 fetch。
  */
 export function useDualViewList<T extends Record<string, any>>(
   options: UseDualViewListOptions<T>,
 ): DualViewListResult<T> {
-  const paged = options.paged !== false;
+  const listAll = options.listAll;
+  const fetchFn = options.fetch;
+  const isLocal = typeof listAll === 'function';
+  const initialPageSize = options.pageSize ?? DUAL_VIEW_PAGE_SIZE;
+  const pageSizeOptions = [
+    ...(options.pageSizeOptions ?? DUAL_VIEW_PAGE_SIZE_OPTIONS),
+  ];
 
   const viewMode = ref<DualViewMode>(
     options.persistKey
-      ? (readPersistedViewMode(options.persistKey) ?? 'card')
-      : 'card',
+      ? (readPersistedViewMode(options.persistKey) ??
+          options.defaultView ??
+          'card')
+      : (options.defaultView ?? 'card'),
   );
-  const cardRows = ref([]) as Ref<T[]>;
-  const cardLoading = ref(false);
-  const cardPage = reactive({
+  const page = reactive<DualViewPageParams>({
     pageNum: 1,
-    pageSize: options.pageSize ?? DEFAULT_PAGE_SIZE,
-    total: 0,
+    pageSize: initialPageSize,
   });
-  /** 最近一次提交的筛选条件，卡片模式翻页时复用 */
+  const cardRows = ref([]) as Ref<T[]>;
+  const cardTotal = ref(0);
+  const status = ref<DualViewStatus>('idle');
+  const refreshing = ref(false);
+  const error = ref<unknown>(null);
+  const loading = computed(() => status.value === 'loading');
   const currentValues = ref<Record<string, any>>({});
-  /** 卡片取数代次：并发/连续翻页时只采纳最后一次响应，丢弃迟到结果 */
+  const selectedKeys = ref([]) as Ref<RowKey[]>;
+  const pagerDefaults = computed(() => ({
+    pageSize: page.pageSize,
+    pageSizes: [...pageSizeOptions],
+  }));
+
+  /** 本地全量缓存 */
+  const allRows = shallowRef([]) as Ref<T[]>;
+  let loadedOnce = false;
+
   let loadSeq = 0;
   let disposed = false;
 
   onScopeDispose(() => {
-    // 卸载后作废进行中的请求，避免迟到响应写回已销毁组件的状态
     disposed = true;
     loadSeq += 1;
   });
 
-  const totalPages = computed(() =>
-    Math.max(1, Math.ceil(cardPage.total / cardPage.pageSize)),
-  );
+  async function ensureLoaded(force = false): Promise<T[]> {
+    if (!isLocal || !listAll) {
+      return allRows.value;
+    }
+    if (!loadedOnce || force) {
+      const rows = await listAll();
+      allRows.value = rows ?? [];
+      loadedOnce = true;
+    }
+    return allRows.value;
+  }
 
-  async function loadCards(): Promise<void> {
+  function computeLocalSlice(override?: DualViewPageParams): void {
+    if (override) {
+      page.pageNum = Math.max(1, Math.floor(override.pageNum) || 1);
+      page.pageSize = Math.max(1, override.pageSize);
+    }
+    const filtered = options.localFilter
+      ? options.localFilter(allRows.value, currentValues.value)
+      : allRows.value;
+    const total = filtered.length;
+    const size = Math.max(1, page.pageSize);
+    const maxPage = Math.max(1, Math.ceil(total / size));
+    if (page.pageNum > maxPage) {
+      page.pageNum = maxPage;
+    }
+    if (page.pageNum < 1) {
+      page.pageNum = 1;
+    }
+    const start = (page.pageNum - 1) * size;
+    cardRows.value = filtered.slice(start, start + size);
+    cardTotal.value = total;
+  }
+
+  async function getLocalPage(
+    pageParam: DualViewPageParams,
+  ): Promise<{ rows: T[]; total: number }> {
+    if (!isLocal) {
+      return { rows: cardRows.value, total: cardTotal.value };
+    }
+    await ensureLoaded(false);
+    computeLocalSlice({ ...pageParam });
+    return { rows: [...cardRows.value], total: cardTotal.value };
+  }
+
+  async function loadCards(silent = false, force = false): Promise<void> {
     const seq = ++loadSeq;
-    cardLoading.value = true;
+    const hasSnapshot = cardRows.value.length > 0;
+    if (silent || hasSnapshot) {
+      refreshing.value = true;
+    } else {
+      status.value = 'loading';
+    }
     try {
-      const page = { pageNum: cardPage.pageNum, pageSize: cardPage.pageSize };
+      if (isLocal) {
+        await ensureLoaded(force);
+        if (disposed || seq !== loadSeq) {
+          return;
+        }
+        computeLocalSlice();
+        status.value = 'success';
+        error.value = null;
+        return;
+      }
+      if (!fetchFn) {
+        status.value = 'success';
+        return;
+      }
+      const pageParam = { pageNum: page.pageNum, pageSize: page.pageSize };
       const query = options.buildQuery
-        ? options.buildQuery(currentValues.value, page)
-        : { ...currentValues.value, ...page };
-      const result = await options.fetch(query);
+        ? options.buildQuery(currentValues.value, pageParam)
+        : { ...currentValues.value, ...pageParam };
+      const result = await fetchFn(query);
       if (disposed || seq !== loadSeq) {
         return;
       }
       cardRows.value = result?.rows ?? [];
-      cardPage.total = paged
-        ? Number(result?.total ?? 0)
-        : cardRows.value.length;
-      options.onLoaded?.({ rows: cardRows.value, total: cardPage.total });
-      // 删除末页最后一条时回退一页，避免停在空页；递归刷新由新的代次接管加载态
-      if (paged && cardRows.value.length === 0 && cardPage.pageNum > 1) {
-        cardPage.pageNum -= 1;
-        await loadCards();
+      cardTotal.value = Number(result?.total ?? cardRows.value.length);
+      if (cardRows.value.length === 0 && page.pageNum > 1) {
+        page.pageNum -= 1;
+        await loadCards(silent, force);
+        return;
       }
-    } catch (error) {
+      status.value = 'success';
+      error.value = null;
+    } catch (caught) {
       if (disposed || seq !== loadSeq) {
         return;
       }
-      options.onError?.(error);
+      status.value = 'error';
+      error.value = caught;
+      options.onError?.(caught);
     } finally {
       if (seq === loadSeq) {
-        cardLoading.value = false;
+        refreshing.value = false;
       }
     }
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(refreshOptions?: { silent?: boolean }): Promise<void> {
+    const silent = refreshOptions?.silent === true;
+    if (isLocal) {
+      if (viewMode.value === 'table' && options.table) {
+        if (silent || cardRows.value.length > 0) {
+          refreshing.value = true;
+        } else {
+          status.value = 'loading';
+        }
+        try {
+          await ensureLoaded(true);
+          computeLocalSlice();
+          await options.table.refresh();
+          status.value = 'success';
+          error.value = null;
+        } catch (caught) {
+          status.value = 'error';
+          error.value = caught;
+          options.onError?.(caught);
+        } finally {
+          refreshing.value = false;
+        }
+        return;
+      }
+      await loadCards(silent, true);
+      return;
+    }
     if (viewMode.value === 'table' && options.table) {
       await options.table.refresh();
       return;
     }
-    await loadCards();
+    await loadCards(silent);
+  }
+
+  async function setViewMode(next: DualViewMode): Promise<void> {
+    if (next === viewMode.value) {
+      return;
+    }
+    if (viewMode.value === 'table') {
+      const tablePage = options.table?.getPage?.();
+      if (tablePage) {
+        page.pageNum = Math.max(1, Math.floor(tablePage.pageNum) || 1);
+        page.pageSize = Math.max(1, tablePage.pageSize);
+      }
+      const checked = options.table?.getCheckedKeys?.();
+      if (checked) {
+        selectedKeys.value = normalizeKeys(checked);
+      }
+    }
+    viewMode.value = next;
+    if (options.persistKey) {
+      persistViewMode(options.persistKey, next);
+    }
+    await options.onViewChange?.(next);
+    if (next === 'card') {
+      await loadCards();
+      return;
+    }
+    await nextTick();
+    if (isLocal) {
+      if (options.table?.queryAtPage) {
+        await options.table.queryAtPage(currentValues.value, { ...page });
+      } else if (options.table?.search) {
+        await options.table.search(currentValues.value);
+      } else {
+        await options.table?.refresh();
+      }
+      return;
+    }
+    if (options.table?.queryAtPage) {
+      await options.table.queryAtPage(currentValues.value, { ...page });
+    } else {
+      await options.table?.refresh();
+    }
   }
 
   async function handleSearchSubmit(
     values: Record<string, any> = {},
   ): Promise<void> {
     currentValues.value = values;
-    options.onSearch?.(values);
+    page.pageNum = 1;
+    if (isLocal) {
+      try {
+        await ensureLoaded(false);
+        if (disposed) {
+          return;
+        }
+        computeLocalSlice();
+        status.value = 'success';
+        error.value = null;
+      } catch (caught) {
+        status.value = 'error';
+        error.value = caught;
+        options.onError?.(caught);
+        return;
+      }
+      if (viewMode.value === 'table' && options.table) {
+        await (options.table.search ?? options.table.refresh)(values);
+      }
+      return;
+    }
     if (viewMode.value === 'table' && options.table) {
       await (options.table.search ?? options.table.refresh)(values);
       return;
     }
-    cardPage.pageNum = 1;
     await loadCards();
   }
 
@@ -215,53 +451,99 @@ export function useDualViewList<T extends Record<string, any>>(
     await handleSearchSubmit({});
   }
 
-  watch(viewMode, async (mode) => {
-    if (options.persistKey) {
-      persistViewMode(options.persistKey, mode);
+  async function setPage(nextPageNum: number, nextPageSize?: number) {
+    const size = nextPageSize ?? page.pageSize;
+    page.pageSize = Math.max(1, size);
+    page.pageNum = Math.max(1, Math.floor(nextPageNum) || 1);
+    if (isLocal) {
+      computeLocalSlice();
+      if (viewMode.value === 'table' && options.table) {
+        if (options.table.queryAtPage) {
+          await options.table.queryAtPage(currentValues.value, { ...page });
+        } else {
+          await options.table.refresh();
+        }
+      }
+      return;
     }
-    await options.onViewChange?.(mode);
-    if (mode === 'card') {
-      await loadCards();
+    if (viewMode.value === 'table' && options.table) {
+      if (options.table.queryAtPage) {
+        await options.table.queryAtPage(currentValues.value, { ...page });
+      } else {
+        await options.table.refresh();
+      }
+      return;
+    }
+    await loadCards();
+  }
+
+  async function handleCardPageChange(
+    nextPageNum: number,
+    nextPageSize?: number,
+  ) {
+    await setPage(nextPageNum, nextPageSize);
+  }
+
+  function handleTablePageChange(next: DualViewPageParams): void {
+    page.pageNum = Math.max(1, Math.floor(next.pageNum) || 1);
+    page.pageSize = Math.max(1, next.pageSize);
+  }
+
+  function toggleSelection(key: RowKey, checked: boolean): void {
+    if (checked) {
+      if (!selectedKeys.value.some((item) => sameKey(item, key))) {
+        selectedKeys.value = [...selectedKeys.value, key];
+      }
+      return;
+    }
+    selectedKeys.value = selectedKeys.value.filter(
+      (item) => !sameKey(item, key),
+    );
+  }
+
+  function setSelection(keys: RowKey[]): void {
+    selectedKeys.value = normalizeKeys(keys);
+  }
+
+  function clearSelection(): void {
+    selectedKeys.value = [];
+  }
+
+  function isSelected(key: RowKey): boolean {
+    return selectedKeys.value.some((item) => sameKey(item, key));
+  }
+
+  onMounted(() => {
+    if (viewMode.value === 'card') {
+      void loadCards();
     }
   });
 
-  if (options.immediate !== false) {
-    onMounted(() => {
-      // 记住上次是表格视图时无需预取卡片数据（切回卡片会经 watch 重取）
-      if (viewMode.value === 'card') {
-        void loadCards();
-      }
-    });
-  }
-
-  function previousPage(): void {
-    if (cardPage.pageNum <= 1) {
-      return;
-    }
-    cardPage.pageNum -= 1;
-    void loadCards();
-  }
-
-  function nextPage(): void {
-    if (cardPage.pageNum >= totalPages.value) {
-      return;
-    }
-    cardPage.pageNum += 1;
-    void loadCards();
-  }
-
   return {
-    cardLoading,
-    cardPage,
     cardRows,
+    cardTotal,
+    clearSelection,
     currentValues,
+    ensureLoaded,
+    error,
+    getLocalPage,
+    handleCardPageChange,
     handleSearchReset,
     handleSearchSubmit,
+    handleTablePageChange,
+    isSelected,
     loadCards,
-    nextPage,
-    previousPage,
+    loading,
+    page,
     refresh,
-    totalPages,
+    refreshing,
+    selectedKeys,
+    setPage,
+    setSelection,
+    setViewMode,
+    status,
+    tablePagerDefaults: pagerDefaults,
+    toggleSelection,
     viewMode,
   };
 }

@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import type { AiSkill } from '@/api/ai/skill/model';
+import type { CardActionItem } from '@mud/ui/business/entity-card';
 
 import { computed } from 'vue';
 
-import { EntityCard, EntityCardField } from '@mud/ui/business/entity-card';
+import {
+  CardActions,
+  EntityCard,
+  EntityCardField,
+} from '@mud/ui/business/entity-card';
 import { Tag } from 'antdv-next';
 
 import { displayTime } from './helpers';
@@ -11,20 +16,14 @@ import { displayTime } from './helpers';
 defineOptions({ name: 'AiSkillCard' });
 
 const props = defineProps<{
-  /** 该行正在执行启停/删除：禁用操作区，避免重复提交 */
-  busy?: boolean;
+  /** 卡片与表格共用的动作集合（由 createSkillActions 生成） */
+  actions: CardActionItem[];
   record: AiSkill;
-}>();
-
-const emit = defineEmits<{
-  detail: [record: AiSkill];
-  edit: [record: AiSkill];
-  remove: [record: AiSkill];
-  toggleStatus: [record: AiSkill];
+  /** 与表格勾选态共享的选中高亮 */
+  selected?: boolean;
 }>();
 
 const enabled = computed(() => props.record.status === '0');
-const tone = computed(() => (enabled.value ? 'emerald' : 'zinc'));
 const versionText = computed(() => `v${props.record.latestVersionNo}`);
 const resourceCount = computed(() => props.record.resourceCount ?? 0);
 const versionCount = computed(() => props.record.versionCount ?? 0);
@@ -37,9 +36,9 @@ const updateText = computed(() =>
   <EntityCard
     :description="record.description ?? ''"
     icon="lucide:sparkles"
+    :selected="selected"
     :subtitle="versionText"
     :title="record.name"
-    :tone="tone"
   >
     <template #tags>
       <Tag :color="enabled ? 'green' : 'default'">
@@ -83,34 +82,7 @@ const updateText = computed(() =>
     </template>
 
     <template #actions>
-      <action-button @click="emit('detail', record)">
-        {{ $t('pages.common.info') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:skill:manage']"
-        :disabled="busy"
-        @click="emit('edit', record)"
-      >
-        {{ $t('pages.ai.skill.actionEdit') }}
-      </action-button>
-      <action-button
-        v-access:code="['ai:skill:manage']"
-        :disabled="busy"
-        :loading="busy"
-        @click="emit('toggleStatus', record)"
-      >
-        {{ enabled ? $t('pages.common.disable') : $t('pages.common.enable') }}
-      </action-button>
-      <span class="ml-auto shrink-0">
-        <action-button
-          v-access:code="['ai:skill:manage']"
-          danger
-          :disabled="busy"
-          @click="emit('remove', record)"
-        >
-          {{ $t('pages.common.delete') }}
-        </action-button>
-      </span>
+      <CardActions :items="actions" />
     </template>
   </EntityCard>
 </template>

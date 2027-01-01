@@ -8,6 +8,7 @@ import {
   resolveQueryFormValues,
   withDefaultVxeGridOptions,
 } from '@/components/vxe-table';
+import { tablePagerDefaults } from '@mud/ui/grid/use-dual-view-list';
 
 import { columns } from './data';
 import { buildDocumentQuery, canBatchSelect } from './document-list-model';
@@ -35,7 +36,7 @@ export function createDocumentListGridOptions(source: DocumentListGridSource) {
     columns,
     height: 'auto',
     keepSource: true,
-    pagerConfig: {},
+    pagerConfig: { ...tablePagerDefaults },
     proxyConfig: {
       showLoading: false,
       ajax: {

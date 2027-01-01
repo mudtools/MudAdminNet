@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildSkillListQuery,
   diffLines,
   displayTime,
+  filterSkills,
   formatBytes,
   fromMetadataForm,
   isEmptyMetadata,
@@ -13,32 +13,26 @@ import {
   toMetadataForm,
   validateMetadataForm,
 } from '../helpers';
+import { filterSkillsFixture } from './skill-fixture';
 
 describe('AI 技能辅助函数', () => {
-  it('列表查询把关键字映射为 name、空值不下发并透传跨天 params', () => {
+  it('本地筛选按关键字、状态与创建时间半开区间过滤', () => {
+    const rows = filterSkillsFixture();
     expect(
-      buildSkillListQuery(
-        {
-          keyword: '  report ',
-          params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
-          status: '0',
+      filterSkills(rows, { keyword: '  REPORT ', status: '0' }).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['501']);
+    expect(
+      filterSkills(rows, {
+        params: {
+          beginTime: '2026-01-01T00:00:00.000Z',
+          endTime: '2026-01-02T00:00:00.000Z',
         },
-        { pageNum: 2, pageSize: 20 },
-      ),
-    ).toEqual({
-      name: 'report',
-      pageNum: 2,
-      pageSize: 20,
-      params: { beginTime: '2026-01-01', endTime: '2026-02-01' },
-      status: '0',
-    });
-
-    expect(
-      buildSkillListQuery(
-        { keyword: '   ', params: {}, status: '' },
-        { pageNum: 1, pageSize: 10 },
-      ),
-    ).toEqual({ pageNum: 1, pageSize: 10 });
+      }).map((row) => row.id),
+    ).toEqual(['501']);
+    expect(filterSkills(rows, { status: '-1' })).toHaveLength(rows.length);
+    expect(filterSkills(rows, {})).toHaveLength(rows.length);
   });
 
   it('行级差异标出新增、删除与未变化行', () => {
