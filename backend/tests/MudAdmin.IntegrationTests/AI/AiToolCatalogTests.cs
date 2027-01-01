@@ -149,6 +149,7 @@ public class AiToolCatalogTests
     {
         "empty",
         "overlap",
+        "crossItemOverlap",
         "nonPositiveRole",
         "builtin",
         "unknownTool",
@@ -167,6 +168,8 @@ public class AiToolCatalogTests
         {
             "empty" => [],
             "overlap" => [new AiToolGrantDeltaItem(toolKey, [RoleId], [RoleId])],
+            "crossItemOverlap" => [new AiToolGrantDeltaItem(toolKey, [RoleId], null),
+                new AiToolGrantDeltaItem(toolKey, null, [RoleId])],
             "nonPositiveRole" => [new AiToolGrantDeltaItem(toolKey, [0], null)],
             "builtin" => [new AiToolGrantDeltaItem(AiToolKeys.Builtin("get_current_user"), [RoleId], null)],
             "unknownTool" => [new AiToolGrantDeltaItem(AiToolKeys.Business("not_exists"), [RoleId], null)],

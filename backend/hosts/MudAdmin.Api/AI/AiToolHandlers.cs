@@ -168,6 +168,10 @@ public sealed partial class ApplyAiToolGrantDeltaCommandHandler(
 
             bucket.Add.UnionWith(addSet);
             bucket.Remove.UnionWith(removeSet);
+            if (bucket.Add.Overlaps(bucket.Remove))
+            {
+                throw new ServiceException("同一工具的新增与移除角色不能重复，请提交净差");
+            }
         }
 
         return (toolOrder, merged);
