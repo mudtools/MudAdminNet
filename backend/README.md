@@ -281,7 +281,7 @@ ForwardedHeaders → GlobalExceptionHandler → AccessLog → HttpsRedirection �
 
 ## 领域事件与事务
 
-- **唯一事务开关**：`TransactionPipelineBehavior`（仅对 `ITransactionalCommand` 生效）→ `IUnitOfWork`（`FreeSqlUnitOfWork`）→ Scoped `UnitOfWorkManager`；深度计数支持嵌套命令，只有根命令真正提交。
+- **唯一事务开关**：所有 `ICommand` 默认由 `TransactionPipelineBehavior` 开启事务（仅实现 `INonTransactionalCommand` 的命令显式退出）→ `IUnitOfWork`（`FreeSqlUnitOfWork`）→ Scoped `UnitOfWorkManager`；深度计数支持嵌套命令，只有根命令真正提交。命令事务画像在 `tests/MudAdmin.ArchTests/CommandTransactionInventory.json` 登记并由 `CommandTransactionInventoryTests` 守护。
 - 仓储与读侧注入 Scoped `IFreeSql`（`UnitOfWorkManager.Orm` 代理），按调用自动加入当前事务；仓储写成功后调用 `AggregateEvents.MarkSaved(entity)` 登记聚合，**仓储不得构造注入 `IUnitOfWork`**（ArchTests 门禁）。
 - 领域事件在根提交前写入 `domain_event_outbox`（与业务同事务），提交后立即发布；发布失败保留 pending 由中继重试，回滚则丢弃、不写发件箱。
 - 领域事件**必须存在消费者**；宿主通过 `IdempotentNotificationPublisher` + `sys_event_inbox` 做消费去重，纯日志 / 外部 I/O 消费者标 `[SkipInbox]` 自行保证幂等。

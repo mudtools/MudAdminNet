@@ -49,7 +49,7 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 
 - `MudAdmin.SharedKernel`：值对象/实体基类、领域事件、`AggregateEvents`、属性（`[CalendarDate]`、`[Translation]`、`[Sensitive]`、`[SkipInbox]`、`[JobExecutor]`、`[EncryptField]`）、通用常量、异常；禁止依赖业务程序集与 Web 框架（`DependencyTests`）。
 - `MudAdmin.Domain`：系统/工具/AI 领域模型与领域服务；禁止依赖基础设施、契约与技术实现库，禁止包含仓储与读模型端口（`DependencyTests`）。
-- `MudAdmin.Api.Contracts`：DTO、命令/查询协议、集成事件、权限码、端口契约（含 `ITransactionalCommand`、`ICompensatingCommand`、`IUnitOfWork`、`IPushSessionManager`、`IConnectionSwappedHandler` 等）；不得依赖基础设施（`DependencyTests`）。
+- `MudAdmin.Api.Contracts`：DTO、命令/查询协议、集成事件、权限码、端口契约（含 `INonTransactionalCommand`、`ICompensatingCommand`、`IUnitOfWork`、`IPushSessionManager`、`IConnectionSwappedHandler` 等）；不得依赖基础设施（`DependencyTests`）。
 - `MudAdmin.Application`：用例 Handler、验证器、领域服务编排与端口；不得出现 `IQueryHandler` / FreeSql `ISelect` 等 ORM 类型，不得包含查询处理器（`DependencyTests`）。
 - `MudAdmin.Infrastructure.Abstractions`：持久化/调度/安全/文本/翻译/读模型等抽象；仅允许数据权限扩展触达 ORM（`InfrastructureBoundaryTests`）。
 - 适配器项目（`Persistence.FreeSql`、`Caching.Redis`、`Documents`、`Identity`、`AI`、`Platform*`）：实现端口与横切能力；持久化适配器不得依赖其他适配器与组合根（`DependencyTests`）；基础设施层不得依赖 MVC 与宿主管道（`DependencyTests`）。
@@ -87,9 +87,10 @@ Java RuoYi-Vue-Plus 6.x 的 .NET 10/11 重写版，采用 DDD + CQRS（Mediator�
 
 ### 6.1 请求管道
 
-`ApplicationExtensions.AddMudAdminApplication(registerValidators = true)` 注册 Mediator 与验证器/行为：先注册 `ValidationBehavior<,>`，再注册 `TransactionPipelineBehavior<,>`（外层 Validation → Transaction → Handler）；执行端均传 `registerValidators: false`。实际行为以 `MudAdmin.Application/Behaviors/` 为准。
+`ApplicationExtensions.AddMudAdminApplication(registerValidators = true)` 注册 Mediator 与验证器/行为：先注册 `ValidationBehavior<,>`，再注册外层 `CompensationBehavior<,>` 与内层 `TransactionPipelineBehavior<,>`（用例级顺序 Validation → Compensation → Transaction → Handler）；执行端均传 `registerValidators: false`。实际行为以 `MudAdmin.Application/Behaviors/` 为准。
 
-- **事务命令**：需要事务的写命令必须显式实现 `ITransactionalCommand`（`MudAdmin.Api.Contracts.Commands`），否则 `TransactionPipelineBehavior` 不会开启事务。行为对 `ITransactionalCommand` 执行 `BeginAsync` → `next` → `CommitAsync`；异常时 `RollbackAsync`（回滚失败仅记录日志，不覆盖原异常）。实现 `ICompensatingCommand` 的失败命令调用 `CompensateAsync(CancellationToken.None)`。
+- **事务命令**：所有 `ICommand` 默认由 `TransactionPipelineBehavior` 开启数据库事务，仅显式实现 `INonTransactionalCommand`（`MudAdmin.Api.Contracts.Commands`）的命令跳过（只允许纯内存或外部 I/O 用途）。行为对事务命令执行 `BeginAsync` → `next` → `CommitAsync`（均由 `IUnitOfWork` 端口执行）；异常时调用 `RollbackAsync` 回滚（回滚失败仅记录日志，不覆盖原异常，见 `TransactionPipelineBehavior.cs`）。`ICommand<>` 具体类型必须在 `tests/MudAdmin.ArchTests/CommandTransactionInventory.json` 的 `Commands` 中登记 `Category`（`Transactional`/`PureMemory`/`ExternalIo`/`PerItemTransaction`）与 `Reason`，`INonTransactionalCommand` 实现集合必须与非 `Transactional` 条目精确一致，旧 `ITransactionalCommand` 类型禁止残留（`CommandTransactionInventoryTests`）。事务作用域内禁止对同一 UoW 并发执行数据库写入（`FreeSqlUnitOfWork` 抛 `ConcurrentUowUsageException`，批量写入需串行 `await`）。
+- **失败补偿**：实现 `ICompensatingCommand` 的命令在事务行为抛出异常并完成回滚后，由外层 `CompensationBehavior` 调用 `CompensateAsync(CancellationToken.None)`；补偿失败只记录日志、不替换原始异常（见 `CompensationBehavior.cs`）。补偿不是开事务的前提，纯数据库写入命令无需实现。
 - **查询处理器**：只能放在 `ReadModels`（系统在 `MudAdmin.Persistence.FreeSql/ReadModels`，模块在 `{Module}/Core/ReadModels`）；`Application` 命名空间不得出现 `IQueryHandler` 与 FreeSql `ISelect` 签名（`DependencyTests`）。
 - **控制器**：不得依赖 FreeSql；控制器动作必须显式返回 `R<T>`（文件下载与 SSE 豁免）并显式标注权限（`DependencyTests`、`AuthorizationArchitectureTests`）。
 - **仓储**：领域层不得含仓储端口，端口定义在应用层、由基础设施实现；仓储实现不得构造注入 `IUnitOfWork`（`TransactionArchitectureTests`、`DependencyTests`）。
