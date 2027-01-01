@@ -1,38 +1,54 @@
+import type { AiToolItem } from '@/api/ai/tool/model';
+
 import { flushPromises, mount } from '@vue/test-utils';
-import { h } from 'vue';
+import { defineComponent, h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ToolPage from '../index.vue';
+import {
+  installWindowStubs,
+  makeTool,
+  messageSpies,
+  windowModalConfirm,
+} from './tool-test-kit';
 
-const api = vi.hoisted(() => ({ getAiToolList: vi.fn() }));
-
-const modals = vi.hoisted(() => ({
-  instances: [] as any[],
+const api = vi.hoisted(() => ({
+  applyAiToolGrantDeltas: vi.fn(),
+  getAiToolList: vi.fn(),
+  getAiToolRoleOptions: vi.fn(),
+  saveAiToolGrant: vi.fn(),
 }));
+
+const access = vi.hoisted(() => ({ canEdit: true }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock('@/api/ai/tool', () => api);
 
-vi.mock('@/components/vxe-table', () => ({
-  withDefaultVxeGridOptions: (options: any) => options,
+vi.mock('@/components/access', () => ({
+  useAccess: () => ({ hasAccessByCodes: () => access.canEdit }),
 }));
 
-vi.mock('../tool-search.vue', async () => {
-  const { defineComponent, h: render } = await import('vue');
+vi.mock('vue-router', () => ({
+  useRouter: () => router,
+}));
+
+vi.mock('@/components', async () => {
+  const { defineComponent: define, h: render } = await import('vue');
   return {
-    default: defineComponent({
-      name: 'ToolSearchForm',
-      emits: ['reset', 'submit'],
-      setup(_: unknown, { expose, slots }: any) {
-        expose({
-          getValues: () => ({}),
-          resetFields: () => {},
-        });
-        return () => render('div', { class: 'search-form' }, slots.toolbar?.());
-      },
+    Page: define({
+      name: 'PageStub',
+      setup:
+        (_: unknown, { slots }: any) =>
+        () =>
+          render('main', [slots.default?.(), slots.extra?.()]),
     }),
   };
 });
+
+vi.mock('@/components/vxe-table', () => ({
+  withDefaultVxeGridOptions: (options: unknown) => options,
+}));
 
 vi.mock('vxe-table', async () => {
   const { VxeGridStub } =
@@ -40,258 +56,375 @@ vi.mock('vxe-table', async () => {
   return { VxeGrid: VxeGridStub };
 });
 
-vi.mock('@mud/ui/icons', () => ({
-  IconifyIcon: {
-    setup: () => () => h('span', { class: 'tool-icon' }),
-  },
-}));
+vi.mock('@antdv-next/icons', async () => {
+  const { createIconStubs } = await import('./tool-test-kit');
+  return createIconStubs();
+});
 
-vi.mock('@/components', async () => {
-  const { createVbenModalStub } =
-    await import('../../../document/__tests__/vben-modal-stub');
-  return {
-    Page: {
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          h('main', slots.default?.()),
-    },
-    useVbenModal: createVbenModalStub(modals.instances),
-  };
+vi.mock('@mud/ui/icons', async () => {
+  const { createIconifyStub } = await import('./tool-test-kit');
+  return { IconifyIcon: createIconifyStub() };
 });
 
 vi.mock('antdv-next', async () => {
-  const { h: render } = await import('vue');
-  const Button = {
-    props: ['disabled', 'icon', 'type'],
-    emits: ['click'],
-    setup(props: any, { emit, slots }: any) {
-      return () =>
-        render(
-          'button',
-          { disabled: props.disabled, onClick: () => emit('click') },
-          slots.default?.(),
-        );
-    },
-  };
-  return {
-    Button,
-    Card: {
-      props: ['size', 'styles'],
-      setup:
-        (props: any, { slots }: any) =>
-        () =>
-          render(
-            'div',
-            { class: props.styles ? 'tool-card' : 'toolbar-card' },
-            slots.default?.(),
-          ),
-    },
-    Segmented: {
-      props: ['value', 'options'],
-      emits: ['update:value'],
-      setup(props: any, { emit }: any) {
-        return () =>
-          render(
-            'div',
-            { class: 'segmented' },
-            (props.options ?? []).map((option: any) =>
-              render(
-                'button',
-                {
-                  'data-view': option.value,
-                  onClick: () => emit('update:value', option.value),
-                },
-                option.label,
-              ),
-            ),
-          );
-      },
-    },
-    Spin: {
-      props: ['delay', 'size', 'spinning', 'styles'],
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          render('div', slots.default?.()),
-    },
-    Tag: {
-      props: ['color'],
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          render('em', slots.default?.()),
-    },
-    Space: {
-      setup:
-        (_: unknown, { slots }: any) =>
-        () =>
-          render('div', { class: 'space' }, slots.default?.()),
-    },
-  };
+  const { createAntdvStubs } = await import('./tool-test-kit');
+  return createAntdvStubs();
 });
 
-const roles = [{ id: '2', name: '运营角色' }];
+vi.mock('../tool-grant-drawer.vue', () => ({
+  default: defineComponent({
+    name: 'ToolGrantDrawer',
+    props: ['canEdit', 'initialTab', 'open', 'tool'],
+    emits: ['navigate', 'saved', 'update:open'],
+    setup: () => () => h('div', { class: 'grant-drawer-stub' }),
+  }),
+}));
 
-const toolItems = [
-  {
-    name: 'get_current_user',
-    displayName: '当前用户信息',
-    description: '获取当前登录用户信息（用户id、用户名、昵称、部门id）',
-    source: '内置',
-    toolKey: 'builtin:get_current_user',
-    requiresGrant: false,
-    roleIds: [],
-  },
-  {
-    name: 'search_documents',
-    displayName: '文档检索',
-    description: '在系统文档库中检索当前用户有权查看的文档',
-    source: '业务',
-    toolKey: 'business:search_documents',
-    requiresGrant: true,
-    roleIds: ['2'],
-  },
-  {
-    name: 'weather_query',
-    displayName: 'weather_query',
-    description: '外部天气查询',
-    source: 'MCP',
-    toolKey: 'mcp:1:weather_query',
-    requiresGrant: true,
-    roleIds: [],
-  },
+vi.mock('../tool-batch-grant-modal.vue', () => ({
+  default: defineComponent({
+    name: 'ToolBatchGrantModal',
+    props: ['action', 'open', 'toolKeys'],
+    emits: ['submitted', 'update:open'],
+    setup: () => () => h('div', { class: 'batch-modal-stub' }),
+  }),
+}));
+
+vi.mock('../role-tool-assignment.vue', () => ({
+  default: defineComponent({
+    name: 'RoleToolAssignment',
+    props: ['canEdit', 'tools'],
+    emits: ['dirty', 'saved'],
+    setup: () => () => h('div', { class: 'role-assignment-stub' }),
+  }),
+}));
+
+const builtinTool = makeTool({
+  categoryCode: 'builtin',
+  description: '获取当前登录用户',
+  displayName: '当前用户信息',
+  name: 'get_current_user',
+  requiresGrant: false,
+  toolKey: 'builtin:get_current_user',
+});
+const searchTool = makeTool({
+  description: '检索文档',
+  displayName: '文档检索',
+  effectKind: 'read',
+  name: 'search_documents',
+  roleGrants: [{ roleId: '2', roleName: '运营角色', state: 'enabled' }],
+  toolKey: 'business:search_documents',
+});
+const legacyTool = makeTool({
+  displayName: '历史工具',
+  name: 'legacy_tool',
+  roleGrants: [{ roleId: '9', roleName: '已停用角色', state: 'disabled' }],
+  toolKey: 'business:legacy_tool',
+});
+const weatherTool = makeTool({
+  categoryCode: 'mcp',
+  displayName: 'weather_query',
+  effectKind: 'network',
+  groupName: '天气服务',
+  name: 'weather_query',
+  toolKey: 'mcp:1:weather_query',
+});
+
+const fixtureTools: AiToolItem[] = [
+  builtinTool,
+  searchTool,
+  legacyTool,
+  weatherTool,
 ];
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  modals.instances.length = 0;
-  api.getAiToolList.mockResolvedValue({ items: toolItems, roles });
-});
+function toolCards(wrapper: any) {
+  return wrapper.findAllComponents({ name: 'AiToolCard' });
+}
 
-/** action-button 与 v-access 在真实应用里是全局注册，测试用等价桩替身 */
-const ActionButton = {
-  props: ['disabled'],
-  emits: ['click'],
-  setup(props: any, { emit, slots }: any) {
-    return () =>
-      h(
-        'button',
-        {
-          class: 'action-button',
-          disabled: props.disabled,
-          onClick: () => emit('click'),
-        },
-        slots.default?.(),
-      );
-  },
-};
+function cardByKey(wrapper: any, toolKey: string) {
+  return toolCards(wrapper).find(
+    (card: any) => card.props('record').toolKey === toolKey,
+  );
+}
 
 function mountPage() {
   return mount(ToolPage, {
     global: {
-      directives: { access: {} },
-      stubs: { 'action-button': ActionButton },
+      stubs: { 'action-button': { template: '<button><slot /></button>' } },
     },
   });
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  access.canEdit = true;
+  installWindowStubs();
+  api.getAiToolList.mockResolvedValue({ items: fixtureTools });
+});
+
 describe('AI 工具授权页', () => {
-  it('默认卡片视图展示工具名称、标识与各自的可见范围', async () => {
+  it('默认卡片视图按来源分组展示工具卡片与授权状态', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
     expect(api.getAiToolList).toHaveBeenCalledTimes(1);
-    const cards = wrapper.findAll('.tool-card');
-    expect(cards).toHaveLength(3);
+    const cards = toolCards(wrapper);
+    expect(cards).toHaveLength(4);
 
-    expect(cards[0]?.text()).toContain('当前用户信息');
-    expect(cards[0]?.text()).toContain('get_current_user');
-    expect(cards[0]?.text()).toContain('所有登录用户');
+    const groupHeaders = wrapper.findAll('[data-group-header]');
+    expect(
+      groupHeaders.map((header) => header.attributes('data-group-header')),
+    ).toEqual(['builtin', 'business', 'mcp']);
+    expect(groupHeaders.map((header) => header.text())).toEqual([
+      '内置(1)',
+      '业务(2)',
+      'MCP(1)',
+    ]);
 
-    expect(cards[1]?.text()).toContain('文档检索');
-    expect(cards[1]?.text()).toContain('search_documents');
-    expect(cards[1]?.text()).toContain('运营角色');
+    const builtinCard = cardByKey(wrapper, 'builtin:get_current_user');
+    expect(builtinCard.text()).toContain('当前用户信息');
+    expect(builtinCard.text()).toContain('get_current_user');
+    expect(builtinCard.text()).toContain('登录用户免角色授权');
+    expect(builtinCard.find('[data-status]').attributes('data-status')).toBe(
+      'grantFree',
+    );
 
-    expect(cards[2]?.text()).toContain('仅超级管理员');
-    // 外部 MCP 工具没有中文名：名称与标识相同，卡片只展示一次
-    expect(cards[2]?.text().match(/weather_query/g)).toHaveLength(1);
+    const searchCard = cardByKey(wrapper, 'business:search_documents');
+    expect(searchCard.text()).toContain('文档检索');
+    expect(searchCard.text()).toContain('运营角色');
+    expect(searchCard.find('[data-status]').attributes('data-status')).toBe(
+      'granted',
+    );
+    expect(searchCard.text()).toContain('配置授权');
+
+    const legacyCard = cardByKey(wrapper, 'business:legacy_tool');
+    expect(legacyCard.find('[data-status]').attributes('data-status')).toBe(
+      'superAdminOnly',
+    );
+    expect(legacyCard.text()).toContain('清理失效');
+    expect(legacyCard.text()).toContain('去授权');
+
+    const summary = wrapper.find('[data-testid="tool-result-summary"]');
+    expect(summary.text()).toBe('共 4 项 · 仅超管可用 2 项');
   });
 
-  it('内置工具禁用授权入口，业务工具可配置授权', async () => {
+  it('只读用户隐藏授权动作、行勾选与批量入口', async () => {
+    access.canEdit = false;
     const wrapper = mountPage();
     await flushPromises();
 
-    const cards = wrapper.findAll('.tool-card');
-    expect(
-      cards[0]?.find('.action-button').attributes('disabled'),
-    ).toBeDefined();
-    expect(
-      cards[1]?.find('.action-button').attributes('disabled'),
-    ).toBeUndefined();
+    for (const card of toolCards(wrapper)) {
+      expect(card.find('input[type="checkbox"]').exists()).toBe(false);
+    }
+    expect(wrapper.text()).not.toContain('配置授权');
+    expect(wrapper.text()).not.toContain('去授权');
+    expect(wrapper.find('[data-testid="batch-bar"]').exists()).toBe(false);
+    expect(wrapper.findAll('input[type="checkbox"]').length).toBe(0);
   });
 
-  it('配置授权携带工具名称、标识与授权键打开弹窗', async () => {
+  it('按关键词、来源与授权状态筛选，清空后恢复全量', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const filterBar = wrapper.findComponent({ name: 'ToolFilterBar' });
+
+    filterBar.vm.$emit('update:filters', {
+      category: 'all',
+      effect: 'all',
+      grantState: 'all',
+      keyword: '文档',
+      sort: 'default',
+    });
+    await flushPromises();
+    expect(
+      toolCards(wrapper).map((card: any) => card.props('record').name),
+    ).toEqual(['search_documents']);
+
+    filterBar.vm.$emit('update:filters', {
+      category: 'all',
+      effect: 'all',
+      grantState: 'all',
+      keyword: '',
+      sort: 'default',
+    });
+    await flushPromises();
+    await wrapper.find('[data-category="mcp"]').trigger('click');
+    await flushPromises();
+    expect(
+      toolCards(wrapper).map((card: any) => card.props('record').name),
+    ).toEqual(['weather_query']);
+    expect(
+      wrapper.findAll('[data-group-header]').map((header) => header.text()),
+    ).toEqual(['天气服务(1)']);
+
+    await wrapper.find('[data-testid="clear-filters"]').trigger('click');
+    await flushPromises();
+    expect(toolCards(wrapper)).toHaveLength(4);
+    expect(wrapper.find('[data-testid="filter-summary"]').exists()).toBe(false);
+  });
+
+  it('切换到表格视图后按列渲染工具并展示授权角色', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('[data-option="table"]').trigger('click');
+    await flushPromises();
+
+    expect(toolCards(wrapper)).toHaveLength(0);
+    const rows = wrapper.findAll('.row');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]?.text()).toContain('当前用户信息');
+    expect(rows[0]?.text()).toContain('get_current_user');
+    expect(rows[0]?.text()).toContain('免角色授权');
+    expect(rows[1]?.text()).toContain('文档检索');
+    expect(rows[1]?.text()).toContain('运营角色');
+    expect(rows[2]?.text()).toContain('失效 1');
+    expect(rows[3]?.text()).toContain('weather_query');
+    expect(localStorage.getItem('mud:view-mode:ai-tool')).toBe('table');
+  });
+
+  it('点击卡片动作打开授权抽屉，点击标题打开详情抽屉并可跳转治理页', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const drawer = wrapper.findComponent({ name: 'ToolGrantDrawer' });
+    const searchCard = cardByKey(wrapper, 'business:search_documents');
+
+    searchCard
+      .findAll('button')
+      .find((button: any) => button.text().includes('配置授权'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(drawer.props('open')).toBe(true);
+    expect(drawer.props('initialTab')).toBe('grant');
+    expect(drawer.props('tool')).toMatchObject({
+      toolKey: 'business:search_documents',
+    });
+
+    await searchCard.find('[data-card-title]').trigger('click');
+    await flushPromises();
+    expect(drawer.props('initialTab')).toBe('detail');
+
+    drawer.vm.$emit('navigate', 'agents');
+    await flushPromises();
+    expect(router.push).toHaveBeenCalledWith('/ai/agent');
+    expect(drawer.props('open')).toBe(false);
+  });
+
+  it('只读用户卡片不渲染授权动作按钮', async () => {
+    access.canEdit = false;
+    const wrapper = mountPage();
+    await flushPromises();
+    const searchCard = cardByKey(wrapper, 'business:search_documents');
+    expect(
+      searchCard
+        .findAll('button')
+        .some((button: any) => button.text().includes('授权')),
+    ).toBe(false);
+  });
+
+  it('勾选可授权工具后出现批量条，批量入口自动跳过内置工具并携带选中键', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const searchCard = cardByKey(wrapper, 'business:search_documents');
+    await searchCard.find('input[type="checkbox"]').setValue(true);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="batch-bar"]').text()).toContain(
+      '已选 1 个工具',
+    );
+
+    await cardByKey(wrapper, 'builtin:get_current_user').vm.$emit(
+      'toggle-select',
+      'builtin:get_current_user',
+      true,
+    );
+    await flushPromises();
+    expect(wrapper.find('[data-testid="batch-bar"]').text()).toContain(
+      '已选 2 个工具',
+    );
+
+    const addButton = wrapper
+      .findAll('[data-testid="batch-bar"] button')
+      .find((button: any) => button.text().includes('添加到角色'));
+    await addButton?.trigger('click');
+    await flushPromises();
+
+    expect(messageSpies.warning).toHaveBeenCalledWith(
+      '已自动跳过 1 个免授权内置工具',
+    );
+    const modal = wrapper.findComponent({ name: 'ToolBatchGrantModal' });
+    expect(modal.props('open')).toBe(true);
+    expect(modal.props('action')).toBe('add');
+    expect(modal.props('toolKeys')).toEqual(['business:search_documents']);
+    expect(wrapper.find('[data-testid="batch-bar"]').text()).toContain(
+      '已选 1 个工具',
+    );
+  });
+
+  it('批量弹窗提交完成后清空勾选并静默刷新工具清单', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const searchCard = cardByKey(wrapper, 'business:search_documents');
+    await searchCard.find('input[type="checkbox"]').setValue(true);
+    await flushPromises();
+
+    const addButton = wrapper
+      .findAll('[data-testid="batch-bar"] button')
+      .find((button: any) => button.text().includes('添加到角色'));
+    await addButton?.trigger('click');
+    await flushPromises();
+
+    const modal = wrapper.findComponent({ name: 'ToolBatchGrantModal' });
+    modal.vm.$emit('submitted', {
+      addedCount: 1,
+      changedToolCount: 1,
+      removedCount: 0,
+    });
+    await flushPromises();
+
+    expect(api.getAiToolList).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-testid="batch-bar"]').exists()).toBe(false);
+  });
+
+  it('切换到按角色批量配置前确保全量已加载，有未保存修改时切换需确认', async () => {
     const wrapper = mountPage();
     await flushPromises();
 
     await wrapper
-      .findAll('.tool-card')[1]
-      ?.find('.action-button')
-      ?.trigger('click');
+      .find('[data-testid="tool-mode"] [data-option="role"]')
+      .trigger('click');
+    await flushPromises();
 
-    const modal = modals.instances[0];
-    expect(modal?.api.setData).toHaveBeenCalledWith({
-      displayName: '文档检索',
-      name: 'search_documents',
-      roleIds: ['2'],
-      roles,
-      toolKey: 'business:search_documents',
+    expect(api.getAiToolList).toHaveBeenCalledTimes(1);
+    const roleAssignment = wrapper.findComponent({
+      name: 'RoleToolAssignment',
     });
-    expect(modal?.api.open).toHaveBeenCalledTimes(1);
+    expect(roleAssignment.exists()).toBe(true);
+    expect(roleAssignment.props('tools')).toHaveLength(4);
+
+    roleAssignment.vm.$emit('dirty', true);
+    await flushPromises();
+    await wrapper
+      .find('[data-testid="tool-mode"] [data-option="tool"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(windowModalConfirm).toHaveBeenCalledTimes(1);
+    expect(wrapper.findComponent({ name: 'RoleToolAssignment' }).exists()).toBe(
+      true,
+    );
+
+    const confirmOptions = windowModalConfirm.mock.calls[0]?.[0];
+    confirmOptions.onOk();
+    await flushPromises();
+    expect(toolCards(wrapper)).toHaveLength(4);
   });
 
-  it('按关键字、来源与是否需要授权筛选工具', async () => {
-    const wrapper = mountPage();
-    await flushPromises();
-    const searchForm = wrapper.findComponent({ name: 'ToolSearchForm' });
-
-    searchForm.vm.$emit('submit', { keyword: '文档' });
-    await flushPromises();
-    expect(wrapper.findAll('.tool-card').map((card) => card.text())).toEqual([
-      expect.stringContaining('文档检索'),
-    ]);
-
-    searchForm.vm.$emit('submit', { source: 'mcp' });
-    await flushPromises();
-    expect(wrapper.findAll('.tool-card').map((card) => card.text())).toEqual([
-      expect.stringContaining('weather_query'),
-    ]);
-
-    searchForm.vm.$emit('submit', { requiresGrant: 'true' });
-    await flushPromises();
-    expect(wrapper.findAll('.tool-card')).toHaveLength(2);
-
-    searchForm.vm.$emit('reset');
-    await flushPromises();
-    expect(wrapper.findAll('.tool-card')).toHaveLength(3);
-  });
-
-  it('切换到表格视图后按工具名称与工具标识两列渲染', async () => {
+  it('加载失败时展示错误面板并弹出错误提示', async () => {
+    api.getAiToolList.mockRejectedValueOnce(new Error('清单服务不可用'));
     const wrapper = mountPage();
     await flushPromises();
 
-    await wrapper.find('button[data-view="table"]').trigger('click');
-    await flushPromises();
-
-    expect(wrapper.findAll('.tool-card')).toHaveLength(0);
-    const rows = wrapper.findAll('.row');
-    expect(rows).toHaveLength(3);
-
-    expect(rows[0]?.text()).toContain('当前用户信息');
-    expect(rows[0]?.text()).toContain('get_current_user');
-    expect(rows[1]?.text()).toContain('文档检索');
-    expect(rows[1]?.text()).toContain('search_documents');
-    expect(rows[1]?.text()).toContain('运营角色');
+    expect(messageSpies.error).toHaveBeenCalledWith('清单服务不可用');
+    expect(wrapper.find('[data-testid="card-error"]').exists()).toBe(true);
   });
 });

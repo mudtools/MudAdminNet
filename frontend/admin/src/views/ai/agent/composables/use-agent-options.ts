@@ -220,18 +220,20 @@ export function useAgentOptions(
     }
     if (tools.status === 'fulfilled') {
       const items = tools.value?.items ?? [];
+      const hasEnabledGrant = (item: (typeof items)[number]) =>
+        (item.roleGrants ?? []).some((grant) => grant.state === 'enabled');
       skillTools.value = items.map((item) => ({
         name: item.name,
         displayName: item.displayName ?? '',
         description: item.description ?? '',
         toolKey: item.toolKey ?? '',
         requiresGrant: item.requiresGrant === true,
-        granted: item.requiresGrant !== true || (item.roleIds?.length ?? 0) > 0,
+        granted: item.requiresGrant !== true || hasEnabledGrant(item),
       }));
-      // 记录已授权工具键（roleIds 非空），供技能选项标注"未授权"
+      // 记录已授权工具键（存在启用角色授权），供技能选项标注"未授权"
       grantedSkillToolKeys.value = new Set(
         items
-          .filter((item) => (item.roleIds?.length ?? 0) > 0)
+          .filter((item) => hasEnabledGrant(item))
           .map((item) => item.toolKey),
       );
       skillGrantReady.value = true;

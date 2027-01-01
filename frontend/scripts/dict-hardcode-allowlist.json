@@ -102,6 +102,22 @@
     "admin/src/views/workflow/components/designer/mimic/panels/ConditionEditor.vue:ERROR_KEYS": {
       "reason": "ui-preference",
       "note": "条件行错误码到提示文案键的映射，错误码集合由 @mud/workflow/core 定义，非业务状态枚举"
+    },
+    "admin/src/views/ai/tool/tool-filter-bar.vue:GRANT_STATE_LABEL_KEYS": {
+      "reason": "ui-preference",
+      "note": "工具授权状态筛选（全部/仅超管/已授权/含失效/免授权），纯页面筛选口径与状态推导结果一致，非后端字典枚举"
+    },
+    "admin/src/views/ai/tool/tool-filter-bar.vue:SORT_LABEL_KEYS": {
+      "reason": "ui-preference",
+      "note": "工具列表排序方式（默认/待处理优先/名称），纯端侧排序偏好"
+    },
+    "admin/src/views/ai/tool/tool-labels.ts:CATEGORY_LABEL_KEYS": {
+      "reason": "protocol-constant",
+      "note": "工具来源分类码到文案键的映射，取值由后端 AiToolCategories 契约定义"
+    },
+    "admin/src/views/ai/tool/tool-labels.ts:EFFECT_LABEL_KEYS": {
+      "reason": "protocol-constant",
+      "note": "工具效果类型到文案键的映射，取值由后端 AiToolEffectKinds 契约定义"
     }
   }
 }
