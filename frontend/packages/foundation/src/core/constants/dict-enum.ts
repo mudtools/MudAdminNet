@@ -30,6 +30,9 @@ export const DictEnum = {
   AI_AGENT_RUN_STATUS: 'ai_agent_run_status', // AI 自动运行状态
   AI_AGENT_RUN_IDENTITY: 'ai_agent_run_identity', // AI 自动运行身份模式
   AI_AGENT_RUN_DELIVERY: 'ai_agent_run_delivery', // AI 自动运行结果投递状态
+  AI_WORKFLOW_RUN_STATUS: 'ai_workflow_run_status', // AI 编排运行状态
+  AI_WORKFLOW_RUN_SOURCE: 'ai_workflow_run_source', // AI 编排运行来源
+  AI_EVAL_RUN_STATUS: 'ai_eval_run_status', // AI 评测运行状态
   AI_AGENT_VERSION_STATUS: 'ai_agent_version_status', // AI 智能体版本状态
   AI_AGENT_CHAT_MODE: 'ai_agent_chat_mode', // AI 会话工作模式
   AI_REASONING_EFFORT: 'ai_reasoning_effort', // AI 推理档位

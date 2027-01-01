@@ -8,6 +8,7 @@ using MudAdmin.Modules.AiOrchestration.Application.Ports;
 using MudAdmin.Modules.AiOrchestration.Compile;
 using MudAdmin.Modules.AiOrchestration.Domain;
 using MudAdmin.Modules.AiOrchestration.Dtos;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Web;
 
@@ -32,6 +33,8 @@ public sealed class AiOrchestrationController(
     AiWorkflowCompiler compiler,
     IAiOrchestrationRunner runner,
     IAiWorkflowRunStore runs,
+    IAiWorkflowRunOpsQueries workflowOps,
+    IExecutionEventStore events,
     IAiPushTurnController push,
     ICurrentUser currentUser,
     IMediator mediator) : ControllerBase
@@ -78,6 +81,42 @@ public sealed class AiOrchestrationController(
         var effectiveLimit = limit is > 0 ? Math.Clamp(limit.Value, 1, MaxLimit) : DefaultLimit;
         var rows = await runs.ListBySessionIdAsync(sessionId, effectiveLimit, ct).ConfigureAwait(false);
         return R.Ok<IReadOnlyList<AiWorkflowRunSummary>>(rows.Select(AiWorkflowRunViews.ToSummary).ToList());
+    }
+
+    /// <summary>
+    /// 编排图运行运维列表（GET /ai/orchestration/runs/ops/page）：
+    /// 交互与自动来源统一视图，按来源 / 状态 / 智能体 / 任务 / 触发时间筛选，创建时间倒序分页。
+    /// 权限码 <c>ai:workflow-run:list</c>（运营观测权限，含全量来源）。
+    /// </summary>
+    [HttpGet("runs/ops/page")]
+    [RequirePermission("ai:workflow-run:list")]
+    [OperLog("AI 运行记录", BusinessType.Query, Action = "查询编排运行记录", Target = "编排图运行",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<PageResult<AiWorkflowRunOpsItem>>> RunsPage([FromQuery] AiWorkflowRunOpsFilter filter,
+        CancellationToken ct)
+    {
+        var page = await workflowOps.ListAsync(filter, ct).ConfigureAwait(false);
+        var items = page.Rows.Select(AiRunRecordViews.ToWorkflowOpsItem).ToArray();
+        return R.Ok(PageResult.Build(items, page.Total));
+    }
+
+    /// <summary>
+    /// 编排图运行节点时间线（GET /ai/orchestration/runs/{runId}/timeline）：
+    /// 按事件序号正序返回执行事件（节点起止、分支、工具调用、检查点、挂起 / 恢复、错误）；运行不存在返回空列表。
+    /// </summary>
+    [HttpGet("runs/{runId:long}/timeline")]
+    [RequirePermission("ai:workflow-run:list")]
+    [OperLog("AI 运行记录", BusinessType.Query, Action = "查询编排运行时间线", Target = "编排图运行",
+        TargetRouteKey = "runId", IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<IReadOnlyList<AiExecutionEventRow>>> RunTimeline(long runId, CancellationToken ct)
+    {
+        var run = await runs.GetAsync(runId, ct).ConfigureAwait(false);
+        if (run is null)
+        {
+            return R.Ok<IReadOnlyList<AiExecutionEventRow>>([]);
+        }
+
+        return R.Ok(await events.ListByRunAsync(runId, ct).ConfigureAwait(false));
     }
 
     /// <summary>

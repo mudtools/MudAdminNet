@@ -680,6 +680,7 @@ public sealed class AiEvalEndpointTests : IAsyncLifetime
             _sets,
             _cases,
             provider.GetRequiredService<IAiEvalRunStore>(),
+            provider.GetRequiredService<IAiEvalRunOpsQueries>(),
             provider.GetRequiredService<AiEvalService>(),
             provider.GetRequiredService<AiReplayService>(),
             _events,

@@ -67,7 +67,7 @@ public sealed class SeedPermissionCoverageTests
         { "ai:usage:list", "用量分析", "ai/usage/index" },
         { "ai:quota:list", "额度管理", "ai/quota/index" },
         { "ai:auto-task:list", "AI 自动任务", "ai/auto-task/index" },
-        { "ai:agent-run:list", "运行记录", "ai/agent-run/index" },
+        { "ai:agent-run:list", "运行记录", "ai/run-records/index" },
         { "ai:eval:list", "回归评测", "ai/eval/index" }
     };
 

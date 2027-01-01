@@ -73,14 +73,14 @@ public static class AiOrchestrationModule
         services.AddScoped<AiVariableTemplateRenderer>();
 
         // 运行态持久化（模块 Persistence）：检查点/事件/运行行；映射贡献者已注册到 DI 汇聚
-        services.AddScoped<IAiWorkflowRunStore, AiWorkflowRunStore>();
+        services.AddScoped<IAiWorkflowRunStore, AiWorkflowRunStore>(); services.AddScoped<IAiWorkflowRunOpsQueries, AiWorkflowRunOpsQueries>();
         services.AddScoped<IAiWorkflowCheckpointStore, AiWorkflowCheckpointStore>();
         services.AddScoped<IExecutionEventStore, AiExecutionEventStore>();
 
         // 回归评测：轨迹转用例、多策略批跑与 LLM-as-judge 报告
         services.AddScoped<IAiEvalSetStore, AiEvalSetStore>();
         services.AddScoped<IAiEvalCaseStore, AiEvalCaseStore>();
-        services.AddScoped<IAiEvalRunStore, AiEvalRunStore>();
+        services.AddScoped<IAiEvalRunStore, AiEvalRunStore>(); services.AddScoped<IAiEvalRunOpsQueries, AiEvalRunOpsQueries>();
         services.TryAddScoped<IAiEvalExecutionPort, UnavailableAiEvalExecutionPort>();
         services.AddScoped<AiEvalService>();
         services.AddScoped<AiEvalFromRunService>();

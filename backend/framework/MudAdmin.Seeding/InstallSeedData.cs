@@ -194,7 +194,7 @@ internal static class InstallSeedData
     private const long AiAgentEditMenu = 1761400000000001700L;
     /// <summary>AI 自动任务（任务定义向导；定义仍落 sys_job，执行器固定 aiAgentRun）</summary>
     private const long AiAutoTaskMenu = 1761400000000001659L;
-    /// <summary>AI 运行记录（任务运行观测与排障；列表/详情只读，取消/删除/重跑/重投为写操作）</summary>
+    /// <summary>AI 运行记录（统一观测中心：自动任务 / 对话记录 / 编排图 / 评测 / 知识库索引；取消/删除/重跑/重投为写操作）</summary>
     private const long AiAgentRunMenu = 1761400000000001651L;
     private const long AiUsageMenu = 1761400000000000140L;
     /// <summary>AI 回归评测（评测集 + 回放 diff；读 ai:eval:list，写 ai:eval:manage）</summary>
@@ -271,7 +271,7 @@ internal static class InstallSeedData
                 new(AiUsageMenu, AiOpsDirId, "用量分析", 1, "C", "usage", "ai/usage/index", "ai:usage:list", "lucide:chart-column", I18nKey: "menu.ai.usage"),
                 new(AiQuotaMenu, AiOpsDirId, "额度管理", 2, "C", "quota", "ai/quota/index", "ai:quota:list", "lucide:gauge", I18nKey: "menu.ai.quota"),
                 new(AiAutoTaskMenu, AiOpsDirId, "AI 自动任务", 3, "C", "auto-task", "ai/auto-task/index", "ai:auto-task:list", "lucide:calendar-clock", I18nKey: "menu.ai.autoTask"),
-                new(AiAgentRunMenu, AiOpsDirId, "运行记录", 4, "C", "agent-run", "ai/agent-run/index", "ai:agent-run:list", "lucide:list-todo", I18nKey: "menu.ai.agentRun"),
+                new(AiAgentRunMenu, AiOpsDirId, "运行记录", 4, "C", "run-records", "ai/run-records/index", "ai:agent-run:list", "lucide:list-todo", I18nKey: "menu.ai.agentRun"),
                 new(AiEvalMenu, AiOpsDirId, "回归评测", 5, "C", "eval", "ai/eval/index", "ai:eval:list", "lucide:flask-conical", I18nKey: "menu.ai.eval"),
 
                 // AI 知识库（一级目录子页）：知识库治理 + 跨库文档队列 + 多库召回测试
@@ -458,6 +458,8 @@ internal static class InstallSeedData
             Btn(1761400000000001654L, AiAgentRunMenu, "删除运行", "ai:agent-run:remove", 3),
             Btn(1761400000000001655L, AiAgentRunMenu, "重跑运行", "ai:agent-run:retry", 4),
             Btn(1761400000000001656L, AiAgentRunMenu, "重投结果", "ai:agent-run:redeliver", 5),
+            Btn(1761400000000001701L, AiAgentRunMenu, "对话记录查询", "ai:chat-session:list", 6),
+            Btn(1761400000000001702L, AiAgentRunMenu, "编排运行查询", "ai:workflow-run:list", 7),
             // AI 自动任务（结构化配置入口；任务定义仍落在 sys_job，授权与运行记录独立）
             Btn(1761400000000001657L, AiAutoTaskMenu, "自动任务查询", "ai:auto-task:list", 1),
             Btn(1761400000000001658L, AiAutoTaskMenu, "自动任务管理", "ai:auto-task:manage", 2),
@@ -549,6 +551,9 @@ internal static class InstallSeedData
         new(1761600000000000023L, "AI 用量聚合维度", "ai_usage_dimension"),
         new(1761600000000000024L, "AI 记忆类型", "ai_memory_type"),
         new(1761600000000000025L, "AI MCP 传输类型", "ai_mcp_transport_type"),
+        new(1761600000000000031L, "AI 编排运行状态", "ai_workflow_run_status"),
+        new(1761600000000000032L, "AI 编排运行来源", "ai_workflow_run_source"),
+        new(1761600000000000033L, "AI 评测运行状态", "ai_eval_run_status"),
         // 调度中心：取值与 CustomJobTriggerTypes / CustomJobSyncStates / 实例心跳 role 一致
         new(1761600000000000026L, "调度触发类型", "sched_trigger_type"),
         new(1761600000000000027L, "自定义任务同步状态", "sched_job_sync_state"),
@@ -647,6 +652,16 @@ internal static class InstallSeedData
             AddDictGroup("ai_mcp_transport_type",
                 ("自动", "auto", "primary"), ("Streamable HTTP", "streamable_http", "info"),
                 ("SSE", "sse", "warning"), ("STDIO", "stdio", "default"));
+            AddDictGroup("ai_workflow_run_status",
+                ("待运行", "Pending", "info"), ("运行中", "Running", "primary"),
+                ("挂起待处理", "WaitingForUser", "warning"), ("成功", "Succeeded", "success"),
+                ("失败", "Failed", "danger"), ("需人工处理", "NeedsAttention", "warning"),
+                ("已取消", "Cancelled", "default"));
+            AddDictGroup("ai_workflow_run_source",
+                ("交互对话", "chat", "primary"), ("自动任务", "automation", "info"));
+            AddDictGroup("ai_eval_run_status",
+                ("待运行", "Pending", "info"), ("运行中", "Running", "primary"),
+                ("成功", "Succeeded", "success"), ("失败", "Failed", "danger"));
 
             // 调度中心：触发类型、自定义任务同步状态、实例角色（取值与后端常量/心跳上报一致）
             var schedDictId = 1761601000000001101L;

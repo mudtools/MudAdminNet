@@ -53,3 +53,54 @@ public sealed record AiSessionTurnsResult(
     bool HasMore,
     [property: JsonIgnore] long? AgentId = null,
     [property: JsonIgnore] long? AgentVersionId = null);
+
+/// <summary>
+/// 会话运维筛选条件（GET /ai/session/ops/page）：全部可选；
+/// <paramref name="Keyword"/> 模糊匹配会话标题、会话标识与归属用户的用户名 / 昵称；
+/// 时间区间为半开 [BeginUtc, EndExclusiveUtc)，按最后活跃时刻（last_message_at）过滤。
+/// </summary>
+public sealed record AiChatSessionOpsFilter(
+    string? Keyword = null,
+    long? AgentId = null,
+    DateTime? BeginUtc = null,
+    DateTime? EndExclusiveUtc = null,
+    int PageNum = 1,
+    int PageSize = 20);
+
+/// <summary>会话运维列表项：跨用户会话记录（不含子智能体链路与自动任务运行会话）。</summary>
+public sealed record AiChatSessionOpsItem(
+    string SessionId,
+    string Title,
+    long UserId,
+    string? UserName,
+    string? UserNickName,
+    string ModelKey,
+    long? AgentId,
+    long? AgentVersionId,
+    string ScopeKind,
+    long ScopeId,
+    int TurnCount,
+    int InputTokens,
+    int OutputTokens,
+    DateTime LastMessageAt,
+    DateTime? CreateTime);
+
+/// <summary>会话运维详情：会话头部 + 当前上下文代际的轮次消息（只读）。</summary>
+public sealed record AiChatSessionOpsDetail(
+    string SessionId,
+    string Title,
+    long UserId,
+    string? UserName,
+    string? UserNickName,
+    string ModelKey,
+    long? AgentId,
+    long? AgentVersionId,
+    string ScopeKind,
+    long ScopeId,
+    int TurnCount,
+    int InputTokens,
+    int OutputTokens,
+    DateTime LastMessageAt,
+    DateTime? CreateTime,
+    IReadOnlyList<AiSessionTurnItem> Turns,
+    bool HasMore);

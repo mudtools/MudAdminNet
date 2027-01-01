@@ -254,6 +254,43 @@ public sealed record AiWorkflowRunSummary(
     string? ErrorCode,
     long? ForkedFromCheckpointId = null);
 
+/// <summary>
+/// 编排运行运维筛选条件（GET /ai/orchestration/runs/ops/page）：全部可选；
+/// 时间区间为半开 [BeginUtc, EndExclusiveUtc)，按运行触发时刻（create_time）过滤。
+/// </summary>
+public sealed record AiWorkflowRunOpsFilter(
+    string? Source = null,
+    string? Status = null,
+    long? AgentId = null,
+    long? JobId = null,
+    DateTime? BeginUtc = null,
+    DateTime? EndExclusiveUtc = null,
+    int PageNum = 1,
+    int PageSize = 20);
+
+/// <summary>编排运行运维列表项：图运行全量视图（交互与自动来源统一展示）。</summary>
+public sealed record AiWorkflowRunOpsItem(
+    long RunId,
+    string RunKey,
+    string Source,
+    long AgentId,
+    long AgentVersionId,
+    string OrchestrationMode,
+    string Status,
+    string? CurrentNodeId,
+    int UsedNodes,
+    int BudgetNodes,
+    int UsedTokens,
+    int BudgetTokens,
+    long? JobId,
+    string? SessionId,
+    string? ErrorCode,
+    string? ErrorMessage,
+    DateTime? StartedAt,
+    DateTime? FinishedAt,
+    DateTime? CreateTime,
+    long? ForkedFromCheckpointId);
+
 /// <summary>挂起快照：断线重连按 runId 拉取后重渲染待办卡片，禁止依赖本地内存态。</summary>
 public sealed record AiOrchestrationPendingSnapshot(
     long RunId,

@@ -144,6 +144,12 @@
     "AiChatController.UploadAttachment": [
       "ai:chat:use"
     ],
+    "AiChatSessionOpsController.Detail": [
+      "ai:chat-session:list"
+    ],
+    "AiChatSessionOpsController.Page": [
+      "ai:chat-session:list"
+    ],
     "AiEvalController.BatchRun": [
       "ai:eval:manage"
     ],
@@ -166,6 +172,9 @@
       "ai:eval:manage"
     ],
     "AiEvalController.RunDetail": [
+      "ai:eval:list"
+    ],
+    "AiEvalController.RunOpsPage": [
       "ai:eval:list"
     ],
     "AiEvalController.SetDetail": [
@@ -446,8 +455,14 @@
     "AiOrchestrationController.Resume": [
       "ai:chat:use"
     ],
+    "AiOrchestrationController.RunTimeline": [
+      "ai:workflow-run:list"
+    ],
     "AiOrchestrationController.Runs": [
       "ai:chat:use"
+    ],
+    "AiOrchestrationController.RunsPage": [
+      "ai:workflow-run:list"
     ],
     "AiOrchestrationController.State": [
       "ai:chat:use"
@@ -2084,6 +2099,7 @@
     "ai:agent:rollback",
     "ai:auto-task:list",
     "ai:auto-task:manage",
+    "ai:chat-session:list",
     "ai:chat:use",
     "ai:eval:list",
     "ai:eval:manage",
@@ -2124,6 +2140,7 @@
     "ai:tool:edit",
     "ai:tool:list",
     "ai:usage:list",
+    "ai:workflow-run:list",
     "document:access-log:list",
     "document:category:add",
     "document:category:edit",

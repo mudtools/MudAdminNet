@@ -41,7 +41,7 @@ public sealed partial class AiAgentRunDeliverer(
         var payload = PushPayload.Of(PushType.Message, PushSource.Backend,
             $"{title}｜任务 {run.JobId}\n{summary ?? errorMessage ?? "无摘要"}"
             + (errorCode is null ? string.Empty : $"\n错误码：{errorCode}"),
-            null, $"/ai-ops/agent-run?id={run.Id}");
+            null, $"/ai-ops/run-records?id={run.Id}");
         try
         {
             await messageService.PublishMessageAsync(recipients, payload, ct);

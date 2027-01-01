@@ -25,3 +25,11 @@ public sealed record GetAiContextUsageQuery(string SessionId) : IQuery<AiContext
 /// </summary>
 public sealed record GetAiSessionCompactionsQuery(string SessionId, int Limit = 50)
     : IQuery<IReadOnlyList<AiChatCompactionItem>>;
+
+/// <summary>运维会话列表（GET /ai/session/ops/page）：跨用户会话记录分页，权限码 ai:chat-session:list</summary>
+public sealed record GetAiChatSessionOpsPageQuery(AiChatSessionOpsFilter Filter)
+    : IQuery<PageResult<AiChatSessionOpsItem>>;
+
+/// <summary>运维会话详情（GET /ai/session/ops/{sessionId}）：含轮次消息；会话不存在返回 null</summary>
+public sealed record GetAiChatSessionOpsDetailQuery(string SessionId, int TurnLimit = 100)
+    : IQuery<AiChatSessionOpsDetail?>;

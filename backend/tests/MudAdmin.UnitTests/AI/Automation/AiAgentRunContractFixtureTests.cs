@@ -142,7 +142,7 @@ public sealed class AiAgentRunContractFixtureTests
     [Fact]
     public void 投递消息体序列化字段应与夹具一致()
     {
-        var payload = PushPayload.Of(PushType.Message, PushSource.Backend, "AI 自动任务完成", null, "/ai-ops/agent-run?id=1");
+        var payload = PushPayload.Of(PushType.Message, PushSource.Backend, "AI 自动任务完成", null, "/ai-ops/run-records?id=1");
         Assert.Equal(FixtureStatuses("deliveryPayloadFields"), PropertyNames(payload));
     }
 

@@ -1267,6 +1267,20 @@
         "200"
       ]
     },
+    "GET /ai/orchestration/eval/runs/ops/page": {
+      "parameters": [
+        "query:BeginUtc",
+        "query:EndExclusiveUtc",
+        "query:EvalSetId",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/orchestration/eval/runs/{runId}": {
       "parameters": [
         "path:runId"
@@ -1324,6 +1338,22 @@
         "200"
       ]
     },
+    "GET /ai/orchestration/runs/ops/page": {
+      "parameters": [
+        "query:AgentId",
+        "query:BeginUtc",
+        "query:EndExclusiveUtc",
+        "query:JobId",
+        "query:PageNum",
+        "query:PageSize",
+        "query:Source",
+        "query:Status"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
     "GET /ai/orchestration/runs/{runId}/pending": {
       "parameters": [
         "path:runId"
@@ -1334,6 +1364,15 @@
       ]
     },
     "GET /ai/orchestration/runs/{runId}/state": {
+      "parameters": [
+        "path:runId"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/orchestration/runs/{runId}/timeline": {
       "parameters": [
         "path:runId"
       ],
@@ -1476,6 +1515,30 @@
       "parameters": [
         "query:pageNum",
         "query:pageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/session/ops/page": {
+      "parameters": [
+        "query:AgentId",
+        "query:BeginUtc",
+        "query:EndExclusiveUtc",
+        "query:Keyword",
+        "query:PageNum",
+        "query:PageSize"
+      ],
+      "requestBodies": [],
+      "responses": [
+        "200"
+      ]
+    },
+    "GET /ai/session/ops/{sessionId}": {
+      "parameters": [
+        "path:sessionId",
+        "query:turnLimit"
       ],
       "requestBodies": [],
       "responses": [
@@ -8128,6 +8191,42 @@
     "AiChatRunStopRequest": {
       "mode": "string?"
     },
+    "AiChatSessionOpsDetail": {
+      "sessionId": "string",
+      "title": "string",
+      "userId": "any",
+      "userName": "string?",
+      "userNickName": "string?",
+      "modelKey": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "scopeKind": "string",
+      "scopeId": "any",
+      "turnCount": "union(integer|string)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "lastMessageAt": "any",
+      "createTime": "any",
+      "turns": "array<$ref:AiSessionTurnItem>",
+      "hasMore": "boolean"
+    },
+    "AiChatSessionOpsItem": {
+      "sessionId": "string",
+      "title": "string",
+      "userId": "any",
+      "userName": "string?",
+      "userNickName": "string?",
+      "modelKey": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "scopeKind": "string",
+      "scopeId": "any",
+      "turnCount": "union(integer|string)",
+      "inputTokens": "union(integer|string)",
+      "outputTokens": "union(integer|string)",
+      "lastMessageAt": "any",
+      "createTime": "any"
+    },
     "AiCheckpointSummaryVo": {
       "checkpointId": "any",
       "runId": "any",
@@ -8213,6 +8312,21 @@
       "cases": "array<$ref:AiEvalCaseScore>",
       "graphBenefit": "oneOf($ref:AiEvalGraphBenefitSummary|null)",
       "regressions": "array<$ref:AiEvalRegression>?"
+    },
+    "AiEvalRunOpsItem": {
+      "runId": "any",
+      "evalSetId": "any",
+      "evalSetName": "string",
+      "strategyLabel": "string",
+      "status": "string",
+      "totalCases": "union(integer|string)",
+      "passedCases": "union(integer|string)",
+      "avgScore": "union(number|string)",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "createTime": "any"
     },
     "AiEvalRunView": {
       "id": "any",
@@ -8626,6 +8740,7 @@
       "maxDocumentBytes": "union(integer|string)",
       "allowedExtensions": "array<string>",
       "rejectedExtensions": "array<string>",
+      "legacyOfficeTargets": "array<$ref:LegacyOfficeTargetVo>",
       "defaultTopK": "union(integer|string)",
       "defaultThreshold": "union(number|string)",
       "maxPreviewTargets": "union(integer|string)"
@@ -9628,6 +9743,28 @@
       "field": "string",
       "message": "string",
       "suggestion": "string?"
+    },
+    "AiWorkflowRunOpsItem": {
+      "runId": "any",
+      "runKey": "string",
+      "source": "string",
+      "agentId": "any",
+      "agentVersionId": "any",
+      "orchestrationMode": "string",
+      "status": "string",
+      "currentNodeId": "string?",
+      "usedNodes": "union(integer|string)",
+      "budgetNodes": "union(integer|string)",
+      "usedTokens": "union(integer|string)",
+      "budgetTokens": "union(integer|string)",
+      "jobId": "any",
+      "sessionId": "string?",
+      "errorCode": "string?",
+      "errorMessage": "string?",
+      "startedAt": "any",
+      "finishedAt": "any",
+      "createTime": "any",
+      "forkedFromCheckpointId": "any"
     },
     "AiWorkflowRunSummary": {
       "runId": "any",
@@ -10990,6 +11127,10 @@
       "jobDisplayName": "string?"
     },
     "JsonElement": {},
+    "LegacyOfficeTargetVo": {
+      "extension": "string",
+      "target": "string"
+    },
     "ListenerVo": {
       "type": "string?",
       "path": "string?",
@@ -11173,6 +11314,14 @@
       "total": "any",
       "rows": "array<$ref:AiAgentRunListItem>?"
     },
+    "PageResultOfAiChatSessionOpsItem": {
+      "total": "any",
+      "rows": "array<$ref:AiChatSessionOpsItem>?"
+    },
+    "PageResultOfAiEvalRunOpsItem": {
+      "total": "any",
+      "rows": "array<$ref:AiEvalRunOpsItem>?"
+    },
     "PageResultOfAiFeedbackRecordItem": {
       "total": "any",
       "rows": "array<$ref:AiFeedbackRecordItem>?"
@@ -11228,6 +11377,10 @@
     "PageResultOfAiUsageRecord": {
       "total": "any",
       "rows": "array<$ref:AiUsageRecord>?"
+    },
+    "PageResultOfAiWorkflowRunOpsItem": {
+      "total": "any",
+      "rows": "array<$ref:AiWorkflowRunOpsItem>?"
     },
     "PageResultOfDocumentAccessLogVo": {
       "total": "any",
@@ -11485,6 +11638,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:AiChatRunSnapshot|null)",
+      "errorCode": "string?"
+    },
+    "ROfAiChatSessionOpsDetail": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:AiChatSessionOpsDetail|null)",
       "errorCode": "string?"
     },
     "ROfAiContextUsage": {
@@ -12543,6 +12702,18 @@
       "data": "oneOf($ref:PageResultOfAiAgentRunListItem|null)",
       "errorCode": "string?"
     },
+    "ROfPageResultOfAiChatSessionOpsItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiChatSessionOpsItem|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiEvalRunOpsItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiEvalRunOpsItem|null)",
+      "errorCode": "string?"
+    },
     "ROfPageResultOfAiFeedbackRecordItem": {
       "code": "union(integer|string)",
       "msg": "string?",
@@ -12625,6 +12796,12 @@
       "code": "union(integer|string)",
       "msg": "string?",
       "data": "oneOf($ref:PageResultOfAiUsageRecord|null)",
+      "errorCode": "string?"
+    },
+    "ROfPageResultOfAiWorkflowRunOpsItem": {
+      "code": "union(integer|string)",
+      "msg": "string?",
+      "data": "oneOf($ref:PageResultOfAiWorkflowRunOpsItem|null)",
       "errorCode": "string?"
     },
     "ROfPageResultOfDocumentAccessLogVo": {
@@ -13386,9 +13563,9 @@
     "SysAiAgentDraftResult": {
       "agentId": "any",
       "agentVersionId": "any",
-      "assetVersion": "union(integer|string)",
+      "versionNo": "union(integer|string)",
       "draftVersion": "union(integer|string)",
-      "versionNo": "union(integer|string)"
+      "assetVersion": "union(integer|string)"
     },
     "SysAiAgentPublishBo": {
       "agentVersionId": "any",

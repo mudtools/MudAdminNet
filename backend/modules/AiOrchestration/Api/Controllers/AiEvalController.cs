@@ -12,6 +12,7 @@ using MudAdmin.Modules.AiOrchestration.Dtos;
 using MudAdmin.Modules.AiOrchestration.Runtime;
 using MudAdmin.Modules.AiOrchestration.Runtime.Eval;
 using MudAdmin.Modules.AiOrchestration.Runtime.Replay;
+using MudAdmin.SharedKernel.Domain;
 using MudAdmin.SharedKernel.Log;
 using MudAdmin.SharedKernel.Serialization;
 using MudAdmin.SharedKernel.Web;
@@ -35,6 +36,7 @@ public sealed class AiEvalController(
     IAiEvalSetStore sets,
     IAiEvalCaseStore cases,
     IAiEvalRunStore runs,
+    IAiEvalRunOpsQueries evalOps,
     AiEvalService evalService,
     AiReplayService replay,
     IExecutionEventStore events,
@@ -287,6 +289,28 @@ public sealed class AiEvalController(
         }
 
         return R.Ok(ToRunView(run));
+    }
+
+    /// <summary>
+    /// 评测运行运维列表（GET /ai/orchestration/eval/runs/ops/page）：
+    /// 按状态 / 评测集 / 触发时间筛选、创建时间倒序分页；数据可见性与评测集详情一致（非超管仅本人评测集）。
+    /// </summary>
+    [HttpGet("runs/ops/page")]
+    [RequirePermission("ai:eval:list")]
+    [OperLog("AI 运行记录", BusinessType.Query, Action = "查询评测运行记录", Target = "评测运行",
+        IsSaveRequestData = false, IsSaveResponseData = false)]
+    public async Task<R<PageResult<AiEvalRunOpsItem>>> RunOpsPage([FromQuery] AiEvalRunOpsFilter filter,
+        CancellationToken ct)
+    {
+        var ownerUserId = currentUser.IsAdmin ? (long?)null : currentUser.UserId;
+        var page = await evalOps.ListAsync(filter, ownerUserId, ct).ConfigureAwait(false);
+        if (page.Total == 0)
+        {
+            return R.Ok(PageResult.Build<AiEvalRunOpsItem>());
+        }
+
+        var items = page.Rows.Select(AiRunRecordViews.ToEvalOpsItem).ToArray();
+        return R.Ok(PageResult.Build(items, page.Total));
     }
 
     /// <summary>

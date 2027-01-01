@@ -1,6 +1,7 @@
 using MudAdmin.Api.Contracts.AI;
 using MudAdmin.Application.AI.Ports;
 using MudAdmin.Domain.AI;
+using MudAdmin.Domain.System;
 using MudAdmin.SharedKernel.Domain;
 
 namespace MudAdmin.Persistence.FreeSql.Persistence.Repositories;
@@ -505,4 +506,87 @@ public sealed class AiChatSessionStore(IFreeSql fsql, IAiContextBudgetPlanner co
         rows.Reverse();
         return rows;
     }
+    public async Task<PageResult<AiChatSessionOpsItem>> ListForOpsAsync(AiChatSessionOpsFilter filter,
+        CancellationToken ct = default)
+    {
+        var page = Math.Max(1, filter.PageNum);
+        var size = Math.Clamp(filter.PageSize, 1, MaxPageSize);
+        var keyword = filter.Keyword?.Trim();
+
+        var query = fsql.Select<SysAiChatSession>()
+            .Where(a => !a.IsSubAgentThread && !a.IsAutomatedRun);
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            var matchedUserIds = await fsql.Select<SysUser>()
+                .Where(u => u.UserName.Contains(keyword) || u.NickName.Contains(keyword))
+                .Limit(500)
+                .ToListAsync(u => u.UserId, ct).ConfigureAwait(false);
+            query = matchedUserIds.Count > 0
+                ? query.Where(a => a.Title.Contains(keyword) || a.SessionId.Contains(keyword)
+                                   || matchedUserIds.Contains(a.UserId))
+                : query.Where(a => a.Title.Contains(keyword) || a.SessionId.Contains(keyword));
+        }
+
+        if (filter.AgentId is { } agentId)
+        {
+            query = query.Where(a => a.AgentId == agentId);
+        }
+
+        if (filter.BeginUtc is { } begin)
+        {
+            query = query.Where(a => a.LastMessageAt >= begin);
+        }
+
+        if (filter.EndExclusiveUtc is { } end)
+        {
+            query = query.Where(a => a.LastMessageAt < end);
+        }
+
+        var total = await query.CountAsync(ct).ConfigureAwait(false);
+        if (total == 0)
+        {
+            return PageResult.Build<AiChatSessionOpsItem>();
+        }
+
+        var rows = await query.OrderByDescending(a => a.LastMessageAt).Page(page, size)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var userIds = rows.Select(row => row.UserId).Distinct().ToList();
+        var users = await fsql.Select<SysUser>()
+            .Where(u => userIds.Contains(u.UserId))
+            .ToListAsync(u => new { u.UserId, u.UserName, u.NickName }, ct).ConfigureAwait(false);
+        var names = users.ToDictionary(user => user.UserId, user => (user.UserName, user.NickName));
+        var items = rows.Select(row =>
+        {
+            names.TryGetValue(row.UserId, out var user);
+            return new AiChatSessionOpsItem(row.SessionId, row.Title, row.UserId, user.UserName,
+                user.NickName, row.ModelKey, row.AgentId, row.AgentVersionId, NormalizeScopeKind(row.ScopeKind),
+                row.ScopeId, row.TurnCount, row.InputTokens, row.OutputTokens, row.LastMessageAt, row.CreateTime);
+        }).ToArray();
+        return PageResult.Build(items, total);
+    }
+
+    public async Task<AiChatSessionOpsDetail?> GetForOpsAsync(string sessionId, int turnLimit,
+        CancellationToken ct = default)
+    {
+        var session = await fsql.Select<SysAiChatSession>()
+            .Where(a => a.SessionId == sessionId)
+            .FirstAsync(ct).ConfigureAwait(false);
+        if (session is null)
+        {
+            return null;
+        }
+
+        var users = await fsql.Select<SysUser>()
+            .Where(u => u.UserId == session.UserId)
+            .ToListAsync(u => new { u.UserName, u.NickName }, ct).ConfigureAwait(false);
+        var owner = users.FirstOrDefault();
+        var turns = await GetTurnsAsync(session.UserId, sessionId, null, turnLimit, ct).ConfigureAwait(false);
+        return new AiChatSessionOpsDetail(session.SessionId, session.Title, session.UserId,
+            owner?.UserName, owner?.NickName, session.ModelKey, session.AgentId, session.AgentVersionId,
+            NormalizeScopeKind(session.ScopeKind), session.ScopeId, session.TurnCount, session.InputTokens,
+            session.OutputTokens, session.LastMessageAt, session.CreateTime, turns.Turns, turns.HasMore);
+    }
+
+    private static string NormalizeScopeKind(string? scopeKind)
+        => string.IsNullOrEmpty(scopeKind) ? AiChatScopeKinds.Agent : scopeKind;
 }

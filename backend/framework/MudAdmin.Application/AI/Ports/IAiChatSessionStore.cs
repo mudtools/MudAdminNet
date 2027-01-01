@@ -195,4 +195,18 @@ public interface IAiChatSessionStore
     /// </summary>
     Task<AiSessionTurnsResult> GetTurnsAsync(long userId, string sessionId, int? beforeSeq, int limit,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// 运维分页读取全站会话记录：排除子智能体链路与自动任务运行会话，
+    /// 按最后活跃时刻倒序；关键词匹配标题、会话标识与归属用户的用户名 / 昵称。
+    /// </summary>
+    Task<PageResult<AiChatSessionOpsItem>> ListForOpsAsync(AiChatSessionOpsFilter filter,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// 运维读取任意用户会话详情（越权概念不适用，权限由端点授权控制）；
+    /// 带当前上下文代际轮次（按 seq 正序、最多 <paramref name="turnLimit"/> 条），会话不存在返回 null。
+    /// </summary>
+    Task<AiChatSessionOpsDetail?> GetForOpsAsync(string sessionId, int turnLimit,
+        CancellationToken ct = default);
 }

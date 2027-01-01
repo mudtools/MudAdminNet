@@ -586,6 +586,12 @@ public class AiTests
                 session.AgentId, session.AgentVersionId));
         }
 
+        public Task<PageResult<AiChatSessionOpsItem>> ListForOpsAsync(AiChatSessionOpsFilter filter,
+            CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<AiChatSessionOpsDetail?> GetForOpsAsync(string sessionId, int turnLimit,
+            CancellationToken ct = default) => throw new NotSupportedException();
+
         public Task<AiChatSessionBrief?> GetBriefAsync(long userId, string sessionId,
             CancellationToken ct = default)
         {
