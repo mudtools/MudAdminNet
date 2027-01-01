@@ -483,7 +483,7 @@ Handler `ApplyAiToolGrantDeltaCommandHandler`（`ICommandHandler<ApplyAiToolGran
    - `nameAsc`：按工具名称排序（`localeCompare(..., 'zh-CN')`）
 6. **已生效筛选摘要**：非默认筛选项以可关闭 Tag 形式显示在结果栏（如 `来源：MCP ×`），并提供「清空筛选」文字按钮。
 7. **分组开关**：来源为「全部」时，卡片视图支持按来源大类显示分组小标题（如 `业务工具（32）`、`MCP（28）`）；选择具体来源后自动取消分组头。MCP 来源下可进一步按 `groupName` 折叠/分组展示（MCP 服务名分组）。
-8. **URL 深链（可选但推荐）**：将 `keyword`、`category`、`grantState` 同步到路由 query，进入页面时仅初始化一次并校验合法枚举值；后续状态变化用 `router.replace` 写回（不污染浏览器后退栈）。严格以单一筛选状态源驱动 URL，避免此前调度页「预筛标签与表单状态互相复活」的缺陷。
+8. **URL 深链**：将 `keyword`、`category`、`grantState` 同步到路由 query，进入页面时仅初始化一次并校验合法枚举值（非法值回落默认）；后续状态变化用 `router.replace` 写回（仅写非默认值、保留无关 query 键，不污染浏览器后退栈）。严格以单一筛选状态源驱动 URL，避免此前调度页「预筛标签与表单状态互相复活」的缺陷。
 
 ### 5.3 工具卡片与列表行设计
 
@@ -610,7 +610,7 @@ Handler `ApplyAiToolGrantDeltaCommandHandler`（`ICommandHandler<ApplyAiToolGran
   - `@mud/ui` 共享组件**严禁**引用 `pages.ai.tool.*`：共享组件通用词优先复用 `pages.common.*` 与 `component.*`（均属于 `core` 命名空间），确需新增的通用词（如 `clearFilters`、`noFilteredResults`、`loadFailedRetry` 等）先补入 `pages/common.json` / `component.json` 的中英文文件，并用 `pnpm check:i18n-namespaces` 验证归属 `core`。
   - 清理本方案不再使用的旧词条（`sourceBuiltin/sourceBusiness/sourceMcp/sourceMcp`、`type`、`grantRequired`、`visibleScope`、`allLoggedInUsers`、`roleSeparator`、`grantHint` 等），删除前全局 Grep 确认无其他页面引用（语言包 key 若被其它包引用不得误删），保持 `check:i18n` 无冗余报错。
 - **字典硬编码门禁**：`categoryCode` 为后端固定枚举代码，不是后端可配置字典。选项数组通过 `t()` 生成 label（不在 TS 数组里写死中文），避免 `*Options` 变量命名触发硬编码扫描；若 `check:dict-hardcode` 仍拦截，必须在 `frontend/scripts/dict-hardcode-allowlist.json` 登记具体文件与理由（「AI 工具目录来源为后端代码固定枚举 categoryCode，非数据库字典」）并跑脚本验证通过。
-- **组件预算**：`ai/tool/index.vue` 仅保留状态协调与视图编排（目标 SFC < 400 行、`<script setup>` < 180 行）；拆出 `tool-filter-bar.vue`、`tool-card-grid.vue`（或内联于 index 的轻量渲染）、`tool-grant-drawer.vue`、`role-tool-assignment.vue`、`tool-detail-panel.vue` 及纯函数 `tool-filter.ts`（存放过滤/排序/diff 纯函数便于单测）。不把大段 CSS 或按钮分支堆进 `index.vue`。共享 `@mud/ui` 新文件同样控制在默认预算内。
+- **组件预算**：`ai/tool/` 目录纳入 `frontend/scripts/component-budgets.json` 的 `watchedRoots` 并按默认预算约束（SFC ≤ 600 行、`<script setup>` ≤ 250 行、TS ≤ 350 行），不新增 exempt/baseline 规避；`ai/tool/index.vue` 仅保留视图编排与子组件接线（当前 212 行 / 脚本 67 行，目标 SFC < 400 行、`<script setup>` < 180 行），拆出 `use-tool-page.ts` + `use-tool-batch.ts` + `tool-query-sync.ts`（状态、批量与筛选 URL 同步）、`tool-table.vue`、`tool-card-grid.vue`、`tool-filter-bar.vue`、`tool-grant-drawer.vue`、`role-tool-assignment.vue` + `use-role-tool-assignment.ts`、`tool-detail-panel.vue`，纯函数按领域拆入 `tool-filter.ts`、`role-assignment-model.ts`、`tool-labels.ts` 便于单测。不把大段 CSS 或按钮分支堆进 `index.vue`。共享 `@mud/ui` 新文件同样控制在默认预算内。
 
 ***
 
