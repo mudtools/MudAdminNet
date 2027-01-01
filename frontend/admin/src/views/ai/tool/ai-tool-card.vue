@@ -73,11 +73,15 @@ const statusDotClass = computed(() => {
   return grantState.value === 'superAdminOnly' ? 'bg-amber-500' : 'bg-primary';
 });
 
-const statusHint = computed(() =>
-  grantState.value === 'grantFree'
-    ? t('pages.ai.tool.status.grantFreeHint')
-    : t('pages.ai.tool.status.grantedRoles', { count: activeCount.value }),
-);
+const statusHint = computed(() => {
+  if (grantState.value === 'grantFree') {
+    return t('pages.ai.tool.status.grantFreeHint');
+  }
+  if (grantState.value === 'superAdminOnly') {
+    return t('pages.ai.tool.status.superAdminOnlyHint');
+  }
+  return t('pages.ai.tool.status.grantedRoles', { count: activeCount.value });
+});
 
 const roleTags = computed(() =>
   (props.record.roleGrants ?? []).map((grant) => ({
@@ -98,12 +102,17 @@ async function copyIdentifier() {
 </script>
 
 <template>
-  <EntityCard :selected="selected">
+  <EntityCard :description="record.description" :selected="selected">
     <template #identity>
       <div class="flex min-w-0 flex-1 items-start gap-2.5">
         <Checkbox
           v-if="canSelect"
-          class="mt-1.5"
+          class="mt-1.5 transition-opacity"
+          :class="
+            selected
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+          "
           :checked="selected"
           @update:checked="
             (checked) => emit('toggleSelect', record.toolKey, Boolean(checked))

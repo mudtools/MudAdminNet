@@ -23,7 +23,6 @@
     "external": "External Capability"
   },
   "grantState": {
-    "label": "Grant Status",
     "all": "All Grant Statuses",
     "superAdminOnly": "Super Admins Only",
     "granted": "Role Granted",
@@ -31,7 +30,6 @@
     "grantFree": "Grant-free"
   },
   "sort": {
-    "label": "Sort",
     "default": "Default Order",
     "pendingFirst": "Pending First",
     "nameAsc": "Tool Name"
@@ -41,7 +39,6 @@
     "sourceLabel": "Source",
     "moreSources": "More Sources ({count})",
     "keywordPlaceholder": "Search tool name, identifier, or description",
-    "effectLabel": "Effect",
     "effectAll": "All Effects",
     "summarySource": "Source: {value}",
     "summaryKeyword": "Keyword: {value}",
@@ -53,8 +50,8 @@
   "status": {
     "grantFree": "Grant-free",
     "superAdminOnly": "Super Admin Only",
+    "superAdminOnlyHint": "Only super administrators can use this tool; grant roles to allow other users",
     "granted": "{count} Role(s) Granted",
-    "invalidHint": "Has Invalid Grants",
     "openToLoggedIn": "Open to signed-in users",
     "grantFreeHint": "All signed-in users can use this tool without role grants; actual calls still require agent declarations and model support",
     "grantedZero": "0 roles granted",
@@ -64,12 +61,10 @@
   },
   "card": {
     "copyIdentifier": "Copy tool identifier",
-    "copyKey": "Copy grant key",
     "copied": "Copied",
     "copyFailed": "Copy failed",
     "configureGrant": "Configure Grants",
-    "grantNow": "Grant Now",
-    "viewDetail": "View Details"
+    "grantNow": "Grant Now"
   },
   "table": {
     "toolName": "Tool Name",
@@ -78,7 +73,6 @@
     "grantPolicy": "Grant Policy",
     "grantedRoles": "Granted Roles",
     "description": "Description",
-    "effect": "Effect",
     "policyRole": "Role-based",
     "policyFree": "Grant-free",
     "none": "—",
@@ -102,7 +96,6 @@
     "removeTitle": "Batch Remove from Roles",
     "addHint": "Add the following role grants to the {count} selected tools without affecting their existing grants.",
     "removeHint": "Remove the following role grants from the {count} selected tools without affecting other roles.",
-    "selectRolesPlaceholder": "Select target roles",
     "roleRequired": "Select at least one role",
     "confirmTitle": "Confirm Batch Authorization",
     "confirmAdd": "Add {roleCount} role(s) to {toolCount} tool(s)?",
@@ -118,14 +111,10 @@
     "policySuperAdmin": "Super Admins Only",
     "policySuperAdminHint": "Only super administrators can call this tool",
     "policySuperAdminWarn": "Saving will remove the existing grants of {count} role(s)",
-    "builtinGrantHint": "Built-in tools are grant-free for all signed-in users and need no role grants",
     "roleLabel": "Granted roles",
     "roleSelectPlaceholder": "Search and select roles",
-    "roleSearchPlaceholder": "Search by role name or code",
-    "roleLoading": "Loading roles…",
     "roleNoMatch": "No matching roles",
     "roleLoadFailed": "Failed to load roles",
-    "loadMore": "Load more",
     "invalidTitle": "Invalid Role Grants Found",
     "invalidHint": "Saving will also clean up {count} leftover grant(s) of disabled or deleted roles",
     "invalidDisabled": "Disabled",
@@ -166,7 +155,6 @@
     "roleSearchPlaceholder": "Search role name or code",
     "roleListEmpty": "No matching roles",
     "roleListFailed": "Failed to load roles",
-    "loading": "Loading…",
     "loadMore": "Load more",
     "currentRole": "Current role: {name}",
     "currentRoleCode": "Current role: {name} ({code})",
@@ -181,6 +169,9 @@
     "groupSummary": "{checked} of {total} selected",
     "selectGroup": "Select Group",
     "clearGroup": "Clear Group",
+    "selectGroupVisible": "Select Visible ({count})",
+    "clearGroupVisible": "Clear Visible ({count})",
+    "groupVisibleHint": "Filters are active; this applies only to visible tools in this group",
     "grantableHint": "{count} built-in tool(s) are grant-free for all signed-in users",
     "noRoleSelected": "Select a role on the left to configure tool grants",
     "noGrantableTools": "No grantable tools available",
@@ -192,7 +183,6 @@
     "saveConfirmOk": "Confirm Save",
     "saved": "Saved: {added} grant(s) added, {removed} grant(s) removed",
     "saveFailed": "Failed to save role authorization",
-    "roleBadge": "{count} tools",
-    "roleNoCode": "No code"
+    "roleBadge": "{count} tools"
   }
 }

@@ -116,6 +116,31 @@ describe('工具授权角色多选下拉', () => {
     ]);
   });
 
+  it('重新打开 reload 重置上次搜索关键字并取消未触发的防抖搜索', async () => {
+    const wrapper = mountSelect();
+    await flushPromises();
+    await (wrapper.vm as any).reload();
+    await flushPromises();
+
+    wrapper.findComponent({ name: 'AntSelect' }).vm.$emit('search', '运营');
+    await (wrapper.vm as any).reload();
+    await flushPromises();
+    expect(api.getAiToolRoleOptions).toHaveBeenLastCalledWith({
+      keyword: undefined,
+      pageNum: 1,
+      pageSize: 20,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await flushPromises();
+    expect(api.getAiToolRoleOptions).toHaveBeenLastCalledWith({
+      keyword: undefined,
+      pageNum: 1,
+      pageSize: 20,
+    });
+    expect(api.getAiToolRoleOptions).toHaveBeenCalledTimes(2);
+  });
+
   it('支持写入工具授权明细里的既有角色名称并用于已选标签解析', async () => {
     const wrapper = mountSelect({ modelValue: ['9'] });
     await flushPromises();

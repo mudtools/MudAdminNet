@@ -256,6 +256,7 @@ function requestClose() {
             <template v-if="canEdit">
               <RadioGroup
                 data-testid="grant-policy"
+                :disabled="saving"
                 :value="policy"
                 @update:value="handlePolicyChange"
               >
@@ -295,13 +296,13 @@ function requestClose() {
             </div>
           </div>
 
-          <div v-if="policy === 'specified'" class="flex flex-col gap-1.5">
+          <div v-show="policy === 'specified'" class="flex flex-col gap-1.5">
             <div class="text-muted-foreground text-xs">
               {{ $t('pages.ai.tool.drawer.roleLabel') }}
             </div>
             <ToolRoleMultiSelect
               ref="roleSelectRef"
-              :disabled="!canEdit"
+              :disabled="!canEdit || policy === 'superAdminOnly' || saving"
               :model-value="selectedRoleIds"
               @update:model-value="handleSelectedChange"
             />
@@ -404,13 +405,13 @@ function requestClose() {
           <span v-if="!canEdit" class="text-muted-foreground mr-auto text-xs">
             {{ $t('pages.ai.tool.drawer.readonlyHint') }}
           </span>
-          <Button @click="requestClose">
+          <Button :disabled="saving" @click="requestClose">
             {{ $t('pages.common.cancel') }}
           </Button>
           <Button
             v-if="canEdit"
             data-testid="save-grant"
-            :disabled="!canSave"
+            :disabled="!canSave || saving"
             :loading="saving"
             type="primary"
             @click="handleSave"

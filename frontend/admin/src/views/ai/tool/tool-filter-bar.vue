@@ -88,6 +88,11 @@ function onSortChange(value: unknown) {
 }
 
 function clearAll() {
+  if (keywordTimer) {
+    clearTimeout(keywordTimer);
+    keywordTimer = undefined;
+  }
+  keywordInput.value = '';
   emit('update:filters', normalizeToolFilters(null));
 }
 

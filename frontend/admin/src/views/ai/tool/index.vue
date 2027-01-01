@@ -77,6 +77,7 @@ const reconciling = ref(false);
 
 const mode = ref<'role' | 'tool'>('tool');
 const roleDirty = ref(false);
+const roleSaving = ref(false);
 const drawerOpen = ref(false);
 const drawerToolKey = ref<null | string>(null);
 const drawerInitialTab = ref<'detail' | 'grant'>('grant');
@@ -103,11 +104,9 @@ function handleLoadError(caught: unknown) {
   window.message.error(errorText(caught, t('pages.ai.tool.page.loadFailed')));
 }
 
-const gridColumns = computed<VxeGridProps['columns']>(() =>
-  canEditTool
-    ? [{ type: 'checkbox', width: 48 }, ...(columns ?? [])]
-    : (columns ?? []),
-);
+const gridColumns: VxeGridProps['columns'] = canEditTool
+  ? [{ type: 'checkbox', width: 48 }, ...(columns ?? [])]
+  : (columns ?? []);
 
 const {
   viewMode,
@@ -190,7 +189,7 @@ const modeModel = computed<string>({
 
 const gridOptions = withDefaultVxeGridOptions<AiToolItem>({
   checkboxConfig: { highlight: true, reserve: true },
-  columns: gridColumns.value,
+  columns: gridColumns,
   height: 'auto',
   id: 'system-ai-tool-index',
   keepSource: true,
@@ -339,10 +338,17 @@ function groupLabelOf(item: AiToolItem) {
   return categoryLabel(t, item.categoryCode);
 }
 
+const groupCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const entry of filteredItems.value) {
+    const key = groupKeyOf(entry);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+});
+
 function groupCountOf(item: AiToolItem) {
-  const key = groupKeyOf(item);
-  return filteredItems.value.filter((entry) => groupKeyOf(entry) === key)
-    .length;
+  return groupCounts.value.get(groupKeyOf(item)) ?? 0;
 }
 
 function showGroupHeader(record: AiToolItem, index: number) {
@@ -433,7 +439,7 @@ async function applyMode(next: 'role' | 'tool') {
 }
 
 function requestModeChange(next: 'role' | 'tool') {
-  if (next === mode.value) {
+  if (next === mode.value || roleSaving.value) {
     return;
   }
   if (mode.value === 'role' && roleDirty.value) {
@@ -707,6 +713,7 @@ function requestModeChange(next: 'role' | 'tool') {
         v-else
         :can-edit="canEditTool"
         :tools="allItems"
+        @busy="roleSaving = $event"
         @dirty="roleDirty = $event"
         @saved="reconcileAfterSave"
       />

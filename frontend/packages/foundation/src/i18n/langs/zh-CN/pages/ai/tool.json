@@ -23,7 +23,6 @@
     "external": "外部能力"
   },
   "grantState": {
-    "label": "授权状态",
     "all": "全部授权状态",
     "superAdminOnly": "仅超级管理员",
     "granted": "已授权角色",
@@ -31,7 +30,6 @@
     "grantFree": "免角色授权"
   },
   "sort": {
-    "label": "排序",
     "default": "默认顺序",
     "pendingFirst": "待处理优先",
     "nameAsc": "按工具名称"
@@ -41,7 +39,6 @@
     "sourceLabel": "来源",
     "moreSources": "更多来源（{count}）",
     "keywordPlaceholder": "搜索工具名称、工具标识或说明",
-    "effectLabel": "效果",
     "effectAll": "全部效果",
     "summarySource": "来源：{value}",
     "summaryKeyword": "关键词：{value}",
@@ -53,8 +50,8 @@
   "status": {
     "grantFree": "免角色授权",
     "superAdminOnly": "仅超管可用",
+    "superAdminOnlyHint": "仅超级管理员可用；授权角色后其他用户才可调用",
     "granted": "已授权 {count} 角色",
-    "invalidHint": "含失效授权",
     "openToLoggedIn": "登录用户免角色授权",
     "grantFreeHint": "登录用户均可免角色授权使用；实际调用仍需智能体发布声明与模型支持",
     "grantedZero": "已授权 0 个角色",
@@ -64,12 +61,10 @@
   },
   "card": {
     "copyIdentifier": "复制工具标识",
-    "copyKey": "复制授权键",
     "copied": "已复制",
     "copyFailed": "复制失败",
     "configureGrant": "配置授权",
-    "grantNow": "去授权",
-    "viewDetail": "查看详情"
+    "grantNow": "去授权"
   },
   "table": {
     "toolName": "工具名称",
@@ -78,7 +73,6 @@
     "grantPolicy": "授权策略",
     "grantedRoles": "已授权角色",
     "description": "说明",
-    "effect": "效果",
     "policyRole": "按角色授权",
     "policyFree": "免角色授权",
     "none": "—",
@@ -102,7 +96,6 @@
     "removeTitle": "批量从角色移除",
     "addHint": "将为选中的 {count} 个工具添加以下角色授权，不影响各工具已有的其他角色授权。",
     "removeHint": "将从选中的 {count} 个工具移除以下角色的授权，不影响其他角色。",
-    "selectRolesPlaceholder": "选择目标角色",
     "roleRequired": "请至少选择一个角色",
     "confirmTitle": "确认提交批量授权",
     "confirmAdd": "将为 {toolCount} 个工具新增 {roleCount} 个角色的授权，确认提交？",
@@ -118,14 +111,10 @@
     "policySuperAdmin": "仅超级管理员",
     "policySuperAdminHint": "除超级管理员外，任何角色均不可调用该工具",
     "policySuperAdminWarn": "保存后将移除现有 {count} 个角色的授权",
-    "builtinGrantHint": "内置工具对所有登录用户免角色授权，无需配置角色授权",
     "roleLabel": "授权角色",
     "roleSelectPlaceholder": "搜索并选择角色",
-    "roleSearchPlaceholder": "输入角色名称或编码搜索",
-    "roleLoading": "角色加载中…",
     "roleNoMatch": "没有匹配的角色",
     "roleLoadFailed": "角色列表加载失败",
-    "loadMore": "加载更多",
     "invalidTitle": "存在失效角色授权",
     "invalidHint": "保存后，{count} 个已停用或已删除角色的残留授权将被一并清理",
     "invalidDisabled": "已停用",
@@ -166,7 +155,6 @@
     "roleSearchPlaceholder": "搜索角色名称或编码",
     "roleListEmpty": "没有匹配的角色",
     "roleListFailed": "角色列表加载失败",
-    "loading": "加载中…",
     "loadMore": "加载更多",
     "currentRole": "当前角色：{name}",
     "currentRoleCode": "当前角色：{name}（{code}）",
@@ -181,6 +169,9 @@
     "groupSummary": "已选 {checked} / 共 {total}",
     "selectGroup": "全选本组",
     "clearGroup": "取消本组",
+    "selectGroupVisible": "全选可见（{count}）",
+    "clearGroupVisible": "取消可见（{count}）",
+    "groupVisibleHint": "当前已启用筛选，仅作用于本组筛选后可见的工具",
     "grantableHint": "另有 {count} 个内置工具默认对所有登录用户免角色授权",
     "noRoleSelected": "请选择左侧角色以配置工具授权",
     "noGrantableTools": "当前没有可授权的工具",
@@ -192,7 +183,6 @@
     "saveConfirmOk": "确认保存",
     "saved": "保存成功：新增授权 {added} 项，移除授权 {removed} 项",
     "saveFailed": "保存角色授权失败",
-    "roleBadge": "{count} 项",
-    "roleNoCode": "未设置编码"
+    "roleBadge": "{count} 项"
   }
 }

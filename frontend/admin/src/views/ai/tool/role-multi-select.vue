@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { AiToolRoleGrantItem } from '@/api/ai/tool/model';
 import type { ID } from '@/api/common';
 
 import { computed, h } from 'vue';
@@ -89,15 +88,11 @@ function handlePopupScroll(event: Event) {
   }
 }
 
-function rememberGrantsAndReset(grants: AiToolRoleGrantItem[]) {
-  rememberGrants(grants);
-}
-
 defineExpose({
   loadMore,
   nameOf,
   reload,
-  rememberGrants: rememberGrantsAndReset,
+  rememberGrants,
 });
 </script>
 

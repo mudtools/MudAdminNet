@@ -121,6 +121,8 @@ export function useRoleOptions(onError?: (error: unknown) => void) {
   }
 
   function reload() {
+    cancelPendingSearch();
+    keyword.value = '';
     return load(1, false);
   }
 

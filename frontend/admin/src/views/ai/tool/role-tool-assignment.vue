@@ -36,6 +36,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  busy: [value: boolean];
   dirty: [value: boolean];
   saved: [result: AiToolGrantDeltaResult];
 }>();
@@ -58,6 +59,12 @@ const saving = ref(false);
 const toolKeyword = ref('');
 const sourceFilter = ref(ALL_CATEGORY);
 const visibility = ref<RoleToolVisibility>('all');
+const toolFiltersActive = computed(
+  () =>
+    toolKeyword.value.trim() !== '' ||
+    sourceFilter.value !== ALL_CATEGORY ||
+    visibility.value !== 'all',
+);
 
 const diffSummary = computed(() =>
   countKeyDiff(initialKeys.value, checkedKeys.value),
@@ -107,6 +114,10 @@ watch(roleDirty, (dirty) => {
   emit('dirty', dirty);
 });
 
+watch(saving, (value) => {
+  emit('busy', value);
+});
+
 watch(
   () => props.tools,
   (tools) => {
@@ -151,6 +162,9 @@ function applyRole(role: AiToolRoleOption) {
 }
 
 function selectRole(role: AiToolRoleOption) {
+  if (saving.value) {
+    return;
+  }
   if (String(activeRole.value?.id) === String(role.id)) {
     return;
   }
@@ -183,6 +197,9 @@ function isChecked(toolKey: string) {
 }
 
 function setToolChecked(toolKey: string, checked: boolean) {
+  if (!props.canEdit || saving.value) {
+    return;
+  }
   const next = new Set(checkedKeys.value);
   if (checked) {
     next.add(toolKey);
@@ -199,7 +216,26 @@ function groupAllChecked(group: RoleToolGroup) {
   );
 }
 
+/** 筛选启用时全选仅作用于组内可见工具，按钮文案同步说明范围 */
+function groupToggleLabel(group: RoleToolGroup) {
+  if (groupAllChecked(group)) {
+    return toolFiltersActive.value
+      ? t('pages.ai.tool.roleMode.clearGroupVisible', {
+          count: group.tools.length,
+        })
+      : t('pages.ai.tool.roleMode.clearGroup');
+  }
+  return toolFiltersActive.value
+    ? t('pages.ai.tool.roleMode.selectGroupVisible', {
+        count: group.tools.length,
+      })
+    : t('pages.ai.tool.roleMode.selectGroup');
+}
+
 function toggleGroup(group: RoleToolGroup) {
+  if (!props.canEdit || saving.value) {
+    return;
+  }
   const next = new Set(checkedKeys.value);
   const shouldCheck = !groupAllChecked(group);
   for (const tool of group.tools) {
@@ -225,6 +261,9 @@ function handleVisibilityChange(value: unknown) {
 }
 
 function discardChanges() {
+  if (saving.value) {
+    return;
+  }
   checkedKeys.value = new Set(initialKeys.value);
 }
 
@@ -313,13 +352,15 @@ function handleSave() {
           <button
             v-for="role in roles"
             :key="String(role.id)"
-            class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-            :class="
+            class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm"
+            :class="[
               String(activeRole?.id) === String(role.id)
                 ? 'bg-primary/10 text-primary'
-                : 'hover:bg-muted'
-            "
+                : 'hover:bg-muted',
+              saving ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+            ]"
             :data-role-id="String(role.id)"
+            :disabled="saving"
             type="button"
             @click="selectRole(role)"
           >
@@ -461,16 +502,17 @@ function handleSave() {
               </span>
               <span class="flex-1"></span>
               <Button
-                :disabled="!canEdit"
+                :disabled="!canEdit || saving"
                 size="small"
+                :title="
+                  toolFiltersActive
+                    ? $t('pages.ai.tool.roleMode.groupVisibleHint')
+                    : undefined
+                "
                 type="link"
                 @click="toggleGroup(group)"
               >
-                {{
-                  groupAllChecked(group)
-                    ? $t('pages.ai.tool.roleMode.clearGroup')
-                    : $t('pages.ai.tool.roleMode.selectGroup')
-                }}
+                {{ groupToggleLabel(group) }}
               </Button>
             </div>
             <div class="mt-1 flex flex-col">
@@ -482,7 +524,7 @@ function handleSave() {
               >
                 <Checkbox
                   :checked="isChecked(tool.toolKey)"
-                  :disabled="!canEdit"
+                  :disabled="!canEdit || saving"
                   @update:checked="
                     (checked) => setToolChecked(tool.toolKey, Boolean(checked))
                   "

@@ -93,7 +93,7 @@ vi.mock('../role-tool-assignment.vue', () => ({
   default: defineComponent({
     name: 'RoleToolAssignment',
     props: ['canEdit', 'tools'],
-    emits: ['dirty', 'saved'],
+    emits: ['busy', 'dirty', 'saved'],
     setup: () => () => h('div', { class: 'role-assignment-stub' }),
   }),
 }));
@@ -191,6 +191,7 @@ describe('AI 工具授权页', () => {
 
     const searchCard = cardByKey(wrapper, 'business:search_documents');
     expect(searchCard.text()).toContain('文档检索');
+    expect(searchCard.text()).toContain('检索文档');
     expect(searchCard.text()).toContain('运营角色');
     expect(searchCard.find('[data-status]').attributes('data-status')).toBe(
       'granted',
@@ -417,6 +418,30 @@ describe('AI 工具授权页', () => {
     confirmOptions.onOk();
     await flushPromises();
     expect(toolCards(wrapper)).toHaveLength(4);
+  });
+
+  it('角色批量配置保存中禁止切换工作模式', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper
+      .find('[data-testid="tool-mode"] [data-option="role"]')
+      .trigger('click');
+    await flushPromises();
+    const roleAssignment = wrapper.findComponent({
+      name: 'RoleToolAssignment',
+    });
+    roleAssignment.vm.$emit('busy', true);
+    await flushPromises();
+
+    await wrapper
+      .find('[data-testid="tool-mode"] [data-option="tool"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(windowModalConfirm).not.toHaveBeenCalled();
+    expect(wrapper.findComponent({ name: 'RoleToolAssignment' }).exists()).toBe(
+      true,
+    );
   });
 
   it('加载失败时展示错误面板并弹出错误提示', async () => {

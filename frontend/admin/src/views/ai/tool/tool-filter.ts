@@ -44,7 +44,6 @@ export type ToolSortKey = (typeof TOOL_SORT_KEYS)[number];
 export const ALL_CATEGORY = 'all';
 export const ALL_EFFECT = 'all';
 export const MAX_BATCH_TOOLS = 100;
-export const MAX_KEPT_ROLE_NAMES = 1;
 
 export interface ToolFilterState {
   category: string;
@@ -122,12 +121,8 @@ export function toolGrantState(item: AiToolItem): ToolGrantState {
   return activeRoleCount(item) > 0 ? 'granted' : 'superAdminOnly';
 }
 
-/** 运行期对普通用户是否实际可见（免授权或至少命中一个启用角色） */
-export function isToolGranted(item: AiToolItem): boolean {
-  return !item.requiresGrant || activeRoleCount(item) > 0;
-}
-
-export function matchesToolKeyword(item: AiToolItem, keyword: string) {
+/** 关键词匹配：工具名称、工具标识、授权键与说明（统一小写包含匹配） */
+function matchesToolKeyword(item: AiToolItem, keyword: string) {
   const normalized = keyword.trim().toLowerCase();
   if (!normalized) {
     return true;

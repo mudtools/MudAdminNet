@@ -133,6 +133,29 @@ describe('AI 工具授权抽屉', () => {
     ).toBeDefined();
   });
 
+  it('未授权工具默认仅超级管理员，切换到指定角色后可编辑角色选择', async () => {
+    const wrapper = mountDrawer({
+      tool: makeTool({
+        displayName: '天气查询',
+        name: 'weather_query',
+        toolKey: 'mcp:1:weather_query',
+      }),
+    });
+    await flushPromises();
+
+    expect(roleSelect(wrapper).props('modelValue')).toEqual([]);
+    expect(roleSelect(wrapper).props('disabled')).toBe(true);
+    expect(
+      wrapper.find('[data-testid="save-grant"]').attributes('disabled'),
+    ).toBeDefined();
+
+    wrapper
+      .findComponent({ name: 'AntRadioGroup' })
+      .vm.$emit('update:value', 'specified');
+    await flushPromises();
+    expect(roleSelect(wrapper).props('disabled')).toBe(false);
+  });
+
   it('切换为仅超级管理员可用后提示移除数量，保存时清空角色授权', async () => {
     const wrapper = mountDrawer();
     await flushPromises();

@@ -304,6 +304,58 @@ describe('按角色批量配置工具授权', () => {
     );
   });
 
+  it('启用筛选后组全选仅作用于可见工具并在按钮文案标明范围', async () => {
+    const wrapper = mountAssignment();
+    await flushPromises();
+    await selectRole(wrapper, '5');
+
+    await wrapper.find('[data-testid="role-tool-keyword"]').setValue('工单');
+    await flushPromises();
+    const group = wrapper.find('[data-group="business::"]');
+    expect(group.text()).toContain('全选可见（1）');
+    const toggle = group
+      .findAll('button')
+      .find((button) => button.text().includes('全选可见'));
+    await toggle?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="role-selection-summary"]').text()).toBe(
+      '已选 2 项（较初始 +1 / -0）',
+    );
+    expect(wrapper.findAll('[data-tool-key]')).toHaveLength(1);
+    expect(wrapper.find('[data-group="business::"]').text()).toContain(
+      '取消可见（1）',
+    );
+  });
+
+  it('保存中锁定勾选与角色切换，避免并发修改污染差集', async () => {
+    api.applyAiToolGrantDeltas.mockReturnValueOnce(new Promise(() => {}));
+    const wrapper = mountAssignment();
+    await flushPromises();
+    await selectRole(wrapper, '5');
+
+    await wrapper
+      .find('[data-tool-key="business:list_tickets"] input[type="checkbox"]')
+      .setValue(true);
+    await flushPromises();
+    await wrapper.find('[data-testid="save-role-changes"]').trigger('click');
+    await flushPromises();
+    windowModalConfirm.mock.calls.at(-1)?.[0].onOk();
+    await flushPromises();
+
+    expect(wrapper.emitted('busy')).toEqual([[true]]);
+    const checkbox = wrapper.find(
+      '[data-tool-key="business:search_docs"] input[type="checkbox"]',
+    );
+    expect(checkbox.attributes('disabled')).toBeDefined();
+    await wrapper.find('[data-role-id="6"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('当前角色：管理员（admin）');
+    expect(wrapper.find('[data-testid="role-selection-summary"]').text()).toBe(
+      '已选 2 项（较初始 +1 / -0）',
+    );
+  });
+
   it('存在未保存更改时切换角色需确认，确认后加载新角色初始勾选', async () => {
     const wrapper = mountAssignment();
     await flushPromises();

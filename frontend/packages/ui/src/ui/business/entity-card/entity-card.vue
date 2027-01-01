@@ -49,7 +49,7 @@ defineSlots<{
 
 <template>
   <Card
-    class="relative overflow-hidden transition-colors"
+    class="group relative overflow-hidden transition-colors"
     size="small"
     :class="selected ? 'border-primary' : ''"
     :styles="{

@@ -20,7 +20,6 @@ import {
   hasActiveToolFilters,
   hasInvalidGrants,
   invalidRoleGrants,
-  isToolGranted,
   normalizeToolFilters,
   selectToolItems,
   sortToolItems,
@@ -112,9 +111,6 @@ describe('工具筛选纯函数', () => {
     expect(toolGrantState(builtin)).toBe('grantFree');
     expect(toolGrantState(search)).toBe('granted');
     expect(toolGrantState(legacy)).toBe('superAdminOnly');
-    expect(isToolGranted(builtin)).toBe(true);
-    expect(isToolGranted(search)).toBe(true);
-    expect(isToolGranted(legacy)).toBe(false);
     expect(countPendingSuperAdmin(allTools)).toBe(2);
   });
 
