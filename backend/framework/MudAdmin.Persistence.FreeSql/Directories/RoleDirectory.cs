@@ -27,6 +27,26 @@ public sealed class RoleDirectory(IFreeSql fsql)
         return new DirectoryPage(total, items);
     }
 
+    public async Task<DirectoryPage> ListEnabledRolesAsync(string? keyword, int pageNum, int pageSize,
+        CancellationToken ct = default)
+    {
+        var normalizedPage = Math.Max(pageNum, 1);
+        var normalizedSize = Math.Clamp(pageSize, 1, 100);
+        var term = keyword?.Trim();
+        var select = fsql.Select<SysRole>()
+            .Where(a => a.Status == SystemConstants.Normal)
+            .WhereIf(!string.IsNullOrEmpty(term),
+                a => (a.RoleName.Contains(term!) || a.RoleKey.Contains(term!)));
+
+        var total = await select.CountAsync(ct);
+        var items = await select.OrderBy(a => a.RoleSort)
+            .OrderBy(a => a.RoleId)
+            .Skip((normalizedPage - 1) * normalizedSize)
+            .Take(normalizedSize)
+            .ToListAsync(a => new DirectoryItem(a.RoleId, a.RoleKey, a.RoleName, null, a.CreateTime), ct);
+        return new DirectoryPage(total, items);
+    }
+
     public async Task<IReadOnlyList<long>> GetEnabledRoleIdsAsync(IReadOnlyCollection<long> ids,
         CancellationToken ct = default)
     {

@@ -53,6 +53,13 @@ public interface ISystemDirectory
     Task<DirectoryPage> ListRolesAsync(string? code, string? name, int pageNum, int pageSize,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// 启用角色分页搜索（仅 Status=Normal；keyword 同时匹配角色名称与权限字符；
+    /// 按角色排序号、角色 ID 稳定排序；页大小钳制在 1..100）。
+    /// </summary>
+    Task<DirectoryPage> ListEnabledRolesAsync(string? keyword, int pageNum, int pageSize,
+        CancellationToken ct = default);
+
     /// <summary>岗位分页（code 匹配岗位编码、name 匹配岗位名称；deptId 限定岗位所属部门）</summary>
     Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum, int pageSize,
         CancellationToken ct = default);

@@ -83,4 +83,8 @@ internal sealed class StubToolGrantProvider(IReadOnlyList<string> granted,
         Saved.Add((toolKey, roleIds.ToList()));
         return Task.CompletedTask;
     }
+
+    public Task<AiToolGrantDeltaSummary> ApplyDeltasAsync(IReadOnlyCollection<AiToolGrantDelta> deltas,
+        CancellationToken ct = default)
+        => Task.FromResult(new AiToolGrantDeltaSummary(0, 0, 0));
 }

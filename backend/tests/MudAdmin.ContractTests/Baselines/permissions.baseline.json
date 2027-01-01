@@ -614,11 +614,17 @@
     "AiToolController.Grant": [
       "ai:tool:edit"
     ],
+    "AiToolController.GrantsBatch": [
+      "ai:tool:edit"
+    ],
     "AiToolController.List": [
       "ai:tool:list"
     ],
     "AiToolController.Options": [
       "ai:agent:query"
+    ],
+    "AiToolController.Roles": [
+      "ai:tool:list"
     ],
     "AiUsageController.FeedbackList": [
       "ai:usage:list"

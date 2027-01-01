@@ -665,6 +665,10 @@ public class AiTests
         public Task ReplaceAsync(string toolKey, IReadOnlyCollection<long> roleIds,
             CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task<AiToolGrantDeltaSummary> ApplyDeltasAsync(IReadOnlyCollection<AiToolGrantDelta> deltas,
+            CancellationToken ct = default)
+            => Task.FromResult(new AiToolGrantDeltaSummary(0, 0, 0));
     }
 
     private sealed class EmptyAttachmentLoader : IAiAttachmentContentLoader

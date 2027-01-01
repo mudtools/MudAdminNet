@@ -122,6 +122,83 @@ public class AiToolCatalogTests
     }
 
     [Fact]
+    public async Task E1_批量差集授权应校验并合并同工具请求后交给仓储()
+    {
+        var grants = Substitute.For<IAiToolGrantProvider>();
+        grants.ApplyDeltasAsync(Arg.Any<IReadOnlyCollection<AiToolGrantDelta>>(), Arg.Any<CancellationToken>())
+            .Returns(new AiToolGrantDeltaSummary(1, 1, 1));
+        var handler = new ApplyAiToolGrantDeltaCommandHandler(BuildCatalog(granted: []), grants,
+            StubDirectory([RoleId]), AiToolTestBootstrap.NullLog<ApplyAiToolGrantDeltaCommandHandler>());
+        var toolKey = AiToolKeys.Business(AiToolCatalog.SearchUsersToolName);
+
+        var result = await handler.Handle(new ApplyAiToolGrantDeltaCommand([
+            new AiToolGrantDeltaItem(toolKey, [RoleId], null),
+            new AiToolGrantDeltaItem(toolKey, null, [OtherRoleId])
+        ]), CancellationToken.None);
+
+        Assert.Equal(new AiToolGrantDeltaResult(1, 1, 1), result);
+        await grants.Received(1).ApplyDeltasAsync(
+            Arg.Is<IReadOnlyCollection<AiToolGrantDelta>>(list => list.Count == 1
+                && list.First().ToolKey == toolKey
+                && list.First().AddRoleIds.SequenceEqual(new long[] { RoleId })
+                && list.First().RemoveRoleIds.SequenceEqual(new long[] { OtherRoleId })),
+            Arg.Any<CancellationToken>());
+    }
+
+    public static TheoryData<string> InvalidDeltaCases => new()
+    {
+        "empty",
+        "overlap",
+        "nonPositiveRole",
+        "builtin",
+        "unknownTool",
+        "disabledRole"
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidDeltaCases))]
+    public async Task E1_批量差集授权非法输入应拒绝且不调用仓储(string scenario)
+    {
+        var grants = Substitute.For<IAiToolGrantProvider>();
+        var handler = new ApplyAiToolGrantDeltaCommandHandler(BuildCatalog(granted: [], mcpTools: BuildMcpTools()),
+            grants, StubDirectory([RoleId]), AiToolTestBootstrap.NullLog<ApplyAiToolGrantDeltaCommandHandler>());
+        var toolKey = AiToolKeys.Business(AiToolCatalog.SearchUsersToolName);
+        AiToolGrantDeltaItem[] items = scenario switch
+        {
+            "empty" => [],
+            "overlap" => [new AiToolGrantDeltaItem(toolKey, [RoleId], [RoleId])],
+            "nonPositiveRole" => [new AiToolGrantDeltaItem(toolKey, [0], null)],
+            "builtin" => [new AiToolGrantDeltaItem(AiToolKeys.Builtin("get_current_user"), [RoleId], null)],
+            "unknownTool" => [new AiToolGrantDeltaItem(AiToolKeys.Business("not_exists"), [RoleId], null)],
+            _ => [new AiToolGrantDeltaItem(toolKey, [OtherRoleId], null)]
+        };
+
+        await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new ApplyAiToolGrantDeltaCommand(items), CancellationToken.None));
+
+        await grants.DidNotReceive().ApplyDeltasAsync(Arg.Any<IReadOnlyCollection<AiToolGrantDelta>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task E1_批量差集授权超工具数量上限应拒绝且不调用仓储()
+    {
+        var grants = Substitute.For<IAiToolGrantProvider>();
+        var handler = new ApplyAiToolGrantDeltaCommandHandler(BuildCatalog(granted: []), grants,
+            StubDirectory([RoleId]), AiToolTestBootstrap.NullLog<ApplyAiToolGrantDeltaCommandHandler>());
+        var items = Enumerable.Range(0, 101)
+            .Select(index => new AiToolGrantDeltaItem($"business:tool_{index}", [RoleId], null))
+            .ToArray();
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new ApplyAiToolGrantDeltaCommand(items), CancellationToken.None));
+
+        Assert.Contains("100", ex.Message);
+        await grants.DidNotReceive().ApplyDeltasAsync(Arg.Any<IReadOnlyCollection<AiToolGrantDelta>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task E2_跨MCP服务同名工具授权互不影响()
     {
         var firstKey = AiToolKeys.Mcp("1001", McpToolName);
@@ -170,28 +247,121 @@ public class AiToolCatalogTests
             new AiToolGrantEntry(secondKey, OtherRoleId),
         ]);
         var catalog = BuildCatalog(granted: [], mcpTools: BuildMcpTools(), grantProvider: provider);
-        var directory = Substitute.For<ISystemDirectory>();
-        directory.ListRolesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<int>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
-            .Returns(new DirectoryPage(2, [
-                new DirectoryItem(RoleId, "role-a", "角色甲", null, null),
-                new DirectoryItem(OtherRoleId, "role-b", "角色乙", null, null),
-            ]));
+        var directory = StubDirectory([RoleId, OtherRoleId], new Dictionary<long, string>
+        {
+            [RoleId] = "角色甲",
+            [OtherRoleId] = "角色乙"
+        });
         var handler = new GetAiToolListQueryHandler(catalog, provider, directory);
 
         var result = await handler.Handle(new GetAiToolListQuery(), CancellationToken.None);
 
-        var mcpItems = result.Items.Where(item => item.Source == "MCP").ToArray();
+        var mcpItems = result.Items.Where(item => item.CategoryCode == AiToolCategories.Mcp).ToArray();
         Assert.Equal(2, mcpItems.Length);
         var firstItem = mcpItems.Single(item => item.ToolKey == firstKey);
         var secondItem = mcpItems.Single(item => item.ToolKey == secondKey);
         Assert.Equal(McpToolName, firstItem.Name);
         Assert.Equal(McpToolName, secondItem.Name);
-        Assert.Equal(new long[] { RoleId }, firstItem.RoleIds);
-        Assert.Equal(new long[] { OtherRoleId }, secondItem.RoleIds);
+        Assert.Equal(AiToolEffectKinds.External, firstItem.EffectKind);
+        Assert.Equal("1001", firstItem.GroupKey);
+        Assert.Equal("服务甲", firstItem.GroupName);
+        Assert.Equal("1002", secondItem.GroupKey);
+        var firstGrant = Assert.Single(firstItem.RoleGrants);
+        Assert.Equal(RoleId, firstGrant.RoleId);
+        Assert.Equal("角色甲", firstGrant.RoleName);
+        Assert.Equal("enabled", firstGrant.State);
+        Assert.Equal(OtherRoleId, Assert.Single(secondItem.RoleGrants).RoleId);
 
         // 管理端列表必须带显示名（工具名称列），并与工具目录同口径
         Assert.Equal("当前用户信息", result.Items.Single(item => item.Name == "get_current_user").DisplayName);
+    }
+
+    [Fact]
+    public async Task E1_工具清单应区分启用停用与已删除角色授权()
+    {
+        const long disabledRoleId = 301;
+        const long missingRoleId = 302;
+        var toolKey = AiToolKeys.Business(AiToolCatalog.SearchUsersToolName);
+        var provider = new StubToolGrantProvider([], [
+            new AiToolGrantEntry(toolKey, missingRoleId),
+            new AiToolGrantEntry(toolKey, RoleId),
+            new AiToolGrantEntry(toolKey, disabledRoleId)
+        ]);
+        var catalog = BuildCatalog(granted: [], grantProvider: provider);
+        var directory = StubDirectory([RoleId], new Dictionary<long, string>
+        {
+            [RoleId] = "启用角色",
+            [disabledRoleId] = "停用角色"
+        });
+        var handler = new GetAiToolListQueryHandler(catalog, provider, directory);
+
+        var result = await handler.Handle(new GetAiToolListQuery(), CancellationToken.None);
+
+        var item = result.Items.Single(entry => entry.ToolKey == toolKey);
+        Assert.Equal(AiToolCategories.Business, item.CategoryCode);
+        Assert.Equal(AiToolEffectKinds.Read, item.EffectKind);
+        Assert.Collection(item.RoleGrants,
+            first =>
+            {
+                Assert.Equal(RoleId, first.RoleId);
+                Assert.Equal("启用角色", first.RoleName);
+                Assert.Equal("enabled", first.State);
+            },
+            second =>
+            {
+                Assert.Equal(disabledRoleId, second.RoleId);
+                Assert.Equal("停用角色", second.RoleName);
+                Assert.Equal("disabled", second.State);
+            },
+            third =>
+            {
+                Assert.Equal(missingRoleId, third.RoleId);
+                Assert.Null(third.RoleName);
+                Assert.Equal("missing", third.State);
+            });
+    }
+
+    [Fact]
+    public void 工具来源大类应覆盖全部登记前缀并对未知前缀抛错()
+    {
+        Assert.Equal(8, AiToolCategories.All.Count);
+        Assert.Equal(AiToolCategories.Builtin, AiToolCategories.Resolve(AiToolKeys.Builtin("get_current_user")));
+        Assert.Equal(AiToolCategories.Business, AiToolCategories.Resolve(AiToolKeys.Business("search_documents")));
+        Assert.Equal(AiToolCategories.Agent, AiToolCategories.Resolve(AiToolKeys.Agent(7)));
+        Assert.Equal(AiToolCategories.Skill, AiToolCategories.Resolve(AiToolKeys.Skill("demo")));
+        Assert.Equal(AiToolCategories.Skill, AiToolCategories.Resolve(AiToolKeys.SkillResourceRead));
+        Assert.Equal(AiToolCategories.Retrieval, AiToolCategories.Resolve(AiToolKeys.Retrieval("search_knowledge")));
+        Assert.Equal(AiToolCategories.Information, AiToolCategories.Resolve(AiToolKeys.Web("web_search")));
+        Assert.Equal(AiToolCategories.Information, AiToolCategories.Resolve(AiToolKeys.SqlQuery));
+        Assert.Equal(AiToolCategories.Sandbox, AiToolCategories.Resolve(AiToolKeys.SandboxExecuteCode));
+        Assert.Equal(AiToolCategories.Mcp, AiToolCategories.Resolve(AiToolKeys.Mcp("1001", "tool")));
+        Assert.Throws<ArgumentException>(() => AiToolCategories.Resolve("custom:unknown"));
+    }
+
+    [Fact]
+    public async Task E1_真实目录全部工具来源分类可解析且效果类型已声明()
+    {
+        var catalog = BuildCatalog(granted: [], mcpTools: BuildMcpTools());
+
+        var descriptors = await catalog.ListAsync(CancellationToken.None);
+
+        Assert.NotEmpty(descriptors);
+        Assert.All(descriptors, descriptor =>
+        {
+            Assert.Contains(AiToolCategories.Resolve(descriptor.ToolKey), AiToolCategories.All);
+            Assert.False(string.IsNullOrWhiteSpace(descriptor.EffectKind));
+        });
+        Assert.Equal(AiToolEffectKinds.External,
+            descriptors.Single(descriptor => descriptor.ToolKey == AiToolKeys.Mcp("1001", McpToolName)).EffectKind);
+        Assert.Equal(AiToolEffectKinds.Read,
+            descriptors.Single(descriptor => descriptor.ToolKey == AiToolKeys.Business(AiToolCatalog.SearchUsersToolName))
+                .EffectKind);
+        Assert.Equal(AiToolEffectKinds.Proposal,
+            AiToolDescriptors.Business(AiToolCatalog.ProposeDocumentToolName, "描述", writesData: true).EffectKind);
+        Assert.Equal(AiToolEffectKinds.Code,
+            AiToolDescriptors.Sandbox(AiToolCatalog.ExecuteCodeToolName, "描述").EffectKind);
+        Assert.Equal(AiToolEffectKinds.Network,
+            AiToolDescriptors.Information(AiToolCatalog.WebSearchToolName, "描述").EffectKind);
     }
 
     [Fact]
@@ -369,7 +539,8 @@ public class AiToolCatalogTests
     [Fact]
     public async Task E1_保存内置工具授权应被拒绝()
     {
-        var handler = new SaveAiToolGrantCommandHandler(BuildCatalog(granted: []), new StubToolGrantProvider([]));
+        var handler = new SaveAiToolGrantCommandHandler(
+            BuildCatalog(granted: []), new StubToolGrantProvider([]), StubDirectory());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new SaveAiToolGrantCommand(AiToolKeys.Builtin("get_current_user"), [RoleId]),
@@ -381,7 +552,8 @@ public class AiToolCatalogTests
     [Fact]
     public async Task E1_保存不存在的工具应被拒绝()
     {
-        var handler = new SaveAiToolGrantCommandHandler(BuildCatalog(granted: []), new StubToolGrantProvider([]));
+        var handler = new SaveAiToolGrantCommandHandler(
+            BuildCatalog(granted: []), new StubToolGrantProvider([]), StubDirectory());
 
         var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
             await handler.Handle(new SaveAiToolGrantCommand(AiToolKeys.Business("not_exists_tool"), [RoleId]),
@@ -394,7 +566,7 @@ public class AiToolCatalogTests
     public async Task E1_保存授权应去重并覆盖式落库()
     {
         var provider = new StubToolGrantProvider([]);
-        var handler = new SaveAiToolGrantCommandHandler(BuildCatalog(granted: []), provider);
+        var handler = new SaveAiToolGrantCommandHandler(BuildCatalog(granted: []), provider, StubDirectory());
         var toolKey = AiToolKeys.Business(AiToolCatalog.SearchUsersToolName);
 
         var result = await handler.Handle(
@@ -408,11 +580,27 @@ public class AiToolCatalogTests
     }
 
     [Fact]
+    public async Task E1_保存含停用或不存在角色应被拒绝且不落库()
+    {
+        var provider = new StubToolGrantProvider([]);
+        var handler = new SaveAiToolGrantCommandHandler(
+            BuildCatalog(granted: []), provider, StubDirectory([RoleId]));
+        var toolKey = AiToolKeys.Business(AiToolCatalog.SearchUsersToolName);
+
+        var ex = await Assert.ThrowsAsync<ServiceException>(async () =>
+            await handler.Handle(new SaveAiToolGrantCommand(toolKey, [RoleId, OtherRoleId]),
+                CancellationToken.None));
+
+        Assert.Contains("停用", ex.Message);
+        Assert.Empty(provider.Saved);
+    }
+
+    [Fact]
     public async Task E1_保存MCP授权应按ToolKey定位服务()
     {
         var provider = new StubToolGrantProvider([]);
         var handler = new SaveAiToolGrantCommandHandler(
-            BuildCatalog(granted: [], mcpTools: BuildMcpTools()), provider);
+            BuildCatalog(granted: [], mcpTools: BuildMcpTools()), provider, StubDirectory());
         var toolKey = AiToolKeys.Mcp("1002", McpToolName);
 
         var result = await handler.Handle(new SaveAiToolGrantCommand(toolKey, [OtherRoleId]),
@@ -697,6 +885,24 @@ public class AiToolCatalogTests
 
         Assert.Contains(result.Items, item => item.Name == "get_current_user");
         Assert.All(result.Items, item => Assert.False(item.RequiresGrant));
+    }
+
+    private static ISystemDirectory StubDirectory(IReadOnlyCollection<long>? enabledRoleIds = null,
+        Dictionary<long, string>? roleNames = null)
+    {
+        var directory = Substitute.For<ISystemDirectory>();
+        directory.GetEnabledRoleIdsAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyList<long>>(
+                enabledRoleIds is null
+                    ? call.Arg<IReadOnlyCollection<long>>().Distinct().ToArray()
+                    : call.Arg<IReadOnlyCollection<long>>().Where(enabledRoleIds.Contains).Distinct().ToArray()));
+        directory.GetRoleNamesAsync(Arg.Any<IReadOnlyCollection<long>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyDictionary<long, string>>(
+                call.Arg<IReadOnlyCollection<long>>()
+                    .Distinct()
+                    .Where(id => roleNames is null || roleNames.ContainsKey(id))
+                    .ToDictionary(id => id, id => roleNames is null ? $"角色{id}" : roleNames[id])));
+        return directory;
     }
 
     private static AiToolCatalog BuildCatalog(IReadOnlyList<string> granted,

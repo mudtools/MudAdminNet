@@ -6,13 +6,18 @@ namespace MudAdmin.Api.Contracts.AI;
 /// </summary>
 public static class AiToolKeys
 {
+    public const string BuiltinKeyPrefix = "builtin:";
+    public const string BusinessKeyPrefix = "business:";
     public const string McpKeyPrefix = "mcp:";
     public const string SkillKeyPrefix = "skill:";
     public const string AgentKeyPrefix = "agent:";
+    public const string RetrievalKeyPrefix = "retrieval:";
+    public const string WebKeyPrefix = "web:";
+    public const string SandboxKeyPrefix = "sandbox:";
 
-    public static string Builtin(string name) => $"builtin:{name}";
+    public static string Builtin(string name) => $"{BuiltinKeyPrefix}{name}";
 
-    public static string Business(string name) => $"business:{name}";
+    public static string Business(string name) => $"{BusinessKeyPrefix}{name}";
 
     public static string Mcp(string serverId, string toolName) => $"{McpKeyPrefix}{serverId}:{toolName}";
 
@@ -26,10 +31,10 @@ public static class AiToolKeys
     public const string SkillResourceRead = "skill:read-resource";
 
     /// <summary>知识检索工具键（retrieval:{name}）：只读、需角色授权，不进入 MCP 暴露面。</summary>
-    public static string Retrieval(string name) => $"retrieval:{name}";
+    public static string Retrieval(string name) => $"{RetrievalKeyPrefix}{name}";
 
     /// <summary>通用信息工具键（web:{name}）：Web 搜索/抓取，只读、需角色授权，出站受 Outbound:AiWebSearch 约束。</summary>
-    public static string Web(string name) => $"web:{name}";
+    public static string Web(string name) => $"{WebKeyPrefix}{name}";
 
     /// <summary>只读 SQL 查询工具键（sql:query）：需角色授权，不进入 MCP 暴露面。</summary>
     public const string SqlQuery = "sql:query";

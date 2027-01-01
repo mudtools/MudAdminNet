@@ -47,6 +47,24 @@ public sealed class AiToolController(IMediator mediator) : ControllerBase
         return R.Ok();
     }
 
+    /// <summary>批量调整工具授权（PUT /ai/tool/grants；差集增量语义）</summary>
+    [HttpPut("grants")]
+    [OperLog("AI 工具", BusinessType.Update, Action = "批量调整工具授权", Target = "AI 工具")]
+    [RequirePermission("ai:tool:edit")]
+    public async Task<R<AiToolGrantDeltaResult>> GrantsBatch(
+        [FromBody] AiToolGrantDeltaRequest body, CancellationToken ct)
+        => R.Ok(await mediator.Send(new ApplyAiToolGrantDeltaCommand(body.Items), ct));
+
+    /// <summary>分页搜索可授权角色（GET /ai/tool/roles；仅启用角色）</summary>
+    [HttpGet("roles")]
+    [OperLog("AI 工具", BusinessType.Query, Action = "分页查询可授权角色", Target = "AI 工具",
+        IsSaveResponseData = false)]
+    [RequirePermission("ai:tool:list")]
+    public async Task<R<PageResult<AiToolRoleOption>>> Roles(
+        [FromQuery] string? keyword, [FromQuery] int pageNum = 1, [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+        => R.Ok(await mediator.Send(new GetAiToolRoleOptionsQuery(keyword, pageNum, pageSize), ct));
+
     /// <summary>
     /// 确认 AI 提案（POST /ai/tool/action/{id}/confirm）：
     /// 权限按提案业务种类分流（文档上传 / 流程发起 / 待办办理），归属与状态校验在执行命令内完成。

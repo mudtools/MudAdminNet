@@ -31,7 +31,13 @@ internal sealed class McpToolSource(IMcpClientToolSource mcpToolSource) : IAiToo
             foreach (var function in group.Tools)
             {
                 items.Add(new AiToolFunction(
-                    AiToolDescriptors.Mcp(group.ServerId, function),
+                    AiToolDescriptors.Mcp(group.ServerId, function) with
+                    {
+                        GroupKey = group.ServerId,
+                        GroupName = string.IsNullOrWhiteSpace(group.ServerName)
+                            ? $"MCP 服务 {group.ServerId}"
+                            : group.ServerName,
+                    },
                     new McpScopedFunction(function, group.ServerId)));
             }
         }

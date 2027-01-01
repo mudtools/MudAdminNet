@@ -1,3 +1,5 @@
+using MudAdmin.Api.Contracts.AI;
+
 namespace MudAdmin.Application.AI.Ports;
 
 /// <summary>工具并发能力分类：决定工具洋葱最内层并发门的隔离粒度。</summary>
@@ -33,6 +35,15 @@ public sealed record AiToolDescriptor(string Name, string DisplayName, string De
     /// 只有 <see cref="AiToolCapability.WritesFiles"/> 为 true；执行/网络类不视为写数据。
     /// </summary>
     public bool WritesData => GetEffectiveCapability() == AiToolCapability.WritesFiles;
+
+    /// <summary>来源分组键（如 MCP 服务 ID；其余来源为空）。</summary>
+    public string? GroupKey { get; init; }
+
+    /// <summary>来源分组展示名（如 MCP 服务名称；其余来源为空）。</summary>
+    public string? GroupName { get; init; }
+
+    /// <summary>展示用效果类型（取值见 <see cref="AiToolEffectKinds"/>，未归类为 <c>unspecified</c>）。</summary>
+    public string EffectKind { get; init; } = AiToolEffectKinds.Unspecified;
 
     /// <summary>生效并发能力：显式声明优先，未声明时按只读推导。</summary>
     public AiToolCapability GetEffectiveCapability() => Capability ?? AiToolCapability.ReadOnly;

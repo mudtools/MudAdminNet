@@ -14,6 +14,12 @@
       "Reason": "\u6570\u636E\u5E93\u5199\u547D\u4EE4\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1"
     },
     {
+      "Command": "MudAdmin.Application.AI.ApplyAiToolGrantDeltaCommand",
+      "Module": "MudAdmin.Application",
+      "Category": "Transactional",
+      "Reason": "\u6279\u91CF\u5DEE\u96C6\u5199\u5165\u5DE5\u5177\u89D2\u8272\u6388\u6743\uFF0C\u8D70\u9ED8\u8BA4\u4E8B\u52A1\u4FDD\u8BC1\u539F\u5B50\u6027"
+    },
+    {
       "Command": "MudAdmin.Application.AI.Automation.CancelAiAgentRunCommand",
       "Module": "MudAdmin.Application",
       "Category": "Transactional",

@@ -35,6 +35,10 @@ public sealed class SystemDirectory(
         CancellationToken ct = default)
         => roles.ListRolesAsync(code, name, pageNum, pageSize, ct);
 
+    public Task<DirectoryPage> ListEnabledRolesAsync(string? keyword, int pageNum, int pageSize,
+        CancellationToken ct = default)
+        => roles.ListEnabledRolesAsync(keyword, pageNum, pageSize, ct);
+
     public Task<DirectoryPage> ListPostsAsync(string? code, string? name, long? deptId, int pageNum,
         int pageSize, CancellationToken ct = default)
         => posts.ListPostsAsync(code, name, deptId, pageNum, pageSize, ct);
