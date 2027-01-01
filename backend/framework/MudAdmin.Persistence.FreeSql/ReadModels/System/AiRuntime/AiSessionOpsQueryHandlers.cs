@@ -20,8 +20,8 @@ public sealed class GetAiChatSessionOpsPageQueryHandler(IAiChatSessionStore sess
 public sealed class GetAiChatSessionOpsDetailQueryHandler(IAiChatSessionStore sessionStore)
     : IQueryHandler<GetAiChatSessionOpsDetailQuery, AiChatSessionOpsDetail?>
 {
-    /// <summary>单次详情最多返回的轮次条数上限</summary>
-    private const int MaxTurns = 200;
+    /// <summary>单次详情最多返回的轮次条数上限（与存储层 GetTurnsAsync 的 100 上限保持一致）</summary>
+    private const int MaxTurns = 100;
 
     public async ValueTask<AiChatSessionOpsDetail?> Handle(GetAiChatSessionOpsDetailQuery query,
         CancellationToken cancellationToken)

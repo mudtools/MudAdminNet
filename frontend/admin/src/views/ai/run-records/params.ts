@@ -10,13 +10,26 @@ export function toRunRecordParams(values: Record<string, any>) {
     if (key === 'runDate') {
       continue;
     }
-    if (value === undefined || value === null || value === '') {
+    if (value === undefined || value === null) {
       continue;
     }
-    result[key] = typeof value === 'string' ? value.trim() : value;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed === '') {
+        continue;
+      }
+      result[key] = trimmed;
+      continue;
+    }
+    result[key] = value;
   }
+  // 未选日期时 toDayRangeParam 返回空对象，不写入 undefined 键，保持查询串干净
   const range = toDayRangeParam(values.runDate);
-  result.beginUtc = range.beginTime;
-  result.endExclusiveUtc = range.endTime;
+  if (range.beginTime) {
+    result.beginUtc = range.beginTime;
+  }
+  if (range.endTime) {
+    result.endExclusiveUtc = range.endTime;
+  }
   return result;
 }
