@@ -51,6 +51,7 @@ export {
   FullscreenExitOutlined as Minimize,
   FullscreenExitOutlined as Minimize2,
   MoonOutlined as MoonStar,
+  EllipsisOutlined as More,
   PicLeftOutlined as PanelLeft,
   PicRightOutlined as PanelRight,
   PushpinOutlined as Pin,

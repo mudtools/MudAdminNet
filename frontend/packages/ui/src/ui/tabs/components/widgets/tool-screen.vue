@@ -9,10 +9,7 @@ function toggleScreen() {
 </script>
 
 <template>
-  <div
-    class="flex-center border-border text-muted-foreground hover:bg-muted hover:text-foreground h-full cursor-pointer border-l px-2 text-lg font-semibold"
-    @click="toggleScreen"
-  >
+  <div class="mud-tab-btn flex-center cursor-pointer" @click="toggleScreen">
     <Minimize2 v-if="screen" class="size-4" />
     <Fullscreen v-else class="size-4" />
   </div>

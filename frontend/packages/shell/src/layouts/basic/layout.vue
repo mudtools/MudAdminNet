@@ -4,12 +4,20 @@ import type { MenuRecordRaw } from '@mud/stores';
 import type { SetupContext } from 'vue';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 
-import { computed, onMounted, useSlots, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  useSlots,
+  watch,
+} from 'vue';
 import { useRoute } from 'vue-router';
 
 import { usePreferences } from '@mud/core/preferences';
 import { mapTree } from '@mud/foundation';
 import { VbenBackTop, VbenLogo } from '@mud/ui/adapter';
+import { Minimize2 } from '@mud/ui/icons';
 import { VbenAdminLayout } from '@mud/ui/layout';
 import { useI18n, useLocaleRuntime } from '@mud/ui/locales';
 
@@ -28,7 +36,9 @@ import { LayoutTabbar } from './tabbar';
 defineOptions({ name: 'BasicLayout' });
 
 const emit = defineEmits<{ clearPreferencesAndLogout: []; clickLogo: [] }>();
-const { useAccessStore, useRefresh, useTabbarStore } = useShell();
+const { useAccessStore, useContentMaximize, useRefresh, useTabbarStore } =
+  useShell();
+const { contentIsMaximize, toggleMaximize } = useContentMaximize();
 const { t: $t, locale } = useI18n();
 const { i18n } = useLocaleRuntime();
 
@@ -157,6 +167,12 @@ const translatedMixHeaderMenus = computed(() =>
   translateMenus(mixHeaderMenus.value, false),
 );
 const translatedExtraMenus = computed(() => translateMenus(extraMenus.value));
+const extraPanelTitle = computed(
+  () =>
+    translatedMixHeaderMenus.value.find(
+      (item) => item.path === extraActiveMenu.value,
+    )?.name ?? '',
+);
 
 function toggleSidebar() {
   updatePreferences({
@@ -213,6 +229,46 @@ function refreshAll() {
   refresh();
 }
 
+function exitMaximize() {
+  if (!contentIsMaximize.value) {
+    return;
+  }
+  toggleMaximize();
+  nextTick(() => window.dispatchEvent(new Event('resize')));
+}
+
+/** 弹层打开时 Esc 优先交给弹层处理，不退出内容最大化 */
+function hasOpenLayer(): boolean {
+  const selectors =
+    '.ant-modal-wrap, .ant-drawer-open, .ant-select-dropdown, .ant-dropdown, .ant-picker-dropdown';
+  return [...document.querySelectorAll<HTMLElement>(selectors)].some((el) => {
+    if (
+      el.classList.contains('ant-select-dropdown-hidden') ||
+      el.classList.contains('ant-dropdown-hidden') ||
+      el.closest('.ant-select-dropdown-hidden')
+    ) {
+      return false;
+    }
+    const style = getComputedStyle(el);
+    return (
+      style.display !== 'none' &&
+      style.visibility !== 'hidden' &&
+      el.getClientRects().length > 0
+    );
+  });
+}
+
+function handleMaximizeKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !contentIsMaximize.value || hasOpenLayer()) {
+    return;
+  }
+  event.preventDefault();
+  exitMaximize();
+}
+
+onMounted(() => window.addEventListener('keydown', handleMaximizeKeydown));
+onUnmounted(() => window.removeEventListener('keydown', handleMaximizeKeydown));
+
 // 语言更新后，刷新页面
 // i18n.global.locale会在preference.app.locale变更之后才会更新，因此watchpreference.app.locale是不合适的，刷新页面时可能语言配置尚未完全加载完成
 watch(() => i18n.global.locale.value, refreshAll, { flush: 'post' });
@@ -254,7 +310,7 @@ const headerSlots = computed(() => {
     :sidebar-theme-sub="sidebarThemeSub"
     :sidebar-width="preferences.sidebar.width"
     :side-collapse-width="preferences.sidebar.collapseWidth"
-    :tabbar-enable="preferences.tabbar.enable"
+    :tabbar-enable="preferences.tabbar.enable && !contentIsMaximize"
     :tabbar-height="preferences.tabbar.height"
     :z-index="preferences.app.zIndex"
     @side-mouse-leave="handleSideMouseLeave"
@@ -367,22 +423,12 @@ const headerSlots = computed(() => {
       />
     </template>
     <template #side-extra-title>
-      <VbenLogo
-        v-if="preferences.logo.enable"
-        :fit="preferences.logo.fit"
-        :subtitle="preferences.app.subtitle"
-        :text="logoTitle"
-        :theme="sidebarThemeSub"
-      >
-        <template v-if="$slots['logo-text']" #text>
-          <slot name="logo-text"></slot>
-        </template>
-      </VbenLogo>
+      <div class="mud-side-extra-title">{{ extraPanelTitle }}</div>
     </template>
 
     <template #tabbar>
       <LayoutTabbar
-        v-if="preferences.tabbar.enable"
+        v-if="preferences.tabbar.enable && !contentIsMaximize"
         :show-icon="preferences.tabbar.showIcon"
         :theme="theme"
       />
@@ -417,4 +463,17 @@ const headerSlots = computed(() => {
       <VbenBackTop />
     </template>
   </VbenAdminLayout>
+
+  <Teleport to="body">
+    <button
+      v-if="contentIsMaximize"
+      type="button"
+      class="mud-tabmax-restore"
+      @click="exitMaximize"
+    >
+      <Minimize2 class="size-3.5" />
+      <span>{{ $t('preferences.restoreWindow') }}</span>
+      <kbd>Esc</kbd>
+    </button>
+  </Teleport>
 </template>

@@ -95,9 +95,10 @@ onUnmounted(removeKeydownListener);
 <template>
   <div>
     <Modal
+      :width="480"
+      :style="{ top: '88px' }"
       :fullscreen-button="false"
-      class="w-150"
-      header-class="py-2 border-b"
+      class="mud-cmd-modal"
     >
       <template #title>
         <div class="flex items-center">
@@ -108,7 +109,7 @@ onUnmounted(removeKeydownListener);
             :placeholder="$t('ui.widgets.search.searchNavigate')"
             :aria-label="$t('ui.widgets.search.titleAria')"
             type="search"
-            class="ring-none placeholder:text-muted-foreground focus-visible:ring-ring/50 w-[80%] rounded-md border border-none bg-transparent p-2 pl-0 text-sm font-normal ring-0 ring-offset-transparent focus-visible:ring-2 focus-visible:outline-none"
+            class="ring-none placeholder:text-muted-foreground focus-visible:ring-ring/50 h-8 w-[80%] rounded-md border border-none bg-transparent p-0 text-sm font-normal ring-0 ring-offset-transparent focus-visible:ring-2 focus-visible:outline-none"
           />
         </div>
       </template>
@@ -137,7 +138,7 @@ onUnmounted(removeKeydownListener);
       aria-haspopup="dialog"
       :aria-expanded="open"
       :aria-label="$t('ui.widgets.search.openAria')"
-      class="group md:bg-accent focus-visible:ring-ring/50 flex h-8 min-w-8 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
+      class="hd-search group md:bg-accent focus-visible:ring-ring/50 flex h-8 min-w-8 cursor-pointer items-center gap-3 rounded-2xl border-none bg-none px-2 py-0.5 focus-visible:ring-2 focus-visible:outline-none"
       @click="toggleOpen()"
     >
       <Search

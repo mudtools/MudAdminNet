@@ -1,4 +1,4 @@
-import type { TabsStyleType } from '@mud/core/preferences';
+import type { UiStyleType } from '@mud/core/preferences';
 import type { TabDefinition } from '@mud/stores';
 import type { IContextMenuItem } from '@mud/ui/adapter';
 
@@ -50,9 +50,9 @@ export interface TabsProps {
    */
   showIcon?: boolean;
   /**
-   * @zh_CN 标签页风格
+   * @zh_CN 全局界面风格（未传时由使用方读取 theme.uiStyle）
    */
-  styleType?: TabsStyleType;
+  uiStyle?: UiStyleType;
 
   /**
    * @zh_CN 选项卡数据

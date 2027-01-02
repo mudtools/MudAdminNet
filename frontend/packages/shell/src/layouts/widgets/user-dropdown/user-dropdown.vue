@@ -179,7 +179,9 @@ if (lockKey) {
     placement="bottomRight"
     @open-change="(v: boolean) => (openPopover = v)"
   >
-    <div class="hover:bg-accent mr-2 ml-1 cursor-pointer rounded-full p-1.5">
+    <div
+      class="mud-hd-avatar-btn hover:bg-accent mr-2 ml-1 cursor-pointer rounded-full p-1.5"
+    >
       <div class="flex-center hover:text-accent-foreground">
         <VbenAvatar :alt="text" :src="avatar" class="size-8" dot />
       </div>

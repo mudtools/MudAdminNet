@@ -21,6 +21,8 @@ export interface MenuRecordRaw extends MenuRecordBadgeRaw {
   activeIcon?: string;
   children?: MenuRecordRaw[];
   disabled?: boolean;
+  /** 一级菜单分组标识（侧栏分组标题渲染用；仅顶级记录携带） */
+  group?: string;
   icon?: Component | string;
   name: string;
   order?: number;

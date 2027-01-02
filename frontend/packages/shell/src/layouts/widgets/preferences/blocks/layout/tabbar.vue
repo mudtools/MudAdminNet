@@ -1,12 +1,7 @@
 <script setup lang="ts">
-import type { SelectOption } from '@mud/foundation';
-
-import { computed } from 'vue';
-
 import { useI18n } from '@mud/ui/locales';
 
 import NumberFieldItem from '../number-field-item.vue';
-import SelectItem from '../select-item.vue';
 import SwitchItem from '../switch-item.vue';
 
 defineOptions({
@@ -23,33 +18,12 @@ const tabbarPersist = defineModel<boolean>('tabbarPersist');
 const tabbarVisitHistory = defineModel<boolean>('tabbarVisitHistory');
 const tabbarDraggable = defineModel<boolean>('tabbarDraggable');
 const tabbarWheelable = defineModel<boolean>('tabbarWheelable');
-const tabbarStyleType = defineModel<string>('tabbarStyleType');
 const tabbarShowMore = defineModel<boolean>('tabbarShowMore');
 const tabbarShowMaximize = defineModel<boolean>('tabbarShowMaximize');
 const tabbarMaxCount = defineModel<number>('tabbarMaxCount');
 const tabbarMiddleClickToClose = defineModel<boolean>(
   'tabbarMiddleClickToClose',
 );
-
-const styleItems = computed((): SelectOption[] => [
-  {
-    label: $t('preferences.tabbar.styleType.chrome'),
-    value: 'chrome',
-  },
-  {
-    label: $t('preferences.tabbar.styleType.plain'),
-    value: 'plain',
-  },
-  {
-    label: $t('preferences.tabbar.styleType.card'),
-    value: 'card',
-  },
-
-  {
-    label: $t('preferences.tabbar.styleType.brisk'),
-    value: 'brisk',
-  },
-]);
 </script>
 
 <template>
@@ -98,7 +72,7 @@ const styleItems = computed((): SelectOption[] => [
   <SwitchItem v-model="tabbarShowMaximize" :disabled="!tabbarEnable">
     {{ $t('preferences.tabbar.showMaximize') }}
   </SwitchItem>
-  <SelectItem v-model="tabbarStyleType" :items="styleItems">
-    {{ $t('preferences.tabbar.styleType.title') }}
-  </SelectItem>
+  <p class="text-muted-foreground col-span-full px-2 py-0.5 text-xs">
+    {{ $t('preferences.tabbar.styleMergedTip') }}
+  </p>
 </template>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { MenuRecordRaw } from '@mud/stores';
 
-import { computed, inject } from 'vue';
+import { computed, inject, provide } from 'vue';
 
 import { VbenIcon } from '@mud/ui/adapter';
 import { useMudI18n } from '@mud/ui/locales';
 import { MenuItem, SubMenu } from 'antdv-next';
 
 import { MenuBadge } from './components';
-import { menuActivePathKey } from './menu-context';
+import { menuActivePathKey, menuDepthKey } from './menu-context';
 
 interface Props {
   /**
@@ -43,14 +43,53 @@ const activePath = inject(
   computed(() => ''),
 );
 
-/**
- * 判断是否有子节点，动态渲染 menu-item/sub-menu-item
- */
+// 菜单层级深度：MenuView 提供 0，每层子菜单递增，用于区分一级/二级样式
+const depth = inject(menuDepthKey, 0);
+provide(menuDepthKey, depth + 1);
+
+/** 判断是否有子节点，动态渲染 menu-item/sub-menu-item */
 const hasChildren = computed(() => {
   const { menu } = props;
   return (
     Reflect.has(menu, 'children') && !!menu.children && menu.children.length > 0
   );
+});
+
+/** 一级菜单模块主题色（对应原型 TILES 色板，菜单图标 → 色板键） */
+const MODULE_BY_ICON: Record<string, string> = {
+  'ant-design:tool-outlined': 'tool',
+  'eos-icons:system-group': 'shield',
+  'lucide:activity': 'pulse',
+  'lucide:book-open-text': 'book',
+  'lucide:bot': 'chat',
+  'lucide:clock': 'clock',
+  'lucide:info': 'info',
+  'lucide:layout-dashboard': 'grid',
+  'lucide:sparkles': 'spark',
+  'mdi:file-document-outline': 'file',
+  'mdi:workflow-outline': 'flow',
+  'solar:monitor-camera-outline': 'monitor',
+};
+
+function resolveModuleKey(icon: MenuRecordRaw['icon']) {
+  return typeof icon === 'string'
+    ? (MODULE_BY_ICON[icon.trim().toLowerCase()] ?? 'grid')
+    : 'grid';
+}
+
+/** 菜单项语义类：mud-mi-top / mud-mi-subg / mud-mi-leaf / mud-mi-deep */
+const itemClasses = computed(() => {
+  const classes = !hasChildren.value
+    ? depth === 0
+      ? ['mud-mi', 'mud-mi-leaf']
+      : ['mud-mi', 'mud-mi-leaf', 'mud-mi-deep']
+    : depth === 0
+      ? ['mud-mi', 'mud-mi-top']
+      : ['mud-mi', 'mud-mi-subg'];
+  if (depth === 0) {
+    classes.push(`mud-mc-${resolveModuleKey(props.menu.icon)}`);
+  }
+  return classes;
 });
 
 const computedIcon = computed(() =>
@@ -65,10 +104,13 @@ const computedIcon = computed(() =>
   <MenuItem
     v-if="!hasChildren"
     :key="menu.path"
+    :class="itemClasses as any"
     @click="emit('itemClick', menu)"
   >
     <template v-if="computedIcon" #icon>
-      <VbenIcon :icon="computedIcon" fallback />
+      <span class="mud-mi-ic">
+        <VbenIcon :icon="computedIcon" fallback />
+      </span>
     </template>
     <span>{{ t(menu.name) }}</span>
     <template #extra>
@@ -81,9 +123,16 @@ const computedIcon = computed(() =>
   </MenuItem>
 
   <!-- 分支节点：渲染 SubMenu -->
-  <SubMenu v-else :key="`${menu.path}_sub`" @click="emit('subMenuClick', menu)">
+  <SubMenu
+    v-else
+    :key="`${menu.path}_sub`"
+    :class="itemClasses as any"
+    @click="emit('subMenuClick', menu)"
+  >
     <template v-if="computedIcon" #icon>
-      <VbenIcon :icon="computedIcon" fallback />
+      <span class="mud-mi-ic">
+        <VbenIcon :icon="computedIcon" fallback />
+      </span>
     </template>
     <template #title>
       <span>{{ t(menu.name) }}</span>

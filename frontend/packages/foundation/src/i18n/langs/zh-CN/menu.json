@@ -129,5 +129,12 @@
       "favorite": "我的收藏",
       "recycle": "我的回收站"
     }
+  },
+  "group": {
+    "overview": "总览",
+    "business": "业务协同",
+    "ai": "AI 治理",
+    "platform": "平台治理",
+    "other": "其他"
   }
 }

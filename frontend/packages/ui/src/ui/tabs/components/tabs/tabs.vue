@@ -42,7 +42,7 @@ const typeWithClass = computed(() => {
     },
   };
 
-  return typeClasses[props.styleType || 'plain'] || { content: '' };
+  return typeClasses[props.uiStyle || 'plain'] || { content: '' };
 });
 
 const tabsView = computed(() => {
@@ -114,17 +114,17 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
             >
               <span
                 v-show="!tab.affixTab && tabsView.length > 1 && tab.closable"
-                class="flex size-3.5 cursor-pointer items-center justify-center"
+                class="tab-close-action flex size-3.5 cursor-pointer items-center justify-center"
                 @click.stop="() => emit('close', tab.key)"
               >
-                <X class="size-3" />
+                <X class="size-[11px]" />
               </span>
               <span
-                v-show="tab.affixTab && tabsView.length > 1 && tab.closable"
-                class="flex size-3.5 cursor-pointer items-center justify-center"
+                v-show="tab.affixTab"
+                class="tab-pin-action flex size-3.5 cursor-pointer items-center justify-center"
                 @click.stop="() => emit('unpin', tab)"
               >
-                <Pin class="size-3.5" />
+                <Pin class="size-[11px]" />
               </span>
             </div>
 
@@ -135,11 +135,13 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
               <VbenIcon
                 v-if="showIcon"
                 :icon="tab.icon"
-                class="mr-2 flex size-4 items-center overflow-hidden group-hover:animate-[shrink_0.3s_ease-in-out]"
+                class="tab-item-icon mr-[6px] flex size-[13px] shrink-0 items-center overflow-hidden group-hover:animate-[shrink_0.3s_ease-in-out]"
                 fallback
               />
 
-              <span class="flex-1 overflow-hidden text-sm whitespace-nowrap">
+              <span
+                class="flex-1 overflow-hidden text-[12.5px] whitespace-nowrap"
+              >
                 {{ tab.title }}
               </span>
             </div>

@@ -186,7 +186,7 @@ export function useTabsViewScroll(props: TabsProps) {
   );
 
   watch(
-    () => props.styleType,
+    () => props.uiStyle,
     () => {
       initScrollbar();
     },

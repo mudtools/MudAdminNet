@@ -7,7 +7,7 @@ import { computed, ref } from 'vue';
 
 import { usePreferenceManager, usePreferences } from '@mud/core/preferences';
 import { VbenButton, VbenIconButton, VbenSegmented } from '@mud/ui/adapter';
-import { Pin, PinOff, RotateCw } from '@mud/ui/icons';
+import { LogOut, Pin, PinOff, RotateCw } from '@mud/ui/icons';
 import { useI18n, useLocaleRuntime } from '@mud/ui/locales';
 import { useVbenDrawer } from '@mud/ui/popup';
 
@@ -26,6 +26,7 @@ import {
   Tabbar,
   Theme,
   ThemeColor,
+  UiStyle,
   Widget,
 } from './blocks';
 import { createPreferenceBinder } from './preferences-binding';
@@ -97,6 +98,7 @@ const themeColorWarning = bindPreference('theme', 'colorWarning');
 const themeMode = bindPreference('theme', 'mode');
 const themeSemiDarkSidebar = bindPreference('theme', 'semiDarkSidebar');
 const themeSemiDarkSidebarSub = bindPreference('theme', 'semiDarkSidebarSub');
+const themeUiStyle = bindPreference('theme', 'uiStyle');
 
 const sidebarEnable = bindPreference('sidebar', 'enable');
 const sidebarWidth = bindPreference('sidebar', 'width');
@@ -121,7 +123,6 @@ const tabbarPersist = bindPreference('tabbar', 'persist');
 const tabbarVisitHistory = bindPreference('tabbar', 'visitHistory');
 const tabbarDraggable = bindPreference('tabbar', 'draggable');
 const tabbarWheelable = bindPreference('tabbar', 'wheelable');
-const tabbarStyleType = bindPreference('tabbar', 'styleType');
 const tabbarMaxCount = bindPreference('tabbar', 'maxCount');
 const tabbarMiddleClickToClose = bindPreference('tabbar', 'middleClickToClose');
 
@@ -221,9 +222,6 @@ async function handleClearCache() {
 }
 
 async function handleReset() {
-  if (!mergedDiffPreference.value) {
-    return;
-  }
   try {
     await resetPreferences();
     await loadLocaleMessages(preferences.app.locale);
@@ -242,10 +240,8 @@ function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {
     <Drawer
       content-class="overflow-x-hidden px-1"
       :title="$t('preferences.title')"
-      :styles="{
-        header: { '--ant-padding': '8px', '--ant-padding-lg': '16px' },
-      }"
-      :size="390"
+      :classes="{ section: 'mud-prefs-drawer' }"
+      :size="300"
     >
       <template #extra>
         <div class="flex items-center">
@@ -318,6 +314,9 @@ function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {
                 v-model:theme-semi-dark-sidebar="themeSemiDarkSidebar"
                 v-model:theme-semi-dark-sidebar-sub="themeSemiDarkSidebarSub"
               />
+            </Block>
+            <Block :title="$t('preferences.theme.uiStyle.title')">
+              <UiStyle v-model:ui-style="themeUiStyle" />
             </Block>
             <Block :title="$t('preferences.theme.colorTitle')">
               <ThemeColor
@@ -404,7 +403,6 @@ function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {
                 v-model:tabbar-show-icon="tabbarShowIcon"
                 v-model:tabbar-show-maximize="tabbarShowMaximize"
                 v-model:tabbar-show-more="tabbarShowMore"
-                v-model:tabbar-style-type="tabbarStyleType"
                 v-model:tabbar-wheelable="tabbarWheelable"
                 v-model:tabbar-max-count="tabbarMaxCount"
                 v-model:tabbar-middle-click-to-close="tabbarMiddleClickToClose"
@@ -440,15 +438,23 @@ function handleCustomPreferencesUpdate(updates: CustomPreferencesRecord) {
       </div>
 
       <template #footer>
-        <VbenButton
-          :disabled="!mergedDiffPreference"
-          class="mr-4 w-full"
-          size="large"
-          variant="ghost"
-          @click="handleClearCache"
-        >
-          {{ $t('preferences.clearAndLogout') }}
-        </VbenButton>
+        <div class="flex w-full items-center gap-2">
+          <VbenButton
+            class="flex-1"
+            size="large"
+            variant="outline"
+            @click="handleReset"
+          >
+            {{ $t('preferences.resetTitle') }}
+          </VbenButton>
+          <VbenIconButton
+            :tooltip="$t('preferences.clearAndLogout')"
+            class="shrink-0"
+            @click="handleClearCache"
+          >
+            <LogOut class="size-4" />
+          </VbenIconButton>
+        </div>
       </template>
     </Drawer>
   </div>

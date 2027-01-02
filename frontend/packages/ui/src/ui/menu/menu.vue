@@ -5,12 +5,13 @@ import type { MenuProps } from './types';
 
 import { computed, provide, ref, watch } from 'vue';
 
+import { useMudI18n } from '@mud/ui/locales';
 import { Menu } from 'antdv-next';
 
 import { useMenuScroll } from './hooks/use-menu-scroll';
-import { menuActivePathKey } from './menu-context';
-import SubMenu from './sub-menu.vue';
+import { menuActivePathKey, menuDepthKey } from './menu-context';
 import { buildMenuPathMap } from './utils/menu-path';
+import ViewEntry from './view-entry.vue';
 
 interface Props extends MenuProps {
   menus?: MenuRecordRaw[];
@@ -40,6 +41,43 @@ const emit = defineEmits<{
 
 const HORIZONTAL_OVERFLOW_POPUP_CLASS = 'vben-horizontal-menu-overflow-popup';
 
+// 默认定位只配了 adjustX/adjustY：菜单偏高时翻转到底对齐会把顶边推出视口（如 y=-36）。
+// 补 shiftX/shiftY 让弹层在翻转后仍被平移回默认视口区域内。
+const MENU_BUILTIN_PLACEMENTS = {
+  topLeft: {
+    points: ['bl', 'tl'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  topRight: {
+    points: ['br', 'tr'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  bottomLeft: {
+    points: ['tl', 'bl'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  bottomRight: {
+    points: ['tr', 'br'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  leftTop: {
+    points: ['tr', 'tl'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  leftBottom: {
+    points: ['br', 'bl'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  rightTop: {
+    points: ['tl', 'tr'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+  rightBottom: {
+    points: ['bl', 'br'],
+    overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+  },
+};
+
 // 激活的菜单项
 const selectedKeys = ref<string[]>([props.defaultActive]);
 
@@ -56,8 +94,55 @@ provide(
   computed(() => selectedKeys.value[0] || ''),
 );
 
+// 提供菜单层级深度，供子菜单项区分一级/二级风格样式
+provide(menuDepthKey, 0);
+
 // 构建菜单路径映射
 const menuPathMap = computed(() => buildMenuPathMap(props.menus));
+
+let i18n: null | { t: (key: string) => string } = null;
+try {
+  const { t } = useMudI18n();
+  i18n = { t };
+} catch {
+  i18n = null;
+}
+
+/**
+ * 一级菜单渲染序列：group 变化时插入分组标题占位项（仅垂直侧栏）。
+ * 水平菜单若插入禁用分组项，其宽度与占位会污染溢出测量，并被带入「更多」浮层。
+ * 分组值 → core 命名空间文案（menu.group.*），缺失键时回退原始值。
+ */
+const viewEntries = computed<
+  {
+    key: string;
+    label?: string;
+    menu?: MenuRecordRaw;
+    type: 'cap' | 'item';
+  }[]
+>(() => {
+  const entries: {
+    key: string;
+    label?: string;
+    menu?: MenuRecordRaw;
+    type: 'cap' | 'item';
+  }[] = [];
+  const withGroupCap = props.mode !== 'horizontal';
+  let lastGroup = null as null | string;
+  for (const menu of props.menus ?? []) {
+    const group = menu.group?.trim();
+    if (withGroupCap && group && group !== lastGroup) {
+      entries.push({
+        key: `cap-${group}`,
+        label: i18n ? i18n.t(`menu.group.${group}`) : `menu.group.${group}`,
+        type: 'cap',
+      });
+      lastGroup = group;
+    }
+    entries.push({ key: menu.path || menu.name, menu, type: 'item' });
+  }
+  return entries;
+});
 
 function resolveOpenKeys(keys: string[]) {
   if (!props.accordion) {
@@ -117,6 +202,7 @@ watch(
       openKeys.value = [];
     }
   },
+  { immediate: true },
 );
 
 // 监听 defaultActive 变化
@@ -125,6 +211,10 @@ watch(
   (active) => {
     if (active) {
       selectedKeys.value = [active];
+      // 折叠态仅渲染图标与浮层，保持 openKeys 为空避免浮层子菜单常驻展开
+      if (props.collapse) {
+        return;
+      }
       // 水平模式下不自动操作 openKeys，避免与用户交互冲突
       if (props.mode === 'horizontal') {
         return;
@@ -189,6 +279,7 @@ function handleOpenChange(keys: string[]) {
 <template>
   <Menu
     v-model:selected-keys="selectedKeys"
+    :builtin-placements="MENU_BUILTIN_PLACEMENTS"
     :class="menuClass"
     :inline-collapsed="collapse"
     :mode="antdvMode"
@@ -196,12 +287,12 @@ function handleOpenChange(keys: string[]) {
     :get-popup-container="menuPopupContainer"
     :overflowed-indicator-popup-class-name="overflowPopupClassName"
     :theme="antdvTheme"
-    :trigger-sub-menu-action="collapse ? 'hover' : 'click'"
+    :trigger-sub-menu-action="
+      mode === 'horizontal' || collapse ? 'hover' : 'click'
+    "
     @open-change="handleOpenChange"
     @select="handleSelect"
   >
-    <template v-for="menu in menus" :key="menu.path">
-      <SubMenu :menu="menu" />
-    </template>
+    <ViewEntry v-for="entry in viewEntries" :key="entry.key" :entry="entry" />
   </Menu>
 </template>

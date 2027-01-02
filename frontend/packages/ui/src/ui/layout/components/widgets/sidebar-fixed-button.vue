@@ -10,7 +10,7 @@ function toggleFixed() {
 
 <template>
   <div
-    class="flex-center bg-accent text-foreground/60 hover:bg-accent-hover hover:text-foreground absolute right-3 bottom-2 z-10 cursor-pointer rounded-sm p-1.25 transition-all duration-300"
+    class="sidebar-fixed-button flex-center text-foreground/60 absolute right-3 bottom-2 z-10 h-8 w-8 cursor-pointer rounded-lg p-0 transition-colors"
     @click="toggleFixed"
   >
     <PinOff v-if="!expandOnHover" class="size-3.5" />

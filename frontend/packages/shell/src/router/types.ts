@@ -29,6 +29,8 @@ export interface RouteMeta {
   mobile?: boolean;
   /** 路由对应 dom 是否缓存 */
   domCached?: boolean;
+  /** 侧边栏分组标识（一级菜单分组标题，如 overview/business/ai/platform/other） */
+  group?: string;
   /** 路由完整路径作为 key（默认 true） */
   fullPathKey?: boolean;
   /** 子级在菜单中不展现 */

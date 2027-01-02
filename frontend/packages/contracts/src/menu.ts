@@ -21,6 +21,8 @@ export interface RouteMenuMeta {
   link?: string;
   /** true 表示不参与 keep-alive 缓存 */
   noCache?: boolean;
+  /** 侧边栏分组标识（一级菜单分组标题，如 overview/business/ai/platform/other） */
+  group?: string;
   title?: string;
 }
 
@@ -39,6 +41,8 @@ export interface RouteMenu {
   hidden?: boolean;
   /** 是否为 APP 入口（后端 deviceType=app 时按此剪枝） */
   mobile?: boolean;
+  /** 侧边栏分组标识（Layout 包装节点也会带；优先于 meta.group） */
+  group?: string;
   meta?: RouteMenuMeta;
   name?: string;
   path: string;

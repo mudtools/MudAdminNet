@@ -284,19 +284,20 @@ function handleMouseleave() {
           'bg-sidebar-deep': isSidebarMixed,
           'bg-sidebar': !isSidebarMixed,
           'border-border border-r': !isSidebarMixed || !extraVisible,
+          'mud-side-mini': collapse,
         },
       ]"
-      class="relative h-full"
+      class="mud-side-panel relative h-full"
       :style="{ width: `${width}px` }"
     >
       <SidebarFixedButton
         v-if="!collapse && !isSidebarMixed && showFixedButton"
         v-model:expand-on-hover="expandOnHover"
       />
-      <div v-if="slots.logo" :style="headerStyle">
+      <div v-if="slots.logo" class="mud-side-brand-wrap" :style="headerStyle">
         <slot name="logo"></slot>
       </div>
-      <VbenScrollbar :style="contentStyle" overlay>
+      <VbenScrollbar class="mud-side-scroll" :style="contentStyle" overlay>
         <slot></slot>
       </VbenScrollbar>
 
@@ -329,7 +330,7 @@ function handleMouseleave() {
       <div
         v-if="!extraCollapse"
         :style="extraTitleStyle"
-        class="border-border pl-2"
+        class="mud-side-extra-head border-border"
       >
         <slot name="extra-title"></slot>
       </div>

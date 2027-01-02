@@ -17,7 +17,7 @@ defineOptions({
 const props = withDefaults(defineProps<Props>(), {
   contentClass: 'vben-tabs-content',
   draggable: true,
-  styleType: 'chrome',
+  uiStyle: 'chrome',
   wheelable: true,
 });
 
@@ -61,12 +61,7 @@ useTabsDrag(props, emit);
       <ChevronsLeft class="size-4 h-full" />
     </span>
 
-    <div
-      :class="{
-        'pt-0.75': styleType === 'chrome',
-      }"
-      class="size-full flex-1 overflow-hidden"
-    >
+    <div class="size-full flex-1 overflow-hidden">
       <VbenScrollbar
         ref="scrollbarRef"
         :shadow-bottom="false"
@@ -81,7 +76,7 @@ useTabsDrag(props, emit);
         @wheel="onWheel"
       >
         <TabsChrome
-          v-if="styleType === 'chrome'"
+          v-if="uiStyle === 'chrome'"
           v-bind="{ ...$attrs, ...$props }"
           @close="emit('close', $event)"
           @unpin="emit('unpin', $event)"

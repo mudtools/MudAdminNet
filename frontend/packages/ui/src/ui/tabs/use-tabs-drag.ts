@@ -132,7 +132,7 @@ export function useTabsDrag(props: TabsProps, emit: EmitType) {
   onMounted(init);
 
   watch(
-    () => props.styleType,
+    () => props.uiStyle,
     () => {
       disposeSortable();
       init();

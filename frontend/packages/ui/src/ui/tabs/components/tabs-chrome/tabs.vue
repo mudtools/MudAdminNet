@@ -94,7 +94,7 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
         ]"
         :data-active-tab="active"
         :data-index="i"
-        class="draggable group tabs-chrome__item translate-all relative -mr-3 flex h-full items-center select-none"
+        class="draggable group tabs-chrome__item translate-all relative isolate -mr-[7px] flex h-full items-center select-none"
         data-tab-item="true"
         @click="active = tab.key"
         @mousedown="onMouseDown($event, tab)"
@@ -105,28 +105,28 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
           :modal="false"
           item-class="pr-6"
         >
-          <div class="relative size-full px-1">
+          <div class="relative size-full">
             <!-- divider -->
             <div
               v-if="i !== 0 && tab.key !== active"
-              class="tabs-chrome__divider bg-border absolute top-1/2 left-(--gap) z-0 h-4 w-px translate-y-[-50%] transition-all"
+              class="tabs-chrome__divider bg-border absolute top-1/2 left-(--gap) z-0 h-[15px] w-px translate-y-[-50%] transition-all"
             ></div>
-            <!-- background -->
+            <!-- background：与原型 .chr-bg/.chr-foot 同构，foot 贴标签左右边缘、主体内缩 --gap -->
             <div
-              class="tabs-chrome__background absolute z-[-1] size-full px-[calc(var(--gap)-1px)] py-0 transition-opacity duration-150"
+              class="tabs-chrome__background absolute inset-0 z-[-1] transition-opacity duration-150"
             >
               <div
-                class="tabs-chrome__background-content group-[.is-active]:bg-primary/15 group-[.is-active]:dark:bg-accent h-full rounded-tl-(--gap) rounded-tr-(--gap) duration-150"
+                class="tabs-chrome__background-content absolute inset-y-0 right-(--gap) left-(--gap) rounded-tl-[9px] rounded-tr-[9px] duration-150"
               ></div>
               <svg
-                class="tabs-chrome__background-before group-[.is-active]:fill-primary/15 group-[.is-active]:dark:fill-accent absolute bottom-0 -left-px fill-transparent transition-all duration-150"
+                class="tabs-chrome__background-before absolute bottom-0 left-0 fill-transparent transition-all duration-150"
                 height="7"
                 width="7"
               >
                 <path d="M 0 7 A 7 7 0 0 0 7 0 L 7 7 Z" />
               </svg>
               <svg
-                class="tabs-chrome__background-after group-[.is-active]:fill-primary/15 group-[.is-active]:dark:fill-accent absolute -right-px bottom-0 fill-transparent transition-all duration-150"
+                class="tabs-chrome__background-after absolute right-0 bottom-0 fill-transparent transition-all duration-150"
                 height="7"
                 width="7"
               >
@@ -136,35 +136,38 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
 
             <!-- extra：颜色挂在外层，anticon 的 color:inherit 才能生效 -->
             <div
-              class="tabs-chrome__extra text-muted-foreground group-[.is-active]:text-primary hover:text-foreground group-[.is-active]:dark:text-muted-foreground absolute top-1/2 right-(--gap) z-3 flex size-4 translate-y-[-50%] items-center justify-center"
+              class="tabs-chrome__extra text-muted-foreground group-[.is-active]:text-primary hover:text-foreground group-[.is-active]:dark:text-muted-foreground absolute top-1/2 right-[15px] z-3 flex size-4 translate-y-[-50%] items-center justify-center"
             >
               <span
                 v-show="!tab.affixTab && tabsView.length > 1 && tab.closable"
-                class="flex size-3.5 cursor-pointer items-center justify-center"
+                class="tab-close-action flex size-3.5 cursor-pointer items-center justify-center"
                 @click.stop="() => emit('close', tab.key)"
               >
-                <X class="size-3" />
+                <X class="size-[11px]" />
               </span>
               <span
-                v-show="tab.affixTab && tabsView.length > 1 && tab.closable"
-                class="flex size-3.5 cursor-pointer items-center justify-center"
+                v-show="tab.affixTab"
+                class="tab-pin-action flex size-3.5 cursor-pointer items-center justify-center"
                 @click.stop="() => emit('unpin', tab)"
               >
-                <Pin class="size-3.5" />
+                <Pin class="size-[11px]" />
               </span>
             </div>
 
             <!-- tab-item-main -->
             <div
-              class="tabs-chrome__item-main text-accent-foreground group-[.is-active]:text-primary group-[.is-active]:dark:text-accent-foreground z-2 mx-[calc(var(--gap)*2)] my-0 flex h-full items-center overflow-hidden rounded-tl-[5px] rounded-tr-[5px] pr-4 pl-2 duration-150"
+              class="tabs-chrome__item-main text-accent-foreground group-[.is-active]:text-primary group-[.is-active]:dark:text-accent-foreground z-2 mx-(--gap) my-0 flex h-full items-center overflow-hidden rounded-tl-[5px] rounded-tr-[5px] pr-[30px] pl-[9px] duration-150"
             >
               <VbenIcon
                 v-if="showIcon"
                 :icon="tab.icon"
-                class="mr-1 flex size-4 items-center overflow-hidden"
+                class="tab-item-icon mr-[6px] flex size-[13px] shrink-0 items-center overflow-hidden"
+                fallback
               />
 
-              <span class="flex-1 overflow-hidden text-sm whitespace-nowrap">
+              <span
+                class="flex-1 overflow-hidden text-[12.5px] whitespace-nowrap"
+              >
                 {{ tab.title }}
               </span>
             </div>
@@ -208,6 +211,18 @@ function onMouseDown(e: MouseEvent, tab: TabConfig) {
 
 .tabs-chrome__item:not(.dragging).is-active {
   @apply z-[2];
+}
+
+/* 激活底使用不透明实色，保证 SVG 外扩曲线与标签主体无接缝；
+ * SVG 根元素只设 fill，禁止设 background-color（会填满 7×7 盒成为矩形方块） */
+.tabs-chrome__item.is-active .tabs-chrome__background-content {
+  background-color: var(--ui-tab-act-bg);
+}
+
+.tabs-chrome__item.is-active .tabs-chrome__background-before,
+.tabs-chrome__item.is-active .tabs-chrome__background-after {
+  background-color: transparent;
+  fill: var(--ui-tab-act-bg);
 }
 
 .tabs-chrome__item:not(.dragging).is-active

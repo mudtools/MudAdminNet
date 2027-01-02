@@ -129,5 +129,12 @@
       "favorite": "Favorites",
       "recycle": "My Recycle Bin"
     }
+  },
+  "group": {
+    "overview": "Overview",
+    "business": "Business",
+    "ai": "AI Governance",
+    "platform": "Platform",
+    "other": "Other"
   }
 }

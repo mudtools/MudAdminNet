@@ -7,6 +7,7 @@ import {
   TabsToolMore,
   TabsToolRefresh,
   TabsToolScreen,
+  TabsToolStyle,
   TabsView,
 } from '@mud/ui/tabs';
 
@@ -62,7 +63,7 @@ if (!preferences.tabbar.persist) {
     :context-menus="createContextMenus"
     :draggable="preferences.tabbar.draggable"
     :show-icon="showIcon"
-    :style-type="preferences.tabbar.styleType"
+    :ui-style="preferences.theme.uiStyle"
     :tabs="currentTabs"
     :wheelable="preferences.tabbar.wheelable"
     :middle-click-to-close="preferences.tabbar.middleClickToClose"
@@ -71,12 +72,14 @@ if (!preferences.tabbar.persist) {
     @unpin="unpinTab"
     @update:active="handleClick"
   />
-  <div class="flex-center h-full">
-    <TabsToolMore v-if="preferences.tabbar.showMore" :menus="menus" />
+  <div class="mud-tab-tools flex-center h-full">
     <TabsToolRefresh
       v-if="preferences.tabbar.showRefresh"
       @refresh="refreshTab"
     />
+    <span class="mud-tab-sep" aria-hidden="true"></span>
+    <TabsToolStyle />
+    <TabsToolMore v-if="preferences.tabbar.showMore" :menus="menus" />
     <TabsToolScreen
       v-if="preferences.tabbar.showMaximize"
       :screen="contentIsMaximize"
