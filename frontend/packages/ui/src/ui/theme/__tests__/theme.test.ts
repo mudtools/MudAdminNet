@@ -1,12 +1,13 @@
 import { mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 
+import { usePreferences } from '@mud/core/preferences';
 import { theme as antdTheme, ConfigProvider } from 'antdv-next';
 import antdEnLocale from 'antdv-next/locale/en_US';
 import antdZhLocale from 'antdv-next/locale/zh_CN';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createAntdvTheme } from '../theme';
+import { createAntdvTheme, syncAntdColorVarsToRoot } from '../theme';
 import MudThemeProvider from '../theme-provider.vue';
 import { useAntdvNextTokens } from '../use-antdv-tokens';
 
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
       colorPrimary: '#1677ff',
       colorSuccess: '#52c41a',
       colorWarning: '#faad14',
+      uiStyle: 'chrome',
     },
   },
 }));
@@ -29,10 +31,10 @@ vi.mock('@mud/core/preferences', async () => {
   const isDark = ref(false);
   mocks.isDark = isDark;
   return {
-    usePreferences: () => ({
+    usePreferences: vi.fn(() => ({
       isDark,
       preferences: reactive(mocks.preferences),
-    }),
+    })),
   };
 });
 
@@ -44,6 +46,7 @@ beforeEach(() => {
     colorPrimary: '#1677ff',
     colorSuccess: '#52c41a',
     colorWarning: '#faad14',
+    uiStyle: 'chrome',
   };
 });
 
@@ -83,11 +86,11 @@ describe('createAntdvTheme', () => {
 });
 
 describe('useAntdvNextTokens', () => {
-  it('输出偏好中的种子色、圆角与弹层层级', () => {
+  it('输出偏好中的种子色、风格圆角与弹层层级', () => {
     const { tokens } = useAntdvNextTokens();
 
     expect(tokens.value).toEqual({
-      borderRadius: 8,
+      borderRadius: 10,
       colorError: '#ff4d4f',
       colorInfo: '#1677ff',
       colorPrimary: '#1677ff',
@@ -104,6 +107,72 @@ describe('useAntdvNextTokens', () => {
 
     expect(tokens.value.colorPrimary).toBe('#722ed1');
     expect(tokens.value.colorInfo).toBe('#722ed1');
+  });
+
+  it('界面风格切换后圆角按风格派生', () => {
+    const localPreferences = reactive({
+      app: { compact: false },
+      theme: {
+        borderRadius: 8,
+        colorError: '#ff4d4f',
+        colorPrimary: '#1677ff',
+        colorSuccess: '#52c41a',
+        colorWarning: '#faad14',
+        uiStyle: 'chrome',
+      },
+    });
+    vi.mocked(usePreferences).mockImplementation(
+      () =>
+        ({
+          isDark: mocks.isDark,
+          preferences: localPreferences,
+        }) as unknown as ReturnType<typeof usePreferences>,
+    );
+
+    const { tokens } = useAntdvNextTokens();
+
+    const cases: Array<[string, number]> = [
+      ['chrome', 10],
+      ['plain', 0],
+      ['card', 9],
+      ['brisk', 4],
+    ];
+
+    for (const [uiStyle, radius] of cases) {
+      localPreferences.theme.uiStyle =
+        uiStyle as (typeof localPreferences.theme)['uiStyle'];
+      expect(tokens.value.borderRadius).toBe(radius);
+    }
+  });
+});
+
+describe('syncAntdColorVarsToRoot', () => {
+  it('把 .ant 作用域的色阶写入根节点，并移除作用域内已失效的变量', () => {
+    const scope = document.createElement('div');
+    scope.style.setProperty('--ant-color-primary', '#a70089');
+    scope.style.setProperty('--ant-color-primary-hover', '#b31d92');
+    document.body.append(scope);
+
+    const root = document.createElement('div');
+    root.style.setProperty('--ant-color-primary-bg', '#eeeeee');
+
+    syncAntdColorVarsToRoot(scope, root);
+
+    expect(root.style.getPropertyValue('--ant-color-primary')).toBe('#a70089');
+    expect(root.style.getPropertyValue('--ant-color-primary-hover')).toBe(
+      '#b31d92',
+    );
+    expect(root.style.getPropertyValue('--ant-color-primary-bg')).toBe('');
+
+    scope.remove();
+  });
+
+  it('作用域元素为空时不写入根节点', () => {
+    const root = document.createElement('div');
+
+    syncAntdColorVarsToRoot(undefined, root);
+
+    expect(root.style.length).toBe(0);
   });
 });
 

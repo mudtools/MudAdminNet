@@ -3,12 +3,19 @@ import type { ConfigProviderProps } from 'antdv-next';
 
 import type { MudThemeProviderProps } from './types';
 
-import { computed, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  watch,
+  watchEffect,
+} from 'vue';
 
 import { usePreferences } from '@mud/core/preferences';
 import { App, ConfigProvider } from 'antdv-next';
 
-import { createAntdvTheme } from './theme';
+import { createAntdvTheme, syncAntdColorVarsToRoot } from './theme';
 import { useAntdvNextTokens } from './use-antdv-tokens';
 
 defineOptions({
@@ -49,6 +56,39 @@ const otherProps = computed<Omit<ConfigProviderProps, 'locale' | 'theme'>>(
  */
 watchEffect(() => {
   ConfigProvider.config({ locale: props.locale, theme: tokenTheme.value });
+});
+
+// antd cssVar 只挂在 ConfigProvider 内的 .ant 元素上，需把派生色阶提升到 html，
+// 让根作用域声明的 --ui-brand 以及 Teleport 到 body 的浮层同步响应主题色。
+let rootSyncFrame: number | undefined;
+
+function syncRootColors() {
+  // antdv App 通过 expose 隐藏了根 DOM，这里直接取同时带 .ant 作用域的容器
+  const scopeEl = document.querySelector<HTMLElement>('.ant-app');
+  syncAntdColorVarsToRoot(scopeEl);
+}
+
+function scheduleRootColorSync() {
+  void nextTick(() => {
+    syncRootColors();
+    if (rootSyncFrame !== undefined) {
+      cancelAnimationFrame(rootSyncFrame);
+    }
+    rootSyncFrame = requestAnimationFrame(() => {
+      rootSyncFrame = undefined;
+      syncRootColors();
+    });
+  });
+}
+
+watch(tokenTheme, scheduleRootColorSync, { flush: 'post' });
+
+onMounted(scheduleRootColorSync);
+
+onBeforeUnmount(() => {
+  if (rootSyncFrame !== undefined) {
+    cancelAnimationFrame(rootSyncFrame);
+  }
 });
 </script>
 

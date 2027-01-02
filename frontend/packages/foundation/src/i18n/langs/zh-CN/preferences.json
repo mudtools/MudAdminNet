@@ -4,6 +4,7 @@
   "enableStickyPreferencesNavigationBar": "开启首选项导航栏吸顶效果",
   "disableStickyPreferencesNavigationBar": "关闭首选项导航栏吸顶效果",
   "resetTitle": "重置偏好设置",
+  "restoreWindow": "还原窗口",
   "resetTip": "数据有变化，点击可进行重置",
   "resetSuccess": "重置偏好设置成功",
   "appearance": "外观",
@@ -77,13 +78,7 @@
     "wheelable": "启用纵向滚轮响应",
     "middleClickClose": "点击鼠标中键关闭标签页",
     "wheelableTip": "开启后，标签栏区域可以响应滚轮的纵向滚动事件。\n关闭时，只能响应系统的横向滚动事件（需要按下Shift再滚动滚轮）",
-    "styleType": {
-      "title": "标签页风格",
-      "chrome": "谷歌",
-      "card": "卡片",
-      "plain": "朴素",
-      "brisk": "轻快"
-    },
+    "styleMergedTip": "标签风格已并入「主题 - 界面风格」统一控制",
     "contextMenu": {
       "reload": "重新加载",
       "close": "关闭",
@@ -119,6 +114,18 @@
   },
   "theme": {
     "title": "主题",
+    "uiStyle": {
+      "title": "界面风格",
+      "chrome": "谷歌",
+      "card": "卡片",
+      "plain": "朴素",
+      "brisk": "轻快",
+      "chromeDesc": "圆形图标与胶囊菜单，柔和投影",
+      "cardDesc": "独立白底卡片菜单，层级分明",
+      "plainDesc": "直角实线边框，朴素直接",
+      "briskDesc": "融入画布，细线与指示线",
+      "stylePreview": "风格预览"
+    },
     "light": "浅色",
     "dark": "深色",
     "darkSidebar": "深色侧边栏",

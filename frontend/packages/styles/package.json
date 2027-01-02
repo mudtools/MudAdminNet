@@ -10,12 +10,13 @@
   "sideEffects": [
     "**/*.css",
     "./src/index.ts",
+    "./src/ui-style/index.ts",
     "./src/design/index.ts",
     "./src/design/design-tokens/index.ts"
   ],
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/index.ts"
     },
     "./antdv.css": {
@@ -23,7 +24,7 @@
       "default": "./src/antdv-next/index.css"
     },
     "./design": {
-      "types": "./src/design/index.d.ts",
+      "types": "./src/style-exports.d.ts",
       "default": "./src/design/index.ts"
     },
     "./design/theme.css": {
@@ -53,6 +54,10 @@
     "./theme": {
       "types": "./src/theme.d.ts",
       "default": "./src/theme.ts"
+    },
+    "./ui-style.css": {
+      "types": "./src/style-exports.d.ts",
+      "default": "./src/ui-style/index.ts"
     }
   },
   "dependencies": {},

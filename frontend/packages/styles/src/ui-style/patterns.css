@@ -1,0 +1,627 @@
+/*
+ * 列表页骨架与业务卡片双视图的 4 风格规则。
+ * 语义类：.mud-list-page / .filter-card / .list-card / .list-head / .cnt-pill /
+ *        .lt-desc / .table-wrap / .pager-bar；卡片：.entity-card / .card-board。
+ */
+
+/* ================= 列表页骨架 ================= */
+
+.mud-list-page {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+
+.filter-card {
+  padding: 14px 16px;
+  background: var(--ui-surf);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-card);
+}
+
+.list-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ui-surf);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-card);
+}
+
+.list-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+.page-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ui-brand);
+  background: var(--ui-brand-soft);
+  border-radius: 8px;
+}
+
+.cnt-pill {
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-2);
+  background: var(--ui-surf-2);
+  border-radius: var(--ui-r-tag);
+}
+
+.lt-desc {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--ui-ink-3);
+}
+
+.table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pager-bar {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--ui-surf);
+  border-top: 1px solid var(--ui-line-soft);
+}
+
+/* Plain：筛选卡与列表卡 -1px 无缝拼接（父级 gap 必须归零，否则仍留 11px 缝） */
+html[data-ui-style='plain'] .mud-list-page {
+  gap: 0;
+}
+
+html[data-ui-style='plain'] .filter-card {
+  margin-bottom: -1px;
+  border-color: var(--ui-in-bd);
+  border-radius: 0;
+}
+
+html[data-ui-style='plain'] .list-card {
+  border-color: var(--ui-in-bd);
+  border-radius: 0;
+}
+
+html[data-ui-style='plain'] .list-head,
+html[data-ui-style='plain'] .pager-bar {
+  border-color: var(--ui-line);
+}
+
+html[data-ui-style='plain'] .cnt-pill {
+  border-radius: 2px;
+}
+
+/* Card：悬浮卡片 */
+html[data-ui-style='card'] .filter-card {
+  box-shadow: 0 6px 18px -14px rgb(15 23 42 / 16%);
+}
+
+html[data-ui-style='card'] .list-card {
+  box-shadow: var(--ui-shadow-card);
+}
+
+html[data-ui-style='card'] .table-wrap {
+  overflow: hidden;
+  border-radius: 0 0 var(--ui-r-card) var(--ui-r-card);
+}
+
+/* Brisk：去外框，仅细分隔线 */
+html[data-ui-style='brisk'] .filter-card {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--ui-line);
+  border-radius: 0;
+}
+
+html[data-ui-style='brisk'] .list-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-style='brisk'] .cnt-pill {
+  background: transparent;
+  border: 1px solid var(--ui-line);
+}
+
+html[data-ui-style='brisk'] .lt-desc {
+  color: var(--ui-ink-3);
+}
+
+/* 窄屏隐藏描述，避免挤压右侧按钮 */
+@media (max-width: 1280px) {
+  .lt-desc {
+    display: none;
+  }
+}
+
+/* ================= 业务卡片 ================= */
+
+.entity-card.ant-card {
+  --ant-card-radius: var(--ui-r-card);
+
+  height: 100%;
+  background: var(--ui-surf);
+  border-color: var(--ui-line);
+  border-radius: var(--ui-r-card);
+  transition:
+    border-color var(--mud-duration-fast, 120ms) ease,
+    box-shadow var(--mud-duration-fast, 120ms) ease,
+    transform var(--mud-duration-fast, 120ms) ease;
+}
+
+.entity-card.ant-card:hover {
+  border-color: color-mix(in srgb, var(--ui-brand) 40%, var(--ui-line));
+}
+
+.entity-card .ant-card-body {
+  height: 100%;
+}
+
+/* meta 固定行高，4 行恒等高，底部操作吸底 */
+.entity-card__meta > * {
+  min-height: 18px;
+}
+
+/* 模型类型色（Chat 蓝 / Embedding 紫 / Rerank 琥珀） */
+.ai-model-card[data-model-type='Chat'] {
+  --mc: #3b82f6;
+}
+
+.ai-model-card[data-model-type='Embedding'] {
+  --mc: #8b5cf6;
+}
+
+.ai-model-card[data-model-type='Rerank'] {
+  --mc: #f59e0b;
+}
+
+.ai-model-card .bg-muted {
+  color: var(--mc, var(--ui-brand));
+  background: color-mix(in srgb, var(--mc, var(--ui-brand)) 12%, transparent);
+}
+
+/* Chrome：无重边框、柔光阴影、头部状态胶囊 */
+html[data-ui-style='chrome'] .entity-card.ant-card {
+  border-color: transparent;
+  box-shadow: var(--ui-shadow-card);
+}
+
+html[data-ui-style='chrome'] .entity-card.ant-card:hover {
+  box-shadow: 0 8px 20px -12px rgb(15 23 42 / 18%);
+}
+
+/* Plain：直角实线 */
+html[data-ui-style='plain'] .entity-card.ant-card {
+  border-color: var(--ui-in-bd);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-style='plain'] .entity-card.ant-card:hover {
+  border-color: var(--ui-ink-3);
+}
+
+html[data-ui-style='plain'] .entity-card__meta > * {
+  border-bottom: 1px solid var(--ui-line-soft);
+}
+
+/* Card：圆角 + 悬浮投影 + hover 上浮 */
+html[data-ui-style='card'] .entity-card.ant-card {
+  box-shadow: var(--ui-shadow-card);
+}
+
+html[data-ui-style='card'] .entity-card.ant-card:hover {
+  box-shadow: 0 12px 26px -14px rgb(15 23 42 / 22%);
+  transform: translateY(-2px);
+}
+
+/* Brisk：细线边框、无阴影 */
+html[data-ui-style='brisk'] .entity-card.ant-card {
+  border-color: var(--ui-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-style='brisk'] .entity-card.ant-card:hover {
+  border-color: color-mix(in srgb, var(--ui-brand) 40%, var(--ui-line));
+  transform: none;
+}
+
+/* Plain / Brisk 下去掉类型色光晕，仅保留类型胶囊文字 */
+html[data-ui-style='plain'] .ai-model-card .bg-muted,
+html[data-ui-style='brisk'] .ai-model-card .bg-muted {
+  background: transparent;
+  border: 1px solid
+    color-mix(in srgb, var(--mc, var(--ui-brand)) 35%, transparent);
+}
+
+/* ================= 卡片栅格列数 ================= */
+
+/* 固定列数由组件内联样式给出；响应式降列需要压过内联值 */
+@media (max-width: 1280px) {
+  .card-board[data-columns='4'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .card-board[data-columns='4'],
+  .card-board[data-columns='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* ================= 视图切换 Segmented ================= */
+
+.view-mode-switch.ant-segmented,
+.ant-segmented {
+  --ant-segmented-selected-bg: var(--ui-tab-act-bg);
+  --ant-segmented-item-selected-color: var(--ui-brand-ink);
+  --ant-segmented-track-bg: var(--ui-surf-2);
+
+  border-radius: var(--ui-r-btn);
+}
+
+html[data-ui-style='plain'] .ant-segmented {
+  --ant-segmented-track-bg: transparent;
+  --ant-segmented-selected-bg: var(--ui-brand);
+  --ant-segmented-item-selected-color: #fff;
+}
+
+html[data-ui-style='brisk'] .ant-segmented {
+  --ant-segmented-track-bg: transparent;
+}
+
+/* ================= 弹层风格预览条（props 注入，仅演示/开发态展示） ================= */
+
+.mud-style-preview-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--ui-ink-3);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-tag);
+  transition: all var(--mud-duration-fast, 120ms) ease;
+}
+
+.mud-style-preview-btn:hover {
+  color: var(--ui-brand);
+  border-color: var(--ui-brand);
+}
+
+.mud-style-preview-btn.is-active {
+  font-weight: 600;
+  color: var(--ui-brand-ink);
+  background: var(--ui-brand-soft);
+  border-color: var(--ui-brand);
+}
+
+html[data-ui-style='plain'] .mud-style-preview-btn {
+  border-radius: 0;
+}
+
+/* ================= VxeGrid 表格 4 风格桥接（生产列表主力表格） ================= */
+
+html[data-ui-style] .vxe-grid {
+  --vxe-ui-layout-background-color: var(--ui-surf) !important;
+  --vxe-ui-table-header-background-color: var(--ui-th-bg) !important;
+  --vxe-ui-table-header-font-color: var(--ui-ink-2) !important;
+  --vxe-ui-table-header-font-weight: 600 !important;
+  --vxe-ui-table-current-font-size: 13px !important;
+  --vxe-ui-table-border-color: var(--ui-line-soft) !important;
+  --vxe-ui-table-border-radius: 0 !important;
+  --vxe-ui-table-row-hover-background-color: var(--ui-row-hover) !important;
+  --vxe-ui-table-row-checkbox-checked-background-color: var(
+    --ui-row-sel
+  ) !important;
+  --vxe-ui-table-row-hover-checkbox-checked-background-color: var(
+    --ui-row-sel
+  ) !important;
+  --vxe-ui-table-row-current-background-color: var(--ui-row-sel) !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-table--header-wrapper {
+  background-color: var(--ui-th-bg) !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-table,
+html[data-ui-style] .vxe-grid .vxe-table--header-wrapper,
+html[data-ui-style] .vxe-grid .vxe-table--body-wrapper,
+html[data-ui-style] .vxe-grid .vxe-table--footer-wrapper,
+html[data-ui-style] .vxe-grid .vxe-table--border-line {
+  border-radius: 0 !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-header--column {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink-2);
+  background-color: var(--ui-th-bg) !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-body--column {
+  font-size: 13px;
+  color: var(--ui-ink-2);
+  background-color: var(--ui-surf) !important;
+  border-bottom: 1px solid var(--ui-line-soft) !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-body--row:hover > .vxe-body--column,
+html[data-ui-style] .vxe-grid .vxe-body--row.row--hover > .vxe-body--column {
+  background-color: var(--ui-row-hover) !important;
+}
+
+html[data-ui-style] .vxe-grid .vxe-body--row.row--checked > .vxe-body--column,
+html[data-ui-style] .vxe-grid .vxe-body--row.is--checked > .vxe-body--column {
+  background-color: var(--ui-row-sel) !important;
+}
+
+/* Chrome：浅品牌表头 + 行间细线 */
+html[data-ui-style='chrome'] .vxe-grid {
+  --vxe-ui-table-header-background-color: color-mix(
+    in srgb,
+    var(--ui-brand) 6%,
+    var(--ui-surf)
+  ) !important;
+}
+
+html[data-ui-style='chrome'] .vxe-grid .vxe-table--header-wrapper,
+html[data-ui-style='chrome'] .vxe-grid .vxe-header--column {
+  background-color: color-mix(
+    in srgb,
+    var(--ui-brand) 6%,
+    var(--ui-surf)
+  ) !important;
+}
+
+/* Plain：灰底表头 + 纵向网格实线 */
+html[data-ui-style='plain'] .vxe-grid .vxe-header--column {
+  border-right: 1px solid var(--ui-line) !important;
+  border-bottom-color: var(--ui-line) !important;
+}
+
+html[data-ui-style='plain'] .vxe-grid .vxe-body--column {
+  border-right: 1px solid var(--ui-line) !important;
+  border-bottom-color: var(--ui-line) !important;
+}
+
+html[data-ui-style='plain'] .vxe-grid .vxe-header--column:last-child,
+html[data-ui-style='plain'] .vxe-grid .vxe-body--column:last-child {
+  border-right: 0 !important;
+}
+
+/* Brisk：表头去底色，仅底部稍深实线，表体与画布同色（单元格保持不透明防止固定列叠字） */
+html[data-ui-style='brisk'] .list-card .vxe-grid {
+  --vxe-ui-layout-background-color: var(--ui-app-bg) !important;
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-table,
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-table--body-wrapper {
+  background: transparent !important;
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-body--column {
+  background-color: var(--ui-app-bg) !important;
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-header--column,
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-table--header-wrapper {
+  background: transparent !important;
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-grid .vxe-header--column {
+  border-bottom: 1px solid var(--ui-line) !important;
+}
+
+/* 卡片底部吸底分页条 */
+.list-card .vxe-grid--pager-wrapper {
+  padding: 6px 14px;
+  background: var(--ui-surf);
+  border-top: 1px solid var(--ui-line-soft);
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-grid--pager-wrapper {
+  background: transparent;
+}
+
+.list-card .vxe-pager {
+  margin-top: 0 !important;
+}
+
+.list-card .vxe-pager .vxe-pager--wrapper {
+  justify-content: flex-start !important;
+  padding: 0;
+}
+
+.list-card .vxe-pager .vxe-pager--total {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--ui-ink-3);
+}
+
+.list-card .vxe-pager .vxe-pager--sizes {
+  margin-right: 0;
+}
+
+.list-card .vxe-pager .vxe-pager--btn,
+.list-card .vxe-pager .vxe-pager--num-btn,
+.list-card .vxe-pager .vxe-pager--prev-btn,
+.list-card .vxe-pager .vxe-pager--next-btn {
+  min-width: 28px;
+  height: 28px;
+  font-size: 12.5px;
+  border-radius: var(--ui-r-btn);
+}
+
+html[data-ui-style='chrome']
+  .list-card
+  .vxe-pager
+  .vxe-pager--num-btn.is--active {
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+  border-color: transparent !important;
+  border-radius: 999px !important;
+}
+
+html[data-ui-style='plain'] .list-card .vxe-pager .vxe-pager--btn,
+html[data-ui-style='plain'] .list-card .vxe-pager .vxe-pager--num-btn,
+html[data-ui-style='plain'] .list-card .vxe-pager .vxe-pager--prev-btn,
+html[data-ui-style='plain'] .list-card .vxe-pager .vxe-pager--next-btn {
+  margin-left: -1px;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 0 !important;
+}
+
+html[data-ui-style='plain']
+  .list-card
+  .vxe-pager
+  .vxe-pager--num-btn.is--active {
+  position: relative;
+  z-index: 1;
+  color: #fff !important;
+  background: var(--ui-brand) !important;
+  border-color: var(--ui-brand) !important;
+}
+
+html[data-ui-style='card'] .list-card .vxe-pager .vxe-pager--num-btn,
+html[data-ui-style='card'] .list-card .vxe-pager .vxe-pager--prev-btn,
+html[data-ui-style='card'] .list-card .vxe-pager .vxe-pager--next-btn {
+  margin-left: 3px;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 7px !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
+
+html[data-ui-style='card']
+  .list-card
+  .vxe-pager
+  .vxe-pager--num-btn.is--active {
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+  border-color: var(--ui-brand) !important;
+}
+
+html[data-ui-style='brisk'] .list-card .vxe-pager .vxe-pager--num-btn {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+}
+
+html[data-ui-style='brisk']
+  .list-card
+  .vxe-pager
+  .vxe-pager--num-btn.is--active {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: transparent !important;
+  border-bottom: 2px solid var(--ui-brand) !important;
+}
+
+/* Card 业务抽屉头部悬浮白卡（偏好抽屉保持平面标题栏） */
+html[data-ui-style='card'] .ant-drawer .ant-drawer-header {
+  margin: 12px 12px 0;
+  background: var(--ui-surf) !important;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px -6px rgb(15 23 42 / 14%);
+}
+
+html[data-ui-style='card']
+  .ant-drawer-section.mud-prefs-drawer
+  .ant-drawer-header {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ui-line-soft) !important;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 偏好抽屉：300px 宽画布底面板，突出白色分组卡 */
+html[data-ui-style] .ant-drawer-section.mud-prefs-drawer,
+html[data-ui-style] .ant-drawer-section.mud-prefs-drawer .ant-drawer-body {
+  background: var(--ui-app-bg) !important;
+}
+
+/* 命令面板紧凑头脚（宽 480 / top 由组件内联传入） */
+html[data-ui-style] .ant-modal.mud-cmd-modal .ant-modal-header {
+  height: 50px;
+  padding: 8px 16px !important;
+}
+
+html[data-ui-style] .ant-modal.mud-cmd-modal .ant-modal-footer {
+  padding: 8px 16px !important;
+  font-size: 11.5px;
+  background: var(--ui-surf-2) !important;
+}
+
+html[data-ui-style='plain'] .ant-modal.mud-cmd-modal .ant-modal-footer {
+  background: var(--ui-surf-2) !important;
+  border-top-color: var(--ui-line) !important;
+}
+
+/* F-09 标签最大化浮动还原条 */
+.mud-tabmax-restore {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: var(--mud-z-popup, 400);
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 12.5px;
+  color: var(--ui-ink-2);
+  cursor: pointer;
+  background: rgb(255 255 255 / 86%);
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px -12px rgb(15 23 42 / 28%);
+  opacity: 0.85;
+  backdrop-filter: blur(8px);
+  transition: opacity 120ms ease;
+}
+
+.mud-tabmax-restore:hover {
+  opacity: 1;
+}
+
+.mud-tabmax-restore kbd {
+  padding: 1px 5px;
+  font-size: 11px;
+  color: var(--ui-ink-3);
+  background: var(--ui-surf-2);
+  border: 1px solid var(--ui-line);
+  border-radius: 4px;
+}
+
+html.dark .mud-tabmax-restore {
+  color: var(--ui-ink);
+  background: rgb(18 28 48 / 88%);
+  border-color: var(--ui-pop-bd);
+}

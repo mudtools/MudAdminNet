@@ -53,7 +53,6 @@ export const overridesPreferences = defineOverridesPreferences({
      * 标签tab 持久化 关闭
      */
     persist: false,
-    // styleType: 'card',
   },
   theme: {
     /** 默认主题模式 */
@@ -62,8 +61,8 @@ export const overridesPreferences = defineOverridesPreferences({
      * 浅色 sidebar
      */
     semiDarkSidebar: false,
-    // 主题种子色（colorPrimary / colorSuccess / colorWarning / colorError）
-    // 与圆角由 @mud/core/preferences 的默认值唯一决定，应用侧不再重复声明，
-    // 避免应用覆盖变成第二真相源。
+    // 主题种子色（colorPrimary / colorSuccess / colorWarning / colorError）、
+    // 圆角与全局界面风格（uiStyle）由 @mud/core/preferences 的默认值唯一决定，
+    // 应用侧不再重复声明，避免应用覆盖变成第二真相源。
   },
 });

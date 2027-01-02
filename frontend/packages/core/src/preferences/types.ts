@@ -20,7 +20,8 @@ type LayoutHeaderModeType = 'auto' | 'auto-scroll' | 'fixed' | 'static';
 
 type LoginExpiredModeType = 'modal' | 'page';
 
-type TabsStyleType = 'brisk' | 'card' | 'chrome' | 'plain';
+/** 全局界面风格：驱动侧栏/顶栏/标签/筛选/表格/按钮/卡片/Dialog/Drawer/弹层 */
+type UiStyleType = 'brisk' | 'card' | 'chrome' | 'plain';
 
 type PageTransitionType = 'fade' | 'fade-down' | 'fade-slide' | 'fade-up';
 
@@ -265,8 +266,6 @@ interface TabbarPreferences {
   showMore: boolean;
   /** 显示刷新按钮 */
   showRefresh: boolean;
-  /** 标签页风格 */
-  styleType: TabsStyleType;
   /** 是否开启访问历史记录 */
   visitHistory: boolean;
   /** 是否开启鼠标滚轮响应 */
@@ -286,6 +285,8 @@ interface ThemePreferences {
   mode: ThemeModeType;
   /** 圆角(px 数值，如 6) */
   borderRadius: number;
+  /** 全局界面风格 */
+  uiStyle: UiStyleType;
   /** 是否开启半深色菜单（只在theme='light'时生效） */
   semiDarkSidebar: boolean;
   /** 是否开启半深色子菜单（只在theme='light'时生效） */
@@ -388,9 +389,9 @@ export type {
   SidebarPreferences,
   SupportedLanguagesType,
   TabbarPreferences,
-  TabsStyleType,
   ThemeModeType,
   ThemePreferences,
   TransitionPreferences,
+  UiStyleType,
   WidgetPreferences,
 };

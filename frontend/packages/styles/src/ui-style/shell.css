@@ -1,0 +1,3329 @@
+/*
+ * 外壳样式层：侧栏（4 风格 Logo / 分组标题 / 菜单项）、顶栏、标签栏、面包屑、双列轨道的规则。
+ * 依赖 tokens.css 的 --ui-* 变量；颜色不写死（阴影中性色与模块色板除外）。
+ */
+
+/* ================= 通用：外壳表面与令牌 ================= */
+
+/* 工作区画布统一消费 --ui-app-bg（Tailwind 的 bg-background-deep 不会跟随 antd token 覆写，
+ * 需显式对齐；这也是 Brisk「侧栏融入画布」成立的前提） */
+html[data-ui-style] .bg-background-deep {
+  background-color: var(--ui-app-bg);
+}
+
+/* Plain：纯白侧栏 + 高对比边框 */
+html[data-ui-style='plain'] {
+  --sidebar: 0 0% 100%;
+  --sidebar-deep: 216 20% 96%;
+  --border: 215 33% 78%;
+  --accent: 216 20% 95%;
+}
+
+/* Card：浅灰蓝画布底，菜单项为独立白卡 */
+html[data-ui-style='card'] {
+  --sidebar: 216 43% 96.5%;
+  --sidebar-deep: 216 43% 96.5%;
+  --background-deep: 216 43% 96.5%;
+  --accent: 0 0% 100%;
+}
+
+/* Brisk：融入画布 */
+html[data-ui-style='brisk'] {
+  --sidebar: 220 40% 97.5%;
+  --sidebar-deep: 220 40% 97.5%;
+  --border: 220 24% 90%;
+  --accent: 220 24% 93%;
+}
+
+html.dark[data-ui-style='chrome'] {
+  --sidebar: 220 40% 12%;
+  --sidebar-deep: 220 35% 10%;
+  --border: 220 22% 26%;
+  --accent: 220 30% 17%;
+}
+
+html.dark[data-ui-style='plain'] {
+  --sidebar: 220 40% 12.5%;
+  --sidebar-deep: 220 35% 10%;
+  --border: 220 22% 26%;
+  --accent: 220 30% 18%;
+}
+
+html.dark[data-ui-style='card'] {
+  --sidebar: 222 42% 9.5%;
+  --sidebar-deep: 222 42% 9.5%;
+  --background-deep: 222 42% 9.5%;
+  --accent: 220 40% 14%;
+}
+
+html.dark[data-ui-style='brisk'] {
+  --sidebar: 222 45% 9%;
+  --sidebar-deep: 222 45% 9%;
+  --border: 220 26% 20%;
+  --accent: 220 30% 15%;
+}
+
+/* ================= 侧栏容器、Logo 与画布 ================= */
+
+html[data-ui-style] .bg-sidebar {
+  background-color: var(--ui-side-bg) !important;
+  border-right-color: var(--ui-side-bd) !important;
+}
+
+html[data-ui-style] .bg-sidebar-deep {
+  background-color: var(--ui-side-deep-bg) !important;
+  border-right-color: var(--ui-side-bd) !important;
+}
+
+html[data-ui-style] .mud-side-extra-head {
+  display: flex;
+  align-items: center;
+  padding: 0 16px !important;
+  border-bottom: 1px solid var(--ui-line-soft) !important;
+}
+
+html[data-ui-style] .mud-side-extra-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-ink);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+html[data-ui-style] .mud-side-panel.bg-sidebar-deep .mud-side-brand-wrap {
+  justify-content: center;
+  padding-right: 8px !important;
+  padding-left: 8px !important;
+  margin-right: 8px;
+  margin-left: 8px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-ui-style]
+  .mud-side-panel.bg-sidebar-deep
+  .mud-side-brand-wrap
+  .mud-brand-mark {
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+}
+
+html[data-ui-style='plain'] .sidebar-collapse-button,
+html[data-ui-style='plain'] .sidebar-fixed-button {
+  box-shadow: none;
+}
+
+/* Logo 基座与双行文字（原型 .side-brand / .brand-mark / .brand-text） */
+html[data-ui-style] .mud-side-brand-wrap {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+html[data-ui-style] .mud-logo {
+  width: 100%;
+}
+
+html[data-ui-style] .mud-logo-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  text-decoration: none;
+}
+
+html[data-ui-style] .mud-brand-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: -0.04em;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--ui-brand) 55%, #fff),
+    var(--ui-brand)
+  );
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    0 3px 8px -3px color-mix(in srgb, var(--ui-brand) 60%, transparent);
+}
+
+html[data-ui-style] .mud-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+html[data-ui-style] .mud-brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+html[data-ui-style] .mud-brand-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: var(--ui-ink-3);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* 菜单滚动区：高度随各风格 Logo 区高度收口（覆盖 antd 布局内联高度） */
+html[data-ui-style] .mud-side-scroll {
+  padding-top: 0 !important;
+  scrollbar-color: color-mix(in srgb, var(--ui-ink) 18%, transparent)
+    transparent;
+  scrollbar-width: thin;
+}
+
+html[data-ui-style] .mud-side-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html[data-ui-style] .mud-side-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ui-ink) 16%, transparent);
+  border-radius: 3px;
+}
+
+/* Chrome Logo 区：无底线、圆润渐变 M 块 */
+html[data-ui-style='chrome'] .mud-side-brand-wrap {
+  height: auto !important;
+  padding: 14px 18px 8px;
+}
+
+html[data-ui-style='chrome'] .mud-brand-mark {
+  width: 38px;
+  height: 38px;
+  font-size: 19px;
+  border-radius: 13px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 40%),
+    0 8px 18px -6px color-mix(in srgb, var(--ui-brand) 60%, transparent);
+}
+
+html[data-ui-style='chrome'] .mud-brand-name {
+  font-size: 14.5px;
+  letter-spacing: -0.02em;
+}
+
+/* Plain Logo 区：54px 通栏 + 实底方 mark + 底线 */
+html[data-ui-style='plain'] .mud-side-brand-wrap {
+  height: 54px !important;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--ui-line);
+}
+
+html[data-ui-style='plain'] .mud-brand-mark {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  background: var(--ui-brand);
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+html[data-ui-style='plain'] .mud-brand-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+html[data-ui-style='plain'] .mud-brand-sub {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* Card Logo 区：置顶独立圆角白卡 */
+html[data-ui-style='card'] .bg-sidebar {
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-ui-style='card'] .mud-side-brand-wrap {
+  height: auto !important;
+  padding: 10px 12px;
+  margin: 10px 10px 4px;
+  background: var(--ui-side-card-bg);
+  border: 1px solid var(--ui-side-card-bd);
+  border-radius: 14px;
+  box-shadow:
+    0 4px 12px -6px rgb(15 23 42 / 14%),
+    0 1px 2px rgb(15 23 42 / 5%);
+}
+
+html[data-ui-style='card'] .mud-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 4px 8px -3px color-mix(in srgb, var(--ui-brand) 50%, transparent);
+}
+
+/* Brisk Logo 区：细描边方 mark + 虚线底线 */
+html[data-ui-style='brisk'] .mud-side-brand-wrap {
+  height: 58px !important;
+  padding: 0 18px;
+  border-bottom: 1px dashed var(--ui-line-soft);
+}
+
+html[data-ui-style='brisk'] .mud-brand-mark {
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  color: var(--ui-brand);
+  background: transparent;
+  border: 1.5px solid var(--ui-brand);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+html[data-ui-style='brisk'] .mud-brand-name {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+html[data-ui-style='brisk'] .mud-brand-sub {
+  letter-spacing: 0.14em;
+}
+
+/* ================= 模块色板（对应原型 TILES，仅一级菜单消费） ================= */
+
+html[data-ui-style] .mud-mc-grid {
+  --mc1: #60a5fa;
+  --mc2: #2563eb;
+  --mc: #2563eb;
+}
+
+html[data-ui-style] .mud-mc-chat {
+  --mc1: #a78bfa;
+  --mc2: #7c3aed;
+  --mc: #7c3aed;
+}
+
+html[data-ui-style] .mud-mc-flow {
+  --mc1: #38bdf8;
+  --mc2: #0284c7;
+  --mc: #0284c7;
+}
+
+html[data-ui-style] .mud-mc-file {
+  --mc1: #fbbf24;
+  --mc2: #d97706;
+  --mc: #d97706;
+}
+
+html[data-ui-style] .mud-mc-book {
+  --mc1: #34d399;
+  --mc2: #059669;
+  --mc: #059669;
+}
+
+html[data-ui-style] .mud-mc-spark {
+  --mc1: #e879f9;
+  --mc2: #c026d3;
+  --mc: #c026d3;
+}
+
+html[data-ui-style] .mud-mc-pulse {
+  --mc1: #fb7185;
+  --mc2: #e11d48;
+  --mc: #e11d48;
+}
+
+html[data-ui-style] .mud-mc-shield {
+  --mc1: #818cf8;
+  --mc2: #4f46e5;
+  --mc: #4f46e5;
+}
+
+html[data-ui-style] .mud-mc-clock {
+  --mc1: #94a3b8;
+  --mc2: #475569;
+  --mc: #475569;
+}
+
+html[data-ui-style] .mud-mc-monitor {
+  --mc1: #2dd4bf;
+  --mc2: #0f766e;
+  --mc: #0f766e;
+}
+
+html[data-ui-style] .mud-mc-tool {
+  --mc1: #a3e635;
+  --mc2: #4d7c0f;
+  --mc: #4d7c0f;
+}
+
+html[data-ui-style] .mud-mc-info {
+  --mc1: #9ca3af;
+  --mc2: #4b5563;
+  --mc: #4b5563;
+}
+
+/* ================= 菜单基础 ================= */
+
+/* 面板宽度即时切换而内部滚动区保留混合列宽，裁剪横向溢出避免侧栏收起/切换时文字外泄 */
+html[data-ui-style] .mud-side-panel {
+  overflow: hidden;
+}
+
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .ant-menu {
+  --ant-menu-item-bg: transparent;
+  --ant-menu-item-color: var(--ui-ink-2);
+  --ant-menu-item-hover-bg: color-mix(
+    in srgb,
+    var(--ui-ink) 4%,
+    var(--ui-surface, var(--ui-surf))
+  );
+  --ant-menu-item-active-bg: color-mix(
+    in srgb,
+    var(--ui-ink) 6%,
+    var(--ui-surf)
+  );
+  --ant-menu-item-selected-bg: transparent;
+  --ant-menu-item-selected-color: var(--ui-brand-ink);
+  --ant-menu-icon-size: 16px;
+
+  font-size: 13.5px;
+  background: transparent !important;
+  border-inline-end: none !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root.ant-menu-inline {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .ant-menu-item,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-submenu-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+  line-height: normal !important;
+  border-radius: var(--ui-r-menu);
+  transition:
+    background-color var(--mud-duration-fast, 120ms) ease,
+    color var(--mud-duration-fast, 120ms) ease,
+    border-color var(--mud-duration-fast, 120ms) ease,
+    box-shadow var(--mud-duration-fast, 120ms) ease,
+    transform var(--mud-duration-fast, 120ms) ease;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-title-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-item
+  .mud-mi-ic,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-submenu-title
+  .mud-mi-ic {
+  margin-inline-end: 0 !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic
+  + .ant-menu-title-content {
+  margin-inline-start: 0 !important;
+}
+
+/* 图标槽 */
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .mud-mi-ic {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ui-ink-3);
+  transition: all var(--mud-duration-fast, 120ms) ease;
+}
+
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .mud-mi-ic svg {
+  width: 16px;
+  height: 16px;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-submenu-arrow {
+  flex: none;
+  font-size: 13px;
+  color: var(--ui-ink-4);
+}
+
+/* 一级项字号略大 */
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .mud-mi-top,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  font-size: 13.5px;
+}
+
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .mud-mi-deep,
+html[data-ui-style] :is(.mud-side-panel, .sidebar-extra-panel) .mud-mi-subg {
+  font-size: 13px;
+}
+
+/* 子菜单容器通用：去 antd 默认缩进与左侧竖线 */
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-sub {
+  padding: 0;
+  margin: 0;
+  background: transparent !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-sub::before,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-submenu::before,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-item::before,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-submenu-title::before {
+  display: none;
+}
+
+/* ================= Chrome ================= */
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-scroll {
+  height: calc(100% - 102px) !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root.ant-menu-inline {
+  padding: 8px 12px 18px !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root
+  > li
+  + li,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > li
+  + li {
+  margin-top: 4px;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub {
+  margin: 3px 0 !important;
+}
+
+/* Chrome 一级：44px 全胶囊 */
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  gap: 11px;
+  height: 44px;
+  padding-right: 12px !important;
+  padding-left: 12px !important;
+  color: var(--ui-ink-2);
+  border-radius: 999px !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover {
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-ink) 4%, var(--ui-surf)) !important;
+}
+
+/* Chrome 一级：无底盘线性图标，激活随品牌色 */
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg {
+  width: 16.5px;
+  height: 16.5px;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover
+  .mud-mi-ic,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover
+  .mud-mi-ic {
+  color: var(--ui-ink);
+  background: transparent !important;
+}
+
+/* Chrome 一级激活：柔光渐变胶囊 */
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected:hover {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-brand) 20%, var(--ui-surf)),
+    color-mix(in srgb, var(--ui-brand) 10%, var(--ui-surf))
+  ) !important;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ui-brand) 22%, transparent);
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  color: var(--ui-brand-ink) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Chrome 二级/三级：无树线、胶囊底、纯文字缩进 */
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  gap: 8px;
+  padding-right: 12px !important;
+  padding-left: 30px !important;
+  border-radius: 999px !important;
+  box-shadow: none;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  height: 34px !important;
+  color: var(--ui-ink) !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  height: 32px;
+  color: var(--ui-ink-2);
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  padding-left: 48px !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf:hover,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title:hover {
+  color: var(--ui-ink) !important;
+  background: color-mix(in srgb, var(--ui-ink) 4%, var(--ui-surf)) !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ui-ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic
+  svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  .mud-mi-ic,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  .mud-mi-ic
+  svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected:hover,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(
+    in srgb,
+    var(--ui-brand) 13%,
+    var(--ui-surf)
+  ) !important;
+  box-shadow: none;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected
+  .mud-mi-ic,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .ant-menu-submenu-arrow,
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .ant-menu-submenu-arrow {
+  color: var(--ui-brand-ink);
+}
+
+/* ================= Plain ================= */
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-scroll {
+  height: calc(100% - 96px) !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root.ant-menu-inline {
+  padding: 4px 0 14px !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root
+  > li
+  + li,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > li
+  + li {
+  margin-top: 0;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-sub {
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+/* Plain 一级：40px 直角无底盒、单色线性图标 */
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  gap: 10px;
+  height: 40px;
+  padding-right: 16px !important;
+  padding-left: 16px !important;
+  font-weight: 400;
+  color: var(--ui-ink-2);
+  background: transparent;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover {
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-ink) 4%, var(--ui-surf)) !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic {
+  width: 18px;
+  height: 18px;
+  color: var(--ui-ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg {
+  width: 17px;
+  height: 17px;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic
+  svg
+  g[stroke-width],
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic
+  svg
+  path[stroke-width] {
+  stroke-width: 1.8;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover
+  .mud-mi-ic,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover
+  .mud-mi-ic {
+  color: var(--ui-ink);
+}
+
+/* Plain 一级激活：浅蓝实底矩形 + 右缘 3px 品牌蓝条 */
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected:hover {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(in srgb, var(--ui-brand) 9%, var(--ui-surf)) !important;
+  box-shadow: inset -3px 0 0 var(--ui-brand) !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .ant-menu-submenu-arrow {
+  font-size: 12px;
+  color: var(--ui-ink-4);
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .ant-menu-submenu-arrow {
+  color: var(--ui-brand-ink);
+}
+
+/* Plain 二级/三级：纯缩进对齐，无底色块、无右蓝条 */
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  gap: 8px;
+  height: 34px !important;
+  padding-right: 12px !important;
+  padding-left: 44px !important;
+  color: var(--ui-ink-2) !important;
+  background: transparent;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  color: var(--ui-ink-3) !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  padding-left: 60px !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf:hover,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title:hover {
+  color: var(--ui-ink) !important;
+  background: color-mix(in srgb, var(--ui-ink) 4%, var(--ui-surf)) !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ui-ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic
+  svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected:hover,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(in srgb, var(--ui-brand) 9%, var(--ui-surf)) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected
+  .mud-mi-ic,
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+/* ================= Card ================= */
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-scroll {
+  height: calc(100% - 110px) !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root.ant-menu-inline {
+  padding: 8px 10px 16px !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root
+  > li
+  + li {
+  margin-top: 7px;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > li
+  + li {
+  margin-top: 5px;
+}
+
+/* Card 一级：独立白底立体菜单卡 */
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  position: relative;
+  gap: 10px;
+  height: 44px;
+  padding-right: 11px !important;
+  padding-left: 11px !important;
+  font-weight: 500;
+  color: var(--ui-ink);
+  background: var(--ui-side-item-bg) !important;
+  border: 1px solid var(--ui-side-item-bd) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    0 4px 10px -6px rgb(15 23 42 / 20%),
+    0 1px 2px rgb(15 23 42 / 5%) !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover {
+  background: var(--ui-side-item-bg) !important;
+  border-color: var(--ui-brand) !important;
+  box-shadow: 0 8px 18px -8px
+    color-mix(in srgb, var(--ui-brand) 32%, transparent) !important;
+  transform: translateY(-1px);
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic {
+  width: 29px;
+  height: 29px;
+  color: var(--mc, var(--ui-brand));
+  background: color-mix(
+    in srgb,
+    var(--mc, var(--ui-brand)) 11%,
+    var(--ui-side-item-bg)
+  );
+  border: 1px solid
+    color-mix(in srgb, var(--mc, var(--ui-brand)) 25%, var(--ui-side-card-bd));
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 80%);
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Card 一级激活：品牌描边发光卡 + 左侧 4px 品牌条 + 渐变图标盘 */
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title:hover,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected:hover {
+  font-weight: 700;
+  color: var(--ui-brand-ink) !important;
+  background: linear-gradient(
+    180deg,
+    var(--ui-side-act-from),
+    var(--ui-side-act-to)
+  ) !important;
+  border: 1.5px solid var(--ui-brand) !important;
+  box-shadow: 0 10px 22px -10px
+    color-mix(in srgb, var(--ui-brand) 50%, transparent) !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title::before,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected::before {
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: -1.5px;
+  display: block;
+  width: 4px;
+  content: '';
+  background: var(--ui-brand);
+  border-radius: 0 4px 4px 0;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  color: #fff !important;
+  background: linear-gradient(
+    135deg,
+    var(--mc1, var(--ui-brand)),
+    var(--mc2, var(--ui-brand))
+  ) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 10px -3px
+    color-mix(in srgb, var(--mc, var(--ui-brand)) 55%, transparent) !important;
+}
+
+/* Card 子菜单容器：半透明白圆角内嵌卡 */
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline
+  .ant-menu-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: auto !important;
+  padding: 6px !important;
+  margin: 1px 0 3px 6px !important;
+  background: var(--ui-side-sub-bg) !important;
+  border: 1px solid var(--ui-side-sub-bd) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 3px rgb(15 23 42 / 4%);
+}
+
+/* Card 二级：容器内白底小条卡 */
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  position: relative;
+  gap: 8px;
+  height: 33px !important;
+  padding-right: 10px !important;
+  padding-left: 10px !important;
+  color: var(--ui-ink-2) !important;
+  background: var(--ui-side-subitem-bg) !important;
+  border: 1px solid var(--ui-side-subitem-bd) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  padding-left: 12px !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  padding-left: 26px !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic {
+  width: 15px;
+  height: 15px;
+  color: var(--ui-ink-3);
+  background: transparent;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic
+  svg {
+  width: 15px;
+  height: 15px;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf:hover,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title:hover {
+  color: var(--ui-ink) !important;
+  background: var(--ui-side-subitem-bg) !important;
+  border-color: color-mix(
+    in srgb,
+    var(--ui-brand) 30%,
+    var(--ui-side-subitem-bd)
+  ) !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf.ant-menu-item-selected,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf.ant-menu-item-selected:hover,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-brand-soft) !important;
+  border-color: color-mix(in srgb, var(--ui-brand) 45%, transparent) !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf.ant-menu-item-selected
+  .mud-mi-ic,
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+/* ================= Brisk ================= */
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-scroll {
+  height: calc(100% - 100px) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root.ant-menu-inline {
+  padding: 10px 14px 18px !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-root
+  > li
+  + li,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > li
+  + li {
+  margin-top: 2px;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub {
+  margin: 1px 0 !important;
+}
+
+/* Brisk 一级：37px 透明底、纯线性图标 */
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  position: relative;
+  gap: 10px;
+  height: 37px;
+  padding-right: 8px !important;
+  padding-left: 8px !important;
+  font-weight: 400;
+  color: var(--ui-ink-2);
+  background: transparent;
+  border: 0;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover {
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-brand) 4%, transparent) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic {
+  width: 20px;
+  height: 20px;
+  color: var(--ui-ink-3);
+  background: transparent !important;
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic
+  svg {
+  width: 19px;
+  height: 19px;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg {
+  width: 19px;
+  height: 19px;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg
+  [stroke-width],
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg
+  [stroke-width] {
+  stroke-width: 1.65;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover
+  .mud-mi-ic,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+/* Brisk 一级激活：贴边左竖线 + 右向渐隐雾 */
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected:hover {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-brand) 13%, transparent),
+    transparent 88%
+  ) !important;
+  border-radius: 0 4px 4px 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title::before,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -14px;
+  display: block;
+  width: 3px;
+  content: '';
+  background: var(--ui-brand);
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  color: var(--ui-brand) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .ant-menu-submenu-arrow,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .ant-menu-submenu-arrow {
+  color: var(--ui-brand-ink);
+}
+
+/* Brisk 二级/三级：缩进对齐 + 渐隐雾激活 */
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  position: relative;
+  gap: 8px;
+  padding-right: 12px !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  height: 34px !important;
+  padding-left: 28px !important;
+  color: var(--ui-ink-2) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  height: 32px;
+  padding-left: 30px !important;
+  color: var(--ui-ink-3) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  padding-left: 44px !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic {
+  width: 13px;
+  height: 13px;
+  opacity: 0.75;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-ic
+  svg {
+  width: 13px;
+  height: 13px;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf:hover,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title:hover {
+  color: var(--ui-ink) !important;
+  background: color-mix(in srgb, var(--ui-ink) 4%, transparent) !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected:hover,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-brand) 10%, transparent),
+    transparent 90%
+  ) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -14px;
+  display: block;
+  width: 2px;
+  content: '';
+  background: var(--ui-brand);
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected
+  .mud-mi-ic,
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+  opacity: 1;
+}
+
+/* ================= 深色模式：侧栏 4 风格适配 ================= */
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-brand-wrap {
+  border-bottom-color: #1e2d47;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-brand-mark {
+  background: var(--ui-brand);
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  color: #cbd5e1;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title:hover,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep):hover {
+  background: rgb(255 255 255 / 4%) !important;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic {
+  color: #94a3b8;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected {
+  color: #93c5fd !important;
+  background: color-mix(in srgb, var(--ui-brand) 18%, #121c30) !important;
+  box-shadow: inset -3px 0 0 var(--ui-brand) !important;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  color: var(--ui-brand-ink);
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  color: #94a3b8 !important;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf:hover,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title:hover {
+  color: #e2e8f0;
+  background: rgb(255 255 255 / 4%) !important;
+}
+
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected,
+html.dark[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  color: #93c5fd !important;
+  background: color-mix(in srgb, var(--ui-brand) 16%, #121c30) !important;
+  box-shadow: none !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-brand-wrap {
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  color: #cbd5e1;
+  box-shadow: 0 4px 10px rgb(0 0 0 / 28%) !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic {
+  background: color-mix(
+    in srgb,
+    var(--mc, var(--ui-brand)) 18%,
+    var(--ui-side-item-bg)
+  ) !important;
+  border-color: color-mix(
+    in srgb,
+    var(--mc, var(--ui-brand)) 32%,
+    var(--ui-side-item-bd)
+  ) !important;
+  box-shadow: none !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  .mud-mi-ic
+  svg,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep)
+  .mud-mi-ic
+  svg {
+  filter: brightness(1.25);
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected {
+  color: #93c5fd !important;
+  background: linear-gradient(
+    180deg,
+    var(--ui-side-act-from),
+    var(--ui-side-act-to)
+  ) !important;
+  border-color: var(--ui-brand) !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic {
+  background: linear-gradient(
+    135deg,
+    var(--mc1, var(--ui-brand)),
+    var(--mc2, var(--ui-brand))
+  ) !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic
+  svg,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected
+  .mud-mi-ic
+  svg {
+  filter: none;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg
+  > .ant-menu-submenu-title {
+  color: #94a3b8 !important;
+}
+
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  .mud-mi-leaf.ant-menu-item-selected,
+html.dark[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  color: #93c5fd !important;
+  background: color-mix(in srgb, var(--ui-brand) 20%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-brand) 45%, transparent) !important;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-brand-wrap {
+  border-bottom-color: #22324c;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-ic {
+  color: #8fa1b9;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep) {
+  color: #94a3b8;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-top.ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-leaf:not(.mud-mi-deep).ant-menu-item-selected {
+  color: #93c5fd !important;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf {
+  color: #7c8da6 !important;
+}
+
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-sub
+  > .mud-mi-leaf.ant-menu-item-selected,
+html.dark[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-mi-subg.ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  color: #93c5fd !important;
+}
+
+/* ================= 折叠态（mud-side-mini） ================= */
+
+/* 注意 mud-side-mini 与 mud-side-panel 在同一容器上，不能用后代选择器 */
+html[data-ui-style] .mud-side-panel.mud-side-mini .mud-side-brand-wrap {
+  justify-content: center;
+  padding: 0 !important;
+}
+
+html[data-ui-style]
+  .mud-side-panel.mud-side-mini
+  .mud-side-brand-wrap
+  .mud-logo {
+  justify-content: center;
+  width: 100%;
+}
+
+html[data-ui-style] .mud-side-panel.mud-side-mini .mud-logo-link {
+  gap: 0;
+  justify-content: center;
+}
+
+html[data-ui-style] .mud-side-panel.mud-side-mini .mud-brand-text {
+  display: none !important;
+}
+
+html[data-ui-style='chrome']
+  .mud-side-panel.mud-side-mini
+  .mud-side-brand-wrap {
+  height: 60px !important;
+}
+
+html[data-ui-style='card'] .mud-side-panel.mud-side-mini .mud-side-brand-wrap {
+  height: 50px !important;
+  margin: 8px 0 10px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 侧栏底部折叠/固定按钮：32px 按钮居中，不与菜单文字重叠 */
+html[data-ui-style] .mud-side-panel .sidebar-collapse-button,
+html[data-ui-style] .sidebar-extra-panel .sidebar-collapse-button,
+html[data-ui-style] .mud-side-panel .sidebar-fixed-button {
+  bottom: 5px;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  color: var(--ui-ink-3) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: var(--ui-r-btn) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style] .mud-side-panel .sidebar-collapse-button {
+  left: 16px;
+}
+
+html[data-ui-style] .mud-side-panel .sidebar-fixed-button {
+  right: 16px;
+}
+
+html[data-ui-style] .mud-side-panel.mud-side-mini .sidebar-collapse-button {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+html[data-ui-style] .mud-side-panel .sidebar-collapse-button:hover,
+html[data-ui-style] .sidebar-extra-panel .sidebar-collapse-button:hover,
+html[data-ui-style] .mud-side-panel .sidebar-fixed-button:hover {
+  color: var(--ui-brand) !important;
+  background: var(--ui-row-hover) !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .mud-side-cap {
+  display: none !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed.ant-menu-root {
+  width: 100% !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed.ant-menu-root
+  > .mud-mi-top,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed.ant-menu-root
+  > .mud-mi-leaf {
+  width: 100% !important;
+  margin-inline: 0 !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .mud-mi-top
+  > .ant-menu-submenu-title,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .mud-mi-leaf:not(.mud-mi-deep),
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .ant-menu-submenu-title,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed.ant-menu-root
+  > .ant-menu-item {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  padding: 0 !important;
+  margin-inline: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .mud-mi-ic {
+  margin-inline: 0 !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .ant-menu-title-content,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .ant-menu-inline-collapsed
+  .ant-menu-submenu-arrow {
+  display: none !important;
+}
+
+/* ================= 顶栏 ================= */
+
+/* 顶栏与标签栏共享 .bg-header（分别位于 header / section），统一表面与边框色 */
+html[data-ui-style] .bg-header {
+  background-color: var(--ui-surf) !important;
+  border-bottom-color: var(--ui-line) !important;
+}
+
+html[data-ui-style='plain'] .bg-header {
+  border-bottom-color: var(--ui-in-bd) !important;
+}
+
+/* Brisk：顶栏融入画布 */
+html[data-ui-style='brisk'] .bg-header {
+  background-color: var(--ui-app-bg) !important;
+  border-bottom-color: var(--ui-line-soft) !important;
+}
+
+/* 顶栏挂件图标按钮：默认 Chrome 圆形，其余风格按规格覆写 */
+html[data-ui-style] .bg-header .ant-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 17px;
+  color: var(--ui-ink-2) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style] .bg-header .ant-btn:hover {
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(in srgb, var(--ui-ink) 6%, transparent) !important;
+}
+
+html[data-ui-style='chrome'] .bg-header .ant-btn:hover {
+  background: var(--ui-brand-soft) !important;
+}
+
+html[data-ui-style='plain'] .bg-header .ant-btn {
+  border-color: var(--ui-line) !important;
+  border-radius: 0 !important;
+}
+
+html[data-ui-style='plain'] .bg-header .ant-btn:hover {
+  background: var(--ui-surf-2) !important;
+}
+
+html[data-ui-style='card'] .bg-header .ant-btn {
+  background: var(--ui-surf) !important;
+  border-color: var(--ui-line) !important;
+  border-radius: 9px !important;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 6%) !important;
+}
+
+html[data-ui-style='card'] .bg-header .ant-btn:hover {
+  color: var(--ui-brand-ink) !important;
+  border-color: var(--ui-brand) !important;
+}
+
+html[data-ui-style='brisk'] .bg-header .ant-btn {
+  border-radius: 6px !important;
+}
+
+html[data-ui-style='brisk'] .bg-header .ant-btn:hover {
+  background: color-mix(in srgb, var(--ui-brand) 6%, transparent) !important;
+}
+
+/* 用户头像触发器：38px 热区包 30px 圆形头像 */
+html[data-ui-style] .mud-hd-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+  margin: 0 0 0 4px;
+  background: transparent;
+  border-radius: 50%;
+}
+
+html[data-ui-style] .mud-hd-avatar-btn:hover {
+  background: color-mix(in srgb, var(--ui-ink) 6%, transparent);
+}
+
+html[data-ui-style] .mud-hd-avatar-btn .size-8 {
+  width: 30px !important;
+  height: 30px !important;
+}
+
+/* 全局搜索触发器：胶囊 + 图标 + 文案 + 键帽 */
+html[data-ui-style] .hd-search {
+  gap: 6px;
+  min-width: 150px;
+  height: 32px;
+  padding: 0 9px 0 10px;
+  margin-right: 2px;
+  font-size: 12.5px;
+  color: var(--ui-ink-3);
+  background: var(--ui-surf-2);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+html[data-ui-style] .hd-search svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--ui-ink-3);
+}
+
+html[data-ui-style] .hd-search > span {
+  font-size: 12.5px !important;
+  color: inherit !important;
+}
+
+html[data-ui-style] .hd-search > span:last-child:empty {
+  display: none;
+}
+
+html[data-ui-style] .hd-search > span:last-child:not(:empty) {
+  padding: 3.5px 5px;
+  font-size: 10.5px !important;
+  line-height: 1;
+  color: var(--ui-ink-4) !important;
+  background: var(--ui-surf) !important;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 5px !important;
+}
+
+html[data-ui-style] .hd-search kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+}
+
+html[data-ui-style] .hd-search:hover {
+  color: var(--ui-brand-ink);
+  background: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surf-2));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ui-brand) 25%, transparent);
+}
+
+html[data-ui-style='plain'] .hd-search {
+  background: var(--ui-surf);
+  border-color: var(--ui-line);
+  border-radius: 0;
+}
+
+html[data-ui-style='plain'] .hd-search:hover {
+  background: var(--ui-surf);
+  border-color: var(--ui-brand);
+  box-shadow: none;
+}
+
+html[data-ui-style='card'] .hd-search {
+  background: var(--ui-surf);
+  border-color: var(--ui-line);
+  border-radius: 10px;
+  box-shadow: 0 2px 6px -3px rgb(15 23 42 / 12%);
+}
+
+html[data-ui-style='card'] .hd-search:hover {
+  border-color: color-mix(in srgb, var(--ui-brand) 35%, var(--ui-line));
+  box-shadow: 0 4px 12px -6px rgb(37 99 235 / 20%);
+}
+
+html[data-ui-style='brisk'] .hd-search {
+  background: transparent;
+  border-color: var(--ui-line);
+  border-radius: 6px;
+}
+
+html[data-ui-style='brisk'] .hd-search:hover {
+  background: color-mix(in srgb, var(--ui-brand) 4%, transparent);
+  border-color: var(--ui-brand);
+  box-shadow: none;
+}
+
+/* 面包屑：12.5px 辅助色，当前页正文加粗 */
+html[data-ui-style] .vben-breadcrumb {
+  font-size: 12.5px;
+  color: var(--ui-ink-3);
+}
+
+html[data-ui-style] .vben-breadcrumb .ant-breadcrumb-link {
+  font-size: 12.5px;
+  color: var(--ui-ink-3);
+}
+
+html[data-ui-style] .vben-breadcrumb .ant-breadcrumb-link > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+html[data-ui-style] .vben-breadcrumb .ant-breadcrumb-link svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ui-ink-3);
+}
+
+html[data-ui-style] .vben-breadcrumb li:last-child .ant-breadcrumb-link {
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+html[data-ui-style] .vben-breadcrumb .ant-breadcrumb-separator {
+  margin-inline: 6px;
+  font-size: 12.5px;
+  color: var(--ui-ink-4);
+}
+
+html[data-ui-style='plain'] .vben-breadcrumb .ant-breadcrumb-separator {
+  color: var(--ui-ink-2);
+}
+
+html[data-ui-style] .breadcrumb .ant-breadcrumb-link > a:hover {
+  color: var(--ui-brand);
+}
+
+/* ================= 标签栏 ================= */
+
+html[data-ui-style] .vben-tabs-content {
+  --mud-duration-fast: 120ms;
+}
+
+/* 标签栏容器与右侧工具条表面：Card / Brisk 融入画布，其余白底 */
+html[data-ui-style] .layout-tabbar {
+  background-color: var(--ui-surf) !important;
+  border-bottom-color: var(--ui-line) !important;
+}
+
+html[data-ui-style='card'] .layout-tabbar {
+  background-color: var(--ui-app-bg) !important;
+}
+
+html[data-ui-style='brisk'] .layout-tabbar {
+  background-color: var(--ui-app-bg) !important;
+  border-bottom-color: var(--ui-line-soft) !important;
+}
+
+html[data-ui-style] .mud-tab-tools {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 100%;
+  padding: 0 8px 0 6px;
+  background: var(--ui-surf);
+  border-left: 1px solid var(--ui-line-soft);
+}
+
+html[data-ui-style='card'] .mud-tab-tools {
+  background: var(--ui-app-bg);
+  border-left-color: var(--ui-line);
+}
+
+html[data-ui-style='brisk'] .mud-tab-tools {
+  background: var(--ui-app-bg);
+  border-left-color: var(--ui-line-soft);
+}
+
+html[data-ui-style] .mud-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ui-ink-3);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+html[data-ui-style] .mud-tab-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-ui-style] .mud-tab-btn:hover {
+  color: var(--ui-brand-ink);
+  background: color-mix(in srgb, var(--ui-ink) 6%, transparent);
+}
+
+html[data-ui-style='plain'] .mud-tab-btn {
+  border-radius: 0;
+}
+
+html[data-ui-style] .mud-tab-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--ui-line);
+}
+
+html[data-ui-style] .mud-tab-style-btn {
+  gap: 4px;
+  width: auto;
+  padding: 0 7px;
+  font-size: 11.5px;
+  color: var(--ui-ink-2);
+  white-space: nowrap;
+}
+
+html[data-ui-style] .mud-tab-style-btn .mud-tt-ic {
+  width: 13px;
+  height: 13px;
+  color: var(--ui-ink-4);
+}
+
+html[data-ui-style] .mud-tab-style-btn .mud-tt-caret {
+  width: 11px;
+  height: 11px;
+  color: var(--ui-ink-4);
+}
+
+/* 风格快捷下拉：272px 面板，选项含全界面缩略图 + 名称/说明 + 选中勾 */
+html[data-ui-style] .mud-style-pop {
+  width: 272px;
+  padding: 6px;
+  background: var(--ui-dlg-surf);
+  border: 1px solid var(--ui-pop-bd);
+  border-radius: var(--ui-r-pop);
+  box-shadow: var(--ui-shadow-pop);
+}
+
+html[data-ui-style] .mud-style-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+
+html[data-ui-style] .mud-style-pop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-ui-style] .mud-style-opt {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 8px;
+  color: var(--ui-ink-2);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+html[data-ui-style] .mud-style-opt:hover {
+  background: color-mix(in srgb, var(--ui-ink) 5%, transparent);
+}
+
+html[data-ui-style] .mud-style-opt.is-on {
+  color: var(--ui-brand-ink);
+  background: var(--ui-brand-soft);
+}
+
+html[data-ui-style] .mud-style-thumb {
+  position: relative;
+  flex: none;
+  width: 78px;
+  height: 44px;
+  overflow: hidden;
+  background: var(--ui-app-bg);
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+}
+
+html[data-ui-style] .mud-style-thumb-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 18px;
+  background: var(--ui-surf);
+  border-right: 1px solid var(--ui-line);
+}
+
+html[data-ui-style] .mud-style-thumb-top {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 18px;
+  height: 8px;
+  background: var(--ui-surf);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+html[data-ui-style] .mud-style-thumb-line {
+  position: absolute;
+  top: 16px;
+  right: 6px;
+  left: 24px;
+  height: 4px;
+  background: var(--ui-line);
+  border-radius: 2px;
+}
+
+html[data-ui-style] .mud-style-thumb-line.is-short {
+  top: 26px;
+  right: 18px;
+}
+
+html[data-ui-style] .mud-style-thumb.is-plain .mud-style-thumb-line {
+  border-radius: 0;
+}
+
+html[data-ui-style] .mud-style-thumb.is-card .mud-style-thumb-side {
+  background: var(--ui-side-bg);
+}
+
+html[data-ui-style] .mud-style-thumb.is-card .mud-style-thumb-line {
+  top: 15px;
+  height: 7px;
+  background: var(--ui-surf);
+  border: 1px solid var(--ui-line);
+  border-radius: 3px;
+}
+
+html[data-ui-style] .mud-style-thumb.is-card .mud-style-thumb-line.is-short {
+  top: 27px;
+}
+
+html[data-ui-style] .mud-style-thumb.is-brisk .mud-style-thumb-side,
+html[data-ui-style] .mud-style-thumb.is-brisk .mud-style-thumb-top {
+  background: var(--ui-app-bg);
+  border-color: var(--ui-line-soft);
+}
+
+html[data-ui-style] .mud-style-thumb.is-brisk .mud-style-thumb-line {
+  background: color-mix(in srgb, var(--ui-brand) 30%, transparent);
+  border-radius: 0;
+}
+
+html[data-ui-style] .mud-style-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+html[data-ui-style] .mud-style-meta b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: inherit;
+}
+
+html[data-ui-style] .mud-style-meta small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--ui-ink-4);
+  white-space: normal;
+}
+
+html[data-ui-style] .mud-style-ck {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--ui-brand-ink);
+}
+
+/* 非 Chrome 标签项的通用基线 */
+html[data-ui-style] .tab-item {
+  font-size: 12.5px;
+  color: var(--ui-ink-2);
+}
+
+/* Chrome：左右内边距与原型一致，分隔线消费 --ui-line */
+html[data-ui-style='chrome'] .vben-tabs-content.tabs-chrome {
+  padding: 0 12px 0 14px;
+}
+
+html[data-ui-style] .tabs-chrome__divider {
+  background-color: var(--ui-line) !important;
+}
+
+/* Chrome 标签：12.5px 字号与激活加粗/品牌色对齐原型，跟随品牌换肤 */
+html[data-ui-style] .tabs-chrome__item-main {
+  font-size: 12.5px;
+  color: var(--ui-ink-2);
+}
+
+html[data-ui-style]
+  .tabs-chrome__item:not(.is-active):hover
+  .tabs-chrome__item-main {
+  color: var(--ui-ink);
+}
+
+html[data-ui-style] .tabs-chrome__item.is-active .tabs-chrome__item-main {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+}
+
+html[data-ui-style] .tabs-chrome__item.is-active .tabs-chrome__extra {
+  color: var(--ui-brand-ink);
+}
+
+/* 标签图标：未激活浅灰 13px，激活品牌色 */
+html[data-ui-style] .tab-item-icon {
+  color: var(--ui-ink-4) !important;
+}
+
+html[data-ui-style] .tabs-chrome__item.is-active .tab-item-icon,
+html[data-ui-style] .tab-item.is-active .tab-item-icon {
+  color: var(--ui-brand-ink) !important;
+}
+
+/* 关闭 × 占位保留但默认透明，仅悬停/激活标签时显示；固定标签常显品牌色图钉 */
+html[data-ui-style] .tab-close-action {
+  pointer-events: none;
+  border-radius: 4px;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease;
+}
+
+html[data-ui-style] .tab-item:hover .tab-close-action,
+html[data-ui-style] .tab-item.is-active .tab-close-action,
+html[data-ui-style] .tabs-chrome__item:hover .tab-close-action,
+html[data-ui-style] .tabs-chrome__item.is-active .tab-close-action {
+  pointer-events: auto;
+  opacity: 0.62;
+}
+
+html[data-ui-style='card'] .tab-item.is-active .tab-close-action {
+  opacity: 0.85;
+}
+
+html[data-ui-style] .tab-close-action:hover {
+  background-color: color-mix(in srgb, var(--ui-brand) 14%, transparent);
+  opacity: 1 !important;
+}
+
+html[data-ui-style] .tab-pin-action {
+  color: var(--ui-brand-ink) !important;
+  opacity: 0.78;
+}
+
+html[data-ui-style] .tab-pin-action:hover {
+  opacity: 1;
+}
+
+/* Chrome 非激活 hover：上下内缩 4px 的圆角浮底 */
+html[data-ui-style]
+  .tabs-chrome__item:not(.is-active):hover
+  .tabs-chrome__background-content {
+  top: 4px;
+  bottom: 4px;
+  background-color: color-mix(
+    in srgb,
+    var(--ui-ink) 5%,
+    var(--ui-surf)
+  ) !important;
+  border-radius: 7px !important;
+}
+
+html[data-ui-style]
+  .tabs-chrome__item:not(.is-active):hover
+  .tabs-chrome__background {
+  padding-bottom: 0 !important;
+}
+
+/* Plain：通高直角，相邻 1px 分隔线，激活实色 */
+html[data-ui-style='plain'] .vben-tabs-content {
+  padding: 0 12px;
+}
+
+html[data-ui-style='plain'] .tab-item.is-active {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+}
+
+html[data-ui-style='plain'] .tabs-plain-content .tab-item:not(:first-child) {
+  border-left-color: var(--ui-line);
+}
+
+html[data-ui-style='plain'] .tabs-plain-content .tab-item:last-child {
+  border-right-color: var(--ui-line);
+}
+
+/* Card：30px 独立小卡片 + 6px 间距 */
+html[data-ui-style='card'] .vben-tabs-content {
+  padding: 0 14px;
+}
+
+html[data-ui-style='card'] .tab-item {
+  height: 30px !important;
+  padding-inline: 11px !important;
+  margin-left: 6px;
+  font-size: 12.5px;
+  background: var(--ui-surf);
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 7px !important;
+}
+
+html[data-ui-style='card'] .tab-item:not(.is-active):hover {
+  background: color-mix(in srgb, var(--ui-ink) 2%, var(--ui-surf)) !important;
+  border-color: color-mix(
+    in srgb,
+    var(--ui-brand) 25%,
+    var(--ui-line)
+  ) !important;
+}
+
+html[data-ui-style='card'] .tab-item.is-active {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+  border-color: color-mix(
+    in srgb,
+    var(--ui-brand) 42%,
+    var(--ui-line)
+  ) !important;
+}
+
+/* Brisk：透明底 + 底部 2.5px 指示线，左右细分隔线 */
+html[data-ui-style='brisk'] .vben-tabs-content {
+  padding: 0 12px;
+}
+
+html[data-ui-style='brisk'] .tab-item {
+  position: relative;
+  padding-inline: 16px !important;
+  background: transparent !important;
+  border-top: 0 !important;
+  border-right-color: var(--ui-line-soft) !important;
+  border-bottom: 0 !important;
+  border-left-color: var(--ui-line-soft) !important;
+}
+
+html[data-ui-style='brisk'] .tab-item:hover {
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(in srgb, var(--ui-ink) 2.5%, transparent) !important;
+}
+
+html[data-ui-style='brisk'] .tab-item.is-active {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: transparent !important;
+}
+
+html[data-ui-style='brisk'] .tab-item::after {
+  position: absolute;
+  inset: auto 0 0;
+  width: auto;
+  height: 2.5px;
+  content: '';
+  background: var(--ui-brand);
+  border-radius: 2px 2px 0 0;
+  transform: scaleX(0) !important;
+  transform-origin: left center;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-ui-style='brisk'] .tab-item:hover::after,
+html[data-ui-style='brisk'] .tab-item.is-active::after {
+  transform: scaleX(1) !important;
+}
+
+/* ================= 偏好抽屉与浮层 ================= */
+
+html[data-ui-style='plain'] .ant-drawer .ant-drawer-content {
+  border-left: 1px solid var(--ui-pop-bd);
+  box-shadow: -6px 0 0 rgb(15 23 42 / 12%) !important;
+}
+
+html[data-ui-style='card'] .ant-drawer .ant-drawer-body {
+  background: var(--ui-app-bg);
+}
+
+html[data-ui-style] .ant-dropdown .ant-dropdown-menu,
+html[data-ui-style] .ant-popover .ant-popover-inner {
+  border: 1px solid var(--ui-pop-bd);
+  border-radius: var(--ui-r-pop);
+}
+
+/* ================= 侧栏分组标题 .mud-side-cap ================= */
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item:hover,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item-disabled,
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item-disabled:hover {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0;
+  padding: 14px 14px 5px !important;
+  margin: 0 !important;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ui-ink-4) !important;
+  letter-spacing: 0.1em;
+  cursor: default;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap
+  .ant-menu-title-content {
+  flex: 0 0 auto !important;
+}
+
+/* Chrome：品牌色小圆点前缀 */
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item {
+  gap: 6px;
+  padding: 14px 14px 5px !important;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item:first-child {
+  padding-top: 8px !important;
+}
+
+html[data-ui-style='chrome']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item::before {
+  display: block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  content: '';
+  background: color-mix(in srgb, var(--ui-brand) 55%, transparent);
+  border-radius: 50%;
+}
+
+/* Plain：纯文字，上下留白 15/5 */
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item {
+  padding: 15px 18px 5px !important;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+html[data-ui-style='plain']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item:first-child {
+  padding-top: 10px !important;
+}
+
+/* Card：品牌竖条 + 右侧延伸细线 */
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item {
+  gap: 8px;
+  padding: 10px 4px 2px !important;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-side-cap) !important;
+  letter-spacing: 0.06em;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item::before {
+  display: block;
+  flex: none;
+  width: 4px;
+  height: 11px;
+  content: '';
+  background: var(--ui-brand);
+  border-radius: 2px;
+}
+
+html[data-ui-style]
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-ui-style='card']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item::after {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  flex: 1 1 auto;
+  height: 1px;
+  content: '' !important;
+  background: var(--ui-side-cap-line);
+  border: 0 !important;
+  transform: none !important;
+}
+
+/* Brisk：极简浅灰小字、无装饰 */
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item {
+  padding: 16px 4px 4px !important;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+}
+
+html[data-ui-style='brisk']
+  :is(.mud-side-panel, .sidebar-extra-panel)
+  .mud-side-cap.ant-menu-item:first-child {
+  padding-top: 4px !important;
+}
+
+/* ================= 顶部水平菜单（水平 / 混合导航顶栏） ================= */
+
+html[data-ui-style] .ant-menu-root.ant-menu-horizontal {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 100% !important;
+  padding: 0 2px !important;
+  margin: 0 !important;
+  line-height: normal !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item,
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu
+  > .ant-menu-submenu-title {
+  display: inline-flex !important;
+  flex: 0 1 auto !important;
+  gap: 6px !important;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  height: 36px !important;
+  padding: 0 11px !important;
+  margin: 0 !important;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal !important;
+  color: var(--ui-ink-2) !important;
+  white-space: nowrap;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: var(--ui-r-btn) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-submenu {
+  flex: 0 1 auto;
+  height: 36px;
+  padding: 0 !important;
+  margin: 0 2px !important;
+  border-radius: var(--ui-r-btn);
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item {
+  margin-inline: 2px !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item::after,
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-submenu::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal .mud-mi-ic {
+  width: 18px !important;
+  min-width: 0 !important;
+  height: 18px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: var(--ui-ink-3) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal .mud-mi-ic svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal .ant-menu-title-content {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  margin-inline-start: 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item:hover,
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu:hover
+  > .ant-menu-submenu-title,
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu-active
+  > .ant-menu-submenu-title {
+  color: var(--ui-ink) !important;
+  background: var(--ui-row-hover) !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item-selected,
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item-selected:hover,
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu-selected
+  > .ant-menu-submenu-title {
+  font-weight: 600;
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-item-selected .mud-mi-ic,
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand) !important;
+}
+
+html[data-ui-style='brisk'] .ant-menu-horizontal > .ant-menu-item-selected {
+  background: transparent !important;
+  box-shadow: inset 0 -2px 0 var(--ui-brand) !important;
+}
+
+html[data-ui-style='brisk'] .ant-menu-horizontal > .ant-menu-submenu-selected {
+  background: transparent !important;
+  box-shadow: inset 0 -2px 0 var(--ui-brand);
+}
+
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-submenu
+  > .ant-menu-submenu-title
+  .ant-menu-submenu-arrow {
+  position: static !important;
+  flex: none;
+  width: auto;
+  margin: 0 !important;
+  font-size: 11px;
+  color: var(--ui-ink-4) !important;
+}
+
+html[data-ui-style] .ant-menu-horizontal > .ant-menu-overflow-item-rest {
+  flex: none;
+}
+
+html[data-ui-style]
+  .ant-menu-horizontal
+  > .ant-menu-overflow-item-rest
+  > .ant-menu-submenu-title {
+  min-width: 36px;
+  padding: 0 10px !important;
+}
+
+/* ================= 菜单弹出浮层（水平下拉 / 更多溢出 / 折叠侧栏弹出 / 级联浮出） ================= */
+
+html[data-ui-style] .ant-menu-submenu-popup {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup > .ant-menu-sub {
+  min-width: 180px;
+  max-width: min(300px, calc(100vw - 24px));
+  max-height: calc(100vh - 16px);
+  padding: 6px !important;
+  overflow: hidden auto;
+  background: var(--ui-dlg-surf) !important;
+  border: 1px solid var(--ui-pop-bd) !important;
+  border-radius: var(--ui-r-pop) !important;
+  box-shadow: var(--ui-shadow-pop) !important;
+}
+
+html[data-ui-style]
+  .ant-menu-submenu-popup
+  .ant-menu-sub
+  > li.ant-menu-submenu {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-sub > li.ant-menu-item {
+  width: 100% !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-sub > li + li {
+  margin-top: 1px !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-title {
+  display: flex !important;
+  gap: 8px !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 33px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: normal !important;
+  color: var(--ui-ink-2) !important;
+  text-align: left;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: var(--ui-r-menu) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-title {
+  padding-right: 28px !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item::before,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-title::before,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item::after,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-title::after {
+  display: none !important;
+  content: none !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .mud-mi-ic,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item-icon {
+  display: inline-flex !important;
+  flex: none !important;
+  align-items: center;
+  justify-content: center;
+  width: 16px !important;
+  min-width: 0 !important;
+  height: 16px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  color: var(--ui-ink-3) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .mud-mi-ic svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-title-content {
+  flex: 1 1 auto !important;
+  min-width: 0;
+  margin-inline-start: 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-arrow {
+  position: absolute !important;
+  inset-inline-end: 12px !important;
+  top: 50% !important;
+  right: 12px !important;
+  bottom: 50% !important;
+  margin: 0 !important;
+  color: var(--ui-ink-4) !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item-active,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item:hover,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-submenu-title:hover,
+html[data-ui-style]
+  .ant-menu-submenu-popup
+  .ant-menu-submenu-active
+  > .ant-menu-submenu-title {
+  color: var(--ui-ink) !important;
+  background: var(--ui-row-hover) !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item-selected,
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item-selected:hover {
+  font-weight: 600 !important;
+  color: var(--ui-brand-ink) !important;
+  background: var(--ui-tab-act-bg) !important;
+}
+
+html[data-ui-style] .ant-menu-submenu-popup .ant-menu-item-selected .mud-mi-ic,
+html[data-ui-style]
+  .ant-menu-submenu-popup
+  .ant-menu-submenu-selected
+  > .ant-menu-submenu-title,
+html[data-ui-style]
+  .ant-menu-submenu-popup
+  .ant-menu-submenu-selected
+  > .ant-menu-submenu-title
+  .mud-mi-ic {
+  color: var(--ui-brand-ink) !important;
+}
+
+/* ================= 双列窄轨 NormalMenu 桥接 ================= */
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu {
+  --menu-item-margin-y: 3px;
+  --menu-item-margin-x: 6px;
+  --menu-item-padding-y: 10px;
+  --menu-item-padding-x: 4px;
+  --menu-item-radius: 12px;
+
+  padding: 6px 0 14px;
+}
+
+html[data-ui-style='plain'] .mud-side-panel .vben-normal-menu {
+  --menu-item-margin-y: 0px;
+  --menu-item-margin-x: 0px;
+  --menu-item-radius: 0px;
+}
+
+html[data-ui-style='card'] .mud-side-panel .vben-normal-menu {
+  --menu-item-margin-y: 4px;
+  --menu-item-margin-x: 8px;
+  --menu-item-radius: 10px;
+}
+
+html[data-ui-style='brisk'] .mud-side-panel .vben-normal-menu {
+  --menu-item-radius: 6px;
+}
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu__item {
+  color: var(--ui-ink-2) !important;
+  border-radius: var(--menu-item-radius) !important;
+}
+
+html[data-ui-style]
+  .mud-side-panel
+  .vben-normal-menu__item:not(.is-active):hover {
+  color: var(--ui-ink) !important;
+  background: color-mix(in srgb, var(--ui-brand) 7%, transparent) !important;
+}
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu__item.is-active {
+  color: var(--ui-brand-ink) !important;
+  background: color-mix(in srgb, var(--ui-brand) 13%, transparent) !important;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ui-brand) 20%, transparent);
+}
+
+html[data-ui-style='plain'] .mud-side-panel .vben-normal-menu__item.is-active {
+  background: color-mix(in srgb, var(--ui-brand) 9%, transparent) !important;
+  box-shadow: inset -3px 0 0 var(--ui-brand);
+}
+
+html[data-ui-style]
+  .mud-side-panel
+  .vben-normal-menu__item:hover
+  .vben-normal-menu__icon {
+  transform: none !important;
+}
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 18px;
+  color: var(--ui-ink-3) !important;
+}
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu__icon svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+
+html[data-ui-style] .mud-side-panel .vben-normal-menu__name {
+  margin-top: 6px !important;
+  font-size: 11px !important;
+  line-height: 1.25;
+}
+
+html[data-ui-style]
+  .mud-side-panel
+  .vben-normal-menu__item.is-active
+  .vben-normal-menu__icon,
+html[data-ui-style]
+  .mud-side-panel
+  .vben-normal-menu__item.is-active
+  .vben-normal-menu__name {
+  font-weight: 600 !important;
+  color: var(--ui-brand-ink) !important;
+}

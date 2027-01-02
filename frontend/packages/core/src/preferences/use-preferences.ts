@@ -1,4 +1,5 @@
 import type { PreferenceManager } from './preferences';
+import type { UiStyleType } from './types';
 
 import { computed, readonly, ref } from 'vue';
 
@@ -141,6 +142,18 @@ function usePreferences(manager?: PreferenceManager) {
   });
 
   /**
+   * @zh_CN 全局界面风格
+   */
+  const uiStyle = computed(() => preferences.theme.uiStyle);
+
+  /**
+   * @zh_CN 设置全局界面风格
+   */
+  const setUiStyle = (style: UiStyleType) => {
+    preferenceManager.updatePreferences({ theme: { uiStyle: style } });
+  };
+
+  /**
    * @zh_CN 是否开启keep-alive
    * 在tabs可见以及开启keep-alive的情况下才开启
    */
@@ -263,6 +276,8 @@ function usePreferences(manager?: PreferenceManager) {
     preferencesButtonPosition,
     sidebarCollapsed,
     theme,
+    uiStyle,
+    setUiStyle,
     app: appPreferences.value,
   };
 }

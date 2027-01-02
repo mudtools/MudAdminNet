@@ -1,0 +1,255 @@
+/*
+ * 管理端全局界面风格 Token 层
+ * 挂载点：<html data-ui-style="chrome|plain|card|brisk">，深色叠加 <html class="dark">
+ * 组件样式一律消费本文件的 --ui-* 变量，禁止写死品牌色与圆角。
+ */
+
+html[data-ui-style] {
+  /* 品牌与表面色桥接：默认引用 antd token，确保品牌色换肤自动生效 */
+  --ui-brand: var(--ant-color-primary, #2563eb);
+  --ui-brand-ink: var(--ant-color-primary-hover, #1d4ed8);
+  --ui-brand-soft: var(--ant-color-primary-bg, rgb(37 99 235 / 11%));
+
+  /* 画布基准使用规范定值，并反向同步 antd bg-layout，保证内容区/侧栏底色一致 */
+  --ui-app-bg: #f5f7fb;
+  --ant-color-bg-layout: var(--ui-app-bg);
+  --ui-surf: var(--ant-color-bg-container, #fff);
+  --ui-surf-2: #f6f8fc;
+  --ui-th-bg: #f8fafc;
+  --ui-in-bg: var(--ui-surf);
+  --ui-in-bd: var(--ant-color-border, #d3dfeb);
+  --ui-ink: var(--ant-color-text, #0f172a);
+  --ui-ink-2: var(--ant-color-text-secondary, #475569);
+  --ui-ink-3: var(--ant-color-text-tertiary, #64748b);
+  --ui-ink-4: var(--ant-color-text-quaternary, #94a3b8);
+  --ui-line: var(--ant-color-border-secondary, #e2e8f0);
+  --ui-line-soft: #edf2f7;
+  --ui-pop-bd: var(--ui-line);
+  --ui-row-hover: color-mix(in srgb, var(--ui-brand) 4%, var(--ui-surf));
+  --ui-row-sel: color-mix(in srgb, var(--ui-brand) 10%, var(--ui-surf));
+
+  /* 不透明激活底，保证 Chrome 标签 SVG 外扩曲线无接缝 */
+  --ui-tab-act-bg: color-mix(in srgb, var(--ui-brand) 12%, var(--ui-surf));
+
+  /* 弹层专用可读面：Brisk 下 --ui-surf 融入画布，浮层仍需保持白/深底 */
+  --ui-dlg-surf: var(--ui-surf);
+  --ui-danger: var(--ant-color-error, #dc2626);
+  --ui-danger-text: var(--ant-color-error, #dc2626);
+  --ui-danger-soft: var(--ant-color-error-bg, #fef2f2);
+  --ui-success: var(--ant-color-success, #16a34a);
+  --ui-success-text: var(--ant-color-success, #15803d);
+  --ui-success-soft: var(--ant-color-success-bg, #f0fdf4);
+  --ui-warning-text: var(--ant-color-warning, #b45309);
+  --ui-warning-soft: var(--ant-color-warning-bg, #fffbeb);
+
+  /* 默认圆角与阴影族（Chrome 基线，由各风格覆写） */
+  --ui-r-btn: 999px;
+  --ui-r-input: 10px;
+  --ui-r-card: 16px;
+  --ui-r-menu: 999px;
+  --ui-r-tag: 999px;
+  --ui-r-dlg: 20px;
+  --ui-r-pop: 14px;
+  --ui-shadow-card: 0 1px 2px rgb(15 23 42 / 4%);
+  --ui-shadow-pop: 0 24px 64px -24px rgb(15 23 42 / 28%);
+  --ui-shadow-btn: none;
+  --ui-focus-ring: 0 0 0 3px var(--ui-brand-soft);
+
+  /* 侧栏表面、右缘与 Card 内嵌卡片着色 */
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 4.5%, var(--ui-surf));
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 7.5%, var(--ui-surf));
+  --ui-side-bd: var(--ui-line);
+  --ui-side-card-bg: var(--ui-surf);
+  --ui-side-card-bd: var(--ui-line);
+  --ui-side-item-bg: var(--ui-surf);
+  --ui-side-item-bd: var(--ui-line);
+  --ui-side-sub-bg: var(--ui-surf-2);
+  --ui-side-sub-bd: var(--ui-line);
+  --ui-side-subitem-bg: var(--ui-surf);
+  --ui-side-subitem-bd: var(--ui-line);
+  --ui-side-cap: var(--ui-ink-4);
+  --ui-side-cap-line: var(--ui-line);
+  --ui-side-act-from: var(--ui-surf);
+  --ui-side-act-to: color-mix(in srgb, var(--ui-brand) 10%, var(--ui-surf));
+}
+
+/* ---------- Chrome 谷歌（默认基线） ---------- */
+html[data-ui-style='chrome'] {
+  --ui-r-btn: 999px;
+  --ui-r-input: 10px;
+  --ui-r-card: 16px;
+  --ui-r-menu: 999px;
+  --ui-r-tag: 999px;
+  --ui-r-dlg: 20px;
+  --ui-r-pop: 14px;
+  --ui-shadow-card: 0 1px 2px rgb(15 23 42 / 4%);
+  --ui-shadow-pop: 0 24px 64px -24px rgb(15 23 42 / 28%);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 4%, var(--ui-surf));
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 7%, var(--ui-surf));
+  --ui-side-bd: transparent;
+}
+
+/* ---------- Plain 朴素 ---------- */
+html[data-ui-style='plain'] {
+  --ui-r-btn: 0px;
+  --ui-r-input: 0px;
+  --ui-r-card: 0px;
+  --ui-r-menu: 0px;
+  --ui-r-tag: 2px;
+  --ui-r-dlg: 0px;
+  --ui-r-pop: 0px;
+  --ui-surf-2: #f2f5f9;
+  --ui-th-bg: #eef2f7;
+  --ui-in-bd: #b6c4d6;
+  --ui-pop-bd: #64748b;
+  --ui-shadow-card: none;
+  --ui-shadow-pop: 8px 8px 0 rgb(15 23 42 / 16%);
+  --ui-shadow-btn: none;
+  --ui-focus-ring: 0 0 0 2px
+    color-mix(in srgb, var(--ui-brand) 20%, transparent);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 3.5%, var(--ui-surf));
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 6%, var(--ui-surf));
+  --ui-side-bd: var(--ui-line);
+}
+
+/* ---------- Card 卡片 ---------- */
+html[data-ui-style='card'] {
+  --ui-r-btn: 9px;
+  --ui-r-input: 9px;
+  --ui-r-card: 14px;
+  --ui-r-menu: 10px;
+  --ui-r-tag: 6px;
+  --ui-r-dlg: 18px;
+  --ui-r-pop: 12px;
+  --ui-shadow-card: 0 10px 26px -16px rgb(15 23 42 / 18%);
+  --ui-shadow-pop: 0 28px 60px -24px rgb(15 23 42 / 28%);
+  --ui-shadow-btn: 0 2px 5px -2px rgb(15 23 42 / 14%);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 8%, #f6f8fc);
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 11%, #eef3fa);
+  --ui-side-bd: #d4dfeb;
+  --ui-side-card-bg: #fff;
+  --ui-side-card-bd: #d5e0ee;
+  --ui-side-item-bg: #fff;
+  --ui-side-item-bd: #cddaea;
+  --ui-side-sub-bg: rgb(255 255 255 / 62%);
+  --ui-side-sub-bd: #d5e0ee;
+  --ui-side-subitem-bg: #fff;
+  --ui-side-subitem-bd: #dfe8f3;
+  --ui-side-cap: #5b6b82;
+  --ui-side-cap-line: #d5e0ee;
+  --ui-side-act-from: #fff;
+  --ui-side-act-to: color-mix(in srgb, var(--ui-brand) 10%, #fff);
+}
+
+/* ---------- Brisk 轻快 ---------- */
+html[data-ui-style='brisk'] {
+  --ui-r-btn: 4px;
+  --ui-r-input: 0px;
+  --ui-r-card: 0px;
+  --ui-r-menu: 6px;
+  --ui-r-tag: 3px;
+  --ui-r-dlg: 6px;
+  --ui-r-pop: 6px;
+  --ui-surf: var(--ui-app-bg);
+  --ui-surf-2: transparent;
+  --ui-th-bg: transparent;
+  --ui-in-bg: transparent;
+  --ui-shadow-card: none;
+  --ui-shadow-pop: 0 8px 24px -12px rgb(15 23 42 / 14%);
+  --ui-shadow-btn: none;
+  --ui-focus-ring: 0 0 0 2px
+    color-mix(in srgb, var(--ui-brand) 16%, transparent);
+  --ui-dlg-surf: var(--ant-color-bg-container, #fff);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 3.5%, var(--ui-app-bg));
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 5.5%, var(--ui-app-bg));
+  --ui-side-bd: var(--ui-line-soft);
+}
+
+/* ---------- 深色覆写（对齐规范 §2.2 定稿色值） ---------- */
+html.dark[data-ui-style] {
+  --ui-app-bg: #0b1322;
+
+  /* 品牌色阶由 theme-provider 同步到 html 内联样式；暗色表面色在此写定值并同步 antd 容器底 */
+  --ui-surf: #121c30;
+  --ant-color-bg-container: #121c30;
+  --ui-dlg-surf: #121c30;
+  --ui-ink: #e5edf8;
+  --ui-ink-2: #c7d2e3;
+  --ui-ink-3: #8fa1b9;
+  --ui-ink-4: #64748b;
+  --ui-line: #223047;
+  --ui-surf-2: #0e1729;
+  --ui-th-bg: #162238;
+  --ui-in-bg: #0e1729;
+  --ui-in-bd: #2a3b58;
+  --ui-line-soft: #1c2940;
+  --ui-row-hover: color-mix(in srgb, var(--ui-brand) 14%, #121c30);
+  --ui-row-sel: color-mix(in srgb, var(--ui-brand) 24%, #121c30);
+  --ui-pop-bd: #334666;
+  --ui-tab-act-bg: color-mix(in srgb, var(--ui-brand) 28%, #121c30);
+  --ui-danger-text: var(--ant-color-error, #f87171);
+  --ui-danger-soft: var(--ant-color-error-bg, rgb(248 113 113 / 12%));
+  --ui-success-text: var(--ant-color-success, #4ade80);
+  --ui-success-soft: var(--ant-color-success-bg, rgb(74 222 128 / 12%));
+  --ui-success: var(--ant-color-success, #4ade80);
+  --ui-warning-text: var(--ant-color-warning, #fbbf24);
+  --ui-warning-soft: var(--ant-color-warning-bg, rgb(251 191 36 / 14%));
+  --ui-shadow-pop: 0 24px 64px -20px rgb(0 0 0 / 55%);
+}
+
+html.dark[data-ui-style='chrome'] {
+  --ui-in-bg: #1a2942;
+  --ui-surf-2: #162238;
+  --ui-th-bg: #172842;
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 7%, #121c30);
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 10%, #0c1526);
+  --ui-side-bd: #1e2d47;
+  --ui-side-sub-bg: #162238;
+  --ui-side-subitem-bg: #162238;
+}
+
+html.dark[data-ui-style='plain'] {
+  --ui-pop-bd: #475569;
+  --ui-in-bd: #3b4f6e;
+  --ui-shadow-pop: 8px 8px 0 rgb(0 0 0 / 45%);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 6%, #121c30);
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 9%, #0c1526);
+  --ui-side-bd: #1e2d47;
+}
+
+html.dark[data-ui-style='card'] {
+  --ui-shadow-card: 0 12px 28px -16px rgb(0 0 0 / 50%);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 10%, #0a1220);
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 13%, #070d18);
+  --ui-side-bd: #1e2c44;
+  --ui-side-card-bg: #152136;
+  --ui-side-card-bd: #263854;
+  --ui-side-item-bg: #152136;
+  --ui-side-item-bd: #263854;
+  --ui-side-sub-bg: rgb(14 23 41 / 70%);
+  --ui-side-sub-bd: #22324c;
+  --ui-side-subitem-bg: #152136;
+  --ui-side-subitem-bd: #263854;
+  --ui-side-cap: #8fa1b9;
+  --ui-side-cap-line: #22324c;
+  --ui-side-act-from: #172742;
+  --ui-side-act-to: #132036;
+}
+
+html.dark[data-ui-style='brisk'] {
+  /* Brisk 面板融入画布，暗色下同样保持该特征（通用暗色段的 #141414 不适用） */
+  --ui-surf: var(--ui-app-bg);
+  --ui-dlg-surf: var(--ant-color-bg-container, #121c30);
+  --ui-side-bg: color-mix(in srgb, var(--ui-brand) 5%, #0b1322);
+  --ui-side-deep-bg: color-mix(in srgb, var(--ui-brand) 7%, #0b1322);
+  --ui-side-bd: #1b2942;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

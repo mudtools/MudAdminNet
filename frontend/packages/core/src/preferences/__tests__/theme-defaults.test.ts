@@ -10,6 +10,7 @@ const forbiddenThemeOverrides = [
   'colorWarning',
   'colorError',
   'borderRadius',
+  'uiStyle',
 ];
 const unsafeThemeOverride = '<unsafe-theme>';
 const testModuleUrl = import.meta.url;
@@ -166,6 +167,10 @@ describe('defaultPreferences.theme', () => {
 
   it('圆角为 6px（与 antd borderRadius 对齐）', () => {
     expect(defaultPreferences.theme.borderRadius).toBe(6);
+  });
+
+  it('默认全局界面风格为谷歌（chrome）', () => {
+    expect(defaultPreferences.theme.uiStyle).toBe('chrome');
   });
 });
 

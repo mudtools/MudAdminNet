@@ -25,7 +25,11 @@ import {
   resolveCustomPreferencesDefaults,
   sanitizeCustomPreferences,
 } from './preference-schema';
-import { applyColorMode, applyPlatformDataset } from './preferences-dom';
+import {
+  applyColorMode,
+  applyPlatformDataset,
+  applyUiStyle,
+} from './preferences-dom';
 import { updateCSSVariables } from './update-css-variables';
 
 const STORAGE_KEYS = {
@@ -272,6 +276,7 @@ class PreferenceManager {
 
     if (theme && Object.keys(theme).length > 0) {
       updateCSSVariables(this.state);
+      applyUiStyle(this.state);
     }
 
     if (

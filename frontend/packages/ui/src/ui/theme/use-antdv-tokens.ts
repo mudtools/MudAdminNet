@@ -1,8 +1,20 @@
+import type { UiStyleType } from '@mud/core/preferences';
 import type { AliasToken } from 'antdv-next/dist/theme/internal';
 
 import { computed } from 'vue';
 
 import { usePreferences } from '@mud/core/preferences';
+
+/**
+ * 各全局界面风格对应的基础圆角。
+ * antdv 的圆角 token 从这里派生，避免运行时注入的 :root 变量与静态 CSS 覆写互相覆盖。
+ */
+const UI_STYLE_BORDER_RADIUS: Record<UiStyleType, number> = {
+  brisk: 4,
+  card: 9,
+  chrome: 10,
+  plain: 0,
+};
 
 /**
  * antdv-next 的 seed token。
@@ -17,16 +29,11 @@ export function useAntdvNextTokens() {
   const { preferences } = usePreferences();
 
   const tokens = computed<Partial<AliasToken>>(() => {
-    const {
-      borderRadius,
-      colorError,
-      colorPrimary,
-      colorSuccess,
-      colorWarning,
-    } = preferences.theme;
+    const { colorError, colorPrimary, colorSuccess, colorWarning, uiStyle } =
+      preferences.theme;
 
     return {
-      borderRadius,
+      borderRadius: UI_STYLE_BORDER_RADIUS[uiStyle],
       colorError,
       colorInfo: colorPrimary,
       colorPrimary,

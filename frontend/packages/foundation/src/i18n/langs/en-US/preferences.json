@@ -5,6 +5,7 @@
   "disableStickyPreferencesNavigationBar": "Disable sticky preferences navigation bar",
   "resetTip": "Data has changed, click to reset",
   "resetTitle": "Reset Preferences",
+  "restoreWindow": "Restore window",
   "resetSuccess": "Preferences reset successfully",
   "appearance": "Appearance",
   "layout": "Layout",
@@ -77,13 +78,7 @@
     "wheelable": "Support Mouse Wheel",
     "middleClickClose": "Close Tab when Mouse Middle Button Click",
     "wheelableTip": "When enabled, the Tabbar area responds to vertical scrolling events of the scroll wheel.",
-    "styleType": {
-      "title": "Tabs Style",
-      "chrome": "Chrome",
-      "card": "Card",
-      "plain": "Plain",
-      "brisk": "Brisk"
-    },
+    "styleMergedTip": "Tab style is now unified under Theme - UI Style.",
     "contextMenu": {
       "reload": "Reload",
       "close": "Close",
@@ -119,6 +114,18 @@
   },
   "theme": {
     "title": "Theme",
+    "uiStyle": {
+      "title": "UI Style",
+      "chrome": "Chrome",
+      "card": "Card",
+      "plain": "Plain",
+      "brisk": "Brisk",
+      "chromeDesc": "Circular icons and pill menus with soft shadows",
+      "cardDesc": "Standalone card menus with clear hierarchy",
+      "plainDesc": "Sharp corners and solid borders, plain and direct",
+      "briskDesc": "Blends into canvas with hairlines and indicators",
+      "stylePreview": "Style preview"
+    },
     "light": "Light",
     "dark": "Dark",
     "darkSidebar": "Semi Dark Sidebar",
