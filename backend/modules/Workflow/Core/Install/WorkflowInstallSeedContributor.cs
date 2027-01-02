@@ -66,7 +66,7 @@ public sealed class WorkflowInstallSeedContributor : IInstallSeedContributor
         var menus = new List<MenuSeed>
         {
             // 一级菜单
-            new(WorkflowDirId, 0, "工作流", 7, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root"),
+            new(WorkflowDirId, 0, "工作流", 20, "M", "workflow", null, null, "mdi:workflow-outline", I18nKey: "menu.workflow.root", Group: "business"),
             // 个人作业树归业务域：管理端不再出现，业务端与 APP 复用
             new(TaskDirId, 0, "我的任务", 8, "M", "task", null, null, "carbon:task-approved",
                 Domain: MenuSeed.BizDomain, Mobile: true, I18nKey: "menu.task.root"),

@@ -181,8 +181,10 @@ public sealed class SeedPermissionCoverageTests
         Assert.False(ops.Hidden);
         Assert.True(ops.Order > config.Order);
 
+        // 定稿顺序：AI知识库 → AI配置 → AI运营
         var knowledge = Assert.Single(InstallSeedData.Menus, menu => menu.Id == InstallSeedData.AiKnowledgeDir);
-        Assert.True(knowledge.Order > ops.Order);
+        Assert.True(knowledge.Order < config.Order);
+        Assert.True(config.Order < ops.Order);
     }
 
     [Fact]

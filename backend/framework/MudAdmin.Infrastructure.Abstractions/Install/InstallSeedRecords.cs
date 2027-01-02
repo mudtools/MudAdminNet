@@ -18,7 +18,8 @@ public sealed record MenuSeed(
     long? BusinessAppId = null,
     bool Mobile = false,
     bool Demo = false,
-    string? I18nKey = null)
+    string? I18nKey = null,
+    string? Group = null)
 {
     /// <summary>管理域（平台治理与设计）。</summary>
     public const string AdminDomain = "admin";

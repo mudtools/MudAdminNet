@@ -90,6 +90,7 @@ public sealed class SystemIdentityEntityMappings : FreeSqlEntityMappingsContribu
             a.Property(p => p.BusinessAppId).Name("business_app_id").IsNullable(true).Position(19);
             a.Property(p => p.Mobile).Name("mobile").IsNullable(false).Position(20);
             a.Property(p => p.I18nKey).Name("i18n_key").IsNullable(true).StringLength(100).Position(26);
+            a.Property(p => p.Group).Name("group").IsNullable(true).StringLength(50).Position(27);
             a.Property(p => p.CreateDept).Name("create_dept").IsNullable(true).Position(21);
             a.Property(p => p.CreateBy).Name("create_by").IsNullable(true).Position(22);
             a.Property(p => p.CreateTime).Name("create_time").IsNullable(true).Position(23);

@@ -159,6 +159,9 @@ public class RouterVo
 
     public bool Mobile { get; set; }
 
+    /// <summary>侧栏分组标识（供一级菜单分组标题使用，含 Layout 包装节点）</summary>
+    public string? Group { get; set; }
+
     /// <summary>子路由多于一个时始终显示父级</summary>
     public bool? AlwaysShow { get; set; }
 
@@ -180,6 +183,9 @@ public class RouterMetaVo
 
     /// <summary>为 true 时不被 keep-alive 缓存</summary>
     public bool? NoCache { get; set; }
+
+    /// <summary>侧栏分组标识（一级菜单分组标题；仅分组内一级菜单输出）</summary>
+    public string? Group { get; set; }
 
     /// <summary>内链地址（http(s) 开头）</summary>
     public string? Link { get; set; }

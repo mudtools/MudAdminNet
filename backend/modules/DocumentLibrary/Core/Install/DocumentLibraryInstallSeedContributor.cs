@@ -92,7 +92,7 @@ public sealed class DocumentLibraryInstallSeedContributor(TimeProvider timeProvi
         const long bizRecycleMenu = 1761400000000021105L;
         var menus = new List<MenuSeed>
         {
-            new(root, 0, "文档中心", 8, "M", "document", null, null, "mdi:file-document-outline", I18nKey: "menu.document.root"),
+            new(root, 0, "文档中心", 30, "M", "document", null, null, "mdi:file-document-outline", I18nKey: "menu.document.root", Group: "business"),
             new(documentMenu, root, "文档管理", 1, "C", "list", "document/list/index", "document:list",
                 "mdi:file-document-multiple-outline", I18nKey: "menu.document.list"),
             new(categoryMenu, root, "文档分类", 2, "C", "category", "document/category/index",

@@ -238,16 +238,17 @@ internal static class InstallSeedData
             var list = new List<MenuSeed>
             {
                 // 一级菜单
-                new(SystemDirId, 0, "系统管理", 1, "M", "system", null, null, "eos-icons:system-group", I18nKey: "menu.system.root"),
-                new(MonitorDirId, 0, "系统监控", 2, "M", "monitor", null, null, "solar:monitor-camera-outline", I18nKey: "menu.monitor.root"),
-                // 调度中心升级为一级目录（sort=3）：四个独立子页，不再用页内 Tab 承载独立功能
-                new(SchedulerDirId, 0, "调度中心", 3, "M", "scheduler", null, null, "lucide:clock", I18nKey: "menu.scheduler.root"),
-                new(ToolDirId, 0, "系统工具", 4, "M", "tool", null, null, "ant-design:tool-outlined", I18nKey: "menu.tool.root"),
-                new(AssistantMenu, 0, "AI 对话", 5, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot", I18nKey: "menu.ai.assistant"),
-                new(AiDirId, 0, "AI 配置", 6, "M", "ai", null, null, "lucide:sparkles", I18nKey: "menu.ai.root"),
-                new(AiOpsDirId, 0, "AI 运营", 7, "M", "ai-ops", null, null, "lucide:activity", I18nKey: "menu.ai.ops.root"),
-                // AI 知识库升级为一级目录（sort=8，避开根排序 1/3/4/5/6/7）
-                new(AiKnowledgeDir, 0, "AI 知识库", 8, "M", "ai-knowledge", null, null, "lucide:book-open-text", I18nKey: "menu.aiKnowledge.root"),
+                // 一级排序：总览（静态置顶）→ 业务协同/AI 治理前置 → 平台治理靠后 → 关于沉底
+                new(SystemDirId, 0, "系统管理", 70, "M", "system", null, null, "eos-icons:system-group", I18nKey: "menu.system.root", Group: "platform"),
+                new(MonitorDirId, 0, "系统监控", 90, "M", "monitor", null, null, "solar:monitor-camera-outline", I18nKey: "menu.monitor.root", Group: "platform"),
+                // 调度中心为一级目录（sort=80）：四个独立子页，不再用页内 Tab 承载独立功能
+                new(SchedulerDirId, 0, "调度中心", 80, "M", "scheduler", null, null, "lucide:clock", I18nKey: "menu.scheduler.root", Group: "platform"),
+                new(ToolDirId, 0, "系统工具", 100, "M", "tool", null, null, "ant-design:tool-outlined", I18nKey: "menu.tool.root", Group: "platform"),
+                new(AssistantMenu, 0, "AI 对话", 10, "C", "assistant", "ai/assistant/index", "ai:chat:use", "lucide:bot", I18nKey: "menu.ai.assistant", Group: "business"),
+                new(AiDirId, 0, "AI 配置", 50, "M", "ai", null, null, "lucide:sparkles", I18nKey: "menu.ai.root", Group: "ai"),
+                new(AiOpsDirId, 0, "AI 运营", 60, "M", "ai-ops", null, null, "lucide:activity", I18nKey: "menu.ai.ops.root", Group: "ai"),
+                // AI 知识库为一级目录（sort=40，位于 AI 治理分组）
+                new(AiKnowledgeDir, 0, "AI 知识库", 40, "M", "ai-knowledge", null, null, "lucide:book-open-text", I18nKey: "menu.aiKnowledge.root", Group: "ai"),
                 // 业务端入口：同一能力、同一权限码，挂在业务域（域由 token 的 clientid 决定，管理端不显示）
                 // Mobile=true：APP 首页宫格由 getRouters(deviceType=app) 驱动，映射见 app/src/workspace/entries.ts
                 new(BizAssistantMenu, 0, "AI 对话", 6, "C", "ai", "ai/dialog/index", "ai:chat:use", "lucide:bot",

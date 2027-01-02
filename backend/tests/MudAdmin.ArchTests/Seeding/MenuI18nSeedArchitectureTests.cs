@@ -32,6 +32,7 @@ public sealed class MenuI18nSeedArchitectureTests
             "以下菜单键缺少 en-US 词条：\n  " + string.Join("\n  ", missingInEnglish));
 
         var orphanKeys = zhKeys.Except(seedKeys).Except(StaticMenuKeys)
+            .Where(key => !GroupCaptionKeyPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)))
             .Order(StringComparer.Ordinal).ToList();
         Assert.True(orphanKeys.Count == 0,
             "以下前端菜单词条没有对应种子菜单（应删除或补种子）：\n  " + string.Join("\n  ", orphanKeys));
@@ -42,6 +43,9 @@ public sealed class MenuI18nSeedArchitectureTests
     {
         "menu.root",
     };
+
+    /// <summary>侧栏分组标题文案（非菜单项）：命名空间 menu.group.*，由渲染层消费。</summary>
+    private static readonly string[] GroupCaptionKeyPrefixes = ["menu.group."];
 
     /// <summary>收集核心与已启用模块声明的全部菜单国际化键。</summary>
     private static HashSet<string> CollectSeedMenuKeys()

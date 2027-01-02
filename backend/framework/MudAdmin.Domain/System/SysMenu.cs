@@ -47,6 +47,9 @@ public class SysMenu : AuditableEntity, IAggregateRoot
     /// <summary>国际化键（内置菜单使用；为空表示按中文菜单名展示）</summary>
     public string? I18nKey { get; set; }
 
+    /// <summary>侧栏分组标识（一级菜单分组标题，如 overview/business/ai/platform/other；仅一级目录使用）</summary>
+    public string? Group { get; set; }
+
     /// <summary>父菜单ID</summary>
     public long ParentId { get; set; }
 
