@@ -335,11 +335,19 @@ export function createIconStubs() {
       setup: () => () => h('span', { 'data-icon': name }),
     });
   return {
+    ApiOutlined: icon('ApiOutlined'),
     AppstoreOutlined: icon('AppstoreOutlined'),
     BarsOutlined: icon('BarsOutlined'),
+    ClusterOutlined: icon('ClusterOutlined'),
+    CodeOutlined: icon('CodeOutlined'),
+    EllipsisOutlined: icon('EllipsisOutlined'),
     ExclamationCircleOutlined: icon('ExclamationCircleOutlined'),
+    FileSearchOutlined: icon('FileSearchOutlined'),
     MoreOutlined: icon('MoreOutlined'),
     ReloadOutlined: icon('ReloadOutlined'),
+    TeamOutlined: icon('TeamOutlined'),
+    ThunderboltOutlined: icon('ThunderboltOutlined'),
+    ToolOutlined: icon('ToolOutlined'),
   };
 }
 

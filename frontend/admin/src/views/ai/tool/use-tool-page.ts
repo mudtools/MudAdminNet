@@ -5,11 +5,12 @@ import type { DualViewPageParams } from '@mud/ui/grid/use-dual-view-list';
 import type { ToolTranslator } from './tool-actions';
 import type { ToolFilterState } from './tool-filter';
 
-import { computed, nextTick, ref } from 'vue';
+import { computed, h, nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { getAiToolList } from '@/api/ai/tool';
 import { useAccess } from '@/components/access';
+import { TeamOutlined, ToolOutlined } from '@antdv-next/icons';
 import { useDualViewList } from '@mud/ui/grid/use-dual-view-list';
 import { useI18n } from '@mud/ui/locales';
 
@@ -155,8 +156,16 @@ export function useToolPage(getTable: () => null | ToolTableHandle) {
       null,
   );
   const modeChoices = computed(() => [
-    { label: t('pages.ai.tool.modeTool'), value: 'tool' },
-    { label: t('pages.ai.tool.modeRole'), value: 'role' },
+    {
+      icon: h(ToolOutlined),
+      label: t('pages.ai.tool.modeTool'),
+      value: 'tool',
+    },
+    {
+      icon: h(TeamOutlined),
+      label: t('pages.ai.tool.modeRole'),
+      value: 'role',
+    },
   ]);
   const modeModel = computed<string>({
     get: () => mode.value,

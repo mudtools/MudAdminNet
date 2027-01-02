@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { Component } from 'vue';
+
 import type {
   ToolFilterState,
   ToolGrantStateFilter,
@@ -7,6 +9,15 @@ import type {
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+import {
+  ApiOutlined,
+  AppstoreOutlined,
+  ClusterOutlined,
+  CodeOutlined,
+  EllipsisOutlined,
+  FileSearchOutlined,
+  ThunderboltOutlined,
+} from '@antdv-next/icons';
 import { useI18n } from '@mud/ui/locales';
 import { Button, Dropdown, Input, Select, Tag } from 'antdv-next';
 
@@ -32,6 +43,16 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:filters': [value: ToolFilterState];
 }>();
+
+/** 来源 chips 图标：与卡片视图工具图标体系一致，key 为来源大类码 */
+const CATEGORY_ICONS: Record<string, Component> = {
+  [ALL_CATEGORY]: AppstoreOutlined,
+  builtin: CodeOutlined,
+  business: ApiOutlined,
+  mcp: ClusterOutlined,
+  retrieval: FileSearchOutlined,
+  skill: ThunderboltOutlined,
+};
 
 const { t } = useI18n() as unknown as {
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -272,6 +293,10 @@ const summaryTags = computed<SummaryTag[]>(() => {
         type="button"
         @click="toggleCategory(code)"
       >
+        <component
+          :is="CATEGORY_ICONS[code]"
+          class="mr-1 inline-block align-[-1.5px] text-[12px]"
+        />
         {{ categoryText(code) }} ({{ categoryCounts[code] ?? 0 }})
       </button>
       <Dropdown
@@ -288,6 +313,9 @@ const summaryTags = computed<SummaryTag[]>(() => {
           data-testid="more-sources"
           type="button"
         >
+          <EllipsisOutlined
+            class="mr-1 inline-block align-[-1.5px] text-[12px]"
+          />
           {{ $t('pages.ai.tool.filter.moreSources', { count: moreCount }) }}
         </button>
       </Dropdown>

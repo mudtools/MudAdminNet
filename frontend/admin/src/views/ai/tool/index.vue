@@ -74,28 +74,27 @@ const {
     :title="$t('pages.ai.tool.title')"
   >
     <template #extra>
-      <Popover trigger="click">
-        <template #title>{{ $t('pages.ai.tool.guideTitle') }}</template>
-        <template #content>
-          <div class="max-w-96 text-xs leading-5 whitespace-pre-line">
-            {{ $t('pages.ai.tool.guideContent') }}
-          </div>
-        </template>
-        <Button data-testid="tool-guide" size="small" type="text">
-          {{ $t('pages.ai.tool.guideTitle') }}
-        </Button>
-      </Popover>
-    </template>
-
-    <div class="flex h-full min-h-0 flex-col gap-3">
-      <div>
+      <div class="flex items-center gap-3">
         <Segmented
           v-model:value="modeModel"
           data-testid="tool-mode"
           :options="modeChoices"
         />
+        <Popover trigger="click">
+          <template #title>{{ $t('pages.ai.tool.guideTitle') }}</template>
+          <template #content>
+            <div class="max-w-96 text-xs leading-5 whitespace-pre-line">
+              {{ $t('pages.ai.tool.guideContent') }}
+            </div>
+          </template>
+          <Button data-testid="tool-guide" size="small" type="text">
+            {{ $t('pages.ai.tool.guideTitle') }}
+          </Button>
+        </Popover>
       </div>
+    </template>
 
+    <div class="flex h-full min-h-0 flex-col gap-3">
       <template v-if="mode === 'tool'">
         <ToolFilterBar
           :category-counts="categoryCounts"
