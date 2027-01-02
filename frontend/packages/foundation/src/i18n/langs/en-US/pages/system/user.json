@@ -1,5 +1,6 @@
 {
   "list": "Users",
+  "listDesc": "Manage system users, departments and account status",
   "account": "Username",
   "info": "User Info",
   "dept": "Department",

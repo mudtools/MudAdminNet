@@ -1,6 +1,8 @@
 import type { AiModel } from '@/api/ai/model/model';
 import type { CardActionItem } from '@mud/ui/business/entity-card';
 
+import { YesNo } from '@mud/foundation';
+
 export type ModelTranslator = (
   key: string,
   params?: Record<string, number | string>,
@@ -21,7 +23,7 @@ export function createModelActions(
   row: AiModel,
   handlers: ModelActionHandlers,
 ): CardActionItem[] {
-  const isDefault = row.isDefault === 'Y';
+  const isDefault = row.isDefault === YesNo.Yes;
   const { t } = handlers;
   return [
     {

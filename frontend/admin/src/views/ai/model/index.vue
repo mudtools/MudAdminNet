@@ -6,7 +6,7 @@ import type { SwitchProps } from 'antdv-next';
 
 import type { ModelActionHandlers } from './model-actions';
 
-import { h, ref } from 'vue';
+import { computed, h, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
 import {
@@ -28,7 +28,7 @@ import { CardViewPanel } from '@mud/ui/business/card-view-panel';
 import { CardActions } from '@mud/ui/business/entity-card';
 import { ViewModeSwitch } from '@mud/ui/business/view-mode-switch';
 import { useI18n } from '@mud/ui/locales';
-import { Button, Space, Spin } from 'antdv-next';
+import { Button, Segmented, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
 import AiModelCard from './ai-model-card.vue';
@@ -83,6 +83,15 @@ const {
 const [AiModelDrawer, drawerApi] = useVbenDrawer({
   connectedComponent: aiModelDrawer,
 });
+
+/** 卡片视图列数（仅卡片模式生效） */
+const cardColumns = ref<string>('4');
+const columnOptions = computed(() =>
+  [3, 4].map((count) => ({
+    label: t('pages.ai.model.columnCount', { count }),
+    value: String(count),
+  })),
+);
 
 /** 用量看板是独立页面（权限码 ai:usage:list），模型页只做跳转 */
 function handleOpenUsage() {
@@ -210,6 +219,11 @@ function rowActions(row: AiModel): CardActionItem[] {
                 @update:model-value="setViewMode"
               />
               <span class="bg-border mx-1 h-5 w-px shrink-0" />
+              <Segmented
+                v-if="viewMode === 'card'"
+                v-model:value="cardColumns"
+                :options="columnOptions"
+              />
               <Button
                 v-access:code="['ai:model:add']"
                 :icon="h(PlusOutlined)"
@@ -305,6 +319,7 @@ function rowActions(row: AiModel): CardActionItem[] {
 
           <CardViewPanel
             v-else
+            :columns="Number(cardColumns)"
             :filtered="filtersActive"
             :page-num="page.pageNum"
             :page-size="page.pageSize"

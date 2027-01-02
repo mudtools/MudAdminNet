@@ -6,8 +6,8 @@ export type {
   LoginExpiredModeType,
   PageTransitionType,
   PreferencesButtonPositionType,
-  TabsStyleType,
   ThemeModeType,
+  UiStyleType,
 } from './app';
 export type {
   AnyFunction,

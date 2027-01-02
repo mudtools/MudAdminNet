@@ -11,6 +11,7 @@
   "addChatModel": "Connect Chat Model",
   "noMatch": "No matching records. Adjust the filters.",
   "selectedCount": "{count} selected",
+  "columnCount": "{count} cols",
   "listLoadFailed": "Failed to load the model list. Please try again.",
   "deleteConfirm": "Delete model \"{name}\"? Agents and fallback chains referencing it will become unavailable.",
   "cardEndpointLabel": "Endpoint",

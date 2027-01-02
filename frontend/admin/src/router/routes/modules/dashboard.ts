@@ -1,17 +1,12 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { IFrameView } from '@/layouts';
-
-const {
-  version,
-  // vite inject-metadata 插件注入的全局变量
-} = __VBEN_ADMIN_METADATA__ || {};
-
 const routes: RouteRecordRaw[] = [
   {
     meta: {
+      group: 'overview',
       order: -1,
       title: 'page.dashboard.title',
+      icon: 'lucide:layout-dashboard',
     },
     name: 'Dashboard',
     path: '/dashboard',
@@ -22,31 +17,10 @@ const routes: RouteRecordRaw[] = [
         path: '/analytics',
         component: () => import('@/views/dashboard/analytics/index.vue'),
         meta: {
+          // 概览为单页直达：分析页不作为独立菜单项，仅承载 URL /analytics
           affixTab: true,
+          hideInMenu: true,
           title: 'page.dashboard.analytics',
-        },
-      },
-      {
-        name: 'VbenDocument',
-        path: '/vben-admin/document',
-        component: IFrameView,
-        meta: {
-          icon: 'lucide:book-open-text',
-          keepAlive: true,
-          link: 'https://www.mudtools.cn/',
-          title: 'demos.vben.document',
-        },
-      },
-      {
-        name: 'ChangeLog',
-        path: '/changelog',
-        component: () => import('@/views/_core/changelog/index.vue'),
-        meta: {
-          icon: 'lucide:book-open-text',
-          keepAlive: true,
-          title: 'page.changelog.title',
-          badge: `v${version}`,
-          badgeVariants: 'bg-primary',
         },
       },
     ],
@@ -54,6 +28,7 @@ const routes: RouteRecordRaw[] = [
   {
     component: () => import('@/views/_core/about/index.vue'),
     meta: {
+      group: 'other',
       icon: 'lucide:copyright',
       order: 9999,
       title: 'demos.vben.about',

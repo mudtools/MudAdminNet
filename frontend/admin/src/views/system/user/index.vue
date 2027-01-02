@@ -29,6 +29,7 @@ import {
   UploadOutlined,
 } from '@antdv-next/icons';
 import { EnableStatus, SUPERADMIN_USER_ID } from '@mud/foundation';
+import { ListPage } from '@mud/ui/business';
 import { Dropdown, Popconfirm, Space, Spin } from 'antdv-next';
 import { VxeGrid } from 'vxe-table';
 
@@ -90,11 +91,13 @@ const gridOptions = withDefaultVxeGridOptions<User>({
             Reflect.deleteProperty(values, 'deptId');
           }
 
-          return await userList({
+          const result = await userList({
             pageNum: page.currentPage,
             pageSize: page.pageSize,
             ...values,
           });
+          totalCount.value = result.total ?? 0;
+          return result;
         } finally {
           tableLoading.value = false;
         }
@@ -131,6 +134,7 @@ const { query, reload } = useTableQuery(
 );
 const checkedRows = ref<User[]>([]);
 const tableLoading = ref(false);
+const totalCount = ref(0);
 
 const [UserDrawer, userModalApi] = useVbenModal({
   connectedComponent: userModal,
@@ -304,128 +308,125 @@ function syncCheckedRows() {
           @reload="handleDeptReload"
           @select="handleDeptSelect"
         />
-        <div class="flex flex-1 flex-col gap-3 overflow-hidden">
-          <UserSearchForm
-            ref="searchFormRef"
-            @submit="handleSearchSubmit"
-            @reset="handleSearchReset"
-          >
-            <template #toolbar>
-              <Space>
-                <a-button
-                  v-access:code="['system:user:add']"
-                  :icon="h(PlusOutlined)"
-                  type="primary"
-                  @click="handleAdd"
-                >
-                  {{ $t('pages.common.add') }}
-                </a-button>
-                <ExportButton
-                  :api="userExport"
-                  :file-name="$t('pages.system.user.info')"
-                  :permission="['system:user:export']"
-                  :params="buildExportParams"
-                />
-                <ExportButton
-                  :api="userExportPdf"
-                  extension="pdf"
-                  :file-name="$t('pages.system.user.info')"
-                  :permission="['system:user:export']"
-                  :params="buildExportParams"
-                  :text="$t('pages.common.exportPdf')"
-                />
-                <a-button
-                  v-access:code="['system:user:import']"
-                  :icon="h(UploadOutlined)"
-                  @click="handleImport"
-                >
-                  {{ $t('pages.common.import') }}
-                </a-button>
-                <a-button
-                  v-access:code="['system:user:remove']"
-                  :icon="h(DeleteOutlined)"
-                  :disabled="checkedRows.length === 0"
-                  danger
-                  type="primary"
-                  @click="handleMultiDelete"
-                >
-                  {{ $t('pages.common.delete') }}
-                </a-button>
-              </Space>
-            </template>
-          </UserSearchForm>
-          <div class="bg-card flex-1 overflow-hidden rounded-lg">
-            <VxeGrid
-              ref="tableRef"
-              class="pt-0 pb-2"
-              v-bind="gridOptions"
-              v-on="gridEvents"
+        <ListPage
+          :title="$t('menu.system.user')"
+          icon="ant-design:user-outlined"
+          :count="totalCount"
+          :desc="$t('pages.system.user.listDesc')"
+        >
+          <template #filter>
+            <UserSearchForm
+              ref="searchFormRef"
+              @submit="handleSearchSubmit"
+              @reset="handleSearchReset"
+            />
+          </template>
+          <template #tools>
+            <a-button
+              v-access:code="['system:user:add']"
+              :icon="h(PlusOutlined)"
+              type="primary"
+              @click="handleAdd"
             >
-              <template #toolbar-left>
-                <div class="text-[16px] font-medium">
-                  {{ $t('pages.system.user.list') }}
-                </div>
-              </template>
-              <template #status="{ row }">
-                <!-- value只能接收boolean值 -->
-                <ApiSwitch
-                  :value="row.status === EnableStatus.Enable"
-                  :api="(checked) => handleChangeStatus(checked, row)"
-                  :disabled="
-                    row.userId === userStore.userInfo?.userId ||
-                    row.userId === SUPERADMIN_USER_ID ||
-                    !hasAccessByCodes(['system:user:edit'])
-                  "
-                  @reload="() => query()"
-                />
-              </template>
-              <template #action="{ row }">
-                <template
-                  v-if="
-                    row.userId !== SUPERADMIN_USER_ID &&
-                    row.userId !== userStore.userInfo?.userId
-                  "
-                >
-                  <Space>
-                    <action-button
-                      v-access:code="['system:user:edit']"
-                      @click.stop="handleEdit(row)"
-                    >
-                      {{ $t('pages.common.edit') }}
-                    </action-button>
-                    <Popconfirm
-                      placement="left"
-                      :title="$t('pages.common.deleteConfirm')"
-                      @confirm="handleDelete(row)"
-                    >
-                      <action-button
-                        v-access:code="['system:user:remove']"
-                        danger
-                        @click.stop=""
-                      >
-                        {{ $t('pages.common.delete') }}
-                      </action-button>
-                    </Popconfirm>
-                  </Space>
-                  <Dropdown
-                    placement="bottomRight"
-                    :menu="{
-                      items: menuItems,
-                      onClick: (info) => handleMenuClick(info.key, row),
-                    }"
+              {{ $t('pages.common.add') }}
+            </a-button>
+            <ExportButton
+              :api="userExport"
+              :file-name="$t('pages.system.user.info')"
+              :permission="['system:user:export']"
+              :params="buildExportParams"
+            />
+            <ExportButton
+              :api="userExportPdf"
+              extension="pdf"
+              :file-name="$t('pages.system.user.info')"
+              :permission="['system:user:export']"
+              :params="buildExportParams"
+              :text="$t('pages.common.exportPdf')"
+            />
+            <a-button
+              v-access:code="['system:user:import']"
+              :icon="h(UploadOutlined)"
+              @click="handleImport"
+            >
+              {{ $t('pages.common.import') }}
+            </a-button>
+            <a-button
+              v-access:code="['system:user:remove']"
+              :icon="h(DeleteOutlined)"
+              :disabled="checkedRows.length === 0"
+              danger
+              type="primary"
+              @click="handleMultiDelete"
+            >
+              {{ $t('pages.common.delete') }}
+            </a-button>
+          </template>
+          <VxeGrid
+            ref="tableRef"
+            class="pt-0 pb-2"
+            v-bind="gridOptions"
+            v-on="gridEvents"
+          >
+            <template #status="{ row }">
+              <!-- value只能接收boolean值 -->
+              <ApiSwitch
+                :value="row.status === EnableStatus.Enable"
+                :api="(checked) => handleChangeStatus(checked, row)"
+                :disabled="
+                  row.userId === userStore.userInfo?.userId ||
+                  row.userId === SUPERADMIN_USER_ID ||
+                  !hasAccessByCodes(['system:user:edit'])
+                "
+                @reload="() => query()"
+              />
+            </template>
+            <template #action="{ row }">
+              <template
+                v-if="
+                  row.userId !== SUPERADMIN_USER_ID &&
+                  row.userId !== userStore.userInfo?.userId
+                "
+              >
+                <Space>
+                  <action-button
+                    v-access:code="['system:user:edit']"
+                    @click.stop="handleEdit(row)"
                   >
-                    <a-button size="small" type="link">
-                      {{ $t('pages.common.more') }}
-                    </a-button>
-                  </Dropdown>
-                </template>
+                    {{ $t('pages.common.edit') }}
+                  </action-button>
+                  <Popconfirm
+                    placement="left"
+                    :title="$t('pages.common.deleteConfirm')"
+                    @confirm="handleDelete(row)"
+                  >
+                    <action-button
+                      v-access:code="['system:user:remove']"
+                      danger
+                      @click.stop=""
+                    >
+                      {{ $t('pages.common.delete') }}
+                    </action-button>
+                  </Popconfirm>
+                </Space>
+                <Dropdown
+                  placement="bottomRight"
+                  :menu="{
+                    items: menuItems,
+                    onClick: (info) => handleMenuClick(info.key, row),
+                  }"
+                >
+                  <a-button size="small" type="link">
+                    {{ $t('pages.common.more') }}
+                  </a-button>
+                </Dropdown>
               </template>
-              <template #loading>
-                <Spin :spinning="true" size="large" />
-              </template>
-            </VxeGrid>
-          </div>
-        </div>
+            </template>
+            <template #loading>
+              <Spin :spinning="true" size="large" />
+            </template>
+          </VxeGrid>
+        </ListPage>
       </div>
     </Spin>
     <UserImpotModal @reload="() => query()" />

@@ -1,3 +1,4 @@
+export { MudBizDrawer } from './biz-drawer';
 export {
   type CloseIconPlacement,
   type DrawerApiOptions,
@@ -8,6 +9,7 @@ export {
   useVbenDrawer,
   VbenDrawer,
 } from './drawer';
+export { MudFormDialog, useFormDraft } from './form-dialog';
 export {
   type ExtendedModalApi,
   type ModalApiOptions,

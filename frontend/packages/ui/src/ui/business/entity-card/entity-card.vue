@@ -49,7 +49,7 @@ defineSlots<{
 
 <template>
   <Card
-    class="group relative overflow-hidden transition-colors"
+    class="entity-card group relative overflow-hidden transition-colors"
     size="small"
     :class="selected ? 'border-primary' : ''"
     :styles="{
@@ -109,7 +109,7 @@ defineSlots<{
       >
         <div
           v-if="$slots.meta"
-          class="flex flex-col gap-1.5 border-t pt-2 text-xs"
+          class="entity-card__meta flex flex-1 flex-col gap-1.5 border-t pt-2 text-xs"
           :style="{ '--entity-card-label-width': props.metaLabelWidth }"
         >
           <slot name="meta"></slot>

@@ -30,14 +30,9 @@ const i18n = createI18n({
 
 const globalConfig = { plugins: [i18n] };
 
-interface Row {
-  id: string;
-  name: string;
-}
-
 const cardSlot = {
-  default: ({ record }: { record: Row }) =>
-    h('div', { class: 'panel-card' }, record.name),
+  default: ({ record }: { record: Record<string, any> }) =>
+    h('div', { class: 'panel-card' }, String(record.name)),
 };
 
 describe('CardViewPanel', () => {

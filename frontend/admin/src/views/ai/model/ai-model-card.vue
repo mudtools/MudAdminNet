@@ -8,6 +8,7 @@ import { computed } from 'vue';
 import { AiModelTypeLabel } from '@/components';
 import { ApiSwitch } from '@/components/global';
 import { LinkOutlined } from '@antdv-next/icons';
+import { YesNo } from '@mud/foundation';
 import {
   CardActions,
   EntityCard,
@@ -66,7 +67,7 @@ const subtitle = computed(
 );
 /** 备注为空时整块不渲染，避免用上游模型名冒充描述造成重复信息 */
 const remark = computed(() => props.record.remark?.trim() || '');
-const isDefault = computed(() => props.record.isDefault === 'Y');
+const isDefault = computed(() => props.record.isDefault === YesNo.Yes);
 const hasApiKey = computed(() => Boolean(props.record.hasApiKey));
 const apiKeyText = computed(() =>
   hasApiKey.value
@@ -114,11 +115,18 @@ const paramsText = computed(() => {
   }
   return parts.join(' · ');
 });
+
+/** 第 4 行固定展示：优先模型参数，其次降级链，均无则占位，保证卡片 meta 恒为 4 行等高 */
+const extraMetaText = computed(
+  () => paramsText.value || fallbackChainText.value || '-',
+);
 </script>
 
 <template>
   <EntityCard
+    :data-model-type="modelType"
     :description="remark"
+    class="ai-model-card"
     :icon="providerIcon"
     :selected="checked"
     :subtitle="subtitle"
@@ -177,20 +185,11 @@ const paramsText = computed(() => {
       </EntityCardField>
 
       <EntityCardField
-        v-if="paramsText"
         :label="$t('pages.ai.model.cardParamsLabel')"
-        :text="paramsText"
-      >
-        {{ paramsText }}
-      </EntityCardField>
-
-      <EntityCardField
-        v-if="record.fallbackChain?.length"
-        :label="$t('pages.ai.model.cardFallbackLabel')"
-        :text="fallbackChainText"
+        :text="extraMetaText"
         mono
       >
-        {{ fallbackChainText }}
+        {{ extraMetaText }}
       </EntityCardField>
     </template>
 

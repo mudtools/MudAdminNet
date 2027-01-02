@@ -348,7 +348,7 @@ const todoList = computed(() => [
 
       <!-- 图表区域 -->
       <div class="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-3">
-        <Card class="xl:col-span-2" :body-style="{ padding: '20px' }">
+        <Card class="xl:col-span-2" :styles="{ body: { padding: '20px' } }">
           <template #title>
             <div class="flex items-center gap-2">
               <span
@@ -377,7 +377,7 @@ const todoList = computed(() => [
           <BaseChart :option="trendOption" height="320px" />
         </Card>
 
-        <Card :body-style="{ padding: '20px' }">
+        <Card :styles="{ body: { padding: '20px' } }">
           <template #title>
             <div class="flex items-center gap-2">
               <span
@@ -394,7 +394,7 @@ const todoList = computed(() => [
 
       <!-- 第二行图表 -->
       <div class="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-3">
-        <Card class="xl:col-span-2" :body-style="{ padding: '20px' }">
+        <Card class="xl:col-span-2" :styles="{ body: { padding: '20px' } }">
           <template #title>
             <div class="flex items-center gap-2">
               <span
@@ -408,7 +408,7 @@ const todoList = computed(() => [
           <BaseChart :option="activityOption" height="300px" />
         </Card>
 
-        <Card :body-style="{ padding: '20px' }">
+        <Card :styles="{ body: { padding: '20px' } }">
           <template #title>
             <div class="flex items-center gap-2">
               <span
@@ -444,7 +444,7 @@ const todoList = computed(() => [
       </div>
 
       <!-- 待办事项 -->
-      <Card :body-style="{ padding: '20px' }">
+      <Card :styles="{ body: { padding: '20px' } }">
         <template #title>
           <div class="flex items-center gap-2">
             <span

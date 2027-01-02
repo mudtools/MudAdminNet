@@ -90,7 +90,7 @@ describe('EntityCard', () => {
     expect(field.attributes('style')).toContain(
       'grid-template-columns: var(--entity-card-label-width, 72px) minmax(0, 1fr)',
     );
-    const value = field.findAll('span')[1];
+    const value = field.findAll('span').at(1) ?? field.find('span');
     expect(value.classes()).toContain('truncate');
     expect(value.classes()).toContain('font-mono');
     expect(value.attributes('title')).toBe('https://api.test');

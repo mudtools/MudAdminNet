@@ -19,6 +19,7 @@ export { FormActionBar } from './form-action-bar';
 export * from './form-controls';
 export { setupGlobalComponent } from './global';
 export * from './icon-picker';
+export { default as ListPage } from './list-page/list-page.vue';
 export { Page, type PageProps } from './page';
 export * from './search-form';
 export { StatCard } from './stat-card';

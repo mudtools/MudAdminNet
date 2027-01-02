@@ -9,6 +9,8 @@ defineOptions({ name: 'CardViewPanel' });
 
 const props = withDefaults(
   defineProps<{
+    /** 固定列数（3/4）；<=0 时按 gridMinWidth 自适应 */
+    columns?: number;
     /** 加载完成且无数据时的提示文案 */
     emptyText?: string;
     errorMessage?: string;
@@ -36,6 +38,7 @@ const props = withDefaults(
     total?: number;
   }>(),
   {
+    columns: 0,
     emptyText: '',
     errorMessage: '',
     filtered: false,
@@ -97,8 +100,11 @@ const showStaleError = computed(
 const skeletonCount = computed(() => Math.min(props.pageSize, 12));
 const gridStyle = computed(() => ({
   display: 'grid',
-  gap: '12px',
-  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${props.gridMinWidth}px), 1fr))`,
+  gap: '14px',
+  gridTemplateColumns:
+    props.columns && props.columns > 0
+      ? `repeat(${props.columns}, minmax(0, 1fr))`
+      : `repeat(auto-fill, minmax(min(100%, ${props.gridMinWidth}px), 1fr))`,
 }));
 
 const emptyDescription = computed(() =>
@@ -203,7 +209,12 @@ function handleShowTotal(total: number) {
         </Button>
       </div>
 
-      <div v-else :style="gridStyle">
+      <div
+        v-else
+        :class="{ 'card-board': props.columns > 0 }"
+        :data-columns="props.columns > 0 ? props.columns : undefined"
+        :style="gridStyle"
+      >
         <template v-for="(record, index) in rows" :key="keyOf(record)">
           <slot :index="index" :record="record"></slot>
         </template>
